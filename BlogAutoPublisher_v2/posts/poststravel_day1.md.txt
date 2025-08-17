@@ -1,0 +1,8 @@
+---
+title: Essential Travel Packing Guide
+slug: travel-packing-guide
+category: travel
+tags: [travel, packing, tips]
+---
+
+여행을 준비할 때 꼭 챙겨야 할 필수 아이템들을 소개합니다. (본문…)

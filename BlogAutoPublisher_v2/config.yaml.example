@@ -1,0 +1,52 @@
+# posts dir: 마크다운(.md) 또는 HTML(.html)
+posts_dir: posts
+
+# Cloudinary (이미지 업로드/치환)
+cloudinary:
+  enabled: true
+  cloud_name: YOUR_CLOUD_NAME
+  api_key: YOUR_API_KEY
+  api_secret: YOUR_API_SECRET
+  folder: blog_uploads
+
+# 광고 삽입
+ads:
+  adsense:
+    enabled: true
+    # 예: data-ad-client, data-ad-slot 조합 또는 전체 script 블록
+    insert_after_paragraph: 2
+    code: |
+      <!-- Google AdSense -->
+      <ins class="adsbygoogle" style="display:block" data-ad-client="ca-pub-XXXX" data-ad-slot="YYYY" data-ad-format="auto" data-full-width-responsive="true"></ins>
+      <script>(adsbygoogle=window.adsbygoogle||[]).push({});</script>
+  coupang:
+    enabled: true
+    insert_at: "end"  # "end" 또는 숫자(문단 뒤)
+    html: |
+      <!-- Coupang Partners -->
+      <a href="YOUR_COUPANG_PARTNERS_LINK" target="_blank" rel="sponsored noopener">추천 상품 보러가기</a>
+
+# WordPress
+wordpress:
+  enabled: true
+  site_url: https://example.com   # 끝에 슬래시 없음
+  username: your_username
+  app_password: your_app_password
+  default_status: draft  # draft / publish
+
+# Tistory (API가 어려우면 method: semi 로 설정)
+tistory:
+  enabled: true
+  method: semi   # api / semi
+  access_token: ""   # api 모드일 때 필요
+  blog_name: your_blog_name
+  visibility: 0      # 3=공개, 0=비공개
+  category_id: 0
+
+# Blogger (OAuth 필요)
+blogger:
+  enabled: true
+  client_secrets_file: credentials.json
+  token_file: token.json
+  blog_id: YOUR_BLOGGER_BLOG_ID
+  publish: false  # true면 즉시 발행, false면 임시저장
