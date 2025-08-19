@@ -1,76 +1,118 @@
-name: Deploy daily draft + email
+name: Daily Blog Deploy (KST 07:30) + Email + Artifact
 
 on:
-  workflow_dispatch:
   schedule:
-    - cron: "30 22 * * *"  # 매일 07:30 KST == 22:30 UTC 전날
+    - cron: "30 22 * * *"   # UTC 22:30 == KST 07:30
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "true면 실제 업로드, false면 드라이런"
+        default: "false"
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
-
+    env:
+      PYTHONUTF8: "1"
+      TZ: "Asia/Seoul"
     steps:
       - name: Checkout
-        # actions/checkout@v4  → SHA 고정
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        # ref: https://github.com/actions/checkout/commit/11bd71901bbe5b1630ceea73d27597364c9af683 
+        uses: actions/checkout@v4
 
-      - name: Set up Python
-        # actions/setup-python@v5 → SHA 고정
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      - name: Setup Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-        # ref: https://github.com/actions/setup-python/commit/a26af69be951a213d495a4c3e4e4022e16d87065 
 
       - name: Cache pip
-        # actions/cache@v4 → SHA 고정
-        uses: actions/cache@0400d5f1ccd0d88a8033a8e7c89f1001ee3d51d7
+        uses: actions/cache@v4
         with:
           path: ~/.cache/pip
-          key: pip-${{ runner.os }}-${{ hashFiles('**/requirements.txt') }}
+          key: ${{ runner.os }}-pip-${{ hashFiles('requirements.txt') }}
           restore-keys: |
-            pip-${{ runner.os }}-
-        # ref: https://github.com/actions/cache/commit/0400d5f1ccd0d88a8033a8e7c89f1001ee3d51d7 
+            ${{ runner.os }}-pip-
 
       - name: Install deps
         run: |
-          python -m pip install -U pip
+          python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Dry-run deploy
-        id: deploy
+      - name: Restore GCP OAuth files
         run: |
-          python deploy_all.py --dry-run
-        continue-on-error: true
+          echo "$GCP_CREDENTIALS_JSON_B64" | base64 -d > credentials.json
+          echo "$GCP_TOKEN_JSON_B64" | base64 -d > token.json
+        env:
+          GCP_CREDENTIALS_JSON_B64: ${{ secrets.GCP_CREDENTIALS_JSON_B64 }}
+          GCP_TOKEN_JSON_B64: ${{ secrets.GCP_TOKEN_JSON_B64 }}
 
-      - name: Upload artifacts (logs & outputs)
-        if: always()
-        # actions/upload-artifact@v4.4.3 → SHA 고정
-        uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882
+      # 필요시 config.yaml 생성 단계 추가 가능(지금은 레포에 있는 파일 사용 전제)
+
+      - name: Run deploy (dry-run/apply)
+        id: run_deploy
+        run: |
+          mkdir -p out
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ github.event.inputs.apply }}" = "true" ]; then
+            echo "MODE=APPLY"
+            python deploy_all.py --apply | tee out/run.log
+            echo "result=APPLY" >> $GITHUB_OUTPUT
+          else
+            echo "MODE=DRY-RUN"
+            python deploy_all.py --dry-run | tee out/run.log
+            echo "result=DRY-RUN" >> $GITHUB_OUTPUT
+          fi
+          REPORT=$(grep -Eo 'REPORT_PATH:.*' out/run.log | sed 's/REPORT_PATH: //')
+          if [ -z "$REPORT" ]; then REPORT="out/last_run_report.json"; fi
+          echo "report_path=$REPORT" >> $GITHUB_OUTPUT
+
+      - name: Upload artifact (report + logs)
+        uses: actions/upload-artifact@v4
         with:
-          name: deploy-outputs
+          name: last-run-artifacts
           path: |
+            out/run.log
+            out/last_run_report.json
             tistory_out/**
-            *.log
-            **/*.log
-        # ref: https://github.com/actions/upload-artifact/commit/b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 :contentReference[oaicite:3]{index=3}
+          if-no-files-found: ignore
 
-      - name: Send result email (Gmail SMTP)
-        if: always()
-        # dawidd6/action-send-mail@v6 → SHA 고정
-        uses: dawidd6/action-send-mail@6d98ae34d733f9a723a9e04e94f2f24ba05e1402
+      - name: Prepare email body from report
+        id: prep_email
+        run: |
+          python prepare_email_report.py "${{ steps.run_deploy.outputs.report_path }}" > out/body.out
+          BODY=$(sed -n 's/^BODY<<EOF$//,/^EOF$/{ /^BODY<<EOF$/d; /^EOF$/d; p; }' out/body.out)
+          echo "body<<EOF" >> $GITHUB_OUTPUT
+          echo "$BODY" >> $GITHUB_OUTPUT
+          echo "EOF" >> $GITHUB_OUTPUT
+
+      - name: Send success email (Gmail SMTP)
+        if: success()
+        uses: dawidd6/action-send-mail@v3
         with:
-          server_address: smtp.gmail.com
-          server_port: 465
+          server_address: ${{ secrets.SMTP_HOST }}
+          server_port: ${{ secrets.SMTP_PORT }}
+          username: ${{ secrets.SMTP_USERNAME }}
+          password: ${{ secrets.SMTP_PASSWORD }}
+          subject: "[BlogAuto] ✅ ${{ steps.run_deploy.outputs.result }} 성공 - ${{ github.repository }} @ ${{ github.ref_name }}"
+          to: ${{ secrets.EMAIL_TO }}
+          from: ${{ secrets.EMAIL_FROM }}
           secure: true
-          username: ${{ secrets.GMAIL_USER }}
-          password: ${{ secrets.GMAIL_APP_PASSWORD }}
-          subject: "Blog deploy ${{ job.status }} - ${{ github.repository }} #${{ github.run_number }}"
-          to: ${{ secrets.NOTIFY_TO }}
-          from: "Auto Deployer <${{ secrets.GMAIL_USER }}>"
+          content_type: text/html
+          html_body: ${{ steps.prep_email.outputs.body }}
+
+      - name: Send failure email (Gmail SMTP)
+        if: failure()
+        uses: dawidd6/action-send-mail@v3
+        with:
+          server_address: ${{ secrets.SMTP_HOST }}
+          server_port: ${{ secrets.SMTP_PORT }}
+          username: ${{ secrets.SMTP_USERNAME }}
+          password: ${{ secrets.SMTP_PASSWORD }}
+          subject: "[BlogAuto] ❌ 실패 - ${{ github.repository }} @ ${{ github.ref_name }}"
+          to: ${{ secrets.EMAIL_TO }}
+          from: ${{ secrets.EMAIL_FROM }}
+          secure: true
+          content_type: text/html
           html_body: |
-            <p>Status: <b>${{ job.status }}</b></p>
-            <p>Run: <a href="https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}">Logs</a></p>
-            <p>Artifacts: <a href="${{ steps.artifact_url.outputs.url || '' }}">(open in run page)</a></p>
-            <p>Branch: ${{ github.ref_name }}</p>
-        # ref: https://github.com/dawidd6/action-send-mail/commit/6d98ae34d733f9a723a9e04e94f2f24ba05e1402 :contentReference[oaicite:4]{index=4}
+            <h3>배포 실패</h3>
+            <p>레포: <b>${{ github.repository }}</b></p>
+            <p>브랜치: <b>${{ github.ref_name }}</b></p>
+            <p>실패 로그: <a href="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}">열기</a></p>
