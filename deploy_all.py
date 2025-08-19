@@ -232,6 +232,7 @@ def process_post(path: str, cfg: dict, coupang_links: dict, amazon_links: dict, 
             method = wp_cfg.get("method", "xmlrpc").lower()
             status = wp_cfg.get("default_status", "publish")
             if method == "xmlrpc":
+                print("DEBUG xmlrpc_url:", xmlrpc_url)
                 xmlrpc_url = wp_cfg.get("xmlrpc_url") or (wp_cfg["site_url"].rstrip("/") + "/xmlrpc.php")
                 # ★★★ 성공 분기: 여기서 post_id/URL 반환 → 보고서/이메일에 기록
                 res = publish_wordpress_xmlrpc(
