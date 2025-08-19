@@ -1,10 +1,10 @@
-name: Deploy posts & email me
+name: Deploy posts & email me (URLs + Ad checks)
 
 on:
   workflow_dispatch:
     inputs:
       apply:
-        description: "true면 실제 업로드, false면 드라이런"
+        description: "true=실제 업로드, false=드라이런"
         required: true
         default: "false"
   schedule:
@@ -35,8 +35,16 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      # ---- (선택) config.yaml을 Secrets로부터 생성하고 싶을 때만 사용 ----
-      # 이미 레포에 config.yaml이 있다면 이 스텝을 제거해도 됩니다.
+      # ── Blogger OAuth 파일 복원 (Secrets에 base64로 넣어둔 credentials/token) ──
+      - name: Restore GCP OAuth files
+        run: |
+          echo "$GCP_CREDENTIALS_JSON_B64" | base64 -d > credentials.json
+          echo "$GCP_TOKEN_JSON_B64" | base64 -d > token.json
+        env:
+          GCP_CREDENTIALS_JSON_B64: ${{ secrets.GCP_CREDENTIALS_JSON_B64 }}
+          GCP_TOKEN_JSON_B64: ${{ secrets.GCP_TOKEN_JSON_B64 }}
+
+      # ── (선택) Secrets로부터 config.yaml 생성 — 이미 레포에 있으면 이 스텝 지워도 됨 ──
       - name: Generate config.yaml from Secrets
         run: |
           cat > config.yaml <<'YAML'
@@ -106,28 +114,22 @@ jobs:
           CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
           CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
           CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
-          ADSENSE_CLIENT: ${{ secrets.ADSENSE_CLIENT }}   # 예: ca-pub-1234…
-          ADSENSE_SLOT: ${{ secrets.ADSENSE_SLOT }}       # 예: 1234567890
+          ADSENSE_CLIENT: ${{ secrets.ADSENSE_CLIENT }}
+          ADSENSE_SLOT: ${{ secrets.ADSENSE_SLOT }}
           WP_SITE_URL: ${{ secrets.WP_SITE_URL }}
           WP_XMLRPC_URL: ${{ secrets.WP_XMLRPC_URL }}
           WP_USERNAME: ${{ secrets.WP_USERNAME }}
           WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
           BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
 
-      - name: Restore GCP OAuth files for Blogger
-        run: |
-          echo "$GCP_CREDENTIALS_JSON_B64" | base64 -d > credentials.json
-          echo "$GCP_TOKEN_JSON_B64" | base64 -d > token.json
-        env:
-          GCP_CREDENTIALS_JSON_B64: ${{ secrets.GCP_CREDENTIALS_JSON_B64 }}
-          GCP_TOKEN_JSON_B64: ${{ secrets.GCP_TOKEN_JSON_B64 }}
-
+      # ── 배포 실행 (deploy_all.py가 out/last_run_report.json 생성) ──
       - name: Run deploy (dry-run/apply)
         id: run
         env:
           APPLY: ${{ github.event.inputs.apply }}
         run: |
           mkdir -p out
+          echo "Run URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" > out/run_info.txt
           if [ "${APPLY}" = "true" ]; then
             echo "MODE=APPLY"
             python deploy_all.py --apply | tee out/run.log
@@ -137,24 +139,36 @@ jobs:
             python deploy_all.py --dry-run | tee out/run.log
             echo "mode=DRY-RUN" >> $GITHUB_OUTPUT
           fi
-          # 보고서 경로 추출(없으면 기본값)
           REPORT=$(grep -Eo 'REPORT_PATH:.*' out/run.log | sed 's/REPORT_PATH: //')
           if [ -z "$REPORT" ]; then REPORT="out/last_run_report.json"; fi
           echo "report=$REPORT" >> $GITHUB_OUTPUT
 
-      - name: Upload artifacts (tistory pack, logs, report)
+      # ── 이메일 본문 준비 (prepare_email_report.py로 HTML 생성) ──
+      - name: Prepare email body from report
+        id: prep_email
+        run: |
+          python prepare_email_report.py "${{ steps.run.outputs.report }}" > out/body.out
+          BODY=$(sed -n 's/^BODY<<EOF$//,/^EOF$/{ /^BODY<<EOF$/d; /^EOF$/d; p; }' out/body.out)
+          echo "body<<EOF" >> $GITHUB_OUTPUT
+          echo "$BODY" >> $GITHUB_OUTPUT
+          echo "EOF" >> $GITHUB_OUTPUT
+
+      # ── 아티팩트 업로드 (리포트/로그/티스토리팩) ──
+      - name: Upload artifacts
         # actions/upload-artifact@v4 (SHA pinned)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: last-run-artifacts
           path: |
             out/run.log
+            out/run_info.txt
             ${{ steps.run.outputs.report }}
             tistory_out/**
           if-no-files-found: ignore
           retention-days: 7
 
-      - name: Send email via Gmail (success)
+      # ── 성공 이메일 (본문에 URL/광고감지 포함) ──
+      - name: Send success email (Gmail)
         if: success()
         # dawidd6/action-send-mail@v6 (SHA pinned)
         uses: dawidd6/action-send-mail@6d98ae34d733f9a723a9e04e94f2f24ba05e1402
@@ -168,12 +182,10 @@ jobs:
           to: ${{ secrets.EMAIL_TO }}
           from: "Blog Bot <${{ secrets.SMTP_USERNAME }}>"
           content_type: text/html
-          html_body: |
-            <p>Run: <a href="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}">open</a></p>
-            <p>Mode: <b>${{ steps.run.outputs.mode }}</b></p>
-            <p>Artifacts: run page → <b>last-run-artifacts</b></p>
+          html_body: ${{ steps.prep_email.outputs.body }}
 
-      - name: Send email via Gmail (failure)
+      # ── 실패 이메일 ──
+      - name: Send failure email (Gmail)
         if: failure()
         uses: dawidd6/action-send-mail@6d98ae34d733f9a723a9e04e94f2f24ba05e1402
         with:
@@ -187,5 +199,6 @@ jobs:
           from: "Blog Bot <${{ secrets.SMTP_USERNAME }}>"
           content_type: text/html
           html_body: |
-            <p>Run: <a href="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}">open</a></p>
+            <p>Run failed. See logs:</p>
+            <p><a href="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}">Open run</a></p>
             <p>Artifacts: run page → <b>last-run-artifacts</b></p>
