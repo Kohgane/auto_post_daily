@@ -1,0 +1,25 @@
+name: Deploy (manual minimal)
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "true면 실제 업로드"
+        default: "false"
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Sanity ping
+        run: |
+          python -V
+          echo "Minimal workflow OK"
