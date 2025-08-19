@@ -1,0 +1,7 @@
+PyYAML
+requests
+cloudinary
+python-wordpress-xmlrpc
+google-api-python-client
+google-auth
+google-auth-oauthlib
