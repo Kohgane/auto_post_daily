@@ -221,45 +221,52 @@ def process_post(path: str, cfg: dict, coupang_links: dict, amazon_links: dict, 
 
     print("처리:", title)
 
-    # ---------------------------
-    # WordPress 업로드
-    # ---------------------------
-    if cfg.get("wordpress", {}).get("enabled"):
-        if dry_run:
-            print("[DRYRUN] WordPress 준비:", title)
+# ---------------------------
+# WordPress 업로드
+# ---------------------------
+if cfg.get("wordpress", {}).get("enabled"):
+    if dry_run:
+        print("[DRYRUN] WordPress 준비:", title)
+    else:
+        wp_cfg = cfg["wordpress"]
+        method = (wp_cfg.get("method") or "xmlrpc").lower()
+        status = wp_cfg.get("default_status", "publish")
+
+        if method == "xmlrpc":
+            # xmlrpc_url 계산 + 디버그는 반드시 이 블록 안에서!
+            xmlrpc_url = wp_cfg.get("xmlrpc_url") or (wp_cfg["site_url"].rstrip("/") + "/xmlrpc.php")
+            print("DEBUG xmlrpc_url:", xmlrpc_url)
+
+            res = publish_wordpress_xmlrpc(
+                xmlrpc_url=xmlrpc_url,
+                username=wp_cfg["username"],
+                app_password=wp_cfg["app_password"],
+                title=title,
+                content=html_wp,
+                status=status,
+                slug=slug,
+                tags=meta.get("tags"),
+                categories=[category] if category else None,
+            )
+            wp_url = res.get("url") or (wp_cfg["site_url"].rstrip("/") + f"/?p={res.get('post_id')}")
+            print("WP 업로드 완료(XML-RPC):", res.get("post_id"), wp_url)
+            checks = detect_ads_and_affiliates(wp_url)
+            RUN_REPORT.append({"platform": "wordpress", "title": title, "url": wp_url, "checks": checks})
+
+        elif method == "rest":
+            # (참고) REST 분기 – xmlrpc_url 안 씀
+            res = publish_wordpress(
+                wp_cfg["site_url"], wp_cfg["username"], wp_cfg["app_password"],
+                title, html_wp, status=status, slug=slug
+            )
+            wp_url = res.get("link") or res.get("guid") or (wp_cfg["site_url"].rstrip("/") + f"/?p={res.get('id')}")
+            print("WP 업로드 완료(REST):", wp_url)
+            checks = detect_ads_and_affiliates(wp_url)
+            RUN_REPORT.append({"platform": "wordpress", "title": title, "url": wp_url, "checks": checks})
+
         else:
-            wp_cfg = cfg["wordpress"]
-            method = wp_cfg.get("method", "xmlrpc").lower()
-            status = wp_cfg.get("default_status", "publish")
-            if method == "xmlrpc":
-                print("DEBUG xmlrpc_url:", xmlrpc_url)
-                xmlrpc_url = wp_cfg.get("xmlrpc_url") or (wp_cfg["site_url"].rstrip("/") + "/xmlrpc.php")
-                # ★★★ 성공 분기: 여기서 post_id/URL 반환 → 보고서/이메일에 기록
-                res = publish_wordpress_xmlrpc(
-                    xmlrpc_url=xmlrpc_url,
-                    username=wp_cfg["username"],
-                    app_password=wp_cfg["app_password"],
-                    title=title,
-                    content=html_wp,
-                    status=status,
-                    slug=slug,
-                    tags=meta.get("tags"),
-                    categories=[category] if category else None,
-                )
-                wp_url = res.get("url") or (wp_cfg["site_url"].rstrip("/") + f"/?p={res.get('post_id')}")
-                print("WP 업로드 완료(XML-RPC):", res.get("post_id"), wp_url)
-                checks = detect_ads_and_affiliates(wp_url)
-                RUN_REPORT.append({"platform": "wordpress", "title": title, "url": wp_url, "checks": checks})
-            else:
-                res = publish_wordpress(
-                    wp_cfg["site_url"], wp_cfg["username"], wp_cfg["app_password"],
-                    title, html_wp, status=status, slug=slug
-                )
-                # REST는 URL이 비어있을 수 있어 추정 URL 표기
-                wp_url = res.get("link") or res.get("guid") or (wp_cfg["site_url"].rstrip("/") + f"/?p={res.get('id')}")
-                print("WP 업로드 완료(REST):", wp_url)
-                checks = detect_ads_and_affiliates(wp_url)
-                RUN_REPORT.append({"platform": "wordpress", "title": title, "url": wp_url, "checks": checks})
+            # 안전장치: 알 수 없는 method
+            raise ValueError(f"Unsupported WordPress method: {method}")
 
     # ---------------------------
     # Tistory (semi)
