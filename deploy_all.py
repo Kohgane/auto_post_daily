@@ -181,25 +181,26 @@ def write_tistory_pack(title: str, html_content: str) -> str:
 # 메인 처리
 # -------------------------------
 def process_post(path: str, cfg: dict, coupang_links: dict, amazon_links: dict, dry_run: bool) -> None:
+    # 원문/메타 로드
     meta, html, slug, title, post_dir = load_post(path)
 
-    # 이미지 업로드/치환
-    if cfg.get("cloudinary", {}).get("enabled"):
+    # 1) 클라우디너리 이미지 업로드/치환
+    if (cfg.get("cloudinary") or {}).get("enabled"):
         html = replace_images_with_cloudinary(html, post_dir, cfg["cloudinary"])
 
-    # 광고 삽입 (플랫폼별)
+    # 2) 광고 삽입 (플랫폼별)
     ads_cfg = cfg.get("ads", {}) or {}
     html_wp = inject_ads(html, ads_cfg, platform="wp")
     html_blog = inject_ads(html, ads_cfg, platform="blogger")
     html_tis = inject_ads(html, ads_cfg, platform="tistory")
 
-    # 제휴 링크 삽입(카테고리별) + 공통 고지문
+    # 3) 제휴 링크 + 고지문
     category = (meta.get("category") or "").strip().lower()
     aff_cfg = cfg.get("affiliates", {}) or {}
     exclude = set(aff_cfg.get("exclude_categories", []))
     providers = aff_cfg.get("providers", {})
-    use_cp = providers.get("coupang", True)
-    use_amz = providers.get("amazon", True)
+    use_cp = bool(providers.get("coupang", True))
+    use_amz = bool(providers.get("amazon", True))
     skip_aff = category in exclude
 
     if not skip_aff:
@@ -221,63 +222,64 @@ def process_post(path: str, cfg: dict, coupang_links: dict, amazon_links: dict, 
 
     print("처리:", title)
 
-# ---------------------------
-# WordPress 업로드
-# ---------------------------
-if cfg.get("wordpress", {}).get("enabled"):
-    if dry_run:
-        print("[DRYRUN] WordPress 준비:", title)
-    else:
-        wp_cfg = cfg["wordpress"]
-        method = (wp_cfg.get("method") or "xmlrpc").lower()
-        status = wp_cfg.get("default_status", "publish")
-
-        if method == "xmlrpc":
-            # xmlrpc_url 계산 + 디버그는 반드시 이 블록 안에서!
-            xmlrpc_url = wp_cfg.get("xmlrpc_url") or (wp_cfg["site_url"].rstrip("/") + "/xmlrpc.php")
-            print("DEBUG xmlrpc_url:", xmlrpc_url)
-
-            res = publish_wordpress_xmlrpc(
-                xmlrpc_url=xmlrpc_url,
-                username=wp_cfg["username"],
-                app_password=wp_cfg["app_password"],
-                title=title,
-                content=html_wp,
-                status=status,
-                slug=slug,
-                tags=meta.get("tags"),
-                categories=[category] if category else None,
-            )
-            wp_url = res.get("url") or (wp_cfg["site_url"].rstrip("/") + f"/?p={res.get('post_id')}")
-            print("WP 업로드 완료(XML-RPC):", res.get("post_id"), wp_url)
-            checks = detect_ads_and_affiliates(wp_url)
-            RUN_REPORT.append({"platform": "wordpress", "title": title, "url": wp_url, "checks": checks})
-
-        elif method == "rest":
-            # (참고) REST 분기 – xmlrpc_url 안 씀
-            res = publish_wordpress(
-                wp_cfg["site_url"], wp_cfg["username"], wp_cfg["app_password"],
-                title, html_wp, status=status, slug=slug
-            )
-            wp_url = res.get("link") or res.get("guid") or (wp_cfg["site_url"].rstrip("/") + f"/?p={res.get('id')}")
-            print("WP 업로드 완료(REST):", wp_url)
-            checks = detect_ads_and_affiliates(wp_url)
-            RUN_REPORT.append({"platform": "wordpress", "title": title, "url": wp_url, "checks": checks})
-
+    # ---------------------------
+    # WordPress 업로드
+    # ---------------------------
+    if (cfg.get("wordpress") or {}).get("enabled"):
+        if dry_run:
+            print("[DRYRUN] WordPress 준비:", title)
         else:
-            # 안전장치: 알 수 없는 method
-            raise ValueError(f"Unsupported WordPress method: {method}")
+            wp_cfg = cfg["wordpress"]
+            method = (wp_cfg.get("method") or "xmlrpc").lower()
+            status = wp_cfg.get("default_status", "publish")
+
+            if method == "xmlrpc":
+                xmlrpc_url = wp_cfg.get("xmlrpc_url") or (wp_cfg["site_url"].rstrip("/") + "/xmlrpc.php")
+                print("DEBUG xmlrpc_url:", xmlrpc_url)  # 디버그 출력
+
+                res = publish_wordpress_xmlrpc(
+                    xmlrpc_url=xmlrpc_url,
+                    username=wp_cfg["username"],
+                    app_password=wp_cfg["app_password"],
+                    title=title,
+                    content=html_wp,
+                    status=status,
+                    slug=slug,
+                    tags=meta.get("tags"),
+                    categories=[category] if category else None,
+                )
+                wp_url = res.get("url") or (wp_cfg["site_url"].rstrip("/") + f"/?p={res.get('post_id')}")
+                print("WP 업로드 완료(XML-RPC):", res.get("post_id"), wp_url)
+                checks = detect_ads_and_affiliates(wp_url)
+                RUN_REPORT.append({"platform": "wordpress", "title": title, "url": wp_url, "checks": checks})
+
+            elif method == "rest":
+                res = publish_wordpress(
+                    wp_cfg["site_url"], wp_cfg["username"], wp_cfg["app_password"],
+                    title, html_wp, status=status, slug=slug
+                )
+                wp_url = res.get("link") or res.get("guid") or (wp_cfg["site_url"].rstrip("/") + f"/?p={res.get('id')}")
+                print("WP 업로드 완료(REST):", wp_url)
+                checks = detect_ads_and_affiliates(wp_url)
+                RUN_REPORT.append({"platform": "wordpress", "title": title, "url": wp_url, "checks": checks})
+            else:
+                raise ValueError(f"Unsupported WordPress method: {method}")
 
     # ---------------------------
-    # Tistory (semi)
+    # Tistory (semi 또는 API)
     # ---------------------------
-    if cfg.get("tistory", {}).get("enabled"):
+    if (cfg.get("tistory") or {}).get("enabled"):
         tcfg = cfg["tistory"]
-        mode = tcfg.get("method", "semi").lower()
+        mode = (tcfg.get("method") or "semi").lower()
         if mode == "semi" or not tcfg.get("access_token"):
             pack_path = write_tistory_pack(title, html_tis)
-            RUN_REPORT.append({"platform": "tistory", "title": title, "url": None,
-                               "tistory_pack": pack_path, "checks": {"adsense": False, "coupang": False, "amazon": False}})
+            RUN_REPORT.append({
+                "platform": "tistory",
+                "title": title,
+                "url": None,
+                "tistory_pack": pack_path,
+                "checks": {"adsense": False, "coupang": False, "amazon": False},
+            })
         else:
             if dry_run:
                 print("[DRYRUN] Tistory 준비:", title)
@@ -287,12 +289,11 @@ if cfg.get("wordpress", {}).get("enabled"):
                     visibility=tcfg.get("visibility", 3), category_id=tcfg.get("category_id", 0)
                 )
                 print("Tistory 업로드 완료:", res)
-                # API 모드일 땐 URL 파싱 가능하면 추가
 
     # ---------------------------
     # Blogger
     # ---------------------------
-    if cfg.get("blogger", {}).get("enabled"):
+    if (cfg.get("blogger") or {}).get("enabled"):
         if dry_run:
             print("[DRYRUN] Blogger 준비:", title)
         else:
@@ -304,7 +305,7 @@ if cfg.get("wordpress", {}).get("enabled"):
                 token_file=bcfg["token_file"],
                 client_secrets_file=bcfg["client_secrets_file"],
                 publish=bool(bcfg.get("publish", False)),
-                labels=meta.get("tags")
+                labels=meta.get("tags"),
             )
             blog_url = post.get("url") or f"https://www.blogger.com/blog/posts/{bcfg['blog_id']}"
             print("Blogger 업로드 완료:", blog_url)
