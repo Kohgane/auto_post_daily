@@ -47,8 +47,8 @@ wordpress:
   method: xmlrpc                 # ← xmlrpc로 명시
   site_url: "https://kohganes.wordpress.com"
   xmlrpc_url: "https://kohganes.wordpress.com/xmlrpc.php"  # 명시해두면 안전
-  username: "ciuga7134"          # WP.com 사용자명(이메일 아님)
-  app_password: "3ggq hbjk odh4 mp5b"  # Application Password (공백 포함 그대로)
+  username: "$ciuga7134"          # WP.com 사용자명(이메일 아님)
+  app_password: "$3ggq hbjk odh4 mp5b"  # Application Password (공백 포함 그대로)
   default_status: publish
 
 # Tistory (API 대신 반자동 권장)
