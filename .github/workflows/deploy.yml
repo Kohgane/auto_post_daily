@@ -1,0 +1,21 @@
+name: Deploy (manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "true면 실제 업로드"
+        default: "false"
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: |
+          python -V
+          echo "여기까지 뜨면 워크플로 구조 정상입니다."
+
