@@ -264,15 +264,7 @@ def process_post(path: str, cfg: dict, coupang_links: dict, amazon_links: dict, 
     # ---------------------------
     # WordPress 업로드
     # ---------------------------
-    if (cfg.get("wordpress") or {}).get("enabled"):
-        if dry_run:
-            print("[DRYRUN] WordPress 준비:", title)
-        else:
-            wp_cfg = cfg["wordpress"]
-            method = (wp_cfg.get("method") or "xmlrpc").lower()
-            status = wp_cfg.get("default_status", "publish")
-
-            if method == "xmlrpc":
+    if method == "xmlrpc":
     xmlrpc_url = normalize_xmlrpc_url(
         wp_cfg.get("site_url"),
         wp_cfg.get("xmlrpc_url"),
@@ -290,6 +282,10 @@ def process_post(path: str, cfg: dict, coupang_links: dict, amazon_links: dict, 
         tags=meta.get("tags"),
         categories=[category] if category else None,
     )
+    wp_url = res.get("url") or (wp_cfg["site_url"].rstrip("/") + f"/?p={res.get('post_id')}")
+    print("WP 업로드 완료(XML-RPC):", res.get("post_id"), wp_url)
+    checks = detect_ads_and_affiliates(wp_url)
+    RUN_REPORT.append({"platform": "wordpress", "title": title, "url": wp_url, "checks": checks})
 
                 wp_url = res.get("url") or (wp_cfg["site_url"].rstrip("/") + f"/?p={res.get('post_id')}")
                 print("WP 업로드 완료(XML-RPC):", res.get("post_id"), wp_url)
