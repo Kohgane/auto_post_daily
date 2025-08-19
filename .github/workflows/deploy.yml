@@ -20,28 +20,18 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        uses: actions/checkout@v4
 
       - name: Setup Python
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        uses: actions/setup-python@v5
         with:
           python-version: "3.11"
           cache: "pip"
 
-      - name: List repo root
-        run: ls -la
-
       - name: Install deps
-        shell: bash
         run: |
-          set -euo pipefail
           python -m pip install --upgrade pip
-          if [ -f requirements.txt ]; then
-            pip install -r requirements.txt
-          else
-            echo "⚠️ requirements.txt 없음, 기본 패키지만 설치"
-            pip install PyYAML requests cloudinary python-wordpress-xmlrpc google-api-python-client google-auth google-auth-oauthlib
-          fi
+          pip install -r requirements.txt
 
       - name: Restore GCP OAuth files
         run: |
@@ -68,6 +58,7 @@ jobs:
               enabled: true
               insert_after_paragraph: 2
               code: |
+                <!-- Google AdSense - in-article -->
                 <ins class="adsbygoogle" style="display:block"
                      data-ad-client="${ADSENSE_CLIENT}"
                      data-ad-slot="${ADSENSE_SLOT}"
@@ -133,6 +124,7 @@ jobs:
         env:
           APPLY: ${{ github.event.inputs.apply }}
         run: |
+          set -euo pipefail
           mkdir -p out
           echo "Run URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" > out/run_info.txt
           if [ "${APPLY}" = "true" ]; then
@@ -145,20 +137,23 @@ jobs:
             echo "mode=DRY-RUN" >> $GITHUB_OUTPUT
           fi
           REPORT=$(grep -Eo 'REPORT_PATH:.*' out/run.log | sed 's/REPORT_PATH: //')
-          if [ -z "$REPORT" ]; then REPORT="out/last_run_report.json"; fi
+          [ -n "$REPORT" ] || REPORT="out/last_run_report.json"
           echo "report=$REPORT" >> $GITHUB_OUTPUT
 
       - name: Prepare email body from report
         id: prep_email
+        shell: bash
         run: |
           python prepare_email_report.py "${{ steps.run.outputs.report }}" > out/body.out
           BODY=$(sed -n 's/^BODY<<EOF$//,/^EOF$/{ /^BODY<<EOF$/d; /^EOF$/d; p; }' out/body.out)
-          echo "body<<EOF" >> $GITHUB_OUTPUT
-          echo "$BODY" >> $GITHUB_OUTPUT
-          echo "EOF" >> $GITHUB_OUTPUT
+          {
+            echo "body<<EOF"
+            echo "$BODY"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Upload artifacts
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@v4
         with:
           name: last-run-artifacts
           path: |
@@ -171,7 +166,7 @@ jobs:
 
       - name: Send success email (Gmail)
         if: success()
-        uses: dawidd6/action-send-mail@6d98ae34d733f9a723a9e04e94f2f24ba05e1402
+        uses: dawidd6/action-send-mail@v6
         with:
           server_address: ${{ secrets.SMTP_HOST }}
           server_port: ${{ secrets.SMTP_PORT }}
@@ -185,7 +180,7 @@ jobs:
 
       - name: Send failure email (Gmail)
         if: failure()
-        uses: dawidd6/action-send-mail@6d98ae34d733f9a723a9e04e94f2f24ba05e1402
+        uses: dawidd6/action-send-mail@v6
         with:
           server_address: ${{ secrets.SMTP_HOST }}
           server_port: ${{ secrets.SMTP_PORT }}
