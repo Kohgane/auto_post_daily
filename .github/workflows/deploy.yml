@@ -18,10 +18,10 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      - name: "Checkout"
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
 
-      - name: Setup Python
+      - name: "Setup Python"
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: "3.11"
@@ -30,7 +30,7 @@ jobs:
       - name: "Debug: list repo root"
         run: ls -la
 
-      - name: Install deps
+      - name: "Install deps"
         shell: bash
         run: |
           set -euo pipefail
@@ -40,27 +40,20 @@ jobs:
             pip install -r requirements.txt
           else
             echo "requirements.txt not found; installing defaults"
-            pip install \
-              PyYAML \
-              requests \
-              cloudinary \
-              python-wordpress-xmlrpc \
-              google-api-python-client \
-              google-auth \
-              google-auth-oauthlib
+            pip install               PyYAML               requests               cloudinary               python-wordpress-xmlrpc               google-api-python-client               google-auth               google-auth-oauthlib
           fi
 
-      - name: Restore GCP OAuth files
+      - name: "Restore GCP OAuth files"
         shell: bash
+        env:
+          GCP_CREDENTIALS_JSON_B64: ${{ secrets.GCP_CREDENTIALS_JSON_B64 }}
+          GCP_TOKEN_JSON_B64: ${{ secrets.GCP_TOKEN_JSON_B64 }}
         run: |
           set -euo pipefail
           echo "$GCP_CREDENTIALS_JSON_B64" | base64 -d > credentials.json
           echo "$GCP_TOKEN_JSON_B64" | base64 -d > token.json
-        env:
-          GCP_CREDENTIALS_JSON_B64: ${{ secrets.GCP_CREDENTIALS_JSON_B64 }}
-          GCP_TOKEN_JSON_B64: ${{ secrets.GCP_TOKEN_JSON_B64 }}
 
-      - name: Generate config.yaml from Secrets (skip if exists)
+      - name: "Generate config.yaml from Secrets (skip if exists)"
         shell: bash
         env:
           CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
@@ -143,7 +136,7 @@ jobs:
             publish: false
 YAML
 
-      - name: Run deploy (dry-run/apply)
+      - name: "Run deploy (dry-run/apply)"
         id: run
         shell: bash
         env:
@@ -165,7 +158,7 @@ YAML
           if [ -z "$REPORT" ]; then REPORT="out/last_run_report.json"; fi
           echo "report=$REPORT" >> $GITHUB_OUTPUT
 
-      - name: Prepare email body from report
+      - name: "Prepare email body from report"
         id: prep_email
         shell: bash
         run: |
@@ -176,7 +169,7 @@ YAML
           echo "$BODY" >> $GITHUB_OUTPUT
           echo "EOF" >> $GITHUB_OUTPUT
 
-      - name: Upload artifacts
+      - name: "Upload artifacts"
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: last-run-artifacts
@@ -188,7 +181,7 @@ YAML
           if-no-files-found: ignore
           retention-days: 7
 
-      - name: Send success email (Gmail)
+      - name: "Send success email (Gmail)"
         if: success()
         uses: dawidd6/action-send-mail@6d98ae34d733f9a723a9e04e94f2f24ba05e1402
         with:
@@ -196,7 +189,7 @@ YAML
           server_port: ${{ secrets.SMTP_PORT }}          # 465 또는 587
           secure: ${{ secrets.SMTP_PORT == '465' }}      # 465면 true, 아니면 false
           username: ${{ secrets.SMTP_USERNAME }}
-          password: ${{ secrets.SMTP_PASSWORD }}         # Gmail 앱 비밀번호(16자리, 공백X)
+          password: ${{ secrets.SMTP_PASSWORD }}
           subject: "✅ ${{ steps.run.outputs.mode }} — ${{ github.repository }} #${{ github.run_number }}"
           to: ${{ secrets.EMAIL_TO }}
           from: "Blog Bot <${{ secrets.SMTP_USERNAME }}>"
@@ -204,7 +197,7 @@ YAML
           nodemailerdebug: true
           nodemailerlog: true
 
-      - name: Send failure email (Gmail)
+      - name: "Send failure email (Gmail)"
         if: failure()
         uses: dawidd6/action-send-mail@6d98ae34d733f9a723a9e04e94f2f24ba05e1402
         with:
