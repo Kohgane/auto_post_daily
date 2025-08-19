@@ -4,11 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       apply:
-        description: "Post to platforms (true) or dry-run (false)"
+        description: "true면 실제 업로드, false면 드라이런"
         required: true
         default: "false"
   schedule:
-    # 매일 07:30 KST == 22:30 UTC (전날)
+    # 매일 07:30 KST == 22:30 UTC(전날)
     - cron: "30 22 * * *"
 
 permissions:
@@ -20,11 +20,11 @@ jobs:
 
     steps:
       - name: Checkout
-        # actions/checkout v4 (full SHA pin)
+        # actions/checkout@v4.2.2 (SHA pinned)
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        # ref: v4.2.2
+
       - name: Setup Python
-        # actions/setup-python v5.6.0 (full SHA pin)
+        # actions/setup-python@v5.6.0 (SHA pinned)
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: "3.11"
@@ -35,68 +35,157 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Dry-run or Apply
-        id: deploy_run
+      # ---- (선택) config.yaml을 Secrets로부터 생성하고 싶을 때만 사용 ----
+      # 이미 레포에 config.yaml이 있다면 이 스텝을 제거해도 됩니다.
+      - name: Generate config.yaml from Secrets
+        run: |
+          cat > config.yaml <<'YAML'
+          posts_dir: posts
+
+          cloudinary:
+            enabled: true
+            cloud_name: ${CLOUDINARY_CLOUD_NAME}
+            api_key: ${CLOUDINARY_API_KEY}
+            api_secret: ${CLOUDINARY_API_SECRET}
+            folder: blog_uploads
+
+          ads:
+            adsense:
+              enabled: true
+              insert_after_paragraph: 2
+              code: |
+                <!-- Google AdSense - in-article -->
+                <ins class="adsbygoogle" style="display:block"
+                     data-ad-client="${ADSENSE_CLIENT}"   <!-- 예: ca-pub-1234… -->
+                     data-ad-slot="${ADSENSE_SLOT}"       <!-- 예: 1234567890 -->
+                     data-ad-format="auto"
+                     data-full-width-responsive="true"></ins>
+                <script>(adsbygoogle=window.adsbygoogle||[]).push({});</script>
+            coupang:
+              enabled: false
+
+          coupang_notice:
+            enabled: true
+            notice_html: |
+              <p>※ 본 글에는 제휴 링크가 포함되어 있습니다. 이 링크를 통해 구매 시, 작성자는 일정 수수료를 받을 수 있습니다.</p>
+            common_links_enabled: true
+            common_key: "common"
+
+          affiliates:
+            exclude_categories: ["music", "movies"]
+            providers:
+              coupang: true
+              amazon: true
+
+          wordpress:
+            enabled: true
+            method: xmlrpc
+            site_url: "${WP_SITE_URL}"
+            xmlrpc_url: "${WP_XMLRPC_URL}"
+            username: "${WP_USERNAME}"
+            app_password: "${WP_APP_PASSWORD}"
+            default_status: publish
+
+          tistory:
+            enabled: true
+            method: semi
+            access_token: ""
+            blog_name: "origination"
+            visibility: 0
+            category_id: 0
+            semi_auto_publish: true
+
+          blogger:
+            enabled: true
+            client_secrets_file: "credentials.json"
+            token_file: "token.json"
+            blog_id: "${BLOGGER_BLOG_ID}"
+            publish: false
+          YAML
         env:
-          # 필요 시 환경변수 전달 (없으면 삭제해도 됨)
-          # 예: CLOUDINARY_URL, WP creds 등은 config.yaml로 읽는 구조면 불필요
+          CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
+          CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
+          CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
+          ADSENSE_CLIENT: ${{ secrets.ADSENSE_CLIENT }}   # 예: ca-pub-1234…
+          ADSENSE_SLOT: ${{ secrets.ADSENSE_SLOT }}       # 예: 1234567890
+          WP_SITE_URL: ${{ secrets.WP_SITE_URL }}
+          WP_XMLRPC_URL: ${{ secrets.WP_XMLRPC_URL }}
+          WP_USERNAME: ${{ secrets.WP_USERNAME }}
+          WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
+          BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
+
+      - name: Restore GCP OAuth files for Blogger
+        run: |
+          echo "$GCP_CREDENTIALS_JSON_B64" | base64 -d > credentials.json
+          echo "$GCP_TOKEN_JSON_B64" | base64 -d > token.json
+        env:
+          GCP_CREDENTIALS_JSON_B64: ${{ secrets.GCP_CREDENTIALS_JSON_B64 }}
+          GCP_TOKEN_JSON_B64: ${{ secrets.GCP_TOKEN_JSON_B64 }}
+
+      - name: Run deploy (dry-run/apply)
+        id: run
+        env:
           APPLY: ${{ github.event.inputs.apply }}
         run: |
-          echo "Run URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" > run_info.txt
+          mkdir -p out
           if [ "${APPLY}" = "true" ]; then
-            python deploy_all.py --apply | tee deploy_log.txt
-            echo "mode=apply" >> $GITHUB_OUTPUT
+            echo "MODE=APPLY"
+            python deploy_all.py --apply | tee out/run.log
+            echo "mode=APPLY" >> $GITHUB_OUTPUT
           else
-            python deploy_all.py --dry-run | tee deploy_log.txt
-            echo "mode=dry-run" >> $GITHUB_OUTPUT
+            echo "MODE=DRY-RUN"
+            python deploy_all.py --dry-run | tee out/run.log
+            echo "mode=DRY-RUN" >> $GITHUB_OUTPUT
           fi
+          # 보고서 경로 추출(없으면 기본값)
+          REPORT=$(grep -Eo 'REPORT_PATH:.*' out/run.log | sed 's/REPORT_PATH: //')
+          if [ -z "$REPORT" ]; then REPORT="out/last_run_report.json"; fi
+          echo "report=$REPORT" >> $GITHUB_OUTPUT
 
-      - name: Upload artifacts (tistory pack, logs)
-        # actions/upload-artifact v4 (full SHA pin)
+      - name: Upload artifacts (tistory pack, logs, report)
+        # actions/upload-artifact@v4 (SHA pinned)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: tistory_and_logs
+          name: last-run-artifacts
           path: |
+            out/run.log
+            ${{ steps.run.outputs.report }}
             tistory_out/**
-            deploy_log.txt
-            run_info.txt
-          if-no-files-found: warn
+          if-no-files-found: ignore
           retention-days: 7
 
       - name: Send email via Gmail (success)
-        if: ${{ success() }}
-        # dawidd6/action-send-mail v6 (full SHA pin)
+        if: success()
+        # dawidd6/action-send-mail@v6 (SHA pinned)
         uses: dawidd6/action-send-mail@6d98ae34d733f9a723a9e04e94f2f24ba05e1402
         with:
-          server_address: smtp.gmail.com
-          server_port: 465
+          server_address: ${{ secrets.SMTP_HOST }}
+          server_port: ${{ secrets.SMTP_PORT }}
           secure: true
-          username: ${{ secrets.GMAIL_USERNAME }}
-          password: ${{ secrets.GMAIL_APP_PASSWORD }}
-          subject: "✅ Daily deploy (${{ steps.deploy_run.outputs.mode || 'dry-run' }}) — ${{ github.repository }}"
-          to: ${{ secrets.NOTIFY_TO }}
-          from: "Blog Bot <${{ secrets.GMAIL_USERNAME }}>"
+          username: ${{ secrets.SMTP_USERNAME }}
+          password: ${{ secrets.SMTP_PASSWORD }}
+          subject: "✅ ${{ steps.run.outputs.mode }} — ${{ github.repository }} #${{ github.run_number }}"
+          to: ${{ secrets.EMAIL_TO }}
+          from: "Blog Bot <${{ secrets.SMTP_USERNAME }}>"
           content_type: text/html
           html_body: |
-            <p>Workflow run finished successfully.</p>
-            <p><a href="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}">Open run</a></p>
-            <p>You can download the artifact <b>tistory_and_logs</b> from the run page.</p>
-            <p>Mode: <b>${{ steps.deploy_run.outputs.mode || 'dry-run' }}</b></p>
-        # 실패 메일은 아래 스텝에서 보냄
+            <p>Run: <a href="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}">open</a></p>
+            <p>Mode: <b>${{ steps.run.outputs.mode }}</b></p>
+            <p>Artifacts: run page → <b>last-run-artifacts</b></p>
 
       - name: Send email via Gmail (failure)
-        if: ${{ failure() }}
+        if: failure()
         uses: dawidd6/action-send-mail@6d98ae34d733f9a723a9e04e94f2f24ba05e1402
         with:
-          server_address: smtp.gmail.com
-          server_port: 465
+          server_address: ${{ secrets.SMTP_HOST }}
+          server_port: ${{ secrets.SMTP_PORT }}
           secure: true
-          username: ${{ secrets.GMAIL_USERNAME }}
-          password: ${{ secrets.GMAIL_APP_PASSWORD }}
-          subject: "❌ Daily deploy FAILED — ${{ github.repository }}"
-          to: ${{ secrets.NOTIFY_TO }}
-          from: "Blog Bot <${{ secrets.GMAIL_USERNAME }}>"
+          username: ${{ secrets.SMTP_USERNAME }}
+          password: ${{ secrets.SMTP_PASSWORD }}
+          subject: "❌ FAILED — ${{ github.repository }} #${{ github.run_number }}"
+          to: ${{ secrets.EMAIL_TO }}
+          from: "Blog Bot <${{ secrets.SMTP_USERNAME }}>"
           content_type: text/html
           html_body: |
-            <p>Workflow run failed.</p>
-            <p><a href="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}">Open run</a> for logs.</p>
+            <p>Run: <a href="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}">open</a></p>
+            <p>Artifacts: run page → <b>last-run-artifacts</b></p>
