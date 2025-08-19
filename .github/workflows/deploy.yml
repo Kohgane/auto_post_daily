@@ -70,77 +70,9 @@ jobs:
           set -euo pipefail
           if [ -f config.yaml ]; then
             echo "config.yaml already exists. Skipping generation."
-            exit 0
+          else
+            python -c 'import os,yaml; ads_code="<!-- Google AdSense - in-article -->\n<ins class=\"adsbygoogle\" style=\"display:block\"\n     data-ad-client=\"%s\"\n     data-ad-slot=\"%s\"\n     data-ad-format=\"auto\"\n     data-full-width-responsive=\"true\"></ins>\n<script>(adsbygoogle=window.adsbygoogle||[]).push({});</script>" % (os.environ.get("ADSENSE_CLIENT",""), os.environ.get("ADSENSE_SLOT","")); cfg={"posts_dir":"posts","cloudinary":{"enabled":True,"cloud_name":os.environ.get("CLOUDINARY_CLOUD_NAME",""),"api_key":os.environ.get("CLOUDINARY_API_KEY",""),"api_secret":os.environ.get("CLOUDINARY_API_SECRET",""),"folder":"blog_uploads"},"ads":{"adsense":{"enabled":True,"insert_after_paragraph":2,"code":ads_code},"coupang":{"enabled":False}},"coupang_notice":{"enabled":True,"notice_html":"<p>※ 본 글에는 제휴 링크가 포함되어 있습니다. 이 링크를 통해 구매 시, 작성자는 일정 수수료를 받을 수 있습니다.</p>","common_links_enabled":True,"common_key":"common"},"affiliates":{"exclude_categories":["music","movies"],"providers":{"coupang":True,"amazon":True}},"wordpress":{"enabled":True,"method":"xmlrpc","site_url":os.environ.get("WP_SITE_URL",""),"xmlrpc_url":os.environ.get("WP_XMLRPC_URL",""),"username":os.environ.get("WP_USERNAME",""),"app_password":os.environ.get("WP_APP_PASSWORD",""),"default_status":"publish"},"tistory":{"enabled":True,"method":"semi","access_token":"","blog_name":"origination","visibility":0,"category_id":0,"semi_auto_publish":True},"blogger":{"enabled":True,"client_secrets_file":"credentials.json","token_file":"token.json","blog_id":os.environ.get("BLOGGER_BLOG_ID",""),"publish":False}}; open("config.yaml","w",encoding="utf-8").write(yaml.safe_dump(cfg, allow_unicode=True, sort_keys=False))'
           fi
-          python - <<'PY'
-          import os, yaml
-          cfg = {
-              "posts_dir": "posts",
-              "cloudinary": {
-                  "enabled": True,
-                  "cloud_name": os.environ.get("CLOUDINARY_CLOUD_NAME", ""),
-                  "api_key": os.environ.get("CLOUDINARY_API_KEY", ""),
-                  "api_secret": os.environ.get("CLOUDINARY_API_SECRET", ""),
-                  "folder": "blog_uploads",
-              },
-              "ads": {
-                  "adsense": {
-                      "enabled": True,
-                      "insert_after_paragraph": 2,
-                      "code": |
-           <!-- Google AdSense - in-article -->
-           <ins class="adsbygoogle" style="display:block"
-           data-ad-client="${ADSENSE_CLIENT}"   # 예: ca-pub-1234…
-           data-ad-slot="${ADSENSE_SLOT}"       # 예: 1234567890
-           data-ad-format="auto"
-           data-full-width-responsive="true"></ins>
-           <script>(adsbygoogle=window.adsbygoogle||[]).push({});</script>""".format(
-                          ADSENSE_CLIENT=os.environ.get("ADSENSE_CLIENT", ""),
-                          ADSENSE_SLOT=os.environ.get("ADSENSE_SLOT", ""),
-                      ),
-                  },
-                  "coupang": {"enabled": False},
-              },
-              "coupang_notice": {
-                  "enabled": True,
-                  "notice_html": "<p>※ 본 글에는 제휴 링크가 포함되어 있습니다. 이 링크를 통해 구매 시, 작성자는 일정 수수료를 받을 수 있습니다.</p>",
-                  "common_links_enabled": True,
-                  "common_key": "common",
-              },
-              "affiliates": {
-                  "exclude_categories": ["music", "movies"],
-                  "providers": {"coupang": True, "amazon": True},
-              },
-              "wordpress": {
-                  "enabled": True,
-                  "method": "xmlrpc",
-                  "site_url": os.environ.get("WP_SITE_URL", ""),
-                  "xmlrpc_url": os.environ.get("WP_XMLRPC_URL", ""),
-                  "username": os.environ.get("WP_USERNAME", ""),
-                  "app_password": os.environ.get("WP_APP_PASSWORD", ""),
-                  "default_status": "publish",
-              },
-              "tistory": {
-                  "enabled": True,
-                  "method": "semi",
-                  "access_token": "",
-                  "blog_name": "origination",
-                  "visibility": 0,
-                  "category_id": 0,
-                  "semi_auto_publish": True,
-              },
-              "blogger": {
-                  "enabled": True,
-                  "client_secrets_file": "credentials.json",
-                  "token_file": "token.json",
-                  "blog_id": os.environ.get("BLOGGER_BLOG_ID", ""),
-                  "publish": False,
-              },
-          }
-          with open("config.yaml", "w", encoding="utf-8") as f:
-              yaml.safe_dump(cfg, f, allow_unicode=True, sort_keys=False)
-          print("Generated config.yaml")
-PY
 
       - name: "Run deploy (dry-run/apply)"
         id: run
