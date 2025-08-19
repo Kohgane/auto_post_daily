@@ -8,6 +8,45 @@ import random
 import datetime
 import requests
 from typing import Dict, Any, List
+# 파일 상단 import 아래 쪽에 추가
+from urllib.parse import urlparse
+
+def normalize_xmlrpc_url(site_url: str | None, xmlrpc_url: str | None) -> str:
+    """
+    - 공백 제거
+    - 스킴 없으면 https:// 붙임
+    - xmlrpc_url가 비어있으면 site_url + /xmlrpc.php
+    - 끝이 /xmlrpc.php 아니면 강제로 /xmlrpc.php 붙임
+    """
+    def _add_scheme(u: str) -> str:
+        u = u.strip().strip('"').strip("'")
+        if not u:
+            return u
+        if not (u.startswith("http://") or u.startswith("https://")):
+            u = "https://" + u
+        return u
+
+    xml = (xmlrpc_url or "").strip()
+    site = (site_url or "").strip()
+
+    if xml:
+        xml = _add_scheme(xml)
+        # trailing slash 정리
+        if xml.endswith("/"):
+            xml = xml[:-1]
+        # /xmlrpc.php로 끝나지 않으면 보정
+        if not xml.lower().endswith("/xmlrpc.php"):
+            # 혹시 이미 포함되어 있는데 쿼리 등이 붙은 케이스는 그대로 둠
+            parsed = urlparse(xml)
+            if parsed.path.lower().endswith("/xmlrpc.php"):
+                return xml
+            xml = xml.rstrip("/") + "/xmlrpc.php"
+        return xml
+
+    # xmlrpc_url 미지정 → site_url 기준 생성
+    site = _add_scheme(site).rstrip("/")
+    return site + "/xmlrpc.php"
+
 
 from utils import load_post, find_img_srcs, inject_ads   # inject_ads는 기존 utils에 있던 함수 사용
 from cloudinary_uploader import init_cloudinary, upload_local_image
@@ -234,20 +273,24 @@ def process_post(path: str, cfg: dict, coupang_links: dict, amazon_links: dict, 
             status = wp_cfg.get("default_status", "publish")
 
             if method == "xmlrpc":
-                xmlrpc_url = wp_cfg.get("xmlrpc_url") or (wp_cfg["site_url"].rstrip("/") + "/xmlrpc.php")
-                print("DEBUG xmlrpc_url:", xmlrpc_url)  # 디버그 출력
+    xmlrpc_url = normalize_xmlrpc_url(
+        wp_cfg.get("site_url"),
+        wp_cfg.get("xmlrpc_url"),
+    )
+    print("DEBUG xmlrpc_url:", repr(xmlrpc_url))  # repr로 공백/따옴표까지 확인
 
-                res = publish_wordpress_xmlrpc(
-                    xmlrpc_url=xmlrpc_url,
-                    username=wp_cfg["username"],
-                    app_password=wp_cfg["app_password"],
-                    title=title,
-                    content=html_wp,
-                    status=status,
-                    slug=slug,
-                    tags=meta.get("tags"),
-                    categories=[category] if category else None,
-                )
+    res = publish_wordpress_xmlrpc(
+        xmlrpc_url=xmlrpc_url,
+        username=wp_cfg["username"],
+        app_password=wp_cfg["app_password"],
+        title=title,
+        content=html_wp,
+        status=status,
+        slug=slug,
+        tags=meta.get("tags"),
+        categories=[category] if category else None,
+    )
+
                 wp_url = res.get("url") or (wp_cfg["site_url"].rstrip("/") + f"/?p={res.get('post_id')}")
                 print("WP 업로드 완료(XML-RPC):", res.get("post_id"), wp_url)
                 checks = detect_ads_and_affiliates(wp_url)
