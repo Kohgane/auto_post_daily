@@ -8,7 +8,8 @@ on:
         required: true
         default: "false"
   schedule:
-    - cron: "30 22 * * *"  # 매일 07:30 KST == 22:30 UTC(전날)
+    # 매일 07:30 KST == 22:30 UTC(전날)
+    - cron: "30 22 * * *"
 
 permissions:
   contents: read
@@ -16,6 +17,7 @@ permissions:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -24,9 +26,9 @@ jobs:
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: "3.11"
-          cache: pip
+          cache: "pip"
 
-      - name: Debug: list repo root
+      - name: List repo root
         run: ls -la
 
       - name: Install deps
@@ -35,32 +37,84 @@ jobs:
           set -euo pipefail
           python -m pip install --upgrade pip
           if [ -f requirements.txt ]; then
-            echo "Found requirements.txt"
             pip install -r requirements.txt
           else
-            echo "requirements.txt not found; installing defaults"
-            pip install \
-              PyYAML \
-              requests \
-              cloudinary \
-              python-wordpress-xmlrpc \
-              google-api-python-client \
-              google-auth \
-              google-auth-oauthlib
+            echo "⚠️ requirements.txt 없음, 기본 패키지만 설치"
+            pip install PyYAML requests cloudinary python-wordpress-xmlrpc google-api-python-client google-auth google-auth-oauthlib
           fi
 
       - name: Restore GCP OAuth files
-        shell: bash
+        run: |
+          echo "$GCP_CREDENTIALS_JSON_B64" | base64 -d > credentials.json
+          echo "$GCP_TOKEN_JSON_B64" | base64 -d > token.json
         env:
           GCP_CREDENTIALS_JSON_B64: ${{ secrets.GCP_CREDENTIALS_JSON_B64 }}
           GCP_TOKEN_JSON_B64: ${{ secrets.GCP_TOKEN_JSON_B64 }}
-        run: |
-          set -euo pipefail
-          echo "$GCP_CREDENTIALS_JSON_B64" | base64 -d > credentials.json
-          echo "$GCP_TOKEN_JSON_B64" | base64 -d > token.json
 
-      - name: Generate config.yaml from Secrets (skip if exists)
-        shell: bash
+      - name: Generate config.yaml from Secrets
+        run: |
+          cat > config.yaml <<'YAML'
+          posts_dir: posts
+
+          cloudinary:
+            enabled: true
+            cloud_name: ${CLOUDINARY_CLOUD_NAME}
+            api_key: ${CLOUDINARY_API_KEY}
+            api_secret: ${CLOUDINARY_API_SECRET}
+            folder: blog_uploads
+
+          ads:
+            adsense:
+              enabled: true
+              insert_after_paragraph: 2
+              code: |
+                <ins class="adsbygoogle" style="display:block"
+                     data-ad-client="${ADSENSE_CLIENT}"
+                     data-ad-slot="${ADSENSE_SLOT}"
+                     data-ad-format="auto"
+                     data-full-width-responsive="true"></ins>
+                <script>(adsbygoogle=window.adsbygoogle||[]).push({});</script>
+            coupang:
+              enabled: false
+
+          coupang_notice:
+            enabled: true
+            notice_html: |
+              <p>※ 본 글에는 제휴 링크가 포함되어 있습니다. 이 링크를 통해 구매 시, 작성자는 일정 수수료를 받을 수 있습니다.</p>
+            common_links_enabled: true
+            common_key: "common"
+
+          affiliates:
+            exclude_categories: ["music", "movies"]
+            providers:
+              coupang: true
+              amazon: true
+
+          wordpress:
+            enabled: true
+            method: xmlrpc
+            site_url: "${WP_SITE_URL}"
+            xmlrpc_url: "${WP_XMLRPC_URL}"
+            username: "${WP_USERNAME}"
+            app_password: "${WP_APP_PASSWORD}"
+            default_status: publish
+
+          tistory:
+            enabled: true
+            method: semi
+            access_token: ""
+            blog_name: "origination"
+            visibility: 0
+            category_id: 0
+            semi_auto_publish: true
+
+          blogger:
+            enabled: true
+            client_secrets_file: "credentials.json"
+            token_file: "token.json"
+            blog_id: "${BLOGGER_BLOG_ID}"
+            publish: false
+          YAML
         env:
           CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
           CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
@@ -72,92 +126,6 @@ jobs:
           WP_USERNAME: ${{ secrets.WP_USERNAME }}
           WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
           BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
-        run: |
-          set -euo pipefail
-          if [ -f config.yaml ]; then
-            echo "config.yaml already exists. Skipping generation."
-          else
-            {
-              printf '%s\n' 'posts_dir: posts'
-              printf '%s\n' ''
-              printf '%s\n' 'cloudinary:'
-              printf '%s\n' '  enabled: true'
-              printf '%s\n' '  cloud_name: "'"${CLOUDINARY_CLOUD_NAME}"'"'
-              printf '%s\n' '  api_key: "'"${CLOUDINARY_API_KEY}"'"'
-              printf '%s\n' '  api_secret: "'"${CLOUDINARY_API_SECRET}"'"'
-              printf '%s\n' '  folder: blog_uploads'
-              printf '%s\n' ''
-              printf '%s\n' 'ads:'
-              printf '%s\n' '  adsense:'
-              printf '%s\n' '    enabled: true'
-              printf '%s\n' '    insert_after_paragraph: 2'
-              printf '%s\n' '    code: |'
-              printf '%s\n' '      <!-- Google AdSense - in-article -->'
-              printf '%s\n' '      <ins class="adsbygoogle" style="display:block"'
-              printf '%s\n' '           data-ad-client="'"${ADSENSE_CLIENT}"'"'
-              printf '%s\n' '           data-ad-slot="'"${ADSENSE_SLOT}"'"'
-              printf '%s\n' '           data-ad-format="auto"'
-              printf '%s\n' '           data-full-width-responsive="true"></ins>'
-              printf '%s\n' '      <script>(adsbygoogle=window.adsbygoogle||[]).push({});</script>'
-              printf '%s\n' '  coupang:'
-              printf '%s\n' '    enabled: false'
-              printf '%s\n' ''
-              printf '%s\n' 'coupang_notice:'
-              printf '%s\n' '  enabled: true'
-              printf '%s\n' '  notice_html: |'
-              printf '%s\n' '    <p>※ 본 글에는 제휴 링크가 포함되어 있습니다. 이 링크를 통해 구매 시, 작성자는 일정 수수료를 받을 수 있습니다.</p>'
-              printf '%s\n' '  common_links_enabled: true'
-              printf '%s\n' '  common_key: "common"'
-              printf '%s\n' ''
-              printf '%s\n' 'affiliates:'
-              printf '%s\n' '  exclude_categories: ["music", "movies"]'
-              printf '%s\n' '  providers:'
-              printf '%s\n' '    coupang: true'
-              printf '%s\n' '    amazon: true'
-              printf '%s\n' ''
-              printf '%s\n' 'wordpress:'
-              printf '%s\n' '  enabled: true'
-              printf '%s\n' '  method: xmlrpc'
-              printf '%s\n' '  site_url: "'"${WP_SITE_URL}"'"'
-              printf '%s\n' '  xmlrpc_url: "'"${WP_XMLRPC_URL}"'"'
-              printf '%s\n' '  username: "'"${WP_USERNAME}"'"'
-              printf '%s\n' '  app_password: "'"${WP_APP_PASSWORD}"'"'
-              printf '%s\n' '  default_status: publish'
-              printf '%s\n' ''
-              printf '%s\n' 'tistory:'
-              printf '%s\n' '  enabled: true'
-              printf '%s\n' '  method: semi'
-              printf '%s\n' '  access_token: ""'
-              printf '%s\n' '  blog_name: "origination"'
-              printf '%s\n' '  visibility: 0'
-              printf '%s\n' '  category_id: 0'
-              printf '%s\n' '  semi_auto_publish: true'
-              printf '%s\n' ''
-              printf '%s\n' 'blogger:'
-              printf '%s\n' '  enabled: true'
-              printf '%s\n' '  client_secrets_file: "credentials.json"'
-              printf '%s\n' '  token_file: "token.json"'
-              printf '%s\n' '  blog_id: "'"${BLOGGER_BLOG_ID}"'"'
-              printf '%s\n' '  publish: false'
-            } > config.yaml
-            echo "Generated config.yaml"
-          fi
-
-      - name: Locate deploy scripts
-        id: locate
-        shell: bash
-        run: |
-          set -euo pipefail
-          DEPLOY=$(git ls-files | grep -E '(^|/)deploy_all\.py$' | head -n1 || true)
-          if [ -z "${DEPLOY:-}" ]; then DEPLOY=$(find . -type f -name deploy_all.py | head -n1 || true); fi
-          if [ -z "${DEPLOY:-}" ]; then echo "::error::deploy_all.py not found"; find . -maxdepth 2 -type d -print; exit 1; fi
-          REPORTER=$(git ls-files | grep -E '(^|/)prepare_email_report\.py$' | head -n1 || true)
-          if [ -z "${REPORTER:-}" ]; then REPORTER=$(find . -type f -name prepare_email_report.py | head -n1 || true); fi
-          if [ -z "${REPORTER:-}" ]; then echo "::error::prepare_email_report.py not found"; exit 1; fi
-          echo "deploy=${DEPLOY}" >> "$GITHUB_OUTPUT"
-          echo "reporter=${REPORTER}" >> "$GITHUB_OUTPUT"
-          echo "Found DEPLOY=$DEPLOY"
-          echo "Found REPORTER=$REPORTER"
 
       - name: Run deploy (dry-run/apply)
         id: run
@@ -165,32 +133,29 @@ jobs:
         env:
           APPLY: ${{ github.event.inputs.apply }}
         run: |
-          set -euo pipefail
           mkdir -p out
           echo "Run URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" > out/run_info.txt
           if [ "${APPLY}" = "true" ]; then
             echo "MODE=APPLY"
-            python "${{ steps.locate.outputs.deploy }}" --apply | tee out/run.log
-            echo "mode=APPLY" >> "$GITHUB_OUTPUT"
+            python deploy_all.py --apply | tee out/run.log
+            echo "mode=APPLY" >> $GITHUB_OUTPUT
           else
             echo "MODE=DRY-RUN"
-            python "${{ steps.locate.outputs.deploy }}" --dry-run | tee out/run.log
-            echo "mode=DRY-RUN" >> "$GITHUB_OUTPUT"
+            python deploy_all.py --dry-run | tee out/run.log
+            echo "mode=DRY-RUN" >> $GITHUB_OUTPUT
           fi
           REPORT=$(grep -Eo 'REPORT_PATH:.*' out/run.log | sed 's/REPORT_PATH: //')
           if [ -z "$REPORT" ]; then REPORT="out/last_run_report.json"; fi
-          echo "report=$REPORT" >> "$GITHUB_OUTPUT"
+          echo "report=$REPORT" >> $GITHUB_OUTPUT
 
       - name: Prepare email body from report
         id: prep_email
-        shell: bash
         run: |
-          set -euo pipefail
-          python "${{ steps.locate.outputs.reporter }}" "${{ steps.run.outputs.report }}" > out/body.out
+          python prepare_email_report.py "${{ steps.run.outputs.report }}" > out/body.out
           BODY=$(sed -n 's/^BODY<<EOF$//,/^EOF$/{ /^BODY<<EOF$/d; /^EOF$/d; p; }' out/body.out)
-          echo "body<<EOF" >> "$GITHUB_OUTPUT"
-          echo "$BODY" >> "$GITHUB_OUTPUT"
-          echo "EOF" >> "$GITHUB_OUTPUT"
+          echo "body<<EOF" >> $GITHUB_OUTPUT
+          echo "$BODY" >> $GITHUB_OUTPUT
+          echo "EOF" >> $GITHUB_OUTPUT
 
       - name: Upload artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -208,35 +173,29 @@ jobs:
         if: success()
         uses: dawidd6/action-send-mail@6d98ae34d733f9a723a9e04e94f2f24ba05e1402
         with:
-          server_address: smtp.gmail.com
+          server_address: ${{ secrets.SMTP_HOST }}
           server_port: ${{ secrets.SMTP_PORT }}
-          secure: ${{ secrets.SMTP_PORT == '465' }}
+          secure: true
           username: ${{ secrets.SMTP_USERNAME }}
           password: ${{ secrets.SMTP_PASSWORD }}
           subject: "✅ ${{ steps.run.outputs.mode }} — ${{ github.repository }} #${{ github.run_number }}"
           to: ${{ secrets.EMAIL_TO }}
           from: "Blog Bot <${{ secrets.SMTP_USERNAME }}>"
-          content_type: text/html
           html_body: ${{ steps.prep_email.outputs.body }}
-          nodemailerdebug: true
-          nodemailerlog: true
 
       - name: Send failure email (Gmail)
         if: failure()
         uses: dawidd6/action-send-mail@6d98ae34d733f9a723a9e04e94f2f24ba05e1402
         with:
-          server_address: smtp.gmail.com
+          server_address: ${{ secrets.SMTP_HOST }}
           server_port: ${{ secrets.SMTP_PORT }}
-          secure: ${{ secrets.SMTP_PORT == '465' }}
+          secure: true
           username: ${{ secrets.SMTP_USERNAME }}
           password: ${{ secrets.SMTP_PASSWORD }}
           subject: "❌ FAILED — ${{ github.repository }} #${{ github.run_number }}"
           to: ${{ secrets.EMAIL_TO }}
           from: "Blog Bot <${{ secrets.SMTP_USERNAME }}>"
-          content_type: text/html
           html_body: |
             <p>Run failed. See logs:</p>
             <p><a href="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}">Open run</a></p>
             <p>Artifacts: run page → <b>last-run-artifacts</b></p>
-          nodemailerdebug: true
-          nodemailerlog: true
