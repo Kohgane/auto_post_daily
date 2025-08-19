@@ -87,7 +87,8 @@ jobs:
                   "adsense": {
                       "enabled": True,
                       "insert_after_paragraph": 2,
-                      "code": |<!-- Google AdSense - in-article -->
+                      "code": |
+           <!-- Google AdSense - in-article -->
            <ins class="adsbygoogle" style="display:block"
            data-ad-client="${ADSENSE_CLIENT}"   # 예: ca-pub-1234…
            data-ad-slot="${ADSENSE_SLOT}"       # 예: 1234567890
