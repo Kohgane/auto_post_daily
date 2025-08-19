@@ -27,7 +27,7 @@ jobs:
           python-version: "3.11"
           cache: "pip"
 
-      - name: Debug: list repo root
+      - name: "Debug: list repo root"
         run: ls -la
 
       - name: Install deps
@@ -50,7 +50,6 @@ jobs:
               google-auth-oauthlib
           fi
 
-      # ── Blogger OAuth 파일 복원 (Secrets에 base64로 넣어둔 credentials/token) ──
       - name: Restore GCP OAuth files
         shell: bash
         run: |
@@ -61,7 +60,6 @@ jobs:
           GCP_CREDENTIALS_JSON_B64: ${{ secrets.GCP_CREDENTIALS_JSON_B64 }}
           GCP_TOKEN_JSON_B64: ${{ secrets.GCP_TOKEN_JSON_B64 }}
 
-      # ── config.yaml 생성 (레포에 이미 있으면 건너뜀) ──
       - name: Generate config.yaml from Secrets (skip if exists)
         shell: bash
         env:
@@ -145,7 +143,6 @@ jobs:
             publish: false
 YAML
 
-      # ── 배포 실행 (deploy_all.py가 out/last_run_report.json 생성) ──
       - name: Run deploy (dry-run/apply)
         id: run
         shell: bash
@@ -168,7 +165,6 @@ YAML
           if [ -z "$REPORT" ]; then REPORT="out/last_run_report.json"; fi
           echo "report=$REPORT" >> $GITHUB_OUTPUT
 
-      # ── 이메일 본문 준비 (prepare_email_report.py로 HTML 생성) ──
       - name: Prepare email body from report
         id: prep_email
         shell: bash
@@ -180,7 +176,6 @@ YAML
           echo "$BODY" >> $GITHUB_OUTPUT
           echo "EOF" >> $GITHUB_OUTPUT
 
-      # ── 아티팩트 업로드 (리포트/로그/티스토리팩) ──
       - name: Upload artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -193,7 +188,6 @@ YAML
           if-no-files-found: ignore
           retention-days: 7
 
-      # ── 성공 이메일 (본문에 URL/광고감지 포함) ──
       - name: Send success email (Gmail)
         if: success()
         uses: dawidd6/action-send-mail@6d98ae34d733f9a723a9e04e94f2f24ba05e1402
@@ -210,7 +204,6 @@ YAML
           nodemailerdebug: true
           nodemailerlog: true
 
-      # ── 실패 이메일 ──
       - name: Send failure email (Gmail)
         if: failure()
         uses: dawidd6/action-send-mail@6d98ae34d733f9a723a9e04e94f2f24ba05e1402
