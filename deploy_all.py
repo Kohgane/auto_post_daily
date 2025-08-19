@@ -19,7 +19,7 @@ def normalize_xmlrpc_url(site_url: str | None, xmlrpc_url: str | None) -> str:
     - 끝이 /xmlrpc.php 아니면 강제로 /xmlrpc.php 붙임
     """
     def _add_scheme(u: str) -> str:
-        u = u.strip().strip('"').strip("'")
+        u = (u or "").strip().strip('"').strip("'")
         if not u:
             return u
         if not (u.startswith("http://") or u.startswith("https://")):
@@ -28,6 +28,20 @@ def normalize_xmlrpc_url(site_url: str | None, xmlrpc_url: str | None) -> str:
 
     xml = (xmlrpc_url or "").strip()
     site = (site_url or "").strip()
+
+    if xml:
+        xml = _add_scheme(xml)
+        if xml.endswith("/"):
+            xml = xml[:-1]
+        if not xml.lower().endswith("/xmlrpc.php"):
+            parsed = urlparse(xml)
+            if not parsed.path.lower().endswith("/xmlrpc.php"):
+                xml = xml.rstrip("/") + "/xmlrpc.php"
+        return xml
+
+    site = _add_scheme(site).rstrip("/")
+    return site + "/xmlrpc.php"
+
 
     if xml:
         xml = _add_scheme(xml)
@@ -264,29 +278,32 @@ def process_post(path: str, cfg: dict, coupang_links: dict, amazon_links: dict, 
     # ---------------------------
     # WordPress 업로드
     # ---------------------------
-    if method == "xmlrpc":
-    xmlrpc_url = normalize_xmlrpc_url(
-        wp_cfg.get("site_url"),
-        wp_cfg.get("xmlrpc_url"),
-    )
-    print("DEBUG xmlrpc_url:", repr(xmlrpc_url))  # repr로 공백/따옴표까지 확인
+    if (cfg.get("wordpress") or {}).get("enabled"):
+        if dry_run:
+            print("[DRYRUN] WordPress 준비:", title)
+        else:
+            wp_cfg = cfg["wordpress"]
+            method = (wp_cfg.get("method") or "xmlrpc").lower()
+            status = wp_cfg.get("default_status", "publish")
 
-    res = publish_wordpress_xmlrpc(
-        xmlrpc_url=xmlrpc_url,
-        username=wp_cfg["username"],
-        app_password=wp_cfg["app_password"],
-        title=title,
-        content=html_wp,
-        status=status,
-        slug=slug,
-        tags=meta.get("tags"),
-        categories=[category] if category else None,
-    )
-    wp_url = res.get("url") or (wp_cfg["site_url"].rstrip("/") + f"/?p={res.get('post_id')}")
-    print("WP 업로드 완료(XML-RPC):", res.get("post_id"), wp_url)
-    checks = detect_ads_and_affiliates(wp_url)
-    RUN_REPORT.append({"platform": "wordpress", "title": title, "url": wp_url, "checks": checks})
+            if method == "xmlrpc":
+                xmlrpc_url = normalize_xmlrpc_url(
+                    wp_cfg.get("site_url"),
+                    wp_cfg.get("xmlrpc_url"),
+                )
+                print("DEBUG xmlrpc_url:", repr(xmlrpc_url))
 
+                res = publish_wordpress_xmlrpc(
+                    xmlrpc_url=xmlrpc_url,
+                    username=wp_cfg["username"],
+                    app_password=wp_cfg["app_password"],
+                    title=title,
+                    content=html_wp,
+                    status=status,
+                    slug=slug,
+                    tags=meta.get("tags"),
+                    categories=[category] if category else None,
+                )
                 wp_url = res.get("url") or (wp_cfg["site_url"].rstrip("/") + f"/?p={res.get('post_id')}")
                 print("WP 업로드 완료(XML-RPC):", res.get("post_id"), wp_url)
                 checks = detect_ads_and_affiliates(wp_url)
@@ -350,7 +367,6 @@ def process_post(path: str, cfg: dict, coupang_links: dict, amazon_links: dict, 
             print("Blogger 업로드 완료:", blog_url)
             checks = detect_ads_and_affiliates(blog_url)
             RUN_REPORT.append({"platform": "blogger", "title": title, "url": blog_url, "checks": checks})
-
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Deploy posts to WP / Tistory / Blogger")
