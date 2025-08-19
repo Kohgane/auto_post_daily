@@ -8,8 +8,7 @@ on:
         required: true
         default: "false"
   schedule:
-    # 매일 07:30 KST == 22:30 UTC(전날)
-    - cron: "30 22 * * *"
+    - cron: "30 22 * * *"   # 매일 07:30 KST == 22:30 UTC(전날)
 
 permissions:
   contents: read
@@ -20,11 +19,9 @@ jobs:
 
     steps:
       - name: Checkout
-        # actions/checkout@v4.2.2 (SHA pinned)
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
 
       - name: Setup Python
-        # actions/setup-python@v5.6.0 (SHA pinned)
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: "3.11"
@@ -35,7 +32,6 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      # ── Blogger OAuth 파일 복원 (Secrets에 base64로 넣어둔 credentials/token) ──
       - name: Restore GCP OAuth files
         run: |
           echo "$GCP_CREDENTIALS_JSON_B64" | base64 -d > credentials.json
@@ -44,7 +40,6 @@ jobs:
           GCP_CREDENTIALS_JSON_B64: ${{ secrets.GCP_CREDENTIALS_JSON_B64 }}
           GCP_TOKEN_JSON_B64: ${{ secrets.GCP_TOKEN_JSON_B64 }}
 
-      # ── (선택) Secrets로부터 config.yaml 생성 — 이미 레포에 있으면 이 스텝 지워도 됨 ──
       - name: Generate config.yaml from Secrets
         run: |
           cat > config.yaml <<'YAML'
@@ -52,9 +47,9 @@ jobs:
 
           cloudinary:
             enabled: true
-            cloud_name: ${CLOUDINARY_CLOUD_NAME}
-            api_key: ${CLOUDINARY_API_KEY}
-            api_secret: ${CLOUDINARY_API_SECRET}
+            cloud_name: "${CLOUDINARY_CLOUD_NAME}"
+            api_key: "${CLOUDINARY_API_KEY}"
+            api_secret: "${CLOUDINARY_API_SECRET}"
             folder: blog_uploads
 
           ads:
@@ -64,8 +59,8 @@ jobs:
               code: |
                 <!-- Google AdSense - in-article -->
                 <ins class="adsbygoogle" style="display:block"
-                     data-ad-client="${ADSENSE_CLIENT}"   <!-- 예: ca-pub-1234… -->
-                     data-ad-slot="${ADSENSE_SLOT}"       <!-- 예: 1234567890 -->
+                     data-ad-client="${ADSENSE_CLIENT}" # 예: ca-pub-1234…
+                     data-ad-slot="${ADSENSE_SLOT}"     # 예: 1234567890
                      data-ad-format="auto"
                      data-full-width-responsive="true"></ins>
                 <script>(adsbygoogle=window.adsbygoogle||[]).push({});</script>
@@ -122,7 +117,6 @@ jobs:
           WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
           BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
 
-      # ── 배포 실행 (deploy_all.py가 out/last_run_report.json 생성) ──
       - name: Run deploy (dry-run/apply)
         id: run
         env:
@@ -143,7 +137,6 @@ jobs:
           if [ -z "$REPORT" ]; then REPORT="out/last_run_report.json"; fi
           echo "report=$REPORT" >> $GITHUB_OUTPUT
 
-      # ── 이메일 본문 준비 (prepare_email_report.py로 HTML 생성) ──
       - name: Prepare email body from report
         id: prep_email
         run: |
@@ -153,9 +146,7 @@ jobs:
           echo "$BODY" >> $GITHUB_OUTPUT
           echo "EOF" >> $GITHUB_OUTPUT
 
-      # ── 아티팩트 업로드 (리포트/로그/티스토리팩) ──
       - name: Upload artifacts
-        # actions/upload-artifact@v4 (SHA pinned)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: last-run-artifacts
@@ -167,38 +158,37 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      # ── 성공 이메일 (본문에 URL/광고감지 포함) ──
       - name: Send success email (Gmail)
         if: success()
-        # dawidd6/action-send-mail@v6 (SHA pinned)
         uses: dawidd6/action-send-mail@6d98ae34d733f9a723a9e04e94f2f24ba05e1402
         with:
-          server_address: ${{ secrets.SMTP_HOST }}
+          server_address: smtp.gmail.com
           server_port: ${{ secrets.SMTP_PORT }}
-          secure: true
+          secure: ${{ secrets.SMTP_PORT == '465' }}
           username: ${{ secrets.SMTP_USERNAME }}
           password: ${{ secrets.SMTP_PASSWORD }}
           subject: "✅ ${{ steps.run.outputs.mode }} — ${{ github.repository }} #${{ github.run_number }}"
           to: ${{ secrets.EMAIL_TO }}
           from: "Blog Bot <${{ secrets.SMTP_USERNAME }}>"
-          content_type: text/html
           html_body: ${{ steps.prep_email.outputs.body }}
+          nodemailerdebug: true
+          nodemailerlog: true
 
-      # ── 실패 이메일 ──
       - name: Send failure email (Gmail)
         if: failure()
         uses: dawidd6/action-send-mail@6d98ae34d733f9a723a9e04e94f2f24ba05e1402
         with:
-          server_address: ${{ secrets.SMTP_HOST }}
+          server_address: smtp.gmail.com
           server_port: ${{ secrets.SMTP_PORT }}
-          secure: true
+          secure: ${{ secrets.SMTP_PORT == '465' }}
           username: ${{ secrets.SMTP_USERNAME }}
           password: ${{ secrets.SMTP_PASSWORD }}
           subject: "❌ FAILED — ${{ github.repository }} #${{ github.run_number }}"
           to: ${{ secrets.EMAIL_TO }}
           from: "Blog Bot <${{ secrets.SMTP_USERNAME }}>"
-          content_type: text/html
           html_body: |
             <p>Run failed. See logs:</p>
             <p><a href="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}">Open run</a></p>
             <p>Artifacts: run page → <b>last-run-artifacts</b></p>
+          nodemailerdebug: true
+          nodemailerlog: true
