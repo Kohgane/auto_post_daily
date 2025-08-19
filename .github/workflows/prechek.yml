@@ -1,0 +1,15 @@
+- name: Precheck secrets
+  run: |
+    fail=0
+    for k in SMTP_USERNAME SMTP_PASSWORD EMAIL_TO SMTP_PORT; do
+      [ -z "${{ secrets[k] }}" ] && echo "::error ::$k is empty" && fail=1
+    done
+    case "${{ secrets.SMTP_PORT }}" in
+      465|587) ;; 
+      *) echo "::error ::SMTP_PORT must be 465 or 587"; fail=1 ;;
+    esac
+    exit $fail
+
+- name: Check SMTP reachability (587 STARTTLS)
+  run: |
+    echo | openssl s_client -starttls smtp -connect smtp.gmail.com:587 -brief -servername smtp.gmail.com
