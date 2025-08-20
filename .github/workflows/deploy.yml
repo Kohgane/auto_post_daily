@@ -43,7 +43,7 @@ jobs:
 
       - name: Generate config.yaml from Secrets
         run: |
-          cat > config.yaml <<'YAML'
+          cat > config.yaml <<YAML
           posts_dir: posts
 
           cloudinary:
