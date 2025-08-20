@@ -48,6 +48,7 @@ wordpress:
   site_url: "https://kohganes.wordpress.com"
   xmlrpc_url: "https://kohganes.wordpress.com/xmlrpc.php"  # 명시해두면 안전
   username: "$ciuga7134"          # WP.com 사용자명(이메일 아님)
+  password: "$dksqkrnj2!"       # ← NEW: 실제 계정 비밀번호(앱 비번 아님)
   app_password: "$3ggq hbjk odh4 mp5b"  # Application Password (공백 포함 그대로)
   default_status: publish
 
