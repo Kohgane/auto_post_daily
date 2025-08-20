@@ -8,6 +8,30 @@ import random
 import datetime
 import requests
 from typing import Dict, Any, List
+import socket
+from urllib.parse import urlparse
+import requests
+
+def preflight_xmlrpc(xmlrpc_url: str) -> None:
+    """XML-RPC URL의 호스트가 DNS로 해석되는지, 엔드포인트가 응답하는지 빠르게 점검."""
+    parsed = urlparse(xmlrpc_url)
+    host = parsed.hostname
+    if not host:
+        raise ValueError(f"Invalid xmlrpc_url (no host): {xmlrpc_url!r}")
+
+    # DNS 해석 확인
+    try:
+        socket.getaddrinfo(host, 443, proto=socket.IPPROTO_TCP)
+    except Exception as e:
+        raise OSError(f"DNS resolution failed for host {host!r}: {e}")
+
+    # 가벼운 HEAD 요청 (차단될 수 있으므로 실패해도 치명적이진 않게)
+    try:
+        r = requests.head(xmlrpc_url, timeout=10, allow_redirects=True, headers={"User-Agent": "Mozilla/5.0"})
+        print(f"XML-RPC HEAD {xmlrpc_url} -> {r.status_code}")
+    except Exception as e:
+        print(f"[WARN] HEAD request to XML-RPC failed (may be normal if blocked): {e}")
+
 # 파일 상단 import 아래 쪽에 추가
 from urllib.parse import urlparse
 
@@ -292,6 +316,7 @@ def process_post(path: str, cfg: dict, coupang_links: dict, amazon_links: dict, 
                     wp_cfg.get("xmlrpc_url"),
                 )
                 print("DEBUG xmlrpc_url:", repr(xmlrpc_url))
+                preflight_xmlrpc(xmlrpc_url)
 
                 res = publish_wordpress_xmlrpc(
                     xmlrpc_url=xmlrpc_url,
