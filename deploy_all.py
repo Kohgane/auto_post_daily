@@ -317,7 +317,8 @@ def process_post(path: str, cfg: dict, coupang_links: dict, amazon_links: dict, 
                 )
                 print("DEBUG xmlrpc_url:", repr(xmlrpc_url))
                 preflight_xmlrpc(xmlrpc_url)
-
+                
+                password = wp_cfg.get("password") or wp_cfg.get("app_password")  # ← 이 줄 추가
                 res = publish_wordpress_xmlrpc(
                     xmlrpc_url=xmlrpc_url,
                     username=wp_cfg["username"],
