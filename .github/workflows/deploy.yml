@@ -87,6 +87,7 @@ jobs:
             site_url: "${WP_SITE_URL}"
             xmlrpc_url: "${WP_XMLRPC_URL}"
             username: "${WP_USERNAME}"
+            password: "${WP_PASSWORD}"   # ← 추가
             app_password: "${WP_APP_PASSWORD}"
             default_status: publish
 
