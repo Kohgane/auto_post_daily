@@ -156,33 +156,60 @@ jobs:
         shell: bash
         env:
           APPLY: ${{ github.event.inputs.apply }}
+          ADSENSE_CLIENT: ${{ secrets.ADSENSE_CLIENT }}
+          ADSENSE_SLOT: ${{ secrets.ADSENSE_SLOT }}
+          CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
+          CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
+          CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
+          WP_XMLRPC_URL: ${{ secrets.WP_XMLRPC_URL }}
+          WP_USERNAME: ${{ secrets.WP_USERNAME }}
+          WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
+          BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
         run: |
           set -euo pipefail
           mkdir -p out
           echo "Run URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" > out/run_info.txt
+
           if [ "${APPLY}" = "true" ]; then
             echo "MODE=APPLY"
             python deploy_all.py --apply | tee out/run.log
-            echo "mode=APPLY" >> $GITHUB_OUTPUT
+            printf 'mode=%s\n' "APPLY" >> "$GITHUB_OUTPUT"
           else
             echo "MODE=DRY-RUN"
             python deploy_all.py --dry-run | tee out/run.log
-            echo "mode=DRY-RUN" >> $GITHUB_OUTPUT
+            printf 'mode=%s\n' "DRY-RUN" >> "$GITHUB_OUTPUT"
           fi
-          REPORT=$(grep -Eo 'REPORT_PATH:.*' out/run.log | sed 's/REPORT_PATH: //')
-          [ -n "$REPORT" ] || REPORT="out/last_run_report.json"
-          echo "report=$REPORT" >> $GITHUB_OUTPUT
+
+          # REPORT_PATH 추출 → 없으면 폴백
+          REPORT="$(grep -Eo 'REPORT_PATH:.*' out/run.log | sed 's/REPORT_PATH: //;s/\r$//' || true)"
+          if [ -z "${REPORT:-}" ]; then
+            REPORT="out/last_run_report.json"
+          fi
+          # 안전하게 기록 (KEY=VALUE 한 줄)
+          printf 'report=%s\n' "$REPORT" >> "$GITHUB_OUTPUT"
+          echo "Resolved REPORT to: $REPORT"
 
       - name: Prepare email body from report
         id: prep_email
+        shell: bash
         run: |
-         python prepare_email_report.py "out/last_run_report.json" > out/body.out
-         BODY=$(sed -n 's/^BODY<<EOF$//,/^EOF$/{ /^BODY<<EOF$/d; /^EOF$/d; p; }' out/body.out)  
-         {
-         echo "body<<EOF"
-         echo "$BODY"
-         echo "EOF"
-         } >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          # 직전 스텝 출력 사용, 없으면 폴백
+          REPORT="${{ steps.run.outputs.report }}"
+          [ -n "${REPORT:-}" ] || REPORT="out/last_run_report.json"
+
+          mkdir -p out
+          # 보고서 본문 생성 (스크립트가 레포 루트에 있다고 가정)
+          python prepare_email_report.py "$REPORT" > out/body.out
+
+          # 멀티라인 출력 추출
+          BODY="$(sed -n 's/^BODY<<EOF$//,/^EOF$/{ /^BODY<<EOF$/d; /^EOF$/d; p; }' out/body.out)"
+          {
+            echo "body<<EOF"
+            echo "$BODY"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
 
       - name: Upload artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
