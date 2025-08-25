@@ -175,15 +175,14 @@ jobs:
 
       - name: Prepare email body from report
         id: prep_email
-        shell: bash
         run: |
-          python prepare_email_report.py "${{ steps.run.outputs.report }}" > out/body.out
-          BODY=$(sed -n 's/^BODY<<EOF$//,/^EOF$/{ /^BODY<<EOF$/d; /^EOF$/d; p; }' out/body.out)
-          {
-            echo "body<<EOF"
-            echo "$BODY"
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
+         python prepare_email_report.py "out/last_run_report.json" > out/body.out
+         BODY=$(sed -n 's/^BODY<<EOF$//,/^EOF$/{ /^BODY<<EOF$/d; /^EOF$/d; p; }' out/body.out)  
+         {
+         echo "body<<EOF"
+         echo "$BODY"
+         echo "EOF"
+         } >> "$GITHUB_OUTPUT"
 
       - name: Upload artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
