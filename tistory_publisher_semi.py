@@ -1,11 +1,4 @@
 # -*- coding: utf-8 -*-
-import os, json, re
-from datetime import datetime
-
-NOTICE_HTML = "<p>※ 본 글에는 제휴 링크가 포함되어 있습니다. 이 링크를 통해 구매 시, 작성자는 일정 수수료를 받을 수 있습니다.</p>"
-
-def inject_ads_and_affiliates(html, adsense_code=None, notice_html=NOTICE_HTML, category="", affiliates_cfg=None, coupang_links=None, amazon_links=None):
-    # -*- coding: utf-8 -*-
 import os, re
 from datetime import datetime
 
@@ -108,15 +101,6 @@ def build_tistory_pack(title, html):
     os.makedirs("tistory_out", exist_ok=True)
     safe = re.sub(r'[^가-힣A-Za-z0-9_]+','_', title)
     fname = datetime.now().strftime("%Y%m%d_%H%M_") + safe + ".html"
-    path = os.path.join("tistory_out", fname)
-    with open(path, "w", encoding="utf-8") as f:
-        f.write(html)
-    return path
-
-
-def build_tistory_pack(title, html):
-    os.makedirs("tistory_out", exist_ok=True)
-    fname = datetime.now().strftime("%Y%m%d_%H%M_") + re.sub(r'[^가-힣A-Za-z0-9_]+','_', title) + ".html"
     path = os.path.join("tistory_out", fname)
     with open(path, "w", encoding="utf-8") as f:
         f.write(html)
