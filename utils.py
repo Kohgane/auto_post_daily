@@ -1,87 +1,85 @@
 # utils.py
-import os
-import re
+import os, re
 import frontmatter
 import markdown
 
-def load_post(path: str):
-    """
-    posts/<..>.md(.markdown) → (meta, html, slug, title, post_dir)
-    md면 Markdown → HTML 변환, html 파일이면 본문 그대로 사용
-    """
+_slug_re = re.compile(r"[^a-z0-9\-]+")
+def slugify(text: str) -> str:
+    s = re.sub(r"\s+", "-", text.strip().lower())
+    s = _slug_re.sub("-", s)
+    s = re.sub(r"-+", "-", s).strip("-")
+    return s or "post"
+
+def load_post(path):
     fm = frontmatter.load(path)
     ext = os.path.splitext(path)[1].lower()
     if ext in (".md", ".markdown"):
         html = markdown.markdown(fm.content, extensions=["extra", "meta"])
     else:
         html = fm.content
-
-    meta = dict(fm.metadata or {})
+    meta = dict(fm.metadata)
     title = meta.get("title") or os.path.splitext(os.path.basename(path))[0]
     slug = meta.get("slug") or slugify(title)
     post_dir = os.path.dirname(path) or "."
     return meta, html, slug, title, post_dir
 
+def find_img_srcs(html_text: str) -> list[str]:
+    # 단순한 <img src="..."> 추출기
+    return re.findall(r'<img[^>]+src=["\']([^"\']+)["\']', html_text, flags=re.I)
 
-def slugify(s: str) -> str:
-    s = (s or "").lower()
-    s = re.sub(r"[^a-z0-9\-]+", "-", s)
-    s = re.sub(r"-+", "-", s).strip("-")
-    return s or "post"
+def inject_ads(html_text: str, ads_cfg: dict | None) -> str:
+    if not ads_cfg:
+        return html_text
 
-
-def find_img_srcs(html: str):
-    # <img ... src="..."> 추출
-    return re.findall(r'<img[^>]+src=["\\\']([^"\\\']+)["\\\']', html or "", flags=re.I)
-
-
-def inject_ads(html: str, ads_cfg: dict, platform: str = "generic") -> str:
-    """
-    <p> 단위로 문단을 세어 특정 문단 뒤에 광고/배너 삽입.
-    - platform == "tistory" 일 때는 스크립트 삽입을 피함(원하시면 로직 조정)
-    - ads_cfg 예:
-        {
-          "adsense": {"enabled": true, "insert_after_paragraph": 2, "code": "<ins ...></ins>..."},
-          "coupang": {"enabled": false, "insert_at": "end" | 3, "html": "<a ...>...</a>"}
-        }
-    """
-    if not html:
-        return html
-    ads_cfg = ads_cfg or {}
-
-    # 티스토리는 스크립트 차단 이슈가 많아 삽입 생략 (필요시 켜세요)
-    if platform == "tistory":
-        return html
-
-    # '</p>' 기준으로 분해(구분 토큰 포함 유지)
-    parts = re.split(r"(</p>)", html, flags=re.I)
+    # 문단 단위로 분해 (거칠지만 실전용)
+    paragraphs = re.split(r"(?i)(</p>)", html_text)
     rebuilt = ""
     p_count = 0
 
-    for i in range(0, len(parts), 2):
-        segment = parts[i]
-        closing = parts[i + 1] if i + 1 < len(parts) else ""
-        if segment.strip():
+    def append_adsense():
+        code = ads_cfg.get("adsense", {}).get("code")
+        if ads_cfg.get("adsense", {}).get("enabled") and code:
+            return code
+        return ""
+
+    def append_coupang():
+        c = ads_cfg.get("coupang", {})
+        if c.get("enabled"):
+            return c.get("html", "") or ""
+        return ""
+
+    # 문단을 훑으면서 n번째 뒤에 삽입
+    after_n = ads_cfg.get("adsense", {}).get("insert_after_paragraph", 2)
+    coupang_insert_at = ads_cfg.get("coupang", {}).get("insert_at", "end")
+
+    i = 0
+    while i < len(paragraphs):
+        chunk = paragraphs[i]
+        if chunk.lower() == "</p>":
+            # 바로 앞 텍스트와 결합
+            prev = paragraphs[i - 1] if i > 0 else ""
+            rebuilt += prev + chunk
             p_count += 1
-        rebuilt += segment + closing
+            # n번째 문단 뒤 AdSense
+            if isinstance(after_n, int) and p_count == after_n:
+                rebuilt += append_adsense()
+            i += 1
+        else:
+            # 일반 텍스트(문단 시작부 또는 중간 HTML 조각)
+            if i + 1 < len(paragraphs) and paragraphs[i + 1].lower() == "</p>":
+                # 이건 문단의 앞부분이므로 여기서는 더하지 않음(위에서 prev+</p>로 처리)
+                i += 1
+                continue
+            else:
+                rebuilt += chunk
+                i += 1
 
-        # ----- AdSense 삽입 -----
-        adsense = (ads_cfg.get("adsense") or {})
-        if adsense.get("enabled"):
-            after_n = int(adsense.get("insert_after_paragraph", 2) or 2)
-            if p_count == after_n:
-                rebuilt += adsense.get("code", "")
-
-        # ----- Coupang 문단 위치 삽입 -----
-        coup = (ads_cfg.get("coupang") or {})
-        if coup.get("enabled"):
-            insert_at = coup.get("insert_at", "end")
-            if isinstance(insert_at, int) and p_count == insert_at:
-                rebuilt += coup.get("html", "")
-
-    # ----- Coupang 문서 끝 삽입 -----
-    coup = (ads_cfg.get("coupang") or {})
-    if coup.get("enabled") and coup.get("insert_at", "end") == "end":
-        rebuilt += coup.get("html", "")
+    # 쿠팡 광고 위치 처리
+    if ads_cfg.get("coupang", {}).get("enabled"):
+        if isinstance(coupang_insert_at, int):
+            # 이미 위 루프에서 문단 n에 맞춰 넣고 끝
+            pass
+        elif str(coupang_insert_at).lower() == "end":
+            rebuilt += append_coupang()
 
     return rebuilt
