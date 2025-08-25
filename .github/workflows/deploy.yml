@@ -193,22 +193,14 @@ jobs:
         id: prep_email
         shell: bash
         run: |
-          set -euo pipefail
-          # 직전 스텝 출력 사용, 없으면 폴백
-          REPORT="${{ steps.run.outputs.report }}"
-          [ -n "${REPORT:-}" ] || REPORT="out/last_run_report.json"
-
-          mkdir -p out
-          # 보고서 본문 생성 (스크립트가 레포 루트에 있다고 가정)
-          python prepare_email_report.py "$REPORT" > out/body.out
-
-          # 멀티라인 출력 추출
-          BODY="$(sed -n 's/^BODY<<EOF$//,/^EOF$/{ /^BODY<<EOF$/d; /^EOF$/d; p; }' out/body.out)"
-          {
-            echo "body<<EOF"
-            echo "$BODY"
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
+         set -euo pipefail
+         python prepare_email_report.py "${{ steps.run.outputs.report }}" > out/body.out
+         BODY="$(sed -n 's/^BODY<<EOF$//,/^EOF$/{ /^BODY<<EOF$/d; /^EOF$/d; p; }' out/body.out)"
+         {
+         echo "body<<EOF"
+         printf '%s\n' "$BODY"
+         echo "EOF"
+         } >> "$GITHUB_OUTPUT"
 
 
       - name: Upload artifacts
