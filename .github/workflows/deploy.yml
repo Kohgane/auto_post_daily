@@ -8,8 +8,7 @@ on:
         required: true
         default: "false"
   schedule:
-    # 매일 07:30 KST == 22:30 UTC(전날)
-    - cron: "30 22 * * *"
+    - cron: "30 22 * * *"  # 07:30 KST
 
 permissions:
   contents: read
@@ -17,7 +16,6 @@ permissions:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -26,28 +24,24 @@ jobs:
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: "3.11"
-          cache: "pip"
+          cache: pip
 
       - name: Install deps
+        shell: bash
         run: |
+          set -euo pipefail
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Restore GCP OAuth files
-        run: |
-          echo "$GCP_CREDENTIALS_JSON_B64" | base64 -d > credentials.json
-          echo "$GCP_TOKEN_JSON_B64" | base64 -d > token.json
+      - name: Restore GCP OAuth files (Blogger)
+        shell: bash
         env:
           GCP_CREDENTIALS_JSON_B64: ${{ secrets.GCP_CREDENTIALS_JSON_B64 }}
           GCP_TOKEN_JSON_B64: ${{ secrets.GCP_TOKEN_JSON_B64 }}
-
-      - name: Generate topic posts (fashion/travel/self-improvement/photography/kbeauty)
-        run: python generate_topic_posts.py || true
-        env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
-          CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
-          CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
+        run: |
+          set -euo pipefail
+          echo "$GCP_CREDENTIALS_JSON_B64" | base64 -d > credentials.json
+          echo "$GCP_TOKEN_JSON_B64" | base64 -d > token.json
 
       - name: Generate coffee posts (auto)
         run: python generate_coffee_posts.py || true
@@ -56,100 +50,6 @@ jobs:
           CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
           CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
           CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
-
-      - name: Generate music posts (YouTube playlists)
-        run: python generate_music_posts.py || true
-        env:
-          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
-
-      - name: Generate movie posts (Watcha + TMDb enrich)
-        run: python generate_movie_posts.py || true
-        env:
-          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
-
-      - name: Generate movie posts (TMDb public list)
-        run: python generate_movie_posts_from_tmdb_list.py || true
-        env:
-          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
-          TMDB_LIST_ID: ${{ secrets.TMDB_LIST_ID }}
-
-      - name: Generate config.yaml from Secrets
-        run: |
-          cat > config.yaml <<YAML
-          posts_dir: posts
-
-          cloudinary:
-            enabled: true
-            cloud_name: ${CLOUDINARY_CLOUD_NAME}
-            api_key: ${CLOUDINARY_API_KEY}
-            api_secret: ${CLOUDINARY_API_SECRET}
-            folder: blog_uploads
-
-          ads:
-            adsense:
-              enabled: true
-              insert_after_paragraph: 2
-              code: |
-                <!-- Google AdSense - in-article -->
-                <ins class="adsbygoogle" style="display:block"
-                     data-ad-client="${ADSENSE_CLIENT}"
-                     data-ad-slot="${ADSENSE_SLOT}"
-                     data-ad-format="auto"
-                     data-full-width-responsive="true"></ins>
-                <script>(adsbygoogle=window.adsbygoogle||[]).push({});</script>
-            coupang:
-              enabled: false
-
-          coupang_notice:
-            enabled: true
-            notice_html: |
-              <p>※ 본 글에는 제휴 링크가 포함되어 있습니다. 이 링크를 통해 구매 시, 작성자는 일정 수수료를 받을 수 있습니다.</p>
-            common_links_enabled: true
-            common_key: "common"
-
-          affiliates:
-            exclude_categories: ["music", "movies"]
-            providers:
-              coupang: true
-              amazon: true
-
-          wordpress:
-            enabled: true
-            method: xmlrpc
-            site_url: "${WP_SITE_URL}"
-            xmlrpc_url: "${WP_XMLRPC_URL}"
-            username: "${WP_USERNAME}"
-            password: "${WP_PASSWORD}"   # ← 추가
-            app_password: "${WP_APP_PASSWORD}"
-            default_status: publish
-
-          tistory:
-            enabled: true
-            method: semi
-            access_token: ""
-            blog_name: "origination"
-            visibility: 0
-            category_id: 0
-            semi_auto_publish: true
-
-          blogger:
-            enabled: true
-            client_secrets_file: "credentials.json"
-            token_file: "token.json"
-            blog_id: "${BLOGGER_BLOG_ID}"
-            publish: false
-          YAML
-        env:
-          CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
-          CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
-          CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
-          ADSENSE_CLIENT: ${{ secrets.ADSENSE_CLIENT }}
-          ADSENSE_SLOT: ${{ secrets.ADSENSE_SLOT }}
-          WP_SITE_URL: ${{ secrets.WP_SITE_URL }}
-          WP_XMLRPC_URL: ${{ secrets.WP_XMLRPC_URL }}
-          WP_USERNAME: ${{ secrets.WP_USERNAME }}
-          WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
-          BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
 
       - name: Run deploy (dry-run/apply)
         id: run
@@ -161,6 +61,7 @@ jobs:
           CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
           CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
           CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
+          WP_SITE_URL: ${{ secrets.WP_SITE_URL }}
           WP_XMLRPC_URL: ${{ secrets.WP_XMLRPC_URL }}
           WP_USERNAME: ${{ secrets.WP_USERNAME }}
           WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
@@ -169,39 +70,29 @@ jobs:
           set -euo pipefail
           mkdir -p out
           echo "Run URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" > out/run_info.txt
-
           if [ "${APPLY}" = "true" ]; then
             echo "MODE=APPLY"
             python deploy_all.py --apply | tee out/run.log
-            printf 'mode=%s\n' "APPLY" >> "$GITHUB_OUTPUT"
+            echo "mode=APPLY" >> $GITHUB_OUTPUT
           else
             echo "MODE=DRY-RUN"
             python deploy_all.py --dry-run | tee out/run.log
-            printf 'mode=%s\n' "DRY-RUN" >> "$GITHUB_OUTPUT"
+            echo "mode=DRY-RUN" >> $GITHUB_OUTPUT
           fi
-
-          # REPORT_PATH 추출 → 없으면 폴백
-          REPORT="$(grep -Eo 'REPORT_PATH:.*' out/run.log | sed 's/REPORT_PATH: //;s/\r$//' || true)"
-          if [ -z "${REPORT:-}" ]; then
-            REPORT="out/last_run_report.json"
-          fi
-          # 안전하게 기록 (KEY=VALUE 한 줄)
-          printf 'report=%s\n' "$REPORT" >> "$GITHUB_OUTPUT"
-          echo "Resolved REPORT to: $REPORT"
+          REPORT=$(grep -Eo 'REPORT_PATH:.*' out/run.log | sed 's/REPORT_PATH: //')
+          [ -n "$REPORT" ] || REPORT="out/last_run_report.json"
+          echo "report=$REPORT" >> $GITHUB_OUTPUT
 
       - name: Prepare email body from report
         id: prep_email
         shell: bash
         run: |
-         set -euo pipefail
-         python prepare_email_report.py "${{ steps.run.outputs.report }}" > out/body.out
-         BODY="$(sed -n 's/^BODY<<EOF$//,/^EOF$/{ /^BODY<<EOF$/d; /^EOF$/d; p; }' out/body.out)"
-         {
-         echo "body<<EOF"
-         printf '%s\n' "$BODY"
-         echo "EOF"
-         } >> "$GITHUB_OUTPUT"
-
+          set -euo pipefail
+          python prepare_email_report.py "${{ steps.run.outputs.report }}" > out/body.out
+          BODY=$(sed -n 's/^BODY<<EOF$//,/^EOF$/{ /^BODY<<EOF$/d; /^EOF$/d; p; }' out/body.out)
+          echo "body<<EOF" >> $GITHUB_OUTPUT
+          echo "$BODY" >> $GITHUB_OUTPUT
+          echo "EOF" >> $GITHUB_OUTPUT
 
       - name: Upload artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -227,6 +118,7 @@ jobs:
           subject: "✅ ${{ steps.run.outputs.mode }} — ${{ github.repository }} #${{ github.run_number }}"
           to: ${{ secrets.EMAIL_TO }}
           from: "Blog Bot <${{ secrets.SMTP_USERNAME }}>"
+          content_type: text/html
           html_body: ${{ steps.prep_email.outputs.body }}
 
       - name: Send failure email (Gmail)
@@ -241,6 +133,7 @@ jobs:
           subject: "❌ FAILED — ${{ github.repository }} #${{ github.run_number }}"
           to: ${{ secrets.EMAIL_TO }}
           from: "Blog Bot <${{ secrets.SMTP_USERNAME }}>"
+          content_type: text/html
           html_body: |
             <p>Run failed. See logs:</p>
             <p><a href="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}">Open run</a></p>
