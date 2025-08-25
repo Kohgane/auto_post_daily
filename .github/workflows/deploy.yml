@@ -41,6 +41,38 @@ jobs:
           GCP_CREDENTIALS_JSON_B64: ${{ secrets.GCP_CREDENTIALS_JSON_B64 }}
           GCP_TOKEN_JSON_B64: ${{ secrets.GCP_TOKEN_JSON_B64 }}
 
+      - name: Generate topic posts (fashion/travel/self-improvement/photography/kbeauty)
+        run: python generate_topic_posts.py || true
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
+          CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
+          CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
+
+      - name: Generate coffee posts (auto)
+        run: python generate_coffee_posts.py || true
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
+          CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
+          CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
+
+      - name: Generate music posts (YouTube playlists)
+        run: python generate_music_posts.py || true
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+
+      - name: Generate movie posts (Watcha + TMDb enrich)
+        run: python generate_movie_posts.py || true
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+
+      - name: Generate movie posts (TMDb public list)
+        run: python generate_movie_posts_from_tmdb_list.py || true
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          TMDB_LIST_ID: ${{ secrets.TMDB_LIST_ID }}
+
       - name: Generate config.yaml from Secrets
         run: |
           cat > config.yaml <<YAML
