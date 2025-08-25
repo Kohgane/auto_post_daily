@@ -1,11 +1,11 @@
+feedparser
+trafilatura
+sumy
 PyYAML
 requests
 cloudinary
 python-wordpress-xmlrpc
 google-api-python-client
-yt_dlp==2024.08.06  # (백업 경로: 영상 메타 태그 파싱용, API 없이도 제한적으로 동작)
-beautifulsoup4
 google-auth
 google-auth-oauthlib
-python-frontmatter
-Markdown
+openai
