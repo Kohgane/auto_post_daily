@@ -90,7 +90,7 @@ from utils import load_post, find_img_srcs, inject_ads   # inject_ads는 기존 
 from cloudinary_uploader import init_cloudinary, upload_local_image
 from wp_publisher_xmlrpc import publish_wordpress_xmlrpc
 from wp_publisher import publish_wordpress               # (REST 백업용; 기본은 xmlrpc)
-from tistory_publisher import publish_tistory
+from tistory_publisher_semi import build_tistory_pack, inject_ads_and_affiliates
 from blogger_publisher import publish_blogger
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
