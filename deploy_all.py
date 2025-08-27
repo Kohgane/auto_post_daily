@@ -165,6 +165,54 @@ def detect_ads_and_affiliates(url: str) -> dict:
     except Exception:
         pass
     return out
+    # --- replace this whole function in deploy_all.py ---
+
+import re
+
+def _insert_after_paragraph(html: str, snippet: str, after_n: int = 2) -> str:
+    """</p> 기준 N번째 단락 뒤에 snippet 삽입 (단락이 부족하면 뒤에 붙임)"""
+    try:
+        parts = re.split(r'(</p>)', html, flags=re.I)
+        if len(parts) < 2:
+            return snippet + html  # 단락 구조가 없으면 앞에 붙임
+        idx = len(parts)
+        close_count = 0
+        for i, token in enumerate(parts):
+            if token.lower() == '</p>':
+                close_count += 1
+                if close_count == max(1, int(after_n)):
+                    idx = i + 1
+                    break
+        if close_count < max(1, int(after_n)):
+            return html + snippet
+        return "".join(parts[:idx] + [snippet] + parts[idx:])
+    except Exception:
+        return html + snippet
+
+def inject_ads(html: str, ads_cfg: dict, platform: str = None) -> str:
+    """
+    ads_cfg 예시:
+      ads:
+        adsense:
+          enabled: true
+          insert_after_paragraph: 2
+          code: "<ins ...>...</ins><script>...</script>"
+    platform 인자는 하위 호환용(무시). wp / blogger 등 구분이 필요하면 여기서 분기 가능.
+    """
+    if not ads_cfg:
+        return html
+
+    adsense = (ads_cfg.get('adsense') or {})
+    if not adsense.get('enabled'):
+        return html
+
+    code = (adsense.get('code') or '').strip()
+    if not code:
+        return html
+
+    after_n = int(adsense.get('insert_after_paragraph', 2))
+    return _insert_after_paragraph(html, code, after_n=after_n)
+
 
 
 # -------------------------------
