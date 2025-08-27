@@ -496,5 +496,50 @@ def main() -> None:
         f.write('{"ok": true, "msg": "dummy report for workflow"}')
     print("REPORT_PATH: out/last_run_report.json")
 
+def main():
+    import argparse
+    import os, glob, json
+
+    p = argparse.ArgumentParser()
+    p.add_argument("--apply", action="store_true")
+    p.add_argument("--dry-run", action="store_true")
+    a = p.parse_args()
+    dry = not a.apply
+
+    cfg = env_cfg()
+    posts_dir = cfg.get("posts_dir", "posts")
+    patterns = [
+        os.path.join(posts_dir, "**", "*.md"),
+        os.path.join(posts_dir, "**", "*.markdown"),
+        os.path.join(posts_dir, "**", "*.html"),
+    ]
+    files = []
+    for pat in patterns:
+        files.extend(glob.glob(pat, recursive=True))
+
+    if not files:
+        print("No posts found under", posts_dir)
+
+    # 실제 처리
+    for f in files:
+        process_post(f, cfg, dry=dry)
+
+    # --- 여기서부터 리포트 생성 & GitHub Actions 출력 ---
+    os.makedirs("out", exist_ok=True)
+    report_path = "out/last_run_report.json"
+    # 최소 더미 리포트라도 생성 (드라이런/실행 공통)
+    with open(report_path, "w", encoding="utf-8") as fp:
+        fp.write(json.dumps({"ok": True, "count_posts": len(files)}, ensure_ascii=False))
+
+    # GitHub Actions 스텝 출력 (정식 포맷: KEY=VALUE)
+    gh_output = os.environ.get("GITHUB_OUTPUT")
+    if gh_output:
+        with open(gh_output, "a", encoding="utf-8") as fp:
+            fp.write(f"report={report_path}\n")
+
+    # 사람 눈으로 확인할 로그 (이건 자유 형식 OK)
+    print("REPORT_PATH:", report_path)
+
+
 if __name__ == "__main__":
     main()
