@@ -356,9 +356,16 @@ def write_tistory_pack(title: str, html_content: str) -> str:
 # -------------------------------
 # 메인 처리
 # -------------------------------
-def process_post(path: str, cfg: dict, coupang_links: dict, amazon_links: dict, dry_run: bool) -> None:
+def process_post(path: str, cfg: dict, coupang_links: dict, amazon_links: dict, dry_run=False, **kwargs) -> None:
     # 원문/메타 로드
     meta, html, slug, title, post_dir = load_post(path)
+    if 'dry' in kwargs and not dry_run:
+        try:
+            dry_run = bool(kwargs['dry'])
+        except Exception:
+            pass
+    # 내부에서 dry 변수를 쓰고 있다면 호환용 별칭도 만들어 둡니다.
+    dry = dry_run
 
     # 1) 클라우디너리 이미지 업로드/치환
     if (cfg.get("cloudinary") or {}).get("enabled"):
