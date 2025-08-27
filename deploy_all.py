@@ -1,5 +1,56 @@
 # deploy_all.py  —  통합본 v3 (WP/Tistory/Blogger + 광고 주입 + URL/광고체크 + 이메일 알림 + 리포트 저장)
+# --- add this near the top of deploy_all.py ---
 import os
+
+def env_cfg():
+    """
+    ENV(또는 GitHub Secrets에서 env로 전달)로부터 런타임 설정을 구성합니다.
+    config.yaml 없이도 동작하도록 기본값을 제공합니다.
+    """
+    return {
+        "cloudinary": {
+            "enabled": bool(os.getenv("CLOUDINARY_CLOUD_NAME")),
+            "folder": "blog_uploads",
+        },
+        "ads": {
+            "adsense": {
+                "enabled": bool(os.getenv("ADSENSE_CLIENT")),
+                "insert_after_paragraph": 2,
+                "code": (
+                    f'<ins class="adsbygoogle" style="display:block" '
+                    f'data-ad-client="{os.getenv("ADSENSE_CLIENT","")}" '
+                    f'data-ad-slot="{os.getenv("ADSENSE_SLOT","")}" '
+                    f'data-ad-format="auto" data-full-width-responsive="true"></ins>'
+                    f'<script>(adsbygoogle=window.adsbygoogle||[]).push({{}});</script>'
+                ) if os.getenv("ADSENSE_CLIENT") else ""
+            }
+        },
+        "coupang_notice": {
+            "enabled": True,
+            "notice_html": (
+                "<p>※ 본 글에는 제휴 링크가 포함되어 있습니다. "
+                "이 링크를 통해 구매 시, 작성자는 일정 수수료를 받을 수 있습니다.</p>"
+            ),
+        },
+        "affiliates": {
+            "exclude_categories": ["music", "movies"],
+            "providers": {"coupang": True, "amazon": True},
+        },
+        "wordpress": {
+            "enabled": bool(os.getenv("WP_XMLRPC_URL")),
+            "xmlrpc_url": os.getenv("WP_XMLRPC_URL", ""),
+            "username": os.getenv("WP_USERNAME", ""),
+            "app_password": os.getenv("WP_APP_PASSWORD", ""),
+            "default_status": "publish",
+        },
+        "blogger": {
+            "enabled": bool(os.getenv("BLOGGER_BLOG_ID")),
+            "blog_id": os.getenv("BLOGGER_BLOG_ID", ""),
+            "publish": False,  # True면 즉시 발행
+        },
+        "posts_dir": "posts",
+    }
+
 import glob
 import yaml
 import argparse
