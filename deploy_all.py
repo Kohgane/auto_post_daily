@@ -356,7 +356,7 @@ def write_tistory_pack(title: str, html_content: str) -> str:
 # -------------------------------
 # 메인 처리
 # -------------------------------
-def process_post(path: str, cfg: dict, coupang_links: dict, amazon_links: dict, dry_run=True,) -> None:
+def process_post(path: str, cfg: dict, coupang_links: dict, amazon_links: dict, dry_run=True) -> None:
     # 원문/메타 로드
     meta, html, slug, title, post_dir = load_post(path)
 
@@ -548,8 +548,7 @@ def main() -> None:
     print("REPORT_PATH: out/last_run_report.json")
 
 def main():
-    import argparse
-    import os, glob, json
+    import argparse, os, glob, json
 
     p = argparse.ArgumentParser()
     p.add_argument("--apply", action="store_true")
@@ -558,39 +557,45 @@ def main():
     dry = not a.apply
 
     cfg = env_cfg()
-    posts_dir = cfg.get("posts_dir", "posts")
+
+    # ✅ 링크 JSON을 한 번만 로드해서 재사용
+    def load_json_if_exists(path):
+        try:
+            return json.load(open(path, "r", encoding="utf-8")) if os.path.exists(path) else {}
+        except Exception as e:
+            print(f"[WARN] JSON parse failed {path}: {e}")
+            return {}
+
+    coupang_links = load_json_if_exists("coupang_links.json")
+    amazon_links  = load_json_if_exists("amazon_links.json")
+
+    posts_dir = cfg.get("posts_dir","posts")
     patterns = [
         os.path.join(posts_dir, "**", "*.md"),
         os.path.join(posts_dir, "**", "*.markdown"),
         os.path.join(posts_dir, "**", "*.html"),
     ]
-    files = []
+    files=[]
     for pat in patterns:
         files.extend(glob.glob(pat, recursive=True))
 
     if not files:
         print("No posts found under", posts_dir)
 
-    # 실제 처리
+    # ✅ 호출 시 링크 2개를 함께 전달
     for f in files:
-        process_post(f, cfg, dry_run=dry)
+        process_post(f, cfg, coupang_links, amazon_links, dry_run=dry)
 
-    # --- 여기서부터 리포트 생성 & GitHub Actions 출력 ---
+    # (리포트 출력은 기존대로)
     os.makedirs("out", exist_ok=True)
     report_path = "out/last_run_report.json"
-    # 최소 더미 리포트라도 생성 (드라이런/실행 공통)
     with open(report_path, "w", encoding="utf-8") as fp:
         fp.write(json.dumps({"ok": True, "count_posts": len(files)}, ensure_ascii=False))
-
-    # GitHub Actions 스텝 출력 (정식 포맷: KEY=VALUE)
     gh_output = os.environ.get("GITHUB_OUTPUT")
     if gh_output:
         with open(gh_output, "a", encoding="utf-8") as fp:
             fp.write(f"report={report_path}\n")
-
-    # 사람 눈으로 확인할 로그 (이건 자유 형식 OK)
     print("REPORT_PATH:", report_path)
-
 
 if __name__ == "__main__":
     main()
