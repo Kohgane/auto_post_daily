@@ -37,9 +37,9 @@ jobs:
         run: |
           set -euo pipefail
           perl -0777 -pe 'BEGIN{$old=$ENV{OLD}; $new=$ENV{NEW}} s/\Q$old\E/$new/g' -i -- config.yaml
-          env:
-            OLD: ${{ secrets.OLD_VALUE }}
-            NEW: ${{ secrets.NEW_VALUE }}
+        env:
+          OLD: ${{ secrets.OLD_VALUE }}
+          NEW: ${{ secrets.NEW_VALUE }}
 
       - name: Restore GCP OAuth files (Blogger)
         shell: bash
