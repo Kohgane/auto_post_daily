@@ -92,39 +92,9 @@ jobs:
           [ -n "$REPORT" ] || REPORT="out/last_run_report.json"
           echo "report=$REPORT" >> $GITHUB_OUTPUT
 
-      - name: Prepare email body from report (Python)
-  id: prep_email
-  shell: bash
-  env:
-    REPORT: ${{ steps.run.outputs.report }}
-  run: |
-    set -euo pipefail
-    script="$(mktemp)"
-    cat > "$script" <<'PY'
-import os, re, sys, subprocess, html
-report = os.environ.get("REPORT","out/last_run_report.json")
-
-# 1) prepare_email_report.py 실행해서 stdout 캡처
-out = subprocess.check_output([sys.executable, "prepare_email_report.py", report], text=True)
-
-# 2) BODY 블록만 추출
-m = re.search(r"^BODY<<EOF\n(.*)\nEOF\s*$", out, flags=re.S|re.M)
-body_html = m.group(1) if m else out
-
-# 3) 아티팩트 파일 저장
-os.makedirs("out", exist_ok=True)
-open("out/body.out","w",encoding="utf-8").write(out)
-open("out/body.html","w",encoding="utf-8").write(body_html)
-
-# 4) 멀티라인 출력으로 GITHUB_OUTPUT에 기록
-go = os.environ["GITHUB_OUTPUT"]
-with open(go,"a",encoding="utf-8") as fp:
-    fp.write("body<<EOF\n")
-    fp.write(body_html)
-    fp.write("\nEOF\n")
-PY
-    python "$script"
-    rm -f "$script"
+      - name: Prepare email body from report
+        id: prep_email
+        run: python scripts/prep_email.py "${{ steps.run.outputs.report }}"
 
       - name: Upload artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -137,7 +107,7 @@ PY
             out/body.html
             ${{ steps.run.outputs.report }}
             tistory_out/**
-          if-no-files-found: ignore
+          if-no-files-found: warn
           retention-days: 7
 
       - name: Send success email (Gmail)
@@ -173,45 +143,9 @@ PY
             <p><a href="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}">Open run</a></p>
             <p>Artifacts: run page → <b>last-run-artifacts</b></p>
 
-      # ↓↓↓ 여기부터는 새 스텝입니다 (위 html_body 블록 밖으로 뺌)
-      - name: Build Telegram text from summary (Python)
-  id: prep_tg
-  shell: bash
-  run: |
-    set -euo pipefail
-    script="$(mktemp)"
-    cat > "$script" <<'PY'
-import re, os, html
-
-text = open("out/body.out","r",encoding="utf-8",errors="ignore").read()
-m = re.search(r"^BODY<<EOF\n(.*)\nEOF\s*$", text, flags=re.S|re.M)
-html_body = m.group(1) if m else text
-
-s = html_body
-s = re.sub(r'<h[1-6][^>]*>(.*?)</h[1-6]>', lambda m: "\n\n【"+re.sub(r'<[^>]+>','',m.group(1)).strip()+"】\n\n", s, flags=re.S|re.I)
-s = re.sub(r'</p\s*>', '\n\n', s, flags=re.I)
-s = re.sub(r'<br\s*/?>', '\n', s, flags=re.I)
-s = re.sub(r'<li\s*>', ' - ', s, flags=re.I)
-s = re.sub(r'</li\s*>', '\n', s, flags=re.I)
-def _a(m):
-    href = m.group(1); label = re.sub(r'<[^>]+>','',m.group(2)).strip()
-    return f"{label} ({href})" if label else href
-s = re.sub(r'<a[^>]*href=["\']([^"']+)["\'][^>]*>(.*?)</a>', _a, s, flags=re.I|re.S)
-s = re.sub(r'<[^>]+>', '', s)
-s = re.sub(r'[ \t]+\n', '\n', s)
-s = re.sub(r'\n{3,}', '\n\n', s).strip()
-s = s[:3500]
-tail = f"\n\n—\nRun: {os.environ.get('GITHUB_SERVER_URL')}/{os.environ.get('GITHUB_REPOSITORY')}/actions/runs/{os.environ.get('GITHUB_RUN_ID')}\nArtifacts: run page → last-run-artifacts\n"
-s = s + tail
-
-go = os.environ["GITHUB_OUTPUT"]
-with open(go,"a",encoding="utf-8") as fp:
-    fp.write("text<<EOF\n")
-    fp.write(s)
-    fp.write("\nEOF\n")
-PY
-    python "$script"
-    rm -f "$script"
+      - name: Build Telegram text from summary
+        id: prep_tg
+        run: python scripts/prep_tg.py
 
       - name: Send Telegram (success)
         if: success()
@@ -228,3 +162,20 @@ PY
             --data-urlencode "chat_id=${{ secrets.TELEGRAM_CHAT_ID }}" \
             --data-urlencode "text=❌ FAILED — ${{ github.repository }} #${{ github.run_number }}%0A%0A${{ steps.prep_tg.outputs.text }}" \
             --data-urlencode "disable_web_page_preview=true" > /dev/null
+
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: last-run-artifacts
+          path: |
+            out/run.log
+            out/run_info.txt
+            out/body.out
+            out/body.html
+            ${{ steps.run.outputs.report }}
+            tistory_out/**
+          if-no-files-found: ignore
+          retention-days: 7
+
+      # ↓↓↓ 여기부터는 새 스텝입니다 (위 html_body 블록 밖으로 뺌)
