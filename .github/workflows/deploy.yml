@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955
 
       - name: Setup Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
@@ -32,116 +32,110 @@ jobs:
           set -euo pipefail
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-      
+
       - name: Patch config.yaml with secrets
-        shell: bash
-        env:
-         OLD: ${{ secrets.OLD_VALUE }}
-         NEW: ${{ secrets.NEW_VALUE }}
-        run: |
-         set -euo pipefail
-         perl -0777 -pe "s/\Q$OLD\E/$NEW/g" -i -- config.yaml
+  shell: bash
+  env:
+    OLD: ${{ secrets.OLD_VALUE }}
+    NEW: ${{ secrets.NEW_VALUE }}
+  run: |
+    set -euo pipefail
+    python - << 'PY'
+    import os
 
-      - name: Restore GCP OAuth files (Blogger)
-        shell: bash
-        env:
-          GCP_CREDENTIALS_JSON_B64: ${{ secrets.GCP_CREDENTIALS_JSON_B64 }}
-          GCP_TOKEN_JSON_B64: ${{ secrets.GCP_TOKEN_JSON_B64 }}
-        run: |
-          set -euo pipefail
-          echo "$GCP_CREDENTIALS_JSON_B64" | base64 -d > credentials.json
-          echo "$GCP_TOKEN_JSON_B64" | base64 -d > token.json
+    p = "config.yaml"
+    if not os.path.exists(p):
+        raise SystemExit(f"{p} not found")
 
-      - name: Generate coffee posts (auto)
-        run: python generate_coffee_posts.py || true
-        env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
-          CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
-          CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
-      - name: Generate music posts (auto)
-        run: python generate_music_posts.py || true
-        env:
-          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+    old = os.environ.get("OLD", "")
+    new = os.environ.get("NEW", "")
+    if not old:
+        raise SystemExit("OLD is empty")
 
-      - name: Generate movie posts (auto)
-        run: python generate_movie_posts.py || true
-        env:
-          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+    with open(p, "r+", encoding="utf-8") as f:
+        s = f.read()
+    s = s.replace(old, new)
+
+    with open(p, "w", encoding="utf-8") as f:
+        f.write(s)
+
+    print("config.yaml patched")
+    PY
 
       - name: Run deploy (dry-run/apply)
         id: run
         shell: bash
         env:
           APPLY: ${{ github.event.inputs.apply }}
-          ADSENSE_CLIENT: ${{ secrets.ADSENSE_CLIENT }}
-          ADSENSE_SLOT: ${{ secrets.ADSENSE_SLOT }}
-          CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
-          CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
-          CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
-          WP_SITE_URL: ${{ secrets.WP_SITE_URL }}
-          WP_XMLRPC_URL: ${{ secrets.WP_XMLRPC_URL }}
-          WP_USERNAME: ${{ secrets.WP_USERNAME }}
-          WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
-          BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
         run: |
           set -euo pipefail
           mkdir -p out
-          echo "Run URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" > out/run_info.txt
           if [ "${APPLY}" = "true" ]; then
             echo "MODE=APPLY"
-            python deploy_all.py --apply | tee out/run.log
-            echo "mode=APPLY" >> $GITHUB_OUTPUT
+            echo "mode=APPLY" >> "$GITHUB_OUTPUT"
           else
             echo "MODE=DRY-RUN"
-            python deploy_all.py --dry-run | tee out/run.log
-            echo "mode=DRY-RUN" >> $GITHUB_OUTPUT
+            echo "mode=DRY-RUN" >> "$GITHUB_OUTPUT"
           fi
-          REPORT=$(grep -Eo 'REPORT_PATH:.*' out/run.log | sed 's/REPORT_PATH: //')
-          [ -n "$REPORT" ] || REPORT="out/last_run_report.json"
-          echo "report=$REPORT" >> $GITHUB_OUTPUT
+          python deploy_all.py | tee out/run.log
+          REPORT="$(awk '/REPORT_PATH:/{sub("REPORT_PATH: ",""); print; exit}' out/run.log)"
+          [ -n "${REPORT:-}" ] || REPORT="out/last_run_report.json"
+          echo "report=$REPORT" >> "$GITHUB_OUTPUT"
 
-      - name: Prepare email body from report
+      - name: Prepare email body from report (Python)
         id: prep_email
+        shell: bash
+        env:
+          REPORT: ${{ steps.run.outputs.report }}
+        run: |
+          set -euo pipefail
+          python - << 'PY'
+import os, re, sys, subprocess
+report = os.environ.get("REPORT", "out/last_run_report.json")
+subprocess.check_call([sys.executable, "prepare_email_report.py", report])
+raw = open("out/body.out","r",encoding="utf-8",errors="ignore").read()
+m = re.search(r"^BODY<<EOF\n(.*)\nEOF\s*$", raw, flags=re.S|re.M)
+body_html = m.group(1) if m else raw
+go = os.environ["GITHUB_OUTPUT"]
+with open(go,"a",encoding="utf-8") as fp:
+    fp.write("body<<EOF\n")
+    fp.write(body_html)
+    fp.write("\nEOF\n")
+PY
+
+      - name: Build Telegram text from summary (Python)
+        id: prep_tg
         shell: bash
         run: |
           set -euo pipefail
-          python prepare_email_report.py "${{ steps.run.outputs.report }}" > out/body.out
-          BODY=$(sed -n 's/^BODY<<EOF$//,/^EOF$/{ /^BODY<<EOF$/d; /^EOF$/d; p; }' out/body.out)
-          echo "body<<EOF" >> $GITHUB_OUTPUT
-          echo "$BODY" >> $GITHUB_OUTPUT
-          echo "EOF" >> $GITHUB_OUTPUT
-                - name: Build Telegram text from summary
-          id: prep_tg
-          shell: bash
-          run: |
-          set -euo pipefail
-          # 이메일용 HTML 요약
-          BODY_HTML_FILE="out/body.out"
-          # 텔레그램용 텍스트로 변환 (아주 단순한 태그 제거/치환)
-          sed -E '
-            s/<h[1-6][^>]*>/\n\n【/Ig; s/<\/h[1-6]>/】\n\n/Ig;
-            s/<li>/ - /Ig; s/<\/li>/\n/Ig;
-            s/<br ?\/?>/\n/Ig;
-            s/<\/p>/\n\n/Ig; s/<p[^>]*>//Ig;
-            s/<\/?ul>//Ig; s/<\/?ol>//Ig;
-            s/<a[^>]*href=["'\'']([^"'\''#]+)["'\''][^>]*>([^<]+)<\/a>/\2 (\1)/Ig;
-            s/<[^>]+>//g;
-          ' "$BODY_HTML_FILE" | sed -E 's/[[:space:]]+\n/\n/g' | sed -E 's/\n{3,}/\n\n/g' > out/body_telegram.txt
-
-          # 텍스트 길이 제한(4,096보다 여유 있게 3,500자로 컷)
-          head -c 3500 out/body_telegram.txt > out/body_telegram.trim.txt
-
-          {
-            echo "text<<EOF"
-            cat out/body_telegram.trim.txt
-            echo ""
-            echo "—"
-            echo "Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-            echo "Artifacts: run page → last-run-artifacts"
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
-
+          python - << 'PY'
+import re, os
+raw = open("out/body.out","r",encoding="utf-8",errors="ignore").read()
+m = re.search(r"^BODY<<EOF\n(.*)\nEOF\s*$", raw, flags=re.S|re.M)
+html_body = m.group(1) if m else raw
+def strip_tags(t): return re.sub(r'<[^>]+>', '', t, flags=re.S).strip()
+s = html_body
+s = re.sub(r'<h[1-6][^>]*>(.*?)</h[1-6]>', lambda m: "\n\n【"+strip_tags(m.group(1))+"】\n\n", s, flags=re.S|re.I)
+s = re.sub(r'</p\s*>', '\n\n', s, flags=re.I)
+s = re.sub(r'<br\s*/?>', '\n', s, flags=re.I)
+s = re.sub(r'<li\s*>', ' - ', s, flags=re.I)
+s = re.sub(r'</li\s*>', '\n', s, flags=re.I)
+def link_sub(m):
+    href = m.group(1); label = strip_tags(m.group(2))
+    return f"{label} ({href})" if label else href
+s = re.sub(r'<a[^>]*href=["\\\']([^"\\\']+)["\\\'][^>]*>(.*?)</a>', link_sub, s, flags=re.I|re.S)
+s = re.sub(r'<[^>]+>', '', s)
+s = re.sub(r'[ \t]+\n', '\n', s)
+s = re.sub(r'\n{3,}', '\n\n', s).strip()
+s = s[:3500]
+tail = f"\n\n—\nRun: {os.environ.get('GITHUB_SERVER_URL')}/{os.environ.get('GITHUB_REPOSITORY')}/actions/runs/{os.environ.get('GITHUB_RUN_ID')}\nArtifacts: run page → last-run-artifacts\n"
+s = s + tail
+go = os.environ["GITHUB_OUTPUT"]
+with open(go,"a",encoding="utf-8") as fp:
+    fp.write("text<<EOF\n")
+    fp.write(s)
+    fp.write("\nEOF\n")
+PY
 
       - name: Upload artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -149,68 +143,15 @@ jobs:
           name: last-run-artifacts
           path: |
             out/run.log
-            out/run_info.txt
             ${{ steps.run.outputs.report }}
             tistory_out/**
           if-no-files-found: ignore
           retention-days: 7
 
-      - name: Send success email (Gmail)
-        if: success()
-        uses: dawidd6/action-send-mail@6d98ae34d733f9a723a9e04e94f2f24ba05e1402
-        with:
-          server_address: ${{ secrets.SMTP_HOST }}
-          server_port: ${{ secrets.SMTP_PORT }}
-          secure: true
-          username: ${{ secrets.SMTP_USERNAME }}
-          password: ${{ secrets.SMTP_PASSWORD }}
-          subject: "✅ ${{ steps.run.outputs.mode }} — ${{ github.repository }} #${{ github.run_number }}"
-          to: ${{ secrets.EMAIL_TO }}
-          from: "Blog Bot <${{ secrets.SMTP_USERNAME }}>"
-          content_type: text/html
-          html_body: ${{ steps.prep_email.outputs.body }}
-
-      - name: Send failure email (Gmail)
-        if: failure()
-        uses: dawidd6/action-send-mail@6d98ae34d733f9a723a9e04e94f2f24ba05e1402
-        with:
-          server_address: ${{ secrets.SMTP_HOST }}
-          server_port: ${{ secrets.SMTP_PORT }}
-          secure: true
-          username: ${{ secrets.SMTP_USERNAME }}
-          password: ${{ secrets.SMTP_PASSWORD }}
-          subject: "❌ FAILED — ${{ github.repository }} #${{ github.run_number }}"
-          to: ${{ secrets.EMAIL_TO }}
-          from: "Blog Bot <${{ secrets.SMTP_USERNAME }}>"
-          content_type: text/html
-          html_body: |
-            <p>Run failed. See logs:</p>
-            <p><a href="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}">Open run</a></p>
-            <p>Artifacts: run page → <b>last-run-artifacts</b></p>
-                  - name: Send Telegram (success)
-          if: success()
-          run: |
-           TEXT="✅ ${{
-            steps.run.outputs.mode
-           }} 완료 — ${{ github.repository }} #${{ github.run_number }}%0A\
-          ▶ 로그: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}%0A\
-          ▶ 아티팩트: run 페이지 → last-run-artifacts"
-           curl -s -X POST "https://api.telegram.org/bot${{ secrets.TELEGRAM_BOT_TOKEN }}/sendMessage" \
-            --data-urlencode "chat_id=${{ secrets.TELEGRAM_CHAT_ID }}" \
-            --data-urlencode "text=$TEXT" > /dev/null
-      
       - name: Send Telegram (success)
         if: success()
         run: |
           curl -s -X POST "https://api.telegram.org/bot${{ secrets.TELEGRAM_BOT_TOKEN }}/sendMessage" \
             --data-urlencode "chat_id=${{ secrets.TELEGRAM_CHAT_ID }}" \
             --data-urlencode "text=✅ ${{ steps.run.outputs.mode }} 완료 — ${{ github.repository }} #${{ github.run_number }}%0A%0A${{ steps.prep_tg.outputs.text }}" \
-            --data-urlencode "disable_web_page_preview=true" > /dev/null
-
-      - name: Send Telegram (failure)
-        if: failure()
-        run: |
-          curl -s -X POST "https://api.telegram.org/bot${{ secrets.TELEGRAM_BOT_TOKEN }}/sendMessage" \
-            --data-urlencode "chat_id=${{ secrets.TELEGRAM_CHAT_ID }}" \
-            --data-urlencode "text=❌ FAILED — ${{ github.repository }} #${{ github.run_number }}%0A%0A${{ steps.prep_tg.outputs.text }}" \
             --data-urlencode "disable_web_page_preview=true" > /dev/null
