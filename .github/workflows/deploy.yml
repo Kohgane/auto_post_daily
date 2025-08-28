@@ -13,17 +13,26 @@ on:
 permissions:
   contents: read
 
+# 예: .github/workflows/your-workflow.yml
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Python
-        uses: actions/setup-python@v5
+        # actions/checkout v4.3.0
+        uses: actions/[email protected] # v4.3.0
+      - name: Set up Python
+        # actions/setup-python v5.6.0
+        uses: actions/[email protected] # v5.6.0
         with:
           python-version: "3.11"
+      - name: Upload artifact
+        # actions/upload-artifact v4.6.2
+        uses: actions/[email protected] # v4.6.2
+        with:
+          name: run-logs
+          path: path/to/your/output
+
 
       - name: Install deps
         run: |
