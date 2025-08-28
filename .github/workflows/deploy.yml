@@ -92,47 +92,40 @@ jobs:
           [ -n "$REPORT" ] || REPORT="out/last_run_report.json"
           echo "report=$REPORT" >> $GITHUB_OUTPUT
 
-      - name: Prepare email body from report
-        id: prep_email
-        shell: bash
-        run: |
-          set -euo pipefail
-          python prepare_email_report.py "${{ steps.run.outputs.report }}" > out/body.out
-          BODY=$(sed -n 's/^BODY<<EOF$//,/^EOF$/{ /^BODY<<EOF$/d; /^EOF$/d; p; }' out/body.out)
-          echo "body<<EOF" >> $GITHUB_OUTPUT
-          echo "$BODY" >> $GITHUB_OUTPUT
-          echo "EOF" >> $GITHUB_OUTPUT
-                - name: Build Telegram text from summary
-          id: prep_tg
-          shell: bash
-          run: |
-          set -euo pipefail
-          # 이메일용 HTML 요약
-          BODY_HTML_FILE="out/body.out"
-          # 텔레그램용 텍스트로 변환 (아주 단순한 태그 제거/치환)
-          sed -E '
-            s/<h[1-6][^>]*>/\n\n【/Ig; s/<\/h[1-6]>/】\n\n/Ig;
-            s/<li>/ - /Ig; s/<\/li>/\n/Ig;
-            s/<br ?\/?>/\n/Ig;
-            s/<\/p>/\n\n/Ig; s/<p[^>]*>//Ig;
-            s/<\/?ul>//Ig; s/<\/?ol>//Ig;
-            s/<a[^>]*href=["'\'']([^"'\''#]+)["'\''][^>]*>([^<]+)<\/a>/\2 (\1)/Ig;
-            s/<[^>]+>//g;
-          ' "$BODY_HTML_FILE" | sed -E 's/[[:space:]]+\n/\n/g' | sed -E 's/\n{3,}/\n\n/g' > out/body_telegram.txt
+      - name: Prepare email body from report (Python)
+  id: prep_email
+  shell: bash
+  env:
+    REPORT: ${{ steps.run.outputs.report }}
+  run: |
+    set -euo pipefail
+    script="$(mktemp)"
+    cat > "$script" <<'PY'
+import os, re, sys, subprocess, html
 
-          # 텍스트 길이 제한(4,096보다 여유 있게 3,500자로 컷)
-          head -c 3500 out/body_telegram.txt > out/body_telegram.trim.txt
+report = os.environ.get("REPORT","out/last_run_report.json")
 
-          {
-            echo "text<<EOF"
-            cat out/body_telegram.trim.txt
-            echo ""
-            echo "—"
-            echo "Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-            echo "Artifacts: run page → last-run-artifacts"
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
+# 1) prepare_email_report.py 실행해서 stdout 캡처
+out = subprocess.check_output([sys.executable, "prepare_email_report.py", report], text=True)
 
+# 2) BODY 블록만 추출
+m = re.search(r"^BODY<<EOF\n(.*)\nEOF\s*$", out, flags=re.S|re.M)
+body_html = m.group(1) if m else out
+
+# 3) 아티팩트 파일 저장
+os.makedirs("out", exist_ok=True)
+open("out/body.out","w",encoding="utf-8").write(out)
+open("out/body.html","w",encoding="utf-8").write(body_html)
+
+# 4) 멀티라인 출력으로 GITHUB_OUTPUT에 기록
+go = os.environ["GITHUB_OUTPUT"]
+with open(go,"a",encoding="utf-8") as fp:
+    fp.write("body<<EOF\n")
+    fp.write(body_html)
+    fp.write("\nEOF\n")
+PY
+    python "$script"
+    rm -f "$script"
 
       - name: Upload artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -141,6 +134,8 @@ jobs:
           path: |
             out/run.log
             out/run_info.txt
+            out/body.out
+            out/body.html
             ${{ steps.run.outputs.report }}
             tistory_out/**
           if-no-files-found: ignore
@@ -178,18 +173,47 @@ jobs:
             <p>Run failed. See logs:</p>
             <p><a href="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}">Open run</a></p>
             <p>Artifacts: run page → <b>last-run-artifacts</b></p>
-                  - name: Send Telegram (success)
-          if: success()
-          run: |
-           TEXT="✅ ${{
-            steps.run.outputs.mode
-           }} 완료 — ${{ github.repository }} #${{ github.run_number }}%0A\
-          ▶ 로그: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}%0A\
-          ▶ 아티팩트: run 페이지 → last-run-artifacts"
-           curl -s -X POST "https://api.telegram.org/bot${{ secrets.TELEGRAM_BOT_TOKEN }}/sendMessage" \
-            --data-urlencode "chat_id=${{ secrets.TELEGRAM_CHAT_ID }}" \
-            --data-urlencode "text=$TEXT" > /dev/null
-      
+
+      # ↓↓↓ 여기부터는 새 스텝입니다 (위 html_body 블록 밖으로 뺌)
+      - name: Build Telegram text from summary (Python)
+  id: prep_tg
+  shell: bash
+  run: |
+    set -euo pipefail
+    script="$(mktemp)"
+    cat > "$script" <<'PY'
+import re, os, html
+
+text = open("out/body.out","r",encoding="utf-8",errors="ignore").read()
+m = re.search(r"^BODY<<EOF\n(.*)\nEOF\s*$", text, flags=re.S|re.M)
+html_body = m.group(1) if m else text
+
+s = html_body
+s = re.sub(r'<h[1-6][^>]*>(.*?)</h[1-6]>', lambda m: "\n\n【"+re.sub(r'<[^>]+>','',m.group(1)).strip()+"】\n\n", s, flags=re.S|re.I)
+s = re.sub(r'</p\s*>', '\n\n', s, flags=re.I)
+s = re.sub(r'<br\s*/?>', '\n', s, flags=re.I)
+s = re.sub(r'<li\s*>', ' - ', s, flags=re.I)
+s = re.sub(r'</li\s*>', '\n', s, flags=re.I)
+def _a(m):
+    href = m.group(1); label = re.sub(r'<[^>]+>','',m.group(2)).strip()
+    return f"{label} ({href})" if label else href
+s = re.sub(r'<a[^>]*href=["\']([^"']+)["\'][^>]*>(.*?)</a>', _a, s, flags=re.I|re.S)
+s = re.sub(r'<[^>]+>', '', s)
+s = re.sub(r'[ \t]+\n', '\n', s)
+s = re.sub(r'\n{3,}', '\n\n', s).strip()
+s = s[:3500]
+tail = f"\n\n—\nRun: {os.environ.get('GITHUB_SERVER_URL')}/{os.environ.get('GITHUB_REPOSITORY')}/actions/runs/{os.environ.get('GITHUB_RUN_ID')}\nArtifacts: run page → last-run-artifacts\n"
+s = s + tail
+
+go = os.environ["GITHUB_OUTPUT"]
+with open(go,"a",encoding="utf-8") as fp:
+    fp.write("text<<EOF\n")
+    fp.write(s)
+    fp.write("\nEOF\n")
+PY
+    python "$script"
+    rm -f "$script"
+
       - name: Send Telegram (success)
         if: success()
         run: |
