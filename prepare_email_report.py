@@ -22,10 +22,6 @@ def main():
         body.append("</ul>")
     body.append("<p>Artifacts: run page → <b>last-run-artifacts</b></p>")
     body.append("EOF")
-    perl -0777 -pe 'BEGIN{$old=$ENV{OLD}; $new=$ENV{NEW}} s/\Q$old\E/$new/g' -i -- file
-# 또는
-    perl -0777 -pe "s/\Q$OLD\E/$NEW/g" -i -- file
-
     print("\n".join(body))
 
 if __name__ == "__main__":
