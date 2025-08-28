@@ -1,10 +1,95 @@
 # -*- coding: utf-8 -*-
-import os, glob, json, re
+import os, glob, json
 from utils import load_post, find_img_srcs
 from cloudinary_uploader import upload_local_image
 from wp_publisher_xmlrpc import publish_wordpress_xmlrpc
 from blogger_publisher import publish_blogger
-from tistory_publisher_semi import inject_ads_and_affiliates, build_tistory_pack
+# ===== Inline Tistory helpers to avoid circular imports =====
+import re
+from datetime import datetime
+
+NOTICE_HTML_DEFAULT = "<p>※ 본 글에는 제휴 링크가 포함되어 있습니다. 이 링크를 통해 구매 시, 작성자는 일정 수수료를 받을 수 있습니다.</p>"
+
+def _gather_affiliate_snippets(category, affiliates_cfg, coupang_links, amazon_links):
+    out = []
+    providers = (affiliates_cfg or {}).get("providers", {})
+    # Coupang
+    if providers.get("coupang") and coupang_links:
+        if category and category in coupang_links:
+            out += coupang_links.get(category, [])
+        out += coupang_links.get("common", [])
+    # Amazon
+    if providers.get("amazon") and amazon_links:
+        if category and category in amazon_links:
+            out += amazon_links.get(category, [])
+        out += amazon_links.get("common", [])
+    # dedup preserving order
+    seen = set(); dedup = []
+    for html in out:
+        if html not in seen:
+            seen.add(html); dedup.append(html)
+    return dedup
+
+def _insert_after_paragraph(html, snippet, after_n=2):
+    try:
+        parts = re.split(r'(</p>)', html, flags=re.I)
+        if len(parts) < 2:
+            return snippet + html
+        idx = len(parts); close_count = 0
+        for i, token in enumerate(parts):
+            if token.lower() == '</p>':
+                close_count += 1
+                if close_count == max(1, int(after_n)):
+                    idx = i + 1
+                    break
+        if close_count < max(1, int(after_n)):
+            return html + snippet
+        return "".join(parts[:idx] + [snippet] + parts[idx:])
+    except Exception:
+        return html + snippet
+
+def inject_ads_and_affiliates(
+    html,
+    adsense_code=None,
+    notice_html=NOTICE_HTML_DEFAULT,
+    category="",
+    affiliates_cfg=None,
+    coupang_links=None,
+    amazon_links=None,
+    adsense_insert_after=2,
+    affiliates_insert_at="end"
+):
+    ex = set((affiliates_cfg or {}).get("exclude_categories", []))
+    use_affiliates = (category not in ex)
+    out = html
+    # 1) AdSense
+    if adsense_code:
+        out = _insert_after_paragraph(out, adsense_code, after_n=adsense_insert_after)
+    # 2) 고지문(맨 앞)
+    if notice_html:
+        out = (notice_html + "\n") + out
+    # 3) 제휴 링크
+    if use_affiliates:
+        tail = _gather_affiliate_snippets(category, affiliates_cfg, coupang_links, amazon_links)
+        if tail:
+            block = "<hr/>\n" + "\n".join(tail)
+            if isinstance(affiliates_insert_at, int):
+                out = _insert_after_paragraph(out, block, after_n=max(1, affiliates_insert_at))
+            else:
+                out = out + "\n" + block
+    return out
+
+def build_tistory_pack(title, html):
+    os.makedirs("tistory_out", exist_ok=True)
+    safe = re.sub(r'[^가-힣A-Za-z0-9_]+','_', title)
+    fname = datetime.now().strftime("%Y%m%d_%H%M_") + safe + ".html"
+    path = os.path.join("tistory_out", fname)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(html)
+    return path
+# ===== end inline helpers =====
+
+#from tistory_publisher_semi import inject_ads_and_affiliates, build_tistory_pack
 
 # --------- 런타임 설정 (Secrets/ENV에서 읽어 동작) ----------
 def env_cfg():
