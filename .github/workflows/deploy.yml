@@ -102,7 +102,6 @@ jobs:
     script="$(mktemp)"
     cat > "$script" <<'PY'
 import os, re, sys, subprocess, html
-
 report = os.environ.get("REPORT","out/last_run_report.json")
 
 # 1) prepare_email_report.py 실행해서 stdout 캡처
