@@ -33,13 +33,14 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
       
-      - name: Safely patch config
-        run: |
-          set -euo pipefail
-          perl -0777 -pe 'BEGIN{$old=$ENV{OLD}; $new=$ENV{NEW}} s/\Q$old\E/$new/g' -i -- config.yaml
+      - name: Patch config.yaml with secrets
+        shell: bash
         env:
-          OLD: ${{ secrets.OLD_VALUE }}
-          NEW: ${{ secrets.NEW_VALUE }}
+         OLD: ${{ secrets.OLD_VALUE }}
+         NEW: ${{ secrets.NEW_VALUE }}
+        run: |
+         set -euo pipefail
+         perl -0777 -pe "s/\Q$OLD\E/$NEW/g" -i -- config.yaml
 
       - name: Restore GCP OAuth files (Blogger)
         shell: bash
