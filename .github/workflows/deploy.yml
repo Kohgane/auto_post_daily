@@ -97,15 +97,18 @@ jobs:
         run: python scripts/prep_email.py "${{ steps.run.outputs.report }}"
 
       - name: Upload artifacts
-        uses: actions/[email protected]
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: last-run-artifacts-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
-           out/run.log
-           ${{ steps.run.outputs.report }}
-           tistory_out/**
-          if-no-files-found: ignore
-          retention-days: 7
+            out/run.log
+            out/run_info.txt
+            out/body.out
+            out/body.html
+            ${{ steps.run.outputs.report }}
+            tistory_out/**
+        if-no-files-found: ignore
+        retention-days: 7
 
       - name: Send success email (Gmail)
         if: success()
