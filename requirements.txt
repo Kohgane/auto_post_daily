@@ -3,6 +3,5 @@ Markdown==3.6
 cloudinary==1.41.0
 google-api-python-client==2.147.0
 google-auth==2.34.0
-- wordpress-xmlrpc==2.3
-+ python-wordpress-xmlrpc==2.3
+python-wordpress-xmlrpc==2.3
 PyYAML==6.0.2
