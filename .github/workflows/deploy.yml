@@ -40,8 +40,8 @@ jobs:
           GCP_TOKEN_JSON_B64: ${{ secrets.GCP_TOKEN_JSON_B64 }}
         run: |
           set -euo pipefail
-          echo "$GCP_CREDENTIALS_JSON_B64" | base64 -d > credentials.json
-          echo "$GCP_TOKEN_JSON_B64" | base64 -d > token.json
+          [ -n "${GCP_CREDENTIALS_JSON_B64:-}" ] && echo "$GCP_CREDENTIALS_JSON_B64" | base64 -d > credentials.json || true
+          [ -n "${GCP_TOKEN_JSON_B64:-}" ] && echo "$GCP_TOKEN_JSON_B64" | base64 -d > token.json || true
 
       - name: Generate coffee posts (auto)
         run: python generate_coffee_posts.py || true
@@ -50,6 +50,7 @@ jobs:
           CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
           CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
           CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
+
       - name: Generate music posts (auto)
         run: python generate_music_posts.py || true
         env:
@@ -64,7 +65,7 @@ jobs:
         id: run
         shell: bash
         env:
-          APPLY: ${{ github.event.inputs.apply }}
+          APPLY: ${{ github.event.inputs.apply }}          # 'true' or 'false'
           ADSENSE_CLIENT: ${{ secrets.ADSENSE_CLIENT }}
           ADSENSE_SLOT: ${{ secrets.ADSENSE_SLOT }}
           CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
@@ -79,27 +80,35 @@ jobs:
           set -euo pipefail
           mkdir -p out
           echo "Run URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" > out/run_info.txt
+
           if [ "${APPLY}" = "true" ]; then
             echo "MODE=APPLY"
-            python deploy_all.py --apply | tee out/run.log
-            echo "mode=APPLY" >> $GITHUB_OUTPUT
+            echo "mode=APPLY" >> "$GITHUB_OUTPUT"
           else
             echo "MODE=DRY-RUN"
-            python deploy_all.py --dry-run | tee out/run.log
-            echo "mode=DRY-RUN" >> $GITHUB_OUTPUT
+            echo "mode=DRY-RUN" >> "$GITHUB_OUTPUT"
           fi
-          REPORT=$(grep -Eo 'REPORT_PATH:.*' out/run.log | sed 's/REPORT_PATH: //')
-          [ -n "$REPORT" ] || REPORT="out/last_run_report.json"
-          echo "report=$REPORT" >> $GITHUB_OUTPUT
+
+          # deploy_all.py 는 env: APPLY만 읽음 (플래그 없이 실행)
+          python deploy_all.py | tee out/run.log
+
+          # 보고서 경로 추출
+          REPORT="$(awk '/REPORT_PATH:/{sub("REPORT_PATH: ",""); print; exit}' out/run.log)"
+          [ -n "${REPORT:-}" ] || REPORT="out/last_run_report.json"
+          echo "report=${REPORT}" >> "$GITHUB_OUTPUT"
 
       - name: Prepare email body from report
         id: prep_email
         run: python scripts/prep_email.py "${{ steps.run.outputs.report }}"
 
+      - name: Build Telegram text from summary
+        id: prep_tg
+        run: python scripts/prep_tg.py
+
       - name: Upload artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: last-run-artifacts-${{ github.run_id }}-${{ github.run_attempt }}
+          name: last-run-artifacts-${{ github.run_id }}-${{ github.run_attempt }}  # 유니크 이름
           path: |
             out/run.log
             out/run_info.txt
@@ -107,8 +116,9 @@ jobs:
             out/body.html
             ${{ steps.run.outputs.report }}
             tistory_out/**
-        if-no-files-found: ignore
-        retention-days: 7
+          if-no-files-found: ignore
+          retention-days: 7
+          # overwrite: true   # ← 덮어쓰기 방식 원하면 위 name을 고정값으로 바꾸고 이 줄을 주석 해제
 
       - name: Send success email (Gmail)
         if: success()
@@ -143,10 +153,6 @@ jobs:
             <p><a href="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}">Open run</a></p>
             <p>Artifacts: run page → <b>last-run-artifacts</b></p>
 
-      - name: Build Telegram text from summary
-        id: prep_tg
-        run: python scripts/prep_tg.py
-
       - name: Send Telegram (success)
         if: success()
         run: |
@@ -162,20 +168,3 @@ jobs:
             --data-urlencode "chat_id=${{ secrets.TELEGRAM_CHAT_ID }}" \
             --data-urlencode "text=❌ FAILED — ${{ github.repository }} #${{ github.run_number }}%0A%0A${{ steps.prep_tg.outputs.text }}" \
             --data-urlencode "disable_web_page_preview=true" > /dev/null
-
-
-      - name: Upload artifacts
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: last-run-artifacts
-          path: |
-            out/run.log
-            out/run_info.txt
-            out/body.out
-            out/body.html
-            ${{ steps.run.outputs.report }}
-            tistory_out/**
-          if-no-files-found: ignore
-          retention-days: 7
-
-      # ↓↓↓ 여기부터는 새 스텝입니다 (위 html_body 블록 밖으로 뺌)
