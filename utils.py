@@ -1,31 +1,33 @@
 # utils.py
-import os, re
-import frontmatter
-import markdown
-
-_slug_re = re.compile(r"[^a-z0-9\-]+")
-def slugify(text: str) -> str:
-    s = re.sub(r"\s+", "-", text.strip().lower())
-    s = _slug_re.sub("-", s)
-    s = re.sub(r"-+", "-", s).strip("-")
-    return s or "post"
+# utils.py
+import os, re, frontmatter, markdown
 
 def load_post(path):
     fm = frontmatter.load(path)
     ext = os.path.splitext(path)[1].lower()
-    if ext in (".md", ".markdown"):
-        html = markdown.markdown(fm.content, extensions=["extra", "meta"])
+    if ext in ('.md', '.markdown'):
+        html = markdown.markdown(fm.content, extensions=['extra','meta'])
     else:
         html = fm.content
     meta = dict(fm.metadata)
-    title = meta.get("title") or os.path.splitext(os.path.basename(path))[0]
-    slug = meta.get("slug") or slugify(title)
-    post_dir = os.path.dirname(path) or "."
-    return meta, html, slug, title, post_dir
+    title = meta.get('title') or os.path.splitext(os.path.basename(path))[0]
+    slug = meta.get('slug') or slugify(title)
+    post_dir = os.path.dirname(path) or '.'
+    category = meta.get('category') or meta.get('categories') or ''
+    if isinstance(category, list):
+        category = category[0] if category else ''
+    return meta, html, slug, title, post_dir, category
 
-def find_img_srcs(html_text: str) -> list[str]:
-    # 단순한 <img src="..."> 추출기
-    return re.findall(r'<img[^>]+src=["\']([^"\']+)["\']', html_text, flags=re.I)
+def slugify(s):
+    s = s.lower()
+    s = re.sub(r'[^a-z0-9\-]+','-', s)
+    s = re.sub(r'-+','-', s).strip('-')
+    return s or 'post'
+
+def find_img_srcs(html):
+    import re
+    return re.findall(r'<img[^>]+src=["\']([^"\']+)["\']', html, flags=re.I)
+
 
 def inject_ads(html_text: str, ads_cfg: dict | None) -> str:
     if not ads_cfg:
