@@ -1,6 +1,16 @@
 # -*- coding: utf-8 -*-
 import os, re
 from datetime import datetime
+# -*- coding: utf-8 -*-
+from tistory_publisher_semi import build_tistory_pack, inject_ads_and_affiliates
+
+def publish_tistory(access_token, blog_name, title, content, visibility=0, category_id=0):
+    """
+    호환용 더미: 반자동 팩만 생성하고 '성공' 형태의 더미 응답 반환
+    """
+    path = build_tistory_pack(title, content)
+    print("Tistory(반자동 호환) 팩 생성:", path)
+    return {"tistory": {"status": "200", "pack_path": path}}
 
 NOTICE_HTML = "<p>※ 본 글에는 제휴 링크가 포함되어 있습니다. 이 링크를 통해 구매 시, 작성자는 일정 수수료를 받을 수 있습니다.</p>"
 
