@@ -206,18 +206,14 @@ def inject_ads(html: str, ads_cfg: dict, platform: str = None) -> str:
 
 # --------- 메인 처리 ---------
 def process_post(path, cfg, coupang_links, amazon_links, dry_run=True):
-    # 기존 (깨짐)
-    # meta, html, slug, title, post_dir, category = load_post(path)
-
-# 교체 (5개/6개 모두 호환)
-res = load_post(path)
-if len(res) == 6:
-    meta, html, slug, title, post_dir, category = res
-else:
-    meta, html, slug, title, post_dir = res
-    category = meta.get('category') or meta.get('categories') or ''
-    if isinstance(category, list):
-        category = category[0] if category else ''
+    res = load_post(path)
+    if len(res) == 6:
+        meta, html, slug, title, post_dir, category = res
+    else:
+        meta, html, slug, title, post_dir = res
+        category = meta.get('category') or meta.get('categories') or ''
+        if isinstance(category, list):
+            category = category[0] if category else ''
 
     # 이미지 치환
     if cfg["cloudinary"]["enabled"]:
