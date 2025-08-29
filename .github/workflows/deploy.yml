@@ -65,29 +65,34 @@ jobs:
         id: run
         shell: bash
         env:
-          APPLY: ${{ github.event.inputs.apply }}          # 'true' or 'false'
-          ADSENSE_CLIENT: ${{ secrets.ADSENSE_CLIENT }}
-          ADSENSE_SLOT: ${{ secrets.ADSENSE_SLOT }}
-          CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
-          CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
-          CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
-          WP_SITE_URL: ${{ secrets.WP_SITE_URL }}
-          WP_XMLRPC_URL: ${{ secrets.WP_XMLRPC_URL }}
-          WP_USERNAME: ${{ secrets.WP_USERNAME }}
-          WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
-          BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
+         APPLY: ${{ github.event_name == 'schedule' && 'true' || github.event.inputs.apply }}
+         ADSENSE_CLIENT: ${{ secrets.ADSENSE_CLIENT }}
+         ADSENSE_SLOT: ${{ secrets.ADSENSE_SLOT }}
+    # Cloudinary 안 쓰면 이 3개는 빼도 됩니다 (그리고 코드에서 cloudinary.enabled=false 권장)
+    # CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
+    # CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
+    # CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
+         WP_SITE_URL: ${{ secrets.WP_SITE_URL }}
+         WP_XMLRPC_URL: ${{ secrets.WP_XMLRPC_URL }}
+         WP_USERNAME: ${{ secrets.WP_USERNAME }}
+         WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
+         BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
         run: |
-          set -euo pipefail
-          mkdir -p out
+         set -euo pipefail
+         mkdir -p out
           echo "Run URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" > out/run_info.txt
-
-          if [ "${APPLY}" = "true" ]; then
-            echo "MODE=APPLY"
-            echo "mode=APPLY" >> "$GITHUB_OUTPUT"
-          else
-            echo "MODE=DRY-RUN"
-            echo "mode=DRY-RUN" >> "$GITHUB_OUTPUT"
-          fi
+         if [ "${APPLY}" = "true" ]; then
+          echo "MODE=APPLY"
+          python deploy_all.py --apply | tee out/run.log
+          echo "mode=APPLY" >> "$GITHUB_OUTPUT"
+         else
+          echo "MODE=DRY-RUN"
+          python deploy_all.py --dry-run | tee out/run.log
+          echo "mode=DRY-RUN" >> "$GITHUB_OUTPUT"
+         fi
+         REPORT=$(grep -Eo 'REPORT_PATH:.*' out/run.log | sed 's/REPORT_PATH: //')
+         [ -n "$REPORT" ] || REPORT="out/last_run_report.json"
+         echo "report=$REPORT" >> "$GITHUB_OUTPUT"
 
           # deploy_all.py 는 env: APPLY만 읽음 (플래그 없이 실행)
           python deploy_all.py | tee out/run.log
