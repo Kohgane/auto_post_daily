@@ -41,7 +41,7 @@ def env_cfg():
             },
             # 카테고리별 서브주제 Bank (문단 아이디어 뽑기용)
             "subtopic_bank": {
-                "fashion": ["finding your signature style", "smart basics to buy first", "how to mix textures"],
+                "fashion": ["Emerging Korean streetwear labels to watch","Indie upcycling labels and small-batch drops","From Dongmyo to Instagram drops: where trends start","Eco-minded small-batch streetwear","Where to discover new K-labels (Musinsa/29CM/Zigzag/Instagram)","How K-brands mix heritage with street culture","Affordable-but-hip indie startups to try first","Local pop-ups, showrooms, and limited capsules"],
                 "travel": ["2-day city template", "how to pick a neighborhood", "packing for 4 seasons"],
                 "self-improvement": ["30-minute daily routine", "reduce decision fatigue", "focus sprints"],
                 "photography": ["shooting in low light", "framing with foreground", "post-process in 10 min"],
