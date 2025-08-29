@@ -12,32 +12,52 @@ cloudinary:
 
 ads:
   adsense:
-    enabled: false
+    enabled: true
     insert_after_paragraph: 2
-    # If left empty, will try ADSENSE_CLIENT + ADSENSE_SLOT env vars
-    code: ""
+    code: |
+      <!-- Google AdSense -->
+      <ins class="adsbygoogle" style="display:block"
+           data-ad-client="ca-pub-XXXX"
+           data-ad-slot="YYYY"
+           data-ad-format="auto"
+           data-full-width-responsive="true"></ins>
+      <script>(adsbygoogle=window.adsbygoogle||[]).push({});</script>
+
+coupang_notice:
+  enabled: true
+  notice_html: |
+    <p>※ 본 글에는 제휴 링크가 포함되어 있습니다. 이 링크를 통해 구매 시, 작성자는 일정 수수료를 받을 수 있습니다.</p>
+  common_links_enabled: true
+  common_key: "common"
 
 affiliates:
-  enabled: true
+  exclude_categories: ["music", "movies"]
   providers:
     coupang: true
     amazon: true
 
+wordpress:
+  enabled: true
+  method: xmlrpc
+  site_url: "https://your-site.wordpress.com"
+  xmlrpc_url: "https://your-site.wordpress.com/xmlrpc.php"
+  username: "USERNAME"
+  app_password: "APP_PASSWORD"
+  default_status: publish
+
 tistory:
   enabled: true
-  method: semi           # 'semi' or 'api' (api not included in this core)
+  method: semi
   blog_name: "origination"
-  semi_auto_publish: true
-
-wordpress:
-  enabled: false
-  xmlrpc_url: "https://YOUR-WP-SITE/xmlrpc.php"
-  username: "your-user"
-  app_password: "your-app-password"
 
 blogger:
-  enabled: false
+  enabled: true
   client_secrets_file: "credentials.json"
   token_file: "token.json"
-  blog_id: "1234567890"
+  blog_id: "5496336964962791240"
   publish: false
+
+telegram:
+  enabled: true
+  bot_token: "YOUR_BOT_TOKEN"
+  chat_id: "YOUR_CHAT_ID"
