@@ -1,11 +1,9 @@
 {
   "common": [
-    "<a href='https://www.amazon.com/dp/B0C12345?tag=YOURTAG-20' target='_blank' rel='sponsored noopener'>추천 아마존 상품 보기</a>"
-  ],
-  "coffee": [
-    "<a href='https://www.amazon.com/dp/B0CESPRESSO?tag=YOURTAG-20' target='_blank' rel='sponsored noopener'>에스프레소 머신 보기</a>"
-  ],
-  "fashion": [
-    "<a href='https://www.amazon.com/dp/B0CFASHION?tag=YOURTAG-20' target='_blank' rel='sponsored noopener'>패션 아이템 보기</a>"
+    "<a href='https://www.amazon.com/s?k=wireless+earbuds&tag=ciuga7134-20' target='_blank' rel='sponsored noopener'>Wireless Earbuds</a>",
+    "<a href='https://www.amazon.com/s?k=power+bank&tag=ciuga7134-20' target='_blank' rel='sponsored noopener'>Power Banks</a>",
+    "<a href='https://www.amazon.com/s?k=self+help+books&tag=ciuga7134-20' target='_blank' rel='sponsored noopener'>Self-help Books</a>",
+    "<a href='https://www.amazon.com/s?k=coffee+beans&tag=ciuga7134-20' target='_blank' rel='sponsored noopener'>Coffee Beans</a>",
+    "<a href='https://www.amazon.com/s?k=korean+beauty&tag=ciuga7134-20' target='_blank' rel='sponsored noopener'>Korean Beauty Products</a>"
   ]
 }
