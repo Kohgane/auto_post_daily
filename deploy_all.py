@@ -601,11 +601,11 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
     slug = slugify(title)
     # WordPress (REST only)
     if cfg["wordpress"]["enabled"]:
-      if dry:
-          print("[DRYRUN] WP(REST):", title)
-      else:
-          try:
-              res = publish_wordpress_rest(
+        if dry:
+            print("[DRYRUN] WP(REST):", title)
+        else:
+            try:
+                res = publish_wordpress_rest(
                     cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
                     cfg["wordpress"]["username"],
                     cfg["wordpress"]["app_password"],
@@ -618,11 +618,21 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
             except Exception as e:
                 print("[WARN] WP(REST) failed:", e)
 
+    # Blogger
     if cfg["blogger"]["enabled"]:
-        if dry: print("[DRYRUN] Blogger:", title)
+        if dry:
+            print("[DRYRUN] Blogger:", title)
         else:
-            post = publish_blogger(cfg["blogger"]["blog_id"], title, html_ready, is_draft=not cfg["blogger"]["publish"])
-            print("Blogger OK:", post.get("url") or post.get("id"))
+            try:
+                post = publish_blogger(
+                    cfg["blogger"]["blog_id"], title, html_ready,
+                    is_draft=not cfg["blogger"]["publish"]
+                )
+                print("Blogger OK:", post.get("url") or post.get("id"))
+            except Exception as e:
+                print("[WARN] Blogger publish failed:", e)
+
+    # Tistory pack (항상 실행; 위 블록과 같은 들여쓰기 레벨)
     pack_path = build_tistory_pack(title, html_ready)
     print("Tistory pack:", pack_path)
     return {"category": category, "title": title, "slug": slug, "tistory_pack": pack_path}
