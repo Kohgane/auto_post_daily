@@ -351,6 +351,15 @@ def publish_wordpress_xmlrpc(xmlrpc_url, username, app_password, title, content,
 def publish_blogger(blog_id, title, content, is_draft=False):
     from google.oauth2.credentials import Credentials
     from googleapiclient.discovery import build
+    import os, json
+    # === 방어 코드 (4칸 indent) ===
+    if not os.path.exists("token.json") or os.path.getsize("token.json") < 50:
+        raise RuntimeError("token.json is missing or too small. Check GCP_TOKEN_JSON_B64 secret.")
+    try:
+        json.load(open("token.json","r",encoding="utf-8"))
+    except Exception as e:
+        raise RuntimeError(f"token.json JSON parse error: {e}")
+    # ==============================
     creds = Credentials.from_authorized_user_file("token.json", scopes=['https://www.googleapis.com/auth/blogger'])
     service = build('blogger', 'v3', credentials=creds, cache_discovery=False)
     body = {'kind': 'blogger#post', 'title': title, 'content': content}
@@ -436,13 +445,7 @@ def process_generated_post(category, title, body, img_query, cfg, coupang_links,
                 slug=slug
             )
             print("WP OK:", res)
-import os, json
-    if not os.path.exists("token.json") or os.path.getsize("token.json") < 50:
-        raise RuntimeError("token.json is missing or too small. Check GCP_TOKEN_JSON_B64 secret.")
-    try:
-        json.load(open("token.json","r",encoding="utf-8"))
-    except Exception as e:
-        raise RuntimeError(f"token.json JSON parse error: {e}")
+
     # 블로거
     if cfg["blogger"]["enabled"]:
         if dry_run:
