@@ -436,7 +436,13 @@ def process_generated_post(category, title, body, img_query, cfg, coupang_links,
                 slug=slug
             )
             print("WP OK:", res)
-
+import os, json
+    if not os.path.exists("token.json") or os.path.getsize("token.json") < 50:
+        raise RuntimeError("token.json is missing or too small. Check GCP_TOKEN_JSON_B64 secret.")
+    try:
+        json.load(open("token.json","r",encoding="utf-8"))
+    except Exception as e:
+        raise RuntimeError(f"token.json JSON parse error: {e}")
     # 블로거
     if cfg["blogger"]["enabled"]:
         if dry_run:
