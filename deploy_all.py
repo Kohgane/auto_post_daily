@@ -97,9 +97,9 @@ def env_cfg():
             "adsense": {
                 "enabled": bool(os.getenv("ADSENSE_CLIENT")),
                 "insert_after_paragraph": int(os.getenv("ADSENSE_INSERT_AFTER", "2")),
-                "marker": "__ADSENSE_MARKER__",  # 중복 방지 마커
+                "marker": "<!--ADSENSE_MARKER-->",  # 화면에 안 보이는 주석 마커
                 "code": (
-                    f'__ADSENSE_MARKER__<ins class="adsbygoogle" style="display:block" '
+                    f'<!--ADSENSE_MARKER--><ins class="adsbygoogle" style="display:block" '
                     f'data-ad-client="{os.getenv("ADSENSE_CLIENT","")}" '
                     f'data-ad-slot="{os.getenv("ADSENSE_SLOT","")}" '
                     f'data-ad-format="auto" data-full-width-responsive="true"></ins>'
@@ -110,9 +110,9 @@ def env_cfg():
 
         "coupang_notice": {
             "enabled": True,
-            "marker": "__NOTICE_MARKER__",  # 중복 방지
+            "marker": "<!--NOTICE_MARKER-->",  # 화면에 안 보이는 주석 마커
             "notice_html": (
-                "__NOTICE_MARKER__<p>※ 본 글에는 제휴 링크가 포함되어 있습니다. "
+                "<!--NOTICE_MARKER--><p>※ 본 글에는 제휴 링크가 포함되어 있습니다. ..."
                 "이 링크를 통해 구매 시, 작성자는 일정 수수료를 받을 수 있습니다.</p>"
             ),
             "common_links_enabled": True,
@@ -360,16 +360,11 @@ def _gather_affiliate_snippets(category, affiliates_cfg, coupang_links, amazon_l
     return dedup
 
 def inject_ads_and_affiliates(
-    html, adsense_code=None, notice_html="", category="",
+    html,
+    adsense_code=None, notice_html="", category="",
     affiliates_cfg=None, coupang_links=None, amazon_links=None,
     adsense_insert_after=2, affiliates_insert_at="end",
-    adsense_marker="__ADSENSE_MARKER__", notice_marker="__NOTICE_MARKER__"
-            # 마커 제거(렌더에 안 보이게)
-    if adsense_marker:
-        out = out.replace(adsense_marker, "")
-    if notice_marker:
-        out = out.replace(notice_marker, "")
-    return out
+    adsense_marker="<!--ADSENSE_MARKER-->", notice_marker="<!--NOTICE_MARKER-->"
 ):
     out = html
 
@@ -393,6 +388,7 @@ def inject_ads_and_affiliates(
                 out = _insert_after_paragraph(out, block, after_n=max(1, affiliates_insert_at))
             else:
                 out = out + "\n" + block
+
     return out
 
 # ========================= 퍼블리셔 =========================
@@ -582,7 +578,6 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
     slug = slugify(title)
     # WordPress (REST only)
 if cfg["wordpress"]["enabled"]:
-     if dry_run:
      if dry:
         print("[DRYRUN] WP(REST):", title)
     else:
