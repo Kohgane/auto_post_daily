@@ -546,16 +546,16 @@ def process_generated_post(category, title, body, img_query, cfg, coupang_links,
         if dry_run:
             print("[DRYRUN] WP(REST):", title)
         else:
-            res = publish_wordpress_rest(...)
-            print("WP(REST) OK:", res.get("link") or res.get("id"))
             try:
                 res = publish_wordpress_rest(
-                    cfg["wordpress"]["site_url"],
+                    cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
                     cfg["wordpress"]["username"],
                     cfg["wordpress"]["app_password"],
-                    title, html_ready,
+                    title,
+                    html_ready,
                     status=cfg["wordpress"]["default_status"],
-                    slug=slug
+                    slug=slug,
+                    strip_scripts=True,  # REST 보낼 때만 <script> 제거
                 )
                 print("WP(REST) OK:", res.get("link") or res.get("id"))
             except Exception as e:
