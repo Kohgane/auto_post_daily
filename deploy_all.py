@@ -460,7 +460,7 @@ def build_tistory_pack(title, html):
     fname = datetime.now().strftime("%Y%m%d_%H%M_") + safe + ".html"
     path = os.path.join("tistory_out", fname)
     with open(path, "w", encoding="utf-8") as f:
-    _create_clipboard_files(path, title)   # ← 이 한 줄
+         _create_clipboard_files(path, title)   # ← 이 한 줄
         f.write(html)
     return path
 
