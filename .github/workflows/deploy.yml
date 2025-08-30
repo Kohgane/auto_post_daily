@@ -32,17 +32,56 @@ jobs:
           set -euo pipefail
           python -m pip install --upgrade pip
           pip install -r requirements.txt
+          
+# (A) 시크릿 길이 확인
+      - name: Assert Blogger secrets exist
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${{ secrets.GCP_CREDENTIALS_JSON_B64 }}" || { echo "❌ GCP_CREDENTIALS_JSON_B64 is empty"; exit 1; }
+          test -n "${{ secrets.GCP_TOKEN_JSON_B64 }}"       || { echo "❌ GCP_TOKEN_JSON_B64 is empty"; exit 1; }
+          echo "✅ Secrets present. cred_len=$(echo -n '${{ secrets.GCP_CREDENTIALS_JSON_B64 }}' | wc -c), token_len=$(echo -n '${{ secrets.GCP_TOKEN_JSON_B64 }}' | wc -c)"
 
-      - name: Restore GCP OAuth files (Blogger)
+# (B) 복원(디코드) — printf 사용 (개행 안전)
+      - name: Restore GCP OAuth files
         shell: bash
         env:
           GCP_CREDENTIALS_JSON_B64: ${{ secrets.GCP_CREDENTIALS_JSON_B64 }}
           GCP_TOKEN_JSON_B64: ${{ secrets.GCP_TOKEN_JSON_B64 }}
         run: |
           set -euo pipefail
-          [ -n "${GCP_CREDENTIALS_JSON_B64:-}" ] && echo "$GCP_CREDENTIALS_JSON_B64" | base64 -d > credentials.json || true
-          [ -n "${GCP_TOKEN_JSON_B64:-}" ] && echo "$GCP_TOKEN_JSON_B64" | base64 -d > token.json || true
+          printf '%s' "$GCP_CREDENTIALS_JSON_B64" | base64 --decode > credentials.json
+          printf '%s' "$GCP_TOKEN_JSON_B64"       | base64 --decode > token.json
+          ls -l credentials.json token.json || true
 
+# (C) token.json 내용 검증(파일 크기 + JSON 파싱)
+      - name: Validate token.json
+        shell: bash
+        run: |
+          set -euo pipefail
+          sz=$(stat --format=%s token.json || echo 0)
+          if [ "$sz" -lt 50 ]; then
+            echo "❌ token.json too small ($sz bytes). Base64 secret might be wrong."
+            echo "Dump (hexdump):"; hexdump -C token.json || true
+            exit 1
+          fi
+          python - <<'PY'
+          import json, sys
+          with open('token.json','r',encoding='utf-8') as f:
+              data = f.read()
+          try:
+              j = json.loads(data)
+          except Exception as e:
+              print("❌ JSON parse error:", e)
+              print("First 200 chars:", data[:200])
+              sys.exit(1)
+          need = ["client_id","client_secret","refresh_token"]
+          miss = [k for k in need if k not in j]
+          if miss:
+              print("❌ token.json missing keys:", miss); sys.exit(1)
+          print("✅ token.json OK. keys:", list(j.keys()))
+          PY
+      
       - name: Generate coffee posts (auto)
         run: python generate_coffee_posts.py || true
         env:
