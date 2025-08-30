@@ -600,13 +600,13 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
 
     slug = slugify(title)
     # WordPress (REST only)
-if cfg["wordpress"]["enabled"]:
-     if dry:
-        print("[DRYRUN] WP(REST):", title)
-    else:
-        try:
-            res = publish_wordpress_rest(
-                cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
+    if cfg["wordpress"]["enabled"]:
+      if dry:
+          print("[DRYRUN] WP(REST):", title)
+      else:
+          try:
+              res = publish_wordpress_rest(
+                    cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
                     cfg["wordpress"]["username"],
                     cfg["wordpress"]["app_password"],
                     title, html_ready,
