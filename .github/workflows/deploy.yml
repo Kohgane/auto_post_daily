@@ -43,17 +43,56 @@ jobs:
           echo "✅ Secrets present. cred_len=$(echo -n '${{ secrets.GCP_CREDENTIALS_JSON_B64 }}' | wc -c), token_len=$(echo -n '${{ secrets.GCP_TOKEN_JSON_B64 }}' | wc -c)"
 
 # (B) 복원(디코드) — printf 사용 (개행 안전)
-      - name: Restore GCP OAuth files
+      - name: Restore GCP OAuth files (robust)
         shell: bash
         env:
           GCP_CREDENTIALS_JSON_B64: ${{ secrets.GCP_CREDENTIALS_JSON_B64 }}
           GCP_TOKEN_JSON_B64: ${{ secrets.GCP_TOKEN_JSON_B64 }}
         run: |
           set -euo pipefail
-          printf '%s' "$GCP_CREDENTIALS_JSON_B64" | base64 --decode > credentials.json
-          printf '%s' "$GCP_TOKEN_JSON_B64"       | base64 --decode > token.json
-          ls -l credentials.json token.json || true
 
+          write_json () {
+            VAL="${!1:-}"
+            OUT="$2"
+            if [ -z "${VAL}" ]; then
+              echo "❌ $1 is empty"; exit 1
+            fi
+            if printf '%s' "$VAL" | head -c1 | grep -q '{'; then
+              printf '%s' "$VAL" > "$OUT"
+              echo "ℹ️ $1 treated as raw JSON → $OUT"
+              return
+            fi
+            CLEANED="$(printf '%s' "$VAL" | tr -d '\n\r\t ' )"
+            MOD=$(( ${#CLEANED} % 4 ))
+            if [ $MOD -ne 0 ]; then
+              PAD=$(( 4 - MOD ))
+              CLEANED="${CLEANED}$(printf '%*s' "$PAD" | tr ' ' '=')"
+            fi
+            if printf '%s' "$CLEANED" | base64 --decode --ignore-garbage > "$OUT" 2>/dev/null; then
+              echo "✅ $1 base64 decoded → $OUT"
+            else
+              echo "❌ $1 is not valid base64 and not raw JSON"; exit 1
+            fi
+          }
+
+          write_json GCP_CREDENTIALS_JSON_B64 credentials.json
+          write_json GCP_TOKEN_JSON_B64 token.json
+
+          # JSON 유효성 검사 (heredoc 들여쓰기 주의!)
+          python - <<'PY'
+          import json, sys
+          for p in ("credentials.json","token.json"):
+              try:
+                  with open(p, encoding="utf-8") as f:
+                      json.load(f)
+              except Exception as e:
+                  print(f"❌ {p} JSON parse error:", e)
+                  sys.exit(1)
+          print("✅ credentials.json / token.json valid JSON")
+          PY
+
+          ls -lh credentials.json token.json
+          
 # (C) token.json 내용 검증(파일 크기 + JSON 파싱)
       - name: Validate token.json
         shell: bash
@@ -68,17 +107,18 @@ jobs:
           python - <<'PY'
           import json, sys
           with open('token.json','r',encoding='utf-8') as f:
-              data = f.read()
+            data = f.read()
           try:
               j = json.loads(data)
           except Exception as e:
-              print("❌ JSON parse error:", e)
-              print("First 200 chars:", data[:200])
-              sys.exit(1)
+            print("❌ JSON parse error:", e)
+            print("First 200 chars:", data[:200])
+            sys.exit(1)
           need = ["client_id","client_secret","refresh_token"]
           miss = [k for k in need if k not in j]
           if miss:
-              print("❌ token.json missing keys:", miss); sys.exit(1)
+            print("❌ token.json missing keys:", miss)
+            sys.exit(1)
           print("✅ token.json OK. keys:", list(j.keys()))
           PY
       
@@ -104,39 +144,29 @@ jobs:
         id: run
         shell: bash
         env:
-         APPLY: ${{ github.event_name == 'schedule' && 'true' || github.event.inputs.apply }}
-         ADSENSE_CLIENT: ${{ secrets.ADSENSE_CLIENT }}
-         ADSENSE_SLOT: ${{ secrets.ADSENSE_SLOT }}
-    # Cloudinary 안 쓰면 이 3개는 빼도 됩니다 (그리고 코드에서 cloudinary.enabled=false 권장)
-    # CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
-    # CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
-    # CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
-         WP_SITE_URL: ${{ secrets.WP_SITE_URL }}
-         WP_XMLRPC_URL: ${{ secrets.WP_XMLRPC_URL }}
-         WP_USERNAME: ${{ secrets.WP_USERNAME }}
-         WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
-         BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
+          APPLY: ${{ github.event_name == 'schedule' && 'true' || github.event.inputs.apply }}
+          ADSENSE_CLIENT: ${{ secrets.ADSENSE_CLIENT }}
+          ADSENSE_SLOT: ${{ secrets.ADSENSE_SLOT }}
+          WP_SITE_URL: ${{ secrets.WP_SITE_URL }}
+          WP_XMLRPC_URL: ${{ secrets.WP_XMLRPC_URL }}
+          WP_USERNAME: ${{ secrets.WP_USERNAME }}
+          WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
+          BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
         run: |
-         set -euo pipefail
-         mkdir -p out
+          set -euo pipefail
+          mkdir -p out
           echo "Run URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" > out/run_info.txt
-         if [ "${APPLY}" = "true" ]; then
-          echo "MODE=APPLY"
-          python deploy_all.py --apply | tee out/run.log
-          echo "mode=APPLY" >> "$GITHUB_OUTPUT"
-         else
-          echo "MODE=DRY-RUN"
-          python deploy_all.py --dry-run | tee out/run.log
-          echo "mode=DRY-RUN" >> "$GITHUB_OUTPUT"
-         fi
-         REPORT=$(grep -Eo 'REPORT_PATH:.*' out/run.log | sed 's/REPORT_PATH: //')
-         [ -n "$REPORT" ] || REPORT="out/last_run_report.json"
-         echo "report=$REPORT" >> "$GITHUB_OUTPUT"
 
-          # deploy_all.py 는 env: APPLY만 읽음 (플래그 없이 실행)
-          python deploy_all.py | tee out/run.log
+          if [ "${APPLY}" = "true" ]; then
+            echo "MODE=APPLY"
+            python deploy_all.py --apply | tee out/run.log
+            echo "mode=APPLY" >> "$GITHUB_OUTPUT"
+          else
+            echo "MODE=DRY-RUN"
+            python deploy_all.py --dry-run | tee out/run.log
+            echo "mode=DRY-RUN" >> "$GITHUB_OUTPUT"
+          fi
 
-          # 보고서 경로 추출
           REPORT="$(awk '/REPORT_PATH:/{sub("REPORT_PATH: ",""); print; exit}' out/run.log)"
           [ -n "${REPORT:-}" ] || REPORT="out/last_run_report.json"
           echo "report=${REPORT}" >> "$GITHUB_OUTPUT"
