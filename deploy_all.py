@@ -16,8 +16,38 @@ import os, json, glob, re, sys, random
 from datetime import datetime
 import requests
 import markdown
+import base64  # REST Basic Auth에 필요
+
+# --- REST 게시 보조 헬퍼 ---
+def _strip_scripts(html: str) -> str:
+    """REST로 보낼 때만 <script> 제거 (WAF/플러그인 406 회피)"""
+    return re.sub(r'(?is)<script[^>]*>.*?</script>', '', html)
+
+def _wp_base_url_from_xmlrpc(url: str) -> str:
+    """https://site.com/xmlrpc.php -> https://site.com"""
+    return re.sub(r'/xmlrpc\.php$', '', url.rstrip('/'))
+# --- /REST 게시 보조 헬퍼 ---
 
 # ========================= ENV CONFIG =========================
+# (어딘가 위쪽 유틸 근처에 추가)
+def _create_clipboard_files(pack_path: str, title: str) -> tuple[str, str]:
+    base, _ = os.path.splitext(pack_path)
+    clip_html = base + ".clipboard.html"
+    title_txt = base + ".title.txt"
+    try:
+        html = open(pack_path, "r", encoding="utf-8").read()
+        # REST 보낼 때처럼 스크립트는 제거(티스토리도 앱/모바일에서 안전)
+        html_clip = _strip_scripts(html)
+        open(clip_html, "w", encoding="utf-8").write(html_clip)
+    except Exception as e:
+        print("[WARN] make clipboard failed:", e)
+    try:
+        open(title_txt, "w", encoding="utf-8").write(title)
+    except Exception as e:
+        print("[WARN] write title.txt failed:", e)
+    print("Clipboard files:", os.path.basename(clip_html), os.path.basename(title_txt))
+    return clip_html, title_txt
+            
 def env_cfg():
     return {
         "posts_dir": os.getenv("POSTS_DIR", "posts"),
@@ -334,6 +364,12 @@ def inject_ads_and_affiliates(
     affiliates_cfg=None, coupang_links=None, amazon_links=None,
     adsense_insert_after=2, affiliates_insert_at="end",
     adsense_marker="__ADSENSE_MARKER__", notice_marker="__NOTICE_MARKER__"
+            # 마커 제거(렌더에 안 보이게)
+    if adsense_marker:
+        out = out.replace(adsense_marker, "")
+    if notice_marker:
+        out = out.replace(notice_marker, "")
+    return out
 ):
     out = html
 
@@ -360,13 +396,57 @@ def inject_ads_and_affiliates(
     return out
 
 # ========================= 퍼블리셔 =========================
-def publish_wordpress_rest(site_url, username, app_password, title, content, status='publish', slug=None):
-    from requests.auth import HTTPBasicAuth
-    api = f"{site_url.rstrip('/')}/wp-json/wp/v2/posts"
-    data = {"title": title, "content": content, "status": status}
-    if slug: data["slug"] = slug
-    resp = requests.post(api, json=data, auth=HTTPBasicAuth(username, app_password), timeout=30)
-    resp.raise_for_status()
+def publish_wordpress_rest(
+    site_or_xmlrpc_url: str,
+    username: str,
+    app_password: str,
+    title: str,
+    content_html: str,
+    status: str = "publish",
+    slug: str | None = None,
+    *,
+    strip_scripts: bool = True,
+    timeout: int = 30,
+):
+    # site_url이 없고 xmlrpc_url만 있으면 거기서 base 추출
+    base = site_or_xmlrpc_url or ""
+    if base.endswith("/xmlrpc.php"):
+        base = _wp_base_url_from_xmlrpc(base)
+    api = base.rstrip("/") + "/wp-json/wp/v2/posts"
+
+    headers = {
+        "Accept": "application/json",
+        "Content-Type": "application/json",
+        "User-Agent": "BlogAutoPublisher/2 (+github-actions)",
+    }
+    token = base64.b64encode(f"{username}:{app_password}".encode()).decode()
+    headers["Authorization"] = f"Basic {token}"
+
+    payload = {
+        "title": title,
+        "content": _strip_scripts(content_html) if strip_scripts else content_html,
+        "status": status,
+    }
+    if slug:
+        payload["slug"] = slug
+
+    resp = requests.post(api, headers=headers, json=payload, timeout=timeout)
+    if resp.status_code == 406:
+        raise RuntimeError(
+            "WP REST 406 Not Acceptable: 서버가 본문을 거부했습니다(대개 <script>/광고 코드). "
+            "본문은 전송 전 자동으로 <script> 제거되었습니다. 계속되면 WAF/보안플러그인 설정 확인."
+        )
+    if resp.status_code == 401:
+        raise RuntimeError("WP REST 401 Unauthorized: 사용자/앱 비밀번호 문제 또는 Application Passwords 비활성화.")
+    if resp.status_code == 403:
+        raise RuntimeError("WP REST 403 Forbidden: 권한 부족 또는 REST가 플러그인에 의해 차단됨.")
+
+    try:
+        resp.raise_for_status()
+    except Exception as e:
+        snippet = resp.text[:400].replace("\n", " ")
+        raise RuntimeError(f"WP REST failed {resp.status_code}: {snippet}") from e
+
     return resp.json()
 
 def publish_blogger(blog_id, title, content, is_draft=False):
@@ -384,6 +464,7 @@ def build_tistory_pack(title, html):
     fname = datetime.now().strftime("%Y%m%d_%H%M_") + safe + ".html"
     path = os.path.join("tistory_out", fname)
     with open(path, "w", encoding="utf-8") as f:
+    _create_clipboard_files(path, title)   # ← 이 한 줄
         f.write(html)
     return path
 
@@ -446,15 +527,20 @@ def process_generated_post(category, title, body, img_query, cfg, coupang_links,
         if dry_run:
             print("[DRYRUN] WP(REST):", title)
         else:
-            res = publish_wordpress_rest(
-                cfg["wordpress"]["site_url"],
-                cfg["wordpress"]["username"],
-                cfg["wordpress"]["app_password"],
-                title, html_ready,
-                status=cfg["wordpress"]["default_status"],
-                slug=slug
-            )
+            res = publish_wordpress_rest(...)
             print("WP(REST) OK:", res.get("link") or res.get("id"))
+            try:
+                res = publish_wordpress_rest(
+                    cfg["wordpress"]["site_url"],
+                    cfg["wordpress"]["username"],
+                    cfg["wordpress"]["app_password"],
+                    title, html_ready,
+                    status=cfg["wordpress"]["default_status"],
+                    slug=slug
+                )
+                print("WP(REST) OK:", res.get("link") or res.get("id"))
+            except Exception as e:
+                print("[WARN] WP(REST) failed:", e)
 
     # Blogger
     if cfg["blogger"]["enabled"]:
@@ -494,17 +580,26 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
     )
 
     slug = slugify(title)
-    if cfg["wordpress"]["enabled"]:
-        if dry: print("[DRYRUN] WP(REST):", title)
-        else:
+    # WordPress (REST only)
+if cfg["wordpress"]["enabled"]:
+     if dry_run:
+     if dry:
+        print("[DRYRUN] WP(REST):", title)
+    else:
+        try:
             res = publish_wordpress_rest(
-                cfg["wordpress"]["site_url"],
-                cfg["wordpress"]["username"],
-                cfg["wordpress"]["app_password"],
-                title, html_ready,
-                status=cfg["wordpress"]["default_status"],
-                slug=slug
-            ); print("WP(REST) OK:", res.get("link") or res.get("id"))
+                cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
+                    cfg["wordpress"]["username"],
+                    cfg["wordpress"]["app_password"],
+                    title, html_ready,
+                    status=cfg["wordpress"]["default_status"],
+                    slug=slug,
+                    strip_scripts=True,  # REST 전송 시 <script> 제거
+                )
+                print("WP(REST) OK:", res.get("link") or res.get("id"))
+            except Exception as e:
+                print("[WARN] WP(REST) failed:", e)
+
     if cfg["blogger"]["enabled"]:
         if dry: print("[DRYRUN] Blogger:", title)
         else:
@@ -562,7 +657,8 @@ def main():
     gh_output = os.environ.get("GITHUB_OUTPUT")
     if gh_output:
         with open(gh_output, "a", encoding="utf-8") as fp:
-            fp.write(f"report={report_path}\n")
+            fp.write(f"report_path={report_path}\n")  # 새 키
+            fp.write(f"report={report_path}\n")       # 구 키 호환
     print("REPORT_PATH:", report_path)
 
 if __name__ == "__main__":
