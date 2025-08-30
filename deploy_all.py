@@ -454,14 +454,37 @@ def publish_blogger(blog_id, title, content, is_draft=False):
     # content는 HTML 그대로 전달 (escape 금지)
     return service.posts().insert(blogId=blog_id, body=body, isDraft=is_draft).execute()
 
+def _create_clipboard_files(pack_path: str, title: str) -> tuple[str, str]:
+    base, _ = os.path.splitext(pack_path)
+    clip_html = base + ".clipboard.html"
+    title_txt = base + ".title.txt"
+    try:
+        html = open(pack_path, "r", encoding="utf-8").read()
+        html_clip = _strip_scripts(html)  # 붙여넣기용: <script> 제거
+        with open(clip_html, "w", encoding="utf-8") as f:
+            f.write(html_clip)
+    except Exception as e:
+        print("[WARN] make clipboard failed:", e)
+    try:
+        with open(title_txt, "w", encoding="utf-8") as f:
+            f.write(title)
+    except Exception as e:
+        print("[WARN] write title.txt failed:", e)
+    print("Clipboard files:", os.path.basename(clip_html), os.path.basename(title_txt))
+    return clip_html, title_txt
+
+
 def build_tistory_pack(title, html):
     os.makedirs("tistory_out", exist_ok=True)
-    safe = re.sub(r'[^가-힣A-Za-z0-9_]+','_', title)
+    safe = re.sub(r'[^가-힣A-Za-z0-9_]+', '_', title)
     fname = datetime.now().strftime("%Y%m%d_%H%M_") + safe + ".html"
     path = os.path.join("tistory_out", fname)
-    with open(path, "w", encoding="utf-8") as f:
-         _create_clipboard_files(path, title)   # ← 이 한 줄
-        f.write(html)
+    try:
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(html)
+    except Exception as e:
+        print("[WARN] write tistory pack failed:", e)
+    _create_clipboard_files(path, title)  # 복붙용 파일 생성
     return path
 
 # ========================= JSON I/O =========================
