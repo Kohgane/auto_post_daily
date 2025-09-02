@@ -17,6 +17,7 @@ from datetime import datetime
 import requests
 import markdown
 import base64  # REST Basic Auth에 필요
+from cloudinary_uploader import init_cloudinary, upload_local_image
 
 # --- REST 게시 보조 헬퍼 ---
 def _strip_scripts(html: str) -> str:
@@ -180,6 +181,58 @@ def _insert_after_paragraph(html: str, snippet: str, after_n: int = 2) -> str:
         return "".join(parts[:idx] + [snippet] + parts[idx:])
     except Exception:
         return html + snippet
+
+import tempfile
+
+def _download_to_tmp(url: str) -> str | None:
+    """원격 이미지를 임시파일로 저장하고 경로 반환"""
+    try:
+        r = requests.get(url, timeout=20)
+        r.raise_for_status()
+        suffix = '.jpg'
+        ct = r.headers.get('Content-Type','')
+        if 'png' in ct: suffix = '.png'
+        elif 'webp' in ct: suffix = '.webp'
+        fd, path = tempfile.mkstemp(suffix=suffix)
+        with os.fdopen(fd, 'wb') as f:
+            f.write(r.content)
+        return path
+    except Exception as e:
+        print("[WARN] image download failed:", e)
+        return None
+
+def replace_imgs_to_cloudinary(html: str, cloud_cfg: dict) -> str:
+    """본문 내 <img src="...">를 찾아 Cloudinary URL로 교체 (네 uploader 사용)"""
+    try:
+        init_cloudinary(cloud_cfg)  # 네가 준 시그니처 그대로(cfg dict)
+    except Exception as e:
+        print("[WARN] Cloudinary init failed:", e)
+        return html
+
+    srcs = re.findall(r'<img[^>]+src=["\']([^"\']+)["\']', html, flags=re.I)
+    if not srcs:
+        return html
+
+    out = html
+    for s in srcs:
+        if not s or s.startswith('data:'):
+            continue
+        tmp = _download_to_tmp(s)
+        if not tmp:
+            continue
+        try:
+            url = upload_local_image(tmp, folder=cloud_cfg.get('folder'))
+            if url:
+                out = out.replace(s, url)
+                print("[IMG] -> Cloudinary:", url)
+        except Exception as e:
+            print("[WARN] Cloudinary upload failed:", e)
+        finally:
+            try:
+                os.remove(tmp)
+            except Exception:
+                pass
+    return out
 
 def _dedup_block(html: str, marker: str) -> str:
     """marker가 여러 번 있으면 처음 한 번만 남기고 제거"""
@@ -523,8 +576,27 @@ def process_generated_post(category, title, body, img_query, cfg, coupang_links,
     imgs = openverse_search(img_query, size=max(1, cfg["images"]["count"]), min_width=cfg["images"]["min_width"])
     html = inject_online_images(body, imgs) if imgs else body
 
+    # 2) Cloudinary 치환(시크릿/설정이 있을 때만)
+    cld_cfg = None
+    if cfg.get("cloudinary") and cfg["cloudinary"].get("enabled"):
+        # env_cfg()로 쓰는 구성이라면 cfg["cloudinary"] 대신 env에서 읽었다면 맞춰주세요
+        # (지금은 config.yaml 대신 env_cfg() 기반이라면 아래처럼 바꿔야 할 수도 있음)
+        env_cloud = {
+            "cloud_name": os.getenv("CLOUDINARY_CLOUD_NAME", ""),
+            "api_key":    os.getenv("CLOUDINARY_API_KEY", ""),
+            "api_secret": os.getenv("CLOUDINARY_API_SECRET", ""),
+            "folder":     "blog_uploads"
+        }
+        # 둘 중 하나 사용: cfg["cloudinary"] 우선, 없으면 env_cloud
+        cld_cfg = cfg.get("cloudinary") if cfg["cloudinary"].get("api_key") else env_cloud
+
+    if cld_cfg and cld_cfg.get("cloud_name") and cld_cfg.get("api_key") and cld_cfg.get("api_secret"):
+        html = replace_imgs_to_cloudinary(html, cld_cfg)
+
     # 광고/제휴
     ads = cfg["ads"].get("adsense") or {}
+    wp_ads_code = ads.get("code") if ads.get("enabled") else None     # WP만 사용
+    no_ads_code = None                                                 # Blogger/Tistory는 스크립트 금지
     html_ready = inject_ads_and_affiliates(
         html=html,
         adsense_code=ads.get("code") if ads.get("enabled") else None,
@@ -585,11 +657,26 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
     html_auto = inject_online_images(html, imgs) if imgs else html
 
     ads = cfg["ads"].get("adsense") or {}
-    html_ready = inject_ads_and_affiliates(
-        html=html_auto,
-        adsense_code=ads.get("code") if ads.get("enabled") else None,
+    # 3-1) WP용 본문
+    html_wp = inject_ads_and_affiliates(
+        html=html,
+        adsense_code=wp_ads_code,
         notice_html=cfg["coupang_notice"]["notice_html"],
-        category=category or "",
+        category=category,
+        affiliates_cfg=cfg["affiliates"],
+        coupang_links=coupang_links,
+        amazon_links=amazon_links,
+        adsense_insert_after=cfg["ads"]["adsense"]["insert_after_paragraph"],
+        affiliates_insert_at="end",
+        adsense_marker=cfg["ads"]["adsense"].get("marker"),
+        notice_marker=cfg["coupang_notice"].get("marker"),
+    )
+    # 3-2) Blogger/Tistory용 본문
+    html_bt = inject_ads_and_affiliates(
+        html=html,
+        adsense_code=no_ads_code,  # ★중요: 스크립트 금지
+        notice_html=cfg["coupang_notice"]["notice_html"],
+        category=category,
         affiliates_cfg=cfg["affiliates"],
         coupang_links=coupang_links,
         amazon_links=amazon_links,
@@ -600,6 +687,7 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
     )
 
     slug = slugify(title)
+            
     # WordPress (REST only)
     if cfg["wordpress"]["enabled"]:
         if dry:
@@ -610,14 +698,16 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
                     cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
                     cfg["wordpress"]["username"],
                     cfg["wordpress"]["app_password"],
-                    title, html_ready,
+                    title, html_wp,
                     status=cfg["wordpress"]["default_status"],
                     slug=slug,
                     strip_scripts=True,  # REST 전송 시 <script> 제거
                 )
                 print("WP(REST) OK:", res.get("link") or res.get("id"))
             except Exception as e:
-                print("[WARN] WP(REST) failed:", e)
+                import traceback
+                print("WP(REST) FAILED:", e)
+                traceback.print_exc()
 
     # Blogger
     if cfg["blogger"]["enabled"]:
@@ -626,15 +716,17 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
         else:
             try:
                 post = publish_blogger(
-                    cfg["blogger"]["blog_id"], title, html_ready,
+                    cfg["blogger"]["blog_id"], title, html_bt,
                     is_draft=not cfg["blogger"]["publish"]
                 )
                 print("Blogger OK:", post.get("url") or post.get("id"))
             except Exception as e:
-                print("[WARN] Blogger publish failed:", e)
+                import traceback
+                print("Blogger FAILED:", e)
+                traceback.print_exc()
 
     # Tistory pack (항상 실행; 위 블록과 같은 들여쓰기 레벨)
-    pack_path = build_tistory_pack(title, html_ready)
+    pack_path = build_tistory_pack(title, html_bt)
     print("Tistory pack:", pack_path)
     return {"category": category, "title": title, "slug": slug, "tistory_pack": pack_path}
 
