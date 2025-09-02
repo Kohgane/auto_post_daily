@@ -553,15 +553,16 @@ def process_generated_post(category, title, body, img_query, cfg, coupang_links,
                     cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
                     cfg["wordpress"]["username"],
                     cfg["wordpress"]["app_password"],
-                    title,
-                    html_ready,
+                    title,html_ready,
                     status=cfg["wordpress"]["default_status"],
                     slug=slug,
                     strip_scripts=True,  # REST 보낼 때만 <script> 제거
                 )
                 print("WP(REST) OK:", res.get("link") or res.get("id"))
             except Exception as e:
-                print("[WARN] WP(REST) failed:", e)
+                import traceback
+                print("WP(REST) FAILED:", e)
+                traceback.print_exc()
 
     # Blogger
     if cfg["blogger"]["enabled"]:
