@@ -17,6 +17,8 @@ from datetime import datetime
 import requests
 import markdown
 import base64  # REST Basic Auth에 필요
+print("[CFG] WP enabled:", env_cfg()["wordpress"]["enabled"], "site:", env_cfg()["wordpress"]["site_url"],
+      "| Blogger enabled:", env_cfg()["blogger"]["enabled"], "publish:", env_cfg()["blogger"]["publish"])
 
 # --- REST 게시 보조 헬퍼 ---
 def _strip_scripts(html: str) -> str:
