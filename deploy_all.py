@@ -12,7 +12,7 @@ AUTO CONTENT + ONLINE IMAGES + MULTI-PUBLISH (FINAL)
             google-api-python-client, google-auth, google-auth-oauthlib
 """
 
-import os, json, glob, re, sys, random
+import os, json, glob, re, sys, random, tempfile
 from datetime import datetime
 import requests
 import markdown
@@ -48,7 +48,7 @@ def _create_clipboard_files(pack_path: str, title: str) -> tuple[str, str]:
         print("[WARN] write title.txt failed:", e)
     print("Clipboard files:", os.path.basename(clip_html), os.path.basename(title_txt))
     return clip_html, title_txt
-            
+
 def env_cfg():
     return {
         "posts_dir": os.getenv("POSTS_DIR", "posts"),
@@ -149,6 +149,12 @@ def env_cfg():
             "count": 3,
             "min_width": 1200,
             "query_from": "meta_title_category",
+        },
+
+        # === 추가: 이중언어 토글(기본 True) ===
+        "bilingual": {
+            "enabled": os.getenv("BILINGUAL", "true").lower() == "true",
+            "layout": "details",  # details | stack
         }
     }
 
@@ -181,8 +187,6 @@ def _insert_after_paragraph(html: str, snippet: str, after_n: int = 2) -> str:
         return "".join(parts[:idx] + [snippet] + parts[idx:])
     except Exception:
         return html + snippet
-
-import tempfile
 
 def _download_to_tmp(url: str) -> str | None:
     """원격 이미지를 임시파일로 저장하고 경로 반환"""
@@ -241,7 +245,6 @@ def _dedup_block(html: str, marker: str) -> str:
     count = html.count(marker)
     if count <= 1:
         return html
-    # 첫 번째만 남기고 나머지 marker 제거
     first = True
     out = []
     i = 0
@@ -254,8 +257,40 @@ def _dedup_block(html: str, marker: str) -> str:
         if first:
             out.append(marker)
             first = False
-        # 이 marker는 건너뛴다
         i = j + len(marker)
+    return "".join(out)
+
+# ===== (ADD) 마커 정리 & 문단 중복 제거 =====
+def _strip_markers(html: str, *markers: str) -> str:
+    """최종 게시 전에 마커 주석을 완전히 제거"""
+    out = html
+    for m in markers:
+        if m:
+            out = out.replace(m, "")
+    # 일반 HTML 주석도 정리
+    out = re.sub(r'<!--\s*[^>]*?-->', '', out, flags=re.S)
+    return out
+
+def _dedup_paragraphs(html: str, max_repeats: int = 1) -> str:
+    """같은 문단(<p>...</p>) 반복 시 최대 max_repeats 회만 유지"""
+    paras = re.findall(r'(?is)<p[^>]*>.*?</p>', html)
+    seen = {}
+    def keep(p):
+        body = re.sub(r'\s+', ' ', re.sub(r'(?is)</?p[^>]*>', '', p)).strip().lower()
+        cnt = seen.get(body, 0)
+        if cnt < max_repeats:
+            seen[body] = cnt + 1
+            return True
+        return False
+    out = []
+    i = 0
+    for m in re.finditer(r'(?is)<p[^>]*>.*?</p>', html):
+        out.append(html[i:m.start()])
+        p = m.group(0)
+        if keep(p):
+            out.append(p)
+        i = m.end()
+    out.append(html[i:])
     return "".join(out)
 
 # ========================= 로더 =========================
@@ -359,6 +394,87 @@ def generate_post_text(category, cfg_auto):
 
     return title, body, seed_kw
 
+# ===== (ADD) 한국어 자동 생성 + 한/영 병치 =====
+def generate_post_text_ko(category, cfg_auto):
+    tone = "친절하고 전문가적인 톤, 초보자 친화적, 간결하고 실용적"
+    sub_pool = (cfg_auto.get("subtopic_bank") or {}).get(category, []) or []
+    seed_kw = (cfg_auto.get("keyword_bank") or {}).get(category, []) or []
+
+    title_map = {
+        "fashion": "초보자를 위한 캡슐 워드로브 7단계",
+        "travel": "어디든 재사용 가능한 2일 도시 여행 템플릿",
+        "self-improvement": "바쁜 초보자를 위한 작지만 진지한 루틴",
+        "photography": "자연광 사진 빠른 시작 가이드",
+        "koreanbeauty": "K-뷰티 아침 루틴: 수분·보호·간단",
+        "coffee": "한국 카페러를 위한 노스트레스 푸어오버 레시피",
+        "music": "귀를 훈련시키는 플레이리스트 큐레이션",
+        "movies": "영화 로그로 시네마토그래피 배우기"
+    }
+    title = title_map.get(category, f"{category} 시작 가이드")
+
+    intro = (
+        f"<p>이 글은 {tone}로 작성되었습니다. <b>{category}</b>를 시작하고 싶은데 막막했다면, "
+        f"아래 체크리스트를 반복 적용해 보세요.</p>"
+    )
+
+    sections = []
+    for s in sub_pool[:4]:
+        sections.append(
+            f"<h2>{s}</h2>\n"
+            f"<p>왜 중요한지, 10분 안에 무엇을 할지, 흔한 실수와 피하는 방법을 간단히 정리합니다.</p>\n"
+            f"<ul>"
+            f"<li>최소 실행 단계를 먼저 수행</li>"
+            f"<li>한 번 측정하고 한 번 개선</li>"
+            f"<li>다음 번을 위한 메모 남기기</li>"
+            f"</ul>"
+        )
+
+    checklist = (
+        "<h2>빠른 체크리스트</h2>\n"
+        "<ul>"
+        "<li>20–30분 블록 설정</li>"
+        "<li>하위 섹션 하나만 처리</li>"
+        "<li>작은 다음 단계 한 줄 기록</li>"
+        "</ul>"
+    )
+    kw_html = "<p><em>SEO 키워드:</em> " + ", ".join(seed_kw) + "</p>" if seed_kw else ""
+    summary = (
+        "<h2>요약</h2>\n"
+        "<p>작게 시작하고 매일 반복하며 기록을 남기세요. 계획보다 실행이 성장의 핵심입니다.</p>"
+    )
+    filler = {
+        "fashion": "통기성 좋은 기본부터 시작하고, 질감은 나중에 더하세요.",
+        "travel": "기본 장비는 고정하고 맥락만 바꾸세요.",
+        "self-improvement": "마찰을 줄이면 루틴이 유지됩니다.",
+        "photography": "처음엔 장비보다 빛과 거리감이 더 중요합니다.",
+        "koreanbeauty": "피부 장벽을 우선하세요—과한 세정은 금물.",
+        "coffee": "분쇄 균일도가 대부분의 문제를 해결합니다.",
+        "music": "대비 → 결속 → 깜짝 요소 순으로 배열해 보세요.",
+        "movies": "느낀 점 → 본 것 → 생각 순으로 기록해 보세요."
+    }.get(category, "작은 시스템을 반복가능하게 유지하세요.")
+    body = "\n".join([intro] + sections + [checklist, kw_html, summary, f"<p>{filler}</p>"])
+    return title, body
+
+def build_bilingual_page(en_title: str, en_html: str, ko_title: str, ko_html: str) -> tuple[str, str]:
+    title = f"{en_title} / {ko_title}"
+    wrapper = f"""
+<section>
+  <details open>
+    <summary><b>English</b></summary>
+    <div lang="en">
+      {en_html}
+    </div>
+  </details>
+  <details>
+    <summary><b>한국어</b></summary>
+    <div lang="ko">
+      {ko_html}
+    </div>
+  </details>
+</section>
+"""
+    return title, wrapper
+
 # ========================= 이미지(Openverse) =========================
 def openverse_search(query: str, size=3, min_width=1200):
     url = "https://api.openverse.engineering/v1/images"
@@ -442,6 +558,9 @@ def inject_ads_and_affiliates(
             else:
                 out = out + "\n" + block
 
+    # === 최종 보정: 마커 완전 제거 + 중복 문단 정리 ===
+    out = _strip_markers(out, adsense_marker, notice_marker)
+    out = _dedup_paragraphs(out, max_repeats=1)
     return out
 
 # ========================= 퍼블리셔 =========================
@@ -526,7 +645,6 @@ def _create_clipboard_files(pack_path: str, title: str) -> tuple[str, str]:
     print("Clipboard files:", os.path.basename(clip_html), os.path.basename(title_txt))
     return clip_html, title_txt
 
-
 def build_tistory_pack(title, html):
     os.makedirs("tistory_out", exist_ok=True)
     safe = re.sub(r'[^가-힣A-Za-z0-9_]+', '_', title)
@@ -576,27 +694,27 @@ def process_generated_post(category, title, body, img_query, cfg, coupang_links,
     imgs = openverse_search(img_query, size=max(1, cfg["images"]["count"]), min_width=cfg["images"]["min_width"])
     html = inject_online_images(body, imgs) if imgs else body
 
-    # 2) Cloudinary 치환(시크릿/설정이 있을 때만)
+    # Cloudinary 치환(있으면)
     cld_cfg = None
     if cfg.get("cloudinary") and cfg["cloudinary"].get("enabled"):
-        # env_cfg()로 쓰는 구성이라면 cfg["cloudinary"] 대신 env에서 읽었다면 맞춰주세요
-        # (지금은 config.yaml 대신 env_cfg() 기반이라면 아래처럼 바꿔야 할 수도 있음)
         env_cloud = {
             "cloud_name": os.getenv("CLOUDINARY_CLOUD_NAME", ""),
             "api_key":    os.getenv("CLOUDINARY_API_KEY", ""),
             "api_secret": os.getenv("CLOUDINARY_API_SECRET", ""),
             "folder":     "blog_uploads"
         }
-        # 둘 중 하나 사용: cfg["cloudinary"] 우선, 없으면 env_cloud
         cld_cfg = cfg.get("cloudinary") if cfg["cloudinary"].get("api_key") else env_cloud
-
     if cld_cfg and cld_cfg.get("cloud_name") and cld_cfg.get("api_key") and cld_cfg.get("api_secret"):
         html = replace_imgs_to_cloudinary(html, cld_cfg)
 
-    # 광고/제휴
+    # (옵션) 한/영 병치
+    if (cfg.get("bilingual") or {}).get("enabled", True):
+        ko_title, ko_body = generate_post_text_ko(category, cfg["auto"])
+        bi_title, bi_html = build_bilingual_page(title, html, ko_title, ko_body)
+        title, html = bi_title, bi_html
+
+    # 광고/제휴 (마커 제거 + 중복문장 정리 포함)
     ads = cfg["ads"].get("adsense") or {}
-    wp_ads_code = ads.get("code") if ads.get("enabled") else None     # WP만 사용
-    no_ads_code = None                                                 # Blogger/Tistory는 스크립트 금지
     html_ready = inject_ads_and_affiliates(
         html=html,
         adsense_code=ads.get("code") if ads.get("enabled") else None,
@@ -623,7 +741,7 @@ def process_generated_post(category, title, body, img_query, cfg, coupang_links,
                     cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
                     cfg["wordpress"]["username"],
                     cfg["wordpress"]["app_password"],
-                    title,html_ready,
+                    title, html_ready,
                     status=cfg["wordpress"]["default_status"],
                     slug=slug,
                     strip_scripts=True,  # REST 보낼 때만 <script> 제거
@@ -657,12 +775,15 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
     html_auto = inject_online_images(html, imgs) if imgs else html
 
     ads = cfg["ads"].get("adsense") or {}
-    # 3-1) WP용 본문
+    wp_ads_code = ads.get("code") if ads.get("enabled") else None
+    no_ads_code = None  # Blogger/Tistory에 스크립트 넣기 싫으면 None
+
+    # WordPress용
     html_wp = inject_ads_and_affiliates(
-        html=html,
+        html=html_auto,
         adsense_code=wp_ads_code,
         notice_html=cfg["coupang_notice"]["notice_html"],
-        category=category,
+        category=category or "",
         affiliates_cfg=cfg["affiliates"],
         coupang_links=coupang_links,
         amazon_links=amazon_links,
@@ -671,12 +792,13 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
         adsense_marker=cfg["ads"]["adsense"].get("marker"),
         notice_marker=cfg["coupang_notice"].get("marker"),
     )
-    # 3-2) Blogger/Tistory용 본문
+
+    # Blogger/Tistory용 (애드센스 스크립트 제외)
     html_bt = inject_ads_and_affiliates(
-        html=html,
-        adsense_code=no_ads_code,  # ★중요: 스크립트 금지
+        html=html_auto,
+        adsense_code=no_ads_code,
         notice_html=cfg["coupang_notice"]["notice_html"],
-        category=category,
+        category=category or "",
         affiliates_cfg=cfg["affiliates"],
         coupang_links=coupang_links,
         amazon_links=amazon_links,
@@ -687,7 +809,7 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
     )
 
     slug = slugify(title)
-            
+
     # WordPress (REST only)
     if cfg["wordpress"]["enabled"]:
         if dry:
@@ -705,9 +827,7 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
                 )
                 print("WP(REST) OK:", res.get("link") or res.get("id"))
             except Exception as e:
-                import traceback
-                print("WP(REST) FAILED:", e)
-                traceback.print_exc()
+                print("[WARN] WP(REST) failed:", e)
 
     # Blogger
     if cfg["blogger"]["enabled"]:
@@ -721,11 +841,9 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
                 )
                 print("Blogger OK:", post.get("url") or post.get("id"))
             except Exception as e:
-                import traceback
-                print("Blogger FAILED:", e)
-                traceback.print_exc()
+                print("[WARN] Blogger publish failed:", e)
 
-    # Tistory pack (항상 실행; 위 블록과 같은 들여쓰기 레벨)
+    # Tistory pack (항상 실행)
     pack_path = build_tistory_pack(title, html_bt)
     print("Tistory pack:", pack_path)
     return {"category": category, "title": title, "slug": slug, "tistory_pack": pack_path}
