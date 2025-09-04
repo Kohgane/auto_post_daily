@@ -1,3 +1,5 @@
+# ★ SEO 마이크로데이터 삽입(본문 최상단)
+html = inject_seo_meta(title, html, hero_url)
 # -*- coding: utf-8 -*-
 """
 AUTO CONTENT + ONLINE IMAGES + MULTI-PUBLISH (FINAL)
@@ -292,6 +294,53 @@ def _dedup_paragraphs(html: str, max_repeats: int = 1) -> str:
         i = m.end()
     out.append(html[i:])
     return "".join(out)
+
+# ========================= SEO Utils (microdata, no <script>) =========================
+def _strip_html_tags(s: str) -> str:
+    s = re.sub(r'(?is)<script[^>]*>.*?</script>', '', s)
+    s = re.sub(r'(?is)<style[^>]*>.*?</style>', '', s)
+    s = re.sub(r'(?is)<[^>]+>', ' ', s)
+    s = re.sub(r'\s+', ' ', s).strip()
+    return s
+
+def _build_meta_description_from_html(html: str, limit: int = 160) -> str:
+    txt = _strip_html_tags(html)
+    if len(txt) <= limit:
+        return txt
+    # 문장 경계 우선
+    m = re.search(r'(.{60,}?[.!?])', txt)
+    if m and len(m.group(1)) <= limit:
+        return m.group(1).strip()
+    return txt[:limit].rstrip() + "…"
+
+def _build_schema_microdata(title: str, description: str, image_url: str | None,
+                            published: str | None = None, modified: str | None = None,
+                            site_name: str | None = None) -> str:
+    # HTML5에서 body 내부 microdata는 허용됨. meta itemprop 사용.
+    pub = published or datetime.utcnow().strftime("%Y-%m-%d")
+    mod = modified or pub
+    site = site_name or ""
+    img_meta = f'<meta itemprop="image" content="{image_url}"/>' if image_url else ''
+    site_meta = f'<meta itemprop="publisher" content="{site}"/>' if site else ''
+    return (
+        '<div class="seo-microdata" itemscope itemtype="https://schema.org/BlogPosting" '
+        'style="display:none !important">'
+        f'<meta itemprop="headline" content="{title}"/>'
+        f'<meta itemprop="description" content="{description}"/>'
+        f'{img_meta}'
+        f'<meta itemprop="datePublished" content="{pub}"/>'
+        f'<meta itemprop="dateModified" content="{mod}"/>'
+        f'{site_meta}'
+        '</div>'
+    )
+
+def inject_seo_meta(title: str, html: str, hero_url: str | None) -> str:
+    """본문 상단에 마이크로데이터(meta itemprop) 삽입"""
+    desc = _build_meta_description_from_html(html, limit=160)
+    micro = _build_schema_microdata(title=title, description=desc, image_url=hero_url)
+    # 살짝의 가시성을 원하는 경우 아래 안내 박스를 주석 해제
+    # tip = f'<div class="post-summary" style="padding:12px;border:1px solid #eee;border-radius:8px;margin:8px 0;">{desc}</div>'
+    return micro + "\n" + html
 
 # ========================= 로더 =========================
 def simple_load(path):
@@ -693,6 +742,7 @@ def process_generated_post(category, title, body, img_query, cfg, coupang_links,
     # 이미지
     imgs = openverse_search(img_query, size=max(1, cfg["images"]["count"]), min_width=cfg["images"]["min_width"])
     html = inject_online_images(body, imgs) if imgs else body
+    hero_url = imgs[0]["url"] if imgs else None
 
     # Cloudinary 치환(있으면)
     cld_cfg = None
@@ -706,6 +756,10 @@ def process_generated_post(category, title, body, img_query, cfg, coupang_links,
         cld_cfg = cfg.get("cloudinary") if cfg["cloudinary"].get("api_key") else env_cloud
     if cld_cfg and cld_cfg.get("cloud_name") and cld_cfg.get("api_key") and cld_cfg.get("api_secret"):
         html = replace_imgs_to_cloudinary(html, cld_cfg)
+        # Cloudinary로 바뀌었을 가능성 → hero도 대체된 첫 이미지 src로 업데이트
+        m = re.search(r'<img[^>]+src=["\']([^"\']+)["\']', html, flags=re.I)
+        if m:
+            hero_url = m.group(1)
 
     # (옵션) 한/영 병치
     if (cfg.get("bilingual") or {}).get("enabled", True):
@@ -713,11 +767,28 @@ def process_generated_post(category, title, body, img_query, cfg, coupang_links,
         bi_title, bi_html = build_bilingual_page(title, html, ko_title, ko_body)
         title, html = bi_title, bi_html
 
-    # 광고/제휴 (마커 제거 + 중복문장 정리 포함)
+    # 광고/제휴 (채널별 분리: WP는 테스트 겸 광고 제외, Blogger/Tistory는 유지)
     ads = cfg["ads"].get("adsense") or {}
-    html_ready = inject_ads_and_affiliates(
+    wp_ads_code = None  # ← WP는 일단 제외(필요 시 이후 단계적 재도입)
+    bt_ads_code = ads.get("code") if ads.get("enabled") else None
+
+    html_wp = inject_ads_and_affiliates(
         html=html,
-        adsense_code=ads.get("code") if ads.get("enabled") else None,
+        adsense_code=wp_ads_code,
+        notice_html=cfg["coupang_notice"]["notice_html"],
+        category=category,
+        affiliates_cfg=cfg["affiliates"],
+        coupang_links=coupang_links,
+        amazon_links=amazon_links,
+        adsense_insert_after=cfg["ads"]["adsense"]["insert_after_paragraph"],
+        affiliates_insert_at="end",
+        adsense_marker=cfg["ads"]["adsense"].get("marker"),
+        notice_marker=cfg["coupang_notice"].get("marker"),
+    )
+
+    html_bt = inject_ads_and_affiliates(
+        html=html,
+        adsense_code=bt_ads_code,
         notice_html=cfg["coupang_notice"]["notice_html"],
         category=category,
         affiliates_cfg=cfg["affiliates"],
@@ -741,10 +812,10 @@ def process_generated_post(category, title, body, img_query, cfg, coupang_links,
                     cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
                     cfg["wordpress"]["username"],
                     cfg["wordpress"]["app_password"],
-                    title, html_ready,
+                    title, html_wp,
                     status=cfg["wordpress"]["default_status"],
                     slug=slug,
-                    strip_scripts=True,  # REST 보낼 때만 <script> 제거
+                    strip_scripts=True,
                 )
                 print("WP(REST) OK:", res.get("link") or res.get("id"))
             except Exception as e:
@@ -758,13 +829,13 @@ def process_generated_post(category, title, body, img_query, cfg, coupang_links,
             print("[DRYRUN] Blogger:", title)
         else:
             post = publish_blogger(
-                cfg["blogger"]["blog_id"], title, html_ready,
+                cfg["blogger"]["blog_id"], title, html_bt,
                 is_draft=not cfg["blogger"]["publish"]
             )
             print("Blogger OK:", post.get("url") or post.get("id"))
 
     # Tistory pack
-    pack_path = build_tistory_pack(title, html_ready)
+    pack_path = build_tistory_pack(title, html_bt)
     print("Tistory pack:", pack_path)
 
     return {"category": category, "title": title, "slug": slug, "tistory_pack": pack_path}
@@ -773,10 +844,29 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
     meta, html, slug, title, post_dir, category = simple_load(path)
     imgs = openverse_search(f"{title} {category}", size=cfg["images"]["count"], min_width=cfg["images"]["min_width"])
     html_auto = inject_online_images(html, imgs) if imgs else html
+    hero_url = imgs[0]["url"] if imgs else None
+
+    # Cloudinary (있으면 치환 + hero 갱신)
+    if cfg.get("cloudinary") and cfg["cloudinary"].get("enabled"):
+        env_cloud = {
+            "cloud_name": os.getenv("CLOUDINARY_CLOUD_NAME", ""),
+            "api_key":    os.getenv("CLOUDINARY_API_KEY", ""),
+            "api_secret": os.getenv("CLOUDINARY_API_SECRET", ""),
+            "folder":     "blog_uploads"
+        }
+        cld_cfg = cfg.get("cloudinary") if cfg["cloudinary"].get("api_key") else env_cloud
+        if cld_cfg.get("cloud_name") and cld_cfg.get("api_key") and cld_cfg.get("api_secret"):
+            html_auto = replace_imgs_to_cloudinary(html_auto, cld_cfg)
+            m = re.search(r'<img[^>]+src=["\']([^"\']+)["\']', html_auto, flags=re.I)
+            if m:
+                hero_url = m.group(1)
 
     ads = cfg["ads"].get("adsense") or {}
     wp_ads_code = ads.get("code") if ads.get("enabled") else None
     no_ads_code = None  # Blogger/Tistory에 스크립트 넣기 싫으면 None
+
+    # ★ SEO 메타 삽입
+    html_auto = inject_seo_meta(title, html_auto, hero_url)
 
     # WordPress용
     html_wp = inject_ads_and_affiliates(
