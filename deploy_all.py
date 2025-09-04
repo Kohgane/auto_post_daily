@@ -380,7 +380,11 @@ def _build_schema_microdata(title: str, description: str, image_url: str | None,
         '</div>'
     )
 
-def inject_seo_meta(title: str, html: str, hero_url: str | None, keywords: list[str] | None = None) -> str:
+def inject_seo_meta(title: str, html: str, hero_url: str | None, keywords: list[str] | None = None,
+                    seed_kw: list[str] | None = None) -> str:
+    # 둘 중 하나로 들어온 값을 통합
+    if keywords is None and seed_kw is not None:
+        keywords = seed_kw
     """본문 상단에 마이크로데이터(meta itemprop) 삽입"""
     desc = _build_meta_description_from_html(html, limit=160)
     micro = _build_schema_microdata(title=title, description=desc, image_url=hero_url)
