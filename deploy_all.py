@@ -1075,8 +1075,8 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         title, body = merged_title, merged_html
                 
     # ★ SEO 마이크로데이터 삽입(본문 최상단)
-    html = inject_seo_meta(title, html, hero_url, seed_kw)  # 자동 생성 글
-    # 수동 글에서도 html_auto = inject_seo_meta(title, html_auto, hero_url, seed_kw=None)
+    html = inject_seo_meta(title, html, hero_url, keywords=None)  # 자동 생성 글
+    # 수동 글에서도 html_auto = inject_seo_meta(title, html_auto, hero_url, keywords=seed_kw)
     # ★ CTA 박스 삽입 (본문 끝)
     html = inject_cta_box(html, category, title, after_n=-1)
 
