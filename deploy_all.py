@@ -1,5 +1,3 @@
-# ★ SEO 마이크로데이터 삽입(본문 최상단)
-html = inject_seo_meta(title, html, hero_url)
 # -*- coding: utf-8 -*-
 """
 AUTO CONTENT + ONLINE IMAGES + MULTI-PUBLISH (FINAL)
@@ -766,6 +764,9 @@ def process_generated_post(category, title, body, img_query, cfg, coupang_links,
         ko_title, ko_body = generate_post_text_ko(category, cfg["auto"])
         bi_title, bi_html = build_bilingual_page(title, html, ko_title, ko_body)
         title, html = bi_title, bi_html
+                
+    # ★ SEO 마이크로데이터 삽입(본문 최상단)
+    html = inject_seo_meta(title, html, hero_url)
 
     # 광고/제휴 (채널별 분리: WP는 테스트 겸 광고 제외, Blogger/Tistory는 유지)
     ads = cfg["ads"].get("adsense") or {}
