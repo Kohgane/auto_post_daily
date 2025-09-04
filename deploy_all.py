@@ -832,9 +832,9 @@ def pick_next_category(auto_cfg):
 def generate_post(category, auto_cfg):
     title, body, seed_kw = generate_post_text(category, auto_cfg)
     img_query = f"{title} {category} " + " ".join(seed_kw or [])
-    return title, body, img_query
+    return title, body, img_query, seed_kw
 
-def process_generated_post(category, title, body, img_query, cfg, coupang_links, amazon_links, dry_run=True):
+def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupang_links, amazon_links, dry_run=True):
     # 이미지
     imgs = openverse_search(img_query, size=max(1, cfg["images"]["count"]), min_width=cfg["images"]["min_width"])
     html = inject_online_images(body, imgs) if imgs else body
@@ -968,7 +968,7 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
     no_ads_code = None  # Blogger/Tistory에 스크립트 넣기 싫으면 None
 
     # ★ SEO 메타 삽입
-    html_auto = inject_seo_meta(title, html_auto, hero_url, seed_kw=None)
+    html_auto = inject_seo_meta(title, html_auto, hero_url)
     # ★ CTA 박스 삽입 (본문 끝)
     html_auto = inject_cta_box(html_auto, category or "", title, after_n=-1)
 
@@ -1082,8 +1082,8 @@ def main():
 
     # 2) 자동 생성 1건
     category = pick_next_category(cfg["auto"])
-    title, body, img_query = generate_post(category, cfg["auto"])
-    result = process_generated_post(category, title, body, img_query, cfg, coupang_links, amazon_links, dry_run=dry)
+    title, body, img_query, seed_kw = generate_post(category, cfg["auto"])
+    result = process_generated_post(category, title, body, seed_kw, img_query, cfg, coupang_links, amazon_links, dry_run=dry)
     processed.append(result)
 
     # 3) 리포트
