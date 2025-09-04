@@ -561,7 +561,7 @@ def generate_post_text_ko(category, cfg_auto):
         "<li>작은 다음 단계 한 줄 기록</li>"
         "</ul>"
     )
-    kw_html = "<p><em>SEO 키워드:</em> " + ", ".join(seed_kw) + "</p>" if seed_kw else ""
+    #kw_html = "<p><em>SEO 키워드:</em> " + ", ".join(seed_kw) + "</p>" if seed_kw else ""
     summary = (
         "<h2>요약</h2>\n"
         "<p>작게 시작하고 매일 반복하며 기록을 남기세요. 계획보다 실행이 성장의 핵심입니다.</p>"
@@ -576,7 +576,7 @@ def generate_post_text_ko(category, cfg_auto):
         "music": "대비 → 결속 → 깜짝 요소 순으로 배열해 보세요.",
         "movies": "느낀 점 → 본 것 → 생각 순으로 기록해 보세요."
     }.get(category, "작은 시스템을 반복가능하게 유지하세요.")
-    body = "\n".join([intro] + sections + [checklist, kw_html, summary, f"<p>{filler}</p>"])
+    body = "\n".join([intro] + sections + [checklist, summary, f"<p>{filler}</p>"])
     return title, body
 
 def build_bilingual_page(en_title: str, en_html: str, ko_title: str, ko_html: str) -> tuple[str, str]:
