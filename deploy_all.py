@@ -964,7 +964,7 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
     no_ads_code = None  # Blogger/Tistory에 스크립트 넣기 싫으면 None
 
     # ★ SEO 메타 삽입
-    html_auto = inject_seo_meta(title, html_auto, hero_url)
+    html_auto = inject_seo_meta(title, html_auto, hero_url, seed_kw=None)
     # ★ CTA 박스 삽입 (본문 끝)
     html_auto = inject_cta_box(html_auto, category or "", title, after_n=-1)
 
