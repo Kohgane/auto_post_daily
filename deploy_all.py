@@ -156,6 +156,14 @@ def env_cfg():
             "unsplash_enabled": os.getenv("UNSPLASH_FALLBACK", "true").lower() == "true",
             "unsplash_size": "1600x900"
         },
+        # ★ Cloudinary (있으면 자동 사용)
+        "cloudinary": {
+            "enabled": bool(os.getenv("CLOUDINARY_CLOUD_NAME")),
+            "cloud_name": os.getenv("CLOUDINARY_CLOUD_NAME", ""),
+            "api_key": os.getenv("CLOUDINARY_API_KEY", ""),
+            "api_secret": os.getenv("CLOUDINARY_API_SECRET", ""),
+            "folder": os.getenv("CLOUDINARY_FOLDER", "blog_uploads")
+        },
 
         # === 추가: 이중언어 토글(기본 True) ===
         "bilingual": {
@@ -372,12 +380,15 @@ def _build_schema_microdata(title: str, description: str, image_url: str | None,
         '</div>'
     )
 
-def inject_seo_meta(title: str, html: str, hero_url: str | None) -> str:
+def inject_seo_meta(title: str, html: str, hero_url: str | None, keywords: list[str] | None = None) -> str:
     """본문 상단에 마이크로데이터(meta itemprop) 삽입"""
     desc = _build_meta_description_from_html(html, limit=160)
     micro = _build_schema_microdata(title=title, description=desc, image_url=hero_url)
     # 살짝의 가시성을 원하는 경우 아래 안내 박스를 주석 해제
     # tip = f'<div class="post-summary" style="padding:12px;border:1px solid #eee;border-radius:8px;margin:8px 0;">{desc}</div>'
+    if keywords:
+        kw = ", ".join(keywords)
+        micro = micro.replace('</div>', f'<meta itemprop="keywords" content="{kw}"/></div>')
     return micro + "\n" + html
 
 # ========================= 로더 =========================
@@ -407,6 +418,39 @@ def simple_load(path):
         return {}, html, slug, title, os.path.dirname(path) or '.', ''
 
 # ========================= 자동 생성기 =========================
+def _human_title(category: str, seed_kw: list[str]) -> str:
+    import random
+    year = datetime.utcnow().year
+    bank = {
+        "fashion": [
+            "Capsule Wardrobe: 7 Steps That Actually Work",
+            "K-Fashion Starter: Fit, Colors, and 5 Easy Wins",
+            "Dress Better in 10 Minutes a Day",
+            "A No-Overwhelm Guide to Style Basics"
+        ],
+        "coffee": [
+            "Brew Better Coffee at Home (Fast)",
+            "Café-Level Pour-Over: A Beginner’s Route",
+            "From Beans to Cup: Simple Rules that Matter"
+        ],
+        "koreanbeauty": [
+            "K-Beauty AM Routine That’s Truly Simple",
+            "Hydrated Skin, Zero Overthinking",
+            "Barrier-First Skincare for Busy People"
+        ],
+        "travel": [
+            "2-Day City Template You Can Reuse Anywhere",
+            "Pack Smart, Move Light: A Practical Starter",
+            "Plan Less, See More: Street-Level Guide"
+        ],
+    }
+    base = random.choice(bank.get(category, [f"Starter Guide to {category.title()}"]))
+    # 키워드가 있으면 부제 가끔 붙이기
+    if seed_kw and random.random() < 0.6:
+        sub = random.choice(seed_kw).title()
+        return f"{base} — {sub} ({year})"
+    return f"{base} ({year})"
+            
 def generate_post_text(category, cfg_auto):
     tone = cfg_auto["tone"]; target = cfg_auto["target_words"]
     kw_pool = cfg_auto["keyword_bank"].get(category, [])
@@ -414,7 +458,7 @@ def generate_post_text(category, cfg_auto):
     seed_kw = random.sample(kw_pool, k=min(3, len(kw_pool))) if kw_pool else []
     subs = random.sample(sub_pool, k=min(4, len(sub_pool))) if sub_pool else []
 
-    title = {
+    #title = {
         "fashion": "Build a Beginner-Friendly Capsule Wardrobe in 7 Steps",
         "travel": "A Practical 2-Day City Template You Can Reuse Anywhere",
         "self-improvement": "The Small-But-Serious Routine for Busy Beginners",
@@ -425,9 +469,11 @@ def generate_post_text(category, cfg_auto):
         "movies": "How to Log Films and Learn Cinematography from Watching"
     }.get(category, f"Starter Guide to {category.title()}")
 
+    title = _human_title(category, seed_kw)  # ★ 교체
+
     intro = (
-        f"<p>This guide is written in a {tone}. If you’ve been meaning to start with "
-        f"<b>{category}</b> but felt overwhelmed, use this as a simple checklist you can repeat.</p>"
+        f"<p>If you’ve wanted to get into <b>{category}</b> without the overwhelm, "
+        "this is a short, repeatable plan. One small win per day—no rabbit holes.</p>"
     )
 
     sections = []
@@ -452,14 +498,16 @@ def generate_post_text(category, cfg_auto):
         "<li>Save progress and one tiny next step</li>"
         "</ul>"
     )
-    kw_html = "<p><em>SEO keywords:</em> " + ", ".join(seed_kw) + "</p>" if seed_kw else ""
+    
+    #kw_html = "<p><em>SEO keywords:</em> " + ", ".join(seed_kw) + "</p>" if seed_kw else ""
+
     summary = (
         "<h2>Summary</h2>\n"
         "<p>Pick a small slice, repeat daily, and keep a written trail. "
         "Your beginner-friendly system grows by doing, not by planning.</p>"
     )
 
-    body = "\n".join([intro] + sections + [checklist, kw_html, summary])
+    body = "\n".join([intro] + sections + [checklist, summary]) # kw_html,
 
     # 길이 확장 + 중복 줄이기
     if len(re.findall(r'\w+', body)) < target:
@@ -581,29 +629,32 @@ def openverse_search(query: str, size=3, min_width=1200):
             if len(out) >= size: break
         # ★ 없으면 Unsplash 폴백
         if not out:
-            try:
-                from urllib.parse import quote_plus
-                q = quote_plus(query)
-            except Exception:
-                q = query
+            from urllib.parse import quote_plus
+            q = quote_plus(query)
             fallback = f"https://source.unsplash.com/{env_cfg()['fallback_images']['unsplash_size']}/?{q}"
             out = [{"url": fallback, "title": "photo", "creator": "", "source": "", "thumbnail": "", "width": 0, "height": 0}]
         return out
     except Exception as e:
-        print("[WARN] Openverse search failed:", e); return []
-        # ★ 예외 시에도 폴백
+        print("[WARN] Openverse search failed:", e)
         from urllib.parse import quote_plus
         q = quote_plus(query)
         fallback = f"https://source.unsplash.com/{env_cfg()['fallback_images']['unsplash_size']}/?{q}"
         return [{"url": fallback, "title": "photo", "creator": "", "source": "", "thumbnail": "", "width": 0, "height": 0}]
-
+                
 def fig_from_image(img):
     cap_parts = []
     if img.get("creator"): cap_parts.append(f'© {img["creator"]}')
     if img.get("source"):  cap_parts.append(f'<a href="{img["source"]}" target="_blank" rel="noopener">source</a>')
-    cap = " · ".join(cap_parts); cap_html = f"<figcaption>{cap}</figcaption>" if cap else ""
+    cap = " · ".join(cap_parts)
+    cap_html = f'<figcaption style="font-size:0.9em;color:#666;margin-top:6px;">{cap}</figcaption>' if cap else ""
     alt = (img.get("title") or "image").replace('"','&quot;')
-    return f'<figure><img src="{img["url"]}" alt="{alt}"/>{cap_html}</figure>'
+    return (
+        '<figure class="post-hero" style="margin:16px 0;">'
+        f'<img loading="lazy" decoding="async" src="{img["url"]}" alt="{alt}" '
+        'style="width:100%;height:auto;border-radius:12px;display:block;">'
+        f'{cap_html}'
+        '</figure>'
+    )
 
 def inject_online_images(html: str, images: list):
     if not images: return html
@@ -820,7 +871,8 @@ def process_generated_post(category, title, body, img_query, cfg, coupang_links,
         title, html = bi_title, bi_html
                 
     # ★ SEO 마이크로데이터 삽입(본문 최상단)
-    html = inject_seo_meta(title, html, hero_url)
+    html = inject_seo_meta(title, html, hero_url, seed_kw)  # 자동 생성 글
+    # 수동 글에서도 html_auto = inject_seo_meta(title, html_auto, hero_url, seed_kw=None)
     # ★ CTA 박스 삽입 (본문 끝)
     html = inject_cta_box(html, category, title, after_n=-1)
 
