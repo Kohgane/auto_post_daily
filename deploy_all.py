@@ -458,17 +458,6 @@ def generate_post_text(category, cfg_auto):
     seed_kw = random.sample(kw_pool, k=min(3, len(kw_pool))) if kw_pool else []
     subs = random.sample(sub_pool, k=min(4, len(sub_pool))) if sub_pool else []
 
-    #title = {
-        "fashion": "Build a Beginner-Friendly Capsule Wardrobe in 7 Steps",
-        "travel": "A Practical 2-Day City Template You Can Reuse Anywhere",
-        "self-improvement": "The Small-But-Serious Routine for Busy Beginners",
-        "photography": "Natural Light Photography: A Quick-Start Guide",
-        "koreanbeauty": "K-Beauty Morning Routine: Hydrated, Protected, Simple",
-        "coffee": "A No-Stress Pour-Over Recipe for Korean Café Lovers",
-        "music": "Curating Playlists that Actually Teach Your Ears",
-        "movies": "How to Log Films and Learn Cinematography from Watching"
-    }.get(category, f"Starter Guide to {category.title()}")
-
     title = _human_title(category, seed_kw)  # ★ 교체
 
     intro = (
