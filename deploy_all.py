@@ -151,6 +151,12 @@ def env_cfg():
             "query_from": "meta_title_category",
         },
 
+        # ★ Openverse 실패 시 Unsplash 폴백 옵션
+        "fallback_images": {
+            "unsplash_enabled": os.getenv("UNSPLASH_FALLBACK", "true").lower() == "true",
+            "unsplash_size": "1600x900"
+        },
+
         # === 추가: 이중언어 토글(기본 True) ===
         "bilingual": {
             "enabled": os.getenv("BILINGUAL", "true").lower() == "true",
@@ -292,6 +298,40 @@ def _dedup_paragraphs(html: str, max_repeats: int = 1) -> str:
         i = m.end()
     out.append(html[i:])
     return "".join(out)
+
+def build_cta_box(category: str, title: str) -> str:
+    label = {
+        "fashion": "오늘의 추천 스타일",
+        "travel": "여행 준비 체크리스트",
+        "self-improvement": "작지만 진지한 다음 스텝",
+        "photography": "사진 연습 과제",
+        "koreanbeauty": "기본 루틴부터 시작",
+        "coffee": "오늘의 커피 추천",
+        "music": "플레이리스트 하나 만들기",
+        "movies": "영화 로그 남기기"
+    }.get(category, "추천 리소스")
+
+    return (
+        '<div class="cta-box" style="padding:16px;border:1px solid #eaeaea;'
+        'border-radius:12px;margin:24px 0;background:#fafafa;">'
+        f'<div style="font-weight:700;margin-bottom:6px;">{label}</div>'
+        f'<div style="margin-bottom:10px;">{title}에서 바로 시작해보세요. 작은 한 걸음이면 충분합니다.</div>'
+        '<div>'
+        '<a href="#top" style="display:inline-block;padding:8px 12px;'
+        'border-radius:8px;border:1px solid #ddd;text-decoration:none;">맨 위로</a>'
+        '</div>'
+        '</div>'
+    )
+
+def inject_cta_box(html: str, category: str, title: str, after_n: int = -1) -> str:
+    """문단 뒤에 CTA 박스 삽입. after_n=-1이면 본문 맨 끝에."""
+    box = build_cta_box(category, title)
+    if after_n == -1:
+        return html + "\n" + box
+    try:
+        return _insert_after_paragraph(html, box, after_n=after_n)
+    except Exception:
+        return html + "\n" + box
 
 # ========================= SEO Utils (microdata, no <script>) =========================
 def _strip_html_tags(s: str) -> str:
@@ -539,9 +579,23 @@ def openverse_search(query: str, size=3, min_width=1200):
                 "width": w, "height": item.get("height") or 0,
             })
             if len(out) >= size: break
+        # ★ 없으면 Unsplash 폴백
+        if not out:
+            try:
+                from urllib.parse import quote_plus
+                q = quote_plus(query)
+            except Exception:
+                q = query
+            fallback = f"https://source.unsplash.com/{env_cfg()['fallback_images']['unsplash_size']}/?{q}"
+            out = [{"url": fallback, "title": "photo", "creator": "", "source": "", "thumbnail": "", "width": 0, "height": 0}]
         return out
     except Exception as e:
         print("[WARN] Openverse search failed:", e); return []
+        # ★ 예외 시에도 폴백
+        from urllib.parse import quote_plus
+        q = quote_plus(query)
+        fallback = f"https://source.unsplash.com/{env_cfg()['fallback_images']['unsplash_size']}/?{q}"
+        return [{"url": fallback, "title": "photo", "creator": "", "source": "", "thumbnail": "", "width": 0, "height": 0}]
 
 def fig_from_image(img):
     cap_parts = []
@@ -767,6 +821,8 @@ def process_generated_post(category, title, body, img_query, cfg, coupang_links,
                 
     # ★ SEO 마이크로데이터 삽입(본문 최상단)
     html = inject_seo_meta(title, html, hero_url)
+    # ★ CTA 박스 삽입 (본문 끝)
+    html = inject_cta_box(html, category, title, after_n=-1)
 
     # 광고/제휴 (채널별 분리: WP는 테스트 겸 광고 제외, Blogger/Tistory는 유지)
     ads = cfg["ads"].get("adsense") or {}
@@ -868,6 +924,8 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
 
     # ★ SEO 메타 삽입
     html_auto = inject_seo_meta(title, html_auto, hero_url)
+    # ★ CTA 박스 삽입 (본문 끝)
+    html_auto = inject_cta_box(html_auto, category or "", title, after_n=-1)
 
     # WordPress용
     html_wp = inject_ads_and_affiliates(
