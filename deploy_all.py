@@ -807,44 +807,44 @@ def openverse_search(query: str | list, size=3, min_width=1200):
     - q가 list/tuple로 들어와도 하나의 문자열로 합쳐 보냄 (400 방지)
     - Openverse 400/실패 시 Unsplash Source 폴백 (키 불필요)
     """
+    # 0) 초기화
+    out = []  # ← 언제나 존재하도록 미리 생성
     # 1) 쿼리 정규화: list/tuple -> " "로 join
     if isinstance(query, (list, tuple)):
         q_str = " ".join([str(x) for x in query if x])
     else:
         q_str = str(query or "")
 
-    # 2) 올바른 도메인으로 고정
-    url = "https://api.openverse.engineering/v1/images"
-
-    params = {
-        "q": q_str,
-        "size": size * 2,
-        "format": "json",
-        "license_type": "all"
-        # "openverse_api": "true"  # 불필요하므로 제거 (일부 설정에서 400 유발 소지)
-    }
+    # 2) 폴백 빌더
     def _unsplash_fallback(qtext: str):
         from urllib.parse import quote_plus
-        q_encoded = quote_plus(qtext)  # ← 항상 str
-        cfg = env_cfg().get("fallback_images", {})
-        size_hint = cfg.get("unsplash_size", "1600x900")
+        cfg = env_cfg().get("fallback_images", {}) if callable(env_cfg) else {}
+        size_hint = (cfg or {}).get("unsplash_size", "1600x900")
+        q_encoded = quote_plus(qtext or "blog")
         return [{
             "url": f"https://source.unsplash.com/{size_hint}/?{q_encoded}",
             "title": "photo", "creator": "", "source": "",
             "thumbnail": "", "width": 0, "height": 0
         }]
 
+    # 3) Openverse 호출
+    url = "https://api.openverse.engineering/v1/images"
+    params = {
+        "q": q_str,
+        "size": max(1, int(size)) * 2,  # 여유로 크게 가져와 필터링
+        "format": "json",
+        "license_type": "all",
+    }
+
     try:
-        import requests
         r = requests.get(url, params=params, timeout=20)
-        # 어떤 환경에선 4xx도 raise_for_status 전에 그대로 내려오니 직접 체크
         if r.status_code != 200:
             print(f"[WARN] Openverse non-200: {r.status_code} {r.url}")
             return _unsplash_fallback(q_str)
-        r.raise_for_status()
+
         data = r.json()
-        out = []
-        for item in (data.get("results") or []):
+        results = data.get("results") or []
+        for item in results:
             w = item.get("width") or 0
             if w and w < min_width:
                 continue
@@ -854,13 +854,18 @@ def openverse_search(query: str | list, size=3, min_width=1200):
                 "creator": item.get("creator") or "",
                 "source": item.get("foreign_landing_url") or "",
                 "thumbnail": item.get("thumbnail"),
-                "width": w, "height": item.get("height") or 0,
+                "width": w,
+                "height": item.get("height") or 0,
             })
             if len(out) >= size:
                 break
+
         if not out:
+            # 결과는 성공이지만 조건에 맞는 게 없을 때
             return _unsplash_fallback(q_str)
+
         return out
+
     except Exception as e:
         print("[WARN] Openverse search failed (exception):", e)
         return _unsplash_fallback(q_str)
