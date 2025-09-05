@@ -147,11 +147,15 @@ jobs:
           APPLY: ${{ github.event_name == 'schedule' && 'true' || github.event.inputs.apply }}
           ADSENSE_CLIENT: ${{ secrets.ADSENSE_CLIENT }}
           ADSENSE_SLOT: ${{ secrets.ADSENSE_SLOT }}
+          CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
+          CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
+          CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
           WP_SITE_URL: ${{ secrets.WP_SITE_URL }}
           WP_XMLRPC_URL: ${{ secrets.WP_XMLRPC_URL }}
           WP_USERNAME: ${{ secrets.WP_USERNAME }}
           WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
           BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
+          BLOGGER_PUBLISH: 'true'
         run: |
           set -euo pipefail
           mkdir -p out
