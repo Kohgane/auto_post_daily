@@ -214,12 +214,24 @@ def _insert_after_paragraph(html: str, snippet: str, after_n: int = 2) -> str:
 def _download_to_tmp(url: str) -> str | None:
     """원격 이미지를 임시파일로 저장하고 경로 반환"""
     try:
-        r = requests.get(url, timeout=20)
-        r.raise_for_status()
+        headers = {"User-Agent": "BlogAutoPublisher/2 (+github-actions)"}
+        for attempt in range(3):
+            r = requests.get(url, timeout=20, headers=headers, allow_redirects=True)
+            if r.status_code >= 500:
+                print(f"[WARN] image download retry {attempt+1}: {r.status_code}")
+                continue
+            r.raise_for_status()
+            break
+        else:
+            print("[WARN] image download failed after retries")
+            return None
+
+        ct = r.headers.get('Content-Type','').lower()
         suffix = '.jpg'
-        ct = r.headers.get('Content-Type','')
         if 'png' in ct: suffix = '.png'
         elif 'webp' in ct: suffix = '.webp'
+
+        import tempfile
         fd, path = tempfile.mkstemp(suffix=suffix)
         with os.fdopen(fd, 'wb') as f:
             f.write(r.content)
@@ -240,10 +252,20 @@ def replace_imgs_to_cloudinary(html: str, cloud_cfg: dict) -> str:
     if not srcs:
         return html
 
-    out = html
     for s in srcs:
-        if not s or s.startswith('data:'):
+        if not s:
             continue
+                    
+        # 1) data: / relative / unsplash source 는 스킵
+        if s.startswith('data:'):
+            continue
+        if s.startswith('./') or s.startswith('../') or s.startswith('/'):
+            print("[INFO] skip relative image:", s)
+            continue
+        if 'source.unsplash.com' in s:
+            print("[INFO] skip Unsplash Source (no server-side download):", s)
+            continue
+        # 2) 원격 다운로드 → 업로드
         tmp = _download_to_tmp(s)
         if not tmp:
             continue
@@ -255,12 +277,11 @@ def replace_imgs_to_cloudinary(html: str, cloud_cfg: dict) -> str:
         except Exception as e:
             print("[WARN] Cloudinary upload failed:", e)
         finally:
-            try:
-                os.remove(tmp)
-            except Exception:
-                pass
-    return out
+            try: os.remove(tmp)
+            except Exception: pass
 
+    return out
+            
 def _dedup_block(html: str, marker: str) -> str:
     """marker가 여러 번 있으면 처음 한 번만 남기고 제거"""
     if not marker:
