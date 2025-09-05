@@ -242,6 +242,7 @@ def _download_to_tmp(url: str) -> str | None:
 
 def replace_imgs_to_cloudinary(html: str, cloud_cfg: dict) -> str:
     """본문 내 <img src="...">를 찾아 Cloudinary URL로 교체 (네 uploader 사용)"""
+    out = None
     try:
         init_cloudinary(cloud_cfg)  # 네가 준 시그니처 그대로(cfg dict)
     except Exception as e:
@@ -279,7 +280,6 @@ def replace_imgs_to_cloudinary(html: str, cloud_cfg: dict) -> str:
         finally:
             try: os.remove(tmp)
             except Exception: pass
-
     return out
             
 def _dedup_block(html: str, marker: str) -> str:
@@ -807,8 +807,8 @@ def openverse_search(query: str | list, size=3, min_width=1200):
     - q가 list/tuple로 들어와도 하나의 문자열로 합쳐 보냄 (400 방지)
     - Openverse 400/실패 시 Unsplash Source 폴백 (키 불필요)
     """
-    # 0) 초기화
-    out = []  # ← 언제나 존재하도록 미리 생성
+    # 0) 항상 초기화
+    results: list = []
     # 1) 쿼리 정규화: list/tuple -> " "로 join
     if isinstance(query, (list, tuple)):
         q_str = " ".join([str(x) for x in query if x])
