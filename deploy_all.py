@@ -241,10 +241,12 @@ def _download_to_tmp(url: str) -> str | None:
         return None
 
 def replace_imgs_to_cloudinary(html: str, cloud_cfg: dict) -> str:
-    """본문 내 <img src="...">를 찾아 Cloudinary URL로 교체 (네 uploader 사용)"""
-    out = None
+    # ★ 널/비문자열 방어
+    if not isinstance(html, str) or not html:
+        return html or ""
+
     try:
-        init_cloudinary(cloud_cfg)  # 네가 준 시그니처 그대로(cfg dict)
+        init_cloudinary(cloud_cfg)
     except Exception as e:
         print("[WARN] Cloudinary init failed:", e)
         return html
@@ -253,20 +255,17 @@ def replace_imgs_to_cloudinary(html: str, cloud_cfg: dict) -> str:
     if not srcs:
         return html
 
+    out = html
     for s in srcs:
         if not s:
             continue
-                    
-        # 1) data: / relative / unsplash source 는 스킵
-        if s.startswith('data:'):
-            continue
+        # 스킵 조건: data:/상대경로/Unsplash Source
+        if s.startswith('data:'): continue
         if s.startswith('./') or s.startswith('../') or s.startswith('/'):
-            print("[INFO] skip relative image:", s)
-            continue
+            print("[INFO] skip relative image:", s); continue
         if 'source.unsplash.com' in s:
-            print("[INFO] skip Unsplash Source (no server-side download):", s)
-            continue
-        # 2) 원격 다운로드 → 업로드
+            print("[INFO] skip Unsplash Source (no server-side download):", s); continue
+
         tmp = _download_to_tmp(s)
         if not tmp:
             continue
@@ -1183,38 +1182,35 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
 
 def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
     meta, html, slug, title, post_dir, category = simple_load(path)
+
+    # ★ 보장: 최소한 빈 문자열
+    html = html or ""
+
     imgs = openverse_search(f"{title} {category}", size=cfg["images"]["count"], min_width=cfg["images"]["min_width"])
     html_auto = inject_online_images(html, imgs) if imgs else html
-    hero_url = imgs[0]["url"] if imgs else None
 
-    # Cloudinary (있으면 치환 + hero 갱신)
-    if cfg.get("cloudinary") and cfg["cloudinary"].get("enabled"):
-        env_cloud = {
-            "cloud_name": os.getenv("CLOUDINARY_CLOUD_NAME", ""),
-            "api_key":    os.getenv("CLOUDINARY_API_KEY", ""),
-            "api_secret": os.getenv("CLOUDINARY_API_SECRET", ""),
-            "folder":     "blog_uploads"
-        }
-        cld_cfg = cfg.get("cloudinary") if cfg["cloudinary"].get("api_key") else env_cloud
-        if cld_cfg.get("cloud_name") and cld_cfg.get("api_key") and cld_cfg.get("api_secret"):
-            html_auto = replace_imgs_to_cloudinary(html_auto, cld_cfg)
-            m = re.search(r'<img[^>]+src=["\']([^"\']+)["\']', html_auto, flags=re.I)
-            if m:
-                hero_url = m.group(1)
+    # ★ Cloudinary 치환도 널 안전하므로 그대로 호출
+    cld = cfg.get("cloudinary") or {}
+    if cld.get("enabled") and cld.get("cloud_name") and cld.get("api_key") and cld.get("api_secret"):
+        html_auto = replace_imgs_to_cloudinary(html_auto, cld)
 
-    # ★ SEO 메타 삽입
+    # 대표 이미지 추출(없어도 문자열 유지)
+    hero_url = None
+    m = re.search(r'<img[^>]+src=["\']([^"\']+)["\']', html_auto, flags=re.I)
+    if m: hero_url = m.group(1)
+
+    # SEO/CTA
     html_auto = inject_seo_meta(title, html_auto, hero_url, keywords=None)
-    # ★ CTA 박스 삽입 (본문 끝)
     html_auto = inject_cta_box(html_auto, category or "", title, after_n=-1)
 
+    # ↓↓↓ 반드시 html_auto를 사용해서 채널별 본문 구성
     ads = cfg["ads"].get("adsense") or {}
     wp_ads_code = ads.get("code") if ads.get("enabled") else None
-    no_ads_code = None  # Blogger/Tistory에 스크립트 넣기 싫으면 None
+    no_ads_code = None
 
-    # WordPress용
     html_wp = inject_ads_and_affiliates(
         html=html_auto,
-        adsense_code=wp_ads_code,
+        adsense_code=wp_ads_code,  # 필요 시만
         notice_html=cfg["coupang_notice"]["notice_html"],
         category=category or "",
         affiliates_cfg=cfg["affiliates"],
@@ -1226,10 +1222,9 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
         notice_marker=cfg["coupang_notice"].get("marker"),
     )
 
-    # Blogger/Tistory용 (애드센스 스크립트 제외)
     html_bt = inject_ads_and_affiliates(
         html=html_auto,
-        adsense_code=no_ads_code,
+        adsense_code=no_ads_code,  # Blogger/Tistory 스크립트 금지
         notice_html=cfg["coupang_notice"]["notice_html"],
         category=category or "",
         affiliates_cfg=cfg["affiliates"],
@@ -1240,6 +1235,8 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
         adsense_marker=cfg["ads"]["adsense"].get("marker"),
         notice_marker=cfg["coupang_notice"].get("marker"),
     )
+
+    # 퍼블리시 로직 그대로...
 
     slug = slugify(title)
 
