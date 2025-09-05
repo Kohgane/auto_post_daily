@@ -1049,6 +1049,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     imgs = openverse_search(img_query, size=max(1, cfg["images"]["count"]), min_width=cfg["images"]["min_width"])
     html = inject_online_images(body, imgs) if imgs else body
     hero_url = imgs[0]["url"] if imgs else None
+    print("[IMG] candidates:", [i.get("url") for i in (imgs or [])])
 
     # Cloudinary 치환(있으면)
     cld_cfg = None
@@ -1066,6 +1067,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         m = re.search(r'<img[^>]+src=["\']([^"\']+)["\']', html, flags=re.I)
         if m:
             hero_url = m.group(1)
+    print("[IMG] hero_url:", hero_url)
 
     # (옵션) 한/영 병치
     if (cfg.get("bilingual") or {}).get("enabled", True):
@@ -1075,7 +1077,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         title, body = merged_title, merged_html
                 
     # ★ SEO 마이크로데이터 삽입(본문 최상단)
-    html = inject_seo_meta(title, html, hero_url, keywords=None)  # 자동 생성 글
+    html = inject_seo_meta(title, html, hero_url, keywords=seed_kw)  # 자동 생성 글
     # 수동 글에서도 html_auto = inject_seo_meta(title, html_auto, hero_url, keywords=seed_kw)
     # ★ CTA 박스 삽입 (본문 끝)
     html = inject_cta_box(html, category, title, after_n=-1)
@@ -1174,14 +1176,14 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
             if m:
                 hero_url = m.group(1)
 
+    # ★ SEO 메타 삽입
+    html_auto = inject_seo_meta(title, html_auto, hero_url, keywords=None)
+    # ★ CTA 박스 삽입 (본문 끝)
+    html_auto = inject_cta_box(html_auto, category or "", title, after_n=-1)
+
     ads = cfg["ads"].get("adsense") or {}
     wp_ads_code = ads.get("code") if ads.get("enabled") else None
     no_ads_code = None  # Blogger/Tistory에 스크립트 넣기 싫으면 None
-
-    # ★ SEO 메타 삽입
-    html_auto = inject_seo_meta(title, html_auto, hero_url)
-    # ★ CTA 박스 삽입 (본문 끝)
-    html_auto = inject_cta_box(html_auto, category or "", title, after_n=-1)
 
     # WordPress용
     html_wp = inject_ads_and_affiliates(
