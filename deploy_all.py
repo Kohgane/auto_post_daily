@@ -374,6 +374,50 @@ def _dedup_block(html: str, marker: str) -> str:
             first = False
         i = j + len(marker)
     return "".join(out)
+    
+def _inline_images_for_pack(html: str, max_bytes: int = 3_000_000) -> str:
+    """
+    Tistory pack 전용: 외부 <img src>를 모두 내려받아 data: URL로 인라인.
+    - 너무 큰 파일은 건너뛰고 원본 URL 유지(max_bytes)
+    - 실패 시 원본 URL 유지(게시 자체는 가능)
+    """
+    if not isinstance(html, str) or not html:
+        return html or ""
+    import re, base64, tempfile, os
+    out = html
+    srcs = re.findall(r'<img[^>]+src=["\']([^"\']+)["\']', html, flags=re.I)
+    if not srcs:
+        return out
+
+    headers = {"User-Agent": "BlogAutoPublisher/2 (+github-actions)"}
+    for s in srcs:
+        # data: / 상대경로는 스킵(이미 처리됨)
+        if not s or s.startswith("data:") or s.startswith("./") or s.startswith("../") or s.startswith("/"):
+            continue
+        try:
+            r = requests.get(s, timeout=25, headers=headers, allow_redirects=True)
+            r.raise_for_status()
+            data = r.content
+            if len(data) > max_bytes:
+                print(f"[INFO] skip inline (too big {len(data)}B):", s)
+                continue
+            ctype = (r.headers.get("Content-Type") or "image/jpeg").lower()
+            if "png" in ctype:
+                ext = "png"
+            elif "webp" in ctype:
+                ext = "webp"
+            elif "gif" in ctype:
+                ext = "gif"
+            else:
+                ext = "jpeg"
+            b64 = base64.b64encode(data).decode("ascii")
+            data_url = f"data:image/{ext};base64,{b64}"
+            out = out.replace(s, data_url)
+            print("[PACK] inlined image -> data:", ext, len(data), "bytes")
+        except Exception as e:
+            print("[WARN] inline failed:", e)
+            continue
+    return out
 
 # ===== (ADD) 마커 정리 & 문단 중복 제거 =====
 def _strip_markers(html: str, *markers: str) -> str:
@@ -1104,6 +1148,8 @@ def build_tistory_pack(title, html):
     fname = datetime.now().strftime("%Y%m%d_%H%M_") + safe + ".html"
     path = os.path.join("tistory_out", fname)
     try:
+        # ★ 여기서 인라인 처리
+        html_for_pack = _inline_images_for_pack(html)
         with open(path, "w", encoding="utf-8") as f:
             f.write(html)
     except Exception as e:
@@ -1127,15 +1173,11 @@ def save_json(path, obj):
 
 # ========================= 파이프라인 =========================
 def pick_next_category(auto_cfg):
+    # 날짜 기반(UTC 일수)으로 인덱스 결정 → 매일 자동 로테이션
+    from datetime import date
     rot = auto_cfg["rotation"]
-    state_path = "schedule_state.json"
-    state = load_json_if_exists(state_path) or {}
-    idx = state.get("idx", -1)
-    idx = (idx + 1) % len(rot)
-    cat = rot[idx]
-    state["idx"] = idx
-    save_json(state_path, state)
-    return cat
+    idx = date.today().toordinal() % len(rot)
+    return rot[idx]
 
 def generate_post(category, auto_cfg):
     title, body, seed_kw = generate_post_text(category, auto_cfg)
