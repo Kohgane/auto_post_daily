@@ -905,6 +905,7 @@ def openverse_search(query: str | list, size=3, min_width=1200):
 
         data = r.json()
         results = data.get("results") or []
+        out = []
         for item in results:
             w = item.get("width") or 0
             if w and w < min_width:
@@ -1385,7 +1386,7 @@ def main():
     # 2) 자동 생성 1건
     category = pick_next_category(cfg["auto"])
     title, body, img_query, seed_kw = generate_post(category, cfg["auto"])
-    result = process_generated_post(category, title, body, seed_kw, img_query, cfg, coupang_links, amazon_links, dry_run=dry)
+    result = process_generated_post(category, title, body, img_query, seed_kw, cfg, coupang_links, amazon_links, dry_run=dry)
     processed.append(result)
 
     # 3) 리포트
