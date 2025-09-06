@@ -259,6 +259,23 @@ def replace_imgs_to_cloudinary(html: str, cloud_cfg: dict) -> str:
     for s in srcs:
         if not s:
             continue
+            
+    tmp = _download_to_tmp(s)
+    if not tmp: 
+        continue
+    
+    try:
+        url = upload_local_image(tmp, folder=cloud_cfg.get('folder'))
+        if url:
+            out = out.replace(s, url)
+            print("[IMG] -> Cloudinary:", url)
+        except Exception as e:
+            print("[WARN] Cloudinary upload failed:", e)
+        finally:
+            try:
+                os.remove(tmp)
+            except Exception:
+                pass
         # 스킵 조건: data:/상대경로/Unsplash Source
         if s.startswith('data:'): continue
         if s.startswith('./') or s.startswith('../') or s.startswith('/'):
@@ -311,20 +328,6 @@ def replace_imgs_to_cloudinary(html: str, cloud_cfg: dict) -> str:
         out = out.replace(s, fallback)
         print("[IMG] fallback ->", fallback)
 
-    return out
-
-    tmp = _download_to_tmp(s)
-    if not tmp: continue
-        try:
-            url = upload_local_image(tmp, folder=cloud_cfg.get('folder'))
-            if url:
-                out = out.replace(s, url)
-                print("[IMG] -> Cloudinary:", url)
-        except Exception as e:
-            print("[WARN] Cloudinary upload failed:", e)
-        finally:
-            try: os.remove(tmp)
-            except Exception: pass
     return out
     
 def _ensure_hero_image(html: str, title: str, category: str, cfg: dict) -> str:
