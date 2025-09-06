@@ -263,8 +263,55 @@ def replace_imgs_to_cloudinary(html: str, cloud_cfg: dict) -> str:
         if s.startswith('data:'): continue
         if s.startswith('./') or s.startswith('../') or s.startswith('/'):
             print("[INFO] skip relative image:", s); continue
-        if 'source.unsplash.com' in s:
-            print("[INFO] skip Unsplash Source (no server-side download):", s); continue
+         # ---- 핵심: Unsplash Source도 서버에서 '해결' 후 업로드 ----
+        resolved_bytes = None
+        content_type = None
+        try:
+            headers = {"User-Agent": "BlogAutoPublisher/2 (+github-actions)"}
+            for attempt in range(3):
+                r = requests.get(s, timeout=25, headers=headers, allow_redirects=True)
+                # Unsplash Source는 302 → 최종 이미지 URL로 리다이렉트됩니다.
+                if r.status_code >= 500:
+                    print(f"[WARN] image download retry {attempt+1}: {r.status_code}")
+                    continue
+                r.raise_for_status()
+                resolved_bytes = r.content
+                content_type = (r.headers.get('Content-Type') or "").lower()
+                break
+        except Exception as e:
+            print("[WARN] image fetch failed:", e)
+            resolved_bytes = None
+
+        # 최종 업로드
+        if resolved_bytes:
+            import tempfile, os
+            suffix = ".jpg"
+            if 'png' in content_type: suffix = '.png'
+            elif 'webp' in content_type: suffix = '.webp'
+            fd, path = tempfile.mkstemp(suffix=suffix)
+            try:
+                with os.fdopen(fd, 'wb') as f:
+                    f.write(resolved_bytes)
+                try:
+                    url = upload_local_image(path, folder=cloud_cfg.get('folder'))
+                    if url:
+                        out = out.replace(s, url)
+                        print("[IMG] -> Cloudinary:", url)
+                        continue
+                except Exception as e:
+                    print("[WARN] Cloudinary upload failed:", e)
+            finally:
+                try: os.remove(path)
+                except: pass
+        else:
+            print("[WARN] could not resolve image, will try fallback")
+
+        # ---- 최후 폴백: picsum (항상 뜸) ----
+        fallback = "https://picsum.photos/1600/900.jpg"
+        out = out.replace(s, fallback)
+        print("[IMG] fallback ->", fallback)
+
+    return out
 
         tmp = _download_to_tmp(s)
         if not tmp:
@@ -280,6 +327,19 @@ def replace_imgs_to_cloudinary(html: str, cloud_cfg: dict) -> str:
             try: os.remove(tmp)
             except Exception: pass
     return out
+    
+def _ensure_hero_image(html: str, title: str, category: str, cfg: dict) -> str:
+    import random, re
+    if not isinstance(html, str) or not html:
+        html = ""
+    # 이미 이미지가 있으면 그대로 반환
+    if re.search(r'<img[^>]+src=["\']', html, flags=re.I):
+        return html
+
+    # 없으면 폴백 이미지 하나 삽입(항상 뜨는 picsum)
+    img_url = f"https://picsum.photos/1600/900.jpg?random={random.randint(1000,9999)}"
+    figure = f'<figure><img src="{img_url}" alt="{title}"/></figure>'
+    return figure + "\n" + html
             
 def _dedup_block(html: str, marker: str) -> str:
     """marker가 여러 번 있으면 처음 한 번만 남기고 제거"""
@@ -1111,6 +1171,8 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     ads = cfg["ads"].get("adsense") or {}
     wp_ads_code = None  # ← WP는 일단 제외(필요 시 이후 단계적 재도입)
     bt_ads_code = ads.get("code") if ads.get("enabled") else None
+    
+    html = _ensure_hero_image(html, title, category, cfg)   # ★ 퍼블리시 직전 보정
 
     html_wp = inject_ads_and_affiliates(
         html=html,
@@ -1207,6 +1269,8 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
     ads = cfg["ads"].get("adsense") or {}
     wp_ads_code = ads.get("code") if ads.get("enabled") else None
     no_ads_code = None
+    
+    html_auto = _ensure_hero_image(html_auto, title, category or "", cfg)  # ★ 퍼블리시 직전 보정
 
     html_wp = inject_ads_and_affiliates(
         html=html_auto,
