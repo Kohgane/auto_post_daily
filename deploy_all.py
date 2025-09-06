@@ -259,9 +259,19 @@ def replace_imgs_to_cloudinary(html: str, cloud_cfg: dict) -> str:
     for s in srcs:
         if not s:
             continue
+        # ① 상대경로/데이터 URL/루트절대경로는 아티팩트·티스토리팩에서 깨짐 → 안전 폴백
+        if s.startswith('data:') or s.startswith('./') or s.startswith('../') or s.startswith('/'):
+            fallback = "https://picsum.photos/1600/900.jpg"
+            out = out.replace(s, fallback)
+            print("[IMG] replaced non-web URL ->", fallback)
+            continue
             
         tmp = _download_to_tmp(s)
         if not tmp: 
+            # ② 원격 다운로드 실패 → 폴백으로 치환
+            fallback = "https://picsum.photos/1600/900.jpg"
+            out = out.replace(s, fallback)
+            print("[IMG] fallback (no tmp) ->", fallback)
             continue
     
         try:
