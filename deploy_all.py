@@ -313,7 +313,7 @@ def replace_imgs_to_cloudinary(html: str, cloud_cfg: dict) -> str:
 
     return out
 
-        tmp = _download_to_tmp(s)
+    tmp = _download_to_tmp(s)
         if not tmp:
             continue
         try:
