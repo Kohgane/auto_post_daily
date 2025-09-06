@@ -314,8 +314,7 @@ def replace_imgs_to_cloudinary(html: str, cloud_cfg: dict) -> str:
     return out
 
     tmp = _download_to_tmp(s)
-        if not tmp:
-            continue
+    if not tmp: continue
         try:
             url = upload_local_image(tmp, folder=cloud_cfg.get('folder'))
             if url:
