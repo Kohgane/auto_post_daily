@@ -269,13 +269,13 @@ def replace_imgs_to_cloudinary(html: str, cloud_cfg: dict) -> str:
         if url:
             out = out.replace(s, url)
             print("[IMG] -> Cloudinary:", url)
-        except Exception as e:
-            print("[WARN] Cloudinary upload failed:", e)
-        finally:
-            try:
-                os.remove(tmp)
-            except Exception:
-                pass
+    except Exception as e:
+        print("[WARN] Cloudinary upload failed:", e)
+    finally:
+        try:
+            os.remove(tmp)
+        except Exception:
+            pass
         # 스킵 조건: data:/상대경로/Unsplash Source
         if s.startswith('data:'): continue
         if s.startswith('./') or s.startswith('../') or s.startswith('/'):
