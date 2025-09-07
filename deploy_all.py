@@ -411,9 +411,8 @@ def _inline_images_for_pack(html: str, max_bytes: int = 3_000_000) -> str:
             else:
                 ext = "jpeg"
             b64 = base64.b64encode(data).decode("ascii")
-            data_url = f"data:image/{ext};base64,{b64}"
-            out = out.replace(s, data_url)
-            print("[PACK] inlined image -> data:", ext, len(data), "bytes")
+            out = out.replace(s, f"data:image/{ext};base64,{b64}")
+            print("[PACK] inlined image:", len(data), "bytes")
         except Exception as e:
             print("[WARN] inline failed:", e)
             continue
@@ -1151,7 +1150,7 @@ def build_tistory_pack(title, html):
         # ★ 여기서 인라인 처리
         html_for_pack = _inline_images_for_pack(html)
         with open(path, "w", encoding="utf-8") as f:
-            f.write(html)
+            f.write(html_for_pack)
     except Exception as e:
         print("[WARN] write tistory pack failed:", e)
     _create_clipboard_files(path, title)  # 복붙용 파일 생성
