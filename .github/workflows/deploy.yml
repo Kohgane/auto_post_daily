@@ -251,4 +251,4 @@ jobs:
         uses: actions/cache@v4
         with:
           path: schedule_state.json
-          key: schedule-state
+          key: schedule-state-v1
