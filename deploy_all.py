@@ -992,7 +992,8 @@ def openverse_search(query: str | list, size=3, min_width=1200):
         "format": "json",
         "license_type": "all",
     }
-
+    
+    out = []
     try:
         r = requests.get(url, params=params, timeout=20)
         if r.status_code != 200:
@@ -1001,14 +1002,16 @@ def openverse_search(query: str | list, size=3, min_width=1200):
 
         data = r.json()
         results = data.get("results") or []
-        out = []
         for item in results:
             w = item.get("width") or 0
             if w and w < min_width:
                 continue
+            img_url = item.get("url") or item.get("thumbnail")
+            if not img_url: 
+                continue
             out.append({
-                "url": item.get("url"),
-                "title": item.get("title") or "",
+                "url": img_url,
+                "title": item.get("title") or "image",
                 "creator": item.get("creator") or "",
                 "source": item.get("foreign_landing_url") or "",
                 "thumbnail": item.get("thumbnail"),
@@ -1021,7 +1024,6 @@ def openverse_search(query: str | list, size=3, min_width=1200):
         if not out:
             # 결과는 성공이지만 조건에 맞는 게 없을 때
             return _unsplash_fallback(q_str)
-
         return out
 
     except Exception as e:
@@ -1029,6 +1031,9 @@ def openverse_search(query: str | list, size=3, min_width=1200):
         return _unsplash_fallback(q_str)
                 
 def fig_from_image(img):
+    url = img.get("url")
+    if not url or url == "photo":
+        return ""   # src가 잘못된 경우 아예 건너뜀
     cap_parts = []
     if img.get("creator"): cap_parts.append(f'© {img["creator"]}')
     if img.get("source"):  cap_parts.append(f'<a href="{img["source"]}" target="_blank" rel="noopener">source</a>')
