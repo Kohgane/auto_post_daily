@@ -683,18 +683,6 @@ def inject_seo_meta(title: str, html: str, hero_url: str | None, keywords: list[
         micro = micro.replace('</div>', f'<meta itemprop="keywords" content="{kw}"/></div>')
     return micro + "\n" + html
 
-
-def _debug_dump_imgs(html: str, label: str):
-    import re
-    srcs = re.findall(r'<img[^>]+src=["\']([^"\']+)["\']', html, flags=re.I)
-    print(f"[DEBUG] {label} images:", srcs[:5])
-
-# 예: 변환 전/후 찍어보기
-_debug_dump_imgs(html, "before-cloudinary")
-...
-html = replace_imgs_to_cloudinary(html, cld_cfg)
-_debug_dump_imgs(html, "after-cloudinary")
-
 # ========================= 로더 =========================
 def simple_load(path):
     # frontmatter가 있으면 읽고, 없으면 순수 HTML로 처리
