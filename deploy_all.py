@@ -1094,6 +1094,11 @@ def publish_wordpress_rest(
     if slug:
         payload["slug"] = slug
 
+# ★ Force default category if provided (env)
+    cat_id = os.getenv("WP_CATEGORY_ID")
+    if cat_id and cat_id.isdigit():
+        payload["categories"] = [int(cat_id)]  # e.g., [123]
+
     resp = requests.post(api, headers=headers, json=payload, timeout=timeout)
     if resp.status_code == 406:
         raise RuntimeError(
