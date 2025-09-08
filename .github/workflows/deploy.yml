@@ -24,7 +24,22 @@ jobs:
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: "3.11"
-          cache: pip
+          # 🔒 의존성 캐시 — 풀 SHA로 고정
+      - name: Cache pip (reproducible)
+        uses: actions/cache@v4   # ← cache 전용. checkout SHA 재사용 금지!
+        with:
+          path: |
+            ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ hashFiles('**/requirements.txt') }}-${{ github.sha }}
+          restore-keys: |
+            pip-${{ runner.os }}-${{ hashFiles('**/requirements.txt') }}-
+
+      # 🌀 회전 상태 유지 캐시 — 고정 키
+      - name: Cache schedule state (rotation)
+        uses: actions/cache@v4
+        with:
+          path: schedule_state.json
+          key: schedule-state-v1
 
       - name: Install deps
         shell: bash
