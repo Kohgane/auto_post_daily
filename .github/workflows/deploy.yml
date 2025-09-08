@@ -247,8 +247,16 @@ jobs:
             --data-urlencode "text=❌ FAILED — ${{ github.repository }} #${{ github.run_number }}%0A%0A${{ steps.prep_tg.outputs.text }}" \
             --data-urlencode "disable_web_page_preview=true" > /dev/null
             
+      - name: Cache Python deps
+        uses: actions/cache@08eba0b27e820071cde6df949e0beb9ba4906955 # actions/cache@v4 풀 SHA
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ hashFiles('**/requirements.txt') }}-${{ github.sha }}
+          restore-keys: |
+            pip-${{ runner.os }}-${{ hashFiles('**/requirements.txt') }}-
+
       - name: Cache schedule state
-        uses: actions/cache@v4
+        uses: actions/cache@08eba0b27e820071cde6df949e0beb9ba4906955
         with:
           path: schedule_state.json
           key: schedule-state-v1
