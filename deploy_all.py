@@ -418,6 +418,17 @@ def _inline_images_for_pack(html: str, max_bytes: int = 3_000_000) -> str:
             continue
     return out
 
+def _debug_dump_imgs(html: str, label: str):
+    import re
+    srcs = re.findall(r'<img[^>]+src=["\']([^"\']+)["\']', html, flags=re.I)
+    print(f"[DEBUG] {label} images:", srcs[:5])
+
+# 예: 변환 전/후 찍어보기
+_debug_dump_imgs(html, "before-cloudinary")
+...
+html = replace_imgs_to_cloudinary(html, cld_cfg)
+_debug_dump_imgs(html, "after-cloudinary")
+
 # ===== (ADD) 마커 정리 & 문단 중복 제거 =====
 def _strip_markers(html: str, *markers: str) -> str:
     """최종 게시 전에 마커 주석을 완전히 제거"""
@@ -428,6 +439,49 @@ def _strip_markers(html: str, *markers: str) -> str:
     # 일반 HTML 주석도 정리
     out = re.sub(r'<!--\s*[^>]*?-->', '', out, flags=re.S)
     return out
+
+def _fix_relative_imgs(html: str, base_dir: str | None = None) -> str:
+    """
+    <img src="./foo.jpg"> 같은 상대경로를 자동 치유.
+    - base_dir에 실제 파일이 있으면 data: URL로 인라인
+    - 없으면 확정 폴백(picsum) URL로 교체
+    """
+    if not isinstance(html, str) or not html:
+        return html or ""
+
+    import re, os, base64, imghdr, random
+    def _inline_from_local(path: str) -> str | None:
+        try:
+            with open(path, "rb") as f:
+                data = f.read()
+            fmt = imghdr.what(None, data) or "jpeg"
+            b64 = base64.b64encode(data).decode("ascii")
+            return f"data:image/{fmt};base64,{b64}"
+        except Exception:
+            return None
+
+    def _fallback_url() -> str:
+        return f"https://picsum.photos/seed/{random.randint(1000,9999)}/1600/900.jpg"
+
+    def repl(m):
+        before, src = m.group(1), m.group(2)
+        # 절대/데이터 URL은 손대지 않음
+        if re.match(r'^(?:https?:)?//', src, flags=re.I) or src.lower().startswith("data:"):
+            return m.group(0)
+
+        # base_dir 기준으로 로컬 존재하면 인라인
+        if base_dir:
+            cand = os.path.normpath(os.path.join(base_dir, src))
+            if os.path.isfile(cand):
+                inlined = _inline_from_local(cand)
+                if inlined:
+                    return f'{before}"{inlined}"'
+
+        # 그 외는 확정 폴백
+        return f'{before}"{_fallback_url()}"'
+
+    # src 속성 치환
+    return re.sub(r'(<img[^>]+src=)["\']([^"\']+)["\']', repl, html, flags=re.I)
 
 def _dedup_paragraphs(html: str, max_repeats: int = 1) -> str:
     """같은 문단(<p>...</p>) 반복 시 최대 max_repeats 회만 유지"""
@@ -1192,7 +1246,10 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     # 이미지
     imgs = openverse_search(img_query, size=max(1, cfg["images"]["count"]), min_width=cfg["images"]["min_width"])
     html = inject_online_images(body, imgs) if imgs else body
+    # ★ 자동 글도 혹시 모를 상대경로/깨진 src 치유(폴백 확정)
+    html = _fix_relative_imgs(html, base_dir=None)
     hero_url = imgs[0]["url"] if imgs else None
+    html = _ensure_hero_image(html, title, category, cfg)
     print("[IMG] candidates:", [i.get("url") for i in (imgs or [])])
 
     # Cloudinary 치환(있으면)
@@ -1211,6 +1268,8 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         m = re.search(r'<img[^>]+src=["\']([^"\']+)["\']', html, flags=re.I)
         if m:
             hero_url = m.group(1)
+    # 실패 대비 마지막 보정
+    html = _ensure_hero_image(html, title, category, cfg)
     print("[IMG] hero_url:", hero_url)
 
     # (옵션) 한/영 병치
@@ -1309,6 +1368,9 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
 
     imgs = openverse_search(f"{title} {category}", size=cfg["images"]["count"], min_width=cfg["images"]["min_width"])
     html_auto = inject_online_images(html, imgs) if imgs else html
+    # ★ 상대경로/깨진 src 치유 (posts/example.md 같은 케이스)
+    html_auto = _fix_relative_imgs(html_auto, base_dir=post_dir)
+    html = _ensure_hero_image(html, title, category, cfg)
 
     # ★ Cloudinary 치환도 널 안전하므로 그대로 호출
     cld = cfg.get("cloudinary") or {}
@@ -1319,6 +1381,8 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
     hero_url = None
     m = re.search(r'<img[^>]+src=["\']([^"\']+)["\']', html_auto, flags=re.I)
     if m: hero_url = m.group(1)
+
+    html = _ensure_hero_image(html, title, category, cfg)
 
     # SEO/CTA
     html_auto = inject_seo_meta(title, html_auto, hero_url, keywords=None)
