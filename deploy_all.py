@@ -418,17 +418,6 @@ def _inline_images_for_pack(html: str, max_bytes: int = 3_000_000) -> str:
             continue
     return out
 
-def _debug_dump_imgs(html: str, label: str):
-    import re
-    srcs = re.findall(r'<img[^>]+src=["\']([^"\']+)["\']', html, flags=re.I)
-    print(f"[DEBUG] {label} images:", srcs[:5])
-
-# 예: 변환 전/후 찍어보기
-_debug_dump_imgs(html, "before-cloudinary")
-...
-html = replace_imgs_to_cloudinary(html, cld_cfg)
-_debug_dump_imgs(html, "after-cloudinary")
-
 # ===== (ADD) 마커 정리 & 문단 중복 제거 =====
 def _strip_markers(html: str, *markers: str) -> str:
     """최종 게시 전에 마커 주석을 완전히 제거"""
@@ -693,6 +682,18 @@ def inject_seo_meta(title: str, html: str, hero_url: str | None, keywords: list[
         kw = ", ".join(keywords)
         micro = micro.replace('</div>', f'<meta itemprop="keywords" content="{kw}"/></div>')
     return micro + "\n" + html
+
+
+def _debug_dump_imgs(html: str, label: str):
+    import re
+    srcs = re.findall(r'<img[^>]+src=["\']([^"\']+)["\']', html, flags=re.I)
+    print(f"[DEBUG] {label} images:", srcs[:5])
+
+# 예: 변환 전/후 찍어보기
+_debug_dump_imgs(html, "before-cloudinary")
+...
+html = replace_imgs_to_cloudinary(html, cld_cfg)
+_debug_dump_imgs(html, "after-cloudinary")
 
 # ========================= 로더 =========================
 def simple_load(path):
