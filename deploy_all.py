@@ -1166,6 +1166,126 @@ def publish_wordpress_rest(
 
     return resp.json()
 
+import mimetypes
+
+def _wp_base_from_cfg(cfg_wp: dict) -> str:
+    base = (cfg_wp.get("site_url") or "").rstrip("/")
+    if not base and cfg_wp.get("xmlrpc_url"):
+        base = _wp_base_url_from_xmlrpc(cfg_wp["xmlrpc_url"])
+    return base
+
+def wordpress_upload_media(cfg_wp: dict, file_path: str, filename: str) -> dict | None:
+    """
+    파일을 워드프레스 미디어로 업로드하고 {id, source_url} 반환
+    """
+    base = _wp_base_from_cfg(cfg_wp)
+    if not base:
+        print("[WARN] WP base url missing")
+        return None
+    api = base + "/wp-json/wp/v2/media"
+
+    auth = base64.b64encode(f"{cfg_wp['username']}:{cfg_wp['app_password']}".encode()).decode()
+    headers = {
+        "Authorization": f"Basic {auth}",
+        "User-Agent": "BlogAutoPublisher/2 (+github-actions)",
+        "Content-Disposition": f'attachment; filename="{filename}"',
+    }
+    ctype, _ = mimetypes.guess_type(filename)
+    if ctype:
+        headers["Content-Type"] = ctype
+
+    try:
+        with open(file_path, "rb") as fp:
+            resp = requests.post(api, headers=headers, data=fp, timeout=60)
+        if resp.status_code not in (200, 201):
+            print(f"[WARN] WP media upload non-2xx {resp.status_code}: {resp.text[:200]}")
+            return None
+        j = resp.json()
+        return {"id": j.get("id"), "source_url": j.get("source_url")}
+    except Exception as e:
+        print("[WARN] WP media upload failed:", e)
+        return None
+
+def _resolve_bytes_from_url(url: str) -> tuple[bytes | None, str]:
+    """
+    외부 이미지 URL을 실제 바이트로 가져와 (리다이렉트 추적) (bytes, content_type) 반환
+    실패 시 (None, "").
+    """
+    try:
+        headers = {"User-Agent": "BlogAutoPublisher/2 (+github-actions)"}
+        r = requests.get(url, headers=headers, timeout=30, allow_redirects=True)
+        r.raise_for_status()
+        return r.content, (r.headers.get("Content-Type") or "").lower()
+    except Exception as e:
+        print("[WARN] fetch image bytes failed:", e)
+        return None, ""
+
+def wordpress_localize_images(html: str, cfg_wp: dict) -> str:
+    """
+    본문 내 <img src="..."> 들을 워드프레스 미디어로 업로드한 URL로 교체.
+    외부 핫링크 503/차단 문제 해결.
+    """
+    if not isinstance(html, str) or not html:
+        return html or ""
+
+    # 워드프레스 사용 불가 시 그대로
+    if not (cfg_wp and cfg_wp.get("enabled") and cfg_wp.get("username") and cfg_wp.get("app_password")):
+        return html
+
+    # src 추출
+    srcs = re.findall(r'<img[^>]+src=["\']([^"\']+)["\']', html, flags=re.I)
+    if not srcs:
+        return html
+
+    replaced = html
+    seen = set()
+    for s in srcs:
+        if s in seen:
+            continue
+        seen.add(s)
+
+        # data:, 상대경로, 이미 WP 도메인이면 스킵
+        if s.startswith("data:"):
+            continue
+        if s.startswith("./") or s.startswith("../"):
+            continue
+        base = _wp_base_from_cfg(cfg_wp)
+        if base and s.startswith(base):
+            continue
+
+        # 바이트로 해결 (Unsplash Source 302 포함)
+        content, ctype = _resolve_bytes_from_url(s)
+        if not content:
+            # 최후 폴백: picsum 바이트
+            try:
+                fb = f"https://picsum.photos/1600/900.jpg?rand={random.randint(1000,9999)}"
+                content, ctype = _resolve_bytes_from_url(fb)
+            except Exception:
+                content, ctype = None, ""
+        if not content:
+            print("[WARN] skip localize (no bytes):", s)
+            continue
+
+        # 임시파일 → WP 업로드
+        suffix = ".jpg"
+        if "png" in ctype: suffix = ".png"
+        elif "webp" in ctype: suffix = ".webp"
+        fd, tmp_path = tempfile.mkstemp(suffix=suffix)
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(content)
+            up = wordpress_upload_media(cfg_wp, tmp_path, os.path.basename(tmp_path))
+            if up and up.get("source_url"):
+                replaced = replaced.replace(s, up["source_url"])
+                print("[WP IMG] localized:", s, "→", up["source_url"])
+        finally:
+            try:
+                os.remove(tmp_path)
+            except Exception:
+                pass
+
+    return replaced
+
 def publish_blogger(blog_id, title, content, is_draft=False):
     from google.oauth2.credentials import Credentials
     from googleapiclient.discovery import build
@@ -1314,6 +1434,9 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         notice_marker=cfg["coupang_notice"].get("marker"),
     )
 
+    # ... html_wp / html_bt 만들어진 위치 바로 아래에:
+    html_wp = wordpress_localize_images(html_wp, cfg.get("wordpress") or {})
+            
     slug = slugify(title)
 
     # WordPress (REST)
@@ -1417,6 +1540,9 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
         notice_marker=cfg["coupang_notice"].get("marker"),
     )
 
+    # ... html_wp / html_bt 만들어진 위치 바로 아래에:
+    html_wp = wordpress_localize_images(html_wp, cfg.get("wordpress") or {})
+            
     # 퍼블리시 로직 그대로...
 
     slug = slugify(title)
