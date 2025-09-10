@@ -118,9 +118,7 @@ jobs:
             echo "❌ token.json too small ($sz bytes). Base64 secret might be wrong."
             echo "Dump (hexdump):"; hexdump -C token.json || true
             exit 1
-
-뽀르타, [2025-09-08 오후 10:50]
-fi
+          fi
           python - <<'PY'
           import json, sys
           with open('token.json','r',encoding='utf-8') as f:
@@ -224,9 +222,7 @@ fi
           secure: true
           username: ${{ secrets.SMTP_USERNAME }}
           password: ${{ secrets.SMTP_PASSWORD }}
-
-뽀르타, [2025-09-08 오후 10:50]
-subject: "✅ ${{ steps.run.outputs.mode }} — ${{ github.repository }} #${{ github.run_number }}"
+          subject: "✅ ${{ steps.run.outputs.mode }} — ${{ github.repository }} #${{ github.run_number }}"
           to: ${{ secrets.EMAIL_TO }}
           from: "Blog Bot <${{ secrets.SMTP_USERNAME }}>"
           content_type: text/html
