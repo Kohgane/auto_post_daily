@@ -199,7 +199,7 @@ jobs:
         run: python scripts/prep_tg.py
 
       - name: Upload artifacts
-        uses: actions/upload-artifact@6b208ae046db98c579e8a3aa621ab581ff575935
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: last-run-artifacts-${{ github.run_id }}-${{ github.run_attempt }}  # 유니크 이름
           path: |
