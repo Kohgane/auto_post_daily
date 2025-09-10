@@ -25,7 +25,6 @@ jobs:
         with:
           python-version: "3.11"
 
-      # pip 캐시 (재현성 ↑)
       - name: Cache pip (reproducible)
         uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
         with:
@@ -34,7 +33,6 @@ jobs:
           restore-keys: |
             pip-${{ runner.os }}-${{ hashFiles('**/requirements.txt') }}-
 
-      # 카테고리 회전 상태 저장 (매일 이어짐)
       - name: Cache schedule state (rotation)
         uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
         with:
@@ -71,7 +69,7 @@ jobs:
           fi
 
       - name: Upload artifacts
-        uses: actions/upload-artifact@1eb3cb2b3e0d9e8740ea7a91ccfbb6f18e165f62
+        uses: actions/upload-artifact@d69c33729dd01fe236db426d275dc11bafb0be5e
         with:
           name: last-run-artifacts-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
@@ -111,4 +109,6 @@ jobs:
           to: ${{ secrets.EMAIL_TO }}
           from: "Blog Bot <${{ secrets.SMTP_USERNAME }}>"
           content_type: text/html
-          html_body: "<p>Check run logs:</p><p><a href=\"${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\">Run Logs</a></p>"
+          html_body: |
+            <p>Check run logs:</p>
+            <p><a href="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}">Run Logs</a></p>
