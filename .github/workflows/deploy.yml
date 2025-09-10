@@ -26,7 +26,7 @@ jobs:
           python-version: "3.11"
           # 🔒 의존성 캐시 — 풀 SHA로 고정
       - name: Cache pip (reproducible)
-        uses: actions/cache@v4   # ← cache 전용. checkout SHA 재사용 금지!
+        uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
         with:
           path: |
             ~/.cache/pip
@@ -36,7 +36,7 @@ jobs:
 
       # 🌀 회전 상태 유지 캐시 — 고정 키
       - name: Cache schedule state (rotation)
-        uses: actions/cache@v4
+        uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
         with:
           path: schedule_state.json
           key: schedule-state-v1
@@ -199,7 +199,7 @@ jobs:
         run: python scripts/prep_tg.py
 
       - name: Upload artifacts
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@6b208ae046db98c579e8a3aa621ab581ff575935
         with:
           name: last-run-artifacts-${{ github.run_id }}-${{ github.run_attempt }}  # 유니크 이름
           path: |
