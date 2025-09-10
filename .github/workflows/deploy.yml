@@ -27,7 +27,7 @@ jobs:
 
       # pip 캐시 (재현성 ↑)
       - name: Cache pip (reproducible)
-        uses: actions/cache@ab5e6d0a9e8a3c1d8fede7c6f0f6a7a0fbb8bfe3
+        uses: actions/cache@0c45773b623bea8c8e75f6c82b208c3cf94ea4f9
         with:
           path: ~/.cache/pip
           key: pip-${{ runner.os }}-${{ hashFiles('**/requirements.txt') }}-${{ github.sha }}
@@ -36,7 +36,7 @@ jobs:
 
       # 카테고리 회전 상태 저장 (매일 이어짐)
       - name: Cache schedule state (rotation)
-        uses: actions/cache@ab5e6d0a9e8a3c1d8fede7c6f0f6a7a0fbb8bfe3
+        uses: actions/cache@0c45773b623bea8c8e75f6c82b208c3cf94ea4f9
         with:
           path: schedule_state.json
           key: schedule-state-v1
