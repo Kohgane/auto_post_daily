@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@8ade135a41bc03ea155e62e844d188df1ea18608
+        uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11
 
       - name: Setup Python
         uses: actions/setup-python@39cd14951b08e74b54015e9e001cdefcf80e669f
@@ -26,7 +26,7 @@ jobs:
           python-version: "3.11"
 
       - name: Cache pip (reproducible)
-        uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
+        uses: actions/cache@3624ceb22c1c5a301c8db4169662070a689d9ea8
         with:
           path: ~/.cache/pip
           key: pip-${{ runner.os }}-${{ hashFiles('**/requirements.txt') }}-${{ github.sha }}
@@ -69,7 +69,7 @@ jobs:
           fi
 
       - name: Upload artifacts
-        uses: actions/upload-artifact@d69c33729dd01fe236db426d275dc11bafb0be5e
+        uses: actions/upload-artifact@6b208ae046db98c579e8a3aa621ab581ff575935
         with:
           name: last-run-artifacts-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
