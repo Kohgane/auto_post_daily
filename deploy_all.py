@@ -1168,6 +1168,158 @@ def publish_wordpress_rest(
 
 import mimetypes
 
+def build_image_query(title: str, category: str, seed_kw: list[str] | None = None, limit: int = 120) -> str:
+    """
+    제목/카테고리/키워드로 주제 맞춤 이미지 쿼리 생성.
+    - 기호/이모지 제거, 길이 제한
+    - 카테고리별 보조 태그 추가
+    """
+    cat_tags = {
+        "fashion": ["streetwear", "outfit", "capsule wardrobe", "lookbook", "editorial"],
+        "coffee": ["coffee brewing", "pour-over", "barista", "coffee beans", "korean cafe"],
+        "koreanbeauty": ["skincare", "k-beauty", "minimal routine", "texture", "bright soft light"],
+        "travel": ["city street", "local market", "neighborhood", "walkable"],
+        "photography": ["natural light", "composition", "prime lens", "color grading"],
+        "self-improvement": ["journal", "desk minimal", "routine", "notebook"],
+        "music": ["playlist", "vintage stereo", "headphones", "record store"],
+        "movies": ["cinema", "screening", "projection", "film still"],
+    }
+    # 1) 기본 단어
+    parts = [title, category]
+    if seed_kw:
+        parts += seed_kw[:3]
+    parts += cat_tags.get(category, [])
+    # 2) 합치고 노이즈 제거
+    raw = " ".join([p for p in parts if p])
+    raw = re.sub(r"[^\w\s\-]+", " ", raw)    # 기호 제거
+    raw = re.sub(r"\s+", " ", raw).strip()
+    # 3) 길이 제한
+    if len(raw) > limit:
+        raw = raw[:limit].rsplit(" ", 1)[0]
+    return raw
+import mimetypes
+
+def _wp_base_from_cfg(cfg_wp: dict) -> str:
+    base = (cfg_wp.get("site_url") or "").rstrip("/")
+    if not base and cfg_wp.get("xmlrpc_url"):
+        base = _wp_base_url_from_xmlrpc(cfg_wp["xmlrpc_url"])
+    return base
+
+def wordpress_upload_media(cfg_wp: dict, file_path: str, filename: str) -> dict | None:
+    """
+    파일을 워드프레스 미디어로 업로드하고 {id, source_url} 반환
+    """
+    base = _wp_base_from_cfg(cfg_wp)
+    if not base:
+        print("[WARN] WP base url missing")
+        return None
+    api = base + "/wp-json/wp/v2/media"
+
+    auth = base64.b64encode(f"{cfg_wp['username']}:{cfg_wp['app_password']}".encode()).decode()
+    headers = {
+        "Authorization": f"Basic {auth}",
+        "User-Agent": "BlogAutoPublisher/2 (+github-actions)",
+        "Content-Disposition": f'attachment; filename="{filename}"',
+    }
+    ctype, _ = mimetypes.guess_type(filename)
+    if ctype:
+        headers["Content-Type"] = ctype
+
+    try:
+        with open(file_path, "rb") as fp:
+            resp = requests.post(api, headers=headers, data=fp, timeout=60)
+        if resp.status_code not in (200, 201):
+            print(f"[WARN] WP media upload non-2xx {resp.status_code}: {resp.text[:200]}")
+            return None
+        j = resp.json()
+        return {"id": j.get("id"), "source_url": j.get("source_url")}
+    except Exception as e:
+        print("[WARN] WP media upload failed:", e)
+        return None
+
+def wordpress_set_featured_media(cfg_wp: dict, post_id: int, media_id: int) -> bool:
+    """
+    발행된 포스트의 대표 이미지(Featured Image)를 설정.
+    """
+    base = _wp_base_from_cfg(cfg_wp)
+    if not base:
+        return False
+    api = f"{base}/wp-json/wp/v2/posts/{post_id}"
+
+    auth = base64.b64encode(f"{cfg_wp['username']}:{cfg_wp['app_password']}".encode()).decode()
+    headers = {
+        "Authorization": f"Basic {auth}",
+        "User-Agent": "BlogAutoPublisher/2 (+github-actions)",
+        "Content-Type": "application/json",
+    }
+    try:
+        r = requests.post(api, headers=headers, json={"featured_media": media_id}, timeout=30)
+        if r.status_code not in (200, 201):
+            print("[WARN] set featured non-2xx:", r.status_code, r.text[:200])
+            return False
+        return True
+    except Exception as e:
+        print("[WARN] set featured failed:", e)
+        return False
+                
+def wordpress_localize_and_collect(html: str, cfg_wp: dict) -> tuple[str, int | None]:
+    """
+    본문 <img>를 WP 미디어로 업로드/치환하고,
+    최초 업로드된 media_id를 대표 이미지 후보로 반환.
+    """
+    if not isinstance(html, str) or not html:
+        return html or "", None
+
+    # 1) src 목록
+    srcs = re.findall(r'<img[^>]+src=["\']([^"\']+)["\']', html, flags=re.I)
+    if not srcs:
+        return html, None
+
+    base = _wp_base_from_cfg(cfg_wp)
+    replaced = html
+    featured_id = None
+    seen = set()
+
+    for s in srcs:
+        if s in seen:
+            continue
+        seen.add(s)
+
+        # data:, 상대경로, 이미 WP면 스킵
+        if s.startswith("data:") or s.startswith("./") or s.startswith("../"):
+            continue
+        if base and s.startswith(base):
+            continue
+
+        # 바이트 확보
+        content, ctype = _resolve_bytes_from_url(s)
+        if not content:
+            fb = f"https://picsum.photos/1600/900.jpg?rand={random.randint(1000,9999)}"
+            content, ctype = _resolve_bytes_from_url(fb)
+        if not content:
+            print("[WARN] skip localize(no bytes):", s)
+            continue
+
+        # 임시 → 업로드
+        suffix = ".jpg"
+        if "png" in ctype: suffix = ".png"
+        elif "webp" in ctype: suffix = ".webp"
+        fd, tmp_path = tempfile.mkstemp(suffix=suffix)
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(content)
+            up = wordpress_upload_media(cfg_wp, tmp_path, os.path.basename(tmp_path))
+            if up and up.get("source_url"):
+                replaced = replaced.replace(s, up["source_url"])
+                if featured_id is None and up.get("id"):
+                    featured_id = up["id"]
+                print("[WP IMG] localized:", s, "→", up["source_url"])
+        finally:
+            try: os.remove(tmp_path)
+            except Exception: pass
+
+    return replaced, featured_id
+
 def _wp_base_from_cfg(cfg_wp: dict) -> str:
     base = (cfg_wp.get("site_url") or "").rstrip("/")
     if not base and cfg_wp.get("xmlrpc_url"):
@@ -1353,7 +1505,8 @@ def pick_next_category(auto_cfg):
 
 def generate_post(category, auto_cfg):
     title, body, seed_kw = generate_post_text(category, auto_cfg)
-    img_query = f"{title} {category} " + " ".join(seed_kw or [])
+    # img_query = f"{title} {category} " + " ".join(seed_kw or [])  # (기존)
+    img_query = build_image_query(title, category, seed_kw)         # ★ 교체
     return title, body, img_query, seed_kw
 
 def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupang_links, amazon_links, dry_run=True):
@@ -1419,6 +1572,36 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         adsense_marker=cfg["ads"]["adsense"].get("marker"),
         notice_marker=cfg["coupang_notice"].get("marker"),
     )
+    # (기존) html_wp = inject_ads_and_affiliates(...) 까지 만든 뒤
+    # === 워드프레스용: 본문 이미지 로컬라이즈 + 대표 이미지 후보 회수
+    html_wp, featured_id = wordpress_localize_and_collect(html_wp, cfg.get("wordpress") or {})
+
+    slug = slugify(title)
+
+    # WordPress (REST)
+    if cfg["wordpress"]["enabled"]:
+        if dry_run:
+            print("[DRYRUN] WP(REST):", title)
+        else:
+            try:
+                res = publish_wordpress_rest(
+                    cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
+                    cfg["wordpress"]["username"],
+                    cfg["wordpress"]["app_password"],
+                    title, html_wp,
+                    status=cfg["wordpress"]["default_status"],
+                    slug=slug,
+                    strip_scripts=True,
+                )
+                print("WP(REST) OK:", res.get("link") or res.get("id"))
+                # === 대표 이미지 설정 (가능하면)
+                if featured_id and isinstance(res, dict) and res.get("id"):
+                    ok = wordpress_set_featured_media(cfg["wordpress"], res["id"], featured_id)
+                    print("[WP] set featured:", ok, "media_id=", featured_id)
+            except Exception as e:
+                import traceback
+                print("WP(REST) FAILED:", e)
+                traceback.print_exc()
 
     html_bt = inject_ads_and_affiliates(
         html=html,
@@ -1525,6 +1708,29 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
         adsense_marker=cfg["ads"]["adsense"].get("marker"),
         notice_marker=cfg["coupang_notice"].get("marker"),
     )
+    # (기존) html_wp = inject_ads_and_affiliates(...) 까지 만든 뒤
+    html_wp, featured_id = wordpress_localize_and_collect(html_wp, cfg.get("wordpress") or {})
+    # WordPress (REST only)
+    if cfg["wordpress"]["enabled"]:
+        if dry:
+            print("[DRYRUN] WP(REST):", title)
+        else:
+            try:
+                res = publish_wordpress_rest(
+                    cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
+                    cfg["wordpress"]["username"],
+                    cfg["wordpress"]["app_password"],
+                    title, html_wp,
+                    status=cfg["wordpress"]["default_status"],
+                    slug=slug,
+                    strip_scripts=True,  # REST 전송 시 <script> 제거
+                )
+                print("WP(REST) OK:", res.get("link") or res.get("id"))
+                if featured_id and isinstance(res, dict) and res.get("id"):
+                    ok = wordpress_set_featured_media(cfg["wordpress"], res["id"], featured_id)
+                    print("[WP] set featured:", ok, "media_id=", featured_id)
+            except Exception as e:
+                print("[WARN] WP(REST) failed:", e)
 
     html_bt = inject_ads_and_affiliates(
         html=html_auto,
