@@ -53,11 +53,13 @@ def env_cfg():
     return {
         "posts_dir": os.getenv("POSTS_DIR", "posts"),
 
-        # 자동 생성 설정
+        # ===================== 자동 생성 설정 =====================
         "auto": {
             "rotation": [
                 "fashion", "travel", "self-improvement", "photography",
-                "koreanbeauty", "coffee", "music", "movies"
+                "koreanbeauty", "coffee", "music", "movies",
+                "books", "economy", "crypto", "k_cafes",
+                "tech", "health"  # ★ 추가
             ],
             "keyword_bank": {
                 "fashion": ["capsule wardrobe", "style basics", "fit guide", "color theory"],
@@ -67,9 +69,16 @@ def env_cfg():
                 "koreanbeauty": ["double cleansing", "essence", "SPF routine", "skin barrier"],
                 "coffee": ["hand drip", "single origin", "brew ratio", "Korean café"],
                 "music": ["playlist curation", "music discovery", "audio quality", "K-pop classics"],
-                "movies": ["watchlist", "director's style", "cinematography", "K-cinema"]
+                "movies": ["watchlist", "director's style", "cinematography", "K-cinema"],
+
+                # ★ 새 주제
+                "books": ["reading list", "notes", "margins", "speed reading"],
+                "economy": ["inflation basics", "interest rates", "ETF", "KOSPI"],
+                "crypto": ["bitcoin basics", "wallet safety", "layer2", "staking"],
+                "k_cafes": ["Seoul cafe", "interior inspo", "signature drink", "dessert"],
+                "tech": ["AI tools", "productivity apps", "cloud basics", "automation"],
+                "health": ["home workout", "nutrition basics", "stress relief", "sleep routine"],
             },
-            # ★ K-패션 서브주제 확장(힙 브랜드 초점)
             "subtopic_bank": {
                 "fashion": [
                     "Emerging Korean streetwear labels to watch",
@@ -87,18 +96,56 @@ def env_cfg():
                 "koreanbeauty": ["AM routine in 5 steps", "SPF myths", "hydration layering"],
                 "coffee": ["V60 beginner recipe", "Korean cafés to note", "freshness & grind size"],
                 "music": ["using playlists to learn", "mix flow", "finding deep cuts"],
-                "movies": ["review template", "themes & motifs", "how to log films"]
+                "movies": ["review template", "themes & motifs", "how to log films"],
+
+                # ★ 새 주제
+                "books": [
+                    "How to build a reading system",
+                    "Note-taking that actually sticks",
+                    "Speed reading vs deep reading",
+                    "Monthly reading plan (repeatable)"
+                ],
+                "economy": [
+                    "Inflation and interest rates, explained",
+                    "ETF vs individual stocks (beginner view)",
+                    "KOSPI/KOSDAQ basics for newcomers",
+                    "Simple habit: weekly market check"
+                ],
+                "crypto": [
+                    "Bitcoin and Ethereum for beginners",
+                    "Wallet setup and safety in 10 minutes",
+                    "L2 overview: when and why it matters",
+                    "Staking/yield basics (risk-first view)"
+                ],
+                "k_cafes": [
+                    "Seoul mega-cafes worth a visit",
+                    "Interior inspo: what photos to take",
+                    "Signature drinks to try first",
+                    "How to plan a weekend coffee crawl"
+                ],
+                "tech": [
+                    "Beginner AI apps that save time",
+                    "Pick your first productivity stack",
+                    "Simple automations (no-code friendly)",
+                    "Cloud storage + security basics"
+                ],
+                "health": [
+                    "20-min bodyweight workouts (no gear)",
+                    "Meal prep basics under 30 minutes",
+                    "Easy stress relief routines",
+                    "Sleep better with tiny habits"
+                ],
             },
             "tone": "friendly, expert, beginner-friendly, concise and practical",
             "target_words": 1000
         },
 
-        # 광고/제휴
+        # ===================== 광고/제휴 =====================
         "ads": {
             "adsense": {
                 "enabled": bool(os.getenv("ADSENSE_CLIENT")),
                 "insert_after_paragraph": int(os.getenv("ADSENSE_INSERT_AFTER", "2")),
-                "marker": "<!--ADSENSE_MARKER-->",  # 화면에 안 보이는 주석 마커
+                "marker": "<!--ADSENSE_MARKER-->",
                 "code": (
                     f'<!--ADSENSE_MARKER--><ins class="adsbygoogle" style="display:block" '
                     f'data-ad-client="{os.getenv("ADSENSE_CLIENT","")}" '
@@ -111,7 +158,7 @@ def env_cfg():
 
         "coupang_notice": {
             "enabled": True,
-            "marker": "<!--NOTICE_MARKER-->",  # 화면에 안 보이는 주석 마커
+            "marker": "<!--NOTICE_MARKER-->",
             "notice_html": (
                 "<!--NOTICE_MARKER--><p>※ 본 글에는 제휴 링크가 포함되어 있습니다. ..."
                 "이 링크를 통해 구매 시, 작성자는 일정 수수료를 받을 수 있습니다.</p>"
@@ -125,16 +172,16 @@ def env_cfg():
             "providers": {"coupang": True, "amazon": True},
         },
 
-        # ====== WordPress (REST) ======
+        # ===================== WordPress (REST) =====================
         "wordpress": {
             "enabled": bool(os.getenv("WP_SITE_URL")),
-            "site_url": os.getenv("WP_SITE_URL", ""),   # ex) https://your-site.wordpress.com
+            "site_url": os.getenv("WP_SITE_URL", ""),
             "username": os.getenv("WP_USERNAME", ""),
-            "app_password": os.getenv("WP_APP_PASSWORD", ""),  # 공백 없이!
+            "app_password": os.getenv("WP_APP_PASSWORD", ""),
             "default_status": os.getenv("WP_STATUS", "publish"),
         },
 
-        # ====== Blogger ======
+        # ===================== Blogger =====================
         "blogger": {
             "enabled": bool(os.getenv("BLOGGER_BLOG_ID")),
             "blog_id": os.getenv("BLOGGER_BLOG_ID", ""),
@@ -143,7 +190,16 @@ def env_cfg():
             "token_file": "token.json",
         },
 
-        # 이미지(Openverse)
+        # ====== Naver Blog (KO only) ======
+        "naver": {
+            # OAuth 액세스 토큰만 있으면 발행 가능 (CLI/수동 갱신)
+            "enabled": bool(os.getenv("NAVER_ACCESS_TOKEN")),
+            "access_token": os.getenv("NAVER_ACCESS_TOKEN", ""),
+            # 카테고리 번호(선택). 없으면 기본 카테고리로 게시
+            "category_no": os.getenv("NAVER_CATEGORY_NO", "").strip(),
+        },
+
+        # ===================== 이미지 소스 =====================
         "images": {
             "provider": "openverse",
             "count": 3,
@@ -151,13 +207,13 @@ def env_cfg():
             "query_from": "meta_title_category",
         },
 
-        # ★ Openverse 실패 시 Unsplash 폴백 옵션
+        # Openverse 실패 시 Unsplash 폴백
         "fallback_images": {
             "unsplash_enabled": os.getenv("UNSPLASH_FALLBACK", "true").lower() == "true",
             "unsplash_size": "1600x900"
         },
-                
-        # ★ Cloudinary (있으면 자동 사용)
+
+        # Cloudinary (있으면 자동 업로드)
         "cloudinary": {
             "enabled": bool(os.getenv("CLOUDINARY_CLOUD_NAME")),
             "cloud_name": os.getenv("CLOUDINARY_CLOUD_NAME", ""),
@@ -165,20 +221,15 @@ def env_cfg():
             "api_secret": os.getenv("CLOUDINARY_API_SECRET", ""),
             "folder": os.getenv("CLOUDINARY_FOLDER", "blog_uploads")
         },
-                
-        # ★ Bilingual (EN+KO) 출력 제어
+
+        # ===================== 이중언어 출력 =====================
         "bilingual": {
-            "enabled": True,                 # 혼합 포스팅 켜기/끄기
-            "title_separator": " / ",        # 영문제목 / 국문제목
+            "enabled": os.getenv("BILINGUAL", "true").lower() == "true",  # env로 on/off
+            "layout": "details",            # details | stack
+            "title_separator": " / ",       # EN / KO
             "label_en": "English",
             "label_ko": "한국어"
         },
-
-        # === 추가: 이중언어 토글(기본 True) ===
-        "bilingual": {
-            "enabled": os.getenv("BILINGUAL", "true").lower() == "true",
-            "layout": "details",  # details | stack
-        }
     }
 
 # ========================= 유틸 =========================
@@ -1447,6 +1498,42 @@ def publish_blogger(blog_id, title, content, is_draft=False):
     # content는 HTML 그대로 전달 (escape 금지)
     return service.posts().insert(blogId=blog_id, body=body, isDraft=is_draft).execute()
 
+def publish_naver(access_token: str, title: str, content_html: str, category_no: str | None = None):
+    """
+    Naver Blog Write API
+    - Endpoint: https://openapi.naver.com/blog/writePost.json
+    - Auth: Authorization: Bearer {ACCESS_TOKEN}
+    - Form fields: title, contents, (optional) categoryNo
+    """
+    url = "https://openapi.naver.com/blog/writePost.json"
+    headers = {
+        "Authorization": f"Bearer {access_token}",
+        "User-Agent": "BlogAutoPublisher/2 (+github-actions)"
+    }
+    # 네이버는 <script> 금지 → 안전하게 제거
+    data = {
+        "title": title,
+        "contents": _strip_scripts(content_html)
+    }
+    if category_no:
+        data["categoryNo"] = category_no
+
+    resp = requests.post(url, headers=headers, data=data, timeout=30)
+    # 네이버는 200/201 계열이 아니면 에러문자열을 돌려주는 편
+    try:
+        resp.raise_for_status()
+    except Exception as e:
+        raise RuntimeError(f"Naver Blog failed {resp.status_code}: {resp.text[:400]}") from e
+    j = resp.json()
+    # 예: {"message":{"result":{"postNo":123,"url":"https://blog.naver.com/..."},"@type":"...","@service":"...","@version":"1.0"}}
+    try:
+        url_out = j["message"]["result"].get("url") or j["message"]["result"].get("postUrl")
+    except Exception:
+        url_out = None
+    print("Naver OK:", url_out or j)
+    return j
+
+
 def _create_clipboard_files(pack_path: str, title: str) -> tuple[str, str]:
     base, _ = os.path.splitext(pack_path)
     clip_html = base + ".clipboard.html"
@@ -1658,6 +1745,32 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     pack_path = build_tistory_pack(title, html_bt)
     print("Tistory pack:", pack_path)
 
+    # ===== NAVER BLOG (KO only) =====
+    if (cfg.get("naver") or {}).get("enabled"):
+        try:
+            # 한국어 본문만 따로 생성 (이미 bilingual 켜져 있어도 네이버는 KO 전용으로)
+            ko_title, ko_body = generate_post_text_ko(category, cfg["auto"])
+            # 이미지/광고/마커 등은 플랫폼 특성상 최소화: 광고 스크립트 제거됨(_strip_scripts 사용)
+            html_ko = inject_cta_box(ko_body, category, ko_title, after_n=-1)
+            # 이미지가 1장도 없으면 히어로 폴백 삽입
+            html_ko = _ensure_hero_image(html_ko, ko_title, category, cfg)
+            # SEO microdata(메타)도 script 없이 들어가므로 안전
+            hero_url_ko = None
+            mko = re.search(r'<img[^>]+src=["\']([^"\']+)["\']', html_ko, flags=re.I)
+            if mko: hero_url_ko = mko.group(1)
+            html_ko = inject_seo_meta(ko_title, html_ko, hero_url_ko, keywords=None)
+
+            publish_naver(
+                access_token=cfg["naver"]["access_token"],
+                title=ko_title,
+                content_html=html_ko,
+                category_no=(cfg["naver"].get("category_no") or None)
+            )
+        except Exception as e:
+            import traceback
+            print("NAVER FAILED:", e)
+            traceback.print_exc()
+
     return {"category": category, "title": title, "slug": slug, "tistory_pack": pack_path}
 
 def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
@@ -1790,6 +1903,32 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
     pack_path = build_tistory_pack(title, html_bt)
     print("Tistory pack:", pack_path)
     return {"category": category, "title": title, "slug": slug, "tistory_pack": pack_path}
+
+    # ===== NAVER BLOG (KO only) =====
+    if (cfg.get("naver") or {}).get("enabled"):
+        try:
+            # 한국어 본문만 따로 생성 (이미 bilingual 켜져 있어도 네이버는 KO 전용으로)
+            ko_title, ko_body = generate_post_text_ko(category, cfg["auto"])
+            # 이미지/광고/마커 등은 플랫폼 특성상 최소화: 광고 스크립트 제거됨(_strip_scripts 사용)
+            html_ko = inject_cta_box(ko_body, category, ko_title, after_n=-1)
+            # 이미지가 1장도 없으면 히어로 폴백 삽입
+            html_ko = _ensure_hero_image(html_ko, ko_title, category, cfg)
+            # SEO microdata(메타)도 script 없이 들어가므로 안전
+            hero_url_ko = None
+            mko = re.search(r'<img[^>]+src=["\']([^"\']+)["\']', html_ko, flags=re.I)
+            if mko: hero_url_ko = mko.group(1)
+            html_ko = inject_seo_meta(ko_title, html_ko, hero_url_ko, keywords=None)
+
+            publish_naver(
+                access_token=cfg["naver"]["access_token"],
+                title=ko_title,
+                content_html=html_ko,
+                category_no=(cfg["naver"].get("category_no") or None)
+            )
+        except Exception as e:
+            import traceback
+            print("NAVER FAILED:", e)
+            traceback.print_exc()
 
 def main():
     import argparse
