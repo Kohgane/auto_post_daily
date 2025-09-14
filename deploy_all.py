@@ -390,7 +390,9 @@ def _internal_links_block(category: str) -> str:
     items = "".join([f'<li><a href="{u}">{t}</a></li>' for u,t in picks])
     return '<section class="related"><h2>Related reads</h2><ul>' + items + '</ul></section>'
 
-def strengthen_body_for_quality(html: str, category: str, title: str) -> str:
+def strengthen_body_for_quality(html: str, category: str,cfg=None, **_, title: str) -> str:
+    # cfg를 쓰지 않는다면 그냥 body 반환
+    # (나중에 품질 강화 로직에서 cfg 사용 가능)
     """본문 중간에 내부링크, 끝에 사이트 푸터 추가 + 중복 정리."""
     try:
         html = _insert_after_paragraph(html, _internal_links_block(category), after_n=3)
