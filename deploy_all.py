@@ -452,18 +452,18 @@ def wp_localize_content_images(base_or_xmlrpc_url: str, username: str, app_passw
         try:
             if not blob:
                 return None
-        fname = os.path.basename((filename_hint.split("?")[0] or "img").rstrip("/")) or "img"
-        if "." not in fname:
-            fname += ".jpg"
-        headers = dict(headers_base)
-        headers["Content-Disposition"] = f'attachment; filename="{fname}"'
-        headers["Content-Type"] = (content_type or "image/jpeg")  # ← 기본값 강제
-        resp = requests.post(media_api, headers=headers, data=blob, timeout=35)
-        resp.raise_for_status()
-        return resp.json().get("source_url")
-    except Exception as e:
-        print("[WARN] wp_localize_content_images upload fail:", e)
-        return None
+            fname = os.path.basename((filename_hint.split("?")[0] or "img").rstrip("/")) or "img"
+            if "." not in fname:
+                fname += ".jpg"
+            headers = dict(headers_base)
+            headers["Content-Disposition"] = f'attachment; filename="{fname}"'
+            headers["Content-Type"] = (content_type or "image/jpeg")  # ← 기본값 강제
+            resp = requests.post(media_api, headers=headers, data=blob, timeout=35)
+            resp.raise_for_status()
+            return resp.json().get("source_url")
+        except Exception as e:
+            print("[WARN] wp_localize_content_images upload fail:", e)
+            return None
 
     def _download(url: str) -> tuple[bytes|None, str|None]:
         try:
