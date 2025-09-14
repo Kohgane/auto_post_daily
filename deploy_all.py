@@ -107,7 +107,7 @@ def _references_block(category: str) -> str:
     items = "".join([f'<li><a href="{u}" target="_blank" rel="nofollow noopener">{t}</a></li>' for t,u in links])
     return '<section class="refs"><h2>References & further reading</h2><ul>' + items + '</ul></section>'
 
-def strengthen_body_for_quality(title: str, category: str, body: str, cfg: dict) -> str:
+def strengthen_body_for_quality(title: str, category: str, body: str, cfg=None, **_) -> str:
     """짧으면 확장, 구조화, FAQ/참고링크/작가박스/TOC 삽입."""
     body = _strip_markers(body)  # 혹시 남은 마커 제거
     # TOC
@@ -389,7 +389,7 @@ def _internal_links_block(category: str) -> str:
     items = "".join([f'<li><a href="{u}">{t}</a></li>' for u,t in picks])
     return '<section class="related"><h2>Related reads</h2><ul>' + items + '</ul></section>'
 
-def strengthen_body_for_quality(html: str, category: str, title: str) -> str:
+def strengthen_body_for_quality(html: str, category: str, cfg=None, **_, title: str) -> str:
     try:
         html = _insert_after_paragraph(html, _internal_links_block(category), after_n=3)
     except Exception:
@@ -1308,7 +1308,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg,
    # bt_ads_code = ads.get("code") if ads.get("enabled") else None
 
     # 품질 시그널(내부링크+푸터+정리)
-    html = strengthen_body_for_quality(html, category, title)
+    html = strengthen_body_for_quality(html, category, title, env=cfg())
 
     # 채널 분기 전, 광고는 “Blogger/Tistory만” 분산 삽입 (WP는 406/스크립트 제거 이슈)
     ads = cfg["ads"].get("adsense") or {}
@@ -1472,7 +1472,7 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
     # no_ads_code = None
 
     # 품질 시그널(내부링크+푸터+정리)
-    html = strengthen_body_for_quality(html, category, title)
+    html = strengthen_body_for_quality(html, category, title, env=cfg())
 
     # 채널 분기 전, 광고는 “Blogger/Tistory만” 분산 삽입 (WP는 406/스크립트 제거 이슈)
     ads = cfg["ads"].get("adsense") or {}
