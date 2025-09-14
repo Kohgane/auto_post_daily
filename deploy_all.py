@@ -282,6 +282,8 @@ def replace_imgs_to_cloudinary(html: str, cloud_cfg: dict) -> str:
             if url:
                 out = out.replace(s, url)
                 print("[IMG] -> Cloudinary:", url)
+            else:
+                print("[WARN] Cloudinary upload returned None, keep original:", s)
         except Exception as e:
             print("[WARN] Cloudinary upload failed:", e)
         finally:
@@ -1070,6 +1072,9 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg,
         m = re.search(r'<img[^>]+src=["\']([^"\']+)["\']', html, flags=re.I)
         if m:
             hero_url = m.group(1)
+        else:
+        # 폴백: picsum
+            hero_url = f"https://picsum.photos/1600/900.jpg?random={random.randint(1000,9999)}"
     print("[IMG] hero_url:", hero_url)
 
     # 한/영 병치
@@ -1143,6 +1148,8 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg,
             try:
                 # ★ 대표이미지 업로드 시도 (hero_url 없으면 None 유지)
                 media_id = None
+                if hero_url and hero_url.startswith("http"):
+                    media_id = wp_upload_featured_image_from_url(...)
                 try:
                     media_id = wp_upload_featured_image_from_url(
                         cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
