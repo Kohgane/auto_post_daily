@@ -752,9 +752,10 @@ def _human_title(category: str, seed_kw: list[str]) -> str:
         return f"{base} — {sub} ({year})"
     return f"{base} ({year})"
 
-def generate_post_text((category, cfg_auto):
+def generate_post_text(category, cfg_auto):
     import random, re
-    tone = cfg_auto["tone"]; target = cfg_auto["target_words"]
+    tone = cfg_auto["tone"]
+    target = cfg_auto["target_words"]
     kw_pool = cfg_auto["keyword_bank"].get(category, [])
     sub_pool = cfg_auto["subtopic_bank"].get(category, [])
     seed_kw = random.sample(kw_pool, k=min(3, len(kw_pool))) if kw_pool else []
@@ -789,25 +790,36 @@ def generate_post_text((category, cfg_auto):
             "</ul>"
         )
 
-        checklist = (
+    checklist = (
         "<h2>Quick Checklist</h2>\n"
         "<ul><li>Block 20–30 minutes for practice</li>"
         "<li>Pick just one subsection to focus on</li>"
         "<li>Write down one small win</li></ul>"
     )
-    kw_html = ("<p><em>Keywords to keep in mind:</em> " + ", ".join([f"<span>{kw}</span>" for kw in seed_kw]) + " — used naturally across this guide.</p>") if seed_kw else ""
-    summary = "<h2>Summary</h2>\n<p>Small, repeated actions beat big, unsustainable efforts. Treat this guide as a loop: try, note what worked, repeat with minor improvements.</p>"
-    cta_box = "<div style='border:1px solid #ddd; padding:15px; margin:20px 0; background:#fafafa; border-radius:8px;'><strong>👉 Ready to try?</strong><br/>Pick one step and put it into action today.</div>"
 
+    kw_html = ("<p><em>Keywords to keep in mind:</em> " +
+               ", ".join([f"<span>{kw}</span>" for kw in seed_kw]) +
+               " — used naturally across this guide.</p>") if seed_kw else ""
+
+    summary = (
+        "<h2>Summary</h2>\n"
+        "<p>Small, repeated actions beat big, unsustainable efforts. "
+        "Treat this guide as a loop: try, note what worked, repeat with minor improvements.</p>"
+    )
+
+    cta_box = (
+        "<div style='border:1px solid #ddd; padding:15px; margin:20px 0; "
+        "background:#fafafa; border-radius:8px;'>"
+        "<strong>👉 Ready to try?</strong><br/>Pick one step and put it into action today.</div>"
+    )
 
     body = "\n".join([intro] + sections + [checklist, kw_html, summary, cta_box])
 
     # 품질 강화(내부링크/푸터/정리)
     body = strengthen_body_for_quality(body, category, title)
 
-    # 너무 짧으면 패딩
-    import re as _re
-    while len(_re.findall(r'\w+', body)) < cfg_auto.get("target_words", 900):
+    # 길이 보정
+    while len(re.findall(r'\w+', body)) < target:
         body += "<p>Progress compounds when you keep it simple. No need to be perfect — just consistent.</p>"
 
     return title, body, seed_kw
