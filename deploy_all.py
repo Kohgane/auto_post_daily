@@ -980,13 +980,19 @@ def openverse_search(query: str | list, size=3, min_width=1200):
         print("[WARN] Openverse search failed (exception):", e)
         return _unsplash_fallback(q_str)
 
-def fig_from_image(img, page_title: str | None = None):
+def fig_from_image(img, post_title: str | None = None):
     cap_parts = []
     if img.get("creator"): cap_parts.append(f'© {img["creator"]}')
     if img.get("source"):  cap_parts.append(f'<a href="{img["source"]}" target="_blank" rel="noopener">source</a>')
     cap = " · ".join(cap_parts)
-    alt = (img.get("title") or page_title or "illustration").replace('"','&quot;')
     cap_html = f'<figcaption style="font-size:0.9em;color:#666;margin-top:6px;">{alt}{(" — " + cap) if cap else ""}</figcaption>'
+    
+    # ALT: 이미지 타이틀 + 포스트 타이틀 조합
+    base_alt = (img.get("title") or "").strip()
+    if not base_alt and post_title:
+        base_alt = f"{post_title} – illustrative image"
+    alt = (base_alt or "post image").replace('"','&quot;')
+
     return (
         '<figure class="post-hero" style="margin:16px 0;">'
         f'<img loading="lazy" decoding="async" src="{img["url"]}" alt="{alt}" '
@@ -1051,6 +1057,84 @@ def inject_ads_and_affiliates(
 
 # ========================= 퍼블리셔 =========================
 
+# ===== WordPress/Blogger: featured image helpers =====
+import mimetypes
+
+def _download_bytes(url: str, timeout=25) -> tuple[bytes|None, str|None]:
+    try:
+        headers = {"User-Agent": "BlogAutoPublisher/2 (+github-actions)"}
+        r = requests.get(url, timeout=timeout, headers=headers, allow_redirects=True)
+        r.raise_for_status()
+        ct = (r.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+        return r.content, ct or None
+    except Exception as e:
+        print("[WARN] _download_bytes failed:", e)
+        return None, None
+
+def _guess_mime_from_url(url: str, fallback="image/jpeg") -> str:
+    mt, _ = mimetypes.guess_type(url)
+    return (mt or fallback)
+
+def upload_media_to_wp(base_or_xmlrpc_url: str, username: str, app_password: str, image_url: str, filename_hint="hero") -> dict | None:
+    """이미지 URL을 받아 WP Media로 업로드하고 media JSON 반환 (id / source_url 포함)"""
+    try:
+        base = base_or_xmlrpc_url or ""
+        if base.endswith("/xmlrpc.php"):
+            base = _wp_base_url_from_xmlrpc(base)
+        api = base.rstrip("/") + "/wp-json/wp/v2/media"
+
+        blob, ct = _download_bytes(image_url)
+        if not blob:
+            print("[WARN] upload_media_to_wp: download failed")
+            return None
+
+        # 파일명/콘텐츠타입
+        ext = ".jpg"
+        if (ct or "").lower().endswith("png"): ext = ".png"
+        elif (ct or "").lower().endswith("webp"): ext = ".webp"
+        elif (ct or "").lower().endswith("gif"): ext = ".gif"
+        else:
+            # URL 힌트로 추정
+            mt = _guess_mime_from_url(image_url)
+            if mt.endswith("png"): ext = ".png"
+            elif mt.endswith("webp"): ext = ".webp"
+            elif mt.endswith("gif"): ext = ".gif"
+
+        fname = (slugify(filename_hint) or "image") + ext
+
+        token = base64.b64encode(f"{username}:{app_password}".encode()).decode()
+        headers = {
+            "Authorization": f"Basic {token}",
+            "Content-Disposition": f'attachment; filename="{fname}"',
+            "Content-Type": ct or _guess_mime_from_url(fname),
+            "Accept": "application/json",
+        }
+        resp = requests.post(api, headers=headers, data=blob, timeout=35)
+        if resp.status_code == 401:
+            raise RuntimeError("WP media 401 Unauthorized (app password/user?)")
+        if resp.status_code == 403:
+            raise RuntimeError("WP media 403 Forbidden (permissions?)")
+        resp.raise_for_status()
+        media = resp.json()
+        print("[WP] media uploaded:", media.get("id"), media.get("source_url"))
+        return media
+    except Exception as e:
+        print("[WARN] upload_media_to_wp failed:", e)
+        return None
+
+def publish_blogger_with_image(blog_id, title, content, is_draft=False, hero_url: str | None = None):
+    """Blogger: 본문 이미지 자동 fetch + 대표 이미지 유도"""
+    from google.oauth2.credentials import Credentials
+    from googleapiclient.discovery import build
+    creds = Credentials.from_authorized_user_file("token.json", scopes=['https://www.googleapis.com/auth/blogger'])
+    service = build('blogger', 'v3', credentials=creds, cache_discovery=False)
+    body = {'kind': 'blogger#post', 'title': title, 'content': content}
+    # Blogger는 content 내 이미지를 자동으로 긁어 저장하도록 fetchImages 옵션을 제공
+    # hero_url이 있다면 content 맨 위에 <img> 한 번 더 보장해 주는 것도 도움이 됨(이미 있으면 중복 제거 루틴이 필터링)
+    return service.posts().insert(
+        blogId=blog_id, body=body, isDraft=is_draft, fetchImages=True
+    ).execute()
+
 def _wp_basic_auth_header(site_or_xmlrpc_url: str, username: str, app_password: str) -> tuple[str, dict]:
     # xmlrpc가 넘어오더라도 base URL로 정리
     base = site_or_xmlrpc_url or ""
@@ -1091,7 +1175,7 @@ def wp_upload_featured_image_from_url(base_url: str, username: str, app_password
         return None
                 
 def publish_wordpress_rest(site_or_xmlrpc_url: str, username: str, app_password: str, title: str,
-    content_html: str, status: str = "publish", slug: str | None = None, *,
+    content_html: str, status: str = "publish", slug: str | None = None, *, 
     strip_scripts: bool = True, timeout: int = 30, featured_media_id: int | None = None):
     base = site_or_xmlrpc_url or ""
     if base.endswith("/xmlrpc.php"):
@@ -1251,93 +1335,57 @@ def generate_post(category, auto_cfg):
     img_query = f"{title} {category} " + " ".join(seed_kw or [])
     return title, body, img_query, seed_kw
 
-def process_generated_post(category, title, body, img_query, seed_kw, cfg,
-                           coupang_links, amazon_links, dry_run=True):
-    # 이미지 후보
+# 함수 시그니처 (정정)
+def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupang_links, amazon_links, dry_run=True):
+    # 1) 이미지 후보
     imgs = openverse_search(img_query, size=max(1, cfg["images"]["count"]), min_width=cfg["images"]["min_width"])
-    html  = inject_online_images(body, imgs, page_title=title) if imgs else body
+    html = inject_online_images(body, imgs) if imgs else body
+    # ALT에 제목 반영되게 post_title을 넣어주려면 위에서 fig_from_image 호출부를 수정했을 경우 body 대신 아래처럼:
+    # html = inject_online_images(body, imgs) if imgs else body
     hero_url = imgs[0]["url"] if imgs else None
     print("[IMG] candidates:", [i.get("url") for i in (imgs or [])])
 
-    # Cloudinary 치환
-    cld_cfg = None
-    if cfg.get("cloudinary") and cfg["cloudinary"].get("enabled"):
-        env_cloud = {
-            "cloud_name": os.getenv("CLOUDINARY_CLOUD_NAME", ""),
-            "api_key":    os.getenv("CLOUDINARY_API_KEY", ""),
-            "api_secret": os.getenv("CLOUDINARY_API_SECRET", ""),
-            "folder":     cfg["cloudinary"].get("folder", "blog_uploads")
-        }
-        cld_cfg = cfg.get("cloudinary") if cfg["cloudinary"].get("api_key") else env_cloud
-    if cld_cfg and cld_cfg.get("cloud_name") and cld_cfg.get("api_key") and cld_cfg.get("api_secret"):
+    # 2) Cloudinary 치환 (가능 시)
+    cld_cfg = (cfg.get("cloudinary") or {})
+    if cld_cfg.get("enabled") and cld_cfg.get("cloud_name") and cld_cfg.get("api_key") and cld_cfg.get("api_secret"):
         html = replace_imgs_to_cloudinary(html, cld_cfg)
-
-        # 대표 이미지 재추출 (Cloudinary로 바뀌었을 수 있음)
-    hero_url = get_first_image_src(html) or hero_url
-    if not hero_url:
-        # 최후: 히어로 주입
-        html = _ensure_hero_image(html, title, category, cfg)
-        hero_url = get_first_image_src(html)
+        # 첫 이미지 다시 캐치
         m = re.search(r'<img[^>]+src=["\']([^"\']+)["\']', html, flags=re.I)
-        if m:
-            hero_url = m.group(1)
-        else:
-        # 폴백: picsum
-            hero_url = f"https://picsum.photos/1600/900.jpg?random={random.randint(1000,9999)}"
-    print("[IMG] hero_url:", hero_url)
+        if m: hero_url = m.group(1)
+    print("[IMG] hero_url:", hero_url or "(none)")
 
-    # 한/영 병치
+    # 3) (옵션) 한/영 병치
     if (cfg.get("bilingual") or {}).get("enabled", True):
         ko_title, ko_body = generate_post_text_ko(category, cfg["auto"])
-        merged_title, merged_html = build_bilingual_page(title, html, ko_title, ko_body, cfg)
-        title, html_enko = merged_title, merged_html
-    else:
-        ko_title, ko_body = generate_post_text_ko(category, cfg["auto"])
-        html_enko = html
+        title, html_bi = build_bilingual_page(title, html, ko_title, ko_body, cfg)
+        html = html_bi
 
-    # SEO/CTA
-    html_enko = inject_seo_meta(title, html_enko, hero_url, keywords=seed_kw)
-    html_enko = inject_cta_box(html_enko, category, title, after_n=-1)
+    # 4) SEO + CTA + 히어로 보정
+    html = inject_seo_meta(title, html, hero_url, keywords=seed_kw)
+    html = inject_cta_box(html, category, title, after_n=-1)
+    html = _ensure_hero_image(html, title, category, cfg)
 
-    # 퍼블리시 직전 보정(히어로 보장)
-    html_enko = _ensure_hero_image(html_enko, title, category, cfg)
-
-    # 채널별 본문
-   # ads = cfg["ads"].get("adsense") or {}
-   # wp_ads_code = None  # WP는 <script>로 406 나는 경우가 잦아 일단 제외
-   # bt_ads_code = ads.get("code") if ads.get("enabled") else None
+    # 5) 광고/제휴 (채널별)
+    ads = cfg["ads"].get("adsense") or {}
+    wp_ads_code = None                # WP는 심사/보안 고려해 당분간 off
+    bt_ads_code = ads.get("code") if ads.get("enabled") else None
 
     # 품질 시그널(내부링크+푸터+정리)
     html = strengthen_body_for_quality(html, category, title)
 
-    # 채널 분기 전, 광고는 “Blogger/Tistory만” 분산 삽입 (WP는 406/스크립트 제거 이슈)
-    ads = cfg["ads"].get("adsense") or {}
-    ads_client = os.getenv("ADSENSE_CLIENT", "")
-    ads_slot   = os.getenv("ADSENSE_SLOT", "")
-
-    # WP용/BT용 본문 만들기
     html_wp = inject_ads_and_affiliates(
-        html=html,
-        adsense_code=None,  # ← WP는 스크립트 광고 안 넣음(REST에서 제거/406 이슈 회피)
-        notice_html=cfg["coupang_notice"]["notice_html"],
-        category=category,
-        affiliates_cfg=cfg["affiliates"],
-        coupang_links=coupang_links,
-        amazon_links=amazon_links,
+        html=html, adsense_code=wp_ads_code,
+        notice_html=cfg["coupang_notice"]["notice_html"], category=category,
+        affiliates_cfg=cfg["affiliates"], coupang_links=coupang_links, amazon_links=amazon_links,
         adsense_insert_after=cfg["ads"]["adsense"]["insert_after_paragraph"],
         affiliates_insert_at="end",
         adsense_marker=cfg["ads"]["adsense"].get("marker"),
         notice_marker=cfg["coupang_notice"].get("marker"),
     )
-
     html_bt = inject_ads_and_affiliates(
-        html=html,
-        adsense_code=None,  # ← 먼저 공지/제휴만 넣고
-        notice_html=cfg["coupang_notice"]["notice_html"],
-        category=category,
-        affiliates_cfg=cfg["affiliates"],
-        coupang_links=coupang_links,
-        amazon_links=amazon_links,
+        html=html, adsense_code=bt_ads_code,
+        notice_html=cfg["coupang_notice"]["notice_html"], category=category,
+        affiliates_cfg=cfg["affiliates"], coupang_links=coupang_links, amazon_links=amazon_links,
         adsense_insert_after=cfg["ads"]["adsense"]["insert_after_paragraph"],
         affiliates_insert_at="end",
         adsense_marker=cfg["ads"]["adsense"].get("marker"),
@@ -1369,28 +1417,25 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg,
             print("[WP] featured_media id:", wp_feat_id)
     except Exception as e:
         print("[WARN] WP featured upload error:", e)
-                
-    # WordPress
+
+    # 6) 퍼블리시
+    # 6-1) WordPress (대표이미지 업로드 → featured_media 지정)
     if cfg["wordpress"]["enabled"]:
+        featured_id = None
+        if (not dry_run) and hero_url:
+            media = upload_media_to_wp(
+                cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
+                cfg["wordpress"]["username"],
+                cfg["wordpress"]["app_password"],
+                hero_url,
+                filename_hint=title
+            )
+            if media:
+                featured_id = media.get("id")
         if dry_run:
-            print("[DRYRUN] WP(REST):", title)
+            print("[DRYRUN] WP(REST):", title, "| featured_media:", featured_id)
         else:
             try:
-                # ★ 대표이미지 업로드 시도 (hero_url 없으면 None 유지)
-                media_id = None
-                if hero_url and hero_url.startswith("http"):
-                    media_id = wp_upload_featured_image_from_url(...)
-                try:
-                    media_id = wp_upload_featured_image_from_url(
-                        cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
-                        cfg["wordpress"]["username"],
-                        cfg["wordpress"]["app_password"],
-                        hero_url,
-                        timeout=30,
-                    )
-                except Exception as _e:
-                    print("[WARN] WP feature image step failed:", _e)
-                            
                 res = publish_wordpress_rest(
                     cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
                     cfg["wordpress"]["username"],
@@ -1398,8 +1443,8 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg,
                     title, html_wp,
                     status=cfg["wordpress"]["default_status"],
                     slug=slug,
+                    featured_media=featured_id,              # ★ 핵심
                     strip_scripts=True,
-                    featured_media_id=media_id,  # ★ 여기
                 )
                 print("WP(REST) OK:", res.get("link") or res.get("id"))
             except Exception as e:
@@ -1407,21 +1452,17 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg,
                 print("WP(REST) FAILED:", e)
                 traceback.print_exc()
 
-    # Blogger
+    # 6-2) Blogger (fetchImages=True로 썸네일/대표 유도)
     if cfg["blogger"]["enabled"]:
         if dry_run:
             print("[DRYRUN] Blogger:", title)
         else:
-            try:
-                post = publish_blogger(
-                    cfg["blogger"]["blog_id"], title, html_bt,
-                    is_draft=not cfg["blogger"]["publish"]
-                )
-                print("Blogger OK:", post.get("url") or post.get("id"))
-            except Exception as e:
-                import traceback
-                print("Blogger FAILED:", e)
-                traceback.print_exc()
+            post = publish_blogger_with_image(
+                cfg["blogger"]["blog_id"], title, html_bt,
+                is_draft=not cfg["blogger"]["publish"],
+                hero_url=hero_url
+            )
+            print("Blogger OK:", post.get("url") or post.get("id"))
 
     # NAVER
     if naver_enabled:
@@ -1512,23 +1553,23 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
 
     slug = slugify(title)
 
+    # WordPress
     if cfg["wordpress"]["enabled"]:
         if dry:
             print("[DRYRUN] WP(REST):", title)
         else:
+            featured_id = None
+            if hero_url:
+                media = upload_media_to_wp(
+                    cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
+                    cfg["wordpress"]["username"],
+                    cfg["wordpress"]["app_password"],
+                    hero_url,
+                    filename_hint=title
+                )
+                if media:
+                    featured_id = media.get("id")
             try:
-                media_id = None
-                try:
-                    media_id = wp_upload_featured_image_from_url(
-                        cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
-                        cfg["wordpress"]["username"],
-                        cfg["wordpress"]["app_password"],
-                        hero_url,
-                        timeout=30,
-                    )
-                except Exception as _e:
-                    print("[WARN] WP feature image step failed:", _e)
-                            
                 res = publish_wordpress_rest(
                     cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
                     cfg["wordpress"]["username"],
@@ -1536,21 +1577,23 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
                     title, html_wp,
                     status=cfg["wordpress"]["default_status"],
                     slug=slug,
+                    featured_media=featured_id,    # ★ 핵심
                     strip_scripts=True,
-                    featured_media_id=media_id,   # ★ 여기
                 )
                 print("WP(REST) OK:", res.get("link") or res.get("id"))
             except Exception as e:
                 print("[WARN] WP(REST) failed:", e)
 
+    # Blogger
     if cfg["blogger"]["enabled"]:
         if dry:
             print("[DRYRUN] Blogger:", title)
         else:
             try:
-                post = publish_blogger(
+                post = publish_blogger_with_image(
                     cfg["blogger"]["blog_id"], title, html_bt,
-                    is_draft=not cfg["blogger"]["publish"]
+                    is_draft=not cfg["blogger"]["publish"],
+                    hero_url=hero_url
                 )
                 print("Blogger OK:", post.get("url") or post.get("id"))
             except Exception as e:
