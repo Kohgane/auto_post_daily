@@ -1349,7 +1349,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     html = strengthen_body_for_quality(html, category, title)
 
     html_wp = inject_ads_and_affiliates(
-        html=html, adsense_code=wp_ads_code,
+        html=html, adsense_code= None,
         notice_html=cfg["coupang_notice"]["notice_html"], category=category,
         affiliates_cfg=cfg["affiliates"], coupang_links=coupang_links, amazon_links=amazon_links,
         adsense_insert_after=cfg["ads"]["adsense"]["insert_after_paragraph"],
