@@ -1253,8 +1253,8 @@ def main():
     processed = []
     for path in files:
         # 예제 파일은 퍼블리시 스킵을 원하면 아래 주석 해제
-        # if os.path.basename(path).lower().startswith("example"):
-        #     print("[SKIP] example file:", path); continue
+        if os.path.basename(path).lower().startswith("example"):
+            print("[SKIP] example file:", path); continue
         print("Manual post found:", path)
         processed.append(process_manual_file(path, cfg, coupang_links, amazon_links, dry))
 
