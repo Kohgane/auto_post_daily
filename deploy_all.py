@@ -381,7 +381,6 @@ def _internal_links_block(category: str) -> str:
             ("/mobility-basics", "Mobility basics"),
             ("/sleep-checklist", "Sleep quality checklist"),
         ],
-        # 필요에 따라 더 추가
     }
     links = pool.get(category, [])
     if not links: return ""
@@ -390,31 +389,25 @@ def _internal_links_block(category: str) -> str:
     items = "".join([f'<li><a href="{u}">{t}</a></li>' for u,t in picks])
     return '<section class="related"><h2>Related reads</h2><ul>' + items + '</ul></section>'
 
-def strengthen_body_for_quality(html: str, category: str,cfg=None, **_, title: str) -> str:
-    # cfg를 쓰지 않는다면 그냥 body 반환
-    # (나중에 품질 강화 로직에서 cfg 사용 가능)
-    """본문 중간에 내부링크, 끝에 사이트 푸터 추가 + 중복 정리."""
+def strengthen_body_for_quality(html: str, category: str, title: str) -> str:
     try:
         html = _insert_after_paragraph(html, _internal_links_block(category), after_n=3)
     except Exception:
         html += _internal_links_block(category)
     html += _site_footer_links()
-    # 마커/주석 정리 + 중복문단 제거 (이미 프로젝트에 있는 유틸 재사용)
     html = _strip_markers(html, "<!--ADSENSE_MARKER-->", "<!--NOTICE_MARKER-->")
     html = _dedup_paragraphs(html, max_repeats=1)
     return html
 
-# ===== 애드센스 "상/중" 2곳 분산 삽입 (스크립트 포함: WP는 비권장) =====
+# ===== 애드센스 분산 =====
 def inject_adsense_balanced(html: str, client: str | None, slot: str | None, max_ads: int = 2) -> str:
-    if not client or not slot:
-        return html
+    if not client or not slot: return html
     import re
     parts = re.split(r'(?i)(</p>)', html)
     out, count = [], 0
     for i, chunk in enumerate(parts):
         out.append(chunk)
         if chunk.strip().lower() == '</p>' and count < max_ads:
-            # 문단 3 이후에 1개, 중후반에 1개
             if (i > 6 and count == 0) or (i > len(parts)//2 and count == 1):
                 ad = (
                     f'<ins class="adsbygoogle" style="display:block;margin:20px 0;" '
