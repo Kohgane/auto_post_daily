@@ -1343,7 +1343,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     # 5) 광고/제휴 (채널별)
     # ads = cfg["ads"].get("adsense") or {}
     # wp_ads_code = None                # WP는 심사/보안 고려해 당분간 off
-    # bt_ads_code = ads.get("code") if ads.get("enabled") else None
+    bt_ads_code = ads.get("code") if ads.get("enabled") else None
 
     # 품질 시그널(내부링크+푸터+정리)
     html = strengthen_body_for_quality(html, category, title)
