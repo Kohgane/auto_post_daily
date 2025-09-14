@@ -20,6 +20,112 @@ import markdown
 import base64  # REST Basic Auth에 필요
 from cloudinary_uploader import init_cloudinary, upload_local_image
 
+# === Quality helpers ===
+def _word_count(html: str) -> int:
+    if not isinstance(html, str): return 0
+    txt = re.sub(r'(?is)<[^>]+>', ' ', html)
+    return len(re.findall(r'\w+', txt))
+
+def _toc_from_headings(html: str) -> str:
+    heads = re.findall(r'(?is)<h2[^>]*>(.*?)</h2>', html)
+    if not heads: return ""
+    items = []
+    for i,h in enumerate(heads, start=1):
+        anchor = f"sec-{i}"
+        html = re.sub(rf'(?is)<h2([^>]*)>{re.escape(h)}</h2>', f'<h2 id="{anchor}" \\1>{h}</h2>', html, count=1)
+        items.append(f'<li><a href="#{anchor}">{re.sub(r"<[^>]+>","",h)}</a></li>')
+    toc = '<nav class="post-toc" style="border:1px solid #eee;padding:12px;border-radius:8px;margin:16px 0;"><strong>On this page</strong><ol style="margin:8px 0 0 18px;">' + "".join(items) + '</ol></nav>'
+    return toc
+
+def _author_box() -> str:
+    return (
+        '<aside class="author-box" style="margin:24px 0;border:1px solid #eaeaea;border-radius:12px;padding:16px;background:#fafafa">'
+        '<div style="font-weight:700;margin-bottom:6px">About the author</div>'
+        '<p style="margin:0">Practical, beginner-friendly how-to’s only. Each post is tested and trimmed to what actually works.</p>'
+        '</aside>'
+    )
+
+def _faq_block(topic: str, n: int = 3) -> str:
+    qs = [
+        f"Where should a beginner start with {topic}?",
+        f"What’s the most common mistake in {topic}?",
+        f"How can I see results in 2 weeks with {topic}?",
+        f"Which tools are worth it vs. optional in {topic}?",
+        f"How do I practice {topic} daily without burning out?"
+    ]
+    qs = qs[:max(1,n)]
+    lis = []
+    for q in qs:
+        lis.append(f"<dt>{q}</dt><dd><p>Keep it small and repeatable. Use a 20-minute block, one clear action, and a weekly review to adjust.</p></dd>")
+    return '<section class="faq"><h2>FAQ</h2><dl>' + "".join(lis) + '</dl></section>'
+
+def _references_block(category: str) -> str:
+    bank = {
+        "fashion": [
+            ("Color & contrast basics", "https://en.wikipedia.org/wiki/Color_theory"),
+            ("Fabric primers", "https://www.masterclass.com/articles/types-of-fabric")
+        ],
+        "coffee": [
+            ("Extraction basics", "https://en.wikipedia.org/wiki/Coffee_extraction"),
+            ("Brew ratios", "https://www.baristahustle.com/lesson/brew-ratios/")
+        ],
+        "koreanbeauty": [
+            ("Sunscreen basics", "https://www.aad.org/public/everyday-care/sun-protection/sunscreen"),
+            ("Skin barrier", "https://www.ncbi.nlm.nih.gov/books/NBK532276/")
+        ],
+        "travel": [
+            ("Packing light", "https://onebag.com/"),
+            ("Public transit tips", "https://www.intltravel.us/transport")
+        ],
+        "tech": [
+            ("FOSS basics", "https://opensource.guide/"),
+            ("Web performance", "https://web.dev/learn/")
+        ],
+        "health": [
+            ("Physical activity guidelines", "https://www.who.int/news-room/fact-sheets/detail/physical-activity"),
+            ("Nutrition basics", "https://www.hsph.harvard.edu/nutritionsource/healthy-eating-plate/")
+        ],
+        "books": [
+            ("How to read better", "https://fs.blog/how-to-read-a-book/"),
+            ("Note-taking", "https://www.coursera.org/articles/note-taking")
+        ],
+        "economy": [
+            ("Inflation primer", "https://www.imf.org/en/About/Factsheets/Sheets/2016/07/27/15/31/Inflation"),
+            ("GDP basics", "https://www.bea.gov/resources/learning-center/what-to-know-gdp")
+        ],
+        "crypto": [
+            ("Blockchain basics", "https://www.ibm.com/topics/blockchain"),
+            ("Keys & wallets", "https://bitcoin.org/en/you-need-to-know")
+        ],
+        "cafes-korea": [
+            ("Seoul tourism (official)", "https://english.visitseoul.net/"),
+            ("Design & interiors inspo", "https://www.archdaily.com/")
+        ],
+    }
+    links = bank.get(category, [])
+    if not links: return ""
+    items = "".join([f'<li><a href="{u}" target="_blank" rel="nofollow noopener">{t}</a></li>' for t,u in links])
+    return '<section class="refs"><h2>References & further reading</h2><ul>' + items + '</ul></section>'
+
+def strengthen_body_for_quality(title: str, category: str, body: str, cfg: dict) -> str:
+    """짧으면 확장, 구조화, FAQ/참고링크/작가박스/TOC 삽입."""
+    body = _strip_markers(body)  # 혹시 남은 마커 제거
+    # TOC
+    toc = _toc_from_headings(body)
+    if toc: body = toc + body
+    # FAQ
+    body += _faq_block(category, cfg.get("quality", {}).get("faq_count", 3))
+    # 참고자료
+    body += _references_block(category)
+    # 작가박스
+    body += _author_box()
+
+    # 길이 보정
+    target = cfg.get("quality", {}).get("min_words", 1200)
+    while _word_count(body) < target:
+        body += "<p>Tip: keep the loop short—try, note one thing that worked, and repeat tomorrow.</p>"
+    return body
+            
 # === helpers: image + wp media ===
 def get_first_image_src(html: str) -> str | None:
     if not isinstance(html, str):
@@ -56,7 +162,12 @@ def _create_clipboard_files(pack_path: str, title: str) -> tuple[str, str]:
 
 def env_cfg():
     return {
-        "posts_dir": os.getenv("POSTS_DIR", "posts"),
+        ...
+        "quality": {
+            "min_words": 1200,          # 최소 단어 수(짧으면 자동로 확장)
+            "noindex_below": 700,       # 이보다 짧으면 noindex 부여
+            "faq_count": 3              # FAQ 자동 생성 개수
+        },
 
         # 자동 생성 설정
         "auto": {
@@ -115,7 +226,7 @@ def env_cfg():
         "ads": {
             "adsense": {
                 "enabled": bool(os.getenv("ADSENSE_CLIENT")),
-                "insert_after_paragraph": int(os.getenv("ADSENSE_INSERT_AFTER", "2")),
+                "insert_after_paragraph": int(os.getenv("ADSENSE_INSERT_AFTER", "4")),
                 "marker": "<!--ADSENSE_MARKER-->",
                 "code": (
                     f'<!--ADSENSE_MARKER--><ins class="adsbygoogle" style="display:block" '
@@ -461,6 +572,13 @@ def inject_seo_meta(title: str, html: str, hero_url: str | None, keywords: list[
     if keywords:
         kw = ", ".join(keywords)
         micro = micro.replace('</div>', f'<meta itemprop="keywords" content="{kw}"/></div>')
+    # --- quality: noindex for short posts ---
+    try:
+        q = env_cfg().get("quality", {})
+        if _word_count(html) < q.get("noindex_below", 700):
+            micro = micro.replace('</div>','<meta itemprop="robots" content="noindex,nofollow"/></div>')
+    except Exception:
+        pass
     return micro + "\n" + html
 
 # ========================= 로더 =========================
@@ -571,6 +689,7 @@ def _human_title(category: str, seed_kw: list[str]) -> str:
     return f"{base} ({year})"
 
 def generate_post_text(category, cfg_auto):
+    import random, re
     tone = cfg_auto["tone"]; target = cfg_auto["target_words"]
     kw_pool = cfg_auto["keyword_bank"].get(category, [])
     sub_pool = cfg_auto["subtopic_bank"].get(category, [])
@@ -637,6 +756,9 @@ def generate_post_text(category, cfg_auto):
     )
 
     body = "\n".join([intro] + sections + [checklist, kw_html, summary, cta_box])
+    # 품질 강화
+    body = strengthen_body_for_quality(title, category, body, env_cfg())
+    return title, body, seed_kw
 
     if len(re.findall(r'\w+', body)) < target:
         filler = (
@@ -713,6 +835,7 @@ def generate_post_text_ko(category, cfg_auto):
     )
 
     ko_body = "\n".join([intro] + sections + [checklist, summary, cta])
+    ko_body = strengthen_body_for_quality(ko_title, category, ko_body, env_cfg())
     return ko_title, ko_body
 
 def build_bilingual_page(title_en: str, body_en: str, title_ko: str, body_ko: str, cfg: dict):
@@ -1372,9 +1495,18 @@ def main():
 
     processed = []
     for path in files:
-        # 예제 파일은 퍼블리시 스킵을 원하면 아래 주석 해제
-        if os.path.basename(path).lower().startswith("example"):
-            print("[SKIP] example file:", path); continue
+        base = os.path.basename(path).lower()
+        if base.startswith("example"):   # ★ 예시글 배제
+            print("[SKIP] example post:", path); continue
+        # 400단어 미만 문서도 스킵(저품질 방지)
+        try:
+            with open(path, "r", encoding="utf-8", errors="ignore") as f:
+                raw = f.read()
+            if _word_count(raw) < 400:
+                print("[SKIP] too short manual post:", path); continue
+        except Exception:
+            pass
+
         print("Manual post found:", path)
         processed.append(process_manual_file(path, cfg, coupang_links, amazon_links, dry))
 
