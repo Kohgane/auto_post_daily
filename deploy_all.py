@@ -20,6 +20,13 @@ import markdown
 import base64  # REST Basic Auth에 필요
 from cloudinary_uploader import init_cloudinary, upload_local_image
 
+# === helpers: image + wp media ===
+def get_first_image_src(html: str) -> str | None:
+    if not isinstance(html, str):
+        return None
+    m = re.search(r'<img[^>]+src=["\']([^"\']+)["\']', html or "", flags=re.I)
+    return m.group(1) if m else None
+
 # --- REST 게시 보조 헬퍼 ---
 def _strip_scripts(html: str) -> str:
     """REST/Naver로 보낼 때 안전하게 <script> 제거"""
@@ -251,13 +258,23 @@ def _download_to_tmp(url: str) -> str | None:
         return None
 
 def replace_imgs_to_cloudinary(html: str, cloud_cfg: dict) -> str:
+    """본문 내 이미지를 Cloudinary로 업로드. 실패 시 원본을 유지하고 최후엔 picsum으로 대체."""
     if not isinstance(html, str) or not html:
         return html or ""
+
     try:
         init_cloudinary(cloud_cfg)
     except Exception as e:
         print("[WARN] Cloudinary init failed:", e)
         return html
+
+    # 상대/빈 경로 제거용
+    def _is_bad_src(s: str) -> bool:
+        if not s: return True
+        if s.startswith("data:"): return True
+        if s.startswith("./") or s.startswith("../"): return True
+        if s.startswith("/") and not s.startswith("http"): return True
+        return False
 
     srcs = re.findall(r'<img[^>]+src=["\']([^"\']+)["\']', html, flags=re.I)
     if not srcs:
@@ -265,32 +282,37 @@ def replace_imgs_to_cloudinary(html: str, cloud_cfg: dict) -> str:
 
     out = html
     for s in srcs:
-        if not s or s.startswith('data:'):  # data:는 스킵
+        original = s
+        # 나쁜 src는 곧바로 picsum 대체
+        if _is_bad_src(s):
+            fallback = "https://picsum.photos/1600/900.jpg"
+            out = out.replace(original, fallback)
+            print("[IMG] bad src -> fallback:", original, "->", fallback)
             continue
 
-        # 상대경로 스킵
-        if s.startswith('./') or s.startswith('../') or s.startswith('/'):
-            print("[INFO] skip relative image:", s)
-            continue
-
+        # 우선 직접 다운로드(Unsplash Source 포함) → 업로드
         tmp = _download_to_tmp(s)
         if not tmp:
+            # 다운로드 자체가 실패 → 최후 fallback
+            fallback = "https://picsum.photos/1600/900.jpg"
+            out = out.replace(original, fallback)
+            print("[IMG] download fail -> fallback:", original, "->", fallback)
             continue
 
         try:
             url = upload_local_image(tmp, folder=cloud_cfg.get('folder'))
             if url:
-                out = out.replace(s, url)
+                out = out.replace(original, url)
                 print("[IMG] -> Cloudinary:", url)
             else:
-                print("[WARN] Cloudinary upload returned None, keep original:", s)
+                # Cloudinary가 None을 주면 원본 유지 (표시만 되게)
+                print("[WARN] Cloudinary returned None, keeping original:", original)
         except Exception as e:
             print("[WARN] Cloudinary upload failed:", e)
+            # 업로드 실패해도 원본 유지
         finally:
-            try:
-                os.remove(tmp)
-            except Exception:
-                pass
+            try: os.remove(tmp)
+            except Exception: pass
 
     return out
 
@@ -841,49 +863,28 @@ def _wp_basic_auth_header(site_or_xmlrpc_url: str, username: str, app_password: 
     headers["Authorization"] = f"Basic {token}"
     return base, headers
 
-def wp_upload_featured_image_from_url(site_or_xmlrpc_url: str,
-                                      username: str,
-                                      app_password: str,
-                                      img_url: str,
-                                      *,
-                                      timeout: int = 30) -> int | None:
-    """
-    1) img_url을 다운로드 → 2) WP 미디어 엔드포인트에 POST → 3) media ID 반환
-    실패 시 None
-    """
-    if not img_url:
-        return None
+def wp_upload_featured_image_from_url(base_url: str, username: str, app_password: str, img_url: str) -> int | None:
+    """img_url을 워드프레스 media로 업로드하고 media ID 반환"""
     try:
-        # 1) 이미지 다운로드
-        dl_headers = {"User-Agent": "BlogAutoPublisher/2 (+github-actions)"}
-        r = requests.get(img_url, timeout=timeout, headers=dl_headers, allow_redirects=True)
+        if not (base_url and username and app_password and img_url and img_url.startswith("http")):
+            return None
+        media_api = base_url.rstrip("/") + "/wp-json/wp/v2/media"
+        auth = base64.b64encode(f"{username}:{app_password}".encode()).decode()
+        headers = {"Authorization": f"Basic {auth}"}
+        r = requests.get(img_url, timeout=25)
         r.raise_for_status()
         data = r.content
-        ctype = (r.headers.get("Content-Type") or "image/jpeg").lower()
-        ext = ".jpg"
-        if "png" in ctype: ext = ".png"
-        elif "webp" in ctype: ext = ".webp"
-
-        # 2) WP 미디어 API 업로드
-        base, headers = _wp_basic_auth_header(site_or_xmlrpc_url, username, app_password)
-        media_api = base.rstrip("/") + "/wp-json/wp/v2/media"
-
-        # 파일 이름을 간단히 만들자
-        fname = "featured" + ext
-        up_headers = headers.copy()
-        up_headers["Content-Disposition"] = f'attachment; filename="{fname}"'
-        up_headers["Content-Type"] = ctype
-
-        resp = requests.post(media_api, headers=up_headers, data=data, timeout=timeout)
-        resp.raise_for_status()
-        j = resp.json()
-        media_id = j.get("id")
-        if isinstance(media_id, int):
-            print("[WP] featured media uploaded:", media_id)
-            return media_id
-        else:
-            print("[WARN] WP media upload ok but id missing:", j)
-            return None
+        filename = os.path.basename((img_url.split("?")[0] or "hero").rstrip("/")) or "hero"
+        if "." not in filename:
+            filename += ".jpg"
+        up = requests.post(
+            media_api,
+            headers={**headers, "Content-Disposition": f'attachment; filename="{filename}"'},
+            data=data,
+            timeout=30,
+        )
+        up.raise_for_status()
+        return up.json().get("id")
     except Exception as e:
         print("[WARN] WP media upload failed:", e)
         return None
@@ -1069,6 +1070,13 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg,
         cld_cfg = cfg.get("cloudinary") if cfg["cloudinary"].get("api_key") else env_cloud
     if cld_cfg and cld_cfg.get("cloud_name") and cld_cfg.get("api_key") and cld_cfg.get("api_secret"):
         html = replace_imgs_to_cloudinary(html, cld_cfg)
+
+        # 대표 이미지 재추출 (Cloudinary로 바뀌었을 수 있음)
+    hero_url = get_first_image_src(html) or hero_url
+    if not hero_url:
+        # 최후: 히어로 주입
+        html = _ensure_hero_image(html, title, category, cfg)
+        hero_url = get_first_image_src(html)
         m = re.search(r'<img[^>]+src=["\']([^"\']+)["\']', html, flags=re.I)
         if m:
             hero_url = m.group(1)
@@ -1140,6 +1148,16 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg,
 
     slug = slugify(title)
 
+    # --- WordPress 대표이미지 업로드 & 연결 ---
+    wp_feat_id = None
+    try:
+        if cfg["wordpress"]["enabled"] and hero_url and hero_url.startswith("http"):
+            base = (cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url") or "").rstrip("/")
+            wp_feat_id = wp_upload_featured_image_from_url(base, cfg["wordpress"]["username"], cfg["wordpress"]["app_password"], hero_url)
+            print("[WP] featured_media id:", wp_feat_id)
+    except Exception as e:
+        print("[WARN] WP featured upload error:", e)
+                
     # WordPress
     if cfg["wordpress"]["enabled"]:
         if dry_run:
@@ -1225,6 +1243,10 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
     if cld.get("enabled") and cld.get("cloud_name") and cld.get("api_key") and cld.get("api_secret"):
         html_auto = replace_imgs_to_cloudinary(html_auto, cld)
 
+    hero_url = get_first_image_src(html_auto) or hero_url
+    if not hero_url:
+        html_auto = _ensure_hero_image(html_auto, title, category or "", cfg)
+        hero_url = get_first_image_src(html_auto)
     hero_url = None
     m = re.search(r'<img[^>]+src=["\']([^"\']+)["\']', html_auto, flags=re.I)
     if m: hero_url = m.group(1)
