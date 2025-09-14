@@ -888,6 +888,10 @@ def generate_post_text_ko(category, cfg_auto):
         "욕심을 덜고 작은 한 걸음부터.</div>"
     )
 
+    # ① ko_body를 먼저 만든다
+    ko_body = "\n".join([intro] + sections + [checklist, summary, cta])
+
+    # ② 그 다음 품질 강화(내부링크/푸터/중복정리)
     ko_body = strengthen_body_for_quality(ko_body, category, ko_title)
     return ko_title, ko_body
 
