@@ -888,7 +888,7 @@ def wp_upload_featured_image_from_url(site_or_xmlrpc_url: str,
                 
 def publish_wordpress_rest(site_or_xmlrpc_url: str, username: str, app_password: str, title: str,
     content_html: str, status: str = "publish", slug: str | None = None, *,
-    strip_scripts: bool = True, timeout: int = 30, featured_media_id: int | None = None,   # ★ 추가):
+    strip_scripts: bool = True, timeout: int = 30, featured_media_id: int | None = None):
     base = site_or_xmlrpc_url or ""
     if base.endswith("/xmlrpc.php"):
         base = _wp_base_url_from_xmlrpc(base)
