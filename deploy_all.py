@@ -449,9 +449,9 @@ def wp_localize_content_images(base_or_xmlrpc_url: str, username: str, app_passw
     headers_base = {"Authorization": f"Basic {auth}"}
 
     def _upload_bytes(blob: bytes, filename_hint: str, content_type: str | None = None) -> str | None:
-    try:
-        if not blob:
-            return None
+        try:
+            if not blob:
+                return None
         fname = os.path.basename((filename_hint.split("?")[0] or "img").rstrip("/")) or "img"
         if "." not in fname:
             fname += ".jpg"
