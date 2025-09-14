@@ -168,6 +168,11 @@ def env_cfg():
             "faq_count": 3              # FAQ 자동 생성 개수
         },
 
+        "adsense": {
+            "client": os.getenv("ADSENSE_CLIENT", "").strip(),
+            "slot": os.getenv("ADSENSE_SLOT", "").strip(),
+        },
+
         # 자동 생성 설정
         "auto": {
             "rotation": [
