@@ -340,6 +340,90 @@ def _insert_after_paragraph(html: str, snippet: str, after_n: int = 2) -> str:
     except Exception:
         return html + snippet
 
+# ===== 사이트 품질 시그널 유틸 =====
+def _site_footer_links() -> str:
+    return (
+        '<section class="site-links" style="margin-top:32px;font-size:0.9em;color:#666">'
+        '<p>More on this site:</p>'
+        '<ul>'
+        '<li><a href="/about">About</a></li>'
+        '<li><a href="/contact">Contact</a></li>'
+        '<li><a href="/privacy-policy">Privacy Policy</a></li>'
+        '<li><a href="/category">Browse all categories</a></li>'
+        '</ul>'
+        '</section>'
+    )
+
+def _internal_links_block(category: str) -> str:
+    pool = {
+        "fashion": [
+            ("/capsule-wardrobe-7-steps", "Capsule wardrobe in 7 steps"),
+            ("/fit-guide-beginners", "Fit guide for beginners"),
+            ("/color-theory-basics", "Color theory basics"),
+        ],
+        "coffee": [
+            ("/home-brewing-guide", "Home brewing guide"),
+            ("/latte-art-beginners", "Latte art for beginners"),
+            ("/best-coffee-beans-2025", "Best beans this year"),
+        ],
+        "economy": [
+            ("/inflation-explained", "Inflation explained simply"),
+            ("/gdp-why-it-matters", "Why GDP matters"),
+            ("/crypto-vs-stocks", "Crypto vs stocks"),
+        ],
+        "tech": [
+            ("/ai-tools-2025", "AI tools to start with"),
+            ("/cloud-basics", "Cloud basics for builders"),
+            ("/productivity-stack", "Productivity stack 101"),
+        ],
+        "health": [
+            ("/10-min-routine", "10-minute daily routine"),
+            ("/mobility-basics", "Mobility basics"),
+            ("/sleep-checklist", "Sleep quality checklist"),
+        ],
+        # 필요에 따라 더 추가
+    }
+    links = pool.get(category, [])
+    if not links: return ""
+    import random
+    picks = random.sample(links, min(2, len(links)))
+    items = "".join([f'<li><a href="{u}">{t}</a></li>' for u,t in picks])
+    return '<section class="related"><h2>Related reads</h2><ul>' + items + '</ul></section>'
+
+def strengthen_body_for_quality(html: str, category: str, title: str) -> str:
+    """본문 중간에 내부링크, 끝에 사이트 푸터 추가 + 중복 정리."""
+    try:
+        html = _insert_after_paragraph(html, _internal_links_block(category), after_n=3)
+    except Exception:
+        html += _internal_links_block(category)
+    html += _site_footer_links()
+    # 마커/주석 정리 + 중복문단 제거 (이미 프로젝트에 있는 유틸 재사용)
+    html = _strip_markers(html, "<!--ADSENSE_MARKER-->", "<!--NOTICE_MARKER-->")
+    html = _dedup_paragraphs(html, max_repeats=1)
+    return html
+
+# ===== 애드센스 "상/중" 2곳 분산 삽입 (스크립트 포함: WP는 비권장) =====
+def inject_adsense_balanced(html: str, client: str | None, slot: str | None, max_ads: int = 2) -> str:
+    if not client or not slot:
+        return html
+    import re
+    parts = re.split(r'(?i)(</p>)', html)
+    out, count = [], 0
+    for i, chunk in enumerate(parts):
+        out.append(chunk)
+        if chunk.strip().lower() == '</p>' and count < max_ads:
+            # 문단 3 이후에 1개, 중후반에 1개
+            if (i > 6 and count == 0) or (i > len(parts)//2 and count == 1):
+                ad = (
+                    f'<ins class="adsbygoogle" style="display:block;margin:20px 0;" '
+                    f'data-ad-client="{client}" data-ad-slot="{slot}" '
+                    f'data-ad-format="auto" data-full-width-responsive="true"></ins>'
+                    '<script>(adsbygoogle=window.adsbygoogle||[]).push({});</script>'
+                )
+                out.append(ad)
+                count += 1
+    return "".join(out)
+
 def _download_to_tmp(url: str) -> str | None:
     try:
         headers = {"User-Agent": "BlogAutoPublisher/2 (+github-actions)"}
@@ -901,13 +985,13 @@ def openverse_search(query: str | list, size=3, min_width=1200):
         print("[WARN] Openverse search failed (exception):", e)
         return _unsplash_fallback(q_str)
 
-def fig_from_image(img):
+def fig_from_image(img, page_title: str | None = None):
     cap_parts = []
     if img.get("creator"): cap_parts.append(f'© {img["creator"]}')
     if img.get("source"):  cap_parts.append(f'<a href="{img["source"]}" target="_blank" rel="noopener">source</a>')
     cap = " · ".join(cap_parts)
-    cap_html = f'<figcaption style="font-size:0.9em;color:#666;margin-top:6px;">{cap}</figcaption>' if cap else ""
-    alt = (img.get("title") or "image").replace('"','&quot;')
+    alt = (img.get("title") or page_title or "illustration").replace('"','&quot;')
+    cap_html = f'<figcaption style="font-size:0.9em;color:#666;margin-top:6px;">{alt}{(" — " + cap) if cap else ""}</figcaption>'
     return (
         '<figure class="post-hero" style="margin:16px 0;">'
         f'<img loading="lazy" decoding="async" src="{img["url"]}" alt="{alt}" '
@@ -916,12 +1000,12 @@ def fig_from_image(img):
         '</figure>'
     )
 
-def inject_online_images(html: str, images: list):
+def inject_online_images(html: str, images: list, page_title: str | None = None):
     if not images: return html
-    out = fig_from_image(images[0]) + "\n" + html
+    out = fig_from_image(images[0], page_title) + "\n" + html
     for i, idx in enumerate([2, 4], start=1):
         if i < len(images):
-            out = _insert_after_paragraph(out, fig_from_image(images[i]), after_n=idx)
+            out = _insert_after_paragraph(out, fig_from_image(images[i], page_title), after_n=idx)
     return out
 
 # ========================= 광고/제휴 =========================
@@ -1176,7 +1260,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg,
                            coupang_links, amazon_links, dry_run=True):
     # 이미지 후보
     imgs = openverse_search(img_query, size=max(1, cfg["images"]["count"]), min_width=cfg["images"]["min_width"])
-    html = inject_online_images(body, imgs) if imgs else body
+    html  = inject_online_images(body, imgs, page_title=title) if imgs else body
     hero_url = imgs[0]["url"] if imgs else None
     print("[IMG] candidates:", [i.get("url") for i in (imgs or [])])
 
@@ -1224,13 +1308,22 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg,
     html_enko = _ensure_hero_image(html_enko, title, category, cfg)
 
     # 채널별 본문
-    ads = cfg["ads"].get("adsense") or {}
-    wp_ads_code = None  # WP는 <script>로 406 나는 경우가 잦아 일단 제외
-    bt_ads_code = ads.get("code") if ads.get("enabled") else None
+   # ads = cfg["ads"].get("adsense") or {}
+   # wp_ads_code = None  # WP는 <script>로 406 나는 경우가 잦아 일단 제외
+   # bt_ads_code = ads.get("code") if ads.get("enabled") else None
 
+    # 품질 시그널(내부링크+푸터+정리)
+    html = strengthen_body_for_quality(html, category, title)
+
+    # 채널 분기 전, 광고는 “Blogger/Tistory만” 분산 삽입 (WP는 406/스크립트 제거 이슈)
+    ads = cfg["ads"].get("adsense") or {}
+    ads_client = os.getenv("ADSENSE_CLIENT", "")
+    ads_slot   = os.getenv("ADSENSE_SLOT", "")
+
+    # WP용/BT용 본문 만들기
     html_wp = inject_ads_and_affiliates(
-        html=html_enko,
-        adsense_code=wp_ads_code,
+        html=html,
+        adsense_code=None,  # ← WP는 스크립트 광고 안 넣음(REST에서 제거/406 이슈 회피)
         notice_html=cfg["coupang_notice"]["notice_html"],
         category=category,
         affiliates_cfg=cfg["affiliates"],
@@ -1243,8 +1336,8 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg,
     )
 
     html_bt = inject_ads_and_affiliates(
-        html=html_enko,
-        adsense_code=bt_ads_code,
+        html=html,
+        adsense_code=None,  # ← 먼저 공지/제휴만 넣고
         notice_html=cfg["coupang_notice"]["notice_html"],
         category=category,
         affiliates_cfg=cfg["affiliates"],
@@ -1255,6 +1348,8 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg,
         adsense_marker=cfg["ads"]["adsense"].get("marker"),
         notice_marker=cfg["coupang_notice"].get("marker"),
     )
+    # 그리고 Blogger/Tistory에만 애드센스 “상/중 2개” 분산 삽입
+    html_bt = inject_adsense_balanced(html_bt, ads_client, ads_slot)
 
     # NAVER: 한국어 본문 + 쿠팡만
     naver_enabled = (cfg.get("naver") or {}).get("enabled", False)
@@ -1359,7 +1454,7 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
     meta, html, slug, title, post_dir, category = simple_load(path)
     html = html or ""
     imgs = openverse_search(f"{title} {category}", size=cfg["images"]["count"], min_width=cfg["images"]["min_width"])
-    html_auto = inject_online_images(html, imgs) if imgs else html
+    html_auto = inject_online_images(html, imgs, page_title=title) if imgs else html
 
     cld = cfg.get("cloudinary") or {}
     if cld.get("enabled") and cld.get("cloud_name") and cld.get("api_key") and cld.get("api_secret"):
@@ -1377,15 +1472,24 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
     html_auto = inject_cta_box(html_auto, category or "", title, after_n=-1)
     html_auto = _ensure_hero_image(html_auto, title, category or "", cfg)
 
-    ads = cfg["ads"].get("adsense") or {}
-    wp_ads_code = None
-    no_ads_code = None
+    # ads = cfg["ads"].get("adsense") or {}
+    # wp_ads_code = None
+    # no_ads_code = None
 
+    # 품질 시그널(내부링크+푸터+정리)
+    html = strengthen_body_for_quality(html, category, title)
+
+    # 채널 분기 전, 광고는 “Blogger/Tistory만” 분산 삽입 (WP는 406/스크립트 제거 이슈)
+    ads = cfg["ads"].get("adsense") or {}
+    ads_client = os.getenv("ADSENSE_CLIENT", "")
+    ads_slot   = os.getenv("ADSENSE_SLOT", "")
+
+    # WP용/BT용 본문 만들기
     html_wp = inject_ads_and_affiliates(
-        html=html_auto,
-        adsense_code=wp_ads_code,
+        html=html,
+        adsense_code=None,  # ← WP는 스크립트 광고 안 넣음(REST에서 제거/406 이슈 회피)
         notice_html=cfg["coupang_notice"]["notice_html"],
-        category=category or "",
+        category=category,
         affiliates_cfg=cfg["affiliates"],
         coupang_links=coupang_links,
         amazon_links=amazon_links,
@@ -1394,11 +1498,12 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
         adsense_marker=cfg["ads"]["adsense"].get("marker"),
         notice_marker=cfg["coupang_notice"].get("marker"),
     )
+
     html_bt = inject_ads_and_affiliates(
-        html=html_auto,
-        adsense_code=no_ads_code,
+        html=html,
+        adsense_code=None,  # ← 먼저 공지/제휴만 넣고
         notice_html=cfg["coupang_notice"]["notice_html"],
-        category=category or "",
+        category=category,
         affiliates_cfg=cfg["affiliates"],
         coupang_links=coupang_links,
         amazon_links=amazon_links,
@@ -1407,6 +1512,8 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
         adsense_marker=cfg["ads"]["adsense"].get("marker"),
         notice_marker=cfg["coupang_notice"].get("marker"),
     )
+    # 그리고 Blogger/Tistory에만 애드센스 “상/중 2개” 분산 삽입
+    html_bt = inject_adsense_balanced(html_bt, ads_client, ads_slot)
 
     slug = slugify(title)
 
