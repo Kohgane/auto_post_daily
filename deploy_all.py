@@ -1335,38 +1335,48 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     html = inject_cta_box(html, category, title, after_n=-1)
     html = _ensure_hero_image(html, title, category, cfg)
 
-    # 5) 광고/제휴 (채널별) 아래에 바로 추가
-    ads_conf   = (cfg.get("adsense") or {})
-    ads_client = ads_conf.get("client")
-    ads_slot   = ads_conf.get("slot")
-            
     # 5) 광고/제휴 (채널별)
-    # ads = cfg["ads"].get("adsense") or {}
-    # wp_ads_code = None                # WP는 심사/보안 고려해 당분간 off
-    bt_ads_code = ads.get("code") if ads.get("enabled") else None
+    # 기존: ads = cfg["ads"].get("adsense") or {}  ← NameError 원인(없었음)
+    ads_cfg   = (cfg.get("ads") or {}).get("adsense") or {}
+    # inject_adsense_balanced()에서 사용할 클라이언트/슬롯(없으면 ENV 폴백)
+    ads_client = (cfg.get("adsense") or {}).get("client") or os.getenv("ADSENSE_CLIENT", "")
+    ads_slot   = (cfg.get("adsense") or {}).get("slot")   or os.getenv("ADSENSE_SLOT", "")
+
+    wp_ads_code = None                                  # WP는 당분간 광고 스크립트 끔
+    bt_ads_code = ads_cfg.get("code") if ads_cfg.get("enabled") else None
 
     # 품질 시그널(내부링크+푸터+정리)
     html = strengthen_body_for_quality(html, category, title)
 
     html_wp = inject_ads_and_affiliates(
-        html=html, adsense_code= None,
-        notice_html=cfg["coupang_notice"]["notice_html"], category=category,
-        affiliates_cfg=cfg["affiliates"], coupang_links=coupang_links, amazon_links=amazon_links,
-        adsense_insert_after=cfg["ads"]["adsense"]["insert_after_paragraph"],
+        html=html,
+        adsense_code=wp_ads_code,
+        notice_html=cfg["coupang_notice"]["notice_html"],
+        category=category,
+        affiliates_cfg=cfg["affiliates"],
+        coupang_links=coupang_links,
+        amazon_links=amazon_links,
+        adsense_insert_after=ads_cfg.get("insert_after_paragraph", 3),
         affiliates_insert_at="end",
-        adsense_marker=cfg["ads"]["adsense"].get("marker"),
+        adsense_marker=ads_cfg.get("marker"),
         notice_marker=cfg["coupang_notice"].get("marker"),
     )
+
     html_bt = inject_ads_and_affiliates(
-        html=html, adsense_code=bt_ads_code,
-        notice_html=cfg["coupang_notice"]["notice_html"], category=category,
-        affiliates_cfg=cfg["affiliates"], coupang_links=coupang_links, amazon_links=amazon_links,
-        adsense_insert_after=cfg["ads"]["adsense"]["insert_after_paragraph"],
+        html=html,
+        adsense_code=bt_ads_code,
+        notice_html=cfg["coupang_notice"]["notice_html"],
+        category=category,
+        affiliates_cfg=cfg["affiliates"],
+        coupang_links=coupang_links,
+        amazon_links=amazon_links,
+        adsense_insert_after=ads_cfg.get("insert_after_paragraph", 3),
         affiliates_insert_at="end",
-        adsense_marker=cfg["ads"]["adsense"].get("marker"),
+        adsense_marker=ads_cfg.get("marker"),
         notice_marker=cfg["coupang_notice"].get("marker"),
     )
-    # 그리고 Blogger/Tistory에만 애드센스 “상/중 2개” 분산 삽입
+
+    # Blogger/Tistory만 문단 분산형 광고 1~2개 추가
     html_bt = inject_adsense_balanced(html_bt, ads_client, ads_slot)
 
     # NAVER: 한국어 본문 + 쿠팡만
