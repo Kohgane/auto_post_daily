@@ -825,8 +825,70 @@ def inject_ads_and_affiliates(
     return out
 
 # ========================= 퍼블리셔 =========================
-def publish_wordpress_rest(site_or_xmlrpc_url, username, app_password, title, content_html,
-                           status="publish", slug=None, strip_scripts=True, timeout=30):
+
+def _wp_basic_auth_header(site_or_xmlrpc_url: str, username: str, app_password: str) -> tuple[str, dict]:
+    # xmlrpc가 넘어오더라도 base URL로 정리
+    base = site_or_xmlrpc_url or ""
+    if base.endswith("/xmlrpc.php"):
+        base = re.sub(r'/xmlrpc\.php$', '', base.rstrip('/'))
+    headers = {
+        "User-Agent": "BlogAutoPublisher/2 (+github-actions)",
+        "Accept": "application/json",
+    }
+    token = base64.b64encode(f"{username}:{app_password}".encode()).decode()
+    headers["Authorization"] = f"Basic {token}"
+    return base, headers
+
+def wp_upload_featured_image_from_url(site_or_xmlrpc_url: str,
+                                      username: str,
+                                      app_password: str,
+                                      img_url: str,
+                                      *,
+                                      timeout: int = 30) -> int | None:
+    """
+    1) img_url을 다운로드 → 2) WP 미디어 엔드포인트에 POST → 3) media ID 반환
+    실패 시 None
+    """
+    if not img_url:
+        return None
+    try:
+        # 1) 이미지 다운로드
+        dl_headers = {"User-Agent": "BlogAutoPublisher/2 (+github-actions)"}
+        r = requests.get(img_url, timeout=timeout, headers=dl_headers, allow_redirects=True)
+        r.raise_for_status()
+        data = r.content
+        ctype = (r.headers.get("Content-Type") or "image/jpeg").lower()
+        ext = ".jpg"
+        if "png" in ctype: ext = ".png"
+        elif "webp" in ctype: ext = ".webp"
+
+        # 2) WP 미디어 API 업로드
+        base, headers = _wp_basic_auth_header(site_or_xmlrpc_url, username, app_password)
+        media_api = base.rstrip("/") + "/wp-json/wp/v2/media"
+
+        # 파일 이름을 간단히 만들자
+        fname = "featured" + ext
+        up_headers = headers.copy()
+        up_headers["Content-Disposition"] = f'attachment; filename="{fname}"'
+        up_headers["Content-Type"] = ctype
+
+        resp = requests.post(media_api, headers=up_headers, data=data, timeout=timeout)
+        resp.raise_for_status()
+        j = resp.json()
+        media_id = j.get("id")
+        if isinstance(media_id, int):
+            print("[WP] featured media uploaded:", media_id)
+            return media_id
+        else:
+            print("[WARN] WP media upload ok but id missing:", j)
+            return None
+    except Exception as e:
+        print("[WARN] WP media upload failed:", e)
+        return None
+                
+def publish_wordpress_rest(site_or_xmlrpc_url: str, username: str, app_password: str, title: str,
+    content_html: str, status: str = "publish", slug: str | None = None, *,
+    strip_scripts: bool = True, timeout: int = 30, featured_media_id: int | None = None,   # ★ 추가):
     base = site_or_xmlrpc_url or ""
     if base.endswith("/xmlrpc.php"):
         base = _wp_base_url_from_xmlrpc(base)
@@ -847,6 +909,8 @@ def publish_wordpress_rest(site_or_xmlrpc_url, username, app_password, title, co
     }
     if slug:
         payload["slug"] = slug
+    if featured_media_id:                       # ★ 추가
+        payload["featured_media"] = featured_media_id
 
     resp = requests.post(api, headers=headers, json=payload, timeout=timeout)
     if resp.status_code == 406:
@@ -1077,6 +1141,19 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg,
             print("[DRYRUN] WP(REST):", title)
         else:
             try:
+                # ★ 대표이미지 업로드 시도 (hero_url 없으면 None 유지)
+                media_id = None
+                try:
+                    media_id = wp_upload_featured_image_from_url(
+                        cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
+                        cfg["wordpress"]["username"],
+                        cfg["wordpress"]["app_password"],
+                        hero_url,
+                        timeout=30,
+                    )
+                except Exception as _e:
+                    print("[WARN] WP feature image step failed:", _e)
+                            
                 res = publish_wordpress_rest(
                     cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
                     cfg["wordpress"]["username"],
@@ -1085,6 +1162,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg,
                     status=cfg["wordpress"]["default_status"],
                     slug=slug,
                     strip_scripts=True,
+                    featured_media_id=media_id,  # ★ 여기
                 )
                 print("WP(REST) OK:", res.get("link") or res.get("id"))
             except Exception as e:
@@ -1186,6 +1264,18 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
             print("[DRYRUN] WP(REST):", title)
         else:
             try:
+                media_id = None
+                try:
+                    media_id = wp_upload_featured_image_from_url(
+                        cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
+                        cfg["wordpress"]["username"],
+                        cfg["wordpress"]["app_password"],
+                        hero_url,
+                        timeout=30,
+                    )
+                except Exception as _e:
+                    print("[WARN] WP feature image step failed:", _e)
+                            
                 res = publish_wordpress_rest(
                     cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
                     cfg["wordpress"]["username"],
@@ -1194,6 +1284,7 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
                     status=cfg["wordpress"]["default_status"],
                     slug=slug,
                     strip_scripts=True,
+                    featured_media_id=media_id,   # ★ 여기
                 )
                 print("WP(REST) OK:", res.get("link") or res.get("id"))
             except Exception as e:
