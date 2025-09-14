@@ -107,25 +107,6 @@ def _references_block(category: str) -> str:
     items = "".join([f'<li><a href="{u}" target="_blank" rel="nofollow noopener">{t}</a></li>' for t,u in links])
     return '<section class="refs"><h2>References & further reading</h2><ul>' + items + '</ul></section>'
 
-def strengthen_body_for_quality(title: str, category: str, body: str) -> str:
-    """짧으면 확장, 구조화, FAQ/참고링크/작가박스/TOC 삽입."""
-    body = _strip_markers(body)  # 혹시 남은 마커 제거
-    # TOC
-    toc = _toc_from_headings(body)
-    if toc: body = toc + body
-    # FAQ
-    body += _faq_block(category, cfg.get("quality", {}).get("faq_count", 3))
-    # 참고자료
-    body += _references_block(category)
-    # 작가박스
-    body += _author_box()
-
-    # 길이 보정
-    target = cfg.get("quality", {}).get("min_words", 1200)
-    while _word_count(body) < target:
-        body += "<p>Tip: keep the loop short—try, note one thing that worked, and repeat tomorrow.</p>"
-    return body
-            
 # === helpers: image + wp media ===
 def get_first_image_src(html: str) -> str | None:
     if not isinstance(html, str):
@@ -771,7 +752,7 @@ def _human_title(category: str, seed_kw: list[str]) -> str:
         return f"{base} — {sub} ({year})"
     return f"{base} ({year})"
 
-def generate_post_text(category, cfg_auto):
+def generate_post_text((category, cfg_auto):
     import random, re
     tone = cfg_auto["tone"]; target = cfg_auto["target_words"]
     kw_pool = cfg_auto["keyword_bank"].get(category, [])
@@ -782,12 +763,9 @@ def generate_post_text(category, cfg_auto):
     title = _human_title(category, seed_kw)
 
     intros = [
-        f"<p>Starting with <b>{category}</b> can feel overwhelming. "
-        "This guide strips it down to small steps you can repeat.</p>",
-        f"<p>If you’ve been curious about <b>{category}</b> but didn’t know where to start, "
-        "you’re not alone. Here’s a practical, beginner-first path.</p>",
-        f"<p><b>{category.title()}</b> doesn’t have to be complicated. Follow a short checklist, "
-        "avoid common pitfalls, and keep what works.</p>"
+        f"<p>Starting with <b>{category}</b> can feel overwhelming. This guide strips it down to small steps you can repeat.</p>",
+        f"<p>If you’ve been curious about <b>{category}</b> but didn’t know where to start, you’re not alone. Here’s a practical, beginner-first path.</p>",
+        f"<p><b>{category.title()}</b> doesn’t have to be complicated. Follow a short checklist, avoid common pitfalls, and keep what works.</p>"
     ]
     intro = random.choice(intros)
 
@@ -811,45 +789,26 @@ def generate_post_text(category, cfg_auto):
             "</ul>"
         )
 
-    checklist = (
+        checklist = (
         "<h2>Quick Checklist</h2>\n"
-        "<ul>"
-        "<li>Block 20–30 minutes for practice</li>"
+        "<ul><li>Block 20–30 minutes for practice</li>"
         "<li>Pick just one subsection to focus on</li>"
-        "<li>Write down one small win</li>"
-        "</ul>"
+        "<li>Write down one small win</li></ul>"
     )
-    kw_html = (
-        "<p><em>Keywords to keep in mind:</em> "
-        + ", ".join([f"<span>{kw}</span>" for kw in seed_kw])
-        + " — used naturally across this guide.</p>"
-    ) if seed_kw else ""
+    kw_html = ("<p><em>Keywords to keep in mind:</em> " + ", ".join([f"<span>{kw}</span>" for kw in seed_kw]) + " — used naturally across this guide.</p>") if seed_kw else ""
+    summary = "<h2>Summary</h2>\n<p>Small, repeated actions beat big, unsustainable efforts. Treat this guide as a loop: try, note what worked, repeat with minor improvements.</p>"
+    cta_box = "<div style='border:1px solid #ddd; padding:15px; margin:20px 0; background:#fafafa; border-radius:8px;'><strong>👉 Ready to try?</strong><br/>Pick one step and put it into action today.</div>"
 
-    summary = (
-        "<h2>Summary</h2>\n"
-        "<p>Small, repeated actions beat big, unsustainable efforts. "
-        "Treat this guide as a loop: try, note what worked, repeat with minor improvements.</p>"
-    )
-
-    cta_box = (
-        "<div style='border:1px solid #ddd; padding:15px; margin:20px 0; "
-        "background:#fafafa; border-radius:8px;'>"
-        "<strong>👉 Ready to try?</strong><br/>"
-        "Pick one step and put it into action today.</div>"
-    )
 
     body = "\n".join([intro] + sections + [checklist, kw_html, summary, cta_box])
-    # 품질 강화
-    body = strengthen_body_for_quality(title, category, body)
-    return title, body, seed_kw
 
-    if len(re.findall(r'\w+', body)) < target:
-        filler = (
-            "<p>Progress compounds when you keep it simple. "
-            "No need to be perfect — just consistent.</p>"
-        )
-        while len(re.findall(r'\w+', body)) < target:
-            body += filler
+    # 품질 강화(내부링크/푸터/정리)
+    body = strengthen_body_for_quality(body, category, title)
+
+    # 너무 짧으면 패딩
+    import re as _re
+    while len(_re.findall(r'\w+', body)) < cfg_auto.get("target_words", 900):
+        body += "<p>Progress compounds when you keep it simple. No need to be perfect — just consistent.</p>"
 
     return title, body, seed_kw
 
@@ -917,8 +876,7 @@ def generate_post_text_ko(category, cfg_auto):
         "욕심을 덜고 작은 한 걸음부터.</div>"
     )
 
-    ko_body = "\n".join([intro] + sections + [checklist, summary, cta])
-    ko_body = strengthen_body_for_quality(ko_title, category, ko_body)
+    ko_body = strengthen_body_for_quality(ko_body, category, ko_title)
     return ko_title, ko_body
 
 def build_bilingual_page(title_en: str, body_en: str, title_ko: str, body_ko: str, cfg: dict):
@@ -1191,7 +1149,7 @@ def wp_upload_featured_image_from_url(base_url: str, username: str, app_password
                 
 def publish_wordpress_rest(site_or_xmlrpc_url: str, username: str, app_password: str, title: str,
     content_html: str, status: str = "publish", slug: str | None = None, *, 
-    strip_scripts: bool = True, timeout: int = 30, featured_media_id: int | None = None):
+    strip_scripts: bool = True, timeout: int = 30, featured_media: int | None = None):
     base = site_or_xmlrpc_url or ""
     if base.endswith("/xmlrpc.php"):
         base = _wp_base_url_from_xmlrpc(base)
@@ -1212,8 +1170,8 @@ def publish_wordpress_rest(site_or_xmlrpc_url: str, username: str, app_password:
     }
     if slug:
         payload["slug"] = slug
-    if featured_media_id:                       # ★ 추가
-        payload["featured_media"] = featured_media_id
+    if featured_media:                       # ★ 추가
+        payload["featured_media"] = featured_media
 
     resp = requests.post(api, headers=headers, json=payload, timeout=timeout)
     if resp.status_code == 406:
@@ -1287,25 +1245,6 @@ def build_naver_html(ko_body: str, category: str, hero_url: str | None,
     # 네이버는 <script> 금지
     return _strip_scripts(html)
 
-def _create_clipboard_files(pack_path: str, title: str) -> tuple[str, str]:
-    base, _ = os.path.splitext(pack_path)
-    clip_html = base + ".clipboard.html"
-    title_txt = base + ".title.txt"
-    try:
-        html = open(pack_path, "r", encoding="utf-8").read()
-        html_clip = _strip_scripts(html)
-        with open(clip_html, "w", encoding="utf-8") as f:
-            f.write(html_clip)
-    except Exception as e:
-        print("[WARN] make clipboard failed:", e)
-    try:
-        with open(title_txt, "w", encoding="utf-8") as f:
-            f.write(title)
-    except Exception as e:
-        print("[WARN] write title.txt failed:", e)
-    print("Clipboard files:", os.path.basename(clip_html), os.path.basename(title_txt))
-    return clip_html, title_txt
-
 def build_tistory_pack(title, html):
     os.makedirs("tistory_out", exist_ok=True)
     safe = re.sub(r'[^가-힣A-Za-z0-9_]+', '_', title)
@@ -1354,7 +1293,7 @@ def generate_post(category, auto_cfg):
 def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupang_links, amazon_links, dry_run=True):
     # 1) 이미지 후보
     imgs = openverse_search(img_query, size=max(1, cfg["images"]["count"]), min_width=cfg["images"]["min_width"])
-    html = inject_online_images(body, imgs) if imgs else body
+    html = inject_online_images(body, imgs, page_title=title) if imgs else body
     # ALT에 제목 반영되게 post_title을 넣어주려면 위에서 fig_from_image 호출부를 수정했을 경우 body 대신 아래처럼:
     # html = inject_online_images(body, imgs) if imgs else body
     hero_url = imgs[0]["url"] if imgs else None
@@ -1380,10 +1319,15 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     html = inject_cta_box(html, category, title, after_n=-1)
     html = _ensure_hero_image(html, title, category, cfg)
 
+    # 5) 광고/제휴 (채널별) 아래에 바로 추가
+    ads_conf   = (cfg.get("adsense") or {})
+    ads_client = ads_conf.get("client")
+    ads_slot   = ads_conf.get("slot")
+            
     # 5) 광고/제휴 (채널별)
-    ads = cfg["ads"].get("adsense") or {}
-    wp_ads_code = None                # WP는 심사/보안 고려해 당분간 off
-    bt_ads_code = ads.get("code") if ads.get("enabled") else None
+    # ads = cfg["ads"].get("adsense") or {}
+    # wp_ads_code = None                # WP는 심사/보안 고려해 당분간 off
+    # bt_ads_code = ads.get("code") if ads.get("enabled") else None
 
     # 품질 시그널(내부링크+푸터+정리)
     html = strengthen_body_for_quality(html, category, title)
@@ -1505,17 +1449,20 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
     meta, html, slug, title, post_dir, category = simple_load(path)
     html = html or ""
     imgs = openverse_search(f"{title} {category}", size=cfg["images"]["count"], min_width=cfg["images"]["min_width"])
+    # 이미지 주입 후 hero 잡기
     html_auto = inject_online_images(html, imgs, page_title=title) if imgs else html
 
     cld = cfg.get("cloudinary") or {}
     if cld.get("enabled") and cld.get("cloud_name") and cld.get("api_key") and cld.get("api_secret"):
         html_auto = replace_imgs_to_cloudinary(html_auto, cld)
 
-    hero_url = get_first_image_src(html_auto) or hero_url
+    # 대표 이미지 추출 → 없으면 보정 삽입
+    hero_url = get_first_image_src(html_auto)
     if not hero_url:
         html_auto = _ensure_hero_image(html_auto, title, category or "", cfg)
         hero_url = get_first_image_src(html_auto)
-    hero_url = None
+    
+    # hero_url = None
     m = re.search(r'<img[^>]+src=["\']([^"\']+)["\']', html_auto, flags=re.I)
     if m: hero_url = m.group(1)
 
