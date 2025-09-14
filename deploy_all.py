@@ -981,17 +981,27 @@ def openverse_search(query: str | list, size=3, min_width=1200):
         return _unsplash_fallback(q_str)
 
 def fig_from_image(img, post_title: str | None = None):
+    # 캡션 문자열 준비
     cap_parts = []
-    if img.get("creator"): cap_parts.append(f'© {img["creator"]}')
-    if img.get("source"):  cap_parts.append(f'<a href="{img["source"]}" target="_blank" rel="noopener">source</a>')
+    if img.get("creator"):
+        cap_parts.append(f'© {img["creator"]}')
+    if img.get("source"):
+        cap_parts.append(f'<a href="{img["source"]}" target="_blank" rel="noopener">source</a>')
     cap = " · ".join(cap_parts)
-    cap_html = f'<figcaption style="font-size:0.9em;color:#666;margin-top:6px;">{alt}{(" — " + cap) if cap else ""}</figcaption>'
-    
-    # ALT: 이미지 타이틀 + 포스트 타이틀 조합
+
+    # ALT 텍스트 (제목 기반 + 포스트 제목 보강)
     base_alt = (img.get("title") or "").strip()
     if not base_alt and post_title:
         base_alt = f"{post_title} – illustrative image"
-    alt = (base_alt or "post image").replace('"','&quot;')
+    alt = (base_alt or "post image").replace('"', '&quot;')
+
+    # figcaption 생성 (alt와 cap 함께)
+    cap_html = ""
+    if alt or cap:
+        cap_html = (
+            f'<figcaption style="font-size:0.9em;color:#666;margin-top:6px;">'
+            f'{alt}{(" — " + cap) if cap else ""}</figcaption>'
+        )
 
     return (
         '<figure class="post-hero" style="margin:16px 0;">'
