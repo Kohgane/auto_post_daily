@@ -162,7 +162,6 @@ def _create_clipboard_files(pack_path: str, title: str) -> tuple[str, str]:
 
 def env_cfg():
     return {
-        ...
         "quality": {
             "min_words": 1200,          # 최소 단어 수(짧으면 자동로 확장)
             "noindex_below": 700,       # 이보다 짧으면 noindex 부여
