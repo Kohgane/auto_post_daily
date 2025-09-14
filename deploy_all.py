@@ -449,22 +449,21 @@ def wp_localize_content_images(base_or_xmlrpc_url: str, username: str, app_passw
     headers_base = {"Authorization": f"Basic {auth}"}
 
     def _upload_bytes(blob: bytes, filename_hint: str, content_type: str | None = None) -> str | None:
-        try:
-            if not blob:
-                return None
-            fname = os.path.basename((filename_hint.split("?")[0] or "img").rstrip("/")) or "img"
-            if "." not in fname:
-                fname += ".jpg"
-            headers = dict(headers_base)
-            headers["Content-Disposition"] = f'attachment; filename="{fname}"'
-            if content_type:
-                headers["Content-Type"] = content_type
-            resp = requests.post(media_api, headers=headers, data=blob, timeout=35)
-            resp.raise_for_status()
-            return resp.json().get("source_url")
-        except Exception as e:
-            print("[WARN] wp_localize_content_images upload fail:", e)
+    try:
+        if not blob:
             return None
+        fname = os.path.basename((filename_hint.split("?")[0] or "img").rstrip("/")) or "img"
+        if "." not in fname:
+            fname += ".jpg"
+        headers = dict(headers_base)
+        headers["Content-Disposition"] = f'attachment; filename="{fname}"'
+        headers["Content-Type"] = (content_type or "image/jpeg")  # ← 기본값 강제
+        resp = requests.post(media_api, headers=headers, data=blob, timeout=35)
+        resp.raise_for_status()
+        return resp.json().get("source_url")
+    except Exception as e:
+        print("[WARN] wp_localize_content_images upload fail:", e)
+        return None
 
     def _download(url: str) -> tuple[bytes|None, str|None]:
         try:
@@ -484,11 +483,16 @@ def wp_localize_content_images(base_or_xmlrpc_url: str, username: str, app_passw
             continue
         blob, ct = _download(s)
         if not blob:
+            # 최후 폴백: 항상 응답되는 picsum 이미지를 올려서라도 본문이 '빈 이미지'가 되지 않게
+            fb = "https://picsum.photos/1600/900.jpg"
+            blob, ct = _download(fb)
+            if not blob:
+                continue
+            up = _upload_bytes(blob, fb, content_type=ct)
+            if up:
+                out = out.replace(s, up)
+                print("[WP] localized fallback image:", s, "->", up)
             continue
-        up = _upload_bytes(blob, s, content_type=ct)
-        if up:
-            out = out.replace(s, up)
-            print("[WP] localized image:", s, "->", up)
     return out
 
 def replace_imgs_to_cloudinary(html: str, cloud_cfg: dict) -> str:
@@ -1131,9 +1135,13 @@ def upload_media_to_wp(base_or_xmlrpc_url: str, username: str, app_password: str
             base = _wp_base_url_from_xmlrpc(base)
         api = base.rstrip("/") + "/wp-json/wp/v2/media"
 
-        blob, ct = _download_bytes(image_url)
+        # featured_id 만들기 직전 hero_url 다운로드 확인
+        blob, ct = _download_bytes(hero_url)
         if not blob:
-            print("[WARN] upload_media_to_wp: download failed")
+            fb = "https://picsum.photos/1600/900.jpg"
+            blob, ct = _download_bytes(fb)
+            if blob:
+                hero_url = fb
             return None
 
         # 파일명/콘텐츠타입
@@ -1245,8 +1253,8 @@ def publish_wordpress_rest(site_or_xmlrpc_url: str, username: str, app_password:
     }
     if slug:
         payload["slug"] = slug
-    if featured_media:                       # ★ 추가
-        payload["featured_media"] = featured_media
+    if featured_media is not None:                 # ← 여기!
+        payload["featured_media"] = featured_media # ← 여기!
 
     resp = requests.post(api, headers=headers, json=payload, timeout=timeout)
     if resp.status_code == 406:
@@ -1496,7 +1504,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                     title, html_wp,
                     status=cfg["wordpress"]["default_status"],
                     slug=slug,
-                    featured_media_id=featured_id,              # ★ 핵심
+                    featured_media=featured_id,              # ★ 핵심
                     strip_scripts=True,
                 )
                 print("WP(REST) OK:", res.get("link") or res.get("id"))
