@@ -432,6 +432,65 @@ def _download_to_tmp(url: str) -> str | None:
         print("[WARN] image download failed:", e)
         return None
 
+def wp_localize_content_images(base_or_xmlrpc_url: str, username: str, app_password: str, html: str) -> str:
+    """
+    본문 내 <img src=...>를 모두 워드프레스 /media에 업로드하고
+    src를 업로드된 media의 source_url로 치환.
+    실패 시 원본 src 유지.
+    """
+    if not isinstance(html, str) or not html:
+        return html or ""
+
+    base = base_or_xmlrpc_url or ""
+    if base.endswith("/xmlrpc.php"):
+        base = _wp_base_url_from_xmlrpc(base)
+    media_api = base.rstrip("/") + "/wp-json/wp/v2/media"
+    auth = base64.b64encode(f"{username}:{app_password}".encode()).decode()
+    headers_base = {"Authorization": f"Basic {auth}"}
+
+    def _upload_bytes(blob: bytes, filename_hint: str, content_type: str | None = None) -> str | None:
+        try:
+            if not blob:
+                return None
+            fname = os.path.basename((filename_hint.split("?")[0] or "img").rstrip("/")) or "img"
+            if "." not in fname:
+                fname += ".jpg"
+            headers = dict(headers_base)
+            headers["Content-Disposition"] = f'attachment; filename="{fname}"'
+            if content_type:
+                headers["Content-Type"] = content_type
+            resp = requests.post(media_api, headers=headers, data=blob, timeout=35)
+            resp.raise_for_status()
+            return resp.json().get("source_url")
+        except Exception as e:
+            print("[WARN] wp_localize_content_images upload fail:", e)
+            return None
+
+    def _download(url: str) -> tuple[bytes|None, str|None]:
+        try:
+            r = requests.get(url, timeout=25, headers={"User-Agent": "BlogAutoPublisher/2 (+github-actions)"}, allow_redirects=True)
+            r.raise_for_status()
+            ct = (r.headers.get("Content-Type") or "").split(";")[0].strip().lower() or None
+            return r.content, ct
+        except Exception as e:
+            print("[WARN] wp_localize_content_images download fail:", e)
+            return None, None
+
+    srcs = re.findall(r'<img[^>]+src=["\']([^"\']+)["\']', html, flags=re.I)
+    out = html
+    for s in srcs:
+        if not s or not s.startswith("http"):
+            # 상대경로/데이터URI 등은 건너뜀 (이미 replace_imgs_to_cloudinary가 처리했을 수도 있음)
+            continue
+        blob, ct = _download(s)
+        if not blob:
+            continue
+        up = _upload_bytes(blob, s, content_type=ct)
+        if up:
+            out = out.replace(s, up)
+            print("[WP] localized image:", s, "->", up)
+    return out
+
 def replace_imgs_to_cloudinary(html: str, cloud_cfg: dict) -> str:
     """본문 내 이미지를 Cloudinary로 업로드. 실패 시 원본을 유지하고 최후엔 picsum으로 대체."""
     if not isinstance(html, str) or not html:
@@ -1320,6 +1379,8 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     if cld_cfg.get("enabled") and cld_cfg.get("cloud_name") and cld_cfg.get("api_key") and cld_cfg.get("api_secret"):
         html = replace_imgs_to_cloudinary(html, cld_cfg)
         # 첫 이미지 다시 캐치
+        # hero_url 최종 보정
+    if not hero_url:
         m = re.search(r'<img[^>]+src=["\']([^"\']+)["\']', html, flags=re.I)
         if m: hero_url = m.group(1)
     print("[IMG] hero_url:", hero_url or "(none)")
@@ -1361,6 +1422,13 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         adsense_marker=ads_cfg.get("marker"),
         notice_marker=cfg["coupang_notice"].get("marker"),
     )
+    if cfg["wordpress"]["enabled"]:
+        html_wp = wp_localize_content_images(
+            cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
+            cfg["wordpress"]["username"],
+            cfg["wordpress"]["app_password"],
+            html_wp
+        )
 
     html_bt = inject_ads_and_affiliates(
         html=html,
@@ -1428,7 +1496,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                     title, html_wp,
                     status=cfg["wordpress"]["default_status"],
                     slug=slug,
-                    featured_media=featured_id,              # ★ 핵심
+                    featured_media_id=featured_id,              # ★ 핵심
                     strip_scripts=True,
                 )
                 print("WP(REST) OK:", res.get("link") or res.get("id"))
@@ -1522,6 +1590,13 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
         adsense_marker=cfg["ads"]["adsense"].get("marker"),
         notice_marker=cfg["coupang_notice"].get("marker"),
     )
+    if cfg["wordpress"]["enabled"]:
+        html_wp = wp_localize_content_images(
+            cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
+            cfg["wordpress"]["username"],
+            cfg["wordpress"]["app_password"],
+            html_wp
+        )
 
     html_bt = inject_ads_and_affiliates(
         html=html,
