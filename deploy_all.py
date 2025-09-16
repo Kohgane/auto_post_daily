@@ -562,94 +562,86 @@ def generate_post_text(category, cfg_auto):
 
     title = _human_title(category, seed_kw)
 
-    # 사람 톤 도입부
+    # 더 자연스러운 인트로(사람 말투)
     intros = [
-        f"<p>Let’s be honest: getting into <b>{category}</b> can feel noisy. Too many tips, too little signal. "
-        "Here’s the version I wish I had on day one — short, practical, repeatable.</p>",
-        f"<p>If you’ve been circling <b>{category}</b> for a while, consider this a friendly push. "
-        "Simple steps, tiny wins, zero overwhelm.</p>",
-        f"<p><b>{category.title()}</b> doesn’t need a perfect plan. It needs a 20-minute block, "
-        "one clear action, and a place to jot down what worked. That’s it.</p>",
+        f"<p>Real talk: getting into <b>{category}</b> is noisy. Too many ‘rules’, not enough traction. "
+        "Here’s the version that actually gets you moving.</p>",
+        f"<p>If you’ve been hovering around <b>{category}</b>, consider this a gentle nudge. "
+        "Plain language, small moves, quick wins.</p>",
+        f"<p><b>{category.title()}</b> doesn’t need a perfect setup. Give it twenty honest minutes, "
+        "one tiny action, and a single line of notes. You’ll feel the difference.</p>",
+        f"<p>Whenever I start something new in <b>{category}</b>, I shrink the plan until it feels almost silly. "
+        "That’s the point—you’ll actually start.</p>",
     ]
     intro = random.choice(intros)
 
-    advice_lines = [
-        "<h2>What actually works</h2>"
-        "<ul>"
-        "<li>Keep it small but daily. Ten minutes beats zero.</li>"
-        "<li>Write one line after — what worked, what didn’t.</li>"
-        "<li>Adjust weekly, not hourly. Consistency first.</li>"
-        "</ul>"
+    rule_lines = [
+        "Make starting easy and slightly boring—consistency loves boring.",
+        "One tiny action a day is a surprisingly fast pace over a month.",
+        "Leave breadcrumbs for tomorrow: a prepped file, a short note, one next step.",
+        "Don’t argue with motivation. Reduce friction instead.",
     ]
-
-    # 작동하는 규칙 3가지
     rules = (
-        "<h2>What actually works</h2>"
-        "<ul>"
-        "<li>Keep it small but daily. Ten minutes beats zero.</li>"
-        "<li>Write one line after — what worked, what didn’t.</li>"
-        "<li>Adjust weekly, not hourly. Consistency first.</li>"
+        "<h2>What actually works</h2><ul>" +
+        "".join([f"<li>{line}</li>" for line in random.sample(rule_lines, k=min(3, len(rule_lines)))]) +
         "</ul>"
     )
 
-    # 소주제 섹션들
     def section(name: str) -> str:
-        lines = [
-            "Start embarrassingly small and let momentum do the heavy lifting.",
-            "Pick a time/place you can repeat; make it boringly easy to begin.",
-            "Capture a concrete win; this makes showing up tomorrow simpler.",
+        tips = [
+            "Start embarrassingly small and let momentum carry you.",
+            "Fix a time/place; removing choice removes friction.",
+            "Track one concrete win—it’s fuel for the next day.",
+            "Default to ‘done, not perfect’ and you’ll oddly get better faster.",
         ]
-        tip = random.choice(lines)
-        return (
-            f"<h2>{name.title()}</h2>"
-            f"<p>{tip} Here’s a quick way in:</p>"
-            "<ol>"
-            "<li>Define one tiny action you’ll finish today.</li>"
+        patts = [
+            f"<p>{random.choice(tips)} Here’s a quick way in:</p>"
+            "<ol><li>Define one tiny action for today.</li>"
             "<li>Do it in the same context (time/place).</li>"
-            "<li>Leave one breadcrumb for tomorrow — a note or a prepped file.</li>"
-            "</ol>"
-        )
+            "<li>Write one sentence about what worked.</li></ol>",
+
+            f"<p>{random.choice(tips)} Try this:</p>"
+            "<ul><li>Pick one tool and ignore the rest for a week.</li>"
+            "<li>Focus on signal: one skill, one metric.</li>"
+            "<li>Review weekly, adjust lightly.</li></ul>",
+        ]
+        return f"<h2>{name.title()}</h2>" + random.choice(patts)
 
     sections = [section(s) for s in subs]
 
-    # 흔한 실수
     pitfalls = (
         "<h2>Common mistakes</h2>"
         "<ul>"
-        "<li>Collecting tips instead of practicing.</li>"
-        "<li>Changing tools every week.</li>"
-        "<li>Making plans so big you avoid them.</li>"
+        "<li>Collecting tips instead of touching the work.</li>"
+        "<li>Switching tools weekly and resetting your habits.</li>"
+        "<li>Overplanning so much that you avoid starting.</li>"
         "</ul>"
     )
 
-    # 예시 한 컷
     example = (
-        "<h2>A quick example</h2>"
-        "<p>Block 20 minutes. Do one pass from the list above. "
-        "Write one sentence: what moved the needle? That’s your system.</p>"
+        "<h2>A tiny example</h2>"
+        "<p>Set a 20-minute timer. Pick one line from above. Do only that. "
+        "End with one sentence: what moved the needle? That’s your flywheel.</p>"
     )
 
-    # TL;DR
     tldr = (
         "<h2>TL;DR</h2>"
-        "<p>Small action + daily note + weekly tweak. "
-        "If it feels heavy, you made it too big. Shrink it.</p>"
+        "<p>Small action + daily note + weekly tweak. If it feels heavy, shrink the plan.</p>"
     )
 
-    # CTA
     cta = (
         "<div style='border:1px solid #ddd;padding:14px 16px;margin:22px 0;"
         "background:#fafafa;border-radius:10px;'>"
-        "<strong>Try this today:</strong> set a 15-minute timer, pick one line from above, and do just that."
+        "<strong>Try this today:</strong> fifteen honest minutes, one tiny action, one honest note."
         "</div>"
     )
 
     body = "\n".join([intro, rules] + sections + [pitfalls, example, tldr, cta])
 
-    # 길이 보정(품질)
+    # 품질 목표(최소 단어수)
     target = env_cfg().get("quality", {}).get("min_words", 1200)
     while _word_count(body) < target:
-        body += "<p>Tip: 작게 시작하고, 다음 날엔 그 위에 한 줄만 더하세요. 이게 오래 가는 비결입니다.</p>"
+        body += "<p>Tip: keep it simple on purpose. Tomorrow’s start should feel obvious.</p>"
 
     return title, body, seed_kw
 
@@ -678,57 +670,57 @@ def generate_post_text_ko(category, cfg_auto):
     sub_pool = cfg_auto["subtopic_bank"].get(category, [])
     subs = random.sample(sub_pool, k=min(3, len(sub_pool))) if sub_pool else []
 
-    # 자연스러운 도입
     intro = (
-        f"<p><b>{category}</b>를 시작할 때 가장 어려운 건 ‘어디서부터’죠. "
-        "이 글은 복잡한 이론보다, 오늘 당장 해볼 수 있는 작은 단계에 초점을 맞췄습니다.</p>"
+        f"<p><b>{category}</b>를 시작할 때 제일 어려운 건 ‘어디서부터’예요. "
+        "이 글은 오늘 당장 시도할 수 있는 작은 단계에 집중합니다. 어렵지 않게, 꾸준히.</p>"
     )
 
     def section(name: str) -> str:
         lines = [
-            "부담을 낮추고, 작게라도 꾸준히 반복하세요.",
+            "욕심을 줄이고, 작게라도 계속하는 게 제일 빠릅니다.",
             "같은 시간·장소에서 시작하면 시작 장벽이 크게 낮아집니다.",
-            "오늘의 작은 성과를 한 줄로 적어두면 내일이 쉬워집니다.",
+            "끝나고 한 줄만 기록을 남기면 내일이 훨씬 쉬워져요.",
+            "완벽보다 실행이 먼저—작게 끝내고 다음에 한 줄 개선하세요.",
         ]
-        tip = random.choice(lines)
-        return (
-            f"<h2>{name}</h2>"
-            f"<p>{tip} 바로 이렇게 해보세요.</p>"
-            "<ol>"
-            "<li>오늘 ‘하나’만 정하고 끝내기</li>"
+        body = random.choice([
+            f"<p>{random.choice(lines)} 아래처럼 해보세요.</p>"
+            "<ol><li>오늘 ‘하나’만 정하고 끝내기</li>"
             "<li>항상 같은 맥락(시간/장소)에서 시작하기</li>"
-            "<li>마지막에 한 줄 기록 남기기</li>"
-            "</ol>"
-        )
+            "<li>마지막에 한 줄 기록 남기기</li></ol>",
+
+            f"<p>{random.choice(lines)} 이렇게도 좋습니다.</p>"
+            "<ul><li>이번 주는 도구 바꾸지 않기</li>"
+            "<li>핵심 하나만 추적(예: 시간/반복/결과)</li>"
+            "<li>주 1회만 가볍게 조정</li></ul>",
+        ])
+        return f"<h2>{name}</h2>{body}"
 
     sections = [section(s) for s in subs]
 
     pitfalls = (
         "<h2>자주 하는 실수</h2>"
         "<ul>"
-        "<li>계획만 크고 실행은 없는 경우</li>"
-        "<li>도구를 자주 바꾸는 경우</li>"
-        "<li>완벽하려다 시작 자체를 미루는 경우</li>"
+        "<li>정보만 모으고 손은 안 움직이는 경우</li>"
+        "<li>도구를 자주 바꿔서 습관이 초기화되는 경우</li>"
+        "<li>계획을 너무 크게 잡아 시작 자체를 미루는 경우</li>"
         "</ul>"
     )
 
     example = (
         "<h2>바로 해보는 예시</h2>"
-        "<p>20분을 블록으로 잡고, 위 목록에서 한 줄만 실행하세요. "
-        "끝나면 한 줄 기록. 이것만 반복해도 한 달 뒤 체감이 달라집니다.</p>"
+        "<p>타이머 20분. 위 목록에서 한 줄만 실행. "
+        "끝나면 한 줄 기록. 이게 한 달 쌓이면 결과가 달라집니다.</p>"
     )
 
     tldr = (
         "<h2>한 줄 요약</h2>"
-        "<p>작은 행동 + 한 줄 기록 + 주 1회 가볍게 조정. "
-        "무겁게 느껴지면 작게 줄이세요.</p>"
+        "<p>작은 행동 + 한 줄 기록 + 주 1회 가벼운 조정. 무거우면 한 단계 더 줄이세요.</p>"
     )
 
     cta = (
         "<div style='border:1px solid #ddd;padding:14px 16px;margin:22px 0;"
         "background:#fafafa;border-radius:10px;'>"
-        "<strong>오늘 바로 실행:</strong> 15분만 타이머 켜고, 한 줄만 실천해보세요."
-        "</div>"
+        "<strong>오늘 바로 실행:</strong> 15분만 타이머 켜고, 정말 작은 한 줄부터.</div>"
     )
 
     ko_body = "\n".join([intro] + sections + [pitfalls, example, tldr, cta])
@@ -967,62 +959,57 @@ def generate_post(category, auto_cfg):
     return title, body, img_query, seed_kw
 
 def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupang_links, amazon_links, dry_run=True):
-    # --- 생성(영/한 별도로) ---
+    # 1) 영어 본문 생성(항상 영어)
     title_en, body_en, seed_kw = generate_post_text(category, cfg["auto"])
-    imgs = openverse_search(f"{title_en} {category} " + " ".join(seed_kw or []),
-                        size=max(1, cfg["images"]["count"]),
-                        min_width=cfg["images"]["min_width"])
-    # 이미지 삽입(영문 본문 기준) + page_title 전달
-    html_en = enrich_online_images(body_en, imgs, page_title=title_en) if imgs else body_en
 
-    # Cloudinary 치환(선택)
-    cld_cfg = (cfg.get("cloudinary") or {})
-        if cld_cfg.get("enabled") and cld_cfg.get("cloud_name") and cld_cfg.get("api_key") and cld_cfg.get("api_secret"):
-        html_en = replace_imgs_to_cloudinary(html_en, cld_cfg)
-    # 1) 본문 이미지 2~3장 + hero
+    # 2) 본문 이미지 2~3장 삽입(무조건 enrich_with_images 사용)
     cld_cfg = cfg.get("cloudinary") or {}
-    html, hero_url = enrich_with_images(body, img_query, title, cld_cfg)
+    html_en, hero_url = enrich_with_images(body_en, f"{title_en} {category} " + " ".join(seed_kw or []), title_en, cld_cfg)
 
-    # 대표 이미지
-    hero_url = get_first_image_src(html_en)
-        if not hero_url:
-        html_en = _ensure_hero_image(html_en, title_en, category, cfg)
-        hero_url = get_first_image_src(html_en)
-
-    # 한글 버전 생성 (영문과 별개로)
+    # 3) 한국어 본문 생성(항상 한국어)
     ko_title, ko_body = generate_post_text_ko(category, cfg["auto"])
 
-    # 2) 한/영 병치(옵션)
+    # 4) 한/영 병치
     if (cfg.get("bilingual") or {}).get("enabled", True):
-        ko_title, ko_body = generate_post_text_ko(category, cfg["auto"])
-        merged_title, merged_html = build_bilingual_page(title_en, html_en, ko_title, ko_body, cfg)
-        title, html = merged_title, merged_html
+        title, html = build_bilingual_page(title_en, html_en, ko_title, ko_body, cfg)
+    else:
+        title, html = title_en, html_en
 
-    # 3) SEO/CTA/히어로 보정
+    # 5) 히어로 이미지 보강(없으면 생성)
+    html, ensured_hero = _ensure_hero_image(html, title)
+    hero_url = hero_url or ensured_hero or get_first_image_src(html)
+
+    # 6) SEO/CTA/품질 보강
     html = inject_seo_meta(title, html, hero_url, keywords=seed_kw)
     html = inject_cta_box(html, category, title, after_n=-1)
-    html, hero_url = _ensure_hero_image(html, title)
-
-    # 4) 품질 보정 + 광고/제휴
     html = strengthen_body_for_quality(html, category, title)
-    ads_cfg = cfg["ads"].get("adsense") or {}
+
+    # 7) 광고/제휴 — WP는 스크립트 광고 제외, Blogger/Tistory만 분산 광고
+    ads_cfg = (cfg["ads"] or {}).get("adsense") or {}
     ads_client, ads_slot = ads_cfg.get("client"), ads_cfg.get("slot")
 
-    # WP는 스크립트 광고 제외
     html_wp = inject_ads_and_affiliates(
-        html=html, adsense_code=None,
-        notice_html=cfg["coupang_notice"]["notice_html"], category=category,
-        affiliates_cfg=cfg["affiliates"], coupang_links=coupang_links, amazon_links=amazon_links,
+        html=html,
+        adsense_code=None,  # WP는 스크립트 광고 제외(406 회피)
+        notice_html=cfg["coupang_notice"]["notice_html"],
+        category=category,
+        affiliates_cfg=cfg["affiliates"],
+        coupang_links=coupang_links,
+        amazon_links=amazon_links,
         adsense_insert_after=ads_cfg.get("insert_after_paragraph", 4),
         affiliates_insert_at="end",
         adsense_marker=ads_cfg.get("marker"),
         notice_marker=cfg["coupang_notice"].get("marker"),
     )
-    # Blogger/Tistory는 분산광고 1~2개
+
     html_bt = inject_ads_and_affiliates(
-        html=html, adsense_code=None,
-        notice_html=cfg["coupang_notice"]["notice_html"], category=category,
-        affiliates_cfg=cfg["affiliates"], coupang_links=coupang_links, amazon_links=amazon_links,
+        html=html,
+        adsense_code=None,  # 먼저 공지/제휴만
+        notice_html=cfg["coupang_notice"]["notice_html"],
+        category=category,
+        affiliates_cfg=cfg["affiliates"],
+        coupang_links=coupang_links,
+        amazon_links=amazon_links,
         adsense_insert_after=ads_cfg.get("insert_after_paragraph", 4),
         affiliates_insert_at="end",
         adsense_marker=ads_cfg.get("marker"),
@@ -1030,30 +1017,27 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     )
     html_bt = inject_adsense_balanced(html_bt, ads_client, ads_slot, max_ads=2)
 
-    # 5) 채널 퍼블리시
+    # 8) 퍼블리시 공통 준비
     slug = slugify(title)
 
-    # WP: 대표이미지 업로드 → featured_media
-    wp_media = None
+    # 9) WordPress: 대표이미지 업로드 → featured_media + 본문 첫 이미지 src 교체(핫링크 회피)
     featured_id = None
     try:
-        if cfg["wordpress"]["enabled"] and hero_url and hero_url.startswith("http"):
+        if cfg["wordpress"]["enabled"] and hero_url and hero_url.startswith("http") and (not dry_run):
             base = (cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url") or "").rstrip("/")
-            wp_media = upload_media_to_wp(base, cfg["wordpress"]["username"], cfg["wordpress"]["app_password"], hero_url, filename_hint=title)
-            if wp_media:
-                featured_id = wp_media.get("id")
-                wp_media_url = wp_media.get("source_url") or hero_url
-
-            # ★ 본문 첫 이미지 src도 WP media URL로 바꿔서 핫링크/차단 회피
-            m = re.search(r'(<img[^>]+src=["\'])([^"\']+)(["\'])', html_wp, flags=re.I)
-            if m:
-                html_wp = html_wp.replace(m.group(2), wp_media_url, 1)
-
+            media = upload_media_to_wp(base, cfg["wordpress"]["username"], cfg["wordpress"]["app_password"], hero_url, filename_hint=title)
+            if media:
+                featured_id = media.get("id")
+                wp_media_url = media.get("source_url") or hero_url
+                # 본문 첫 이미지도 WP media URL로 교체
+                m = re.search(r'(<img[^>]+src=["\'])([^"\']+)(["\'])', html_wp, flags=re.I)
+                if m:
+                    html_wp = html_wp.replace(m.group(2), wp_media_url, 1)
             print("[WP] featured_media id:", featured_id)
     except Exception as e:
         print("[WARN] WP featured upload error:", e)
 
-    # 6-1) WordPress 게시
+    # 10) WordPress 게시
     if cfg["wordpress"]["enabled"]:
         if dry_run:
             print("[DRYRUN] WP(REST):", title, "| featured_media:", featured_id)
@@ -1066,7 +1050,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                     title, html_wp,
                     status=cfg["wordpress"]["default_status"],
                     slug=slug,
-                    featured_media=featured_id,   # ← publish_wordpress_rest()가 featured_media를 받도록 되어 있어야 함
+                    featured_media=featured_id,
                     strip_scripts=True,
                 )
                 print("WP(REST) OK:", res.get("link") or res.get("id"))
@@ -1074,32 +1058,49 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 import traceback
                 print("WP(REST) FAILED:", e)
                 traceback.print_exc()
-                        
+
+    # 11) Blogger 게시 (fetchImages=True)
     if cfg["blogger"]["enabled"]:
         if dry_run:
             print("[DRYRUN] Blogger:", title)
         else:
             try:
-                post = publish_blogger_with_image(cfg["blogger"]["blog_id"], title, html_bt, is_draft=not cfg["blogger"]["publish"], hero_url=hero_url)
+                post = publish_blogger_with_image(
+                    cfg["blogger"]["blog_id"], title, html_bt,
+                    is_draft=not cfg["blogger"]["publish"],
+                    hero_url=hero_url
+                )
                 print("Blogger OK:", post.get("url") or post.get("id"))
             except Exception as e:
                 print("[WARN] Blogger publish failed:", e)
 
-    # Naver(옵션) — 한국어 단독 + 쿠팡 꼬리
+    # 12) NAVER(옵션): 한국어 단독 + 쿠팡
     naver_enabled = (cfg.get("naver") or {}).get("enabled", False)
     if naver_enabled:
         try:
-            ko_title_only, ko_body_only, _ = generate_post_text(category, cfg["auto"])
-            html_naver = build_naver_html(ko_body_only, category, hero_url, coupang_links, cfg["coupang_notice"]["notice_html"])
+            ko_title_only, ko_body_only = generate_post_text_ko(category, cfg["auto"])
+            html_naver = build_naver_html(
+                ko_body=ko_body_only,
+                category=category,
+                hero_url=hero_url,
+                coupang_links=coupang_links,
+                notice_html=cfg["coupang_notice"]["notice_html"]
+            )
             if dry_run:
                 print("[DRYRUN] NAVER:", ko_title_only)
             else:
-                publish_naver_blog(ko_title_only, html_naver, category_no=(cfg.get("naver") or {}).get("category_no"))
+                publish_naver_blog(
+                    title=ko_title_only,
+                    content_html=html_naver,
+                    category_no=(cfg.get("naver") or {}).get("category_no")
+                )
         except Exception as e:
             print("[WARN] NAVER publish failed:", e)
 
+    # 13) Tistory pack
     pack_path = build_tistory_pack(title, html_bt)
     print("Tistory pack:", pack_path)
+
     return {"category": category, "title": title, "slug": slug, "tistory_pack": pack_path}
 
 def inject_ads_and_affiliates(
