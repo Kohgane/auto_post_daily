@@ -989,11 +989,11 @@ def build_bilingual_page(title_en: str, body_en: str, title_ko: str, body_ko: st
 # ========================= 이미지(Openverse) =========================
 def openverse_search(query: str | list, size=3, min_width=1200):
     def _picsum_fallback(qtext: str):
-    return [{
-        "url": "https://picsum.photos/1600/900.jpg",
-        "title": "photo", "creator": "", "source": "",
-        "thumbnail": "", "width": 1600, "height": 900,
-            }]
+        return [{
+            "url": "https://picsum.photos/1600/900.jpg",
+            "title": "photo", "creator": "", "source": "",
+            "thumbnail": "", "width": 1600, "height": 900,
+                }]
 
     if isinstance(query, (list, tuple)):
         q_str = " ".join([str(x) for x in query if x])
