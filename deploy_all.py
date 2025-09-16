@@ -978,7 +978,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     # Cloudinary 치환(선택)
     cld_cfg = (cfg.get("cloudinary") or {})
         if cld_cfg.get("enabled") and cld_cfg.get("cloud_name") and cld_cfg.get("api_key") and cld_cfg.get("api_secret"):
-            html_en = replace_imgs_to_cloudinary(html_en, cld_cfg)
+        html_en = replace_imgs_to_cloudinary(html_en, cld_cfg)
     # 1) 본문 이미지 2~3장 + hero
     cld_cfg = cfg.get("cloudinary") or {}
     html, hero_url = enrich_with_images(body, img_query, title, cld_cfg)
@@ -986,8 +986,8 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     # 대표 이미지
     hero_url = get_first_image_src(html_en)
         if not hero_url:
-            html_en = _ensure_hero_image(html_en, title_en, category, cfg)
-            hero_url = get_first_image_src(html_en)
+        html_en = _ensure_hero_image(html_en, title_en, category, cfg)
+        hero_url = get_first_image_src(html_en)
 
     # 한글 버전 생성 (영문과 별개로)
     ko_title, ko_body = generate_post_text_ko(category, cfg["auto"])
