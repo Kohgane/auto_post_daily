@@ -988,7 +988,8 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     # 2) 본문 이미지 2~3장 삽입(무조건 enrich_with_images 사용)
     # 2) 본문 이미지 삽입
     html_en, hero_url, chosen_imgs = enrich_with_images(body_en, f"{title_en} {category} " + " ".join(seed_kw or []), title_en, cld_cfg)
-
+    cfg = env_cfg()
+    cld_cfg = cfg.get("cloudinary", {})
     # 3) 한국어 본문 생성(항상 한국어)
     ko_title, ko_body = generate_post_text_ko(category, cfg["auto"])
 
@@ -1269,11 +1270,13 @@ def main():
     else: dry = (os.getenv("APPLY","").lower() != "true")
 
     cfg = env_cfg()
+    cld_cfg = cfg.get("cloudinary", {})
     print(
         "[CFG] WP enabled:", cfg["wordpress"]["enabled"], "site:", cfg["wordpress"]["site_url"],
         "| Blogger enabled:", cfg["blogger"]["enabled"], "publish:", cfg["blogger"]["publish"],
         "| Naver enabled:", (cfg.get("naver") or {}).get("enabled", False)
     )
+    
 
     coupang_links = load_json_if_exists("coupang_links.json")
     amazon_links  = load_json_if_exists("amazon_links.json")
