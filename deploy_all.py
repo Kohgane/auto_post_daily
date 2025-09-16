@@ -598,7 +598,8 @@ def generate_post_text(category, cfg_auto):
 
 def generate_post_text_ko(category, cfg_auto):
     # 한국어 전용 간단 변형(위 EN과 톤 유사)
-    return generate_post_text(category, cfg_auto)  # 이미 한국어로 생성하도록 구성
+    title, body, _ = generate_post_text(category, cfg_auto)
+    return title, body  # 이미 한국어로 생성하도록 구성
 
 def build_bilingual_page(title_en: str, body_en: str, title_ko: str, body_ko: str, cfg: dict):
     sep = (cfg.get("bilingual") or {}).get("title_separator", " / ")
