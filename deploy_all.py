@@ -1085,24 +1085,24 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
 
     # 4) 병치 페이지
     if (cfg.get("bilingual") or {}).get("enabled", True):
-        title, html_base = build_bilingual_page(title_en, html_en, ko_title, ko_body, cfg)
+        title, html = build_bilingual_page(title_en, html_en, ko_title, ko_body, cfg)
     else:
-        title, html_base = title_en, html_en
+        title, html = title_en, html_en
 
     # 5) 두 번째 이미지 → 한국어 시작 직전 삽입
-    html_base = inject_second_image_before_korean(html_base, chosen_imgs, title)
+    html = inject_second_image_before_korean(html, chosen_imgs, title)
 
     # 6) 히어로 보강
-    html_base, ensured_hero = _ensure_hero_image(html_base, title)
-    hero_url = hero_url or ensured_hero or get_first_image_src(html_base)
+    html, ensured_hero = _ensure_hero_image(html, title)
+    hero_url = hero_url or ensured_hero or get_first_image_src(html)
 
     # 7) SEO/CTA/품질 강화
-    html_base = inject_seo_meta(title, html_base, hero_url, keywords=seed_kw)
-    html_base = inject_cta_box(html_base, category, title, after_n=-1)
-    html_base = strengthen_body_for_quality(html_base, category, title)
+    html = inject_seo_meta(title, html, hero_url, keywords=seed_kw)
+    html = inject_cta_box(html, category, title, after_n=-1)
+    html = strengthen_body_for_quality(html, category, title)
     
     # 대표이미지를 __SELF_URL__로 감싸기
-    html_base = wrap_imgs_with_self_link(html_base)
+    html = wrap_imgs_with_self_link(html)
 
     # 6) SEO/CTA/품질 보강
     # html = inject_seo_meta(title, html, hero_url, keywords=seed_kw)
@@ -1114,7 +1114,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     ads_client, ads_slot = ads_cfg.get("client"), ads_cfg.get("slot")
 
     html_wp = inject_ads_and_affiliates(
-        html_base=html_base,
+        html=html,
         adsense_code=None,  # WP는 스크립트 광고 제외(406 회피)
         notice_html=cfg["coupang_notice"]["notice_html"],
         category=category,
@@ -1128,7 +1128,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     )
 
     html_bt = inject_ads_and_affiliates(
-        html_base=html_base,
+        html=html,
         adsense_code=None,  # 먼저 공지/제휴만
         notice_html=cfg["coupang_notice"]["notice_html"],
         category=category,
