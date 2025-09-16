@@ -1114,7 +1114,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     ads_client, ads_slot = ads_cfg.get("client"), ads_cfg.get("slot")
 
     html_wp = inject_ads_and_affiliates(
-        html=html,
+        html_base=html_base,
         adsense_code=None,  # WP는 스크립트 광고 제외(406 회피)
         notice_html=cfg["coupang_notice"]["notice_html"],
         category=category,
@@ -1128,7 +1128,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     )
 
     html_bt = inject_ads_and_affiliates(
-        html=html,
+        html_base=html_base,
         adsense_code=None,  # 먼저 공지/제휴만
         notice_html=cfg["coupang_notice"]["notice_html"],
         category=category,
