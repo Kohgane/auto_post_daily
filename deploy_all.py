@@ -364,7 +364,7 @@ def replace_imgs_to_cloudinary(html: str, cloud_cfg: dict) -> str:
 
     out = html
     for s in srcs:
-    original = s
+        original = s
     # ★ 추가: 리디렉트 따라가서 최종 URL 확보
         s = _resolve_final_url(s)
         # 나쁜 src는 곧바로 picsum 대체 (기존 로직 그대로)
