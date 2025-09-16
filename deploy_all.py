@@ -543,6 +543,23 @@ def inject_adsense_balanced(html: str, client: str | None, slot: str | None, max
                 out.append(ad); count += 1
     return "".join(out)
 
+# --- ADD: Blogger 안전용 이미지 정규화 (Cloudinary → jpg 고정)
+def normalize_images_for_blogger(html: str) -> str:
+    if not isinstance(html, str) or not html:
+        return html or ""
+    # Cloudinary URL이면 /upload/ 다음에 f_jpg 변환 파라미터 삽입
+    # 예: https://res.cloudinary.com/.../upload/v123/abc.jpg -> .../upload/f_jpg/v123/abc.jpg
+    def _force_jpg(m):
+        return m.group(0).replace("/upload/", "/upload/f_jpg/")
+    html = re.sub(r'https://res\.cloudinary\.com/[^"\']+/image/upload/[^"\']+',
+                  _force_jpg, html)
+    # 혹시 webp 등이 남아있다면 .jpg 확장으로 유도(미리보기/썸네일에서 문제 방지)
+    html = re.sub(r'(\.webp)(\?[^"\']*)?', '.jpg', html, flags=re.I)
+    # Blogger가 불필요 속성에 예민한 경우가 있어 loading/decoding을 제거(안전빵)
+    html = re.sub(r'\sloading="lazy"', '', html, flags=re.I)
+    html = re.sub(r'\sdecoding="async"', '', html, flags=re.I)
+    return html
+
 # ───────────────────────────────────────────────────────────────────────────────
 # 타이틀/본문 생성 (사람 톤)
 # ───────────────────────────────────────────────────────────────────────────────
@@ -655,7 +672,11 @@ def generate_post_text(category, cfg_auto):
         "</div>"
     )
 
-    body = "\n".join([intro, rules] + sections + [pitfalls, example, tldr, cta])
+    asides = [
+      "<p><em>Quick note:</em> I keep a tiny checklist in my notes app.</p>",
+      "<p><em>Reality check:</em> when I skipped notes, tomorrow got harder.</p>"
+    ]
+    body = body + random.choice(asides)
 
     # 품질 목표(최소 단어수)
     target = env_cfg().get("quality", {}).get("min_words", 1200)
@@ -742,7 +763,11 @@ def generate_post_text_ko(category, cfg_auto):
         "<strong>오늘 바로 실행:</strong> 15분만 타이머 켜고, 정말 작은 한 줄부터.</div>"
     )
 
-    ko_body = "\n".join([intro] + sections + [pitfalls, example, tldr, cta])
+    asides_ko = [
+      "<p><em>제 경험:</em> 저는 보통 10분 타이머부터 시작해요.</p>",
+      "<p><em>솔직히:</em> 기록을 건너뛰면 다음날 시작이 더 힘들더라고요.</p>"
+    ]
+    ko_body = ko_body + random.choice(asides_ko)
     return ko_title, ko_body
 
 def _inject_second_image_before_korean(merged_en_html: str, ko_heading_html: str, chosen_imgs: list, page_title: str) -> str:
@@ -842,6 +867,13 @@ def upload_media_to_wp(base_or_xmlrpc_url: str, username: str, app_password: str
         print("[WARN] upload_media_to_wp failed:", e)
         return None
 
+def wrap_imgs_with_self_link(html: str) -> str:
+    def repl(m):
+        before, src, after = m.group(1), m.group(2), m.group(3)
+        return f'{before}<a href="__SELF_URL__"><img src="{src}"{after}></a>'
+    return re.sub(r'(<img[^>]+src=["\'])([^"\']+)(["\'][^>]*>)',
+              repl, html, flags=re.I)
+
 
 def publish_wordpress_rest(site_or_xmlrpc_url: str, username: str, app_password: str,
                            title: str, content_html: str, status: str = "publish",
@@ -909,6 +941,9 @@ def build_naver_html(ko_body: str, category: str, hero_url: str | None, coupang_
     affiliate_block = "<hr/>\n" + "\n".join(tail) if tail else ""
     html = "\n".join([notice_html or "", hero, ko_body, affiliate_block])
     return _strip_scripts(html)
+
+def replace_self_link(html: str, url: str) -> str:
+    return html.replace('__SELF_URL__', url)
 
 # ───────────────────────────────────────────────────────────────────────────────
 # 파일 I/O
@@ -1063,6 +1098,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         notice_marker=cfg["coupang_notice"].get("marker"),
     )
     html_bt = inject_adsense_balanced(html_bt, ads_client, ads_slot, max_ads=2)
+    html_bt = normalize_images_for_blogger(html_bt)   # ★ 여기서 한 번 더 보정
 
     # 8) 퍼블리시 공통 준비
     slug = slugify(title)
@@ -1209,7 +1245,7 @@ def inject_ads_and_affiliates(
     out = _strip_markers(out, adsense_marker, notice_marker)
     out = _dedup_paragraphs(out, max_repeats=1)
     return out
-
+            
 def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
     meta, html, slug, title, post_dir, category = simple_load(path)
     html = html or ""
