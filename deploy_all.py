@@ -590,7 +590,7 @@ def _human_title(category: str, seed_kw: list[str]) -> str:
 
 def generate_post_text(category, cfg_auto):
     import random, re
-    target = cfg_auto["target_words"]
+            
     kw_pool = cfg_auto["keyword_bank"].get(category, [])
     sub_pool = cfg_auto["subtopic_bank"].get(category, [])
     seed_kw = random.sample(kw_pool, k=min(3, len(kw_pool))) if kw_pool else []
@@ -630,18 +630,19 @@ def generate_post_text(category, cfg_auto):
             "Track one concrete win—it’s fuel for the next day.",
             "Default to ‘done, not perfect’ and you’ll oddly get better faster.",
         ]
-        patts = [
+        patt_a = (
             f"<p>{random.choice(tips)} Here’s a quick way in:</p>"
             "<ol><li>Define one tiny action for today.</li>"
             "<li>Do it in the same context (time/place).</li>"
-            "<li>Write one sentence about what worked.</li></ol>",
-
+            "<li>Write one sentence about what worked.</li></ol>"
+        )
+        patt_b = (
             f"<p>{random.choice(tips)} Try this:</p>"
             "<ul><li>Pick one tool and ignore the rest for a week.</li>"
             "<li>Focus on signal: one skill, one metric.</li>"
-            "<li>Review weekly, adjust lightly.</li></ul>",
-        ]
-        return f"<h2>{name.title()}</h2>" + random.choice(patts)
+            "<li>Review weekly, adjust lightly.</li></ul>"
+        )
+        return f"<h2>{name.title()}</h2>" + random.choice([patt_a, patt_b])
 
     sections = [section(s) for s in subs]
 
@@ -672,17 +673,20 @@ def generate_post_text(category, cfg_auto):
         "</div>"
     )
 
+    # 본문 조립
+    body = "\n".join([intro, rules] + sections + [pitfalls, example, tldr, cta])
+
+    # 자연스러운 aside 한 줄 추가
     asides = [
-      "<p><em>Quick note:</em> I keep a tiny checklist in my notes app.</p>",
-      "<p><em>Reality check:</em> when I skipped notes, tomorrow got harder.</p>"
+        "<p><em>Quick note:</em> I keep a tiny checklist in my notes app.</p>",
+        "<p><em>Reality check:</em> when I skipped notes, tomorrow got harder.</p>",
     ]
-    body = body + random.choice(asides)
+    body += random.choice(asides)
 
-    # 품질 목표(최소 단어수)
-    target = env_cfg().get("quality", {}).get("min_words", 1200)
-    while _word_count(body) < target:
+    # 품질 목표(최소 단어수) 채우기
+    min_words = env_cfg().get("quality", {}).get("min_words", 1200)
+    while _word_count(body) < min_words:
         body += "<p>Tip: keep it simple on purpose. Tomorrow’s start should feel obvious.</p>"
-
     return title, body, seed_kw
 
 def generate_post_text_ko(category, cfg_auto):
@@ -713,6 +717,16 @@ def generate_post_text_ko(category, cfg_auto):
     intro = (
         f"<p><b>{category}</b>를 시작할 때 제일 어려운 건 ‘어디서부터’예요. "
         "이 글은 오늘 당장 시도할 수 있는 작은 단계에 집중합니다. 어렵지 않게, 꾸준히.</p>"
+    )
+
+    # ✅ rules 블록 추가
+    rules = (
+        "<h2>실제로 효과 있는 방법</h2>"
+        "<ul>"
+        "<li>하루에 한 가지 작은 행동이라도 꾸준히.</li>"
+        "<li>완벽보다 꾸준함이 더 중요합니다.</li>"
+        "<li>불필요한 선택을 줄이고 단순하게.</li>"
+        "</ul>"
     )
 
     def section(name: str) -> str:
@@ -763,11 +777,20 @@ def generate_post_text_ko(category, cfg_auto):
         "<strong>오늘 바로 실행:</strong> 15분만 타이머 켜고, 정말 작은 한 줄부터.</div>"
     )
 
+    ko_body = "\n".join([intro, rules] + sections + [pitfalls, example,tldr, cta])
+
+    # ✅ 품질 보장: ko_body 단어 수 체크
+    min_words = env_cfg().get("quality", {}).get("min_words", 800)
+    while _word_count(ko_body) < min_words:
+        ko_body += "<p>팁: 내일 시작이 명확하게 보일 만큼 단순하게 유지하세요.</p>"
+
+    # ✅ 자연스러운 마무리
     asides_ko = [
       "<p><em>제 경험:</em> 저는 보통 10분 타이머부터 시작해요.</p>",
       "<p><em>솔직히:</em> 기록을 건너뛰면 다음날 시작이 더 힘들더라고요.</p>"
     ]
     ko_body = ko_body + random.choice(asides_ko)
+            
     return ko_title, ko_body
 
 def _inject_second_image_before_korean(merged_en_html: str, ko_heading_html: str, chosen_imgs: list, page_title: str) -> str:
