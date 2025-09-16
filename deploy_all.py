@@ -553,6 +553,8 @@ def _human_title(category: str, seed_kw: list[str]) -> str:
     return f"{base} ({year})"
 
 def generate_post_text(category, cfg_auto):
+    import random, re
+    target = cfg_auto["target_words"]
     kw_pool = cfg_auto["keyword_bank"].get(category, [])
     sub_pool = cfg_auto["subtopic_bank"].get(category, [])
     seed_kw = random.sample(kw_pool, k=min(3, len(kw_pool))) if kw_pool else []
@@ -562,47 +564,87 @@ def generate_post_text(category, cfg_auto):
 
     # 사람 톤 도입부
     intros = [
-        f"<p>솔직히 <b>{category}</b> 시작할 때 정보가 너무 많죠. 그래서 저는 몇 달 동안 이것저것 해 보며 "
-        "정말 필요한 것만 추렸습니다. 아래만 따라가도 충분히 손에 익어요.</p>",
-        f"<p><b>{category}</b>를 처음 해보면 막막한데요, 저는 ‘작은 단계’만 남기고 다 털어냈습니다. "
-        "오늘 당장 해볼 수 있는 것들만 담았어요.</p>",
-        f"<p>{category.title()}는 복잡할 필요가 없습니다. 짧은 체크리스트, 피해야 할 함정, 그리고 제가 직접 써본 "
-        "간단한 루틴까지 한 번에 정리했습니다.</p>",
+        f"<p>Let’s be honest: getting into <b>{category}</b> can feel noisy. Too many tips, too little signal. "
+        "Here’s the version I wish I had on day one — short, practical, repeatable.</p>",
+        f"<p>If you’ve been circling <b>{category}</b> for a while, consider this a friendly push. "
+        "Simple steps, tiny wins, zero overwhelm.</p>",
+        f"<p><b>{category.title()}</b> doesn’t need a perfect plan. It needs a 20-minute block, "
+        "one clear action, and a place to jot down what worked. That’s it.</p>",
     ]
     intro = random.choice(intros)
 
     advice_lines = [
-        "완벽 대신 꾸준함. 하루 10~20분만 유지해도 결과가 달라집니다.",
-        "기록을 남기면 다음 시도가 쉬워집니다. 한 줄이면 충분해요.",
-        "한 번에 다 하지 말고, 오늘은 하나만. 내일은 거기서 한 걸음만 보태세요.",
+        "<h2>What actually works</h2>"
+        "<ul>"
+        "<li>Keep it small but daily. Ten minutes beats zero.</li>"
+        "<li>Write one line after — what worked, what didn’t.</li>"
+        "<li>Adjust weekly, not hourly. Consistency first.</li>"
+        "</ul>"
     ]
 
-    sections = []
-    for s in subs:
-        advice = random.choice(advice_lines)
-        sections.append(
-            f"<h2>{s.title()}</h2>"
-            f"<p>{advice} 특히 <i>{s.lower()}</i>를 시작한다면 아래처럼 가볍게 적용해보세요.</p>"
-            "<ul><li>오늘 당장 실행할 한 가지 정하기</li>"
-            "<li>같은 시간·장소에서 반복해 루틴 고정</li>"
-            "<li>주 1회만 조정(욕심 줄이고 지속 우선)</li></ul>"
+    # 작동하는 규칙 3가지
+    rules = (
+        "<h2>What actually works</h2>"
+        "<ul>"
+        "<li>Keep it small but daily. Ten minutes beats zero.</li>"
+        "<li>Write one line after — what worked, what didn’t.</li>"
+        "<li>Adjust weekly, not hourly. Consistency first.</li>"
+        "</ul>"
+    )
+
+    # 소주제 섹션들
+    def section(name: str) -> str:
+        lines = [
+            "Start embarrassingly small and let momentum do the heavy lifting.",
+            "Pick a time/place you can repeat; make it boringly easy to begin.",
+            "Capture a concrete win; this makes showing up tomorrow simpler.",
+        ]
+        tip = random.choice(lines)
+        return (
+            f"<h2>{name.title()}</h2>"
+            f"<p>{tip} Here’s a quick way in:</p>"
+            "<ol>"
+            "<li>Define one tiny action you’ll finish today.</li>"
+            "<li>Do it in the same context (time/place).</li>"
+            "<li>Leave one breadcrumb for tomorrow — a note or a prepped file.</li>"
+            "</ol>"
         )
 
-    checklist = (
-        "<h2>Quick Checklist</h2>"
-        "<ul><li>20–30분 블록 확보</li><li>하위 주제 하나만 선택</li><li>마지막에 한 줄 기록</li></ul>"
-    )
-    summary = (
-        "<h2>Summary</h2>"
-        "<p>크게 시작하는 것보다 작게 오래 가는 편이 더 멀리 갑니다. "
-        "‘시도 → 한 줄 기록 → 내일 한 걸음 개선’ 이 루프만 지키면 충분해요.</p>"
-    )
-    cta_box = (
-        "<div style='border:1px solid #ddd;padding:15px;margin:20px 0;background:#fafafa;border-radius:8px;'>"
-        "<strong>👉 오늘 바로 시도해보기</strong><br/>지금 손에 잡히는 것부터, 10분이면 됩니다.</div>"
+    sections = [section(s) for s in subs]
+
+    # 흔한 실수
+    pitfalls = (
+        "<h2>Common mistakes</h2>"
+        "<ul>"
+        "<li>Collecting tips instead of practicing.</li>"
+        "<li>Changing tools every week.</li>"
+        "<li>Making plans so big you avoid them.</li>"
+        "</ul>"
     )
 
-    body = "\n".join([intro] + sections + [checklist, summary, cta_box])
+    # 예시 한 컷
+    example = (
+        "<h2>A quick example</h2>"
+        "<p>Block 20 minutes. Do one pass from the list above. "
+        "Write one sentence: what moved the needle? That’s your system.</p>"
+    )
+
+    # TL;DR
+    tldr = (
+        "<h2>TL;DR</h2>"
+        "<p>Small action + daily note + weekly tweak. "
+        "If it feels heavy, you made it too big. Shrink it.</p>"
+    )
+
+    # CTA
+    cta = (
+        "<div style='border:1px solid #ddd;padding:14px 16px;margin:22px 0;"
+        "background:#fafafa;border-radius:10px;'>"
+        "<strong>Try this today:</strong> set a 15-minute timer, pick one line from above, and do just that."
+        "</div>"
+    )
+
+    body = "\n".join([intro, rules] + sections + [pitfalls, example, tldr, cta])
 
     # 길이 보정(품질)
     target = env_cfg().get("quality", {}).get("min_words", 1200)
@@ -612,9 +654,85 @@ def generate_post_text(category, cfg_auto):
     return title, body, seed_kw
 
 def generate_post_text_ko(category, cfg_auto):
-    # 한국어 전용 간단 변형(위 EN과 톤 유사)
-    title, body, _ = generate_post_text(category, cfg_auto)
-    return title, body  # 이미 한국어로 생성하도록 구성
+    import random, re
+
+    title_bank = {
+        "fashion": ["부담 없이 시작하는 스타일 루틴", "캡슐 워드로브, 어렵지 않게"],
+        "coffee": ["집에서 카페처럼: 시작 가이드", "핸드드립, 오늘부터 가볍게"],
+        "koreanbeauty": ["아침 루틴 최소화, 효과 최대화", "수분·차단·장벽부터 단단하게"],
+        "travel": ["2일 도시 여행, 실전 템플릿", "짐은 가볍게, 경험은 풍성하게"],
+        "photography": ["자연광 촬영, 당장 써먹는 포인트", "구도는 간단하게, 결과는 깔끔하게"],
+        "self-improvement": ["작지만 진짜 유지되는 루틴", "시간을 아끼는 작은 습관"],
+        "music": ["귀가 트이는 플레이리스트", "히트곡 말고, 취향 기르는 법"],
+        "movies": ["영화 기록, 꾸준히 남기는 방법", "보면서 배우는 촬영 포인트"],
+        "tech": ["바로 쓰는 자동화 한 가지", "AI, 부담 없이 적응하기"],
+        "health": ["하루 10분 루틴으로 몸 트기", "잠부터 바로잡는 건강 습관"],
+        "books": ["매일 읽고 남기는 독서 루틴", "하이라이트를 기록으로"],
+        "economy": ["경제 상식, 핵심만 빠르게", "금리·물가 쉽게 읽는 법"],
+        "crypto": ["지갑 보안과 기본 개념", "초보를 위한 간단 규칙"],
+        "kcafes": ["한국의 큰 예쁜 카페들", "시그니처 음료·포토 스팟 총정리"],
+    }
+    ko_title = random.choice(title_bank.get(category, [f"{category} 시작 가이드"]))
+
+    # 소주제 2~3개
+    sub_pool = cfg_auto["subtopic_bank"].get(category, [])
+    subs = random.sample(sub_pool, k=min(3, len(sub_pool))) if sub_pool else []
+
+    # 자연스러운 도입
+    intro = (
+        f"<p><b>{category}</b>를 시작할 때 가장 어려운 건 ‘어디서부터’죠. "
+        "이 글은 복잡한 이론보다, 오늘 당장 해볼 수 있는 작은 단계에 초점을 맞췄습니다.</p>"
+    )
+
+    def section(name: str) -> str:
+        lines = [
+            "부담을 낮추고, 작게라도 꾸준히 반복하세요.",
+            "같은 시간·장소에서 시작하면 시작 장벽이 크게 낮아집니다.",
+            "오늘의 작은 성과를 한 줄로 적어두면 내일이 쉬워집니다.",
+        ]
+        tip = random.choice(lines)
+        return (
+            f"<h2>{name}</h2>"
+            f"<p>{tip} 바로 이렇게 해보세요.</p>"
+            "<ol>"
+            "<li>오늘 ‘하나’만 정하고 끝내기</li>"
+            "<li>항상 같은 맥락(시간/장소)에서 시작하기</li>"
+            "<li>마지막에 한 줄 기록 남기기</li>"
+            "</ol>"
+        )
+
+    sections = [section(s) for s in subs]
+
+    pitfalls = (
+        "<h2>자주 하는 실수</h2>"
+        "<ul>"
+        "<li>계획만 크고 실행은 없는 경우</li>"
+        "<li>도구를 자주 바꾸는 경우</li>"
+        "<li>완벽하려다 시작 자체를 미루는 경우</li>"
+        "</ul>"
+    )
+
+    example = (
+        "<h2>바로 해보는 예시</h2>"
+        "<p>20분을 블록으로 잡고, 위 목록에서 한 줄만 실행하세요. "
+        "끝나면 한 줄 기록. 이것만 반복해도 한 달 뒤 체감이 달라집니다.</p>"
+    )
+
+    tldr = (
+        "<h2>한 줄 요약</h2>"
+        "<p>작은 행동 + 한 줄 기록 + 주 1회 가볍게 조정. "
+        "무겁게 느껴지면 작게 줄이세요.</p>"
+    )
+
+    cta = (
+        "<div style='border:1px solid #ddd;padding:14px 16px;margin:22px 0;"
+        "background:#fafafa;border-radius:10px;'>"
+        "<strong>오늘 바로 실행:</strong> 15분만 타이머 켜고, 한 줄만 실천해보세요."
+        "</div>"
+    )
+
+    ko_body = "\n".join([intro] + sections + [pitfalls, example, tldr, cta])
+    return ko_title, ko_body
 
 def build_bilingual_page(title_en: str, body_en: str, title_ko: str, body_ko: str, cfg: dict):
     sep = (cfg.get("bilingual") or {}).get("title_separator", " / ")
@@ -849,15 +967,36 @@ def generate_post(category, auto_cfg):
     return title, body, img_query, seed_kw
 
 def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupang_links, amazon_links, dry_run=True):
+    # --- 생성(영/한 별도로) ---
+    title_en, body_en, seed_kw = generate_post_text(category, cfg["auto"])
+    imgs = openverse_search(f"{title_en} {category} " + " ".join(seed_kw or []),
+                        size=max(1, cfg["images"]["count"]),
+                        min_width=cfg["images"]["min_width"])
+    # 이미지 삽입(영문 본문 기준) + page_title 전달
+    html_en = enrich_online_images(body_en, imgs, page_title=title_en) if imgs else body_en
+
+    # Cloudinary 치환(선택)
+    cld_cfg = (cfg.get("cloudinary") or {})
+    if cld_cfg.get("enabled") and cld_cfg.get("cloud_name") and cld_cfg.get("api_key") and cld_cfg.get("api_secret"):
+    html_en = replace_imgs_to_cloudinary(html_en, cld_cfg)
     # 1) 본문 이미지 2~3장 + hero
     cld_cfg = cfg.get("cloudinary") or {}
     html, hero_url = enrich_with_images(body, img_query, title, cld_cfg)
 
+    # 대표 이미지
+    hero_url = get_first_image_src(html_en)
+    if not hero_url:
+    html_en = _ensure_hero_image(html_en, title_en, category, cfg)
+    hero_url = get_first_image_src(html_en)
+
+    # 한글 버전 생성 (영문과 별개로)
+    ko_title, ko_body = generate_post_text_ko(category, cfg["auto"])
+
     # 2) 한/영 병치(옵션)
     if (cfg.get("bilingual") or {}).get("enabled", True):
         ko_title, ko_body = generate_post_text_ko(category, cfg["auto"])
-        merged_title, merged_body = build_bilingual_page(title, html, ko_title, ko_body, cfg)
-        title, html = merged_title, merged_body
+        merged_title, merged_html = build_bilingual_page(title_en, html_en, ko_title, ko_body, cfg)
+        title, html = merged_title, merged_html
 
     # 3) SEO/CTA/히어로 보정
     html = inject_seo_meta(title, html, hero_url, keywords=seed_kw)
