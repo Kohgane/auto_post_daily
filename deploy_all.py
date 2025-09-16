@@ -818,16 +818,15 @@ def _inject_second_image_before_korean(merged_en_html: str, ko_heading_html: str
     # 영어 본문 끝 → 두 번째 이미지 → 한국어 헤더 로 이어 붙임
     return merged_en_html + "\n" + second_fig + "\n" + ko_heading_html
 
-def build_bilingual_page(title_en: str, body_en: str, title_ko: str, body_ko: str, cfg: dict, second_src: str | None = None):
+def build_bilingual_page(title_en: str, body_en_with_imgs: str, title_ko: str, body_ko: str, cfg: dict, second_src: str | None = None):
     sep = (cfg.get("bilingual") or {}).get("title_separator", " / ")
     label_en = (cfg.get("bilingual") or {}).get("label_en", "English")
     label_ko = (cfg.get("bilingual") or {}).get("label_ko", "한국어")
 
     merged_title = f"{title_en}{sep}{title_ko}"
-    merged_body = (
-        f'<h2 style="margin-top:0">{label_en}</h2>\n{body_en}\n<hr/>\n<!--KO_START-->\n'
-        f'<h2>{label_ko}</h2>\n{body_ko}'
-    )
+    merged_title = title_ko or title_en
+
+    merged_body = f'{body_en_with_imgs}\n<hr/>\n<!--KO_START-->\n{body_ko}'
 
     # 두 번째 이미지 src가 있다면 KO 시작 직전에 넣어줌
     if second_src:
@@ -965,9 +964,10 @@ def publish_blogger_with_update(blog_id, title, content, is_draft=False):
     post = service.posts().insert(blogId=blog_id, body=body, isDraft=is_draft, fetchImages=True).execute()
     post_id = post.get("id"); post_url = post.get("url")
 
-    if post_url and "__SELF_URL__" in content:
-        # 2) Self URL 치환 후 곧바로 update
-        updated_html = replace_self_link(content, post_url)
+    # 2) 대표이미지 클릭 링크 적용: 첫 IMG만 감싸기
+    if post_url:
+        # 주의: Blogger는 업데이트 시 fetchImages 옵션 없이 update
+        updated_html = wrap_first_img_with_link(content, post_url)
         upd_body = {'kind': 'blogger#post', 'id': post_id, 'title': title, 'content': updated_html}
         post = service.posts().update(blogId=blog_id, postId=post_id, body=upd_body, publish=not is_draft).execute()
     return post
@@ -1008,18 +1008,50 @@ def build_naver_html(ko_body: str, category: str, hero_url: str | None, coupang_
     html = "\n".join([notice_html or "", hero, ko_body, affiliate_block])
     return _strip_scripts(html)
 
-# NEW: <img>를 __SELF_URL__로 감싸기 (WP/Tistory용)
-def wrap_imgs_with_self_link(html: str) -> str:
-    def repl(m):
-        before, src, after = m.group(1), m.group(2), m.group(3)
-        return f'{before}<a href="__SELF_URL__"><img src="{src}"{after}></a>'
-    return re.sub(r'(<img[^>]+src=["\'])([^"\']+)(["\'][^>]*>)', repl, html, flags=re.I)
+# ───────────────────────────────────────────────────────────────────────────────
+# 대표이미지 래핑/치환 유틸 (ADD / REPLACE)
+# ───────────────────────────────────────────────────────────────────────────────
 
-# NEW: <a href="__SELF_URL__"><img ...></a>  →  <img ...> 로 언랩 (Blogger용)
-def unwrap_img_self_link(html: str) -> str:
+def wrap_first_img_with_link(html: str, post_url: str) -> str:
+    """
+    본문에서 '첫 번째 <img>'만 <a href="post_url">로 감싸서
+    '대표이미지 클릭 → 본문' 동작을 만든다. (발행 후에만 수행)
+    이미 링크로 감싸져 있으면 건너뜀.
+    """
     if not isinstance(html, str) or not html:
         return html or ""
-    # a(__SELF_URL__) 바로 감싼 img를 img로만 치환
+    # 이미 <a ...><img ...></a> 인지 확인
+    pat_wrapped = re.compile(r'<a\s+[^>]*>\s*<img[^>]+>\s*</a>', re.I)
+    if pat_wrapped.search(html):
+        return html  # 이미 래핑되어 있으면 그대로
+
+    # 첫 번째 <img ...>만 찾아서 감싼다.
+    def _wrap_first(m):
+        return f'<a href="{post_url}">{m.group(0)}</a>'
+    return re.sub(r'<img[^>]+>', _wrap_first, html, count=1, flags=re.I)
+
+
+def wrap_first_img_with_placeholder(html: str) -> str:
+    """
+    Tistory 팩용: 첫 이미지만 __SELF_URL__ placeholder로 감싼다.
+    (나중에 수동 발행 후 실제 URL로 일괄 치환)
+    """
+    if not isinstance(html, str) or not html:
+        return html or ""
+    # 이미 래핑되었다면 그대로
+    if re.search(r'<a\s+href=["\']__SELF_URL__["\']', html, re.I):
+        return html
+    def _wrap_first(m):
+        return f'<a href="__SELF_URL__">{m.group(0)}</a>'
+    return re.sub(r'<img[^>]+>', _wrap_first, html, count=1, flags=re.I)
+
+def unwrap_img_self_link(html: str) -> str:
+    """
+    Blogger 사전 발행용: a(__SELF_URL__)로 감싼 img를 'img 단독'으로 언랩.
+    fetchImages=True가 이미지 수집을 제대로 하도록 보장.
+    """
+    if not isinstance(html, str) or not html:
+        return html or ""
     return re.sub(
         r'<a\s+href=["\']__SELF_URL__["\'][^>]*>\s*(<img[^>]+>)\s*</a>',
         r'\1',
@@ -1027,9 +1059,8 @@ def unwrap_img_self_link(html: str) -> str:
         flags=re.I
     )
 
-
 def replace_self_link(html: str, url: str) -> str:
-    return html.replace('__SELF_URL__', url)
+    return (html or "").replace('__SELF_URL__', url)
 
 # ───────────────────────────────────────────────────────────────────────────────
 # 파일 I/O
@@ -1159,11 +1190,12 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     # ── 여기서부터 플랫폼별 HTML 분기 ──
     # WP/Tistory: 대표이미지 포함 모든 img를 __SELF_URL__로 감싸서 "클릭 → 본문" 동작 준비
     html_wp_pre = wrap_imgs_with_self_link(html)
-    html_tis_pre = html_wp_pre  # Tistory 팩에도 동일하게 넣어둠(추후 수동 발행시 __SELF_URL__ 교체 가능)
+    html_bt_pre = normalize_images_for_blogger(unwrap_img_self_link(html))  # Blogger: 언랩 + 정규화
+    # html_tis_pre = html_wp_pre  # Tistory 팩에도 동일하게 넣어둠(추후 수동 발행시 __SELF_URL__ 교체 가능)
 
     # Blogger: fetchImages 깨지지 않도록, 래퍼 제거 + jpg 강제 + 속성 정리
-    html_blogger_pre = unwrap_img_self_link(html)
-    html_blogger_pre = normalize_images_for_blogger(html_blogger_pre)
+    # html_blogger_pre = unwrap_img_self_link(html)
+    # html_blogger_pre = normalize_images_for_blogger(html_blogger_pre)
 
     # 6) SEO/CTA/품질 보강
     # html = inject_seo_meta(title, html, hero_url, keywords=seed_kw)
@@ -1189,7 +1221,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     )
 
     html_bt = inject_ads_and_affiliates(
-        html=html_blogger_pre,
+        html=html_bt_pre,
         adsense_code=None,  # 먼저 공지/제휴만
         notice_html=cfg["coupang_notice"]["notice_html"],
         category=category,
@@ -1270,18 +1302,16 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 print("WP(REST) OK:", wp_url)
 
                 # Self URL 치환 → 1회 업데이트
-                if wp_id and wp_url and "__SELF_URL__" in html_wp:
-                    new_html = replace_self_link(html_wp, wp_url)
-                    try:
+                # 발행 후: 첫 이미지에 본문 링크 적용
+                if wp_id and wp_url:
+                    updated_html = wrap_first_img_with_link(html_wp, wp_url)
+                    if updated_html != html_wp:
                         update_wordpress_post_content(
                             cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
                             cfg["wordpress"]["username"], cfg["wordpress"]["app_password"],
                             wp_id, new_html
                         )
-                        print("WP updated with self links.")
-                    except Exception as e:
-                        print("[WARN] WP update failed:", e)
-
+                        print("WP updated: featured image now links to post")
             except Exception as e:
                 import traceback
                 print("[WARN] WP publish flow failed:", e)
@@ -1290,27 +1320,21 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         if cfg["wordpress"]["enabled"]:
             print("[DRYRUN] WP(REST):", title, "| featured_media:", featured_id)
 
-    # 11) Blogger 게시 (fetchImages=True)
-    bl_url = None
+    # 10) Blogger: 발행(언랩/정규화) → 발행 후 즉시 업데이트로 '대표이미지 링크' 적용
     if cfg["blogger"]["enabled"]:
         if dry_run:
             print("[DRYRUN] Blogger:", title)
         else:
             try:
-                # Blogger는 본문에서 __SELF_URL__을 먼저 #로 대체 후 게시 → 응답 URL로 교체 불가
-                # 대신 게시 전 임시로 __SELF_URL__ → '#' 로 바꿔 전송(실제 랜딩은 카드/링크에서 해결)
-                html_blogger_final = replace_self_link(html_bt, "#")
-                post = publish_blogger_with_image(
+                post = publish_blogger_with_update(
                     cfg["blogger"]["blog_id"], title, html_bt,
-                    is_draft=not cfg["blogger"]["publish"],
-                    hero_url=hero_url
+                    is_draft=not cfg["blogger"]["publish"]
                 )
-                bl_url = post.get("url")
-                print("Blogger OK:", bl_url or post.get("id"))
+                print("Blogger OK:", post.get("url") or post.get("id"))
             except Exception as e:
                 print("[WARN] Blogger publish failed:", e)
 
-    # 12) NAVER(옵션): 한국어 단독 + 쿠팡
+    # 11) NAVER(옵션): 변화 없음
     naver_enabled = (cfg.get("naver") or {}).get("enabled", False)
     if naver_enabled:
         try:
@@ -1333,8 +1357,9 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         except Exception as e:
             print("[WARN] NAVER publish failed:", e)
 
-    # 13) Tistory pack
-    pack_path = build_tistory_pack(title, html_tis_pre)
+    # 12) Tistory pack: 첫 이미지만 placeholder로 래핑해서 저장 (__SELF_URL__ 치환 전제)
+    html_tis = wrap_first_img_with_placeholder(html)
+    pack_path = build_tistory_pack(title, html_tis)
     print("Tistory pack:", pack_path)
 
     return {"category": category, "title": title, "slug": slug, "tistory_pack": pack_path}
