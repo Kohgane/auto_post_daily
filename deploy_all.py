@@ -644,6 +644,21 @@ def build_cta_box(category: str, title: str) -> str:
         '</div>'
     )
 
+def _safe_hero_url(url: str | None) -> str | None:
+    """다운로드가 확실한 URL만 통과. 안 되면 picsum으로 대체."""
+    if not url or not url.startswith("http"):
+        return "https://picsum.photos/1600/900.jpg"
+    try:
+        headers = {"User-Agent": "BlogAutoPublisher/2 (+github-actions)"}
+        r = requests.get(url, timeout=12, headers=headers, allow_redirects=True)
+        r.raise_for_status()
+        ct = (r.headers.get("Content-Type") or "").lower()
+        if not ct.startswith("image/"):
+            return "https://picsum.photos/1600/900.jpg"
+        return r.url  # 최종 이미지 URL
+    except Exception:
+        return "https://picsum.photos/1600/900.jpg"
+
 def inject_cta_box(html: str, category: str, title: str, after_n: int = -1) -> str:
     box = build_cta_box(category, title)
     if after_n == -1:
@@ -973,16 +988,12 @@ def build_bilingual_page(title_en: str, body_en: str, title_ko: str, body_ko: st
 
 # ========================= 이미지(Openverse) =========================
 def openverse_search(query: str | list, size=3, min_width=1200):
-    def _unsplash_fallback(qtext: str):
-        from urllib.parse import quote_plus
-        cfg = env_cfg().get("fallback_images", {})
-        size_hint = (cfg or {}).get("unsplash_size", "1600x900")
-        q_encoded = quote_plus(qtext or "blog")
-        return [{
-            "url": f"https://source.unsplash.com/{size_hint}/?{q_encoded}",
-            "title": "photo", "creator": "", "source": "",
-            "thumbnail": "", "width": 0, "height": 0
-        }]
+    def _picsum_fallback(qtext: str):
+    return [{
+        "url": "https://picsum.photos/1600/900.jpg",
+        "title": "photo", "creator": "", "source": "",
+        "thumbnail": "", "width": 1600, "height": 900,
+    }]
 
     if isinstance(query, (list, tuple)):
         q_str = " ".join([str(x) for x in query if x])
@@ -996,7 +1007,7 @@ def openverse_search(query: str | list, size=3, min_width=1200):
         r = requests.get(url, params=params, timeout=20)
         if r.status_code != 200:
             print(f"[WARN] Openverse non-200: {r.status_code} {r.url}")
-            return _unsplash_fallback(q_str)
+            return _picsum_fallback(q_str)
         data = r.json()
         items = data.get("results") or []
         out = []
@@ -1016,11 +1027,11 @@ def openverse_search(query: str | list, size=3, min_width=1200):
             if len(out) >= size:
                 break
         if not out:
-            return _unsplash_fallback(q_str)
+            return _picsum_fallback(q_str)
         return out
     except Exception as e:
         print("[WARN] Openverse search failed (exception):", e)
-        return _unsplash_fallback(q_str)
+        return _picsum_fallback(q_str)
 
 def fig_from_image(img, post_title: str | None = None):
     # 캡션 문자열 준비
@@ -1128,48 +1139,44 @@ def _guess_mime_from_url(url: str, fallback="image/jpeg") -> str:
     return (mt or fallback)
 
 def upload_media_to_wp(base_or_xmlrpc_url: str, username: str, app_password: str, image_url: str, filename_hint="hero") -> dict | None:
-    """이미지 URL을 받아 WP Media로 업로드하고 media JSON 반환 (id / source_url 포함)"""
     try:
         base = base_or_xmlrpc_url or ""
         if base.endswith("/xmlrpc.php"):
             base = _wp_base_url_from_xmlrpc(base)
         api = base.rstrip("/") + "/wp-json/wp/v2/media"
 
-        # featured_id 만들기 직전 hero_url 다운로드 확인
-        blob, ct = _download_bytes(hero_url)
+        blob, ct = _download_bytes(image_url)
         if not blob:
+            # 최후 폴백: picsum을 다운받아 올린다
             fb = "https://picsum.photos/1600/900.jpg"
             blob, ct = _download_bytes(fb)
-            if blob:
-                hero_url = fb
-            return None
+            if not blob:
+                print("[WARN] upload_media_to_wp: download failed")
+                return None
+            image_url = fb
 
-        # 파일명/콘텐츠타입
         ext = ".jpg"
-        if (ct or "").lower().endswith("png"): ext = ".png"
-        elif (ct or "").lower().endswith("webp"): ext = ".webp"
-        elif (ct or "").lower().endswith("gif"): ext = ".gif"
-        else:
-            # URL 힌트로 추정
-            mt = _guess_mime_from_url(image_url)
-            if mt.endswith("png"): ext = ".png"
-            elif mt.endswith("webp"): ext = ".webp"
-            elif mt.endswith("gif"): ext = ".gif"
-
+        if (ct or "").endswith("png"): ext = ".png"
+        elif (ct or "").endswith("webp"): ext = ".webp"
+        elif (ct or "").endswith("gif"): ext = ".gif"
         fname = (slugify(filename_hint) or "image") + ext
 
         token = base64.b64encode(f"{username}:{app_password}".encode()).decode()
         headers = {
             "Authorization": f"Basic {token}",
-            "Content-Disposition": f'attachment; filename="{fname}"',
-            "Content-Type": ct or _guess_mime_from_url(fname),
             "Accept": "application/json",
+            "Content-Disposition": f'attachment; filename="{fname}"',
+            "Content-Type": (ct or "image/jpeg"),  # 406 방지: 기본값 강제
         }
         resp = requests.post(api, headers=headers, data=blob, timeout=35)
-        if resp.status_code == 401:
-            raise RuntimeError("WP media 401 Unauthorized (app password/user?)")
-        if resp.status_code == 403:
-            raise RuntimeError("WP media 403 Forbidden (permissions?)")
+        if resp.status_code in (401,403,406):
+            # 한 번 더: picsum으로 재시도
+            if "picsum.photos" not in image_url:
+                fb = "https://picsum.photos/1600/900.jpg"
+                blob, ct = _download_bytes(fb)
+                if blob:
+                    headers["Content-Type"] = (ct or "image/jpeg")
+                    resp = requests.post(api, headers=headers, data=blob, timeout=35)
         resp.raise_for_status()
         media = resp.json()
         print("[WP] media uploaded:", media.get("id"), media.get("source_url"))
@@ -1374,24 +1381,26 @@ def generate_post(category, auto_cfg):
 
 # 함수 시그니처 (정정)
 def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupang_links, amazon_links, dry_run=True):
-    # 1) 이미지 후보
+    # 1) 원본 본문에 온라인 이미지 삽입
     imgs = openverse_search(img_query, size=max(1, cfg["images"]["count"]), min_width=cfg["images"]["min_width"])
-    html = inject_online_images(body, imgs, page_title=title) if imgs else body
+    html = inject_online_images(body, imgs) if imgs else body
     # ALT에 제목 반영되게 post_title을 넣어주려면 위에서 fig_from_image 호출부를 수정했을 경우 body 대신 아래처럼:
     # html = inject_online_images(body, imgs) if imgs else body
+    # 2) hero 후보
     hero_url = imgs[0]["url"] if imgs else None
     print("[IMG] candidates:", [i.get("url") for i in (imgs or [])])
 
-    # 2) Cloudinary 치환 (가능 시)
-    cld_cfg = (cfg.get("cloudinary") or {})
+    # 3) Cloudinary 치환(가능 시)
+    cld_cfg = cfg.get("cloudinary") or {}
     if cld_cfg.get("enabled") and cld_cfg.get("cloud_name") and cld_cfg.get("api_key") and cld_cfg.get("api_secret"):
         html = replace_imgs_to_cloudinary(html, cld_cfg)
-        # 첫 이미지 다시 캐치
-        # hero_url 최종 보정
-    if not hero_url:
+        # Cloudinary로 교체된 첫 번째 이미지를 hero로 재설정
         m = re.search(r'<img[^>]+src=["\']([^"\']+)["\']', html, flags=re.I)
         if m: hero_url = m.group(1)
-    print("[IMG] hero_url:", hero_url or "(none)")
+
+    # 4) hero_url 안전화
+    hero_url = _safe_hero_url(hero_url)
+
 
     # 3) (옵션) 한/영 병치
     if (cfg.get("bilingual") or {}).get("enabled", True):
@@ -1567,6 +1576,8 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
     # hero_url = None
     m = re.search(r'<img[^>]+src=["\']([^"\']+)["\']', html_auto, flags=re.I)
     if m: hero_url = m.group(1)
+    hero_url = _safe_hero_url(hero_url)
+
 
     html_auto = inject_seo_meta(title, html_auto, hero_url, keywords=None)
     html_auto = inject_cta_box(html_auto, category or "", title, after_n=-1)
