@@ -97,6 +97,15 @@ def _dedup_paragraphs(html: str, max_repeats: int = 1) -> str:
     out.append((html or "")[i:])
     return "".join(out)
 
+def _resolve_final_url(url: str, timeout=25) -> str:
+    try:
+        headers = {"User-Agent": "Mozilla/5.0 (compatible; BlogAutoPublisher/2; +https://github.com/)"}
+        r = requests.get(url, timeout=timeout, headers=headers, allow_redirects=True)
+        r.raise_for_status()
+        return r.url  # 최종 리디렉트된 실제 이미지 URL (images.unsplash.com 등)
+    except Exception:
+        return url
+
 def _ensure_hero_image(html: str, title: str) -> tuple[str, str]:
     """본문에 이미지가 없으면 무조건 하나 추가. hero_url 반환"""
     if re.search(r'<img[^>]+src=["\']', html or "", flags=re.I):
@@ -355,9 +364,15 @@ def replace_imgs_to_cloudinary(html: str, cloud_cfg: dict) -> str:
 
     out = html
     for s in srcs:
+    original = s
+    # ★ 추가: 리디렉트 따라가서 최종 URL 확보
+        s = _resolve_final_url(s)
+        # 나쁜 src는 곧바로 picsum 대체 (기존 로직 그대로)
         if _is_bad_src(s):
-            fb = "https://picsum.photos/1600/900.jpg"
-            out = out.replace(s, fb); print("[IMG] bad src -> fallback:", s, "->", fb); continue
+            fallback = "https://picsum.photos/1600/900.jpg"
+            out = out.replace(original, fallback)
+            print("[IMG] bad src -> fallback:", original, "->", fallback)
+            continue
 
         tmp = _download_to_tmp(s)
         if not tmp:
@@ -634,29 +649,38 @@ def upload_media_to_wp(base_or_xmlrpc_url: str, username: str, app_password: str
         if base.endswith("/xmlrpc.php"): base = _wp_base_url_from_xmlrpc(base)
         api = base.rstrip("/") + "/wp-json/wp/v2/media"
 
+        # 최종 URL로 먼저 정리
+        image_url = _resolve_final_url(image_url)
+
         blob, ct = _download_bytes(image_url)
         if not blob:
-            print("[WARN] upload_media_to_wp: download failed"); return None
+            print("[WARN] upload_media_to_wp: download failed")
+            return None
 
-        ext = ".jpg"
-        if (ct or "").endswith("png"): ext = ".png"
-        elif (ct or "").endswith("webp"): ext = ".webp"
-        elif (ct or "").endswith("gif"): ext = ".gif"
-        else:
-            mt = _guess_mime_from_url(image_url)
-            if mt.endswith("png"): ext = ".png"
-            elif mt.endswith("webp"): ext = ".webp"
-            elif mt.endswith("gif"): ext = ".gif"
+        # 파일명/타입
+        import mimetypes, os
+        mt = ct or mimetypes.guess_type(image_url)[0] or "image/jpeg"
+        ext = mimetypes.guess_extension(mt) or ".jpg"
         fname = (slugify(filename_hint) or "image") + ext
 
         token = base64.b64encode(f"{username}:{app_password}".encode()).decode()
         headers = {
             "Authorization": f"Basic {token}",
-            "Content-Disposition": f'attachment; filename="{fname}"',
-            "Content-Type": ct or _guess_mime_from_url(fname),
             "Accept": "application/json",
+            "User-Agent": "Mozilla/5.0 (compatible; BlogAutoPublisher/2; +https://github.com/)"
         }
-        resp = requests.post(api, headers=headers, data=blob, timeout=35)
+
+        files = {
+            "file": (fname, blob, mt)
+        }
+        # ★ 핵심: multipart/form-data 로 업로드
+        resp = requests.post(api, headers=headers, files=files, timeout=40)
+        if resp.status_code == 401:
+            raise RuntimeError("WP media 401 Unauthorized (app password/user?)")
+        if resp.status_code == 403:
+            raise RuntimeError("WP media 403 Forbidden (permissions?)")
+        if resp.status_code == 406:
+            raise RuntimeError("WP media 406 Not Acceptable (WAF/보안플러그인 차단 가능)")
         resp.raise_for_status()
         media = resp.json()
         print("[WP] media uploaded:", media.get("id"), media.get("source_url"))
@@ -664,6 +688,7 @@ def upload_media_to_wp(base_or_xmlrpc_url: str, username: str, app_password: str
     except Exception as e:
         print("[WARN] upload_media_to_wp failed:", e)
         return None
+
 
 def publish_wordpress_rest(site_or_xmlrpc_url: str, username: str, app_password: str,
                            title: str, content_html: str, status: str = "publish",
@@ -870,15 +895,26 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     slug = slugify(title)
 
     # WP: 대표이미지 업로드 → featured_media
+    wp_media = None
     featured_id = None
-    if (not dry_run) and hero_url and hero_url.startswith("http") and cfg["wordpress"]["enabled"]:
-        media = upload_media_to_wp(
-            cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
-            cfg["wordpress"]["username"], cfg["wordpress"]["app_password"],
-            hero_url, filename_hint=title
-        )
-        if media: featured_id = media.get("id")
+    try:
+        if cfg["wordpress"]["enabled"] and hero_url and hero_url.startswith("http"):
+            base = (cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url") or "").rstrip("/")
+            wp_media = upload_media_to_wp(base, cfg["wordpress"]["username"], cfg["wordpress"]["app_password"], hero_url, filename_hint=title)
+            if wp_media:
+                featured_id = wp_media.get("id")
+                wp_media_url = wp_media.get("source_url") or hero_url
 
+            # ★ 본문 첫 이미지 src도 WP media URL로 바꿔서 핫링크/차단 회피
+            m = re.search(r'(<img[^>]+src=["\'])([^"\']+)(["\'])', html_wp, flags=re.I)
+            if m:
+                html_wp = html_wp.replace(m.group(2), wp_media_url, 1)
+
+            print("[WP] featured_media id:", featured_id)
+    except Exception as e:
+        print("[WARN] WP featured upload error:", e)
+
+    # 6-1) WordPress 게시
     if cfg["wordpress"]["enabled"]:
         if dry_run:
             print("[DRYRUN] WP(REST):", title, "| featured_media:", featured_id)
@@ -886,14 +922,20 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
             try:
                 res = publish_wordpress_rest(
                     cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
-                    cfg["wordpress"]["username"], cfg["wordpress"]["app_password"],
-                    title, html_wp, status=cfg["wordpress"]["default_status"], slug=slug,
-                    featured_media=featured_id, strip_scripts=True,
+                    cfg["wordpress"]["username"],
+                    cfg["wordpress"]["app_password"],
+                    title, html_wp,
+                    status=cfg["wordpress"]["default_status"],
+                    slug=slug,
+                    featured_media=featured_id,   # ← publish_wordpress_rest()가 featured_media를 받도록 되어 있어야 함
+                    strip_scripts=True,
                 )
                 print("WP(REST) OK:", res.get("link") or res.get("id"))
             except Exception as e:
-                import traceback; print("WP(REST) FAILED:", e); traceback.print_exc()
-
+                import traceback
+                print("WP(REST) FAILED:", e)
+                traceback.print_exc()
+                        
     if cfg["blogger"]["enabled"]:
         if dry_run:
             print("[DRYRUN] Blogger:", title)
