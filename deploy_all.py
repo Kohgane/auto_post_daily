@@ -59,6 +59,17 @@ def _insert_after_paragraph(html: str, snippet: str, after_n: int = 2) -> str:
     except Exception:
         return html + snippet
 
+def wrap_imgs_with_self_link(html: str) -> str:
+    """모든 <img>를 __SELF_URL__로 감싸기 (대표이미지 클릭 시 본문 이동)"""
+    def repl(m):
+        before, src, after = m.group(1), m.group(2), m.group(3)
+        return f'{before}<a href="__SELF_URL__"><img src="{src}"{after}></a>'
+    return re.sub(r'(<img[^>]+src=["\'])([^"\']+)(["\'][^>]*>)', repl, html, flags=re.I)
+
+def replace_self_link(html: str, url: str) -> str:
+    """__SELF_URL__ → 실제 게시물 URL로 치환"""
+    return html.replace('__SELF_URL__', url)
+
 def _dedup_block(html: str, marker: str) -> str:
     if not marker: return html
     count = html.count(marker)
