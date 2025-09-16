@@ -1270,7 +1270,6 @@ def main():
     else: dry = (os.getenv("APPLY","").lower() != "true")
 
     cfg = env_cfg()
-    cld_cfg = cfg.get("cloudinary", {})
     print(
         "[CFG] WP enabled:", cfg["wordpress"]["enabled"], "site:", cfg["wordpress"]["site_url"],
         "| Blogger enabled:", cfg["blogger"]["enabled"], "publish:", cfg["blogger"]["publish"],
