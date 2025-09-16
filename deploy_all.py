@@ -1102,7 +1102,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     html_base = strengthen_body_for_quality(html_base, category, title)
     
     # 대표이미지를 __SELF_URL__로 감싸기
-    html_base = wrap_imgs_with_self_link(html)
+    html_base = wrap_imgs_with_self_link(html_base)
 
     # 6) SEO/CTA/품질 보강
     # html = inject_seo_meta(title, html, hero_url, keywords=seed_kw)
