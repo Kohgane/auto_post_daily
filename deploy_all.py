@@ -899,14 +899,6 @@ def upload_media_to_wp(base_or_xmlrpc_url: str, username: str, app_password: str
         print("[WARN] upload_media_to_wp failed:", e)
         return None
 
-def wrap_imgs_with_self_link(html: str) -> str:
-    def repl(m):
-        before, src, after = m.group(1), m.group(2), m.group(3)
-        return f'{before}<a href="__SELF_URL__"><img src="{src}"{after}></a>'
-    return re.sub(r'(<img[^>]+src=["\'])([^"\']+)(["\'][^>]*>)',
-              repl, html, flags=re.I)
-
-
 def publish_wordpress_rest(site_or_xmlrpc_url: str, username: str, app_password: str,
                            title: str, content_html: str, status: str = "publish",
                            slug: str | None = None, *, strip_scripts: bool = True,
@@ -930,6 +922,28 @@ def publish_wordpress_rest(site_or_xmlrpc_url: str, username: str, app_password:
     resp.raise_for_status()
     return resp.json()
 
+# NEW: WordPress 발행 후 본문 업데이트 (Self URL 치환을 위해)
+def update_wordpress_post_content(base_or_xmlrpc_url: str, username: str, app_password: str, post_id: int | str, new_html: str):
+    base = base_or_xmlrpc_url or ""
+    if base.endswith("/xmlrpc.php"):
+        base = _wp_base_url_from_xmlrpc(base)
+    api = base.rstrip("/") + f"/wp-json/wp/v2/posts/{post_id}"
+
+    token = base64.b64encode(f"{username}:{app_password}".encode()).decode()
+    headers = {
+        "Authorization": f"Basic {token}",
+        "Accept": "application/json",
+        "Content-Type": "application/json",
+        "User-Agent": "BlogAutoPublisher/2 (+github-actions)",
+    }
+    # strip_scripts 적용
+    payload = {"content": _strip_scripts(new_html)}
+    resp = requests.post(api, headers=headers, json=payload, timeout=30)
+    if resp.status_code in (401,403,406):
+        raise RuntimeError(f"WP REST update error {resp.status_code}: {resp.text[:200]}")
+    resp.raise_for_status()
+    return resp.json()
+
 def publish_blogger_with_image(blog_id, title, content, is_draft=False, hero_url: str | None = None):
     from google.oauth2.credentials import Credentials
     from googleapiclient.discovery import build
@@ -937,6 +951,26 @@ def publish_blogger_with_image(blog_id, title, content, is_draft=False, hero_url
     service = build('blogger', 'v3', credentials=creds, cache_discovery=False)
     body = {'kind': 'blogger#post', 'title': title, 'content': content}
     return service.posts().insert(blogId=blog_id, body=body, isDraft=is_draft, fetchImages=True).execute()
+
+# NEW: Blogger 발행 후 URL을 받아 __SELF_URL__ 치환 뒤 즉시 업데이트
+def publish_blogger_with_update(blog_id, title, content, is_draft=False):
+    from google.oauth2.credentials import Credentials
+    from googleapiclient.discovery import build
+
+    creds = Credentials.from_authorized_user_file("token.json", scopes=['https://www.googleapis.com/auth/blogger'])
+    service = build('blogger', 'v3', credentials=creds, cache_discovery=False)
+
+    # 1) 먼저 fetchImages=True 로 게시
+    body = {'kind': 'blogger#post', 'title': title, 'content': content}
+    post = service.posts().insert(blogId=blog_id, body=body, isDraft=is_draft, fetchImages=True).execute()
+    post_id = post.get("id"); post_url = post.get("url")
+
+    if post_url and "__SELF_URL__" in content:
+        # 2) Self URL 치환 후 곧바로 update
+        updated_html = replace_self_link(content, post_url)
+        upd_body = {'kind': 'blogger#post', 'id': post_id, 'title': title, 'content': updated_html}
+        post = service.posts().update(blogId=blog_id, postId=post_id, body=upd_body, publish=not is_draft).execute()
+    return post
 
 # (옵션) Naver
 def get_naver_access_token():
@@ -973,6 +1007,26 @@ def build_naver_html(ko_body: str, category: str, hero_url: str | None, coupang_
     affiliate_block = "<hr/>\n" + "\n".join(tail) if tail else ""
     html = "\n".join([notice_html or "", hero, ko_body, affiliate_block])
     return _strip_scripts(html)
+
+# NEW: <img>를 __SELF_URL__로 감싸기 (WP/Tistory용)
+def wrap_imgs_with_self_link(html: str) -> str:
+    def repl(m):
+        before, src, after = m.group(1), m.group(2), m.group(3)
+        return f'{before}<a href="__SELF_URL__"><img src="{src}"{after}></a>'
+    return re.sub(r'(<img[^>]+src=["\'])([^"\']+)(["\'][^>]*>)', repl, html, flags=re.I)
+
+# NEW: <a href="__SELF_URL__"><img ...></a>  →  <img ...> 로 언랩 (Blogger용)
+def unwrap_img_self_link(html: str) -> str:
+    if not isinstance(html, str) or not html:
+        return html or ""
+    # a(__SELF_URL__) 바로 감싼 img를 img로만 치환
+    return re.sub(
+        r'<a\s+href=["\']__SELF_URL__["\'][^>]*>\s*(<img[^>]+>)\s*</a>',
+        r'\1',
+        html,
+        flags=re.I
+    )
+
 
 def replace_self_link(html: str, url: str) -> str:
     return html.replace('__SELF_URL__', url)
@@ -1102,7 +1156,14 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     html = strengthen_body_for_quality(html, category, title)
     
     # 대표이미지를 __SELF_URL__로 감싸기
-    html = wrap_imgs_with_self_link(html)
+    # ── 여기서부터 플랫폼별 HTML 분기 ──
+    # WP/Tistory: 대표이미지 포함 모든 img를 __SELF_URL__로 감싸서 "클릭 → 본문" 동작 준비
+    html_wp_pre = wrap_imgs_with_self_link(html)
+    html_tis_pre = html_wp_pre  # Tistory 팩에도 동일하게 넣어둠(추후 수동 발행시 __SELF_URL__ 교체 가능)
+
+    # Blogger: fetchImages 깨지지 않도록, 래퍼 제거 + jpg 강제 + 속성 정리
+    html_blogger_pre = unwrap_img_self_link(html)
+    html_blogger_pre = normalize_images_for_blogger(html_blogger_pre)
 
     # 6) SEO/CTA/품질 보강
     # html = inject_seo_meta(title, html, hero_url, keywords=seed_kw)
@@ -1114,7 +1175,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     ads_client, ads_slot = ads_cfg.get("client"), ads_cfg.get("slot")
 
     html_wp = inject_ads_and_affiliates(
-        html=html,
+        html=html_wp_pre,
         adsense_code=None,  # WP는 스크립트 광고 제외(406 회피)
         notice_html=cfg["coupang_notice"]["notice_html"],
         category=category,
@@ -1128,7 +1189,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     )
 
     html_bt = inject_ads_and_affiliates(
-        html=html,
+        html=html_blogger_pre,
         adsense_code=None,  # 먼저 공지/제휴만
         notice_html=cfg["coupang_notice"]["notice_html"],
         category=category,
@@ -1205,12 +1266,29 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                     featured_media=featured_id,
                     strip_scripts=True,
                 )
-                wp_url = res.get("link")
-                print("WP(REST) OK:", res.get("link") or res.get("id"))
+                wp_id = res.get("id"); wp_url = res.get("link")
+                print("WP(REST) OK:", wp_url)
+
+                # Self URL 치환 → 1회 업데이트
+                if wp_id and wp_url and "__SELF_URL__" in html_wp:
+                    new_html = replace_self_link(html_wp, wp_url)
+                    try:
+                        update_wordpress_post_content(
+                            cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
+                            cfg["wordpress"]["username"], cfg["wordpress"]["app_password"],
+                            wp_id, new_html
+                        )
+                        print("WP updated with self links.")
+                    except Exception as e:
+                        print("[WARN] WP update failed:", e)
+
             except Exception as e:
                 import traceback
-                print("WP(REST) FAILED:", e)
+                print("[WARN] WP publish flow failed:", e)
                 traceback.print_exc()
+    else:
+        if cfg["wordpress"]["enabled"]:
+            print("[DRYRUN] WP(REST):", title, "| featured_media:", featured_id)
 
     # 11) Blogger 게시 (fetchImages=True)
     bl_url = None
@@ -1256,7 +1334,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
             print("[WARN] NAVER publish failed:", e)
 
     # 13) Tistory pack
-    pack_path = build_tistory_pack(title, html_bt)
+    pack_path = build_tistory_pack(title, html_tis_pre)
     print("Tistory pack:", pack_path)
 
     return {"category": category, "title": title, "slug": slug, "tistory_pack": pack_path}
