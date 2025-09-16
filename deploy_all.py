@@ -993,7 +993,7 @@ def openverse_search(query: str | list, size=3, min_width=1200):
         "url": "https://picsum.photos/1600/900.jpg",
         "title": "photo", "creator": "", "source": "",
         "thumbnail": "", "width": 1600, "height": 900,
-    }]
+            }]
 
     if isinstance(query, (list, tuple)):
         q_str = " ".join([str(x) for x in query if x])
