@@ -434,6 +434,25 @@ def enrich_with_images(body: str, query: str, page_title: str, cld_cfg: dict) ->
     hero_url = get_first_image_src(html) or "https://picsum.photos/1600/900.jpg"
     return html, hero_url, chosen
 
+# NEW: 간단 src 추출 유틸
+def extract_img_srcs(html: str, limit: int | None = None) -> list[str]:
+    if not isinstance(html, str) or not html:
+        return []
+    srcs = re.findall(r'<img[^>]+src=["\']([^"\']+)["\']', html, flags=re.I)
+    if limit:
+        return srcs[:limit]
+    return srcs
+
+# NEW: src로 figure 만들기 (alt/title 보강)
+def fig_from_src(src: str, alt: str | None = None):
+    a = (alt or "image").replace('"','&quot;')
+    return (
+        '<figure class="post-hero" style="margin:16px 0;">'
+        f'<img loading="lazy" decoding="async" src="{src}" alt="{a}" '
+        'style="width:100%;height:auto;border-radius:12px;display:block;">'
+        '</figure>'
+    )
+
 # ───────────────────────────────────────────────────────────────────────────────
 # SEO 메타(마이크로데이터) + CTA + 광고
 # ───────────────────────────────────────────────────────────────────────────────
@@ -741,20 +760,21 @@ def _inject_second_image_before_korean(merged_en_html: str, ko_heading_html: str
     # 영어 본문 끝 → 두 번째 이미지 → 한국어 헤더 로 이어 붙임
     return merged_en_html + "\n" + second_fig + "\n" + ko_heading_html
 
-def build_bilingual_page(title_en: str, body_en_with_imgs: str, title_ko: str, body_ko: str, cfg: dict, chosen_imgs: list):
+def build_bilingual_page(title_en: str, body_en_with_imgs: str, title_ko: str, body_ko: str, cfg: dict, second_src: str | None):
     sep = (cfg.get("bilingual") or {}).get("title_separator", " / ")
     label_en = (cfg.get("bilingual") or {}).get("label_en", "English")
     label_ko = (cfg.get("bilingual") or {}).get("label_ko", "한국어")
     merged_title = f"{title_en}{sep}{title_ko}"
 
+    en_block = f'<h2 style="margin-top:0">{label_en}</h2>\n{body_en_with_imgs}\n<hr/>'
     # 한국어 헤더 태그
     ko_h2 = f"<h2>{label_ko}</h2>"
 
-    # 한국어 헤더 “직전”에 두 번째 이미지 삽입
-    en_block = f'<h2 style="margin-top:0">{label_en}</h2>\n{body_en_with_imgs}\n<hr/>'
-    en_plus_second = _inject_second_image_before_korean(en_block, ko_h2, chosen_imgs, page_title=title_en)
+    # 한국어 헤더 “직전”에 두 번째 이미지 삽입 (치환된 src 사용)
+    if second_src:
+        en_block = en_block + "\n" + fig_from_src(second_src, alt=title_en)
 
-    merged_body = f"{en_plus_second}\n{body_ko}"
+    merged_body = f"{en_block}\n{ko_h2}\n{body_ko}"
     return merged_title, merged_body
 
 # ───────────────────────────────────────────────────────────────────────────────
@@ -990,12 +1010,15 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     # 2) 본문 이미지 2~3장 삽입(무조건 enrich_with_images 사용)
     # 2) 본문 이미지 삽입
     html_en, hero_url, chosen_imgs = enrich_with_images(body_en, f"{title_en} {category} " + " ".join(seed_kw or []), title_en, cld_cfg)
+    # 여기서 이미 Cloudinary/치환까지 끝난 html_en 사용
+    img_srcs_en = extract_img_srcs(html_en)
+    second_src  = img_srcs_en[1] if len(img_srcs_en) > 1 else None
     # 3) 한국어 본문 생성(항상 한국어)
     ko_title, ko_body = generate_post_text_ko(category, cfg["auto"])
 
     # 4) 한/영 병치
     if (cfg.get("bilingual") or {}).get("enabled", True):
-        title, html = build_bilingual_page(title_en, html_en, ko_title, ko_body, cfg, chosen_imgs)
+        title, html = build_bilingual_page(title_en, html_en, ko_title, ko_body, cfg, second_src)
     else:
         title, html = title_en, html_en
 
@@ -1051,21 +1074,28 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         try:
             base = (cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url") or "").rstrip("/")
             # html_wp에서 이미지 src 2개까지 수집
-            img_srcs = re.findall(r'<img[^>]+src=["\']([^"\']+)["\']', html_wp, flags=re.I)
-            img_srcs = [u for u in img_srcs if u.startswith("http")]
-            to_upload = img_srcs[:2]  # 첫 두 장만
-
-            uploaded_urls = []
-            for idx, url in enumerate(to_upload):
-                media = upload_media_to_wp(base, cfg["wordpress"]["username"], cfg["wordpress"]["app_password"], url, filename_hint=f"{title}-{idx+1}")
+            img_srcs = extract_img_srcs(html_wp, limit=2)
+            uploaded_map = {}
+            for idx, url in enumerate(img_srcs):
+                media = upload_media_to_wp(base, cfg["wordpress"]["username"], cfg["wordpress"]["app_password"],
+                                       url, filename_hint=f"{title}-{idx+1}")
                 if media:
                     wp_media_url = media.get("source_url") or url
-                    uploaded_urls.append(wp_media_url)
-                    # 본문에서 해당 url을 WP media url로 1회 치환
-                    html_wp = html_wp.replace(url, wp_media_url, 1)
-                    # 첫 번째 업로드 건은 featured 로 잡기
-                    if idx == 0:
+                    uploaded_map[url] = wp_media_url
+                    if idx == 0 and not featured_id:
                         featured_id = media.get("id")
+
+            # uploaded_urls = []
+            # for idx, url in enumerate(to_upload):
+               # media = upload_media_to_wp(base, cfg["wordpress"]["username"], cfg["wordpress"]["app_password"], url, filename_hint=f"{title}-{idx+1}")
+               # if media:
+                #    wp_media_url = media.get("source_url") or url
+                 #   uploaded_urls.append(wp_media_url)
+                    # 본문에서 해당 url을 WP media url로 1회 치환
+                   # html_wp = html_wp.replace(url, wp_media_url, 1)
+                    # 첫 번째 업로드 건은 featured 로 잡기
+                    # if idx == 0:
+                      #  featured_id = media.get("id")
 
             # 그래도 대표이미지 없으면 hero_url로 한 번 더 시도
             if not featured_id and hero_url and hero_url.startswith("http"):
@@ -1073,9 +1103,12 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 if media:
                     featured_id = media.get("id")
                     # 첫 이미지 자리에 대표이미지 url을 한 번 더 보정할 수도 있음(선택)
+            # 본문 전체에서 해당 src 전부 치환
+            for old, new in uploaded_map.items():
+                html_wp = html_wp.replace(old, new)  # count 미지정 → 전체 치환
         except Exception as e:
             print("[WARN] WP media multi-upload failed:", e)
-
+                    
     # 10) WordPress 게시
     if cfg["wordpress"]["enabled"]:
         if dry_run:
