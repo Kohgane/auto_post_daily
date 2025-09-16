@@ -390,10 +390,12 @@ def replace_imgs_to_cloudinary(html: str, cloud_cfg: dict) -> str:
             except Exception: pass
     return out
 
-def fig_from_image(img, post_title: str | None = None):
+def fig_from_image(img, post_title: str | None = None, link_url: str | None = None):
     cap_parts = []
-    if img.get("creator"): cap_parts.append(f'© {img["creator"]}')
-    if img.get("source"):  cap_parts.append(f'<a href="{img["source"]}" target="_blank" rel="noopener">source</a>')
+    if img.get("creator"):
+        cap_parts.append(f'© {img["creator"]}')
+    if img.get("source"):
+        cap_parts.append(f'<a href="{img["source"]}" target="_blank" rel="noopener">source</a>')
     cap = " · ".join(cap_parts)
 
     base_alt = (img.get("title") or "").strip()
@@ -401,40 +403,36 @@ def fig_from_image(img, post_title: str | None = None):
         base_alt = f"{post_title} – illustrative image"
     alt = (base_alt or "post image").replace('"','&quot;')
 
-    cap_html = f'<figcaption style="font-size:0.9em;color:#666;margin-top:6px;">{alt}{(" — " + cap) if cap else ""}</figcaption>' if (alt or cap) else ""
-    return (
-        '<figure class="post-hero" style="margin:16px 0;">'
-        f'<img loading="lazy" decoding="async" src="{img["url"]}" alt="{alt}" style="width:100%;height:auto;border-radius:12px;display:block;">'
-        f'{cap_html}'
-        '</figure>'
+    img_tag = (
+        f'<img loading="lazy" decoding="async" src="{img["url"]}" alt="{alt}" '
+        'style="width:100%;height:auto;border-radius:12px;display:block;">'
     )
+    if link_url:
+        img_tag = f'<a href="__SELF_URL__">{img_tag}</a>'
 
-def enrich_with_images(body: str, query: str, page_title: str, cld_cfg: dict) -> tuple[str, str, list]:
-    """본문에 2~3장 이미지 삽입 + hero_url 반환 (Cloudinary 시도 포함)"""
+    cap_html = f'<figcaption style="font-size:0.9em;color:#666;margin-top:6px;">{alt}{(" — " + cap) if cap else ""}</figcaption>' if (alt or cap) else ""
+    return f'<figure class="post-hero" style="margin:16px 0;">{img_tag}{cap_html}</figure>'
+
+
+def enrich_with_images(body: str, query: str, page_title: str, cld_cfg: dict, link_url: str = "__POST_URL__"):
     imgs = openverse_search(query, size=6, min_width=800) or []
     if not imgs:
         imgs = [{"url": "https://picsum.photos/1600/900.jpg","title":"photo"}]
 
-    # 2~3장 랜덤
     count = random.choice([2,3])
     chosen = random.sample(imgs, min(len(imgs), count))
 
     html = body
-    # 첫 문단 뒤에 1장, 중간/끝 근처 1~2장
-    targets = [1, 3, 5]
-    for i, im in enumerate(chosen):
-        fig = fig_from_image(im, page_title)
-        after_n = targets[i] if i < len(targets) else 2+i
-        html = _insert_after_paragraph(html, fig, after_n=after_n)
+    if chosen:
+        # 첫 이미지: 링크는 나중에 __SELF_URL__ → 실제 링크로 치환
+        html = _insert_after_paragraph(html, fig_from_image(chosen[0], page_title, link_url="__SELF_URL__"), after_n=1)
 
-    # Cloudinary로 URL 고정
-    if cld_cfg.get("enabled") and cld_cfg.get("cloud_name") and cld_cfg.get("api_key") and cld_cfg.get("api_secret"):
+    if cld_cfg.get("enabled") and cld_cfg.get("cloud_name"):
         html = replace_imgs_to_cloudinary(html, cld_cfg)
 
     hero_url = get_first_image_src(html) or "https://picsum.photos/1600/900.jpg"
     return html, hero_url, chosen
 
-# NEW: 간단 src 추출 유틸
 def extract_img_srcs(html: str, limit: int | None = None) -> list[str]:
     if not isinstance(html, str) or not html:
         return []
@@ -443,15 +441,27 @@ def extract_img_srcs(html: str, limit: int | None = None) -> list[str]:
         return srcs[:limit]
     return srcs
 
-# NEW: src로 figure 만들기 (alt/title 보강)
 def fig_from_src(src: str, alt: str | None = None):
     a = (alt or "image").replace('"','&quot;')
     return (
         '<figure class="post-hero" style="margin:16px 0;">'
-        f'<img loading="lazy" decoding="async" src="{src}" alt="{a}" '
-        'style="width:100%;height:auto;border-radius:12px;display:block;">'
+        f'<a href="__SELF_URL__"><img loading="lazy" decoding="async" src="{src}" alt="{a}" '
+        'style="width:100%;height:auto;border-radius:12px;display:block;"></a>'
         '</figure>'
     )
+
+def inject_second_image_before_korean(merged_html: str, chosen_imgs: list, page_title: str) -> str:
+    """
+    두 번째 이미지를 한국어 시작 직전(<!--KO_START--> 직후)에 삽입
+    """
+    if not (chosen_imgs and len(chosen_imgs) >= 2):
+        return merged_html
+    second_fig = fig_from_image(chosen_imgs[1], post_title=page_title, link_url="__SELF_URL__")
+    marker = "<!--KO_START-->"
+    if marker in merged_html:
+        return merged_html.replace(marker, marker + "\n" + second_fig, 1)
+    # 마커가 혹시 없으면 문단 3개 뒤에 삽입
+    return _insert_after_paragraph(merged_html, second_fig, after_n=3)
 
 # ───────────────────────────────────────────────────────────────────────────────
 # SEO 메타(마이크로데이터) + CTA + 광고
@@ -731,20 +741,20 @@ def generate_post_text_ko(category, cfg_auto):
 
     def section(name: str) -> str:
         lines = [
-            "욕심을 줄이고, 작게라도 계속하는 게 제일 빠릅니다.",
-            "같은 시간·장소에서 시작하면 시작 장벽이 크게 낮아집니다.",
-            "끝나고 한 줄만 기록을 남기면 내일이 훨씬 쉬워져요.",
-            "완벽보다 실행이 먼저—작게 끝내고 다음에 한 줄 개선하세요.",
+            "욕심을 줄이면 속도는 오히려 붙습니다.",
+            "같은 시간·장소에서 시작하면 ‘자동 시작’이 됩니다.",
+            "끝나고 한 줄만 적어두면 내일이 쉬워져요.",
+            "완벽은 다음에. 오늘은 가볍게라도 끝내는 게 먼저.",
         ]
         body = random.choice([
-            f"<p>{random.choice(lines)} 아래처럼 해보세요.</p>"
-            "<ol><li>오늘 ‘하나’만 정하고 끝내기</li>"
+            f"<p>{random.choice(lines)} 아래 순서 그대로 해보세요.</p>"
+            "<ol><li>오늘 ‘하나’만 골라서 끝내기</li>"
             "<li>항상 같은 맥락(시간/장소)에서 시작하기</li>"
-            "<li>마지막에 한 줄 기록 남기기</li></ol>",
+            "<li>마무리에 한 줄 기록 남기기</li></ol>",
 
             f"<p>{random.choice(lines)} 이렇게도 좋습니다.</p>"
             "<ul><li>이번 주는 도구 바꾸지 않기</li>"
-            "<li>핵심 하나만 추적(예: 시간/반복/결과)</li>"
+            "<li>핵심 하나만 추적(시간/반복/결과 중 택1)</li>"
             "<li>주 1회만 가볍게 조정</li></ul>",
         ])
         return f"<h2>{name}</h2>{body}"
@@ -808,23 +818,22 @@ def _inject_second_image_before_korean(merged_en_html: str, ko_heading_html: str
     # 영어 본문 끝 → 두 번째 이미지 → 한국어 헤더 로 이어 붙임
     return merged_en_html + "\n" + second_fig + "\n" + ko_heading_html
 
-def build_bilingual_page(title_en: str, body_en_with_imgs: str, title_ko: str, body_ko: str, cfg: dict, second_src: str | None):
+def build_bilingual_page(title_en: str, body_en: str, title_ko: str, body_ko: str, cfg: dict, second_src: str | None = None):
     sep = (cfg.get("bilingual") or {}).get("title_separator", " / ")
     label_en = (cfg.get("bilingual") or {}).get("label_en", "English")
     label_ko = (cfg.get("bilingual") or {}).get("label_ko", "한국어")
+
     merged_title = f"{title_en}{sep}{title_ko}"
+    merged_body = (
+        f'<h2 style="margin-top:0">{label_en}</h2>\n{body_en}\n<hr/>\n<!--KO_START-->\n'
+        f'<h2>{label_ko}</h2>\n{body_ko}'
+    )
 
-    en_block = f'<h2 style="margin-top:0">{label_en}</h2>\n{body_en_with_imgs}\n<hr/>'
-    # 한국어 헤더 태그
-    ko_h2 = f"<h2>{label_ko}</h2>"
-
-    # 한국어 헤더 “직전”에 두 번째 이미지 삽입 (치환된 src 사용)
+    # 두 번째 이미지 src가 있다면 KO 시작 직전에 넣어줌
     if second_src:
-        en_block = en_block + "\n" + fig_from_src(second_src, alt=title_en)
+        merged_body = inject_before_korean_start(merged_body, fig_from_image({"url": second_src}, merged_title, link_url="__POST_URL__"))
 
-    merged_body = f"{en_block}\n{ko_h2}\n{body_ko}"
     return merged_title, merged_body
-
 # ───────────────────────────────────────────────────────────────────────────────
 # 퍼블리셔 (WP/Blogger/Naver) + 미디어 업로드
 # ───────────────────────────────────────────────────────────────────────────────
@@ -1074,20 +1083,31 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     # 3) 한국어 본문 생성(항상 한국어)
     ko_title, ko_body = generate_post_text_ko(category, cfg["auto"])
 
-    # 4) 한/영 병치
+    # 4) 병치 페이지
     if (cfg.get("bilingual") or {}).get("enabled", True):
-        title, html = build_bilingual_page(title_en, html_en, ko_title, ko_body, cfg, second_src)
+        title, html_base = build_bilingual_page(title_en, html_en, ko_title, ko_body, cfg)
     else:
-        title, html = title_en, html_en
+        title, html_base = title_en, html_en
 
-    # 5) 히어로 이미지 보강(없으면 생성)
-    html, ensured_hero = _ensure_hero_image(html, title)
-    hero_url = hero_url or ensured_hero or get_first_image_src(html)
+    # 5) 두 번째 이미지 → 한국어 시작 직전 삽입
+    html_base = inject_second_image_before_korean(html_base, chosen_imgs, title)
+
+    # 6) 히어로 보강
+    html_base, ensured_hero = _ensure_hero_image(html_base, title)
+    hero_url = hero_url or ensured_hero or get_first_image_src(html_base)
+
+    # 7) SEO/CTA/품질 강화
+    html_base = inject_seo_meta(title, html_base, hero_url, keywords=seed_kw)
+    html_base = inject_cta_box(html_base, category, title, after_n=-1)
+    html_base = strengthen_body_for_quality(html_base, category, title)
+    
+    # 대표이미지를 __SELF_URL__로 감싸기
+    html_base = wrap_imgs_with_self_link(html)
 
     # 6) SEO/CTA/품질 보강
-    html = inject_seo_meta(title, html, hero_url, keywords=seed_kw)
-    html = inject_cta_box(html, category, title, after_n=-1)
-    html = strengthen_body_for_quality(html, category, title)
+    # html = inject_seo_meta(title, html, hero_url, keywords=seed_kw)
+    # html = inject_cta_box(html, category, title, after_n=-1)
+    # html = strengthen_body_for_quality(html, category, title)
 
     # 7) 광고/제휴 — WP는 스크립트 광고 제외, Blogger/Tistory만 분산 광고
     ads_cfg = (cfg["ads"] or {}).get("adsense") or {}
@@ -1169,6 +1189,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
             print("[WARN] WP media multi-upload failed:", e)
                     
     # 10) WordPress 게시
+    wp_url = None
     if cfg["wordpress"]["enabled"]:
         if dry_run:
             print("[DRYRUN] WP(REST):", title, "| featured_media:", featured_id)
@@ -1184,6 +1205,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                     featured_media=featured_id,
                     strip_scripts=True,
                 )
+                wp_url = res.get("link")
                 print("WP(REST) OK:", res.get("link") or res.get("id"))
             except Exception as e:
                 import traceback
@@ -1191,17 +1213,22 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 traceback.print_exc()
 
     # 11) Blogger 게시 (fetchImages=True)
+    bl_url = None
     if cfg["blogger"]["enabled"]:
         if dry_run:
             print("[DRYRUN] Blogger:", title)
         else:
             try:
+                # Blogger는 본문에서 __SELF_URL__을 먼저 #로 대체 후 게시 → 응답 URL로 교체 불가
+                # 대신 게시 전 임시로 __SELF_URL__ → '#' 로 바꿔 전송(실제 랜딩은 카드/링크에서 해결)
+                html_blogger_final = replace_self_link(html_bt, "#")
                 post = publish_blogger_with_image(
                     cfg["blogger"]["blog_id"], title, html_bt,
                     is_draft=not cfg["blogger"]["publish"],
                     hero_url=hero_url
                 )
-                print("Blogger OK:", post.get("url") or post.get("id"))
+                bl_url = post.get("url")
+                print("Blogger OK:", bl_url or post.get("id"))
             except Exception as e:
                 print("[WARN] Blogger publish failed:", e)
 
