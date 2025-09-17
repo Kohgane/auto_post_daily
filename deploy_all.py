@@ -1288,7 +1288,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         title, html = title_en, html_en
 
     # 5) 두번째 이미지 → 한국어 시작 직전
-    html = _inject_second_image_before_korean(html, chosen_imgs, title)
+    html = inject_second_image_before_korean(html, chosen_imgs, title)
 
     # 6) 맨 위 히어로 강제 보장 (테마 무관 ‘본문 첫 미디어’ 확보)
     html, ensured_top = _ensure_hero_top(html, title)
