@@ -1277,7 +1277,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     ads_client, ads_slot = ads_cfg.get("client"), ads_cfg.get("slot")
 
     # 7.5) EN+KO 조사 교정 (NEW)
-    html = _fix_en_ko_josa(html
+    html = _fix_en_ko_josa(html)
 
     html_wp = inject_ads_and_affiliates(
         html=html_wp_pre,
