@@ -59,44 +59,6 @@ def _insert_after_paragraph(html: str, snippet: str, after_n: int = 2) -> str:
     except Exception:
         return html + snippet
 
-# --- ADD: wrap first media block (<figure>优先, fallback <img>) ---
-def wrap_first_media_block_with_link(html: str, post_url: str) -> str:
-    """
-    본문 맨 앞의 미디어 블록을 <a href="post_url">...</a>로 감싼다.
-    우선순위: <figure> 안의 <img> -> 없으면 첫 <img>.
-    이미 감싸져 있으면 그대로 둔다.
-    """
-    if not isinstance(html, str) or not html:
-        return html or ""
-
-    # 이미 링크로 감싼 <figure>?
-    m_wrapped_fig = re.search(r'<a\s+[^>]*>\s*<figure\b[^>]*>.*?</figure>\s*</a>', html, flags=re.I|re.S)
-    if m_wrapped_fig:
-        return html
-
-    # 1) figure 우선
-    m_fig = re.search(r'<figure\b[^>]*>.*?<img[^>]+>.*?</figure>', html, flags=re.I|re.S)
-    if m_fig:
-        start, end = m_fig.span()
-        inner = html[start:end]
-        # 혹시 이미 figure 주변에 a가 있으면 패스
-        context = html[max(0, start-80):min(len(html), end+80)]
-        if re.search(r'<a\s+[^>]*>\s*<figure\b', context, flags=re.I):
-            return html
-        wrapped = f'<a href="{post_url}">{inner}</a>'
-        return html[:start] + wrapped + html[end:]
-
-    # 2) fallback: 첫 img
-    m_img = re.search(r'<img[^>]+>', html, flags=re.I)
-    if not m_img:
-        return html
-    start, end = m_img.span()
-    # 주변이 이미 a로 감싼 경우?
-    around = html[max(0, start-80):min(len(html), end+80)]
-    if re.search(r'<a\s+[^>]*>\s*<img[^>]+>\s*</a>', around, flags=re.I):
-        return html
-    return html[:start] + f'<a href="{post_url}">' + html[start:end] + '</a>' + html[end:]
-
 def wrap_imgs_with_self_link(html: str) -> str:
     """모든 <img>를 __SELF_URL__로 감싸기 (대표이미지 클릭 시 본문 이동)"""
     def repl(m):
@@ -328,63 +290,133 @@ def strengthen_body_for_quality(html: str, category: str, title: str) -> str:
     html = _dedup_paragraphs(html, max_repeats=1)
     return html
 
-# === EN↔KO 조합 조사 교정기 (ADD) ===
+# ─────────────────────────────────────────────────────────
+# 1) 텍스트 노드만 안전하게 치환하는 헬퍼 (ADD)
+# ─────────────────────────────────────────────────────────
+def _map_text_nodes(html: str, fn):
+    """
+    HTML을 태그와 텍스트로 분리한 뒤, 텍스트 노드에만 fn을 적용해 다시 합칩니다.
+    태그 속성/URL 등이 변형되는 부작용을 막습니다.
+    """
+    if not isinstance(html, str) or not html:
+        return html or ""
+    parts = re.split(r'(<[^>]+>)', html)
+    out = []
+    for i, part in enumerate(parts):
+        if i % 2 == 1 and part.startswith('<'):  # 태그
+            out.append(part)
+        else:
+            out.append(fn(part))
+    return ''.join(out)
+
+# ─────────────────────────────────────────────────────────
+# 2) EN+KO 조사 교정기 (REPLACE/ADD)
+#    - travel를 → travel을, AI가, workflow는, model로/으로 등
+#    - 텍스트 노드에만 적용 (태그/URL 손상 방지)
+# ─────────────────────────────────────────────────────────
 def _fix_en_ko_josa(html: str) -> str:
-    """
-    'travel를' 같은 영문+한국어 조사 결합을 자연스럽게 교정.
-    - 받침(자음) 추정: 영어 끝이 b,c,d,f,g,h,j,k,l,m,n,p,q,r,s,t,v,w,x,z 이면 자음으로 간주
-    - 모음 추정: a,e,i,o,u,y 이면 모음으로 간주
-    - 을/를, 은/는, 이/가, 과/와, 로/으로 를 교정
-    """
     if not isinstance(html, str) or not html:
         return html or ""
 
     cons_like = set("bcdfghjklmnpqrstvwxzBCDFGHJKLMNPQRSTVWXZ")
     vow_like  = set("aeiouyAEIOUY")
 
-    # (단어, 조사쌍) 매핑
-    pairs = [
-        ("을", "를"),
-        ("은", "는"),
-        ("이", "가"),
-        ("과", "와"),
-    ]
+    pairs = [("을","를"), ("은","는"), ("이","가"), ("과","와")]  # a=자음형, b=모음형
 
-    def _choose_pair(word_end_ch: str, a: str, b: str) -> str:
-        # b: 모음형, a: 자음형 (을/를 같은 쌍에서 a=을, b=를)
-        if word_end_ch in cons_like: return a
-        if word_end_ch in vow_like:  return b
-        # 숫자/기타는 보수적으로 자음 취급
-        return a
+    def fix_text(text: str) -> str:
+        if not text: return text
 
-    # 각 쌍에 대해 교정:  예) (영문단어)(을|를)
-    for a, b in pairs:
-        pattern = rf'(\b[A-Za-z][A-Za-z0-9_\-]{{0,50}})({a}|{b})'
-        def repl(m):
+        def choose(last, a, b):
+            if last in cons_like: return a
+            if last in vow_like:  return b
+            # 숫자/기타는 자음 취급
+            return a
+
+        # 쌍별 교정: (영단어)(을|를) 등
+        for a, b in pairs:
+            pat = re.compile(rf'(\b[A-Za-z][A-Za-z0-9_\-]{{0,50}})({a}|{b})')
+            def repl(m):
+                word, josa = m.group(1), m.group(2)
+                want = choose(word[-1], a, b)
+                return word + want
+            text = pat.sub(repl, text)
+
+        # 로/으로 (영어 l/L이면 '로', 자음이면 '으로', 모음이면 '로')
+        def repl_ro(m):
             word = m.group(1)
-            josa = m.group(2)
             last = word[-1]
-            want = _choose_pair(last, a, b)
-            return word + want
-        html = re.sub(pattern, repl, html)
-
-    # '로/으로'는 ㄹ 규칙 비슷하게: 영어 끝이 l/L 이면 '로', 그 외는 자음/모음 추정
-    def repl_ro(m):
-        word = m.group(1)
-        last = word[-1]
-        if last in ("l", "L"):
+            if last in ("l","L"):      return word + "로"
+            if last in cons_like:      return word + "으로"
             return word + "로"
-        if last in cons_like:
-            return word + "으로"
-        return word + "로"
-    html = re.sub(r'(\b[A-Za-z][A-Za-z0-9_\-]{0,50})(로|으로)', repl_ro, html)
+        text = re.sub(r'(\b[A-Za-z][A-Za-z0-9_\-]{0,50})(로|으로)', repl_ro, text)
 
-    # 전반적 공백/문장부호 미세 정리
-    html = re.sub(r'\s+([,.;:!?])', r'\1', html)
-    html = re.sub(r'([\(\[\{])\s+', r'\1', html)
-    html = re.sub(r'\s+([\)\]\}])', r'\1', html)
-    html = re.sub(r'[ \t]{2,}', ' ', html)
-    return html
+        # 공백·문장부호 미세 정리
+        text = re.sub(r'\s+([,.;:!?])', r'\1', text)
+        text = re.sub(r'([\(\[\{])\s+', r'\1', text)
+        text = re.sub(r'\s+([\)\]\}])', r'\1', text)
+        text = re.sub(r'[ \t]{2,}', ' ', text)
+        text = text.replace("’", "'").replace("“", '"').replace("”", '"')
+        return text
+
+    return _map_text_nodes(html, fix_text)
+
+# ─────────────────────────────────────────────────────────
+# 3) 히어로 강제 보장 + 첫 미디어 블록 링크 래핑 (ADD/REPLACE)
+# ─────────────────────────────────────────────────────────
+def _ensure_hero_top(html: str, title: str) -> tuple[str, str]:
+    """
+    본문 맨 위에 figure/img가 없으면 picsum으로 히어로 한 장을 추가한다.
+    (대표이미지 클릭 링크를 ‘본문’에서도 확실히 보이게)
+    """
+    has_img = re.search(r'^\s*<(figure|img)\b', html or "", flags=re.I|re.S)
+    if has_img:
+        src = get_first_image_src(html)
+        return html, src
+    url = f"https://picsum.photos/1600/900.jpg?rand={random.randint(1000,9999)}"
+    fig = f'<figure class="hero-top"><img src="{url}" alt="{title}"/></figure>'
+    return fig + (html or ""), url
+
+def wrap_first_media_block_with_link(html: str, post_url: str) -> str:
+    """
+    맨 앞의 미디어 블록(figure>img 우선, 없으면 첫 img)을 <a href="post_url">…</a>로 감싼다.
+    이미 래핑되어 있으면 그대로 둔다.
+    """
+    if not isinstance(html, str) or not html:
+        return html or ""
+
+    # 이미 <a><figure>…</figure></a> ?
+    m_wrapped_fig = re.search(r'<a\s+[^>]*>\s*<figure\b[^>]*>.*?</figure>\s*</a>', html, flags=re.I|re.S)
+    if m_wrapped_fig:
+        return html
+
+    # 1) figure 우선
+    m_fig = re.search(r'<figure\b[^>]*>.*?<img[^>]+>.*?</figure>', html, flags=re.I|re.S)
+    if m_fig:
+        start, end = m_fig.span()
+        inner = html[start:end]
+        ctx = html[max(0, start-80):min(len(html), end+80)]
+        if re.search(r'<a\s+[^>]*>\s*<figure\b', ctx, flags=re.I):
+            return html
+        return html[:start] + f'<a href="{post_url}">{inner}</a>' + html[end:]
+
+    # 2) 첫 img
+    m_img = re.search(r'<img[^>]+>', html, flags=re.I)
+    if not m_img:
+        return html
+    s, e = m_img.span()
+    around = html[max(0, s-80):min(len(html), e+80)]
+    if re.search(r'<a\s+[^>]*>\s*<img[^>]+>\s*</a>', around, flags=re.I):
+        return html
+    return html[:s] + f'<a href="{post_url}">' + html[s:e] + '</a>' + html[e:]
+
+# ─────────────────────────────────────────────────────────
+# 4) 라벨 없는 병치 + 두 번째 이미지 한국어 직전 (REPLACE/ADD)
+# ─────────────────────────────────────────────────────────
+def build_bilingual_page(title_en: str, body_en_with_imgs: str,
+                         title_ko: str, body_ko: str, cfg: dict, second_src: str | None):
+    merged_title = title_ko or title_en
+    merged_body  = f'{body_en_with_imgs}\n<hr/>\n<!--KO_START-->\n{body_ko}'
+    return merged_title, merged_body
 
 # ───────────────────────────────────────────────────────────────────────────────
 # 이미지 검색/치환
@@ -910,36 +942,6 @@ def generate_post_text_ko(category, cfg_auto):
             
     return ko_title, ko_body
 
-def _inject_second_image_before_korean(merged_en_html: str, ko_heading_html: str, chosen_imgs: list, page_title: str) -> str:
-    """
-    merged_en_html: 영어 본문(이미 이미지가 들어간 상태)
-    ko_heading_html: '<h2>한국어</h2>'
-    chosen_imgs: enrich_with_images에서 고른 이미지 dict 리스트
-    page_title: 제목(ALT 생성에 사용)
-    """
-    # 두 번째 이미지가 없으면 그대로 반환
-    if not (chosen_imgs and len(chosen_imgs) >= 2):
-        return merged_en_html + "\n" + ko_heading_html
-
-    second_fig = fig_from_image(chosen_imgs[1], post_title=page_title)
-    # 영어 본문 끝 → 두 번째 이미지 → 한국어 헤더 로 이어 붙임
-    return merged_en_html + "\n" + second_fig + "\n" + ko_heading_html
-
-def build_bilingual_page(title_en: str, body_en_with_imgs: str, title_ko: str, body_ko: str, cfg: dict, second_src: str | None = None):
-    sep = (cfg.get("bilingual") or {}).get("title_separator", " / ")
-    label_en = (cfg.get("bilingual") or {}).get("label_en", "English")
-    label_ko = (cfg.get("bilingual") or {}).get("label_ko", "한국어")
-
-    merged_title = f"{title_en}{sep}{title_ko}"
-    merged_title = title_ko or title_en
-
-    merged_body = f'{body_en_with_imgs}\n<hr/>\n<!--KO_START-->\n{body_ko}'
-
-    # 두 번째 이미지 src가 있다면 KO 시작 직전에 넣어줌
-    if second_src:
-        merged_body = inject_before_korean_start(merged_body, fig_from_image({"url": second_src}, merged_title, link_url="__POST_URL__"))
-
-    return merged_title, merged_body
 # ───────────────────────────────────────────────────────────────────────────────
 # 퍼블리셔 (WP/Blogger/Naver) + 미디어 업로드
 # ───────────────────────────────────────────────────────────────────────────────
@@ -1261,179 +1263,121 @@ def generate_post(category, auto_cfg):
     img_query = f"{title} {category} " + " ".join(seed_kw or [])
     return title, body, img_query, seed_kw
 
+# ─────────────────────────────────────────────────────────
+# 7) process_generated_post 중 핵심 단계 (REPLACE 이 블록)
+# ─────────────────────────────────────────────────────────
 def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupang_links, amazon_links, dry_run=True):
-    cld_cfg = (cfg.get("cloudinary") or {}).copy()   # ✅ 여기서 확정
+    cld_cfg = (cfg.get("cloudinary") or {}).copy()
     cld_cfg.setdefault("folder", "blog_auto")
-    # 1) 영어 본문 생성(항상 영어)
+
+    # 1) EN 본문
     title_en, body_en, seed_kw = generate_post_text(category, cfg["auto"])
 
-    # 2) 본문 이미지 2~3장 삽입(무조건 enrich_with_images 사용)
-    # 2) 본문 이미지 삽입
-    html_en, hero_url, chosen_imgs = enrich_with_images(body_en, f"{title_en} {category} " + " ".join(seed_kw or []), title_en, cld_cfg)
-    # 여기서 이미 Cloudinary/치환까지 끝난 html_en 사용
-    img_srcs_en = extract_img_srcs(html_en)
-    second_src  = img_srcs_en[1] if len(img_srcs_en) > 1 else None
-    # 3) 한국어 본문 생성(항상 한국어)
+    # 2) 이미지 삽입 (2~3장) + Cloudinary 보정
+    html_en, hero_url, chosen_imgs = enrich_with_images(
+        body_en, f"{title_en} {category} " + " ".join(seed_kw or []), title_en, cld_cfg
+    )
+
+    # 3) KO 본문
     ko_title, ko_body = generate_post_text_ko(category, cfg["auto"])
 
-    # 4) 병치 페이지
+    # 4) 병치(라벨 제거)
     if (cfg.get("bilingual") or {}).get("enabled", True):
-        title, html = build_bilingual_page(title_en, html_en, ko_title, ko_body, cfg)
+        title, html = build_bilingual_page(title_en, html_en, ko_title, ko_body, cfg, None)
     else:
         title, html = title_en, html_en
 
-    # 5) 두 번째 이미지 → 한국어 시작 직전 삽입
-    html = inject_second_image_before_korean(html, chosen_imgs, title)
+    # 5) 두번째 이미지 → 한국어 시작 직전
+    html = _inject_second_image_before_korean(html, chosen_imgs, title)
 
-    # 6) 히어로 보강
-    html, ensured_hero = _ensure_hero_image(html, title)
-    hero_url = hero_url or ensured_hero or get_first_image_src(html)
+    # 6) 맨 위 히어로 강제 보장 (테마 무관 ‘본문 첫 미디어’ 확보)
+    html, ensured_top = _ensure_hero_top(html, title)
+    hero_url = hero_url or ensured_top or get_first_image_src(html)
 
-    # 7) SEO/CTA/품질 강화
+    # 7) SEO/CTA/품질
     html = inject_seo_meta(title, html, hero_url, keywords=seed_kw)
     html = inject_cta_box(html, category, title, after_n=-1)
     html = strengthen_body_for_quality(html, category, title)
-    
-    # 대표이미지를 __SELF_URL__로 감싸기
-    # ── 여기서부터 플랫폼별 HTML 분기 ──
-    # WP/Tistory: 대표이미지 포함 모든 img를 __SELF_URL__로 감싸서 "클릭 → 본문" 동작 준비
-    html_wp_pre = wrap_imgs_with_self_link(html)
-    html_bt_pre = normalize_images_for_blogger(unwrap_img_self_link(html))  # Blogger: 언랩 + 정규화
-    # html_tis_pre = html_wp_pre  # Tistory 팩에도 동일하게 넣어둠(추후 수동 발행시 __SELF_URL__ 교체 가능)
 
-    # Blogger: fetchImages 깨지지 않도록, 래퍼 제거 + jpg 강제 + 속성 정리
-    # html_blogger_pre = unwrap_img_self_link(html)
-    # html_blogger_pre = normalize_images_for_blogger(html_blogger_pre)
-
-    # 6) SEO/CTA/품질 보강
-    # html = inject_seo_meta(title, html, hero_url, keywords=seed_kw)
-    # html = inject_cta_box(html, category, title, after_n=-1)
-    # html = strengthen_body_for_quality(html, category, title)
-
-    # 7) 광고/제휴 — WP는 스크립트 광고 제외, Blogger/Tistory만 분산 광고
+    # 8) 광고/제휴 사본 분기
     ads_cfg = (cfg["ads"] or {}).get("adsense") or {}
     ads_client, ads_slot = ads_cfg.get("client"), ads_cfg.get("slot")
 
-    # 7.5) EN+KO 조사 교정 (NEW)
-    html = _fix_en_ko_josa(html)
-    
+    # WP용 (발행 전에는 링크 래핑 X)
     html_wp = inject_ads_and_affiliates(
-        html=html_wp_pre,
-        adsense_code=None,  # WP는 스크립트 광고 제외(406 회피)
-        notice_html=cfg["coupang_notice"]["notice_html"],
-        category=category,
-        affiliates_cfg=cfg["affiliates"],
-        coupang_links=coupang_links,
-        amazon_links=amazon_links,
+        html=html, adsense_code=None,
+        notice_html=cfg["coupang_notice"]["notice_html"], category=category,
+        affiliates_cfg=cfg["affiliates"], coupang_links=coupang_links, amazon_links=amazon_links,
         adsense_insert_after=ads_cfg.get("insert_after_paragraph", 4),
-        affiliates_insert_at="end",
-        adsense_marker=ads_cfg.get("marker"),
+        affiliates_insert_at="end", adsense_marker=ads_cfg.get("marker"),
         notice_marker=cfg["coupang_notice"].get("marker"),
     )
 
+    # Blogger용: 링크 언랩 + jpg 정규화
+    html_bt_pre = normalize_images_for_blogger(unwrap_img_self_link(html))
     html_bt = inject_ads_and_affiliates(
-        html=html_bt_pre,
-        adsense_code=None,  # 먼저 공지/제휴만
-        notice_html=cfg["coupang_notice"]["notice_html"],
-        category=category,
-        affiliates_cfg=cfg["affiliates"],
-        coupang_links=coupang_links,
-        amazon_links=amazon_links,
+        html=html_bt_pre, adsense_code=None,
+        notice_html=cfg["coupang_notice"]["notice_html"], category=category,
+        affiliates_cfg=cfg["affiliates"], coupang_links=coupang_links, amazon_links=amazon_links,
         adsense_insert_after=ads_cfg.get("insert_after_paragraph", 4),
-        affiliates_insert_at="end",
-        adsense_marker=ads_cfg.get("marker"),
+        affiliates_insert_at="end", adsense_marker=ads_cfg.get("marker"),
         notice_marker=cfg["coupang_notice"].get("marker"),
     )
     html_bt = inject_adsense_balanced(html_bt, ads_client, ads_slot, max_ads=2)
-    html_bt = normalize_images_for_blogger(html_bt)   # ★ 여기서 한 번 더 보정
+
+    # 9) ★최종 언어 보정(광고 삽입까지 끝난 사본들에 적용)★
     html_wp = _fix_en_ko_josa(html_wp)
     html_bt = _fix_en_ko_josa(html_bt)
 
-    # 8) 퍼블리시 공통 준비
     slug = slugify(title)
 
-    # 9) WordPress: 대표이미지 업로드 → featured_media + 본문 첫 이미지 src 교체(핫링크 회피)
-    # --- WordPress: 첫 2장 이미지를 Media로 업로드 + 본문 src 두 개 교체 ---
+    # 10) 워드프레스: (옵션) 미디어 업로드 → 발행 → 발행 후 "맨 앞 미디어 블록"을 링크로 래핑하여 업데이트
     featured_id = None
-    if cfg["wordpress"]["enabled"] and (not dry_run):
-        try:
-            base = (cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url") or "").rstrip("/")
-            # html_wp에서 이미지 src 2개까지 수집
-            img_srcs = extract_img_srcs(html_wp, limit=2)
-            uploaded_map = {}
-            for idx, url in enumerate(img_srcs):
-                media = upload_media_to_wp(base, cfg["wordpress"]["username"], cfg["wordpress"]["app_password"],
-                                       url, filename_hint=f"{title}-{idx+1}")
-                if media:
-                    wp_media_url = media.get("source_url") or url
-                    uploaded_map[url] = wp_media_url
-                    if idx == 0 and not featured_id:
-                        featured_id = media.get("id")
-
-            # uploaded_urls = []
-            # for idx, url in enumerate(to_upload):
-               # media = upload_media_to_wp(base, cfg["wordpress"]["username"], cfg["wordpress"]["app_password"], url, filename_hint=f"{title}-{idx+1}")
-               # if media:
-                #    wp_media_url = media.get("source_url") or url
-                 #   uploaded_urls.append(wp_media_url)
-                    # 본문에서 해당 url을 WP media url로 1회 치환
-                   # html_wp = html_wp.replace(url, wp_media_url, 1)
-                    # 첫 번째 업로드 건은 featured 로 잡기
-                    # if idx == 0:
-                      #  featured_id = media.get("id")
-
-            # 그래도 대표이미지 없으면 hero_url로 한 번 더 시도
-            if not featured_id and hero_url and hero_url.startswith("http"):
-                media = upload_media_to_wp(base, cfg["wordpress"]["username"], cfg["wordpress"]["app_password"], hero_url, filename_hint=title)
-                if media:
-                    featured_id = media.get("id")
-                    # 첫 이미지 자리에 대표이미지 url을 한 번 더 보정할 수도 있음(선택)
-            # 본문 전체에서 해당 src 전부 치환
-            for old, new in uploaded_map.items():
-                html_wp = html_wp.replace(old, new)  # count 미지정 → 전체 치환
-        except Exception as e:
-            print("[WARN] WP media multi-upload failed:", e)
-                    
-    # 10) WordPress 게시
-    wp_url = None
     if cfg["wordpress"]["enabled"]:
         if dry_run:
             print("[DRYRUN] WP(REST):", title, "| featured_media:", featured_id)
         else:
             try:
+                base = (cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url") or "").rstrip("/")
+                # (선택) 첫 2장 Media 업로드 후 본문 src 치환
+                img_srcs = extract_img_srcs(html_wp, limit=2)
+                uploaded_map = {}
+                for idx, url in enumerate(img_srcs):
+                    media = upload_media_to_wp(base, cfg["wordpress"]["username"], cfg["wordpress"]["app_password"], url, filename_hint=f"{title}-{idx+1}")
+                    if media:
+                        wp_media_url = media.get("source_url") or url
+                        uploaded_map[url] = wp_media_url
+                        if idx == 0 and not featured_id:
+                            featured_id = media.get("id")
+                for old, new in uploaded_map.items():
+                    html_wp = html_wp.replace(old, new)
+
+                # 발행
                 res = publish_wordpress_rest(
                     cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
-                    cfg["wordpress"]["username"],
-                    cfg["wordpress"]["app_password"],
-                    title, html_wp,
-                    status=cfg["wordpress"]["default_status"],
-                    slug=slug,
-                    featured_media=featured_id,
-                    strip_scripts=True,
+                    cfg["wordpress"]["username"], cfg["wordpress"]["app_password"],
+                    title, html_wp, status=cfg["wordpress"]["default_status"],
+                    slug=slug, featured_media=featured_id, strip_scripts=True,
                 )
                 wp_id = res.get("id"); wp_url = res.get("link")
                 print("WP(REST) OK:", wp_url)
 
-                # Self URL 치환 → 1회 업데이트
-                # 발행 후: 첫 이미지에 본문 링크 적용
+                # 발행 후: 맨 앞 미디어 블록에 글 링크 적용 → 업데이트
                 if wp_id and wp_url:
-                    updated_html = wrap_first_img_with_link(html_wp, wp_url)
+                    updated_html = wrap_first_media_block_with_link(html_wp, wp_url)
                     if updated_html != html_wp:
                         update_wordpress_post_content(
                             cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
                             cfg["wordpress"]["username"], cfg["wordpress"]["app_password"],
                             wp_id, updated_html
                         )
-                        print("WP updated: featured image now links to post")
+                        print("WP updated: first media block links to post")
             except Exception as e:
                 import traceback
                 print("[WARN] WP publish flow failed:", e)
                 traceback.print_exc()
-    else:
-        if cfg["wordpress"]["enabled"]:
-            print("[DRYRUN] WP(REST):", title, "| featured_media:", featured_id)
 
-    # 10) Blogger: 발행(언랩/정규화) → 발행 후 즉시 업데이트로 '대표이미지 링크' 적용
+    # 11) Blogger: 발행 → 즉시 업데이트(맨 앞 미디어 블록 링크 래핑)
     if cfg["blogger"]["enabled"]:
         if dry_run:
             print("[DRYRUN] Blogger:", title)
