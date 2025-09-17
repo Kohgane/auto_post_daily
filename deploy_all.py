@@ -1316,9 +1316,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
 
     # 7.5) EN+KO 조사 교정 (NEW)
     html = _fix_en_ko_josa(html)
-    html_wp = _fix_en_ko_josa(html_wp)
-    html_bt = _fix_en_ko_josa(html_bt)
-
+    
     html_wp = inject_ads_and_affiliates(
         html=html_wp_pre,
         adsense_code=None,  # WP는 스크립트 광고 제외(406 회피)
@@ -1348,6 +1346,8 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     )
     html_bt = inject_adsense_balanced(html_bt, ads_client, ads_slot, max_ads=2)
     html_bt = normalize_images_for_blogger(html_bt)   # ★ 여기서 한 번 더 보정
+    html_wp = _fix_en_ko_josa(html_wp)
+    html_bt = _fix_en_ko_josa(html_bt)
 
     # 8) 퍼블리시 공통 준비
     slug = slugify(title)
