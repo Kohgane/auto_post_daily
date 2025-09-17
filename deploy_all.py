@@ -933,7 +933,7 @@ def publish_wordpress_rest(site_or_xmlrpc_url: str, username: str, app_password:
     return resp.json()
 
 # NEW: WordPress 발행 후 본문 업데이트 (Self URL 치환을 위해)
-def update_wordpress_post_content(base_or_xmlrpc_url: str, username: str, app_password: str, post_id: int | str, new_html: str):
+def update_wordpress_post_content(base_or_xmlrpc_url: str, username: str, app_password: str, post_id: int | str, update_html: str):
     base = base_or_xmlrpc_url or ""
     if base.endswith("/xmlrpc.php"):
         base = _wp_base_url_from_xmlrpc(base)
@@ -947,7 +947,7 @@ def update_wordpress_post_content(base_or_xmlrpc_url: str, username: str, app_pa
         "User-Agent": "BlogAutoPublisher/2 (+github-actions)",
     }
     # strip_scripts 적용
-    payload = {"content": _strip_scripts(new_html)}
+    payload = {"content": _strip_scripts(update_html)}
     resp = requests.post(api, headers=headers, json=payload, timeout=30)
     if resp.status_code in (401,403,406):
         raise RuntimeError(f"WP REST update error {resp.status_code}: {resp.text[:200]}")
@@ -1320,7 +1320,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                         update_wordpress_post_content(
                             cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
                             cfg["wordpress"]["username"], cfg["wordpress"]["app_password"],
-                            wp_id, new_html
+                            wp_id, update_html
                         )
                         print("WP updated: featured image now links to post")
             except Exception as e:
