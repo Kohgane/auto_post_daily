@@ -290,6 +290,64 @@ def strengthen_body_for_quality(html: str, category: str, title: str) -> str:
     html = _dedup_paragraphs(html, max_repeats=1)
     return html
 
+# === EN↔KO 조합 조사 교정기 (ADD) ===
+def _fix_en_ko_josa(html: str) -> str:
+    """
+    'travel를' 같은 영문+한국어 조사 결합을 자연스럽게 교정.
+    - 받침(자음) 추정: 영어 끝이 b,c,d,f,g,h,j,k,l,m,n,p,q,r,s,t,v,w,x,z 이면 자음으로 간주
+    - 모음 추정: a,e,i,o,u,y 이면 모음으로 간주
+    - 을/를, 은/는, 이/가, 과/와, 로/으로 를 교정
+    """
+    if not isinstance(html, str) or not html:
+        return html or ""
+
+    cons_like = set("bcdfghjklmnpqrstvwxzBCDFGHJKLMNPQRSTVWXZ")
+    vow_like  = set("aeiouyAEIOUY")
+
+    # (단어, 조사쌍) 매핑
+    pairs = [
+        ("을", "를"),
+        ("은", "는"),
+        ("이", "가"),
+        ("과", "와"),
+    ]
+
+    def _choose_pair(word_end_ch: str, a: str, b: str) -> str:
+        # b: 모음형, a: 자음형 (을/를 같은 쌍에서 a=을, b=를)
+        if word_end_ch in cons_like: return a
+        if word_end_ch in vow_like:  return b
+        # 숫자/기타는 보수적으로 자음 취급
+        return a
+
+    # 각 쌍에 대해 교정:  예) (영문단어)(을|를)
+    for a, b in pairs:
+        pattern = rf'(\b[A-Za-z][A-Za-z0-9_\-]{{0,50}})({a}|{b})'
+        def repl(m):
+            word = m.group(1)
+            josa = m.group(2)
+            last = word[-1]
+            want = _choose_pair(last, a, b)
+            return word + want
+        html = re.sub(pattern, repl, html)
+
+    # '로/으로'는 ㄹ 규칙 비슷하게: 영어 끝이 l/L 이면 '로', 그 외는 자음/모음 추정
+    def repl_ro(m):
+        word = m.group(1)
+        last = word[-1]
+        if last in ("l", "L"):
+            return word + "로"
+        if last in cons_like:
+            return word + "으로"
+        return word + "로"
+    html = re.sub(r'(\b[A-Za-z][A-Za-z0-9_\-]{0,50})(로|으로)', repl_ro, html)
+
+    # 전반적 공백/문장부호 미세 정리
+    html = re.sub(r'\s+([,.;:!?])', r'\1', html)
+    html = re.sub(r'([\(\[\{])\s+', r'\1', html)
+    html = re.sub(r'\s+([\)\]\}])', r'\1', html)
+    html = re.sub(r'[ \t]{2,}', ' ', html)
+    return html
+
 # ───────────────────────────────────────────────────────────────────────────────
 # 이미지 검색/치환
 # ───────────────────────────────────────────────────────────────────────────────
@@ -1031,15 +1089,16 @@ def wrap_first_img_with_link(html: str, post_url: str) -> str:
     """
     if not isinstance(html, str) or not html:
         return html or ""
-    # 이미 <a ...><img ...></a> 인지 확인
-    pat_wrapped = re.compile(r'<a\s+[^>]*>\s*<img[^>]+>\s*</a>', re.I)
-    if pat_wrapped.search(html):
-        return html  # 이미 래핑되어 있으면 그대로
-
-    # 첫 번째 <img ...>만 찾아서 감싼다.
-    def _wrap_first(m):
-        return f'<a href="{post_url}">{m.group(0)}</a>'
-    return re.sub(r'<img[^>]+>', _wrap_first, html, count=1, flags=re.I)
+    # 첫 번째 IMG 찾기
+    m = re.search(r'<img[^>]+>', html, flags=re.I)
+    if not m:
+        return html
+    # 이미 인접 a태그로 감싼 경우는 생략
+    start, end = m.start(), m.end()
+    around = html[max(0, start-80):min(len(html), end+80)]
+    if re.search(r'<a\s+[^>]*>\s*<img[^>]+>\s*</a>', around, flags=re.I):
+        return html
+    return html[:start] + f'<a href="{post_url}">' + html[start:end] + '</a>' + html[end:]
 
 
 def wrap_first_img_with_placeholder(html: str) -> str:
@@ -1216,6 +1275,9 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     # 7) 광고/제휴 — WP는 스크립트 광고 제외, Blogger/Tistory만 분산 광고
     ads_cfg = (cfg["ads"] or {}).get("adsense") or {}
     ads_client, ads_slot = ads_cfg.get("client"), ads_cfg.get("slot")
+
+    # 7.5) EN+KO 조사 교정 (NEW)
+    html = _fix_en_ko_josa(html
 
     html_wp = inject_ads_and_affiliates(
         html=html_wp_pre,
