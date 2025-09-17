@@ -1422,7 +1422,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                         update_wordpress_post_content(
                             cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
                             cfg["wordpress"]["username"], cfg["wordpress"]["app_password"],
-                            wp_id, update_html
+                            wp_id, updated_html
                         )
                         print("WP updated: featured image now links to post")
             except Exception as e:
