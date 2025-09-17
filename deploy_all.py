@@ -59,6 +59,44 @@ def _insert_after_paragraph(html: str, snippet: str, after_n: int = 2) -> str:
     except Exception:
         return html + snippet
 
+# --- ADD: wrap first media block (<figure>优先, fallback <img>) ---
+def wrap_first_media_block_with_link(html: str, post_url: str) -> str:
+    """
+    본문 맨 앞의 미디어 블록을 <a href="post_url">...</a>로 감싼다.
+    우선순위: <figure> 안의 <img> -> 없으면 첫 <img>.
+    이미 감싸져 있으면 그대로 둔다.
+    """
+    if not isinstance(html, str) or not html:
+        return html or ""
+
+    # 이미 링크로 감싼 <figure>?
+    m_wrapped_fig = re.search(r'<a\s+[^>]*>\s*<figure\b[^>]*>.*?</figure>\s*</a>', html, flags=re.I|re.S)
+    if m_wrapped_fig:
+        return html
+
+    # 1) figure 우선
+    m_fig = re.search(r'<figure\b[^>]*>.*?<img[^>]+>.*?</figure>', html, flags=re.I|re.S)
+    if m_fig:
+        start, end = m_fig.span()
+        inner = html[start:end]
+        # 혹시 이미 figure 주변에 a가 있으면 패스
+        context = html[max(0, start-80):min(len(html), end+80)]
+        if re.search(r'<a\s+[^>]*>\s*<figure\b', context, flags=re.I):
+            return html
+        wrapped = f'<a href="{post_url}">{inner}</a>'
+        return html[:start] + wrapped + html[end:]
+
+    # 2) fallback: 첫 img
+    m_img = re.search(r'<img[^>]+>', html, flags=re.I)
+    if not m_img:
+        return html
+    start, end = m_img.span()
+    # 주변이 이미 a로 감싼 경우?
+    around = html[max(0, start-80):min(len(html), end+80)]
+    if re.search(r'<a\s+[^>]*>\s*<img[^>]+>\s*</a>', around, flags=re.I):
+        return html
+    return html[:start] + f'<a href="{post_url}">' + html[start:end] + '</a>' + html[end:]
+
 def wrap_imgs_with_self_link(html: str) -> str:
     """모든 <img>를 __SELF_URL__로 감싸기 (대표이미지 클릭 시 본문 이동)"""
     def repl(m):
@@ -1278,6 +1316,8 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
 
     # 7.5) EN+KO 조사 교정 (NEW)
     html = _fix_en_ko_josa(html)
+    html_wp = _fix_en_ko_josa(html_wp)
+    html_bt = _fix_en_ko_josa(html_bt)
 
     html_wp = inject_ads_and_affiliates(
         html=html_wp_pre,
@@ -1431,7 +1471,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
             print("[WARN] NAVER publish failed:", e)
 
     # 12) Tistory pack: 첫 이미지만 placeholder로 래핑해서 저장 (__SELF_URL__ 치환 전제)
-    html_tis = wrap_first_img_with_placeholder(html)
+    html_tis = wrap_first_media_block_with_link(html, "__SELF_URL__")
     pack_path = build_tistory_pack(title, html_tis)
     print("Tistory pack:", pack_path)
 
