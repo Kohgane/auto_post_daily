@@ -59,12 +59,12 @@ def _insert_after_paragraph(html: str, snippet: str, after_n: int = 2) -> str:
     except Exception:
         return html + snippet
 
-def wrap_imgs_with_self_link(html: str) -> str:
-    """모든 <img>를 __SELF_URL__로 감싸기 (대표이미지 클릭 시 본문 이동)"""
+def wrap_first_img_with_link(html: str) -> str:
     def repl(m):
         before, src, after = m.group(1), m.group(2), m.group(3)
         return f'{before}<a href="__SELF_URL__"><img src="{src}"{after}></a>'
-    return re.sub(r'(<img[^>]+src=["\'])([^"\']+)(["\'][^>]*>)', repl, html, flags=re.I)
+    return re.sub(r'(<img[^>]+src=["\'])([^"\']+)(["\'][^>]*>)',
+                  repl, html, count=1, flags=re.I)
 
 def replace_self_link(html: str, url: str) -> str:
     """__SELF_URL__ → 실제 게시물 URL로 치환"""
@@ -374,6 +374,21 @@ def _fix_en_ko_josa(html: str) -> str:
     html = re.sub(r'(alt|title)="([^"]+)"', _fix_attr, html, flags=re.I)
 
     return html
+
+def fix_korean_particles(text: str) -> str:
+    """영어단어 + 한국어 조사 어색한 부분 보정"""
+    if not isinstance(text, str): return text
+    rules = [
+        (r'([A-Za-z0-9]+)를', r'\1을'),
+        (r'([A-Za-z0-9]+)가', r'\1이'),
+        (r'([A-Za-z0-9]+)는', r'\1은'),
+        (r'([A-Za-z0-9]+)와', r'\1과'),
+        (r'([A-Za-z0-9]+)를', r'\1을'),
+    ]
+    out = text
+    for pat, repl in rules:
+        out = re.sub(pat, repl, out)
+    return out
 
 # ─────────────────────────────────────────────────────────
 # 3) 히어로 강제 보장 + 첫 미디어 블록 링크 래핑 (ADD/REPLACE)
@@ -1344,8 +1359,12 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     # html_wp = _fix_en_ko_josa(html_wp)
     # html_bt = _fix_en_ko_josa(html_bt)
 
-    html_wp = _fix_en_ko_josa(html_wp)
-    html_bt = _fix_en_ko_josa(html_bt)
+    html = fix_korean_particles(html)
+    html_wp = fix_korean_particles(html_wp)
+    html_bt = fix_korean_particles(html_bt)
+
+    html_wp = wrap_first_img_with_link(html_wp)
+    html_bt = wrap_first_img_with_link(html_bt)
 
     slug = slugify(title)
 
@@ -1367,8 +1386,10 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                         uploaded_map[url] = wp_media_url
                         if idx == 0 and not featured_id:
                             featured_id = media.get("id")
-                for old, new in uploaded_map.items():
-                    html_wp = html_wp.replace(old, new)
+                    if res.get("link"):
+                        html_wp = replace_self_link(html_wp, res["link"])
+                # for old, new in uploaded_map.items():
+                    # html_wp = html_wp.replace(old, new)
 
                 # 발행
                 res = publish_wordpress_rest(
@@ -1508,6 +1529,10 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
         notice_marker=cfg["coupang_notice"].get("marker"),
     )
     html_bt = inject_adsense_balanced(html_bt, ads_client, ads_slot, max_ads=2)
+
+    html = fix_korean_particles(html)
+    html_wp = fix_korean_particles(html_wp)
+    html_bt = fix_korean_particles(html_bt)
 
     slug = slugify(title)
 
