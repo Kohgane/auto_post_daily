@@ -1388,6 +1388,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     html_wp = wrap_first_img_with_link(html_wp, "__SELF_URL__")
     html_bt = wrap_first_img_with_link(html_bt, "__SELF_URL__")
     html_tis = wrap_first_img_with_link(html, "__SELF_URL__")  # 티스토리 팩에 쓸 본문
+    print("[DEBUG] placeholder present in WP?", "__SELF_URL__" in html_wp)
 
     slug = slugify(title)
 
@@ -1424,10 +1425,12 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 )
                 wp_id = res.get("id"); wp_url = res.get("link")
                 print("WP(REST) OK:", wp_url)
+                print("[DEBUG] wp_id:", wp_id, "wp_url:", wp_url)
 
                 # 발행 후: 맨 앞 미디어 블록에 글 링크 적용 → 업데이트
                 if wp_id and wp_url:
                     updated_html = replace_self_link(html_wp, wp_url)
+                    print("[DEBUG] placeholder after replace?", "__SELF_URL__" in updated_html)
                     updated_html = _fix_en_ko_josa(fix_korean_particles(updated_html))
                     if updated_html != html_wp:
                         update_wordpress_post_content(
@@ -1472,12 +1475,14 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
 
                 post_id = post.get("id")
                 post_url = post.get("url")
+                print("[DEBUG] blogger_id:", post_id, "blogger_url:", post_url)
 
                 # 3) 게시 후: 실제 URL로 치환하여 즉시 업데이트 (확실하게 클릭 이동 보장)
                 if post_id and post_url:
                     # 최종본에도 한 번 더 조사 보정(치환 과정서 생긴 경계 이슈 방지)
                     # updated_html = _fix_en_ko_josa(updated_html)
                     updated_html = replace_self_link(html_bt_wrapped, post_url)
+                    print("[DEBUG] blogger placeholder after replace?", "__SELF_URL__" in updated_html)
                     updated_html = _fix_en_ko_josa(fix_korean_particles(updated_html))
 
                     upd_body = {
