@@ -1368,10 +1368,12 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     # html_wp = _fix_en_ko_josa(html_wp)
     # html_bt = _fix_en_ko_josa(html_bt)
 
+    # 9) 조사 보정 (경량 규칙 + 심화 교정) — 최종 합본에 적용
     html = fix_korean_particles(html)
     html_wp = fix_korean_particles(html_wp)
     html_bt = fix_korean_particles(html_bt)
 
+    # 10) 발행 전: 첫 이미지만 플레이스홀더 링크(__SELF_URL__)로 감싸기
     html_wp = wrap_first_img_with_link(html_wp, "__SELF_URL__")
     html_bt = wrap_first_img_with_link(html_bt, "__SELF_URL__")
     html_tis = wrap_first_img_with_link(html, "__SELF_URL__")  # 티스토리 팩에 쓸 본문
@@ -1396,10 +1398,11 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                         uploaded_map[url] = wp_media_url
                         if idx == 0 and not featured_id:
                             featured_id = media.get("id")
-                    if res.get("link"):
-                        html_wp = replace_self_link(html_wp, res["link"])
-                # for old, new in uploaded_map.items():
-                    # html_wp = html_wp.replace(old, new)
+                for old, new in uploaded_map.items():
+                    html_wp = html_wp.replace(old, new)
+                            
+                        # if res.get("link"):
+                        # html_wp = replace_self_link(html_wp, res["link"])
 
                 # 발행
                 res = publish_wordpress_rest(
@@ -1427,60 +1430,60 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 traceback.print_exc()
 
     # ─── Blogger: 발행 → 즉시 업데이트(첫 이미지 링크를 실제 글 URL로 치환) ───
-if cfg["blogger"]["enabled"]:
-    if dry_run:
-        print("[DRYRUN] Blogger:", title)
-    else:
-        try:
-            # 0) 자잘한 안전 장치: 최종 단계 조사 보정(게시 전 1차)
-            html_bt_final = _fix_en_ko_josa(html_bt)
+    if cfg["blogger"]["enabled"]:
+        if dry_run:
+            print("[DRYRUN] Blogger:", title)
+        else:
+            try:
+                # 0) 자잘한 안전 장치: 최종 단계 조사 보정(게시 전 1차)
+                html_bt_final = _fix_en_ko_josa(html_bt)
 
-            # 1) 첫 이미지에 플레이스홀더 링크 감싸기
-            html_bt_wrapped = wrap_first_img_with_link(html_bt_final, "__SELF_URL__")
+                # 1) 첫 이미지에 플레이스홀더 링크 감싸기
+                html_bt_wrapped = wrap_first_img_with_link(html_bt_final, "__SELF_URL__")
 
-            # 2) 게시 (fetchImages=True로 본문/썸네일 인식 안정화)
-            from google.oauth2.credentials import Credentials
-            from googleapiclient.discovery import build
-            creds = Credentials.from_authorized_user_file(
-                "token.json",
-                scopes=["https://www.googleapis.com/auth/blogger"]
-            )
-            service = build("blogger", "v3", credentials=creds, cache_discovery=False)
+                # 2) 게시 (fetchImages=True로 본문/썸네일 인식 안정화)
+                from google.oauth2.credentials import Credentials
+                from googleapiclient.discovery import build
+                creds = Credentials.from_authorized_user_file(
+                    "token.json",
+                    scopes=["https://www.googleapis.com/auth/blogger"]
+                )
+                service = build("blogger", "v3", credentials=creds, cache_discovery=False)
 
-            body = {"kind": "blogger#post", "title": title, "content": html_bt_wrapped}
-            post = service.posts().insert(
-                blogId=cfg["blogger"]["blog_id"],
-                body=body,
-                isDraft=not cfg["blogger"]["publish"],
-                fetchImages=True,
-            ).execute()
-
-            post_id = post.get("id")
-            post_url = post.get("url")
-
-            # 3) 게시 후: 실제 URL로 치환하여 즉시 업데이트 (확실하게 클릭 이동 보장)
-            if post_id and post_url:
-                updated_html = replace_self_link(html_bt_wrapped, post_url)
-                # 최종본에도 한 번 더 조사 보정(치환 과정서 생긴 경계 이슈 방지)
-                updated_html = _fix_en_ko_josa(updated_html)
-
-                upd_body = {
-                    "kind": "blogger#post",
-                    "id": post_id,
-                    "title": title,
-                    "content": updated_html,
-                }
-                post = service.posts().update(
+                body = {"kind": "blogger#post", "title": title, "content": html_bt_wrapped}
+                post = service.posts().insert(
                     blogId=cfg["blogger"]["blog_id"],
-                    postId=post_id,
-                    body=upd_body,
-                    publish=cfg["blogger"]["publish"],
+                    body=body,
+                    isDraft=not cfg["blogger"]["publish"],
+                    fetchImages=True,
                 ).execute()
 
-            print("Blogger OK:", post.get("url") or post.get("id"))
+                post_id = post.get("id")
+                post_url = post.get("url")
 
-        except Exception as e:
-            print("[WARN] Blogger publish failed:", e)
+                # 3) 게시 후: 실제 URL로 치환하여 즉시 업데이트 (확실하게 클릭 이동 보장)
+                if post_id and post_url:
+                    updated_html = replace_self_link(html_bt_wrapped, post_url)
+                    # 최종본에도 한 번 더 조사 보정(치환 과정서 생긴 경계 이슈 방지)
+                    updated_html = _fix_en_ko_josa(updated_html)
+
+                    upd_body = {
+                        "kind": "blogger#post",
+                        "id": post_id,
+                        "title": title,
+                        "content": updated_html,
+                    }
+                    post = service.posts().update(
+                        blogId=cfg["blogger"]["blog_id"],
+                        postId=post_id,
+                        body=upd_body,
+                        publish=cfg["blogger"]["publish"],
+                    ).execute()
+
+                print("Blogger OK:", post.get("url") or post.get("id"))
+
+            except Exception as e:
+                print("[WARN] Blogger publish failed:", e)
                     
     # 11) NAVER(옵션): 변화 없음
     naver_enabled = (cfg.get("naver") or {}).get("enabled", False)
