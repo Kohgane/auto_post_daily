@@ -59,16 +59,25 @@ def _insert_after_paragraph(html: str, snippet: str, after_n: int = 2) -> str:
     except Exception:
         return html + snippet
 
-def wrap_first_img_with_link(html: str) -> str:
-    def repl(m):
-        before, src, after = m.group(1), m.group(2), m.group(3)
-        return f'{before}<a href="__SELF_URL__"><img src="{src}"{after}></a>'
-    return re.sub(r'(<img[^>]+src=["\'])([^"\']+)(["\'][^>]*>)',
-                  repl, html, count=1, flags=re.I)
+# 첫 번째 <img>만 링크로 감싸기 (발행 전: 플레이스홀더 링크)
+def wrap_first_img_with_link(html: str, post_url: str = "__SELF_URL__") -> str:
+    if not isinstance(html, str) or not html:
+        return html or ""
+    # 이미 첫 이미지가 a로 감싸져 있으면 그대로 둠
+    m = re.search(r'<a\s+[^>]*>\s*<img[^>]+>\s*</a>', html, flags=re.I)
+    if m:
+        return html
+    # 첫 <img>를 찾아서 한 번만 감싼다
+    def repl(mm):
+        before, src, after = mm.group(1), mm.group(2), mm.group(3)
+        return f'{before}<a href="{post_url}"><img src="{src}"{after}></a>'
+    return re.sub(r'(<img[^>]+src=["\'])([^"\']+)(["\'][^>]*>)', repl, html, count=1, flags=re.I)
 
-def replace_self_link(html: str, url: str) -> str:
-    """__SELF_URL__ → 실제 게시물 URL로 치환"""
-    return html.replace('__SELF_URL__', url)
+# 발행 후: 플레이스홀더를 실제 글 URL로 치환
+def replace_self_link(html: str, real_url: str) -> str:
+    if not isinstance(html, str) or not html or not real_url:
+        return html
+    return html.replace("__SELF_URL__", real_url)
 
 def _dedup_block(html: str, marker: str) -> str:
     if not marker: return html
@@ -1363,8 +1372,9 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     html_wp = fix_korean_particles(html_wp)
     html_bt = fix_korean_particles(html_bt)
 
-    html_wp = wrap_first_img_with_link(html_wp)
-    html_bt = wrap_first_img_with_link(html_bt)
+    html_wp = wrap_first_img_with_link(html_wp, "__SELF_URL__")
+    html_bt = wrap_first_img_with_link(html_bt, "__SELF_URL__")
+    html_tis = wrap_first_img_with_link(html, "__SELF_URL__")  # 티스토리 팩에 쓸 본문
 
     slug = slugify(title)
 
@@ -1403,33 +1413,74 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
 
                 # 발행 후: 맨 앞 미디어 블록에 글 링크 적용 → 업데이트
                 if wp_id and wp_url:
-                    updated_html = wrap_first_media_block_with_link(html_wp, wp_url)
+                    updated_html = replace_self_link(html_wp, wp_url)
                     if updated_html != html_wp:
                         update_wordpress_post_content(
                             cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
                             cfg["wordpress"]["username"], cfg["wordpress"]["app_password"],
                             wp_id, updated_html
                         )
-                        print("WP updated: first media block links to post")
+                        print("WP updated: first image links to post")
             except Exception as e:
                 import traceback
                 print("[WARN] WP publish flow failed:", e)
                 traceback.print_exc()
 
-    # 11) Blogger: 발행 → 즉시 업데이트(맨 앞 미디어 블록 링크 래핑)
-    if cfg["blogger"]["enabled"]:
-        if dry_run:
-            print("[DRYRUN] Blogger:", title)
-        else:
-            try:
-                post = publish_blogger_with_update(
-                    cfg["blogger"]["blog_id"], title, html_bt,
-                    is_draft=not cfg["blogger"]["publish"]
-                )
-                print("Blogger OK:", post.get("url") or post.get("id"))
-            except Exception as e:
-                print("[WARN] Blogger publish failed:", e)
+    # ─── Blogger: 발행 → 즉시 업데이트(첫 이미지 링크를 실제 글 URL로 치환) ───
+if cfg["blogger"]["enabled"]:
+    if dry_run:
+        print("[DRYRUN] Blogger:", title)
+    else:
+        try:
+            # 0) 자잘한 안전 장치: 최종 단계 조사 보정(게시 전 1차)
+            html_bt_final = _fix_en_ko_josa(html_bt)
 
+            # 1) 첫 이미지에 플레이스홀더 링크 감싸기
+            html_bt_wrapped = wrap_first_img_with_link(html_bt_final, "__SELF_URL__")
+
+            # 2) 게시 (fetchImages=True로 본문/썸네일 인식 안정화)
+            from google.oauth2.credentials import Credentials
+            from googleapiclient.discovery import build
+            creds = Credentials.from_authorized_user_file(
+                "token.json",
+                scopes=["https://www.googleapis.com/auth/blogger"]
+            )
+            service = build("blogger", "v3", credentials=creds, cache_discovery=False)
+
+            body = {"kind": "blogger#post", "title": title, "content": html_bt_wrapped}
+            post = service.posts().insert(
+                blogId=cfg["blogger"]["blog_id"],
+                body=body,
+                isDraft=not cfg["blogger"]["publish"],
+                fetchImages=True,
+            ).execute()
+
+            post_id = post.get("id")
+            post_url = post.get("url")
+
+            # 3) 게시 후: 실제 URL로 치환하여 즉시 업데이트 (확실하게 클릭 이동 보장)
+            if post_id and post_url:
+                updated_html = replace_self_link(html_bt_wrapped, post_url)
+                # 최종본에도 한 번 더 조사 보정(치환 과정서 생긴 경계 이슈 방지)
+                updated_html = _fix_en_ko_josa(updated_html)
+
+                upd_body = {
+                    "kind": "blogger#post",
+                    "id": post_id,
+                    "title": title,
+                    "content": updated_html,
+                }
+                post = service.posts().update(
+                    blogId=cfg["blogger"]["blog_id"],
+                    postId=post_id,
+                    body=upd_body,
+                    publish=cfg["blogger"]["publish"],
+                ).execute()
+
+            print("Blogger OK:", post.get("url") or post.get("id"))
+
+        except Exception as e:
+            print("[WARN] Blogger publish failed:", e)
     # 11) NAVER(옵션): 변화 없음
     naver_enabled = (cfg.get("naver") or {}).get("enabled", False)
     if naver_enabled:
