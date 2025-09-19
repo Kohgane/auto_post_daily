@@ -63,20 +63,23 @@ def _insert_after_paragraph(html: str, snippet: str, after_n: int = 2) -> str:
 def wrap_first_img_with_link(html: str, post_url: str = "__SELF_URL__") -> str:
     if not isinstance(html, str) or not html:
         return html or ""
+    # 이미 placeholder로 래핑돼 있으면 재래핑 금지
+    if re.search(r'<a[^>]+href=["\']__SELF_URL__["\'][^>]*>\s*<img[^>]+>\s*</a>', html, flags=re.I):
+        return html
     # 이미 첫 이미지가 a로 감싸져 있으면 그대로 둠
     m = re.search(r'<a\s+[^>]*>\s*<img[^>]+>\s*</a>', html, flags=re.I)
     if m:
         return html
     # 첫 <img>를 찾아서 한 번만 감싼다
-    def repl(mm):
-        before, src, after = mm.group(1), mm.group(2), mm.group(3)
+    def repl(m):
+        before, src, after = m.group(1), m.group(2), m.group(3)
         return f'{before}<a href="{post_url}"><img src="{src}"{after}></a>'
     return re.sub(r'(<img[^>]+src=["\'])([^"\']+)(["\'][^>]*>)', repl, html, count=1, flags=re.I)
 
-# 발행 후: 플레이스홀더를 실제 글 URL로 치환
+# 발행 후 실제 퍼머링크로 placeholder 치환
 def replace_self_link(html: str, real_url: str) -> str:
     if not isinstance(html, str) or not html or not real_url:
-        return html
+        return html or ""
     return html.replace("__SELF_URL__", real_url)
 
 def _dedup_block(html: str, marker: str) -> str:
@@ -406,7 +409,7 @@ def _ensure_hero_top(html: str, title: str) -> tuple[str, str]:
     """
     본문 맨 위에 figure/img가 없으면 picsum으로 히어로 한 장을 추가한다.
     (대표이미지 클릭 링크를 ‘본문’에서도 확실히 보이게)
-    """
+    
     has_img = re.search(r'^\s*<(figure|img)\b', html or "", flags=re.I|re.S)
     if has_img:
         src = get_first_image_src(html)
@@ -414,6 +417,12 @@ def _ensure_hero_top(html: str, title: str) -> tuple[str, str]:
     url = f"https://picsum.photos/1600/900.jpg?rand={random.randint(1000,9999)}"
     fig = f'<figure class="hero-top"><img src="{url}" alt="{title}"/></figure>'
     return fig + (html or ""), url
+    """
+    if re.search(r'<img[^>]+src=["\']', html or "", flags=re.I):
+        return html, get_first_image_src(html)
+    url = f"https://picsum.photos/1600/900.jpg?random={random.randint(1000,9999)}"
+    fig = f'<figure><img src="{url}" alt="{title}"/></figure>'
+    return fig + (html or ""), url        
 
 def wrap_first_media_block_with_link(html: str, post_url: str) -> str:
     """
@@ -637,7 +646,7 @@ def inject_second_image_before_korean(merged_html: str, chosen_imgs: list, page_
     second_fig = fig_from_image(chosen_imgs[1], post_title=page_title, link_url="__SELF_URL__")
     marker = "<!--KO_START-->"
     if marker in merged_html:
-        return merged_html.replace(marker, marker + "\n" + second_fig, 1)
+        return merged_html.replace(marker, second_fig + "\n" + marker, 1)
     # 마커가 혹시 없으면 문단 3개 뒤에 삽입
     return _insert_after_paragraph(merged_html, second_fig, after_n=3)
 
@@ -1368,10 +1377,12 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     # html_wp = _fix_en_ko_josa(html_wp)
     # html_bt = _fix_en_ko_josa(html_bt)
 
+    html_wp = _fix_en_ko_josa(fix_korean_particles(html_wp))
+    html_bt = _fix_en_ko_josa(fix_korean_particles(html_bt))
     # 9) 조사 보정 (경량 규칙 + 심화 교정) — 최종 합본에 적용
-    html = fix_korean_particles(html)
-    html_wp = fix_korean_particles(html_wp)
-    html_bt = fix_korean_particles(html_bt)
+    # html = fix_korean_particles(html)
+    # html_wp = fix_korean_particles(html_wp)
+    # html_bt = fix_korean_particles(html_bt)
 
     # 10) 발행 전: 첫 이미지만 플레이스홀더 링크(__SELF_URL__)로 감싸기
     html_wp = wrap_first_img_with_link(html_wp, "__SELF_URL__")
@@ -1417,6 +1428,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 # 발행 후: 맨 앞 미디어 블록에 글 링크 적용 → 업데이트
                 if wp_id and wp_url:
                     updated_html = replace_self_link(html_wp, wp_url)
+                    updated_html = _fix_en_ko_josa(fix_korean_particles(updated_html))
                     if updated_html != html_wp:
                         update_wordpress_post_content(
                             cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
@@ -1436,8 +1448,8 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         else:
             try:
                 # 0) 자잘한 안전 장치: 최종 단계 조사 보정(게시 전 1차)
-                html_bt_final = _fix_en_ko_josa(html_bt)
-
+                # html_bt_final = _fix_en_ko_josa(html_bt)
+                html_bt_final = _fix_en_ko_josa(fix_korean_particles(html_bt))
                 # 1) 첫 이미지에 플레이스홀더 링크 감싸기
                 html_bt_wrapped = wrap_first_img_with_link(html_bt_final, "__SELF_URL__")
 
@@ -1463,9 +1475,10 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
 
                 # 3) 게시 후: 실제 URL로 치환하여 즉시 업데이트 (확실하게 클릭 이동 보장)
                 if post_id and post_url:
-                    updated_html = replace_self_link(html_bt_wrapped, post_url)
                     # 최종본에도 한 번 더 조사 보정(치환 과정서 생긴 경계 이슈 방지)
-                    updated_html = _fix_en_ko_josa(updated_html)
+                    # updated_html = _fix_en_ko_josa(updated_html)
+                    updated_html = replace_self_link(html_bt_wrapped, post_url)
+                    updated_html = _fix_en_ko_josa(fix_korean_particles(updated_html))
 
                     upd_body = {
                         "kind": "blogger#post",
