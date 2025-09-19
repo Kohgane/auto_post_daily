@@ -309,6 +309,52 @@ def _map_text_nodes(html: str, fn):
             out.append(fn(part))
     return ''.join(out)
 
+# 2) 텍스트 한 조각에 대해 조사 교정
+def _fix_en_ko_josa_text(text: str) -> str:
+    if not text: return text
+
+    # 따옴표 표준화 → 경계 인식 좋아짐
+    text = text.replace("’", "'").replace("“", '"').replace("”", '"')
+
+    cons_like = set("bcdfghjklmnpqrstvwxzBCDFGHJKLMNPQRSTVWXZ")
+    vow_like  = set("aeiouyAEIOUY")
+
+    def choose(last, a, b):
+        if last in cons_like: return a   # 자음형
+        if last in vow_like:  return b   # 모음형
+        return a                         # 기타 → 자음형
+
+    # (영단어)(을/를·은/는·이/가·과/와)
+    pairs = [("을","를"), ("은","는"), ("이","가"), ("과","와")]
+    # 왼쪽 경계는 따옴표/괄호/공백/문장시작까지 허용, 영단어 시작
+    for a, b in pairs:
+        pat = re.compile(
+            rf'(?<![A-Za-z0-9_\-])'         # 바로 앞이 영문자가 아님
+            rf'([A-Za-z][A-Za-z0-9_\-]{{0,50}})'  # 영단어
+            rf'({a}|{b})'                   # 조사
+        )
+        def repl(m):
+            word, josa = m.group(1), m.group(2)
+            want = choose(word[-1], a, b)
+            return word + want
+        text = pat.sub(repl, text)
+
+    # (영단어)(로/으로) — l/L이면 '로', 자음이면 '으로', 모음이면 '로'
+    def repl_ro(m):
+        word = m.group(1)
+        last = word[-1]
+        if last in ("l", "L"): return word + "로"
+        if last in cons_like:  return word + "으로"
+        return word + "로"
+    text = re.sub(r'(?<![A-Za-z0-9_\-])([A-Za-z][A-Za-z0-9_\-]{0,50})(로|으로)', repl_ro, text)
+
+    # 공백/문장부호 다듬기
+    text = re.sub(r'\s+([,.;:!?])', r'\1', text)
+    text = re.sub(r'([\(\[\{])\s+', r'\1', text)
+    text = re.sub(r'\s+([\)\]\}])', r'\1', text)
+    text = re.sub(r'[ \t]{2,}', ' ', text)
+    return text
+
 # ─────────────────────────────────────────────────────────
 # 2) EN+KO 조사 교정기 (REPLACE/ADD)
 #    - travel를 → travel을, AI가, workflow는, model로/으로 등
@@ -317,48 +363,17 @@ def _map_text_nodes(html: str, fn):
 def _fix_en_ko_josa(html: str) -> str:
     if not isinstance(html, str) or not html:
         return html or ""
+    
+    # 텍스트 노드 교정
+    html = _map_text_nodes(html, _fix_en_ko_josa_text)
 
-    cons_like = set("bcdfghjklmnpqrstvwxzBCDFGHJKLMNPQRSTVWXZ")
-    vow_like  = set("aeiouyAEIOUY")
+    # alt/title 속성 값도 보이는 곳이면 교정 (안전한 범위만)
+    def _fix_attr(m):
+        attr, val = m.group(1), m.group(2)
+        return f'{attr}="{_fix_en_ko_josa_text(val)}"'
+    html = re.sub(r'(alt|title)="([^"]+)"', _fix_attr, html, flags=re.I)
 
-    pairs = [("을","를"), ("은","는"), ("이","가"), ("과","와")]  # a=자음형, b=모음형
-
-    def fix_text(text: str) -> str:
-        if not text: return text
-
-        def choose(last, a, b):
-            if last in cons_like: return a
-            if last in vow_like:  return b
-            # 숫자/기타는 자음 취급
-            return a
-
-        # 쌍별 교정: (영단어)(을|를) 등
-        for a, b in pairs:
-            pat = re.compile(rf'(\b[A-Za-z][A-Za-z0-9_\-]{{0,50}})({a}|{b})')
-            def repl(m):
-                word, josa = m.group(1), m.group(2)
-                want = choose(word[-1], a, b)
-                return word + want
-            text = pat.sub(repl, text)
-
-        # 로/으로 (영어 l/L이면 '로', 자음이면 '으로', 모음이면 '로')
-        def repl_ro(m):
-            word = m.group(1)
-            last = word[-1]
-            if last in ("l","L"):      return word + "로"
-            if last in cons_like:      return word + "으로"
-            return word + "로"
-        text = re.sub(r'(\b[A-Za-z][A-Za-z0-9_\-]{0,50})(로|으로)', repl_ro, text)
-
-        # 공백·문장부호 미세 정리
-        text = re.sub(r'\s+([,.;:!?])', r'\1', text)
-        text = re.sub(r'([\(\[\{])\s+', r'\1', text)
-        text = re.sub(r'\s+([\)\]\}])', r'\1', text)
-        text = re.sub(r'[ \t]{2,}', ' ', text)
-        text = text.replace("’", "'").replace("“", '"').replace("”", '"')
-        return text
-
-    return _map_text_nodes(html, fix_text)
+    return html
 
 # ─────────────────────────────────────────────────────────
 # 3) 히어로 강제 보장 + 첫 미디어 블록 링크 래핑 (ADD/REPLACE)
@@ -1326,6 +1341,9 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     html_bt = inject_adsense_balanced(html_bt, ads_client, ads_slot, max_ads=2)
 
     # 9) ★최종 언어 보정(광고 삽입까지 끝난 사본들에 적용)★
+    # html_wp = _fix_en_ko_josa(html_wp)
+    # html_bt = _fix_en_ko_josa(html_bt)
+
     html_wp = _fix_en_ko_josa(html_wp)
     html_bt = _fix_en_ko_josa(html_bt)
 
