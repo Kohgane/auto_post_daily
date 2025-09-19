@@ -1481,6 +1481,7 @@ if cfg["blogger"]["enabled"]:
 
         except Exception as e:
             print("[WARN] Blogger publish failed:", e)
+                    
     # 11) NAVER(옵션): 변화 없음
     naver_enabled = (cfg.get("naver") or {}).get("enabled", False)
     if naver_enabled:
@@ -1508,7 +1509,6 @@ if cfg["blogger"]["enabled"]:
     html_tis = wrap_first_media_block_with_link(html, "__SELF_URL__")
     pack_path = build_tistory_pack(title, html_tis)
     print("Tistory pack:", pack_path)
-
     return {"category": category, "title": title, "slug": slug, "tistory_pack": pack_path}
 
 def inject_ads_and_affiliates(
