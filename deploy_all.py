@@ -188,6 +188,29 @@ def humanize_text(text: str) -> str:
     text = localize_english_headings(text)  # ← 추가: 영어 헤딩 자연화
     text = add_soft_connectors(text)        # 마지막에 접속사
     return text
+
+def attach_sources_if_needed(category: str, body: str) -> str:
+    refs = {
+        "crypto": [
+            ("CoinMarketCap", "https://coinmarketcap.com/"),
+            ("Binance Research", "https://research.binance.com/"),
+        ],
+        "tech": [
+            ("TechCrunch", "https://techcrunch.com/"),
+            ("Hacker News", "https://news.ycombinator.com/"),
+        ],
+        "economy": [
+            ("한국은행 경제통계", "https://ecos.bok.or.kr/"),
+            ("OECD Data", "https://data.oecd.org/"),
+        ],
+    }
+    cat = (category or "").lower()
+    if cat in refs:
+        links = "".join([f"<li><a href='{u}' target='_blank' rel='noopener'>{n}</a></li>" for n,u in refs[cat]])
+        appendix = f"<h2>참고 자료</h2><ul>{links}</ul>"
+        return body + appendix
+    return body
+            
 # -------------------------------------------------------------------------
             
 # === Category display name & intro helper =================================
@@ -1544,6 +1567,11 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     html = inject_seo_meta(title, html, hero_url, keywords=seed_kw)
     html = inject_cta_box(html, category, title, after_n=-1)
     html = strengthen_body_for_quality(html, category, title)
+
+    # ★★★ [추가] 본문 자연스러움/조사/연결어 + 전문 카테고리 출처 자동 첨부 ★★★
+    # (광고/제휴 넣기 '이전'에 걸어야 광고 블록에 영향 없음)
+    html = humanize_text(html)
+    html = attach_sources_if_needed(category, html)
 
     # 8) 광고/제휴 사본 분기
     ads_cfg = (cfg["ads"] or {}).get("adsense") or {}
