@@ -1492,22 +1492,6 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     ads_cfg = (cfg["ads"] or {}).get("adsense") or {}
     ads_client, ads_slot = ads_cfg.get("client"), ads_cfg.get("slot")
 
-    # --- 최종 언어 보정(본문 / WP / Blogger 사본 모두) ---
-    html    = fix_korean_particles(html)
-    html    = strip_josa_after_english(html)
-    html    = soften_korean(html)
-    html    = add_soft_connectors(html)
-
-    html_wp = fix_korean_particles(html_wp)
-    html_wp = strip_josa_after_english(html_wp)
-    html_wp = soften_korean(html_wp)
-    html_wp = add_soft_connectors(html_wp)
-
-    html_bt = fix_korean_particles(html_bt)
-    html_bt = strip_josa_after_english(html_bt)
-    html_bt = soften_korean(html_bt)
-    html_bt = add_soft_connectors(html_bt)
-
     # WP용 (발행 전에는 링크 래핑 X)
     html_wp = inject_ads_and_affiliates(
         html=html, adsense_code=None,
@@ -1534,16 +1518,28 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     # html_wp = _fix_en_ko_josa(html_wp)
     # html_bt = _fix_en_ko_josa(html_bt)
 
-    html_wp = _fix_en_ko_josa(fix_korean_particles(html_wp))
-    html_bt = _fix_en_ko_josa(fix_korean_particles(html_bt))
+    # html_wp = _fix_en_ko_josa(fix_korean_particles(html_wp))
+    # html_bt = _fix_en_ko_josa(fix_korean_particles(html_bt))
     # 9) 조사 보정 (경량 규칙 + 심화 교정) — 최종 합본에 적용
     # html = fix_korean_particles(html)
     # html_wp = fix_korean_particles(html_wp)
     # html_bt = fix_korean_particles(html_bt)
 
-    # 10) 발행 전: 첫 이미지만 플레이스홀더 링크(__SELF_URL__)로 감싸기
-    html_wp = wrap_first_img_with_link(html_wp, "__SELF_URL__")
-    html_bt = wrap_first_img_with_link(html_bt, "__SELF_URL__")
+    # --- 최종 언어 보정(본문 / WP / Blogger 사본 모두) ---
+    html    = fix_korean_particles(html)
+    html    = strip_josa_after_english(html)
+    html    = soften_korean(html)
+    html    = add_soft_connectors(html)
+
+    html_wp = fix_korean_particles(html_wp)
+    html_wp = strip_josa_after_english(html_wp)
+    html_wp = soften_korean(html_wp)
+    html_wp = add_soft_connectors(html_wp)
+
+    html_bt = fix_korean_particles(html_bt)
+    html_bt = strip_josa_after_english(html_bt)
+    html_bt = soften_korean(html_bt)
+    html_bt = add_soft_connectors(html_bt)
     html_tis = wrap_first_img_with_link(html, "__SELF_URL__")  # 티스토리 팩에 쓸 본문
     print("[DEBUG] placeholder present in WP?", "__SELF_URL__" in html_wp)
 
