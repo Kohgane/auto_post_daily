@@ -114,22 +114,79 @@ def soften_korean(text: str) -> str:
 # 문단 연결감 살짝 보강
 CONNECTORS = ("게다가", "그리고", "또", "그런데", "사실은", "무엇보다")
 
+# 영문/헤딩/HTML 블록 앞에는 접속사 붙이지 않도록 개선
+EN_HEADING_WHITELIST = {
+    "what actually works",
+    "packing for 4 seasons",
+    "2-day city template",
+    "pick a neighborhood",
+}
+
+def _is_mostly_english(s: str, threshold: float = 0.6) -> bool:
+    if not s:
+        return False
+    ascii_cnt = sum(1 for ch in s if ord(ch) < 128)
+    return (ascii_cnt / max(1, len(s))) >= threshold
+
+def _looks_like_heading(s: str) -> bool:
+    # 아주 짧고, 구두점 적고, 단어가 Title Case/대문자 위주면 헤딩 취급
+    if len(s) <= 60 and s.count('.') <= 1 and s.count(':') <= 1:
+        words = s.strip().split()
+        if 1 <= len(words) <= 8:
+            # 전부 영문/숫자/기호 범위 & 대소문자 섞인 제목 느낌
+            if all(all(ord(c) < 128 for c in w) for w in words):
+                return True
+    return False
+
 def add_soft_connectors(text: str) -> str:
     paras = [p.strip() for p in re.split(r'\n+', text) if p.strip()]
     out = []
     for i, p in enumerate(paras):
-        if i == 0 or len(p) < 30:
-            out.append(p)
-        elif not re.match(r'^(그리고|또|게다가|그런데|하지만|무엇보다)\b', p):
-            out.append(f"{CONNECTORS[i % len(CONNECTORS)]}, {p}")
-        else:
-            out.append(p)
+        # 1) 첫 문단 패스
+        if i == 0:
+            out.append(p); continue
+
+        # 2) HTML 태그(헤딩/리스트/디브 등)로 시작하면 패스
+        if p.startswith("<"):
+            out.append(p); continue
+
+        # 3) 거의 영어거나, 영어 제목처럼 보이면 패스
+        p_lc = re.sub(r"\s+", " ", p).strip().lower()
+        if _is_mostly_english(p) or _looks_like_heading(p) or p_lc in EN_HEADING_WHITELIST:
+            out.append(p); continue
+
+        # 4) 이미 접속사로 시작하면 패스
+        if re.match(r'^(그리고|또|게다가|그런데|하지만|무엇보다)\b', p):
+            out.append(p); continue
+
+        # 5) 너무 짧은 문단은 패스
+        if len(p) < 30:
+            out.append(p); continue
+
+        # 6) 그 외에만 부드럽게 접속사 주입
+        connector = CONNECTORS[i % len(CONNECTORS)]
+        out.append(f"{connector}, {p}")
+
     return "\n\n".join(out)
 
+# 영어 헤딩을 한국어로 상식적으로 치환
+HEADING_MAP = {
+    r"\bWhat actually works\b": "정말 효과 있는 방법",
+    r"\bPacking For 4 Seasons\b": "사계절을 대비한 짐 꾸리기",
+    r"\b2-Day City Template\b": "2일 도시 여행 템플릿",
+    r"\bPick A Neighborhood\b": "먼저 동네 하나부터 정하기",
+}
+
+def localize_english_headings(text: str) -> str:
+    for pat, repl in HEADING_MAP.items():
+        text = re.sub(pat, repl, text, flags=re.IGNORECASE)
+    return text
+
 def humanize_text(text: str) -> str:
-    text = strip_josa_after_english(text)
-    text = soften_korean(text)
-    text = add_soft_connectors(text)
+    text = strip_josa_after_english(text)  # travel를 → travel
+    text = soften_korean(text)              # 기계번역 느낌 완화
+    text = localize_english_headings(text)  # ← 추가: 영어 헤딩 자연화
+    text = add_soft_connectors(text)        # 마지막에 접속사
     return text
 # -------------------------------------------------------------------------
             
