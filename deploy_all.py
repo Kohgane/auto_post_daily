@@ -23,6 +23,145 @@ import base64  # REST Basic Auth
 # ===== Cloudinary (optional) =====
 from cloudinary_uploader import init_cloudinary, upload_local_image
 
+# --- Tone / Prompt Builder & Post-Processing -----------------------------
+import re
+
+TONE_PRESETS = {
+    "pro": {
+        "style": "전문적이고 정확한 톤",
+        "rules": [
+            "근거/수치/사실을 먼저 제시",
+            "불필요한 감탄사나 추측형 어휘 최소화",
+            "단락마다 핵심 요약 1문장 포함",
+        ],
+    },
+    "casual": {
+        "style": "편안하고 대화체에 가까운 톤",
+        "rules": [
+            "경험담/예시를 섞어 자연스럽게",
+            "문장 길이의 장단을 섞어서 리듬감",
+            "문단 말미에 공감/질문 한 줄",
+        ],
+    },
+    "story": {
+        "style": "스토리텔링 중심의 톤",
+        "rules": [
+            "상황 묘사 → 문제 → 선택/해결 → 배운점 흐름",
+            "감각어(보았다, 들렸다 등) 소량 사용",
+        ],
+    },
+}
+
+def pick_tone_by_topic(category: str, title: str) -> str:
+    cat = (category or "").lower()
+    t = (title or "").lower()
+    if any(k in cat for k in ["tech","ai","개발","리뷰","분석","guide","가이드","튜토리얼","템플릿","실전"]):
+        return "pro"
+    if any(k in cat for k in ["여행","travel","라이프","포토","일상","맛집","cafe","카페"]):
+        return "casual"
+    return "casual"
+
+def build_generation_prompt_ko(topic: str, target_tone: str="casual"):
+    tone = TONE_PRESETS.get(target_tone, TONE_PRESETS["casual"])
+    style = tone["style"]
+    rules = "\n- ".join(tone["rules"])
+    return f"""
+주제: {topic}
+아래 조건으로 한국어 블로그 본문을 작성해줘.
+
+톤: {style}
+원칙:
+- {rules}
+- 딱딱한 나열체 피하고 자연스러운 연결어 사용(예: 그런데, 또, 게다가, 그래서)
+- 필요 시 소제목 사용하되 안내문처럼 보이지 않게 자연스럽게 녹이기
+- 과한 광고/홍보 어조 금지
+- 마무리는 독자에게 질문 1개 또는 공감 한 줄
+
+형식:
+- 길이: 800~1200자
+- 문단: 4~7개
+- 불필요한 영어 남발 금지(한국어로 자연스럽게)
+"""
+
+# --- Post-processing utils -----------------------------------------------
+
+# 영문/숫자/기호 토큰 뒤에 붙은 한국어 조사 제거 (예: "travel를" → "travel")
+RE_EN_JOSA = re.compile(
+    r'((?<![가-힣])[A-Za-z0-9][A-Za-z0-9\-\_\.\+\/]*)\s*'
+    r'(을|를|은|는|이|가|과|와|에|로|으로|에서)(?![가-힣])'
+)
+
+def strip_josa_after_english(text: str) -> str:
+    return RE_EN_JOSA.sub(lambda m: m.group(1), text)
+
+# 기계 번역 느낌 완화 + 공백 정리
+COMMON_TICS = [
+    ("것입니다.", "거예요."),
+    ("해야 합니다.", "해야 해요."),
+    ("일 것입니다.", "일 거예요."),
+    ("하게 됩니다.", "하게 돼요."),
+    ("수 있습니다.", "수 있어요."),
+    ("대한", "에 대한"),
+]
+
+def soften_korean(text: str) -> str:
+    for a, b in COMMON_TICS:
+        text = text.replace(a, b)
+    text = re.sub(r'\n{3,}', '\n\n', text)
+    text = re.sub(r' {2,}', ' ', text)
+    return text
+
+# 문단 연결감 살짝 보강
+CONNECTORS = ("게다가", "그리고", "또", "그런데", "사실은", "무엇보다")
+
+def add_soft_connectors(text: str) -> str:
+    paras = [p.strip() for p in re.split(r'\n+', text) if p.strip()]
+    out = []
+    for i, p in enumerate(paras):
+        if i == 0 or len(p) < 30:
+            out.append(p)
+        elif not re.match(r'^(그리고|또|게다가|그런데|하지만|무엇보다)\b', p):
+            out.append(f"{CONNECTORS[i % len(CONNECTORS)]}, {p}")
+        else:
+            out.append(p)
+    return "\n\n".join(out)
+
+def humanize_text(text: str) -> str:
+    text = strip_josa_after_english(text)
+    text = soften_korean(text)
+    text = add_soft_connectors(text)
+    return text
+# -------------------------------------------------------------------------
+            
+# === Category display name & intro helper =================================
+CATEGORY_KO = {
+    "fashion": "패션",
+    "coffee": "커피",
+    "koreanbeauty": "한국 뷰티",
+    "travel": "여행",
+    "photography": "사진",
+    "self-improvement": "자기계발",
+    "music": "음악",
+    "movies": "영화",
+    "tech": "테크",
+    "health": "건강",
+    "books": "독서",
+    "economy": "경제",
+    "crypto": "크립토",
+    "kcafes": "한국의 큰 예쁜 카페",
+}
+
+def display_name(category: str) -> str:
+    return CATEGORY_KO.get((category or "").lower(), category or "주제")
+
+def build_safe_intro(cat_display: str) -> str:
+    # ★ 핵심: ‘를/은’ 같은 조사를 안 붙이도록 문장을 재구성
+    return (
+        f"<p><b>{cat_display}</b> 시작할 때 제일 어려운 건 ‘어디서부터’예요. "
+        "이 글은 오늘 당장 시도할 수 있는 작은 단계에 집중합니다. 어렵지 않게, 꾸준히.</p>"
+    )
+# ==========================================================================
+
 # ───────────────────────────────────────────────────────────────────────────────
 # 기본 유틸
 # ───────────────────────────────────────────────────────────────────────────────
@@ -905,16 +1044,14 @@ def generate_post_text_ko(category, cfg_auto):
         "crypto": ["지갑 보안과 기본 개념", "초보를 위한 간단 규칙"],
         "kcafes": ["한국의 큰 예쁜 카페들", "시그니처 음료·포토 스팟 총정리"],
     }
-    ko_title = random.choice(title_bank.get(category, [f"{category} 시작 가이드"]))
+    ko_title = random.choice(title_bank.get(category, [f"{display_name(category)} 시작 가이드"]))
 
     # 소주제 2~3개
     sub_pool = cfg_auto["subtopic_bank"].get(category, [])
     subs = random.sample(sub_pool, k=min(3, len(sub_pool))) if sub_pool else []
 
-    intro = (
-        f"<p><b>{category}</b>를 시작할 때 제일 어려운 건 ‘어디서부터’예요. "
-        "이 글은 오늘 당장 시도할 수 있는 작은 단계에 집중합니다. 어렵지 않게, 꾸준히.</p>"
-    )
+     # ✅ 인트로: 조사 미부착 버전
+    intro = build_safe_intro(display_name(category))
 
     # ✅ rules 블록 추가
     rules = (
@@ -987,6 +1124,10 @@ def generate_post_text_ko(category, cfg_auto):
       "<p><em>솔직히:</em> 기록을 건너뛰면 다음날 시작이 더 힘들더라고요.</p>"
     ]
     ko_body = ko_body + random.choice(asides_ko)
+
+    # ✅ 최종 휴머니징(영단어+조사 제거 → 문투 순화 → 연결감)
+    ko_title = strip_josa_after_english(ko_title)
+    ko_body = humanize_text(ko_body)
             
     return ko_title, ko_body
 
@@ -1350,6 +1491,22 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     # 8) 광고/제휴 사본 분기
     ads_cfg = (cfg["ads"] or {}).get("adsense") or {}
     ads_client, ads_slot = ads_cfg.get("client"), ads_cfg.get("slot")
+
+    # --- 최종 언어 보정(본문 / WP / Blogger 사본 모두) ---
+    html    = fix_korean_particles(html)
+    html    = strip_josa_after_english(html)
+    html    = soften_korean(html)
+    html    = add_soft_connectors(html)
+
+    html_wp = fix_korean_particles(html_wp)
+    html_wp = strip_josa_after_english(html_wp)
+    html_wp = soften_korean(html_wp)
+    html_wp = add_soft_connectors(html_wp)
+
+    html_bt = fix_korean_particles(html_bt)
+    html_bt = strip_josa_after_english(html_bt)
+    html_bt = soften_korean(html_bt)
+    html_bt = add_soft_connectors(html_bt)
 
     # WP용 (발행 전에는 링크 래핑 X)
     html_wp = inject_ads_and_affiliates(
