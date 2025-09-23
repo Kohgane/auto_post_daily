@@ -26,6 +26,123 @@ from cloudinary_uploader import init_cloudinary, upload_local_image
 # --- Tone / Prompt Builder & Post-Processing -----------------------------
 import re
 
+# ─────────────────────────────────────────────────────────
+# 카테고리별 본문 프로필 (완전 분기)
+# ─────────────────────────────────────────────────────────
+TOPIC_PROFILES = {
+    "travel": {
+        "en": {
+            "title_bank": [
+                "2-Day City Template You Can Reuse Anywhere",
+                "Pack Smart, Move Light",
+                "Street-Level Travel: Plan Less, See More"
+            ],
+            "sections": [
+                ("Pick a neighborhood (not the whole city)",
+                 ["Stay where you’ll walk 80% of the time.",
+                  "Anchor with 1 café, 1 late-night spot, 1 breakfast place.",
+                  "Mark 3 streets to wander—no more."]),
+                ("Day 1 flow",
+                 ["AM: one anchor site + slow streets nearby.",
+                  "PM: one museum or market, sunset walk.",
+                  "Night: a single bar/café; write 3 lines in notes."]),
+                ("Packing for 4 seasons",
+                 ["Base: 2 tops / 1 bottom you can repeat.",
+                  "Outer: light shell + packable warmth.",
+                  "Shoes: walk-first; never break-in during trip."])
+            ],
+            "example": "Set a 20-minute map pass: circle your 3 streets and 1 café. That’s your day-one.",
+            "tldr": "Pick 1 zone, walk it deeply, log 3 lines per day."
+        },
+        "ko": {
+            "title_bank": ["2일 도시 여행, 실전 템플릿", "짐은 가볍게, 경험은 풍성하게"],
+            "sections": [
+                ("먼저 동네 하나부터 정하기",
+                 ["전체를 보려다 ‘아무것도’ 못 보게 됩니다.",
+                  "걷기 중심 동선으로 80%를 한 동네에 묶기.",
+                  "카페 1·아침 1·야간 1곳만 고정해두기."]),
+                ("1일차 기본 흐름",
+                 ["오전: 핵심 1곳 + 주변 골목 천천히.",
+                  "오후: 시장/미술관 1곳, 해 질 녘 산책.",
+                  "밤: 한 곳만 깊게, 마지막에 3줄 기록."]),
+                ("사계절 대비 짐 꾸리기",
+                 ["반복 가능한 상의 2 + 하의 1.",
+                  "바람막이 + 얇은 보온 레이어.",
+                  "신발은 ‘걷기 우선’, 여행 중 새 신발 금지."])
+            ],
+            "example": "지도에서 골목 3줄과 카페 1곳만 동그라미 치세요. 그게 내일 동선입니다.",
+            "tldr": "동네 1개만 깊게, 하루 3줄 기록."
+        },
+        "img_query_boost": ["city street", "neighborhood", "walking", "cafe interior"]
+    },
+
+    "tech": {
+        "en": {
+            "title_bank": ["Use AI/Automation You’ll Actually Keep", "Simple Tools that Save an Hour"],
+            "sections": [
+                ("Pick one repetitive task",
+                 ["Anything you do 3×/week is a candidate.",
+                  "Define the ‘good enough’ output, not perfect.",
+                  "Automate the first 60%, not 100%."]),
+                ("Tiny pipeline",
+                 ["Input → transform → output (no branches).",
+                  "Log one line per run (timestamp, result).",
+                  "Review weekly; delete what you don't use."])
+            ],
+            "example": "Automate file renaming in one folder; log runs to a CSV.",
+            "tldr": "Automate the boring 60%; keep logs; review weekly."
+        },
+        "ko": {
+            "title_bank": ["오늘 바로 쓰는 자동화 한 가지", "AI, 부담 없이 적응하기"],
+            "sections": [
+                ("반복 작업 하나만 고르기",
+                 ["일주일에 3번 이상 하는 일로 한정.",
+                  "‘충분히 괜찮은 결과’를 먼저 정의.",
+                  "처음엔 60%까지만 자동화."]),
+                ("미니 파이프라인",
+                 ["입력 → 변환 → 출력, 가지치기 금지.",
+                  "실행마다 한 줄 로그(시간·결과).",
+                  "주 1회 점검, 안 쓰면 과감히 삭제."])
+            ],
+            "example": "다운로드 폴더에서 파일명 규칙 자동 변경 + 로그 CSV 남기기.",
+            "tldr": "60%만 자동화, 로그 유지, 주간 점검."
+        },
+        "img_query_boost": ["automation", "workflow", "terminal", "notebook app"]
+    },
+
+    "coffee": {
+        "en": {
+            "title_bank": ["Café-Level Pour-Over at Home", "Brew Better, Faster"],
+            "sections": [
+                ("Grind and freshness",
+                 ["Buy fresh; note roast date.",
+                  "Grind size beats gear price.",
+                  "Adjust 1 click per brew before changing anything else."]),
+                ("Simple V60 recipe",
+                 ["Ratio 1:15", "Bloom 30s", "2 pours", "Total 2:30–3:00"])
+            ],
+            "example": "Keep a sticky note: dose / grind / total time → taste word.",
+            "tldr": "Fresh beans, grind control, one stable recipe."
+        },
+        "ko": {
+            "title_bank": ["집에서 카페처럼: V60 실전", "핸드드립, 오늘부터 가볍게"],
+            "sections": [
+                ("원두 신선도와 분쇄",
+                 ["로스팅 날짜 확인은 기본.",
+                  "분쇄도가 장비값보다 중요.",
+                  "한 번에 1클릭씩만 조정."]),
+                ("V60 기본 레시피",
+                 ["비율 1:15", "블룸 30초", "2회 푸어", "총 2:30~3:00"])
+            ],
+            "example": "포스트잇에 ‘용량/분쇄/시간/맛 한 단어’만 기록해 보세요.",
+            "tldr": "신선·분쇄·레시피 고정이 핵심."
+        },
+        "img_query_boost": ["v60", "pour over", "coffee scale", "gooseneck kettle"]
+    },
+
+    # 필요에 따라 fashion/koreanbeauty/economy/crypto/health/books 등 계속 추가
+}
+
 TONE_PRESETS = {
     "pro": {
         "style": "전문적이고 정확한 톤",
@@ -90,6 +207,55 @@ RE_EN_JOSA = re.compile(
     r'((?<![가-힣])[A-Za-z0-9][A-Za-z0-9\-\_\.\+\/]*)\s*'
     r'(을|를|은|는|이|가|과|와|에|로|으로|에서)(?![가-힣])'
 )
+
+def _seed_by_date_and_cat(category: str):
+    from datetime import datetime, timezone, timedelta
+    kst = timezone(timedelta(hours=9))
+    seed = datetime.now(kst).strftime("%Y%m%d") + "|" + (category or "")
+    random.seed(seed)
+
+def build_en_post_from_profile(category: str) -> tuple[str, str, list[str]]:
+    _seed_by_date_and_cat(category)
+    prof = TOPIC_PROFILES.get(category, {})
+    en = prof.get("en", {})
+    title = random.choice(en.get("title_bank", [f"Starter Guide to {category.title()}"]))
+    parts = []
+    # Intro
+    parts.append(
+        f"<p><b>{category}</b> gets easier when you shrink the setup. Small rules, quick results.</p>"
+    )
+    # Sections
+    for head, bullets in en.get("sections", []):
+        li = "".join([f"<li>{b}</li>" for b in bullets])
+        parts.append(f"<h2>{head}</h2><ul>{li}</ul>")
+    # Example / TLDR
+    if en.get("example"): parts.append(f"<h2>A tiny example</h2><p>{en['example']}</p>")
+    if en.get("tldr"):    parts.append(f"<h2>TL;DR</h2><p>{en['tldr']}</p>")
+    body = "\n".join(parts)
+    # 단어수 보강(짧으면 팁 문단 채우기)
+    while _word_count(body) < 800:
+        parts.append("<p>Keep it repeatable; tomorrow should feel obvious.</p>")
+        body = "\n".join(parts)
+    seed_kw = (env_cfg()["auto"]["keyword_bank"].get(category) or [])[:3]
+    return title, body, seed_kw
+
+def build_ko_post_from_profile(category: str) -> tuple[str, str]:
+    _seed_by_date_and_cat(category)
+    prof = TOPIC_PROFILES.get(category, {})
+    ko = prof.get("ko", {})
+    title = random.choice(ko.get("title_bank", [f"{display_name(category)} 시작 가이드"]))
+    parts = [build_safe_intro(display_name(category))]
+    for head, bullets in ko.get("sections", []):
+        li = "".join([f"<li>{b}</li>" for b in bullets])
+        parts.append(f"<h2>{head}</h2><ul>{li}</ul>")
+    if ko.get("example"): parts.append(f"<h2>바로 해보는 예시</h2><p>{ko['example']}</p>")
+    if ko.get("tldr"):    parts.append(f"<h2>한 줄 요약</h2><p>{ko['tldr']}</p>")
+    body = "\n".join(parts)
+    # 자연화 + 단어수 보강
+    while _word_count(body) < 800:
+        body += "<p>내일 시작이 더 쉬워지도록 단계를 한 칸 더 줄여보세요.</p>"
+    body = humanize_text(body)
+    return title, body
 
 def strip_josa_after_english(text: str) -> str:
     return RE_EN_JOSA.sub(lambda m: m.group(1), text)
@@ -1038,8 +1204,37 @@ def _human_title(category: str, seed_kw: list[str]) -> str:
         return f"{base} — {sub} ({year})"
     return f"{base} ({year})"
 
-def generate_post_text(category, cfg_auto):
+def __legacy_generate_post_text(category, cfg_auto):
+    # ← 기존 generate_post_text의 ‘원본’ 함수 본문 전체를 그대로 둔다
     import random, re
+    # 원래 로직 그대로 실행
+    title, body, seed_kw = __legacy_generate_post_text(category, cfg_auto)
+
+    # 카테고리별 전용 블럭만 살짝 덧붙이기
+    extras = []
+    if category == "travel":
+        extras.append("<h2>동네 하나만 정하기</h2><p>전체 도시보다 한 구역을 깊게 보는 게 핵심.</p>")
+        extras.append("<h2>Day 1 흐름</h2><ul><li>아침: 핵심 1곳</li><li>오후: 시장/미술관</li><li>저녁: 단골 카페 한 곳</li></ul>")
+    elif category == "tech":
+        extras.append("<h2>작업 자동화 한 가지</h2><p>일주일에 3번 이상 반복하는 일부터.</p>")
+        extras.append("<h2>미니 파이프라인</h2><p>입력 → 변환 → 출력, 가지치기는 금지.</p>")
+    elif category == "coffee":
+        extras.append("<h2>V60 기본 레시피</h2><ul><li>비율 1:15</li><li>블룸 30초</li><li>총 2:30~3:00</li></ul>")
+        extras.append("<h2>분쇄가 장비값보다 중요</h2><p>한 번에 1클릭씩만 조정.</p>")
+
+    if extras:
+        body = body + "\n<hr/>\n" + "\n".join(extras)
+
+    # 이미지 쿼리도 약간 강화
+    img_query = f"{title} {category} " + " ".join(seed_kw or [])
+    if category == "travel":
+        img_query += " city street walking cafe"
+    elif category == "tech":
+        img_query += " automation workflow terminal"
+    elif category == "coffee":
+        img_query += " v60 pour over coffee scale"
+
+    return title, body, img_query, seed_kw
 
     # 날짜(서울) 기반 deterministic 랜덤 시드
     from datetime import datetime, timezone, timedelta
@@ -1144,7 +1339,7 @@ def generate_post_text(category, cfg_auto):
         body += "<p>Tip: keep it simple on purpose. Tomorrow’s start should feel obvious.</p>"
     return title, body, seed_kw
 
-def generate_post_text_ko(category, cfg_auto):
+def __legacy_generate_post_text_ko(category, cfg_auto):
     import random, re
 
     # 날짜(서울) 기반 deterministic 랜덤 시드
@@ -1253,6 +1448,78 @@ def generate_post_text_ko(category, cfg_auto):
     ko_title = strip_josa_after_english(ko_title)
     ko_body = humanize_text(ko_body)
             
+    return ko_title, ko_body
+
+# 카테고리 전용 EN 블럭(본문 뒤에 살짝 덧붙일 HTML)
+EXTRA_BLOCKS_EN = {
+    "travel": """
+<h2>Pick one neighborhood</h2>
+<p>Walk 80% inside one zone. Anchor 1 café + 1 breakfast + 1 late-night spot.</p>
+<h2>Day 1 flow</h2>
+<ul><li>AM: one anchor site + slow streets</li><li>PM: museum/market, sunset walk</li><li>Night: one place, write 3 lines</li></ul>
+<h2>Packing for 4 seasons</h2>
+<ul><li>Ratio: repeatable tops 2 + bottom 1</li><li>Shell + packable warmth</li><li>Shoes: walk-first</li></ul>
+""",
+    "tech": """
+<h2>Automate one repetitive task</h2>
+<p>If you do it 3×/week, it’s a candidate. Automate the first 60%, not 100%.</p>
+<h2>Tiny pipeline</h2>
+<p>Input → transform → output. One-line run log, review weekly.</p>
+""",
+    "coffee": """
+<h2>V60 basic recipe</h2>
+<ul><li>Ratio 1:15</li><li>Bloom 30s</li><li>2 pours</li><li>Total 2:30–3:00</li></ul>
+<h2>Grind matters</h2>
+<p>Adjust 1 click at a time; freshness beats gear price.</p>
+""",
+}
+
+# 카테고리 전용 KO 블럭(한국어 본문 뒤에 덧붙일 HTML)
+EXTRA_BLOCKS_KO = {
+    "travel": """
+<h2>동네 하나만 정하기</h2>
+<p>전체 도시보다 한 구역을 깊게. 카페/아침/야간 1곳씩만 고정.</p>
+<h2>1일차 흐름</h2>
+<ul><li>오전: 핵심 1곳 + 천천히 골목</li><li>오후: 시장/미술관 + 노을 산책</li><li>밤: 한 곳만 깊게, 3줄 기록</li></ul>
+<h2>사계절 짐</h2>
+<ul><li>반복 상의 2 + 하의 1</li><li>바람막이 + 얇은 보온</li><li>신발은 걷기 우선</li></ul>
+""",
+    "tech": """
+<h2>반복 작업 하나 자동화</h2>
+<p>주 3회 이상 하는 일부터. 처음엔 60%만 자동화.</p>
+<h2>미니 파이프라인</h2>
+<p>입력 → 변환 → 출력. 실행마다 한 줄 로그, 주 1회 점검.</p>
+""",
+    "coffee": """
+<h2>V60 기본 레시피</h2>
+<ul><li>비율 1:15</li><li>블룸 30초</li><li>2회 푸어</li><li>총 2:30~3:00</li></ul>
+<h2>분쇄가 핵심</h2>
+<p>한 번에 1클릭씩만 조정. 신선도가 장비값보다 중요.</p>
+""",
+}
+
+# 이미지 검색 쿼리 강화용(카테고리별 추가 키워드)
+IMG_QUERY_BOOST = {
+    "travel": " city street walking cafe",
+    "tech":   " automation workflow terminal",
+    "coffee": " v60 pour over coffee scale",
+}
+
+def generate_post_text_ko(category, cfg_auto):
+    # 1) 기존 로직 먼저 수행(원래 자연화/조사 교정 흐름 그대로)
+    ko_title, ko_body = __legacy_generate_post_text_ko(category, cfg_auto)
+
+    # 2) 카테고리 전용 KO 블럭만 뒤에 살짝 추가
+    extra_ko = EXTRA_BLOCKS_KO.get(category)
+    if extra_ko:
+        ko_body = ko_body + "\n<hr/>\n" + extra_ko
+
+    # 3) (선택) 덧붙인 블럭에도 자연스러운 연결감을 주고 싶으면 한 번 더 다듬기
+    try:
+        ko_body = add_soft_connectors(ko_body)
+    except Exception:
+        pass
+
     return ko_title, ko_body
 
 # ───────────────────────────────────────────────────────────────────────────────
@@ -1580,8 +1847,20 @@ def pick_next_category(auto_cfg):
     return rot[idx]
 
 def generate_post(category, auto_cfg):
-    title, body, seed_kw = generate_post_text(category, auto_cfg)
+    # 1) 기존 로직 먼저 수행
+    title, body, seed_kw = __legacy_generate_post_text(category, cfg_auto)
+
+    # 2) 카테고리 전용 블럭이 있으면 본문 뒤에만 ‘덧붙이기’
+    extra = EXTRA_BLOCKS_EN.get(category)
+    if extra:
+        body = body + "\n<hr/>\n" + extra
+
+    # 3) 이미지 검색 쿼리도 카테고리별 부스트 키워드 살짝 추가
     img_query = f"{title} {category} " + " ".join(seed_kw or [])
+    boost = IMG_QUERY_BOOST.get(category)
+    if boost:
+        img_query += boost
+
     return title, body, img_query, seed_kw
 
 # ─────────────────────────────────────────────────────────
