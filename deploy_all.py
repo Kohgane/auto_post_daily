@@ -444,6 +444,7 @@ def _insert_after_paragraph(html: str, snippet: str, after_n: int = 2) -> str:
     except Exception:
         return html + snippet
 
+'''
 # 첫 번째 <img>만 링크로 감싸기 (발행 전: 플레이스홀더 링크)
 def wrap_first_img_with_link(html: str, post_url: str = "__SELF_URL__") -> str:
     if not isinstance(html, str) or not html:
@@ -466,6 +467,7 @@ def replace_self_link(html: str, real_url: str) -> str:
     if not isinstance(html, str) or not html or not real_url:
         return html or ""
     return html.replace("__SELF_URL__", real_url)
+'''
 
 def _dedup_block(html: str, marker: str) -> str:
     if not marker: return html
@@ -1204,53 +1206,26 @@ def _human_title(category: str, seed_kw: list[str]) -> str:
         return f"{base} — {sub} ({year})"
     return f"{base} ({year})"
 
-def __legacy_generate_post_text(category, cfg_auto):
+    # def __legacy_generate_post_text(category, cfg_auto):
     # ← 기존 generate_post_text의 ‘원본’ 함수 본문 전체를 그대로 둔다
-    import random, re
-    # 원래 로직 그대로 실행
-    title, body, seed_kw = __legacy_generate_post_text(category, cfg_auto)
-
-    # 카테고리별 전용 블럭만 살짝 덧붙이기
-    extras = []
-    if category == "travel":
-        extras.append("<h2>동네 하나만 정하기</h2><p>전체 도시보다 한 구역을 깊게 보는 게 핵심.</p>")
-        extras.append("<h2>Day 1 흐름</h2><ul><li>아침: 핵심 1곳</li><li>오후: 시장/미술관</li><li>저녁: 단골 카페 한 곳</li></ul>")
-    elif category == "tech":
-        extras.append("<h2>작업 자동화 한 가지</h2><p>일주일에 3번 이상 반복하는 일부터.</p>")
-        extras.append("<h2>미니 파이프라인</h2><p>입력 → 변환 → 출력, 가지치기는 금지.</p>")
-    elif category == "coffee":
-        extras.append("<h2>V60 기본 레시피</h2><ul><li>비율 1:15</li><li>블룸 30초</li><li>총 2:30~3:00</li></ul>")
-        extras.append("<h2>분쇄가 장비값보다 중요</h2><p>한 번에 1클릭씩만 조정.</p>")
-
-    if extras:
-        body = body + "\n<hr/>\n" + "\n".join(extras)
-
-    # 이미지 쿼리도 약간 강화
-    img_query = f"{title} {category} " + " ".join(seed_kw or [])
-    if category == "travel":
-        img_query += " city street walking cafe"
-    elif category == "tech":
-        img_query += " automation workflow terminal"
-    elif category == "coffee":
-        img_query += " v60 pour over coffee scale"
-
-    return title, body, img_query, seed_kw
-
-    # 날짜(서울) 기반 deterministic 랜덤 시드
+def __legacy_generate_post_text(category, cfg_auto):
+    import random
     from datetime import datetime, timezone, timedelta
+
+    # 날짜(KST) 시드 고정
     kst = timezone(timedelta(hours=9))
     random.seed(datetime.now(kst).strftime("%Y%m%d") + (category or ""))
-            
-    kw_pool = cfg_auto["keyword_bank"].get(category, [])
-    sub_pool = cfg_auto["subtopic_bank"].get(category, [])
+
+    kw_pool = (cfg_auto or {}).get("keyword_bank", {}).get(category, [])
+    sub_pool = (cfg_auto or {}).get("subtopic_bank", {}).get(category, [])
     seed_kw = random.sample(kw_pool, k=min(3, len(kw_pool))) if kw_pool else []
     subs = random.sample(sub_pool, k=min(3, len(sub_pool))) if sub_pool else []
 
     title = _human_title(category, seed_kw)
 
-    # 더 자연스러운 인트로(사람 말투)
+    # --- 본문 구성(EN) ---
     intros = [
-        f"<p>Real talk: getting into <b>{category}</b> is noisy. Too many ‘rules’, not enough traction. "
+        f"<p>Real talk: getting into <b>{category}</b> is noisy. Too many rules, not enough traction. "
         "Here’s the version that actually gets you moving.</p>",
         f"<p>If you’ve been hovering around <b>{category}</b>, consider this a gentle nudge. "
         "Plain language, small moves, quick wins.</p>",
@@ -1287,63 +1262,15 @@ def __legacy_generate_post_text(category, cfg_auto):
             "<li>Write one sentence about what worked.</li></ol>"
         )
         patt_b = (
-            f"<p>{random.choice(tips)} Try this:</p>"
-            "<ul><li>Pick one tool and ignore the rest for a week.</li>"
-            "<li>Focus on signal: one skill, one metric.</li>"
-            "<li>Review weekly, adjust lightly.</li></ul>"
-        )
-        return f"<h2>{name.title()}</h2>" + random.choice([patt_a, patt_b])
+            f"<p>{random.choice(tips)} Try this:</p
 
-    sections = [section(s) for s in subs]
-
-    pitfalls = (
-        "<h2>Common mistakes</h2>"
-        "<ul>"
-        "<li>Collecting tips instead of touching the work.</li>"
-        "<li>Switching tools weekly and resetting your habits.</li>"
-        "<li>Overplanning so much that you avoid starting.</li>"
-        "</ul>"
-    )
-
-    example = (
-        "<h2>A tiny example</h2>"
-        "<p>Set a 20-minute timer. Pick one line from above. Do only that. "
-        "End with one sentence: what moved the needle? That’s your flywheel.</p>"
-    )
-
-    tldr = (
-        "<h2>TL;DR</h2>"
-        "<p>Small action + daily note + weekly tweak. If it feels heavy, shrink the plan.</p>"
-    )
-
-    cta = (
-        "<div style='border:1px solid #ddd;padding:14px 16px;margin:22px 0;"
-        "background:#fafafa;border-radius:10px;'>"
-        "<strong>Try this today:</strong> fifteen honest minutes, one tiny action, one honest note."
-        "</div>"
-    )
-
-    # 본문 조립
-    body = "\n".join([intro, rules] + sections + [pitfalls, example, tldr, cta])
-
-    # 자연스러운 aside 한 줄 추가
-    asides = [
-        "<p><em>Quick note:</em> I keep a tiny checklist in my notes app.</p>",
-        "<p><em>Reality check:</em> when I skipped notes, tomorrow got harder.</p>",
-    ]
-    body += random.choice(asides)
-
-    # 품질 목표(최소 단어수) 채우기
-    min_words = env_cfg().get("quality", {}).get("min_words", 1200)
-    while _word_count(body) < min_words:
-        body += "<p>Tip: keep it simple on purpose. Tomorrow’s start should feel obvious.</p>"
-    return title, body, seed_kw
+    # def __legacy_generate_post_text_ko(category, cfg_auto):
 
 def __legacy_generate_post_text_ko(category, cfg_auto):
-    import random, re
-
-    # 날짜(서울) 기반 deterministic 랜덤 시드
+    import random
     from datetime import datetime, timezone, timedelta
+
+    # 날짜(KST) 시드 고정
     kst = timezone(timedelta(hours=9))
     random.seed(datetime.now(kst).strftime("%Y%m%d") + (category or ""))
 
@@ -1365,14 +1292,10 @@ def __legacy_generate_post_text_ko(category, cfg_auto):
     }
     ko_title = random.choice(title_bank.get(category, [f"{display_name(category)} 시작 가이드"]))
 
-    # 소주제 2~3개
-    sub_pool = cfg_auto["subtopic_bank"].get(category, [])
+    sub_pool = (cfg_auto or {}).get("subtopic_bank", {}).get(category, [])
     subs = random.sample(sub_pool, k=min(3, len(sub_pool))) if sub_pool else []
 
-     # ✅ 인트로: 조사 미부착 버전
     intro = build_safe_intro(display_name(category))
-
-    # ✅ rules 블록 추가
     rules = (
         "<h2>실제로 효과 있는 방법</h2>"
         "<ul>"
@@ -1394,7 +1317,6 @@ def __legacy_generate_post_text_ko(category, cfg_auto):
             "<ol><li>오늘 ‘하나’만 골라서 끝내기</li>"
             "<li>항상 같은 맥락(시간/장소)에서 시작하기</li>"
             "<li>마무리에 한 줄 기록 남기기</li></ol>",
-
             f"<p>{random.choice(lines)} 이렇게도 좋습니다.</p>"
             "<ul><li>이번 주는 도구 바꾸지 않기</li>"
             "<li>핵심 하나만 추적(시간/반복/결과 중 택1)</li>"
@@ -1403,7 +1325,6 @@ def __legacy_generate_post_text_ko(category, cfg_auto):
         return f"<h2>{name}</h2>{body}"
 
     sections = [section(s) for s in subs]
-
     pitfalls = (
         "<h2>자주 하는 실수</h2>"
         "<ul>"
@@ -1412,56 +1333,26 @@ def __legacy_generate_post_text_ko(category, cfg_auto):
         "<li>계획을 너무 크게 잡아 시작 자체를 미루는 경우</li>"
         "</ul>"
     )
-
-    example = (
-        "<h2>바로 해보는 예시</h2>"
-        "<p>타이머 20분. 위 목록에서 한 줄만 실행. "
-        "끝나면 한 줄 기록. 이게 한 달 쌓이면 결과가 달라집니다.</p>"
-    )
-
-    tldr = (
-        "<h2>한 줄 요약</h2>"
-        "<p>작은 행동 + 한 줄 기록 + 주 1회 가벼운 조정. 무거우면 한 단계 더 줄이세요.</p>"
-    )
-
+    example = "<h2>바로 해보는 예시</h2><p>타이머 20분. 위 목록에서 한 줄만 실행. 끝나면 한 줄 기록.</p>"
+    tldr = "<h2>한 줄 요약</h2><p>작은 행동 + 한 줄 기록 + 주 1회 가벼운 조정.</p>"
     cta = (
-        "<div style='border:1px solid #ddd;padding:14px 16px;margin:22px 0;"
-        "background:#fafafa;border-radius:10px;'>"
+        "<div style='border:1px solid #ddd;padding:14px 16px;margin:22px 0;background:#fafafa;border-radius:10px;'>"
         "<strong>오늘 바로 실행:</strong> 15분만 타이머 켜고, 정말 작은 한 줄부터.</div>"
     )
+    ko_body = "\n".join([intro, rules] + sections + [pitfalls, example, tldr, cta])
 
-    ko_body = "\n".join([intro, rules] + sections + [pitfalls, example,tldr, cta])
+    # 카테고리 전용 블록 살짝 덧붙이기
+    extra_ko = EXTRA_BLOCKS_KO.get((category or "").lower())
+    if extra_ko:
+        ko_body += "\n<hr/>\n" + extra_ko
 
-    # ✅ 품질 보장: ko_body 단어 수 체크
-    min_words = env_cfg().get("quality", {}).get("min_words", 800)
+    # 최소 단어수 보강 + 자연화
+    min_words = (env_cfg().get("quality") or {}).get("min_words", 800)
     while _word_count(ko_body) < min_words:
         ko_body += "<p>팁: 내일 시작이 명확하게 보일 만큼 단순하게 유지하세요.</p>"
 
-    # ✅ 자연스러운 마무리
-    asides_ko = [
-      "<p><em>제 경험:</em> 저는 보통 10분 타이머부터 시작해요.</p>",
-      "<p><em>솔직히:</em> 기록을 건너뛰면 다음날 시작이 더 힘들더라고요.</p>"
-    ]
-    # 1) 기존 로직 먼저 수행(원래 자연화/조사 교정 흐름 그대로)
-    ko_title, ko_body = __legacy_generate_post_text_ko(category, cfg_auto)
-
-    # 2) 카테고리 전용 KO 블럭만 뒤에 살짝 추가
-    extra_ko = EXTRA_BLOCKS_KO.get(category)
-    if extra_ko:
-        ko_body = ko_body + "\n<hr/>\n" + extra_ko
-
-    # 3) (선택) 덧붙인 블럭에도 자연스러운 연결감을 주고 싶으면 한 번 더 다듬기
-    try:
-        ko_body = add_soft_connectors(ko_body)
-    except Exception:
-        pass
-
-    ko_body = ko_body + random.choice(asides_ko)
-
-    # ✅ 최종 휴머니징(영단어+조사 제거 → 문투 순화 → 연결감)
-    ko_title = strip_josa_after_english(ko_title)
-    ko_body = humanize_text(ko_body)
-            
+    ko_body = humanize_text(ko_body)            # 조사/접속사/헤딩 현지화
+    ko_body = fix_korean_particles(ko_body)     # 경량 규칙 추가 보정
     return ko_title, ko_body
 
 # 카테고리 전용 EN 블럭(본문 뒤에 살짝 덧붙일 HTML)
@@ -1906,7 +1797,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     cld_cfg.setdefault("folder", "blog_auto")
 
     # 1) EN 본문
-    title_en, body_en, seed_kw = generate_post_text(category, cfg)
+    title_en, body_en = title, body
 
     # 2) 이미지 삽입 (2~3장) + Cloudinary 보정
     html_en, hero_url, chosen_imgs = enrich_with_images(
@@ -1914,7 +1805,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     )
 
     # 3) KO 본문
-    ko_title, ko_body = generate_post_text_ko(category, cfg)
+    ko_title, ko_body = __legacy_generate_post_text_ko(category, cfg["auto"])
     # KO 본문만 미리 자연화
     ko_body = polish_korean_text_block(ko_body)
     
@@ -2189,7 +2080,7 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
 
     # 이미지 강화
     cld_cfg = cfg.get("cloudinary") or {}
-    html, hero_url = enrich_with_images(html, f"{title} {category}", title, cld_cfg)
+    html, hero_url, _ = enrich_with_images(html, f"{title} {category}", title, cld_cfg)
     html, hero_url = _ensure_hero_image(html, title)
 
     # SEO/CTA/품질
