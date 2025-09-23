@@ -1521,6 +1521,7 @@ IMG_QUERY_BOOST = {
 
 # >>> PATCH 3: new generators (call legacy first, then append)
 
+'''
 def generate_post_text(category, cfg_auto):
     # 1) 원래 로직 그대로 먼저 실행
     title, body, seed_kw = __legacy_generate_post_text(category, cfg_auto)
@@ -1555,7 +1556,7 @@ def generate_post_text_ko(category, cfg_auto):
         pass
 
     return ko_title, ko_body
-
+'''
 # ───────────────────────────────────────────────────────────────────────────────
 # 퍼블리셔 (WP/Blogger/Naver) + 미디어 업로드
 # ───────────────────────────────────────────────────────────────────────────────
