@@ -1905,7 +1905,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     cld_cfg.setdefault("folder", "blog_auto")
 
     # 1) EN 본문
-    title_en, body_en, seed_kw = generate_post_text(category, cfg["auto"])
+    title_en, body_en, seed_kw = generate_post_text(category, cfg)
 
     # 2) 이미지 삽입 (2~3장) + Cloudinary 보정
     html_en, hero_url, chosen_imgs = enrich_with_images(
@@ -1913,7 +1913,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     )
 
     # 3) KO 본문
-    ko_title, ko_body = generate_post_text_ko(category, cfg["auto"])
+    ko_title, ko_body = generate_post_text_ko(category, cfg)
     # KO 본문만 미리 자연화
     ko_body = polish_korean_text_block(ko_body)
     
