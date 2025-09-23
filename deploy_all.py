@@ -681,9 +681,43 @@ def wrap_first_media_block_with_link(html: str, post_url: str) -> str:
 # ─────────────────────────────────────────────────────────
 def build_bilingual_page(title_en: str, body_en_with_imgs: str,
                          title_ko: str, body_ko: str, cfg: dict, second_src: str | None):
-    merged_title = title_ko or title_en
-    merged_body  = f'{body_en_with_imgs}\n<hr/>\n<!--KO_START-->\n{body_ko}'
+    sep = (cfg.get("bilingual") or {}).get("title_separator", " / ")
+    label_en = (cfg.get("bilingual") or {}).get("label_en", "English")
+    label_ko = (cfg.get("bilingual") or {}).get("label_ko", "한국어")
+
+    merged_title = (title_ko or title_en)
+    if title_ko and title_en:
+        merged_title = f"{title_ko}{sep}{title_en}"
+
+    # KO 먼저 → EN 나중(서로 분리된 섹션)
+    merged_body = (
+        f'<section id="ko"><h2>{label_ko}</h2>\n{body_ko}</section>\n'
+        '<hr/>\n'
+        f'<section id="en"><h2>{label_en}</h2>\n{body_en_with_imgs}</section>'
+    )
     return merged_title, merged_body
+
+def _apply_to_ko_segment(html: str, fn) -> str:
+    if not isinstance(html, str) or not html:
+        return html or ""
+    # KO 섹션만 잡아서 처리
+    m = re.search(r'(<section[^>]*id=["\']ko["\'][^>]*>)(.*?)(</section>)', html, flags=re.I|re.S)
+    if not m:
+        return html
+    head, ko_body, tail = m.group(1), m.group(2), m.group(3)
+    ko_body_fixed = fn(ko_body)
+    return html.replace(m.group(0), head + ko_body_fixed + tail)
+
+def polish_korean_text_block(text: str) -> str:
+    # 한국어 자연화 파이프라인(헤딩 현지화 포함)
+    text = strip_josa_after_english(text)
+    text = soften_korean(text)
+    text = localize_english_headings(text)  # ← 한국어 영역에만 적용되도록
+    text = add_soft_connectors(text)
+    text = fix_korean_particles(text)
+    # 심화 조사 교정기(_fix_en_ko_josa)는 HTML 속성에 손댈 수 있어 KO 본문에 제한적으로만 쓰고 싶으면 아래 주석 해제
+    # text = _fix_en_ko_josa(text)
+    return text
 
 # ───────────────────────────────────────────────────────────────────────────────
 # 이미지 검색/치환
@@ -1006,6 +1040,11 @@ def _human_title(category: str, seed_kw: list[str]) -> str:
 
 def generate_post_text(category, cfg_auto):
     import random, re
+
+    # 날짜(서울) 기반 deterministic 랜덤 시드
+    from datetime import datetime, timezone, timedelta
+    kst = timezone(timedelta(hours=9))
+    random.seed(datetime.now(kst).strftime("%Y%m%d") + (category or ""))
             
     kw_pool = cfg_auto["keyword_bank"].get(category, [])
     sub_pool = cfg_auto["subtopic_bank"].get(category, [])
@@ -1107,6 +1146,11 @@ def generate_post_text(category, cfg_auto):
 
 def generate_post_text_ko(category, cfg_auto):
     import random, re
+
+    # 날짜(서울) 기반 deterministic 랜덤 시드
+    from datetime import datetime, timezone, timedelta
+    kst = timezone(timedelta(hours=9))
+    random.seed(datetime.now(kst).strftime("%Y%m%d") + (category or ""))
 
     title_bank = {
         "fashion": ["부담 없이 시작하는 스타일 루틴", "캡슐 워드로브, 어렵지 않게"],
@@ -1517,15 +1561,23 @@ def build_tistory_pack(title, html):
 # ───────────────────────────────────────────────────────────────────────────────
 
 def pick_next_category(auto_cfg):
+    """
+    서울 기준 'YYYYMMDD' 날짜를 기반으로 deterministic 회전.
+    러너가 비영속이어도 날짜만 바뀌면 카테고리가 매일 바뀜.
+    환경변수 ROTATION_SALT로 시작 위치를 미세 조정 가능.
+    """
+    from datetime import datetime, timezone, timedelta
     rot = auto_cfg["rotation"]
-    state_path = "schedule_state.json"
-    state = load_json_if_exists(state_path) or {}
-    idx = state.get("idx", -1)
-    idx = (idx + 1) % len(rot)
-    cat = rot[idx]
-    state["idx"] = idx
-    save_json(state_path, state)
-    return cat
+    # KST
+    kst = timezone(timedelta(hours=9))
+    today = datetime.now(kst).strftime("%Y%m%d")
+    salt = 0
+    try:
+        salt = int(os.getenv("ROTATION_SALT", "0"))
+    except Exception:
+        salt = 0
+    idx = (int(today) + salt) % len(rot)
+    return rot[idx]
 
 def generate_post(category, auto_cfg):
     title, body, seed_kw = generate_post_text(category, auto_cfg)
@@ -1549,7 +1601,9 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
 
     # 3) KO 본문
     ko_title, ko_body = generate_post_text_ko(category, cfg["auto"])
-
+    # KO 본문만 미리 자연화
+    ko_body = polish_korean_text_block(ko_body)
+    
     # 4) 병치(라벨 제거)
     if (cfg.get("bilingual") or {}).get("enabled", True):
         title, html = build_bilingual_page(title_en, html_en, ko_title, ko_body, cfg, None)
@@ -1557,8 +1611,10 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         title, html = title_en, html_en
 
     # 5) 두번째 이미지 → 한국어 시작 직전
-    html = inject_second_image_before_korean(html, chosen_imgs, title)
-
+    #  html = inject_second_image_before_korean(html, chosen_imgs, title)
+    # 대신 KO 세그먼트만 추가 폴리싱(광고/제휴 전/후 어디든 안전)
+    html = _apply_to_ko_segment(html, polish_korean_text_block)
+    
     # 6) 맨 위 히어로 강제 보장 (테마 무관 ‘본문 첫 미디어’ 확보)
     html, ensured_top = _ensure_hero_top(html, title)
     hero_url = hero_url or ensured_top or get_first_image_src(html)
@@ -1611,21 +1667,28 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     # html_bt = fix_korean_particles(html_bt)
 
     # --- 최종 언어 보정(본문 / WP / Blogger 사본 모두) ---
-    html    = fix_korean_particles(html)
-    html    = strip_josa_after_english(html)
-    html    = soften_korean(html)
-    html    = add_soft_connectors(html)
+    # html    = fix_korean_particles(html)
+    # html    = strip_josa_after_english(html)
+    # html    = soften_korean(html)
+    # html    = add_soft_connectors(html)
 
-    html_wp = fix_korean_particles(html_wp)
-    html_wp = strip_josa_after_english(html_wp)
-    html_wp = soften_korean(html_wp)
-    html_wp = add_soft_connectors(html_wp)
+    # html_wp = fix_korean_particles(html_wp)
+    # html_wp = strip_josa_after_english(html_wp)
+    # html_wp = soften_korean(html_wp)
+    # html_wp = add_soft_connectors(html_wp)
 
-    html_bt = fix_korean_particles(html_bt)
-    html_bt = strip_josa_after_english(html_bt)
-    html_bt = soften_korean(html_bt)
-    html_bt = add_soft_connectors(html_bt)
-    html_tis = wrap_first_img_with_link(html, "__SELF_URL__")  # 티스토리 팩에 쓸 본문
+    # html_bt = fix_korean_particles(html_bt)
+    # html_bt = strip_josa_after_english(html_bt)
+    # html_bt = soften_korean(html_bt)
+    # html_bt = add_soft_connectors(html_bt)
+    # html_tis = wrap_first_img_with_link(html, "__SELF_URL__")  # 티스토리 팩에 쓸 본문
+    # 9) --- 최종 언어 보정: KO 세그먼트에만 적용 ---
+    def _polish_ko_only(s): 
+        return _apply_to_ko_segment(s, polish_korean_text_block)
+
+    html    = _polish_ko_only(html)
+    html_wp = _polish_ko_only(html_wp)
+    html_bt = _polish_ko_only(html_bt)
     print("[DEBUG] placeholder present in WP?", "__SELF_URL__" in html_wp)
 
     slug = slugify(title)
