@@ -1442,6 +1442,20 @@ def __legacy_generate_post_text_ko(category, cfg_auto):
       "<p><em>제 경험:</em> 저는 보통 10분 타이머부터 시작해요.</p>",
       "<p><em>솔직히:</em> 기록을 건너뛰면 다음날 시작이 더 힘들더라고요.</p>"
     ]
+    # 1) 기존 로직 먼저 수행(원래 자연화/조사 교정 흐름 그대로)
+    ko_title, ko_body = __legacy_generate_post_text_ko(category, cfg_auto)
+
+    # 2) 카테고리 전용 KO 블럭만 뒤에 살짝 추가
+    extra_ko = EXTRA_BLOCKS_KO.get(category)
+    if extra_ko:
+        ko_body = ko_body + "\n<hr/>\n" + extra_ko
+
+    # 3) (선택) 덧붙인 블럭에도 자연스러운 연결감을 주고 싶으면 한 번 더 다듬기
+    try:
+        ko_body = add_soft_connectors(ko_body)
+    except Exception:
+        pass
+
     ko_body = ko_body + random.choice(asides_ko)
 
     # ✅ 최종 휴머니징(영단어+조사 제거 → 문투 순화 → 연결감)
@@ -1505,16 +1519,36 @@ IMG_QUERY_BOOST = {
     "coffee": " v60 pour over coffee scale",
 }
 
+# >>> PATCH 3: new generators (call legacy first, then append)
+
+def generate_post_text(category, cfg_auto):
+    # 1) 원래 로직 그대로 먼저 실행
+    title, body, seed_kw = __legacy_generate_post_text(category, cfg_auto)
+
+    # 2) 카테고리 전용 블럭이 있으면 ‘본문 끝에만’ 살짝 덧붙임
+    extra = EXTRA_BLOCKS_EN.get((category or "").lower())
+    if extra:
+        body = body + "\n<hr/>\n" + extra
+
+    # 3) 이미지 검색 쿼리 보강
+    img_query = f"{title} {category} " + " ".join(seed_kw or [])
+    boost = IMG_QUERY_BOOST.get((category or "").lower())
+    if boost:
+        img_query += boost
+
+    return title, body, img_query, seed_kw
+
+
 def generate_post_text_ko(category, cfg_auto):
-    # 1) 기존 로직 먼저 수행(원래 자연화/조사 교정 흐름 그대로)
+    # 1) 원래 한국어 로직 먼저 실행
     ko_title, ko_body = __legacy_generate_post_text_ko(category, cfg_auto)
 
-    # 2) 카테고리 전용 KO 블럭만 뒤에 살짝 추가
-    extra_ko = EXTRA_BLOCKS_KO.get(category)
+    # 2) 카테고리 전용 KO 블럭 덧붙이기
+    extra_ko = EXTRA_BLOCKS_KO.get((category or "").lower())
     if extra_ko:
         ko_body = ko_body + "\n<hr/>\n" + extra_ko
 
-    # 3) (선택) 덧붙인 블럭에도 자연스러운 연결감을 주고 싶으면 한 번 더 다듬기
+    # 3) 연결감 살짝 (예외 발생해도 무시)
     try:
         ko_body = add_soft_connectors(ko_body)
     except Exception:
