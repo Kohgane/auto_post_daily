@@ -1780,6 +1780,11 @@ def __legacy_generate_post_text(category, cfg_auto):
     # 자연화(조사/접속사/헤딩 현지화 등)
     body = humanize_text(body)
 
+    img_query = f"{title} {category} " + " ".join(seed_kw or [])
+    boost = IMG_QUERY_BOOST.get((category or "").lower())
+    if boost:
+        img_query += boost
+
     return title, body, img_query, seed_kw
     # def __legacy_generate_post_text_ko(category, cfg_auto):
 
@@ -2308,8 +2313,8 @@ def _call_legacy_en(category, cfg_auto):
         return title, body, seed_kw
     if n == 4:
         # 과거 버전(이미지쿼리까지 4개)도 호환
-        title, body, _img_query, seed_kw = res
-        return title, body, seed_kw
+        title, body, img_query, seed_kw = res
+        return title, body, img_query, seed_kw
 
     raise RuntimeError(f"Unexpected return length from __legacy_generate_post_text: {n} (expected 3 or 4)")
 
