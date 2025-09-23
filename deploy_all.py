@@ -1263,7 +1263,7 @@ def __legacy_generate_post_text(category, cfg_auto):
         )
         patt_b = (
             f"<p>{random.choice(tips)} Try this:</p"
-
+        )
     # def __legacy_generate_post_text_ko(category, cfg_auto):
 
 def __legacy_generate_post_text_ko(category, cfg_auto):
