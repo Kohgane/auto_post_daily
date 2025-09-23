@@ -397,6 +397,484 @@ CATEGORY_KO = {
     "kcafes": "한국의 큰 예쁜 카페",
 }
 
+# ==== CATEGORY SKELETONS (EN/KO) ==========================================
+CATEGORY_SKELETONS = {
+    "fashion": {
+        "en": {
+            "title_bank": ["Minimal Wardrobe, Maximum Style", "Rotate 7 Pieces into 14 Looks"],
+            "blocks": [
+                ("Pick a base palette", """
+<p>Choose 2 neutrals + 1 accent. Limit choices to speed decisions.</p>
+"""),
+                ("Capsule rotation", """
+<ul><li>7 pieces → 14 combinations</li><li>Anchor with shoes and bag</li></ul>
+"""),
+                ("Further notes", "{LEGACY_BLOCK}"),
+            ],
+            "img_boost": " streetwear capsule outfit lookbook"
+        },
+        "ko": {
+            "title_bank": ["옷장 다이어트, 스타일은 살리기", "7벌로 2주 코디"],
+            "blocks": [
+                ("기본 팔레트 정하기", """
+<p>무채색 2 + 포인트 1로 제한하면 결정 피로가 줄어요.</p>
+"""),
+                ("캡슐 로테이션", """
+<ul><li>7벌로 14가지 조합</li><li>신발·가방으로 변주</li></ul>
+"""),
+                ("추가 메모", "{LEGACY_BLOCK}"),
+            ],
+            "img_boost": " 미니멀룩 코디 스트리트웨어"
+        }
+    },
+
+    "coffee": {
+        "en": {
+            "title_bank": ["Café-Level Pour-Over at Home", "Brew Better, Faster"],
+            "blocks": [
+                ("Grind and freshness", """
+<ul><li>Note roast date</li><li>Grind size beats gear price</li><li>Adjust 1 click per brew</li></ul>
+"""),
+                ("V60 basic recipe", """
+<ul><li>Ratio 1:15</li><li>Bloom 30s</li><li>2 pours</li><li>Total 2:30–3:00</li></ul>
+"""),
+                ("Further notes", "{LEGACY_BLOCK}"),
+            ],
+            "img_boost": " v60 pour over coffee scale"
+        },
+        "ko": {
+            "title_bank": ["집에서 카페처럼: V60 실전", "핸드드립, 오늘부터 가볍게"],
+            "blocks": [
+                ("원두 신선도와 분쇄", """
+<ul><li>로스팅 날짜 확인</li><li>분쇄도 조정은 1클릭씩</li><li>신선도가 장비값보다 중요</li></ul>
+"""),
+                ("V60 기본 레시피", """
+<ul><li>비율 1:15</li><li>블룸 30초</li><li>2회 푸어</li><li>총 2:30~3:00</li></ul>
+"""),
+                ("추가 메모", "{LEGACY_BLOCK}"),
+            ],
+            "img_boost": " v60 푸어오버 커피 저울"
+        }
+    },
+
+    "koreanbeauty": {
+        "en": {
+            "title_bank": ["K-Beauty in 3 Steps", "Less Layers, Better Skin"],
+            "blocks": [
+                ("Core steps", """
+<ul><li>Cleanse (gentle, 2×/day)</li><li>Toner/essence</li><li>Moisturizer + SPF</li></ul>
+"""),
+                ("Weekly add-ons", """
+<p>Mask 1–2×/week; exfoliate lightly.</p>
+"""),
+                ("Further notes", "{LEGACY_BLOCK}"),
+            ],
+            "img_boost": " korean skincare flatlay beauty routine"
+        },
+        "ko": {
+            "title_bank": ["K-뷰티 3단계 핵심", "스킨케어 최소화, 효과 극대화"],
+            "blocks": [
+                ("핵심 단계", """
+<ul><li>순한 세안(하루 2회)</li><li>토너·에센스</li><li>보습 + 자외선 차단</li></ul>
+"""),
+                ("주간 관리", """
+<p>팩은 주 1~2회, 각질 제거는 최소화.</p>
+"""),
+                ("추가 메모", "{LEGACY_BLOCK}"),
+            ],
+            "img_boost": " 한국 화장품 스킨케어 루틴"
+        }
+    },
+
+    "travel": {
+        "en": {
+            "title_bank": ["2-Day City Template You Can Reuse Anywhere", "Pack Smart, Move Light"],
+            "blocks": [
+                ("Pick one neighborhood", """
+<p>Walk 80% inside one zone. Anchor 1 café + 1 breakfast + 1 late-night spot.</p>
+<ul><li>Circle 3 streets to wander</li><li>Stay where you can walk to everything</li></ul>
+"""),
+                ("Day 1 flow", """
+<ul><li>AM: one anchor site + slow streets</li><li>PM: museum/market, sunset walk</li><li>Night: one place, write 3 lines</li></ul>
+"""),
+                ("Packing for 4 seasons", """
+<ul><li>Repeatable tops 2 + bottom 1</li><li>Shell + packable warmth</li><li>Shoes: walk-first</li></ul>
+"""),
+                ("Further notes", "{LEGACY_BLOCK}"),
+            ],
+            "img_boost": " city street walking cafe"
+        },
+        "ko": {
+            "title_bank": ["2일 도시 여행, 실전 템플릿", "짐은 가볍게, 경험은 풍성하게"],
+            "blocks": [
+                ("먼저 동네 하나부터 정하기", """
+<p>한 구역을 깊게 보면 만족도가 올라가요.</p>
+<ul><li>걷기 중심 동선</li><li>카페/아침/야간 1곳씩 고정</li><li>지도에 골목 3줄 표시</li></ul>
+"""),
+                ("1일차 기본 흐름", """
+<ul><li>오전: 핵심 1곳 + 골목</li><li>오후: 시장/미술관 + 노을 산책</li><li>밤: 한 곳만 깊게, 3줄 기록</li></ul>
+"""),
+                ("사계절 대비 짐", """
+<ul><li>반복 상의 2 + 하의 1</li><li>바람막이 + 얇은 보온</li><li>신발은 ‘걷기 우선’</li></ul>
+"""),
+                ("추가 메모", "{LEGACY_BLOCK}"),
+            ],
+            "img_boost": " 골목 산책 카페 인테리어"
+        }
+    },
+
+    "photography": {
+        "en": {
+            "title_bank": ["Natural Light, Better Photos", "Composition You Can Learn Fast"],
+            "blocks": [
+                ("Light first", """
+<p>Face your subject toward the biggest light source; avoid mixed color temps.</p>
+"""),
+                ("Quick composition", """
+<ul><li>Foreground frame</li><li>Rule of thirds</li><li>One strong subject</li></ul>
+"""),
+                ("Further notes", "{LEGACY_BLOCK}"),
+            ],
+            "img_boost": " natural light photography composition"
+        },
+        "ko": {
+            "title_bank": ["자연광만 잘 써도 사진이 달라져요", "구도는 간단하게, 결과는 탄탄하게"],
+            "blocks": [
+                ("빛부터 잡기", """
+<p>가장 큰 광원 방향을 기준으로 피사체를 돌려 보세요.</p>
+"""),
+                ("빠른 구도 팁", """
+<ul><li>전경 프레이밍</li><li>삼등분</li><li>주제 하나만 강조</li></ul>
+"""),
+                ("추가 메모", "{LEGACY_BLOCK}"),
+            ],
+            "img_boost": " 자연광 사진 구도"
+        }
+    },
+
+    "self-improvement": {
+        "en": {
+            "title_bank": ["Build a Small-But-Serious Routine", "Time Blocking Without Burnout"],
+            "blocks": [
+                ("Shrink the starting line", """
+<p>Make day-one embarrassingly easy; consistency beats intensity.</p>
+"""),
+                ("Daily 20", """
+<p>10 min focus + 5 min log + 5 min prep for tomorrow.</p>
+"""),
+                ("Further notes", "{LEGACY_BLOCK}"),
+            ],
+            "img_boost": " habit routine notebook timer"
+        },
+        "ko": {
+            "title_bank": ["작지만 진짜 유지되는 루틴", "번아웃 없이 시간 블록킹"],
+            "blocks": [
+                ("시작선을 줄이기", """
+<p>처음엔 ‘쉬워서 웃음 나는’ 수준으로 줄이세요.</p>
+"""),
+                ("하루 20분 루틴", """
+<p>집중 10 + 기록 5 + 내일 준비 5.</p>
+"""),
+                ("추가 메모", "{LEGACY_BLOCK}"),
+            ],
+            "img_boost": " 습관 루틴 타이머 노트"
+        }
+    },
+
+    "music": {
+        "en": {
+            "title_bank": ["Curate Playlists that Teach Your Ear", "Find Deep Cuts, Not Just Hits"],
+            "blocks": [
+                ("One theme per list", """
+<p>Tempo/era/scene—pick one and stick to it.</p>
+"""),
+                ("Mix flow", """
+<p>Start strong, mid-peak, soft landing; note why a transition works.</p>
+"""),
+                ("Further notes", "{LEGACY_BLOCK}"),
+            ],
+            "img_boost": " playlist curation music discovery"
+        },
+        "ko": {
+            "title_bank": ["귀가 트이는 플레이리스트", "히트곡 말고 딥컷 찾기"],
+            "blocks": [
+                ("리스트는 주제 하나", """
+<p>템포·시대·씬 중 하나만 고르세요.</p>
+"""),
+                ("믹스 흐름", """
+<p>세게 시작→중반 피크→부드럽게 마무리. 전환이 왜 좋은지 메모.</p>
+"""),
+                ("추가 메모", "{LEGACY_BLOCK}"),
+            ],
+            "img_boost": " 플레이리스트 음악 발굴"
+        }
+    },
+
+    "movies": {
+        "en": {
+            "title_bank": ["Log Films the Smart Way", "Learn Cinematography by Watching"],
+            "blocks": [
+                ("One-page log", """
+<p>After each film: premise, one scene, one technique.</p>
+"""),
+                ("Watch with intent", """
+<p>Pick a lens: color, blocking, or sound.</p>
+"""),
+                ("Further notes", "{LEGACY_BLOCK}"),
+            ],
+            "img_boost": " cinematography film journal"
+        },
+        "ko": {
+            "title_bank": ["영화 기록, 꾸준히 남기는 방법", "보면서 배우는 촬영 포인트"],
+            "blocks": [
+                ("한 쪽 로그", """
+<p>한 편 끝나면 ‘전제/장면 1/기법 1’만 기록.</p>
+"""),
+                ("의도적으로 보기", """
+<p>색/블로킹/사운드 중 하나에 초점 맞추기.</p>
+"""),
+                ("추가 메모", "{LEGACY_BLOCK}"),
+            ],
+            "img_boost": " 촬영 영화 저널"
+        }
+    },
+
+    "tech": {
+        "en": {
+            "title_bank": ["Use AI/Automation You’ll Actually Keep", "Simple Tools that Save an Hour"],
+            "blocks": [
+                ("Pick one repetitive task", """
+<p>Anything you do 3×/week is a candidate. Automate the first 60%, not 100%.</p>
+"""),
+                ("Tiny pipeline", """
+<p>Input → transform → output. One-line run log; review weekly.</p>
+"""),
+                ("Further notes", "{LEGACY_BLOCK}"),
+            ],
+            "img_boost": " automation workflow terminal"
+        },
+        "ko": {
+            "title_bank": ["오늘 바로 쓰는 자동화 한 가지", "AI, 부담 없이 적응하기"],
+            "blocks": [
+                ("반복 작업 하나만 고르기", """
+<p>주 3회 이상 하는 일부터. 처음엔 60%만 자동화.</p>
+"""),
+                ("미니 파이프라인", """
+<p>입력 → 변환 → 출력. 실행마다 한 줄 로그, 주 1회 점검.</p>
+"""),
+                ("추가 메모", "{LEGACY_BLOCK}"),
+            ],
+            "img_boost": " 자동화 워크플로우 노트앱"
+        }
+    },
+
+    "health": {
+        "en": {
+            "title_bank": ["Health Baseline in 20 Minutes a Day", "Build Small Habits"],
+            "blocks": [
+                ("Daily 20", """
+<p>10 min walk + 5 min stretch + 5 min breathing.</p>
+"""),
+                ("Weekly reset", """
+<p>Meal prep once; check sleep average.</p>
+"""),
+                ("Further notes", "{LEGACY_BLOCK}"),
+            ],
+            "img_boost": " fitness stretching breathing habit"
+        },
+        "ko": {
+            "title_bank": ["하루 20분 건강 루틴", "작은 습관으로 만드는 체력"],
+            "blocks": [
+                ("하루 20분", """
+<p>걷기 10 + 스트레칭 5 + 호흡 5.</p>
+"""),
+                ("주간 리셋", """
+<p>주 1회 식단 준비, 수면 평균 체크.</p>
+"""),
+                ("추가 메모", "{LEGACY_BLOCK}"),
+            ],
+            "img_boost": " 운동 스트레칭 호흡 습관"
+        }
+    },
+
+    "books": {
+        "en": {
+            "title_bank": ["Read Smarter, Not More", "One Page, One Note"],
+            "blocks": [
+                ("Pick 1 theme", """
+<p>Group books by theme, not by hype.</p>
+"""),
+                ("One-page notes", """
+<p>After each book, 1 page max. Forces clarity.</p>
+"""),
+                ("Further notes", "{LEGACY_BLOCK}"),
+            ],
+            "img_boost": " bookshelf reading notebook"
+        },
+        "ko": {
+            "title_bank": ["많이보다 제대로 읽기", "한 권 한 쪽 요약"],
+            "blocks": [
+                ("주제 중심으로 고르기", """
+<p>유행보다 주제별로 묶어서 읽기.</p>
+"""),
+                ("한 쪽 노트", """
+<p>책 한 권마다 A4 한 장 정리. 핵심만 남아요.</p>
+"""),
+                ("추가 메모", "{LEGACY_BLOCK}"),
+            ],
+            "img_boost": " 책장 독서 노트"
+        }
+    },
+
+    "economy": {
+        "en": {
+            "title_bank": ["Track Money in 3 Numbers", "Personal Finance Simplified"],
+            "blocks": [
+                ("The 50/30/20 rule", """
+<p>50% needs, 30% wants, 20% savings/debt.</p>
+"""),
+                ("One weekly ritual", """
+<p>Sunday night: check balances; list 3 spends to cut.</p>
+"""),
+                ("Further notes", "{LEGACY_BLOCK}"),
+            ],
+            "img_boost": " budgeting finance chart notebook"
+        },
+        "ko": {
+            "title_bank": ["세 숫자로 관리하는 가계부", "50/30/20 법칙"],
+            "blocks": [
+                ("50/30/20 법칙", """
+<p>필수 50%, 여가 30%, 저축·빚 20%.</p>
+"""),
+                ("주간 점검 루틴", """
+<p>일요일 밤: 잔액 확인 + 줄일 소비 3가지 체크.</p>
+"""),
+                ("추가 메모", "{LEGACY_BLOCK}"),
+            ],
+            "img_boost": " 가계부 예산 관리 재테크"
+        }
+    },
+
+    "crypto": {
+        "en": {
+            "title_bank": ["Crypto: Simple Risk Framework", "Don’t Chase, Allocate"],
+            "blocks": [
+                ("Core allocation", """
+<p>Max 5–10% of portfolio. Rest in cash/index.</p>
+"""),
+                ("Security basics", """
+<ul><li>Cold wallet for storage</li><li>2FA on exchanges</li></ul>
+"""),
+                ("Further notes", "{LEGACY_BLOCK}"),
+            ],
+            "img_boost": " bitcoin ethereum crypto wallet"
+        },
+        "ko": {
+            "title_bank": ["크립토 투자 기본 틀", "쫓지 말고 배분하라"],
+            "blocks": [
+                ("자산 배분", """
+<p>전체 자산의 5~10% 이내. 나머지는 현금/인덱스.</p>
+"""),
+                ("보안 기본", """
+<ul><li>콜드월렛 보관</li><li>거래소 2단계 인증</li></ul>
+"""),
+                ("추가 메모", "{LEGACY_BLOCK}"),
+            ],
+            "img_boost": " 비트코인 이더리움 지갑"
+        }
+    },
+
+    "kcafes": {
+        "en": {
+            "title_bank": ["Big & Beautiful Cafés in Korea", "Signature Drinks and Photo Spots"],
+            "blocks": [
+                ("Pick the vibe", """
+<p>Light, seating, and noise decide your stay time.</p>
+"""),
+                ("Signature order", """
+<p>Note beans/origin; try the house special once.</p>
+"""),
+                ("Further notes", "{LEGACY_BLOCK}"),
+            ],
+            "img_boost": " korea cafe interior signature drink"
+        },
+        "ko": {
+            "title_bank": ["한국의 큰 예쁜 카페들", "시그니처 음료·포토 스팟"],
+            "blocks": [
+                ("분위기부터 고르기", """
+<p>채광/좌석/소음이 체류 시간을 결정해요.</p>
+"""),
+                ("시그니처 주문", """
+<p>원두 산지 확인, 대표 메뉴 한 번은 꼭.</p>
+"""),
+                ("추가 메모", "{LEGACY_BLOCK}"),
+            ],
+            "img_boost": " 한국 카페 인테리어 시그니처"
+        }
+    },
+}
+
+def _pick_title_from(bank, fallback):
+    try:
+        return random.choice(bank) if bank else fallback
+    except Exception:
+        return fallback
+
+def _assemble_blocks(blocks):
+    html_parts = []
+    for h2, body_html in blocks:
+        html_parts.append(f"<h2>{h2}</h2>")
+        html_parts.append(body_html)
+    return "\n".join(html_parts)
+
+def _build_en_from_skeleton(category, legacy_body, seed_kw):
+    sk = (CATEGORY_SKELETONS.get(category) or {}).get("en")
+    if not sk:
+        title = f"Starter Guide to {category.title()}"
+        img_query = f"{title} {category} " + " ".join(seed_kw or [])
+        return title, legacy_body, img_query, seed_kw
+
+    title = _pick_title_from(sk.get("title_bank", []), f"{category.title()} Basics")
+    blocks = []
+    for h2, html in sk.get("blocks", []):
+        blocks.append((h2, html.replace("{LEGACY_BLOCK}", legacy_body)))
+    body = _assemble_blocks(blocks)
+    while _word_count(body) < 800:
+        body += "<p>Keep it repeatable; tomorrow should feel obvious.</p>"
+    boost = sk.get("img_boost", "")
+    img_query = f"{title} {category} " + " ".join(seed_kw or []) + (boost or "")
+    return title, body, img_query, seed_kw
+
+def _build_ko_from_skeleton(category, legacy_ko_body):
+    sk = (CATEGORY_SKELETONS.get(category) or {}).get("ko")
+    if not sk:
+        return f"{display_name(category)} 시작 가이드", legacy_ko_body
+    title = _pick_title_from(sk.get("title_bank", []), f"{display_name(category)} 시작 가이드")
+    blocks = []
+    for h2, html in sk.get("blocks", []):
+        blocks.append((h2, html.replace("{LEGACY_BLOCK}", legacy_ko_body)))
+    body = _assemble_blocks(blocks)
+    body = humanize_text(body)
+    while _word_count(body) < 800:
+        body += "<p>내일 시작이 명확하게 보일 만큼 단순하게 유지하세요.</p>"
+    return title, body
+
+def generate_post_text(category, cfg_auto):
+    # 1) 레거시 먼저 실행
+    legacy_title, legacy_body, legacy_seed_kw = __legacy_generate_post_text(category, cfg_auto)
+    # 2) 스켈레톤으로 완전 다른 틀 구성 (레거시 본문은 'Further notes'로만 삽입)
+    category_norm = (category or "").lower()
+    title, body, img_query, seed_kw = _build_en_from_skeleton(category_norm, legacy_body, legacy_seed_kw or [])
+    return title, body, img_query, seed_kw
+
+def generate_post_text_ko(category, cfg_auto):
+    # 1) 레거시 KO 먼저 실행
+    legacy_ko_title, legacy_ko_body = __legacy_generate_post_text_ko(category, cfg_auto)
+    # 2) 스켈레톤으로 KO 틀 구성 (레거시 본문은 '추가 메모'로만 삽입)
+    category_norm = (category or "").lower()
+    ko_title, ko_body = _build_ko_from_skeleton(category_norm, legacy_ko_body)
+    return ko_title, ko_body
+
 def display_name(category: str) -> str:
     return CATEGORY_KO.get((category or "").lower(), category or "주제")
 
@@ -1302,7 +1780,7 @@ def __legacy_generate_post_text(category, cfg_auto):
     # 자연화(조사/접속사/헤딩 현지화 등)
     body = humanize_text(body)
 
-    return title, body, seed_kw
+    return title, body, img_query, seed_kw
     # def __legacy_generate_post_text_ko(category, cfg_auto):
 
 def __legacy_generate_post_text_ko(category, cfg_auto):
