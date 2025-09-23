@@ -861,16 +861,18 @@ def _build_ko_from_skeleton(category, legacy_ko_body):
 
 def generate_post_text(category, cfg_auto):
     # 1) 레거시 먼저 실행
-    legacy_title, legacy_body, legacy_seed_kw = __legacy_generate_post_text(category, cfg_auto)
-    # 2) 스켈레톤으로 완전 다른 틀 구성 (레거시 본문은 'Further notes'로만 삽입)
+    legacy_title, legacy_body, legacy_img_query, legacy_seed_kw = __legacy_generate_post_text(category, cfg_auto)
+
     category_norm = (category or "").lower()
-    title, body, img_query, seed_kw = _build_en_from_skeleton(category_norm, legacy_body, legacy_seed_kw or [])
+    title, body, img_query, seed_kw = _build_en_from_skeleton(
+        category_norm, legacy_body, legacy_seed_kw or []
+    )
     return title, body, img_query, seed_kw
 
 def generate_post_text_ko(category, cfg_auto):
     # 1) 레거시 KO 먼저 실행
     legacy_ko_title, legacy_ko_body = __legacy_generate_post_text_ko(category, cfg_auto)
-    # 2) 스켈레톤으로 KO 틀 구성 (레거시 본문은 '추가 메모'로만 삽입)
+
     category_norm = (category or "").lower()
     ko_title, ko_body = _build_ko_from_skeleton(category_norm, legacy_ko_body)
     return ko_title, ko_body
