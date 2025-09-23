@@ -2322,7 +2322,7 @@ def _call_legacy_en(category, cfg_auto):
 
 def generate_post(category, cfg_auto):
     # 1) 기존 로직 먼저 수행
-    title, body, seed_kw = _call_legacy_en(category, cfg_auto)
+    title, body, img_query, seed_kw = _call_legacy_en(category, cfg_auto)
 
     # 2) 카테고리 전용 블럭이 있으면 본문 뒤에만 ‘덧붙이기’
     extra = EXTRA_BLOCKS_EN.get(category)
