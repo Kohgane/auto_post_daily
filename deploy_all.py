@@ -1212,14 +1212,14 @@ def __legacy_generate_post_text(category, cfg_auto):
     import random
     from datetime import datetime, timezone, timedelta
 
-    # 날짜(KST) 시드 고정
+    # 날짜(KST) 시드 고정 → 매일 다른 결과, 같은 날은 고정
     kst = timezone(timedelta(hours=9))
     random.seed(datetime.now(kst).strftime("%Y%m%d") + (category or ""))
 
-    kw_pool = (cfg_auto or {}).get("keyword_bank", {}).get(category, [])
+    kw_pool  = (cfg_auto or {}).get("keyword_bank", {}).get(category, [])
     sub_pool = (cfg_auto or {}).get("subtopic_bank", {}).get(category, [])
-    seed_kw = random.sample(kw_pool, k=min(3, len(kw_pool))) if kw_pool else []
-    subs = random.sample(sub_pool, k=min(3, len(sub_pool))) if sub_pool else []
+    seed_kw  = random.sample(kw_pool, k=min(3, len(kw_pool))) if kw_pool else []
+    subs     = random.sample(sub_pool, k=min(3, len(sub_pool))) if sub_pool else []
 
     title = _human_title(category, seed_kw)
 
@@ -1243,9 +1243,9 @@ def __legacy_generate_post_text(category, cfg_auto):
         "Don’t argue with motivation. Reduce friction instead.",
     ]
     rules = (
-        "<h2>What actually works</h2><ul>" +
-        "".join([f"<li>{line}</li>" for line in random.sample(rule_lines, k=min(3, len(rule_lines)))]) +
-        "</ul>"
+        "<h2>What actually works</h2><ul>"
+        + "".join([f"<li>{line}</li>" for line in random.sample(rule_lines, k=min(3, len(rule_lines)))])
+        + "</ul>"
     )
 
     def section(name: str) -> str:
@@ -1262,8 +1262,46 @@ def __legacy_generate_post_text(category, cfg_auto):
             "<li>Write one sentence about what worked.</li></ol>"
         )
         patt_b = (
-            f"<p>{random.choice(tips)} Try this:</p"
+            f"<p>{random.choice(tips)} Try this:</p>"
+            "<ul><li>Pick one tool and ignore the rest for a week.</li>"
+            "<li>Focus on signal: one skill, one metric.</li>"
+            "<li>Review weekly, adjust lightly.</li></ul>"
         )
+        return f"<h2>{name.title()}</h2>" + random.choice([patt_a, patt_b])
+
+    sections_html = [section(s) for s in subs] if subs else []
+
+    pitfalls = (
+        "<h2>Common mistakes</h2>"
+        "<ul>"
+        "<li>Collecting tips instead of touching the work.</li>"
+        "<li>Switching tools weekly and resetting your habits.</li>"
+        "<li>Overplanning so much that you avoid starting.</li>"
+        "</ul>"
+    )
+    example = (
+        "<h2>A tiny example</h2>"
+        "<p>Set a 20-minute timer. Pick one line from above. Do only that. "
+        "End with one sentence: what moved the needle? That’s your flywheel.</p>"
+    )
+    tldr = "<h2>TL;DR</h2><p>Small action + daily note + weekly tweak. If it feels heavy, shrink the plan.</p>"
+    cta  = (
+        "<div style='border:1px solid #ddd;padding:14px 16px;margin:22px 0;background:#fafafa;border-radius:10px;'>"
+        "<strong>Try this today:</strong> fifteen honest minutes, one tiny action, one honest note."
+        "</div>"
+    )
+
+    # ★ 여기서 body를 실제로 조립
+    body = "\n".join([intro, rules] + sections_html + [pitfalls, example, tldr, cta])
+
+    # 최소 단어수 보강
+    min_words = (env_cfg().get("quality") or {}).get("min_words", 1200)
+    while _word_count(body) < min_words:
+        body += "<p>Tip: keep it simple on purpose. Tomorrow’s start should feel obvious.</p>"
+
+    # 자연화(조사/접속사/헤딩 현지화 등)
+    body = humanize_text(body)
+
     return title, body, seed_kw
     # def __legacy_generate_post_text_ko(category, cfg_auto):
 
