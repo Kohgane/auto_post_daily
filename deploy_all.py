@@ -1772,9 +1772,33 @@ def pick_next_category(auto_cfg):
     idx = (int(today) + salt) % len(rot)
     return rot[idx]
 
+def _call_legacy_en(category, cfg_auto):
+    """
+    __legacy_generate_post_text가 무엇을 반환하든
+    (title, body, seed_kw) 3튜플로 강제 정규화.
+    """
+    res = __legacy_generate_post_text(category, cfg_auto)
+    if res is None:
+        raise RuntimeError("__legacy_generate_post_text returned None (missing return?)")
+
+    # tuple/리스트만 허용
+    if not isinstance(res, (tuple, list)):
+        raise RuntimeError(f"Unexpected return type from __legacy_generate_post_text: {type(res)}")
+
+    n = len(res)
+    if n == 3:
+        title, body, seed_kw = res
+        return title, body, seed_kw
+    if n == 4:
+        # 과거 버전(이미지쿼리까지 4개)도 호환
+        title, body, _img_query, seed_kw = res
+        return title, body, seed_kw
+
+    raise RuntimeError(f"Unexpected return length from __legacy_generate_post_text: {n} (expected 3 or 4)")
+
 def generate_post(category, cfg_auto):
     # 1) 기존 로직 먼저 수행
-    title, body, seed_kw = __legacy_generate_post_text(category, cfg_auto)
+    title, body, seed_kw = _call_legacy_en(category, cfg_auto)
 
     # 2) 카테고리 전용 블럭이 있으면 본문 뒤에만 ‘덧붙이기’
     extra = EXTRA_BLOCKS_EN.get(category)
