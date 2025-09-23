@@ -1880,7 +1880,7 @@ def pick_next_category(auto_cfg):
     idx = (int(today) + salt) % len(rot)
     return rot[idx]
 
-def generate_post(category, auto_cfg):
+def generate_post(category, cfg_auto):
     # 1) 기존 로직 먼저 수행
     title, body, seed_kw = __legacy_generate_post_text(category, cfg_auto)
 
