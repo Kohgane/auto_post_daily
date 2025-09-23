@@ -1262,7 +1262,7 @@ def __legacy_generate_post_text(category, cfg_auto):
             "<li>Write one sentence about what worked.</li></ol>"
         )
         patt_b = (
-            f"<p>{random.choice(tips)} Try this:</p
+            f"<p>{random.choice(tips)} Try this:</p"
 
     # def __legacy_generate_post_text_ko(category, cfg_auto):
 
