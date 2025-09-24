@@ -814,6 +814,31 @@ CATEGORY_SKELETONS = {
     },
 }
 
+RUN_COUNTER_PATH = "out/run_counter.txt"
+
+def _load_run_count():
+    try:
+        with open(RUN_COUNTER_PATH, "r") as f:
+            return int(f.read().strip())
+    except:
+        return 0
+
+def _save_run_count(n):
+    with open(RUN_COUNTER_PATH, "w") as f:
+        f.write(str(n))
+
+def fetch_random_movie(cfg_auto):
+    api_key = cfg_auto["imdb_api_key"]
+    # 네가 쓰던 imdb API 호출 코드 그대로
+    res = call_imdb_api(api_key)
+    return random.choice(res) if res else None
+
+def fetch_random_track(cfg_auto):
+    api_key = cfg_auto["ytmusic_api_key"]
+    # 네가 쓰던 youtube music API 호출 코드 그대로
+    res = call_youtube_music_api(api_key)
+    return random.choice(res) if res else None
+
 def _pick_title_from(bank, fallback):
     try:
         return random.choice(bank) if bank else fallback
@@ -862,11 +887,32 @@ def _build_ko_from_skeleton(category, legacy_ko_body):
 def generate_post_text(category, cfg_auto):
     # 1) 레거시 먼저 실행
     legacy_title, legacy_body, legacy_img_query, legacy_seed_kw = __legacy_generate_post_text(category, cfg_auto)
+    
+    run_no = _load_run_count()
 
     category_norm = (category or "").lower()
-    title, body, img_query, seed_kw = _build_en_from_skeleton(
-        category_norm, legacy_body, legacy_seed_kw or []
-    )
+    if category_norm == "movies":
+        if run_no == 0:
+            movie = {"title": "Inglourious Basterds", "year": "2009", "director": "Quentin Tarantino"}
+        else:
+            movie = fetch_random_movie(cfg_auto)
+        # 여기서 CATEGORY_SKELETONS["movies"] 안의 {MOVIE_TITLE}, {DIRECTOR}, {YEAR}를 .replace()로 채움
+        title, body, img_query, seed_kw = _build_movie_review(movie)
+
+    elif category_norm == "music":
+        if run_no == 0:
+            track = {"title": "Fragment 4 (Love Won’t Leave Me Alone)", "artist": "Kenneth Bager Experience"}
+        else:
+            track = fetch_random_track(cfg_auto)
+        # CATEGORY_SKELETONS["music"] 안의 {TRACK_TITLE}, {ARTIST} 치환
+        title, body, img_query, seed_kw = _build_music_review(track)
+
+    else:
+        # 다른 카테고리는 레거시+스켈레톤 조합 그대로
+        legacy_title, legacy_body, legacy_img_query, legacy_seed_kw = __legacy_generate_post_text(category, cfg_auto)
+        title, body, img_query, seed_kw = _build_en_from_skeleton(category_norm, legacy_body, legacy_seed_kw or [])
+
+    _save_run_count(run_no + 1)
     return title, body, img_query, seed_kw
 
 def generate_post_text_ko(category, cfg_auto):
