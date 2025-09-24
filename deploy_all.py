@@ -818,13 +818,14 @@ RUN_COUNTER_PATH = "out/run_counter.txt"
 
 def _load_run_count():
     try:
-        with open(RUN_COUNTER_PATH, "r") as f:
+        with open(RUN_COUNTER_PATH, "r", encoding="utf-8") as f:
             return int(f.read().strip())
     except:
         return 0
 
-def _save_run_count(n):
-    with open(RUN_COUNTER_PATH, "w") as f:
+def _save_run_count(n: int):
+    os.makedirs(os.path.dirname(RUN_COUNTER_PATH) or ".", exist_ok=True)
+    with open(RUN_COUNTER_PATH, "w", encoding="utf-8") as f:
         f.write(str(n))
 
 def fetch_random_movie(cfg_auto):
@@ -884,6 +885,94 @@ def _build_ko_from_skeleton(category, legacy_ko_body):
         body += "<p>내일 시작이 명확하게 보일 만큼 단순하게 유지하세요.</p>"
     return title, body
 
+def _fill_placeholders(text: str, mapping: dict) -> str:
+    if not isinstance(text, str): return text
+    out = text
+    for k, v in (mapping or {}).items():
+        out = out.replace("{" + k + "}", str(v or ""))
+    return out
+
+def _build_from_skeleton_with_placeholders(category: str, lang: str, mapping: dict) -> tuple[str, str, str, list[str]]:
+    """
+    CATEGORY_SKELETONS[category][lang] 기반으로 placeholder 치환하여 (title, body, img_query, seed_kw[]) 반환
+    """
+    sk = (CATEGORY_SKELETONS.get(category) or {}).get(lang)
+    if not sk:
+        # 스켈레톤 없으면 안전하게 폴백
+        title = _fill_placeholders(f"{category.title()} Review", mapping)
+        body  = _fill_placeholders("{LEGACY_BLOCK}", mapping)  # 최소 폴백
+        boost = ""
+    else:
+        title = _fill_placeholders(_pick_title_from(sk.get("title_bank", []), f"{category.title()} Review"), mapping)
+        blocks = []
+        for h2, html in sk.get("blocks", []):
+            blocks.append((_fill_placeholders(h2, mapping), _fill_placeholders(html, mapping)))
+        body = _assemble_blocks(blocks)
+        boost = _fill_placeholders(sk.get("img_boost", ""), mapping)
+
+    # 단어수(영문) 보강
+    while _word_count(body) < 800:
+        body += "<p>Notes: keep it simple and repeatable.</p>"
+
+    img_query = (title or "") + " " + (boost or "")
+    seed_kw = []
+    return title, body, img_query, seed_kw
+
+
+def _build_movie_review(movie: dict) -> tuple[str, str, str, list[str]]:
+    mapping = {
+        "MOVIE_TITLE": movie.get("title", ""),
+        "YEAR": movie.get("year", ""),
+        "DIRECTOR": movie.get("director", ""),
+    }
+    return _build_from_skeleton_with_placeholders("movies", "en", mapping)
+
+def _build_movie_review_ko(movie: dict) -> tuple[str, str]:
+    mapping = {
+        "MOVIE_TITLE": movie.get("title", ""),
+        "YEAR": movie.get("year", ""),
+        "DIRECTOR": movie.get("director", ""),
+    }
+    # KO 버전은 기존 _build_ko_from_skeleton을 재활용하지 않고 같은 로직을 간단히 구성
+    sk = (CATEGORY_SKELETONS.get("movies") or {}).get("ko")
+    if not sk:
+        return f"리뷰: {mapping['MOVIE_TITLE']}", "<p>추가 메모 없음</p>"
+    title = _fill_placeholders(_pick_title_from(sk.get("title_bank", []), f"리뷰: {mapping['MOVIE_TITLE']}"), mapping)
+    blocks = []
+    for h2, html in sk.get("blocks", []):
+        blocks.append((_fill_placeholders(h2, mapping), _fill_placeholders(html, mapping)))
+    body = _assemble_blocks(blocks)
+    body = humanize_text(body)
+    while _word_count(body) < 800:
+        body += "<p>내일 다시 이어서 볼 수 있게 간단히 정리해두세요.</p>"
+    return title, body
+
+
+def _build_music_review(track: dict) -> tuple[str, str, str, list[str]]:
+    mapping = {
+        "TRACK_TITLE": track.get("title", "") or track.get("full_title", ""),
+        "ARTIST": track.get("artist", ""),
+    }
+    return _build_from_skeleton_with_placeholders("music", "en", mapping)
+
+def _build_music_review_ko(track: dict) -> tuple[str, str]:
+    mapping = {
+        "TRACK_TITLE": track.get("title", "") or track.get("full_title", ""),
+        "ARTIST": track.get("artist", ""),
+    }
+    sk = (CATEGORY_SKELETONS.get("music") or {}).get("ko")
+    if not sk:
+        return f"트랙 리뷰: {mapping['TRACK_TITLE']}", "<p>추가 메모 없음</p>"
+    title = _fill_placeholders(_pick_title_from(sk.get("title_bank", []), f"트랙 리뷰: {mapping['TRACK_TITLE']}"), mapping)
+    blocks = []
+    for h2, html in sk.get("blocks", []):
+        blocks.append((_fill_placeholders(h2, mapping), _fill_placeholders(html, mapping)))
+    body = _assemble_blocks(blocks)
+    body = humanize_text(body)
+    while _word_count(body) < 800:
+        body += "<p>한 문장으로 느낌만 남겨도 충분해요.</p>"
+    return title, body
+
 def generate_post_text(category, cfg_auto):
     # 1) 레거시 먼저 실행
     legacy_title, legacy_body, legacy_img_query, legacy_seed_kw = __legacy_generate_post_text(category, cfg_auto)
@@ -895,22 +984,20 @@ def generate_post_text(category, cfg_auto):
         if run_no == 0:
             movie = {"title": "Inglourious Basterds", "year": "2009", "director": "Quentin Tarantino"}
         else:
-            movie = fetch_random_movie(cfg_auto)
-        # 여기서 CATEGORY_SKELETONS["movies"] 안의 {MOVIE_TITLE}, {DIRECTOR}, {YEAR}를 .replace()로 채움
+            movie = fetch_random_movie_from_tmdb_list(env_cfg()) or {"title": "", "year": "", "director": ""}
         title, body, img_query, seed_kw = _build_movie_review(movie)
 
     elif category_norm == "music":
         if run_no == 0:
             track = {"title": "Fragment 4 (Love Won’t Leave Me Alone)", "artist": "Kenneth Bager Experience"}
         else:
-            track = fetch_random_track(cfg_auto)
-        # CATEGORY_SKELETONS["music"] 안의 {TRACK_TITLE}, {ARTIST} 치환
+            track = fetch_random_track_from_youtube_playlist(env_cfg()) or {"title": "", "artist": "", "full_title": ""}
         title, body, img_query, seed_kw = _build_music_review(track)
 
     else:
-        # 다른 카테고리는 레거시+스켈레톤 조합 그대로
+        # 레거시 EN 본문을 '추가 메모'로만 쓰는 스켈레톤 경로
         legacy_title, legacy_body, legacy_img_query, legacy_seed_kw = __legacy_generate_post_text(category, cfg_auto)
-        title, body, img_query, seed_kw = _build_en_from_skeleton(category_norm, legacy_body, legacy_seed_kw or [])
+        title, body, img_query, seed_kw = _build_en_from_skeleton((category or "").lower(), legacy_body, legacy_seed_kw or [])
 
     _save_run_count(run_no + 1)
     return title, body, img_query, seed_kw
@@ -919,8 +1006,34 @@ def generate_post_text_ko(category, cfg_auto):
     # 1) 레거시 KO 먼저 실행
     legacy_ko_title, legacy_ko_body = __legacy_generate_post_text_ko(category, cfg_auto)
 
+    run_no = _load_run_count()
     category_norm = (category or "").lower()
-    ko_title, ko_body = _build_ko_from_skeleton(category_norm, legacy_ko_body)
+
+    if category_norm == "movies":
+        if run_no == 1:  # EN에서 run_no가 +1 된 직후이므로 1이 첫 리뷰 KO에 해당
+            movie = {"title": "바스터즈: 거친 녀석들", "year": "2009", "director": "쿠엔틴 타란티노"}
+        else:
+            # TMDB ko-KR 호출로 한글 제목일 가능성 높음
+            picked = fetch_random_movie_from_tmdb_list(env_cfg()) or {}
+            movie = {
+                "title": picked.get("title") or picked.get("original_title") or "",
+                "year": picked.get("year") or "",
+                "director": picked.get("director") or "",
+            }
+        ko_title, ko_body = _build_movie_review_ko(movie)
+
+    elif category_norm == "music":
+        if run_no == 1:
+            track = {"title": "Fragment 4 (Love Won’t Leave Me Alone)", "artist": "Kenneth Bager Experience"}
+        else:
+            picked = fetch_random_track_from_youtube_playlist(env_cfg()) or {}
+            track = {"title": picked.get("title") or picked.get("full_title") or "", "artist": picked.get("artist") or ""}
+        ko_title, ko_body = _build_music_review_ko(track)
+
+    else:
+        legacy_ko_title, legacy_ko_body = __legacy_generate_post_text_ko(category, cfg_auto)
+        ko_title, ko_body = _build_ko_from_skeleton((category or "").lower(), legacy_ko_body)
+
     return ko_title, ko_body
 
 def display_name(category: str) -> str:
@@ -1175,6 +1288,17 @@ def env_cfg():
 
         "bilingual": {"enabled": os.getenv("BILINGUAL","true").lower()=="true","title_separator":" / ","label_en":"English","label_ko":"한국어","layout":"stack"}
     }
+
+# env_cfg() 리턴 dict 안 어딘가에 섹션을 추가 (예: "apis")
+# ── deploy_all.py 내 env_cfg() 반환 딕셔너리의 최상위에 아래 키 2개 추가 ──
+"tmdb": {
+    "api_key": os.getenv("TMDB_API_KEY", ""),
+    "list_id": os.getenv("TMDB_LIST_ID", ""),   # TMDB 리스트(내 watchlist) ID
+},
+"youtube": {
+    "api_key": os.getenv("YOUTUBE_API_KEY", ""),
+    "playlist_id": os.getenv("YOUTUBE_PLAYLIST_ID", ""),  # ← 권장! (유튜브뮤직/유튜브 플레이리스트 ID)
+},
 
 # ───────────────────────────────────────────────────────────────────────────────
 # 품질 보강 블록 (간단 버전)
@@ -2032,6 +2156,81 @@ def _download_bytes(url: str, timeout=25) -> tuple[bytes|None, str|None]:
     except Exception as e:
         print("[WARN] _download_bytes failed:", e)
         return None, None
+
+import requests
+
+def fetch_random_movie_from_tmdb_list(cfg) -> dict | None:
+    """TMDB 리스트에서 무작위 영화 1편 + 감독까지 조회."""
+    api = (cfg.get("tmdb") or {}).get("api_key")
+    list_id = (cfg.get("tmdb") or {}).get("list_id")
+    if not api or not list_id:
+        return None
+    try:
+        # 리스트 아이템 불러오기
+        url = f"https://api.themoviedb.org/3/list/{list_id}"
+        r = requests.get(url, params={"api_key": api, "language": "ko-KR"}, timeout=20)
+        r.raise_for_status()
+        items = (r.json() or {}).get("items") or []
+        movies = [it for it in items if (it.get("media_type") in (None, "movie"))]
+        if not movies:
+            return None
+        pick = random.choice(movies)
+        movie_id = pick.get("id")
+        title = pick.get("title") or pick.get("original_title") or ""
+        year = ((pick.get("release_date") or "")[:4] or "")
+
+        # 감독 정보
+        director = ""
+        if movie_id:
+            cred = requests.get(
+                f"https://api.themoviedb.org/3/movie/{movie_id}/credits",
+                params={"api_key": api, "language": "ko-KR"},
+                timeout=20
+            )
+            if cred.ok:
+                crew = (cred.json() or {}).get("crew") or []
+                for c in crew:
+                    if (c.get("job") == "Director") or (c.get("department") == "Directing" and c.get("job") == "Director"):
+                        director = c.get("name") or ""
+                        break
+
+        return {"title": title, "year": year, "director": director}
+    except Exception:
+        return None
+
+
+def fetch_random_track_from_youtube_playlist(cfg) -> dict | None:
+    """YouTube(뮤직) 플레이리스트에서 무작위 트랙 1곡."""
+    api = (cfg.get("youtube") or {}).get("api_key")
+    pl  = (cfg.get("youtube") or {}).get("playlist_id")
+    if not api or not pl:
+        return None
+    try:
+        url = "https://www.googleapis.com/youtube/v3/playlistItems"
+        params = {
+            "part": "snippet",
+            "maxResults": 50,
+            "playlistId": pl,
+            "key": api,
+        }
+        r = requests.get(url, params=params, timeout=20)
+        r.raise_for_status()
+        items = (r.json() or {}).get("items") or []
+        if not items:
+            return None
+        pick = random.choice(items).get("snippet") or {}
+        full_title = pick.get("title") or ""   # 보통 "Artist - Track" 형태일 때도 있음
+        # 아주 단순한 파서
+        artist, track = None, None
+        if " - " in full_title:
+            parts = full_title.split(" - ", 1)
+            artist = parts[0].strip()
+            track  = parts[1].strip()
+        else:
+            track = full_title.strip()
+        return {"title": track or full_title, "artist": artist or "", "full_title": full_title}
+    except Exception:
+        return None
 
 def _guess_mime_from_url(url: str, fallback="image/jpeg") -> str:
     mt, _ = mimetypes.guess_type(url)
