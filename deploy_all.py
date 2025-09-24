@@ -1254,6 +1254,17 @@ def env_cfg():
 
         "affiliates": {"exclude_categories": ["music","movies"], "providers": {"coupang": True, "amazon": True}},
 
+        # env_cfg() 리턴 dict 안 어딘가에 섹션을 추가 (예: "apis")
+        # ── deploy_all.py 내 env_cfg() 반환 딕셔너리의 최상위에 아래 키 2개 추가 ──
+        "tmdb": {
+            "api_key": os.getenv("TMDB_API_KEY", ""),
+            "list_id": os.getenv("TMDB_LIST_ID", ""),   # TMDB 리스트(내 watchlist) ID
+        },
+        "youtube": {
+            "api_key": os.getenv("YOUTUBE_API_KEY", ""),
+            "playlist_id": os.getenv("YOUTUBE_PLAYLIST_ID", ""),  # ← 권장! (유튜브뮤직/유튜브 플레이리스트 ID)
+        },
+
         "wordpress": {
             "enabled": bool(os.getenv("WP_SITE_URL")),
             "site_url": os.getenv("WP_SITE_URL",""),
@@ -1288,17 +1299,6 @@ def env_cfg():
 
         "bilingual": {"enabled": os.getenv("BILINGUAL","true").lower()=="true","title_separator":" / ","label_en":"English","label_ko":"한국어","layout":"stack"}
     }
-
-# env_cfg() 리턴 dict 안 어딘가에 섹션을 추가 (예: "apis")
-# ── deploy_all.py 내 env_cfg() 반환 딕셔너리의 최상위에 아래 키 2개 추가 ──
-"tmdb": {
-    "api_key": os.getenv("TMDB_API_KEY", ""),
-    "list_id": os.getenv("TMDB_LIST_ID", ""),   # TMDB 리스트(내 watchlist) ID
-},
-"youtube": {
-    "api_key": os.getenv("YOUTUBE_API_KEY", ""),
-    "playlist_id": os.getenv("YOUTUBE_PLAYLIST_ID", ""),  # ← 권장! (유튜브뮤직/유튜브 플레이리스트 ID)
-},
 
 # ───────────────────────────────────────────────────────────────────────────────
 # 품질 보강 블록 (간단 버전)
