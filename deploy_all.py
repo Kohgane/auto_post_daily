@@ -1083,6 +1083,20 @@ def _insert_after_paragraph(html: str, snippet: str, after_n: int = 2) -> str:
     except Exception:
         return html + snippet
 
+import json
+
+def load_affiliate_products():
+    path = os.path.join(os.path.dirname(__file__), "affiliate_products.json")
+    if not os.path.exists(path):
+        return {}
+    with open(path, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+AFFILIATE_DATA = load_affiliate_products()
+
+def get_products(category: str) -> list:
+    return AFFILIATE_DATA.get(category.lower(), [])
+
 '''
 # 첫 번째 <img>만 링크로 감싸기 (발행 전: 플레이스홀더 링크)
 def wrap_first_img_with_link(html: str, post_url: str = "__SELF_URL__") -> str:
