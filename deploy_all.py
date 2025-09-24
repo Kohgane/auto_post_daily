@@ -823,7 +823,7 @@ def _load_run_count():
     except:
         return 0
 
-def _save_run_count(n: int):
+def _save_run_count(n):
     os.makedirs(os.path.dirname(RUN_COUNTER_PATH) or ".", exist_ok=True)
     with open(RUN_COUNTER_PATH, "w", encoding="utf-8") as f:
         f.write(str(n))
