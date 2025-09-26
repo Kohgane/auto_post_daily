@@ -1,22 +1,22 @@
 {
-  "updated": "2025-09-26T13:00:00Z",
-  "country": "Japan",
+  "updated": "2025-09-26T14:00:00Z",
+  "country": "France",
   "cafes": [
     {
-      "city": "Tokyo",
-      "name": "Blue Bottle Coffee Aoyama",
-      "lat": 35.6645,
-      "lon": 139.7138,
-      "vibe": "좌석 넉넉 / 스페셜티 느낌",
-      "map_url": "https://www.openstreetmap.org/?mlat=35.6645&mlon=139.7138#map=18/35.6645/139.7138"
+      "city": "Paris",
+      "name": "Starbucks Reserve Opéra",
+      "lat": 48.8721,
+      "lon": 2.3318,
+      "vibe": "브랜드 대형 카페",
+      "map_url": "https://www.openstreetmap.org/?mlat=48.8721&mlon=2.3318#map=18/48.8721/2.3318"
     },
     {
-      "city": "Kyoto",
-      "name": "Arabica Kyoto Higashiyama",
-      "lat": 35.0022,
-      "lon": 135.7789,
-      "vibe": "일반 카페",
-      "map_url": "https://www.openstreetmap.org/?mlat=35.0022&mlon=135.7789#map=18/35.0022/135.7789"
+      "city": "Lyon",
+      "name": "Café Mokxa",
+      "lat": 45.7673,
+      "lon": 4.8345,
+      "vibe": "로컬 스페셜티",
+      "map_url": "https://www.openstreetmap.org/?mlat=45.7673&mlon=4.8345#map=18/45.7673/4.8345"
     }
   ]
 }
