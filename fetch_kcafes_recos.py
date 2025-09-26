@@ -2,13 +2,12 @@
 """
 fetch_kcafes_recos.py
 - 월별 국가 테마 기반 카페 추천
-- Wikidata로 도시 리스트 추출 -> OSM Overpass로 카페 데이터 가져옴
-- 대형/브랜드 카페 우선 선별
-- GitHub Actions에서 매일 실행 -> kcafes_spots.json 자동 갱신
+- 대형 체인 + 로컬 스페셜티 섞어서 추출
 """
 
-import requests, json, time, random
+import requests, json, time
 from datetime import datetime
+import random
 
 OUT = "kcafes_spots.json"
 
@@ -62,7 +61,7 @@ def query_cafes(lat, lon, rad_km=5):
       way["amenity"="cafe"](around:{rad_km*1000},{lat},{lon});
       relation["amenity"="cafe"](around:{rad_km*1000},{lat},{lon});
     );
-    out center 50;
+    out center 100;
     """
     try:
         r = requests.post(overpass, data={"data": q}, timeout=40)
@@ -72,34 +71,46 @@ def query_cafes(lat, lon, rad_km=5):
         print("[ERR] query_cafes:", e)
         return []
 
-def pick_large_cafes(elements, city_name):
-    """대형/브랜드 카페 선별"""
-    out=[]
+def pick_mixed_cafes(elements, city_name, max_out=10):
+    """대형 체인 + 로컬 스페셜티 섞어서 추천"""
+    brand_keywords = ["reserve","anthracite","blue bottle","starbucks","hollys","paik","twosome","ediya","compose","mega coffee"]
+    big, local = [], []
+
     for el in elements:
         tags = el.get("tags") or {}
         name = tags.get("name")
         if not name: continue
-        # 단순 점수 매기기
-        seats = int(tags.get("seats","0")) if tags.get("seats","").isdigit() else 0
-        levels = int(tags.get("levels","0")) if tags.get("levels","").isdigit() else 0
-        score = seats*2 + levels*10
-        if any(k in name.lower() for k in ["reserve","anthracite","blue bottle","starbucks","hollys","paik","twosome"]):
-            score += 20
 
         lat = el.get("lat") or (el.get("center") or {}).get("lat")
         lon = el.get("lon") or (el.get("center") or {}).get("lon")
         if not (lat and lon): continue
 
-        out.append({
+        is_brand = any(k in name.lower() for k in brand_keywords)
+        seats = int(tags.get("seats","0")) if tags.get("seats","").isdigit() else 0
+        levels = int(tags.get("levels","0")) if tags.get("levels","").isdigit() else 0
+        capacity = int(tags.get("capacity:persons","0")) if tags.get("capacity:persons","").isdigit() else 0
+        score = seats + levels*10 + capacity
+
+        cafe_info = {
             "city": city_name,
             "name": name,
             "lat": lat,
             "lon": lon,
-            "vibe": "좌석 넉넉 / 스페셜티 느낌" if score>20 else "일반 카페",
+            "vibe": "브랜드 대형 카페" if is_brand else "로컬 스페셜티",
             "map_url": f"https://www.openstreetmap.org/?mlat={lat}&mlon={lon}#map=18/{lat}/{lon}"
-        })
-    out.sort(key=lambda x: x["name"])  # 간단 정렬
-    return out[:10]
+        }
+
+        if is_brand or score >= 20:
+            big.append(cafe_info)
+        else:
+            local.append(cafe_info)
+
+    # big과 local에서 섞어서 추출
+    random.shuffle(big)
+    random.shuffle(local)
+    combined = (big[: max_out//2]) + (local[: max_out//2])
+    random.shuffle(combined)
+    return combined
 
 def main():
     country = pick_country_of_month()
@@ -108,7 +119,7 @@ def main():
     recos=[]
     for c in cities:
         els = query_cafes(c["lat"], c["lon"], rad_km=5)
-        picks = pick_large_cafes(els, c["city"])
+        picks = pick_mixed_cafes(els, c["city"], max_out=10)
         recos.extend(picks)
         time.sleep(1)
 
