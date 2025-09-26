@@ -59,6 +59,7 @@ def fetch_cities_for_country(country):
     SELECT ?city ?cityLabel WHERE {
       ?city wdt:P31/wdt:P279* wd:Q515; wdt:P17 ?c.
       ?c rdfs:label "%s"@en.
+      OPTIONAL { ?city wdt:P625 ?coord. }
       SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
     } LIMIT 10
     """ % country
@@ -75,6 +76,7 @@ def fetch_cities_for_country(country):
         return [b["cityLabel"]["value"] for b in js["results"]["bindings"]]
     except Exception as e:
         print("[ERR] fetch_cities_for_country:", e)
+        
         return []
         
 def enrich_city(city):
