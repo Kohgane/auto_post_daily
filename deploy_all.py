@@ -1001,7 +1001,7 @@ def generate_post_text(category, cfg_auto):
     _save_run_count(run_no + 1)
             
     if "{AFFILIATE_ITEMS}" not in body:
-    body += "\n" + render_affiliate_items_block(category)
+        body += "\n" + render_affiliate_items_block(category)
     
     return title, body, img_query, seed_kw
 
@@ -1038,7 +1038,7 @@ def generate_post_text_ko(category, cfg_auto):
         ko_title, ko_body = _build_ko_from_skeleton((category or "").lower(), legacy_ko_body)
 
     if "{AFFILIATE_ITEMS}" not in body:
-    body += "\n" + render_affiliate_items_block(category)
+        body += "\n" + render_affiliate_items_block(category)
 
     return ko_title, ko_body
 
