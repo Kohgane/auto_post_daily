@@ -814,6 +814,20 @@ CATEGORY_SKELETONS = {
     },
 }
 
+CATEGORY_SKELETONS["travel"]["ko"]["blocks"] = [
+  ("여행지 소개", "{CITY} — {INTRO}"),
+  ("추천 포인트", "{HIGHLIGHTS}"),
+  ("이동 팁", "{TRANSPORT}"),
+  ("방문 시기", "{SEASON}"),
+  ("여행 용품", "{AFFILIATE_ITEMS}")
+]
+
+CATEGORY_SKELETONS["kcafes"]["ko"]["blocks"] = [
+  ("카페 소개", "{CAFE_NAME} ({CITY}) — {VIBE}"),
+  ("위치", '<a href="{MAP_URL}" target="_blank" rel="noopener">지도에서 보기</a>'),
+  ("홈카페 용품", "{AFFILIATE_ITEMS}")
+]
+
 RUN_COUNTER_PATH = "out/run_counter.txt"
 
 def _load_run_count():
@@ -1074,6 +1088,57 @@ def _word_count(html: str) -> int:
     if not isinstance(html, str): return 0
     txt = re.sub(r'(?is)<[^>]+>', ' ', html)
     return len(re.findall(r'\w+', txt))
+
+import os, json, random
+
+def _load_json(path):
+    return json.load(open(path,"r",encoding="utf-8")) if os.path.exists(path) else {}
+
+def pick_travel_payload():
+    data = _load_json(os.path.join(os.path.dirname(__file__), "travel_spots.json"))
+    spots = (data.get("spots") or [])
+    if not spots: return {}
+    s = random.choice(spots)
+    return {
+        "CITY": s.get("city",""),
+        "INTRO": s.get("intro",""),
+        "HIGHLIGHTS": s.get("highlights",""),
+        "TRANSPORT": s.get("transport",""),
+        "SEASON": s.get("season","")
+    }
+
+def pick_kcafe_payload():
+    data = _load_json(os.path.join(os.path.dirname(__file__), "kcafes_spots.json"))
+    cafes_by_city = data.get("cafes") or {}
+    if not cafes_by_city: return {}
+    city = random.choice(list(cafes_by_city.keys()))
+    arr = cafes_by_city.get(city) or []
+    if not arr: return {}
+    c = random.choice(arr)
+    return {
+        "CITY": city,
+        "CAFE_NAME": c.get("name",""),
+        "VIBE": c.get("vibe",""),
+        "MAP_URL": c.get("map_url","")
+    }
+
+def build_article_from_skeleton(category: str, lang: str, title_fallback: str) -> tuple[str, str]:
+    cat = (category or "").lower()
+    if cat not in CATEGORY_SKELETONS:
+        return title_fallback, ""
+    sk = CATEGORY_SKELETONS[cat].get(lang) or {}
+    year = datetime.utcnow().year
+    mapping = {"TITLE": title_fallback, "YEAR": year, "TOPIC": cat}
+
+    # ★ 자동 추천 데이터 주입
+    if cat == "travel":
+        mapping.update(pick_travel_payload())
+    elif cat == "kcafes":
+        mapping.update(pick_kcafe_payload())
+
+    title = _fill_simple(sk.get("title") or title_fallback, mapping)
+    body = render_blocks(sk.get("blocks") or [], cat, mapping)
+    return title, body
 
 import json, os
 
