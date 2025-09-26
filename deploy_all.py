@@ -1117,6 +1117,24 @@ def _safe_load_json(path: str) -> dict:
 def _pick_one(items: list[dict]) -> dict:
     return random.choice(items) if items else {}
 
+# --- ADD: 카페용 정적지도 URL(키 불필요) ---
+def cafe_static_map(lat: float, lon: float, zoom: int = 16, w: int = 1280, h: int = 720) -> str:
+# 공식 OSM Static Map 서비스
+    return f"https://staticmap.openstreetmap.de/staticmap.php?center={lat},{lon}&zoom={zoom}&size={w}x{h}&markers={lat},{lon},lightblue1"
+
+# --- ADD: 공통 히어로 FIGURE 빌더 (모바일 친화) ---
+def build_hero_figure_html(src: str, alt: str) -> str:
+    if not src:
+        return ""
+    safe_alt = (alt or "image").replace('"', "&quot;")
+    return (
+        '<figure class="post-hero" style="margin:12px 0 20px;">'
+        f'<a href="__SELF_URL__"><img src="{src}" alt="{safe_alt}" '
+        'style="width:100%;height:auto;border-radius:12px;display:block;"></a>'
+        f'<figcaption style="font-size:0.9em;color:#666;margin-top:6px;">{safe_alt}</figcaption>'
+        '</figure>'
+    )
+
 # --- ADD: payload builders for travel/kcafes ---
 def pick_travel_payload() -> dict:
     """
@@ -1181,20 +1199,33 @@ def build_article_from_skeleton(category: str, lang: str, title_fallback: str) -
         # Advert placeholders 등 기존에 쓰던 키가 있으면 여기 추가
     }
 
-    # ★ 자동 추천 데이터 주입 (여행/카페만)
+    # ★ 자동 추천 데이터 주입
+    hero_html = ""
     if cat == "travel":
         mapping.update(pick_travel_payload())
+        # 대표 이미지가 있으면 히어로 생성
+        if mapping.get("IMAGE"):
+            hero_html = build_hero_figure_html(mapping["IMAGE"], f'{mapping.get("CITY","")} – travel')
+
     elif cat == "kcafes":
         mapping.update(pick_kcafe_payload())
+        # lat/lon 있으면 정적지도 이미지 생성
+        lat, lon = mapping.get("LAT"), mapping.get("LON")
+        if isinstance(lat, (int,float)) and isinstance(lon, (int,float)):
+            map_img = cafe_static_map(lat, lon)
+            hero_html = build_hero_figure_html(map_img, f'{mapping.get("CITY","")} · {mapping.get("CAFE_NAME","")}')
 
     # 제목/본문 채우기 (네 헬퍼 유지)
     title_tpl = sk.get("title") or title_fallback
     title = _fill_simple(title_tpl, mapping)
 
-    # blocks를 실제 HTML로 렌더 (네 함수 유지)
-    body = render_blocks(sk.get("blocks") or [], cat, mapping)
+    body_html = render_blocks(sk.get("blocks") or [], cat, mapping)  # 기존 렌더러 유지
+    
+    # ★ 히어로를 본문 맨 앞에 프리펜드 (다른 카테고리는 영향 없음)
+    if hero_html:
+        body_html = hero_html + "\n" + body_html
 
-    return title, body
+    return title, body_html
 
 import json, os
 
