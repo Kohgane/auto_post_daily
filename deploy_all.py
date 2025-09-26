@@ -1045,6 +1045,18 @@ def build_safe_intro(cat_display: str) -> str:
         f"<p><b>{cat_display}</b> 시작할 때 제일 어려운 건 ‘어디서부터’예요. "
         "이 글은 오늘 당장 시도할 수 있는 작은 단계에 집중합니다. 어렵지 않게, 꾸준히.</p>"
     )
+
+def load_affiliate_products():
+    path = os.path.join(os.path.dirname(__file__), "affiliate_products.json")
+    if not os.path.exists(path):
+        return {}
+    with open(path, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+AFFILIATE_DATA = load_affiliate_products()
+
+def get_products(category: str) -> list:
+    return AFFILIATE_DATA.get(category.lower(), [])
 # ==========================================================================
 
 # ───────────────────────────────────────────────────────────────────────────────
