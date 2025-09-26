@@ -1167,14 +1167,15 @@ def pick_travel_payload() -> dict:
         except Exception:
             # 3) fallback: Picsum random
             hero_src = f"https://picsum.photos/seed/travel{random.randint(1,9999)}/1280/720"
+
     return {
         "COUNTRY": data.get("country", ""),
         "CITY": spot.get("city", ""),
         "INTRO": spot.get("intro", ""),
-        "IMAGE": spot.get("image", ""),          # 필요 시 대표 이미지로 활용
+        "IMAGE": hero_src,
         "HIGHLIGHTS": spot.get("highlights", ""),
         "TRANSPORT": spot.get("transport", ""),
-        "SEASON": spot.get("season", "")
+        "SEASON": spot.get("season", ""),
         "LAT": lat,
         "LON": lon
     }
