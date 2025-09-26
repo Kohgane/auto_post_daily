@@ -1150,6 +1150,23 @@ def pick_travel_payload() -> dict:
     """
     data = _safe_load_json("travel_spots.json")
     spot = _pick_one(data.get("spots", []))
+    img = (spot.get("image") or "").strip()
+    lat = spot.get("lat") or spot.get("latitude") or spot.get("coord_lat")
+    lon = spot.get("lon") or spot.get("longitude") or spot.get("coord_lon")
+
+    # 1) existing image 우선
+    if img:
+        hero_src = img
+    else:
+        # 2) lat/lon 있으면 static map
+        try:
+            if isinstance(lat, (int,float)) and isinstance(lon, (int,float)):
+                hero_src = static_map_url(lat, lon, zoom=12)
+            else:
+                raise Exception("no coords")
+        except Exception:
+            # 3) fallback: Picsum random
+            hero_src = f"https://picsum.photos/seed/travel{random.randint(1,9999)}/1280/720"
     return {
         "COUNTRY": data.get("country", ""),
         "CITY": spot.get("city", ""),
@@ -1158,6 +1175,8 @@ def pick_travel_payload() -> dict:
         "HIGHLIGHTS": spot.get("highlights", ""),
         "TRANSPORT": spot.get("transport", ""),
         "SEASON": spot.get("season", "")
+        "LAT": lat,
+        "LON": lon
     }
 
 def pick_kcafe_payload() -> dict:
@@ -1174,12 +1193,21 @@ def pick_kcafe_payload() -> dict:
     """
     data = _safe_load_json("kcafes_spots.json")
     cafe = _pick_one(data.get("cafes", []))
+    lat = cafe.get("lat"); lon = cafe.get("lon")
+    # map image (if coords)
+    if isinstance(lat, (int,float)) and isinstance(lon, (int,float)):
+        map_img = static_map_url(lat, lon, zoom=16)
+    else:
+        map_img = f"https://picsum.photos/seed/cafe{random.randint(1,9999)}/1280/720"
     return {
         "COUNTRY": data.get("country", ""),
         "CITY": cafe.get("city", ""),
         "CAFE_NAME": cafe.get("name", ""),
         "VIBE": cafe.get("vibe", ""),
-        "MAP_URL": cafe.get("map_url", "")
+        "MAP_URL": cafe.get("map_url", ""),
+        "LAT": lat,
+        "LON": lon,
+        "MAP_IMAGE": map_img
     }
 
 # --- REPLACE: build_article_from_skeleton 전체 교체 ---
