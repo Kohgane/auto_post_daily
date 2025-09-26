@@ -1,54 +1,90 @@
-# fetch_kcafes_recos.py
+# -*- coding: utf-8 -*-
+"""
+fetch_kcafes_recos.py
+- 월별 국가 테마 기반 카페 추천
+- Wikidata로 도시 리스트 추출 -> OSM Overpass로 카페 데이터 가져옴
+- 대형/브랜드 카페 우선 선별
+- GitHub Actions에서 매일 실행 -> kcafes_spots.json 자동 갱신
+"""
+
 import requests, json, time, random
 from datetime import datetime
 
 OUT = "kcafes_spots.json"
-# 서울, 부산, 대구, 인천, 광주, 대전, 울산 중심 (bbox: minLon,minLat,maxLon,maxLat)
-AREAS = {
-    "seoul":   [126.76, 37.40, 127.18, 37.70],
-    "busan":   [128.82, 35.05, 129.36, 35.33],
-    "daegu":   [128.45, 35.74, 128.80, 36.00],
-    "incheon": [126.40, 37.33, 126.80, 37.57],
-    "gwangju": [126.80, 35.05, 127.10, 35.25],
-    "daejeon": [127.30, 36.21, 127.52, 36.44],
-    "ulsan":   [129.17, 35.47, 129.45, 35.67]
-}
 
-OVERPASS = "https://overpass-api.de/api/interpreter"
+COUNTRIES = [
+    "Japan","France","United States","South Korea","Italy",
+    "Germany","United Kingdom","Australia","Canada","Thailand"
+]
 
-QUERY_TEMPLATE = """
-[out:json][timeout:25];
-(
-  node["amenity"="cafe"]({s},{w},{n},{e});
-  way["amenity"="cafe"]({s},{w},{n},{e});
-  relation["amenity"="cafe"]({s},{w},{n},{e});
-);
-out center 100;
-"""
+def pick_country_of_month():
+    now = datetime.utcnow()
+    idx = (now.year * 12 + now.month) % len(COUNTRIES)
+    return COUNTRIES[idx]
 
-def query_area(bbox):
-    s, w, n, e = bbox[1], bbox[0], bbox[3], bbox[2]
-    q = QUERY_TEMPLATE.format(s=s, w=w, n=n, e=e)
-    r = requests.post(OVERPASS, data={"data": q}, timeout=40)
-    r.raise_for_status()
-    return r.json()
+def fetch_cities_for_country(country, limit=5):
+    """Wikidata SPARQL로 국가 주요 도시 뽑기"""
+    url = "https://query.wikidata.org/sparql"
+    query = """
+    SELECT ?city ?cityLabel ?lat ?lon WHERE {
+      ?city wdt:P31/wdt:P279* wd:Q515; wdt:P17 ?c.
+      ?c rdfs:label "%s"@en.
+      ?city wdt:P625 ?coord.
+      BIND(geof:latitude(?coord) as ?lat)
+      BIND(geof:longitude(?coord) as ?lon)
+      SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
+    } LIMIT %d
+    """ % (country, limit)
+
+    try:
+        r = requests.get(url, params={"query": query, "format": "json"}, headers={"User-Agent":"cafebot/1.0"}, timeout=30)
+        r.raise_for_status()
+        js = r.json()
+        out=[]
+        for b in js["results"]["bindings"]:
+            out.append({
+                "city": b["cityLabel"]["value"],
+                "lat": float(b["lat"]["value"]),
+                "lon": float(b["lon"]["value"])
+            })
+        return out
+    except Exception as e:
+        print("[ERR] fetch_cities_for_country:", e)
+        return []
+
+def query_cafes(lat, lon, rad_km=5):
+    """Overpass API로 특정 좌표 반경 카페 가져오기"""
+    overpass = "https://overpass-api.de/api/interpreter"
+    q = f"""
+    [out:json][timeout:25];
+    (
+      node["amenity"="cafe"](around:{rad_km*1000},{lat},{lon});
+      way["amenity"="cafe"](around:{rad_km*1000},{lat},{lon});
+      relation["amenity"="cafe"](around:{rad_km*1000},{lat},{lon});
+    );
+    out center 50;
+    """
+    try:
+        r = requests.post(overpass, data={"data": q}, timeout=40)
+        r.raise_for_status()
+        return r.json().get("elements", [])
+    except Exception as e:
+        print("[ERR] query_cafes:", e)
+        return []
 
 def pick_large_cafes(elements, city_name):
-    """좌석(seats), 층수(levels), building:levels, 면적(tags) 등 힌트로 '대형 추정' 정렬"""
+    """대형/브랜드 카페 선별"""
     out=[]
-    for el in (elements or []):
+    for el in elements:
         tags = el.get("tags") or {}
         name = tags.get("name")
         if not name: continue
-        seats = int(tags.get("seats", "0")) if tags.get("seats","").isdigit() else 0
-        levels = int(tags.get("levels", "0")) if tags.get("levels","").isdigit() else 0
-        blevels = int(tags.get("building:levels", "0")) if tags.get("building:levels","").isdigit() else 0
-        capacity = int(tags.get("capacity:persons","0")) if tags.get("capacity:persons","").isdigit() else 0
-
-        score = seats*2 + max(levels, blevels)*20 + capacity*2
-        # 브랜드 네임(스타벅스 리저브, 앤트러사이트 등)은 이름 길이/태그로 가중치 약간
-        if any(k in name.lower() for k in ["reserve","anthracite","blue bottle","twosome","mega coffee","compose","paik","hollys","ediya"]):
-            score += 15
+        # 단순 점수 매기기
+        seats = int(tags.get("seats","0")) if tags.get("seats","").isdigit() else 0
+        levels = int(tags.get("levels","0")) if tags.get("levels","").isdigit() else 0
+        score = seats*2 + levels*10
+        if any(k in name.lower() for k in ["reserve","anthracite","blue bottle","starbucks","hollys","paik","twosome"]):
+            score += 20
 
         lat = el.get("lat") or (el.get("center") or {}).get("lat")
         lon = el.get("lon") or (el.get("center") or {}).get("lon")
@@ -57,55 +93,33 @@ def pick_large_cafes(elements, city_name):
         out.append({
             "city": city_name,
             "name": name,
-            "lat": lat, "lon": lon,
-            "score": score,
-            "tags": {k:v for k,v in tags.items() if k in ["seats","levels","building:levels","capacity:persons","brand"]}
+            "lat": lat,
+            "lon": lon,
+            "vibe": "좌석 넉넉 / 스페셜티 느낌" if score>20 else "일반 카페",
+            "map_url": f"https://www.openstreetmap.org/?mlat={lat}&mlon={lon}#map=18/{lat}/{lon}"
         })
-    # 상위 후보만
-    out.sort(key=lambda x: x["score"], reverse=True)
-    return out[:30]
-
-def to_cards(cafes):
-    # 출력 표준화 + 간단 설명
-    cards=[]
-    for c in cafes:
-        vibe = "천장 높고 좌석 넉넉" if (c["score"]>30) else "좌석 넉넉/단체도 OK"
-        maps = f"https://www.openstreetmap.org/?mlat={c['lat']}&mlon={c['lon']}#map=18/{c['lat']}/{c['lon']}"
-        cards.append({
-            "city": c["city"],
-            "name": c["name"],
-            "vibe": vibe,
-            "map_url": maps,
-            "lat": c["lat"], "lon": c["lon"]
-        })
-    return cards
+    out.sort(key=lambda x: x["name"])  # 간단 정렬
+    return out[:10]
 
 def main():
-    all_cards=[]
-    for city, bbox in AREAS.items():
-        try:
-            data = query_area(bbox)
-            els = data.get("elements") or []
-            picks = pick_large_cafes(els, city)
-            all_cards.extend(to_cards(picks))
-            time.sleep(1.0)  # API courtesy
-        except Exception:
-            continue
+    country = pick_country_of_month()
+    cities = fetch_cities_for_country(country, limit=5)
 
-    # 도시별 상위 5개만
-    by_city={}
-    for c in all_cards:
-        by_city.setdefault(c["city"], []).append(c)
-    for k in by_city:
-        by_city[k] = by_city[k][:5]
+    recos=[]
+    for c in cities:
+        els = query_cafes(c["lat"], c["lon"], rad_km=5)
+        picks = pick_large_cafes(els, c["city"])
+        recos.extend(picks)
+        time.sleep(1)
 
     out = {
         "updated": datetime.utcnow().isoformat()+"Z",
-        "cafes": by_city
+        "country": country,
+        "cafes": recos
     }
     with open(OUT, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=2)
-    print("[OK]", OUT)
+    print("[OK]", OUT, "with", len(recos), "cafes for", country)
 
 if __name__ == "__main__":
     main()
