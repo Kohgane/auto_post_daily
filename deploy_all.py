@@ -998,8 +998,11 @@ def generate_post_text(category, cfg_auto):
         # 레거시 EN 본문을 '추가 메모'로만 쓰는 스켈레톤 경로
         legacy_title, legacy_body, legacy_img_query, legacy_seed_kw = __legacy_generate_post_text(category, cfg_auto)
         title, body, img_query, seed_kw = _build_en_from_skeleton((category or "").lower(), legacy_body, legacy_seed_kw or [])
-
     _save_run_count(run_no + 1)
+    if "{AFFILIATE_ITEMS}" not in body:
+    
+    body += "\n" + render_affiliate_items_block(category)
+    
     return title, body, img_query, seed_kw
 
 def generate_post_text_ko(category, cfg_auto):
@@ -1034,6 +1037,9 @@ def generate_post_text_ko(category, cfg_auto):
         legacy_ko_title, legacy_ko_body = __legacy_generate_post_text_ko(category, cfg_auto)
         ko_title, ko_body = _build_ko_from_skeleton((category or "").lower(), legacy_ko_body)
 
+    if "{AFFILIATE_ITEMS}" not in body:
+    body += "\n" + render_affiliate_items_block(category)
+
     return ko_title, ko_body
 
 def display_name(category: str) -> str:
@@ -1046,6 +1052,8 @@ def build_safe_intro(cat_display: str) -> str:
         "이 글은 오늘 당장 시도할 수 있는 작은 단계에 집중합니다. 어렵지 않게, 꾸준히.</p>"
     )
 
+import json, os
+
 def load_affiliate_products():
     path = os.path.join(os.path.dirname(__file__), "affiliate_products.json")
     if not os.path.exists(path):
@@ -1056,7 +1064,7 @@ def load_affiliate_products():
 AFFILIATE_DATA = load_affiliate_products()
 
 def get_products(category: str) -> list:
-    return AFFILIATE_DATA.get(category.lower(), [])
+    return (AFFILIATE_DATA or {}).get((category or "").lower(), [])
 # ==========================================================================
 
 # ───────────────────────────────────────────────────────────────────────────────
@@ -1095,19 +1103,17 @@ def _insert_after_paragraph(html: str, snippet: str, after_n: int = 2) -> str:
     except Exception:
         return html + snippet
 
-import json
-
-def load_affiliate_products():
-    path = os.path.join(os.path.dirname(__file__), "affiliate_products.json")
-    if not os.path.exists(path):
-        return {}
-    with open(path, "r", encoding="utf-8") as f:
-        return json.load(f)
-
-AFFILIATE_DATA = load_affiliate_products()
-
-def get_products(category: str) -> list:
-    return AFFILIATE_DATA.get(category.lower(), [])
+def _fill_placeholders(text: str, mapping: dict) -> str:
+    if not isinstance(text, str):
+        return text
+    out = text
+    for k, v in (mapping or {}).items():
+        out = out.replace("{"+k+"}", str(v or ""))
+    # 특별 키: 카드 자동 생성
+    if "{AFFILIATE_ITEMS}" in out:
+        cat = mapping.get("_CATEGORY_", "") or mapping.get("category", "")
+        out = out.replace("{AFFILIATE_ITEMS}", render_affiliate_items_block(cat))
+    return out
 
 '''
 # 첫 번째 <img>만 링크로 감싸기 (발행 전: 플레이스홀더 링크)
