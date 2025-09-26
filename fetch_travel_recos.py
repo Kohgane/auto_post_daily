@@ -1,95 +1,125 @@
-# fetch_travel_recos.py
+# -*- coding: utf-8 -*-
+"""
+fetch_travel_recos.py
+- 전 세계 여행지 자동 추천
+- 매달 다른 국가를 선택해서 주요 도시를 추천 JSON으로 저장
+- GitHub Actions에서 매일 실행 -> travel_spots.json 자동 갱신
+"""
+
 import requests, json, random, time
 from datetime import datetime
 
 OUT = "travel_spots.json"
-CITIES = [
-    # 한국 + 인기 인근 도시 샘플 (원하면 더 추가)
-    "Seoul", "Busan", "Jeju", "Incheon", "Daegu", "Gyeongju",
-    "Tokyo", "Kyoto", "Osaka", "Fukuoka",
-    "Taipei", "Bangkok", "Singapore", "Hong Kong"
+
+# 전 세계 주요 국가 풀 (원하면 계속 확장 가능)
+COUNTRIES = [
+    "Italy","France","Spain","Germany","United Kingdom","Turkey",
+    "United States","Canada","Mexico","Brazil","Argentina",
+    "Japan","South Korea","Thailand","Vietnam","Singapore",
+    "Australia","New Zealand","Egypt","South Africa",
+    "Morocco","Kenya","UAE","India"
 ]
 
+def pick_country_of_month():
+    """년+월 기반으로 이번 달 국가 선택"""
+    now = datetime.utcnow()
+    idx = (now.year * 12 + now.month) % len(COUNTRIES)
+    return COUNTRIES[idx]
+
 def wikivoyage_intro(city):
-    """Wikivoyage: 도시 소개/하이라이트 (키 불필요, 공개 API)"""
-    S = requests.Session()
+    """Wikivoyage에서 도시 소개/썸네일 추출"""
     url = "https://en.wikivoyage.org/w/api.php"
     params = {
-        "action": "query",
-        "format": "json",
+        "action": "query", "format": "json",
         "prop": "extracts|pageimages",
-        "exintro": True,
-        "explaintext": True,
-        "piprop": "thumbnail",
-        "pithumbsize": 800,
+        "exintro": True, "explaintext": True,
+        "piprop": "thumbnail", "pithumbsize": 800,
         "titles": city
     }
-    r = S.get(url, params=params, timeout=20)
-    r.raise_for_status()
-    data = r.json()
-    pages = (data.get("query") or {}).get("pages") or {}
-    for _, v in pages.items():
-        if v.get("extract"):
-            thumbs = v.get("thumbnail") or {}
-            return {
-                "city": city,
-                "intro": v.get("extract","").strip(),
-                "thumb": thumbs.get("source")
-            }
-    return None
+    try:
+        r = requests.get(url, params=params, timeout=20)
+        data = r.json()
+        pages = (data.get("query") or {}).get("pages") or {}
+        for _, v in pages.items():
+            if v.get("extract"):
+                return {
+                    "intro": v["extract"].strip(),
+                    "image": (v.get("thumbnail") or {}).get("source")
+                }
+    except Exception:
+        pass
+    return {}
 
-def wikidata_best_time(city):
-    """Wikidata에서 '최적 방문 시기' 힌트를 간단 추정 (없어도 패스)"""
-    # 실제 프로덕션에선 SPARQL로 기후/강수량을 끌어 평균 월을 추천하는 형태로 확장 가능.
-    # 여기선 간단히 계절 추천 프롬프트만 구성.
-    tips = {
-        "Seoul":"봄(4~5월)·가을(9~10월) 맑고 선선",
-        "Busan":"봄·가을, 여름은 해수욕",
-        "Jeju":"봄 유채꽃, 가을 억새",
-        "Kyoto":"봄 벚꽃/가을 단풍",
-        "Tokyo":"봄·가을 쾌적",
-        "Osaka":"봄/가을 쇼핑+먹거리",
-        "Bangkok":"11~2월 건기",
-    }
-    return tips.get(city, "봄·가을이 대체로 쾌적")
+def fetch_cities_for_country(country):
+    """Wikidata SPARQL로 국가 내 주요 도시 추출"""
+    url = "https://query.wikidata.org/sparql"
 
-def transport_tip(city):
-    base = {
-        "Seoul":"김포/인천공항 → 공항철도/버스, 지하철 촘촘",
-        "Busan":"KTX 부산역, 지하철 1·2호선 축",
-        "Jeju":"렌터카/버스, 해안도로 드라이브",
-        "Tokyo":"JR/메트로 촘촘, 교통카드(Suica/PASMO)",
-        "Kyoto":"JR/버스, 자전거도 좋음",
-        "Osaka":"JR/메트로, 간사이패스 검토",
-        "Bangkok":"BTS/MRT + 그랩",
+    # SPARQL 쿼리를 f-string이 아니라 format으로 안전하게 주입
+    query = """
+    SELECT ?city ?cityLabel WHERE {
+      ?city wdt:P31/wdt:P279* wd:Q515; wdt:P17 ?c.
+      ?c rdfs:label "%s"@en.
+      SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
+    } LIMIT 10
+    """ % country
+
+    try:
+        r = requests.get(
+            url,
+            params={"query": query, "format": "json"},
+            headers={"User-Agent": "travelbot/1.0"},
+            timeout=30
+        )
+        r.raise_for_status()
+        js = r.json()
+        return [b["cityLabel"]["value"] for b in js["results"]["bindings"]]
+    except Exception as e:
+        print("[ERR] fetch_cities_for_country:", e)
+        return []
+        
+def enrich_city(city):
+    """도시 정보 보강"""
+    base_tips = {
+        "Rome": ("Colosseum, Vatican City, Trevi Fountain",
+                 "Fiumicino Airport + metro",
+                 "Spring/Fall ideal"),
+        "Paris": ("Eiffel Tower, Louvre, Seine",
+                  "Charles de Gaulle + Metro/RER",
+                  "Apr-Jun, Sep-Oct best"),
     }
-    return base.get(city, "도심 이동은 대중교통+도보 추천")
+    intro = wikivoyage_intro(city)
+    tips = base_tips.get(city, ("대표 명소 2~3개", "대중교통 편리", "봄·가을 쾌적"))
+    return {
+        "city": city,
+        "intro": intro.get("intro", ""),
+        "image": intro.get("image"),
+        "highlights": tips[0],
+        "transport": tips[1],
+        "season": tips[2]
+    }
 
 def main():
-    spots=[]
-    pick = random.sample(CITIES, k=min(8, len(CITIES)))
-    for city in pick:
+    country = pick_country_of_month()
+    cities = fetch_cities_for_country(country)
+    spots = []
+    for city in cities:
         try:
-            info = wikivoyage_intro(city)
-            if not info: continue
-            spots.append({
-                "city": info["city"],
-                "intro": info["intro"][:600], # 길이 제한
-                "image": info.get("thumb"),
-                "highlights": "핵심 동선 압축 + 시그니처 스팟 2~3곳",
-                "transport": transport_tip(info["city"]),
-                "season": wikidata_best_time(info["city"]),
-                "source": "Wikivoyage"
-            })
-            time.sleep(0.3)
+            spots.append(enrich_city(city))
+            time.sleep(0.5)  # API courtesy
         except Exception:
             continue
+
     if spots:
+        out = {
+            "updated": datetime.utcnow().isoformat() + "Z",
+            "country": country,
+            "spots": spots
+        }
         with open(OUT, "w", encoding="utf-8") as f:
-            json.dump({"updated": datetime.utcnow().isoformat()+"Z", "spots": spots}, f, ensure_ascii=False, indent=2)
-        print("[OK]", OUT)
+            json.dump(out, f, ensure_ascii=False, indent=2)
+        print("[OK]", OUT, "with", len(spots), "cities for", country)
     else:
-        print("[WARN] no spots")
+        print("[WARN] no data for", country)
 
 if __name__ == "__main__":
     main()
