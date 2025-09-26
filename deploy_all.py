@@ -999,8 +999,8 @@ def generate_post_text(category, cfg_auto):
         legacy_title, legacy_body, legacy_img_query, legacy_seed_kw = __legacy_generate_post_text(category, cfg_auto)
         title, body, img_query, seed_kw = _build_en_from_skeleton((category or "").lower(), legacy_body, legacy_seed_kw or [])
     _save_run_count(run_no + 1)
+            
     if "{AFFILIATE_ITEMS}" not in body:
-    
     body += "\n" + render_affiliate_items_block(category)
     
     return title, body, img_query, seed_kw
@@ -1052,19 +1052,6 @@ def build_safe_intro(cat_display: str) -> str:
         "이 글은 오늘 당장 시도할 수 있는 작은 단계에 집중합니다. 어렵지 않게, 꾸준히.</p>"
     )
 
-import json, os
-
-def load_affiliate_products():
-    path = os.path.join(os.path.dirname(__file__), "affiliate_products.json")
-    if not os.path.exists(path):
-        return {}
-    with open(path, "r", encoding="utf-8") as f:
-        return json.load(f)
-
-AFFILIATE_DATA = load_affiliate_products()
-
-def get_products(category: str) -> list:
-    return (AFFILIATE_DATA or {}).get((category or "").lower(), [])
 # ==========================================================================
 
 # ───────────────────────────────────────────────────────────────────────────────
@@ -1087,6 +1074,50 @@ def _word_count(html: str) -> int:
     if not isinstance(html, str): return 0
     txt = re.sub(r'(?is)<[^>]+>', ' ', html)
     return len(re.findall(r'\w+', txt))
+
+import json, os
+
+def load_affiliate_products():
+    path = os.path.join(os.path.dirname(__file__), "affiliate_products.json")
+    if not os.path.exists(path):
+        return {}
+    with open(path, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+AFFILIATE_DATA = load_affiliate_products()
+
+def get_products(category: str) -> list:
+    return (AFFILIATE_DATA or {}).get((category or "").lower(), [])
+
+# === Affiliate items HTML (mobile-friendly) ===
+def build_affiliate_items(category: str, products: list) -> str:
+    if not products:
+        return ""
+    cards = []
+    for p in products:
+        name = (p.get("name") or "").replace('"','&quot;')
+        img  = p.get("img") or "https://picsum.photos/seed/aff/320/320"
+        url  = p.get("url") or "#"
+        card = (
+            '<div style="flex:0 0 48%;max-width:180px;margin:8px;text-align:center">'
+            f'<a href="{url}" target="_blank" rel="nofollow sponsored">'
+            f'<img src="{img}" alt="{name}" style="width:100%;height:auto;border-radius:12px;display:block;">'
+            '</a>'
+            f'<div style="font-size:0.9em;margin-top:6px;line-height:1.3">{name}</div>'
+            '</div>'
+        )
+        cards.append(card)
+    return (
+        '<section>'
+        '<h2>추천 아이템</h2>'
+        '<div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center">'
+        + ''.join(cards) +
+        '</div>'
+        '</section>'
+    )
+
+def render_affiliate_items_block(category: str) -> str:
+    return build_affiliate_items(category, get_products(category))
 
 def _insert_after_paragraph(html: str, snippet: str, after_n: int = 2) -> str:
     try:
@@ -2648,6 +2679,12 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     # 6) 맨 위 히어로 강제 보장 (테마 무관 ‘본문 첫 미디어’ 확보)
     html, ensured_top = _ensure_hero_top(html, title)
     hero_url = hero_url or ensured_top or get_first_image_src(html)
+
+    # 6.5) 제휴 카드 삽입 (플레이스홀더 우선, 없으면 꼬리말 자동)
+    if "{AFFILIATE_ITEMS}" in html:
+        html = html.replace("{AFFILIATE_ITEMS}", render_affiliate_items_block(category))
+    else:
+        html += "\n" + render_affiliate_items_block(category)
 
     # 7) SEO/CTA/품질
     html = inject_seo_meta(title, html, hero_url, keywords=seed_kw)
