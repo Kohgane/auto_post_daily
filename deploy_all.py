@@ -814,19 +814,32 @@ CATEGORY_SKELETONS = {
     },
 }
 
-CATEGORY_SKELETONS["travel"]["ko"]["blocks"] = [
-  ("여행지 소개", "{CITY} — {INTRO}"),
-  ("추천 포인트", "{HIGHLIGHTS}"),
-  ("이동 팁", "{TRANSPORT}"),
-  ("방문 시기", "{SEASON}"),
-  ("여행 용품", "{AFFILIATE_ITEMS}")
-]
+CATEGORY_SKELETONS = CATEGORY_SKELETONS if 'CATEGORY_SKELETONS' in globals() else {}
 
-CATEGORY_SKELETONS["kcafes"]["ko"]["blocks"] = [
-  ("카페 소개", "{CAFE_NAME} ({CITY}) — {VIBE}"),
-  ("위치", '<a href="{MAP_URL}" target="_blank" rel="noopener">지도에서 보기</a>'),
-  ("홈카페 용품", "{AFFILIATE_ITEMS}")
-]
+CATEGORY_SKELETONS.setdefault("travel", {
+    "ko": {
+        "title": "{CITY} 여행 추천",
+        "blocks": [
+            ("여행지 한눈에", "{COUNTRY} · {CITY}"),
+            ("도시 소개", "{INTRO}"),
+            ("추천 포인트", "{HIGHLIGHTS}"),
+            ("이동 팁", "{TRANSPORT}"),
+            ("방문 시기", "{SEASON}"),
+            ("관련 용품", "{AFFILIATE_ITEMS}")
+        ]
+    }
+})
+
+CATEGORY_SKELETONS.setdefault("kcafes", {
+    "ko": {
+        "title": "{CITY} 핫플 카페: {CAFE_NAME}",
+        "blocks": [
+            ("분위기", "{VIBE}"),
+            ("위치", '<a href="{MAP_URL}" target="_blank" rel="noopener">지도에서 보기</a>'),
+            ("홈카페/커피용품", "{AFFILIATE_ITEMS}")
+        ]
+    }
+})
 
 RUN_COUNTER_PATH = "out/run_counter.txt"
 
@@ -1089,55 +1102,98 @@ def _word_count(html: str) -> int:
     txt = re.sub(r'(?is)<[^>]+>', ' ', html)
     return len(re.findall(r'\w+', txt))
 
+# -*- coding: utf-8 -*-
 import os, json, random
+from datetime import datetime
 
-def _load_json(path):
-    return json.load(open(path,"r",encoding="utf-8")) if os.path.exists(path) else {}
+# --- ADD: tiny helpers ---
+def _safe_load_json(path: str) -> dict:
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
 
-def pick_travel_payload():
-    data = _load_json(os.path.join(os.path.dirname(__file__), "travel_spots.json"))
-    spots = (data.get("spots") or [])
-    if not spots: return {}
-    s = random.choice(spots)
+def _pick_one(items: list[dict]) -> dict:
+    return random.choice(items) if items else {}
+
+# --- ADD: payload builders for travel/kcafes ---
+def pick_travel_payload() -> dict:
+    """
+    travel_spots.json  예시 구조:
+    {
+      "updated": "...",
+      "country": "Italy",
+      "spots": [
+        {"city":"Rome","intro":"...","image":"...","highlights":"...","transport":"...","season":"..."},
+        ...
+      ]
+    }
+    """
+    data = _safe_load_json("travel_spots.json")
+    spot = _pick_one(data.get("spots", []))
     return {
-        "CITY": s.get("city",""),
-        "INTRO": s.get("intro",""),
-        "HIGHLIGHTS": s.get("highlights",""),
-        "TRANSPORT": s.get("transport",""),
-        "SEASON": s.get("season","")
+        "COUNTRY": data.get("country", ""),
+        "CITY": spot.get("city", ""),
+        "INTRO": spot.get("intro", ""),
+        "IMAGE": spot.get("image", ""),          # 필요 시 대표 이미지로 활용
+        "HIGHLIGHTS": spot.get("highlights", ""),
+        "TRANSPORT": spot.get("transport", ""),
+        "SEASON": spot.get("season", "")
     }
 
-def pick_kcafe_payload():
-    data = _load_json(os.path.join(os.path.dirname(__file__), "kcafes_spots.json"))
-    cafes_by_city = data.get("cafes") or {}
-    if not cafes_by_city: return {}
-    city = random.choice(list(cafes_by_city.keys()))
-    arr = cafes_by_city.get(city) or []
-    if not arr: return {}
-    c = random.choice(arr)
+def pick_kcafe_payload() -> dict:
+    """
+    kcafes_spots.json 예시 구조:
+    {
+      "updated":"...",
+      "country":"Japan",
+      "cafes":[
+        {"city":"Tokyo","name":"Blue Bottle ...","lat":..,"lon":..,"vibe":"...","map_url":"..."},
+        ...
+      ]
+    }
+    """
+    data = _safe_load_json("kcafes_spots.json")
+    cafe = _pick_one(data.get("cafes", []))
     return {
-        "CITY": city,
-        "CAFE_NAME": c.get("name",""),
-        "VIBE": c.get("vibe",""),
-        "MAP_URL": c.get("map_url","")
+        "COUNTRY": data.get("country", ""),
+        "CITY": cafe.get("city", ""),
+        "CAFE_NAME": cafe.get("name", ""),
+        "VIBE": cafe.get("vibe", ""),
+        "MAP_URL": cafe.get("map_url", "")
     }
 
+# --- REPLACE: build_article_from_skeleton 전체 교체 ---
 def build_article_from_skeleton(category: str, lang: str, title_fallback: str) -> tuple[str, str]:
     cat = (category or "").lower()
     if cat not in CATEGORY_SKELETONS:
         return title_fallback, ""
+
     sk = CATEGORY_SKELETONS[cat].get(lang) or {}
     year = datetime.utcnow().year
-    mapping = {"TITLE": title_fallback, "YEAR": year, "TOPIC": cat}
 
-    # ★ 자동 추천 데이터 주입
+    # 기본 매핑 (네 코드와 동일)
+    mapping = {
+        "TITLE": title_fallback,
+        "YEAR": year,
+        "TOPIC": cat,
+        # Advert placeholders 등 기존에 쓰던 키가 있으면 여기 추가
+    }
+
+    # ★ 자동 추천 데이터 주입 (여행/카페만)
     if cat == "travel":
         mapping.update(pick_travel_payload())
     elif cat == "kcafes":
         mapping.update(pick_kcafe_payload())
 
-    title = _fill_simple(sk.get("title") or title_fallback, mapping)
+    # 제목/본문 채우기 (네 헬퍼 유지)
+    title_tpl = sk.get("title") or title_fallback
+    title = _fill_simple(title_tpl, mapping)
+
+    # blocks를 실제 HTML로 렌더 (네 함수 유지)
     body = render_blocks(sk.get("blocks") or [], cat, mapping)
+
     return title, body
 
 import json, os
