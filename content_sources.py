@@ -19,6 +19,32 @@ import requests, random, re, xml.etree.ElementTree as ET
 HEADERS = {"User-Agent": "MyAutoPosterBot/1.0 (+https://example.com)"}
 
 # -------------------------
+# Google News RSS (Tech/Economy/Crypto/Fashion/Coffee/KBeauty/Photography)
+# -------------------------
+def fetch_news_articles(keyword: str, limit: int = 3) -> list[dict]:
+    """
+    구글 뉴스 RSS에서 keyword 관련 기사 추출
+    반환: [{title, link, desc}, ...]
+    """
+    url = f"https://news.google.com/rss/search?q={keyword}"
+    results = []
+    try:
+        r = requests.get(url, headers=HEADERS, timeout=10)
+        if r.status_code == 200:
+            root = ET.fromstring(r.text)
+            items = root.findall(".//item")
+            picks = random.sample(items, k=min(limit, len(items)))
+            for p in picks:
+                results.append({
+                    "title": p.findtext("title") or "",
+                    "link": p.findtext("link") or "#",
+                    "desc": p.findtext("description") or ""
+                })
+    except Exception:
+        pass
+    return results
+
+# -------------------------
 # Travel (Wikivoyage)
 # -------------------------
 def fetch_travel_intro(city: str) -> str:
@@ -135,63 +161,87 @@ def fetch_goodreads_review(book_title: str) -> str:
 # -------------------------
 # Fashion (Vogue RSS)
 # -------------------------
-def fetch_fashion_news(limit: int = 3) -> str:
+def fetch_fashion_news(limit: int = 3) -> list[dict]:
     url = "https://www.vogue.com/rss"
+    results = []
     try:
         r = requests.get(url, headers=HEADERS, timeout=10)
         if r.status_code == 200:
             root = ET.fromstring(r.text)
             items = root.findall(".//item")
             picks = random.sample(items, k=min(limit, len(items)))
-            return " / ".join([p.findtext("title") for p in picks if p.findtext("title")])
+            for p in picks:
+                results.append({
+                    "title": p.findtext("title") or "",
+                    "link": p.findtext("link") or "#",
+                    "desc": p.findtext("description") or ""
+                })
     except Exception:
         pass
-    return "패션 최신 트렌드는 준비 중입니다."
+    return results
 
 # -------------------------
 # Coffee (Daily Coffee News RSS)
 # -------------------------
-def fetch_coffee_news(limit: int = 3) -> str:
+def fetch_coffee_news(limit: int = 3) -> list[dict]:
     url = "https://dailycoffeenews.com/feed/"
+    results = []
     try:
         r = requests.get(url, headers=HEADERS, timeout=10)
         if r.status_code == 200:
             root = ET.fromstring(r.text)
             items = root.findall(".//item")
             picks = random.sample(items, k=min(limit, len(items)))
-            return " / ".join([p.findtext("title") for p in picks if p.findtext("title")])
+            for p in picks:
+                results.append({
+                    "title": p.findtext("title") or "",
+                    "link": p.findtext("link") or "#",
+                    "desc": p.findtext("description") or ""
+                })
     except Exception:
         pass
-    return "커피 관련 최신 소식은 준비 중입니다."
+    return results
 
 # -------------------------
 # Korean Beauty (Allure Korea RSS)
 # -------------------------
-def fetch_kbeauty_news(limit: int = 3) -> str:
+def fetch_kbeauty_news(limit: int = 3) -> list[dict]:
     url = "https://www.allurekorea.com/feed/"
+    results = []
     try:
         r = requests.get(url, headers=HEADERS, timeout=10)
         if r.status_code == 200:
             root = ET.fromstring(r.text)
             items = root.findall(".//item")
             picks = random.sample(items, k=min(limit, len(items)))
-            return " / ".join([p.findtext("title") for p in picks if p.findtext("title")])
+            for p in picks:
+                results.append({
+                    "title": p.findtext("title") or "",
+                    "link": p.findtext("link") or "#",
+                    "desc": p.findtext("description") or ""
+                })
     except Exception:
         pass
-    return "한국 뷰티 트렌드는 준비 중입니다."
+    return results
 
 # -------------------------
 # Photography (PetaPixel RSS)
 # -------------------------
-def fetch_photography_news(limit: int = 3) -> str:
+def fetch_photography_news(limit: int = 3) -> list[dict]:
     url = "https://petapixel.com/feed/"
+    results = []
     try:
         r = requests.get(url, headers=HEADERS, timeout=10)
         if r.status_code == 200:
             root = ET.fromstring(r.text)
             items = root.findall(".//item")
             picks = random.sample(items, k=min(limit, len(items)))
-            return " / ".join([p.findtext("title") for p in picks if p.findtext("title")])
+            for p in picks:
+                results.append({
+                    "title": p.findtext("title") or "",
+                    "link": p.findtext("link") or "#",
+                    "desc": p.findtext("description") or ""
+                })
     except Exception:
         pass
-    return "사진 관련 최신 뉴스는 준비 중입니다."
+    return results
