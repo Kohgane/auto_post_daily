@@ -5,16 +5,16 @@
     {
       "city": "Paris",
       "name": "Starbucks Reserve Opéra",
-      "lat": 48.8721,
-      "lon": 2.3318,
+      "lat": null,
+      "lon": null,
       "vibe": "브랜드 대형 카페",
       "map_url": "https://www.openstreetmap.org/?mlat=48.8721&mlon=2.3318#map=18/48.8721/2.3318"
     },
     {
       "city": "Lyon",
       "name": "Café Mokxa",
-      "lat": 45.7673,
-      "lon": 4.8345,
+      "lat": null,
+      "lon": null,
       "vibe": "로컬 스페셜티",
       "map_url": "https://www.openstreetmap.org/?mlat=45.7673&mlon=4.8345#map=18/45.7673/4.8345"
     }
