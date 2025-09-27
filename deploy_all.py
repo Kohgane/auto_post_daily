@@ -1239,6 +1239,7 @@ def build_article_from_skeleton(category: str, lang: str, title_fallback: str) -
     elif cat == "kcafes":
         mapping.update(pick_kcafe_payload())
         mapping["VIBE"] = content_sources.fetch_cafe_vibes(mapping["CAFE_NAME"])
+        mapping["HIGHLIGHTS"] = content_sources.fetch_news_articles(mapping.get("CAFE_NAME","cafe"))
 
     elif cat in ("tech", "economy", "crypto"):
         mapping["HIGHLIGHTS"] = content_sources.fetch_news_articles(cat)
