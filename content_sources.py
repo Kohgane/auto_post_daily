@@ -105,3 +105,30 @@ def fetch_book_description(title: str, api_key: str) -> str:
     except Exception:
         pass
     return f"{title} 책 소개는 준비 중입니다."
+    
+# content_sources.py 안에 추가
+def fetch_goodreads_review(book_title: str) -> str:
+    """
+    Goodreads는 API가 공식적으로 막혀서, 공개 HTML을 긁는 간단한 크롤링.
+    검색 결과 첫 페이지에서 리뷰 일부를 랜덤 추출.
+    """
+    import re
+    try:
+        search_url = f"https://www.goodreads.com/search?q={book_title}"
+        r = requests.get(search_url, headers=HEADERS, timeout=10)
+        if r.status_code == 200:
+            # 리뷰 페이지 링크 찾기
+            m = re.search(r'/book/show/(\d+)', r.text)
+            if m:
+                book_id = m.group(1)
+                review_url = f"https://www.goodreads.com/book/show/{book_id}"
+                rr = requests.get(review_url, headers=HEADERS, timeout=10)
+                if rr.status_code == 200:
+                    # 리뷰 텍스트 일부 추출
+                    reviews = re.findall(r'<span class="readable">(.*?)</span>', rr.text, re.S)
+                    cleaned = [re.sub(r'<.*?>', '', rv).strip() for rv in reviews if rv.strip()]
+                    if cleaned:
+                        return random.choice(cleaned[:5])  # 앞 5개 중 랜덤
+    except Exception:
+        pass
+    return f"{book_title} 관련 독자 리뷰는 준비 중입니다."
