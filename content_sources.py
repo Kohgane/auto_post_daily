@@ -2,12 +2,16 @@
 # -*- coding: utf-8 -*-
 """
 외부 데이터 소스에서 전문적이고 랜덤한 본문 데이터를 가져오는 모듈
-- Travel: Wikivoyage API
-- Cafes: (더미) 랜덤 vibe 텍스트 (추후 Maps/인스타그램 크롤링 확장 가능)
+- Travel: Wikivoyage
+- Cafes: 랜덤 vibe (추후 확장 가능)
 - Tech/Economy/Crypto: Google News RSS
 - Movies: TMDB API
 - Music: YouTube Data API
-- Books/Self-Improvement: Google Books API
+- Books/Self-Improvement: Google Books API + Goodreads 리뷰 크롤링
+- Fashion: Vogue (RSS)
+- Coffee: Daily Coffee News (RSS)
+- Korean Beauty: Allure Korea (RSS)
+- Photography: PetaPixel (RSS)
 """
 
 import requests, random, re, xml.etree.ElementTree as ET
@@ -29,7 +33,7 @@ def fetch_travel_intro(city: str) -> str:
     return f"{city} 여행 정보는 준비 중입니다."
 
 # -------------------------
-# Cafes (랜덤 vibe 더미)
+# Cafes (랜덤 vibe)
 # -------------------------
 def fetch_cafe_vibes(cafe_name: str) -> str:
     vibes = [
@@ -43,7 +47,7 @@ def fetch_cafe_vibes(cafe_name: str) -> str:
     return random.choice(vibes)
 
 # -------------------------
-# Tech/Economy/Crypto 뉴스 (구글 뉴스 RSS)
+# Google News RSS (Tech/Economy/Crypto/Fashion 등 확장 가능)
 # -------------------------
 def fetch_news_highlights(keyword: str, limit: int = 3) -> str:
     url = f"https://news.google.com/rss/search?q={keyword}"
@@ -90,7 +94,7 @@ def fetch_music_description(query: str, api_key: str) -> str:
     return f"{query} 음악 설명은 준비 중입니다."
 
 # -------------------------
-# Books / Self-Improvement (Google Books API)
+# Books (Google Books API)
 # -------------------------
 def fetch_book_description(title: str, api_key: str) -> str:
     url = "https://www.googleapis.com/books/v1/volumes"
@@ -105,30 +109,89 @@ def fetch_book_description(title: str, api_key: str) -> str:
     except Exception:
         pass
     return f"{title} 책 소개는 준비 중입니다."
-    
-# content_sources.py 안에 추가
+
+# -------------------------
+# Goodreads 리뷰 (HTML 크롤링)
+# -------------------------
 def fetch_goodreads_review(book_title: str) -> str:
-    """
-    Goodreads는 API가 공식적으로 막혀서, 공개 HTML을 긁는 간단한 크롤링.
-    검색 결과 첫 페이지에서 리뷰 일부를 랜덤 추출.
-    """
-    import re
     try:
         search_url = f"https://www.goodreads.com/search?q={book_title}"
         r = requests.get(search_url, headers=HEADERS, timeout=10)
         if r.status_code == 200:
-            # 리뷰 페이지 링크 찾기
             m = re.search(r'/book/show/(\d+)', r.text)
             if m:
                 book_id = m.group(1)
                 review_url = f"https://www.goodreads.com/book/show/{book_id}"
                 rr = requests.get(review_url, headers=HEADERS, timeout=10)
                 if rr.status_code == 200:
-                    # 리뷰 텍스트 일부 추출
                     reviews = re.findall(r'<span class="readable">(.*?)</span>', rr.text, re.S)
                     cleaned = [re.sub(r'<.*?>', '', rv).strip() for rv in reviews if rv.strip()]
                     if cleaned:
-                        return random.choice(cleaned[:5])  # 앞 5개 중 랜덤
+                        return random.choice(cleaned[:5])
     except Exception:
         pass
     return f"{book_title} 관련 독자 리뷰는 준비 중입니다."
+
+# -------------------------
+# Fashion (Vogue RSS)
+# -------------------------
+def fetch_fashion_news(limit: int = 3) -> str:
+    url = "https://www.vogue.com/rss"
+    try:
+        r = requests.get(url, headers=HEADERS, timeout=10)
+        if r.status_code == 200:
+            root = ET.fromstring(r.text)
+            items = root.findall(".//item")
+            picks = random.sample(items, k=min(limit, len(items)))
+            return " / ".join([p.findtext("title") for p in picks if p.findtext("title")])
+    except Exception:
+        pass
+    return "패션 최신 트렌드는 준비 중입니다."
+
+# -------------------------
+# Coffee (Daily Coffee News RSS)
+# -------------------------
+def fetch_coffee_news(limit: int = 3) -> str:
+    url = "https://dailycoffeenews.com/feed/"
+    try:
+        r = requests.get(url, headers=HEADERS, timeout=10)
+        if r.status_code == 200:
+            root = ET.fromstring(r.text)
+            items = root.findall(".//item")
+            picks = random.sample(items, k=min(limit, len(items)))
+            return " / ".join([p.findtext("title") for p in picks if p.findtext("title")])
+    except Exception:
+        pass
+    return "커피 관련 최신 소식은 준비 중입니다."
+
+# -------------------------
+# Korean Beauty (Allure Korea RSS)
+# -------------------------
+def fetch_kbeauty_news(limit: int = 3) -> str:
+    url = "https://www.allurekorea.com/feed/"
+    try:
+        r = requests.get(url, headers=HEADERS, timeout=10)
+        if r.status_code == 200:
+            root = ET.fromstring(r.text)
+            items = root.findall(".//item")
+            picks = random.sample(items, k=min(limit, len(items)))
+            return " / ".join([p.findtext("title") for p in picks if p.findtext("title")])
+    except Exception:
+        pass
+    return "한국 뷰티 트렌드는 준비 중입니다."
+
+# -------------------------
+# Photography (PetaPixel RSS)
+# -------------------------
+def fetch_photography_news(limit: int = 3) -> str:
+    url = "https://petapixel.com/feed/"
+    try:
+        r = requests.get(url, headers=HEADERS, timeout=10)
+        if r.status_code == 200:
+            root = ET.fromstring(r.text)
+            items = root.findall(".//item")
+            picks = random.sample(items, k=min(limit, len(items)))
+            return " / ".join([p.findtext("title") for p in picks if p.findtext("title")])
+    except Exception:
+        pass
+    return "사진 관련 최신 뉴스는 준비 중입니다."
