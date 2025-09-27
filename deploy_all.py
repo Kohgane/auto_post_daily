@@ -1249,8 +1249,10 @@ def build_article_from_skeleton(category: str, lang: str, title_fallback: str) -
         mapping["INTRO"] = content_sources.fetch_music_description(mapping["TITLE"], yt_key)
 
     elif cat in ("books", "self-improvement"):
-        gb_key = os.getenv("GOOGLE_BOOKS_API_KEY", "")
-        mapping["INTRO"] = content_sources.fetch_book_description(mapping["TITLE"], gb_key)
+    gb_key = os.getenv("GOOGLE_BOOKS_API_KEY", "")
+    desc = content_sources.fetch_book_description(mapping["TITLE"], gb_key)
+    review = content_sources.fetch_goodreads_review(mapping["TITLE"])
+    mapping["INTRO"] = desc + "<br><br>독자 리뷰: " + review
 
     # ★ 자동 추천 데이터 주입
     hero_html = ""
