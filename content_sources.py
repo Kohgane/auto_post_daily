@@ -47,16 +47,29 @@ def fetch_news_articles(keyword: str, limit: int = 3) -> list[dict]:
 # -------------------------
 # Travel (Wikivoyage)
 # -------------------------
-def fetch_travel_intro(city: str) -> str:
-    url = f"https://en.wikivoyage.org/api/rest_v1/page/summary/{city}"
+def fetch_travel_articles(city: str, limit: int = 3) -> list[dict]:
+    """
+    특정 도시 이름으로 구글 뉴스에서 여행 관련 기사 추출
+    반환: [{title, link, desc}, ...]
+    """
+    keyword = f"{city} travel"
+    url = f"https://news.google.com/rss/search?q={keyword}"
+    results = []
     try:
         r = requests.get(url, headers=HEADERS, timeout=10)
         if r.status_code == 200:
-            data = r.json()
-            return data.get("extract") or f"{city} 여행 정보는 준비 중입니다."
+            root = ET.fromstring(r.text)
+            items = root.findall(".//item")
+            picks = random.sample(items, k=min(limit, len(items)))
+            for p in picks:
+                results.append({
+                    "title": p.findtext("title") or "",
+                    "link": p.findtext("link") or "#",
+                    "desc": p.findtext("description") or ""
+                })
     except Exception:
         pass
-    return f"{city} 여행 정보는 준비 중입니다."
+    return results
 
 # -------------------------
 # Cafes (랜덤 vibe)
