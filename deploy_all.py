@@ -1228,6 +1228,30 @@ def build_article_from_skeleton(category: str, lang: str, title_fallback: str) -
         # Advert placeholders 등 기존에 쓰던 키가 있으면 여기 추가
     }
 
+    # 카테고리별로 content_sources에서 데이터 끌어와서 mapping에 주입
+    if cat == "travel":
+        mapping.update(pick_travel_payload())
+        mapping["INTRO"] = content_sources.fetch_travel_intro(mapping["CITY"])
+
+    elif cat == "kcafes":
+        mapping.update(pick_kcafe_payload())
+        mapping["VIBE"] = content_sources.fetch_cafe_vibes(mapping["CAFE_NAME"])
+
+    elif cat in ("tech", "economy", "crypto"):
+        mapping["HIGHLIGHTS"] = content_sources.fetch_news_highlights(cat)
+
+    elif cat == "movies":
+        tmdb_key = os.getenv("TMDB_API_KEY", "")
+        mapping["INTRO"] = content_sources.fetch_movie_overview(mapping["TITLE"], tmdb_key)
+
+    elif cat == "music":
+        yt_key = os.getenv("YOUTUBE_API_KEY", "")
+        mapping["INTRO"] = content_sources.fetch_music_description(mapping["TITLE"], yt_key)
+
+    elif cat in ("books", "self-improvement"):
+        gb_key = os.getenv("GOOGLE_BOOKS_API_KEY", "")
+        mapping["INTRO"] = content_sources.fetch_book_description(mapping["TITLE"], gb_key)
+
     # ★ 자동 추천 데이터 주입
     hero_html = ""
     if cat == "travel":
