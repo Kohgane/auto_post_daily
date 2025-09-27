@@ -25,8 +25,18 @@ def build_dynamic_body(cat: str, mapping: dict) -> str:
         city = mapping.get("CITY", "")
         country = mapping.get("COUNTRY", "")
         articles = mapping.get("HIGHLIGHTS", [])
+        lat, lon = mapping.get("lat"), mapping.get("lon")
+
+        map_img = ""
+        if lat and lon:
+            map_img = f"""
+            <img src="https://maps.googleapis.com/maps/api/staticmap?center={lat},{lon}&zoom=12&size=600x400&markers=color:red%7C{lat},{lon}&key=YOUR_GOOGLE_MAPS_API_KEY"
+                 alt="{city} 지도" style="width:100%;max-width:600px;border-radius:12px;margin:10px 0;">
+            """
+
         body = f"""
         <h2>{city}, {country} 여행 가이드</h2>
+        {map_img}
         <p>{intro}</p>
         <p>{random.choice(connectors)} 최신 여행 소식:</p>
         {render_articles(articles)}
@@ -36,8 +46,18 @@ def build_dynamic_body(cat: str, mapping: dict) -> str:
         cafe = mapping.get("CAFE_NAME", "")
         vibe = mapping.get("VIBE", "")
         articles = mapping.get("HIGHLIGHTS", [])
+        lat, lon = mapping.get("lat"), mapping.get("lon")
+
+        map_img = ""
+        if lat and lon:
+            map_img = f"""
+            <img src="https://maps.googleapis.com/maps/api/staticmap?center={lat},{lon}&zoom=15&size=600x400&markers=color:blue%7C{lat},{lon}&key=YOUR_GOOGLE_MAPS_API_KEY"
+                 alt="{cafe} 위치 지도" style="width:100%;max-width:600px;border-radius:12px;margin:10px 0;">
+            """
+
         body = f"""
         <h2>카페 추천: {cafe}</h2>
+        {map_img}
         <p>{vibe}</p>
         <p>{random.choice(connectors)} 관련 소식:</p>
         {render_articles(articles)}
