@@ -1234,7 +1234,8 @@ def build_article_from_skeleton(category: str, lang: str, title_fallback: str) -
     if cat == "travel":
         mapping.update(pick_travel_payload())
         mapping["INTRO"] = content_sources.fetch_travel_intro(mapping["CITY"])
-
+        mapping["HIGHLIGHTS"] = content_sources.fetch_travel_articles(mapping["CITY"])
+    
     elif cat == "kcafes":
         mapping.update(pick_kcafe_payload())
         mapping["VIBE"] = content_sources.fetch_cafe_vibes(mapping["CAFE_NAME"])
