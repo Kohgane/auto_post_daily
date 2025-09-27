@@ -9,6 +9,8 @@
       "highlights": "Colosseum, Vatican City, Trevi Fountain",
       "transport": "Fiumicino Airport + metro",
       "season": "Spring/Fall ideal"
+      "lat": null,
+      "lon": null
     },
     {
       "city": "Florence",
@@ -17,6 +19,8 @@
       "highlights": "대표 명소 2~3개",
       "transport": "대중교통 편리",
       "season": "봄·가을 쾌적"
+      "lat": null,
+      "lon": null
     }
   ]
 }
