@@ -1,4 +1,19 @@
-import random
+import os, random
+
+
+def _static_map_img(lat, lon, alt_text, zoom=12):
+    key = os.getenv("GOOGLE_MAPS_API_KEY", "").strip()
+    if not (lat and lon and key):
+        return ""  # 키 없거나 좌표 없으면 지도 생략
+    src = (
+        "https://maps.googleapis.com/maps/api/staticmap"
+        f"?center={lat},{lon}&zoom={zoom}&size=800x480"
+        f"&markers=color:red%7C{lat},{lon}&scale=2&key={key}"
+    )
+    return (
+        f'<img src="{src}" alt="{alt_text}" '
+        'style="width:100%;height:auto;border-radius:12px;margin:10px 0;">'
+    )
 
 def build_dynamic_body(cat: str, mapping: dict) -> str:
     """카테고리별로 참고자료를 본문에 직접 주입하고 랜덤 순서를 섞는 동적 HTML 생성기"""
