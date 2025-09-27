@@ -47,8 +47,14 @@ jobs:
           set -euo pipefail
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-          
-# (A) 시크릿 길이 확인
+
+      - name: Enrich coordinates
+        env:
+          GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+        run: |
+          python geo_enrich.p
+ 
+      # (A) 시크릿 길이 확인
       - name: Assert Blogger secrets exist
         shell: bash
         run: |
@@ -108,7 +114,7 @@ jobs:
 
           ls -lh credentials.json token.json
           
-# (C) token.json 내용 검증(파일 크기 + JSON 파싱)
+      # (C) token.json 내용 검증(파일 크기 + JSON 파싱)
       - name: Validate token.json
         shell: bash
         run: |
@@ -159,6 +165,10 @@ jobs:
         id: run
         shell: bash
         env:
+          GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          GOOGLE_BOOKS_API_KEY: ${{ secrets.GOOGLE_BOOKS_API_KEY }}
           APPLY: ${{ github.event_name == 'schedule' && 'true' || github.event.inputs.apply }}
           ADSENSE_CLIENT: ${{ secrets.ADSENSE_CLIENT }}
           ADSENSE_SLOT: ${{ secrets.ADSENSE_SLOT }}
