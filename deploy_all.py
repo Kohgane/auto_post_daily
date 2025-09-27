@@ -1211,6 +1211,8 @@ def pick_kcafe_payload() -> dict:
         "MAP_IMAGE": map_img
     }
 
+from build_dynamic_body import build_dynamic_body
+
 # --- REPLACE: build_article_from_skeleton 전체 교체 ---
 def build_article_from_skeleton(category: str, lang: str, title_fallback: str) -> tuple[str, str]:
     cat = (category or "").lower()
@@ -1274,7 +1276,8 @@ def build_article_from_skeleton(category: str, lang: str, title_fallback: str) -
     title_tpl = sk.get("title") or title_fallback
     title = _fill_simple(title_tpl, mapping)
 
-    body_html = render_blocks(sk.get("blocks") or [], cat, mapping)  # 기존 렌더러 유지
+    # 여기서 기존 render_blocks → 동적 본문 빌더로 교체
+    body_html = build_dynamic_body(cat, mapping)
     
     # ★ 히어로를 본문 맨 앞에 프리펜드 (다른 카테고리는 영향 없음)
     if hero_html:
