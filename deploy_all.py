@@ -1240,8 +1240,20 @@ def build_article_from_skeleton(category: str, lang: str, title_fallback: str) -
         mapping["VIBE"] = content_sources.fetch_cafe_vibes(mapping["CAFE_NAME"])
 
     elif cat in ("tech", "economy", "crypto"):
-        mapping["HIGHLIGHTS"] = content_sources.fetch_news_highlights(cat)
+    mapping["HIGHLIGHTS"] = content_sources.fetch_news_articles(cat)
 
+    elif cat == "fashion":
+        mapping["HIGHLIGHTS"] = content_sources.fetch_fashion_news()
+
+    elif cat == "coffee":
+        mapping["HIGHLIGHTS"] = content_sources.fetch_coffee_news()
+
+    elif cat == "koreanbeauty":
+        mapping["HIGHLIGHTS"] = content_sources.fetch_kbeauty_news()
+
+    elif cat == "photography":
+        mapping["HIGHLIGHTS"] = content_sources.fetch_photography_news()
+    
     elif cat == "movies":
         tmdb_key = os.getenv("TMDB_API_KEY", "")
         mapping["INTRO"] = content_sources.fetch_movie_overview(mapping["TITLE"], tmdb_key)
