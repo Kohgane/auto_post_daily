@@ -52,7 +52,7 @@ jobs:
         env:
           GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
         run: |
-          python geo_enrich.p
+          python geo_enrich.py
  
       # (A) 시크릿 길이 확인
       - name: Assert Blogger secrets exist
