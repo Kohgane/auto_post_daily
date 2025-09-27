@@ -1241,7 +1241,7 @@ def build_article_from_skeleton(category: str, lang: str, title_fallback: str) -
         mapping["VIBE"] = content_sources.fetch_cafe_vibes(mapping["CAFE_NAME"])
 
     elif cat in ("tech", "economy", "crypto"):
-    mapping["HIGHLIGHTS"] = content_sources.fetch_news_articles(cat)
+        mapping["HIGHLIGHTS"] = content_sources.fetch_news_articles(cat)
 
     elif cat == "fashion":
         mapping["HIGHLIGHTS"] = content_sources.fetch_fashion_news()
