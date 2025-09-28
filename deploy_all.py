@@ -15,6 +15,7 @@ AUTO CONTENT + ONLINE IMAGES + MULTI-PUBLISH (FINAL + STRICT IMAGES)
 """
 import os, json, glob, re, sys, random, tempfile, mimetypes
 from datetime import datetime
+from content_dynamic import build_dynamic_body
 
 import requests
 import markdown
@@ -2861,6 +2862,23 @@ def generate_post(category, cfg_auto):
     if extra:
         body = body + "\n<hr/>\n" + extra
 
+    """
+    1) 기존 타이틀/키워드 생성 로직은 재사용(제목/seed_kw 품질 유지)
+    2) 본문은 content_dynamic.build_dynamic_body()로 전면 교체
+    3) 나머지 파이프라인(이미지 쿼리, seed_kw 반환)은 그대로 유지
+    """
+    # ── 기존 로직 재사용: 제목/씨드키워드만 뽑아옴 (본문은 버림)
+    try:
+        title, _throwaway_body, seed_kw = generate_post_text(category, cfg_auto)
+    except Exception:
+        # 혹시 레거시 함수명일 때도 안전하게
+        title, _throwaway_body, seed_kw = __legacy_generate_post_text(category, cfg_auto)
+
+    # ── 동적 본문 생성 (의도 분류 + 구글뉴스 RSS 크롤링 + 실전 블록)
+    mapping = {"TITLE": title}
+    body = build_dynamic_body(category, mapping)
+
+    # ── 나머지 파이프라인 호환을 위해 기존 형식 유지
     # 3) 이미지 검색 쿼리도 카테고리별 부스트 키워드 살짝 추가
     img_query = f"{title} {category} " + " ".join(seed_kw or [])
     boost = IMG_QUERY_BOOST.get(category)
