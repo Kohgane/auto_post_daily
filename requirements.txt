@@ -5,6 +5,7 @@ google-api-python-client==2.147.0
 google-auth==2.34.0
 python-wordpress-xmlrpc==2.3
 PyYAML==6.0.2
+feedparser
 requests
 google-auth-oauthlib
 python-telegram-bot==13.15
