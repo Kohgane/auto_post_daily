@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 import re, random, requests, feedparser
 from datetime import datetime
+from crypto_chart import build_crypto_chart_img
 
 # -----------------------
 # A. 제목 → intent 자동 분류
@@ -87,6 +88,7 @@ def build_actionable_blocks(intent: str) -> list[str]:
     elif intent == "crypto_defi":
         blocks += [
             "<h3>TVL/유동성</h3><p>DefiLlama로 체인별 TVL 추적.</p>",
+            build_crypto_chart_img("Ethereum"),  # ← 여기에 차트 자동 삽입
             "<h3>리스크 관리</h3><p>Allowance revoke(권한 리보크) 주기적 확인.</p>",
             "<h3>거버넌스</h3><p>토큰 인플레이션율·투표 집중도.</p>",
         ]
