@@ -2867,19 +2867,26 @@ def generate_post(category, cfg_auto):
     2) 본문은 content_dynamic.build_dynamic_body()로 전면 교체
     3) 나머지 파이프라인(이미지 쿼리, seed_kw 반환)은 그대로 유지
     """
-    # ── 기존 로직 재사용: 제목/씨드키워드만 뽑아옴 (본문은 버림)
+    # ── 제목/씨드 키워드 가져오기
     try:
-        title, _throwaway_body, seed_kw = generate_post_text(category, cfg_auto)
+        res = __legacy_generate_post_text(category, cfg_auto)
     except Exception:
-        # 혹시 레거시 함수명일 때도 안전하게
-        title, _throwaway_body, seed_kw = __legacy_generate_post_text(category, cfg_auto)
+        res = ("", "", "", [])
 
-    # ── 동적 본문 생성 (의도 분류 + 구글뉴스 RSS 크롤링 + 실전 블록)
+    # 레거시 함수 반환값 unpack (3개 or 4개 모두 대응)
+    if len(res) == 4:
+        title, _throwaway_body, _img_query, seed_kw = res
+    elif len(res) == 3:
+        title, _throwaway_body, seed_kw = res
+        _img_query = ""
+    else:
+        title, _throwaway_body, _img_query, seed_kw = ("", "", "", [])
+
+    # ── 새로운 본문 생성 (동적 intent + 크롤링 기반)
     mapping = {"TITLE": title}
     body = build_dynamic_body(category, mapping)
 
-    # ── 나머지 파이프라인 호환을 위해 기존 형식 유지
-    # 3) 이미지 검색 쿼리도 카테고리별 부스트 키워드 살짝 추가
+    # ── 이미지 검색용 쿼리
     img_query = f"{title} {category} " + " ".join(seed_kw or [])
     boost = IMG_QUERY_BOOST.get(category)
     if boost:
