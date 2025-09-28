@@ -7,5 +7,6 @@ python-wordpress-xmlrpc==2.3
 PyYAML==6.0.2
 feedparser
 requests
+matplotlib
 google-auth-oauthlib
 python-telegram-bot==13.15
