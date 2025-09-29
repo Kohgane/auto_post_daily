@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+=# -*- coding: utf-8 -*-
 """
 AUTO CONTENT + ONLINE IMAGES + MULTI-PUBLISH (FINAL + STRICT IMAGES)
 - 사람 톤(EN/KR) 자연스러운 본문 생성
@@ -2936,9 +2936,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     html_en, hero_url, chosen_imgs = enrich_with_images(
         body_en,
         f"{title_en} {category} " + " ".join(seed_kw or []),
-        title_en,
-        cld_cfg
-    )
+        title_en, cld_cfg)
 
     # 3) KO 본문
     ko_title, ko_body = __legacy_generate_post_text_ko(category, cfg["auto"])
