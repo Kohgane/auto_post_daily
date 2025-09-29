@@ -294,6 +294,69 @@ jobs:
           curl -x "" -s -X POST "https://api.telegram.org/bot${{ secrets.TELEGRAM_BOT_TOKEN }}/sendMessage" \
             -d chat_id="${{ secrets.TELEGRAM_CHAT_ID }}" \
             -d text="배포 완료"
+
+            # 0) (선택) 네트워크 기본 진단
+      - name: Net diag (api.telegram.org)
+        run: |
+          set -x
+          curl -4 -I https://api.telegram.org || true
+          getent hosts api.telegram.org || true
+
+        # 1) 토큰/봇 정보 확인 (getMe)
+      - name: Telegram getMe (token check)
+        env:
+          TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${TG_TOKEN:-}" ]; then
+            echo "❌ TELEGRAM_BOT_TOKEN 비어있음(Secrets 설정 필요)"; exit 1
+          fi
+          # 프록시 강제 차단 + IPv4 강제
+          curl -4 -x "" -sS "https://api.telegram.org/bot${TG_TOKEN}/getMe" | tee getMe.json
+          echo "--- getMe response above ---"
+
+        # 2) 채팅ID 확인(getUpdates) & 전송
+      - name: Telegram sendMessage (robust)
+        env:
+          TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          MSG: "배포 완료 ✅ $(date -u +'%Y-%m-%d %H:%M:%S UTC')"
+        run: |
+          set -euo pipefail
+
+          # 프록시/IPv6 이슈 회피
+          export HTTP_PROXY=""
+          export HTTPS_PROXY=""
+          export http_proxy=""
+          export https_proxy=""
+          export NO_PROXY="api.telegram.org"
+          export no_proxy="api.telegram.org"
+
+          if [ -z "${TG_CHAT_ID:-}" ]; then
+            echo "ℹ️ TELEGRAM_CHAT_ID 비어있음 → getUpdates로 힌트 받기 시도"
+            curl -4 -x "" -sS "https://api.telegram.org/bot${TG_TOKEN}/getUpdates" | tee updates.json
+            echo "👉 updates.json에서 'chat':{'id': ...} 를 확인해서 TELEGRAM_CHAT_ID에 넣으세요."
+            exit 1
+          fi
+
+          # URL 인코딩 안전 전송
+          curl -4 -x "" -sS \
+          --data-urlencode "chat_id=${TG_CHAT_ID}" \
+           --data-urlencode "text=${MSG}" \
+          "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" \
+          | tee send.json
+
+          # 결과 검증
+          python - <<'PY'
+          import json,sys
+          try:
+            d=json.load(open("send.json"))
+            if not d.get("ok"):
+              print("❌ Telegram API error:", d); sys.exit(1)
+            print("✅ Telegram sent to chat_id:", d["result"]["chat"]["id"])
+          except Exception as e:
+            print("❌ send.json 파싱 실패:", e); sys.exit(1)
+          PY
             
       - name: Cache Python deps
         uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # actions/cache@v4 풀 SHA
