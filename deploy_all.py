@@ -2901,91 +2901,97 @@ def generate_post(category, cfg_auto):
 # 7) process_generated_post 중 핵심 단계 (REPLACE 이 블록)
 # ─────────────────────────────────────────────────────────
 def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupang_links, amazon_links, dry_run=True):
+    # ========= 공통 준비 =========
     cld_cfg = (cfg.get("cloudinary") or {}).copy()
     cld_cfg.setdefault("folder", "blog_auto")
-    
-    # --- SAFETY: 어떤 분기에서도 참조 가능한 초기값 보장 ---
+
+    # 어떤 분기에서도 참조 가능한 기본값 보장
     hero_url: str | None = None
     ensured_top: str | None = None
-    chosen_imgs = []
-    html_en = None  # body_en_with_imgs placeholder
+    chosen_imgs: list = []
+    html_en: str | None = None
 
-    if body and len(body) > 200:
-        # 스켈레톤 재생성 우회
-        html_wp = html_bt = html_tis = body  
-        hero_url = get_first_image_src(body)
-        slug = slugify(title)
-        # 바로 발행 파트로 점프
-        goto_publish = True
-    else:
-        goto_publish = False
+    # 안전한 slug
+    slug = slugify(title)
 
-    # 1) EN 본문
-    title_en, body_en, seed_kw = generate_post_text(category, cfg["auto"])
-
-    # ─────────────────────────────────────────────────────────
-    # NEW: 우리가 만들어 온 본문(body)을 '그대로' 사용하는 빠른 경로
-    #      (기존 EN/KO 재생성 파이프라인을 우회)
-    # ─────────────────────────────────────────────────────────
+    # ========= 프리빌트(사전 생성) 본문 사용 여부 판단 =========
+    # body가 이미 충분히 있으면 그걸 메인으로 사용 (스켈레톤/재생성 우회)
     import re
     plain_len = len(re.sub(r'(?is)<[^>]+>', '', body or '').strip())
-    use_prebuilt = bool(body and plain_len >= 50)  # 최소 본문 길이 체크
+    use_prebuilt = bool(body and plain_len >= 50)
 
-    if use_prebuilt:
-    # 2) 이미지 삽입 (2~3장) + Cloudinary 보정
+    # ========= EN/KO 생성 (필요할 때만) =========
+    # EN 본문(템플릿) — 프리빌트가 없을 때만 사용
+    if not use_prebuilt:
+        title_en, body_en, seed_kw = generate_post_text(category, cfg["auto"])
+        # 이미지 삽입 (2~3장) + Cloudinary 정리
         html_en, hero_url, chosen_imgs = enrich_with_images(
-        body_en,
-        f"{title_en} {category} " + " ".join(seed_kw or []),
-        title_en, 
-        cld_cfg
+            body_en,
+            f"{title_en} {category} " + " ".join(seed_kw or []),
+            title_en,
+            cld_cfg
         )
 
-    # 3) KO 본문
-    ko_title, ko_body = __legacy_generate_post_text_ko(category, cfg["auto"])
-    # KO 본문만 미리 자연화
-    ko_body = polish_korean_text_block(ko_body)
-    
-    # 4) 병치(라벨 제거)
-    # body_en_with_imgs 자리에, 이미지 삽입이 끝난 html_en이 있으면 그걸 사용.
-    # 없으면(분기상 미정의) body를 대신 사용.
-    body_en_with_imgs = html_en if html_en else body
+        # KO 본문 (레거시 제너레이터 사용 + 폴리싱)
+        ko_title, ko_body = __legacy_generate_post_text_ko(category, cfg["auto"])
+        ko_body = polish_korean_text_block(ko_body)
+    else:
+        # 프리빌트 본문을 EN 영역으로 간주하고, 이미지 인젝션 한 번 더 해서 히어로/대표 보장
+        base_en = body
+        html_en, hero_url, chosen_imgs = enrich_with_images(
+            base_en,
+            f"{title} {category} " + " ".join(seed_kw or []),
+            title,
+            cld_cfg
+        )
+        # KO 본문은 기존 레거시 제너레이터로 생성 (짧게라도 병치)
+        ko_title, ko_body = __legacy_generate_post_text_ko(category, cfg["auto"])
+        ko_body = polish_korean_text_block(ko_body)
+        # EN 제목으로는 프리빌트의 제목을 사용
+        title_en = title
+
+    # ========= 병치(라벨 제거) =========
+    # body_en_with_imgs 자리에, 이미지 삽입이 끝난 html_en을 사용 (없으면 body fallback)
+    body_en_with_imgs = html_en if html_en else (body or "")
     if (cfg.get("bilingual") or {}).get("enabled", True):
+        # build_bilingual_page는 cfg None 방어가 들어가 있어야 안전
         title, html = build_bilingual_page(title_en, body_en_with_imgs, ko_title, ko_body, cfg, None)
     else:
         title, html = title_en, body_en_with_imgs
 
-    # 5) 두번째 이미지 → 한국어 시작 직전
-    #  html = inject_second_image_before_korean(html, chosen_imgs, title)
-    # 대신 KO 세그먼트만 추가 폴리싱(광고/제휴 전/후 어디든 안전)
+    # ========= 한국어 세그먼트만 추가 폴리싱 =========
+    # (광고/제휴 삽입 전후 어디든 안전)
     html = _apply_to_ko_segment(html, polish_korean_text_block)
-    
-    # 6) 맨 위 히어로 강제 보장 (본문 첫 미디어 확보)
+
+    # ========= 두 번째 이미지(있으면) KO 시작 직전에 삽입 =========
+    html = inject_second_image_before_korean(html, chosen_imgs, title)
+
+    # ========= 맨 위 히어로 보장 & hero_url 채우기 =========
     html, ensured_top = _ensure_hero_top(html, title)
     first_img = get_first_image_src(html)
     if not hero_url:
         hero_url = ensured_top or first_img
 
-    # 6.5) 제휴 카드 삽입 (플레이스홀더 우선, 없으면 꼬리말 자동)
+    # ========= 제휴 카드 삽입 =========
     if "{AFFILIATE_ITEMS}" in html:
         html = html.replace("{AFFILIATE_ITEMS}", render_affiliate_items_block(category))
     else:
         html += "\n" + render_affiliate_items_block(category)
 
-    # 7) SEO/CTA/품질
+    # ========= SEO/CTA/품질 보강 =========
     html = inject_seo_meta(title, html, hero_url, keywords=seed_kw)
     html = inject_cta_box(html, category, title, after_n=-1)
     html = strengthen_body_for_quality(html, category, title)
 
-    # ★★★ [추가] 본문 자연스러움/조사/연결어 + 전문 카테고리 출처 자동 첨부 ★★★
-    # (광고/제휴 넣기 '이전'에 걸어야 광고 블록에 영향 없음)
+    # ========= 휴머니징 + 카테고리별 참고자료 블록(전문 카테고리) =========
     html = humanize_text(html)
     html = attach_sources_if_needed(category, html)
 
-    # 8) 광고/제휴 사본 분기
+    # ========= 광고/제휴 분기 =========
     ads_cfg = (cfg["ads"] or {}).get("adsense") or {}
     ads_client, ads_slot = ads_cfg.get("client"), ads_cfg.get("slot")
 
-    # WP용 (발행 전에는 링크 래핑 X)
+    # WP용(발행 전: 스크립트 없는 본문)
     html_wp = inject_ads_and_affiliates(
         html=html, adsense_code=None,
         notice_html=cfg["coupang_notice"]["notice_html"], category=category,
@@ -2995,7 +3001,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         notice_marker=cfg["coupang_notice"].get("marker"),
     )
 
-    # Blogger용: 링크 언랩 + jpg 정규화
+    # Blogger용: 언랩 + jpg 정규화 + 광고 삽입
     html_bt_pre = normalize_images_for_blogger(unwrap_img_self_link(html))
     html_bt = inject_ads_and_affiliates(
         html=html_bt_pre, adsense_code=None,
@@ -3007,35 +3013,8 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     )
     html_bt = inject_adsense_balanced(html_bt, ads_client, ads_slot, max_ads=2)
 
-    # 9) ★최종 언어 보정(광고 삽입까지 끝난 사본들에 적용)★
-    # html_wp = _fix_en_ko_josa(html_wp)
-    # html_bt = _fix_en_ko_josa(html_bt)
-
-    # html_wp = _fix_en_ko_josa(fix_korean_particles(html_wp))
-    # html_bt = _fix_en_ko_josa(fix_korean_particles(html_bt))
-    # 9) 조사 보정 (경량 규칙 + 심화 교정) — 최종 합본에 적용
-    # html = fix_korean_particles(html)
-    # html_wp = fix_korean_particles(html_wp)
-    # html_bt = fix_korean_particles(html_bt)
-
-    # --- 최종 언어 보정(본문 / WP / Blogger 사본 모두) ---
-    # html    = fix_korean_particles(html)
-    # html    = strip_josa_after_english(html)
-    # html    = soften_korean(html)
-    # html    = add_soft_connectors(html)
-
-    # html_wp = fix_korean_particles(html_wp)
-    # html_wp = strip_josa_after_english(html_wp)
-    # html_wp = soften_korean(html_wp)
-    # html_wp = add_soft_connectors(html_wp)
-
-    # html_bt = fix_korean_particles(html_bt)
-    # html_bt = strip_josa_after_english(html_bt)
-    # html_bt = soften_korean(html_bt)
-    # html_bt = add_soft_connectors(html_bt)
-    # html_tis = wrap_first_img_with_link(html, "__SELF_URL__")  # 티스토리 팩에 쓸 본문
-    # 9) --- 최종 언어 보정: KO 세그먼트에만 적용 ---
-    def _polish_ko_only(s): 
+    # ========= KO 세그먼트만 최종 폴리싱(안전판) =========
+    def _polish_ko_only(s: str) -> str:
         return _apply_to_ko_segment(s, polish_korean_text_block)
 
     html    = _polish_ko_only(html)
@@ -3043,9 +3022,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     html_bt = _polish_ko_only(html_bt)
     print("[DEBUG] placeholder present in WP?", "__SELF_URL__" in html_wp)
 
-    slug = slugify(title)
-
-    # 10) 워드프레스: (옵션) 미디어 업로드 → 발행 → 발행 후 "맨 앞 미디어 블록"을 링크로 래핑하여 업데이트
+    # ========= 퍼블리시 =========
     featured_id = None
     if cfg["wordpress"]["enabled"]:
         if dry_run:
@@ -3053,11 +3030,17 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         else:
             try:
                 base = (cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url") or "").rstrip("/")
-                # (선택) 첫 2장 Media 업로드 후 본문 src 치환
+                # (선택) 첫 2장 Media 업로드 → 본문 src 치환
                 img_srcs = extract_img_srcs(html_wp, limit=2)
                 uploaded_map = {}
                 for idx, url in enumerate(img_srcs):
-                    media = upload_media_to_wp(base, cfg["wordpress"]["username"], cfg["wordpress"]["app_password"], url, filename_hint=f"{title}-{idx+1}")
+                    media = upload_media_to_wp(
+                        base,
+                        cfg["wordpress"]["username"],
+                        cfg["wordpress"]["app_password"],
+                        url,
+                        filename_hint=f"{title}-{idx+1}"
+                    )
                     if media:
                         wp_media_url = media.get("source_url") or url
                         uploaded_map[url] = wp_media_url
@@ -3065,9 +3048,6 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                             featured_id = media.get("id")
                 for old, new in uploaded_map.items():
                     html_wp = html_wp.replace(old, new)
-                            
-                        # if res.get("link"):
-                        # html_wp = replace_self_link(html_wp, res["link"])
 
                 # 발행
                 res = publish_wordpress_rest(
@@ -3078,9 +3058,8 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 )
                 wp_id = res.get("id"); wp_url = res.get("link")
                 print("WP(REST) OK:", wp_url)
-                print("[DEBUG] wp_id:", wp_id, "wp_url:", wp_url)
 
-                # 발행 후: 맨 앞 미디어 블록에 글 링크 적용 → 업데이트
+                # 발행 후: 첫 이미지 클릭 → 본문 링크 적용
                 if wp_id and wp_url:
                     updated_html = replace_self_link(html_wp, wp_url)
                     print("[DEBUG] placeholder after replace?", "__SELF_URL__" in updated_html)
@@ -3097,19 +3076,15 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 print("[WARN] WP publish flow failed:", e)
                 traceback.print_exc()
 
-    # ─── Blogger: 발행 → 즉시 업데이트(첫 이미지 링크를 실제 글 URL로 치환) ───
+    # Blogger: 발행 → 즉시 업데이트(첫 이미지 링크를 실제 글 URL로 치환)
     if cfg["blogger"]["enabled"]:
         if dry_run:
             print("[DRYRUN] Blogger:", title)
         else:
             try:
-                # 0) 자잘한 안전 장치: 최종 단계 조사 보정(게시 전 1차)
-                # html_bt_final = _fix_en_ko_josa(html_bt)
                 html_bt_final = _fix_en_ko_josa(fix_korean_particles(html_bt))
-                # 1) 첫 이미지에 플레이스홀더 링크 감싸기
                 html_bt_wrapped = wrap_first_img_with_link(html_bt_final, "__SELF_URL__")
 
-                # 2) 게시 (fetchImages=True로 본문/썸네일 인식 안정화)
                 from google.oauth2.credentials import Credentials
                 from googleapiclient.discovery import build
                 creds = Credentials.from_authorized_user_file(
@@ -3118,10 +3093,10 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 )
                 service = build("blogger", "v3", credentials=creds, cache_discovery=False)
 
-                body = {"kind": "blogger#post", "title": title, "content": html_bt_wrapped}
+                body_req = {"kind": "blogger#post", "title": title, "content": html_bt_wrapped}
                 post = service.posts().insert(
                     blogId=cfg["blogger"]["blog_id"],
-                    body=body,
+                    body=body_req,
                     isDraft=not cfg["blogger"]["publish"],
                     fetchImages=True,
                 ).execute()
@@ -3130,10 +3105,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 post_url = post.get("url")
                 print("[DEBUG] blogger_id:", post_id, "blogger_url:", post_url)
 
-                # 3) 게시 후: 실제 URL로 치환하여 즉시 업데이트 (확실하게 클릭 이동 보장)
                 if post_id and post_url:
-                    # 최종본에도 한 번 더 조사 보정(치환 과정서 생긴 경계 이슈 방지)
-                    # updated_html = _fix_en_ko_josa(updated_html)
                     updated_html = replace_self_link(html_bt_wrapped, post_url)
                     print("[DEBUG] blogger placeholder after replace?", "__SELF_URL__" in updated_html)
                     updated_html = _fix_en_ko_josa(fix_korean_particles(updated_html))
@@ -3155,8 +3127,8 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
 
             except Exception as e:
                 print("[WARN] Blogger publish failed:", e)
-                    
-    # 11) NAVER(옵션): 변화 없음
+
+    # NAVER (옵션)
     naver_enabled = (cfg.get("naver") or {}).get("enabled", False)
     if naver_enabled:
         try:
@@ -3179,16 +3151,17 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         except Exception as e:
             print("[WARN] NAVER publish failed:", e)
 
-    # 12) Tistory pack: 첫 이미지만 placeholder로 래핑해서 저장 (__SELF_URL__ 치환 전제)
+    # Tistory pack: 첫 이미지만 placeholder로 래핑해서 저장 (__SELF_URL__ 치환 전제)
     html_tis = wrap_first_media_block_with_link(html, "__SELF_URL__")
     pack_path = build_tistory_pack(title, html_tis)
     print("Tistory pack:", pack_path)
-    # 6) 디버그 로그 (필수!)
+
+    # 디버그 로그
     print("=== DEBUG PREBUILT ===")
     print("TITLE:", title)
     print("BODY_PREVIEW:", re.sub(r'\s+', ' ', html)[:800])
     print("HERO_URL:", hero_url)
-    
+
     return {"category": category, "title": title, "slug": slug, "tistory_pack": pack_path}
 
 def inject_ads_and_affiliates(
