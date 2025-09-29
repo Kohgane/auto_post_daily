@@ -1,4 +1,4 @@
-=# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """
 AUTO CONTENT + ONLINE IMAGES + MULTI-PUBLISH (FINAL + STRICT IMAGES)
 - 사람 톤(EN/KR) 자연스러운 본문 생성
