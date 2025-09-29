@@ -2938,7 +2938,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     
     # 4) 병치(라벨 제거)
     if (cfg.get("bilingual") or {}).get("enabled", True):
-        title, html = build_bilingual_page(title_en, html_en, ko_title, ko_body, cfg, None)
+        title, html = build_bilingual_page(title_en, body, ko_title, ko_body, cfg, None)
     else:
         title, html = title_en, html
 
