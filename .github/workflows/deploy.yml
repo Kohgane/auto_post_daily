@@ -34,7 +34,17 @@ jobs:
           restore-keys: |
             pip-${{ runner.os }}-${{ hashFiles('**/requirements.txt') }}-
 
-      # 🌀 회전 상태 유지 캐시 — 고정 키
+      - name: Network diag (curl tests)
+        run: |
+          set -x
+          curl -I https://news.google.com/rss?hl=ko || true
+          curl -I https://defillama.com || true
+          curl -I https://api.llama.fi/v2/historicalChainTvl/Ethereum || true
+          curl -I https://owasp.org || true
+          curl -I https://www.oecd.org || true
+          dig +short myip.opendns.com @resolver1.opendns.com || true
+        
+        # 🌀 회전 상태 유지 캐시 — 고정 키
       - name: Cache schedule state (rotation)
         uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
         with:
@@ -54,6 +64,12 @@ jobs:
         run: |
           python geo_enrich.py
  
+      - name: Export proxy (if required)
+        run: |
+          echo "HTTP_PROXY=http://proxy.mycorp.local:8080" >> $GITHUB_ENV
+          echo "HTTPS_PROXY=http://proxy.mycorp.local:8080" >> $GITHUB_ENV
+          echo "NO_PROXY=localhost,127.0.0.1" >> $GITHUB_ENV
+     
       # (A) 시크릿 길이 확인
       - name: Assert Blogger secrets exist
         shell: bash
