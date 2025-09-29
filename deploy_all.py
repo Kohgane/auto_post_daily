@@ -2935,9 +2935,9 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     
     # 4) 병치(라벨 제거)
     if (cfg.get("bilingual") or {}).get("enabled", True):
-        title, html = build_bilingual_page(title_en, html_en, ko_title, ko_body, cfg, None)
+        title, html = build_bilingual_page(title_en, ko_title, ko_body, cfg, None)
     else:
-        title, html = title_en, html_en
+        title, html = title_en, html
 
     # 5) 두번째 이미지 → 한국어 시작 직전
     #  html = inject_second_image_before_korean(html, chosen_imgs, title)
