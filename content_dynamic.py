@@ -166,18 +166,38 @@ def build_actionable_blocks(intent: str) -> list[str]:
 # -----------------------
 def fetch_news_snippets(query: str, max_items=3):
     url = f"https://news.google.com/rss/search?q={requests.utils.quote(query)}&hl=ko&gl=KR&ceid=KR:ko"
-    try:
-        r = requests.get(url, timeout=10)
-        root = ET.fromstring(r.text)
-        items = []
-        for item in root.findall(".//item")[:max_items]:
-            items.append({
-                "title": item.findtext("title"),
-                "link": item.findtext("link"),
-                "desc": item.findtext("description")
-            })
-        return items
-    except Exception:
+    headers = {
+        "User-Agent": "Mozilla/5.0 (compatible; AutoPublisher/2.0; +https://github.com/)",
+        "Accept": "application/rss+xml, application/xml;q=0.9, */*;q=0.8",
+        "Referer": "https://news.google.com/",
+        "Cache-Control": "no-cache",
+        "Pragma": "no-cache",
+    }
+    for attempt in range(3):
+        try:
+            r = requests.get(url, headers=headers, timeout=12)
+            if r.status_code in (429, 403):
+                time.sleep(2 * (attempt + 1))
+                continue
+            r.raise_for_status()
+            text = r.text
+            # 간혹 HTML로 리디렉트될 때 대비
+            if "<rss" not in text.lower():
+                raise ValueError("Not RSS content")
+            root = ET.fromstring(text)
+            items = []
+            for item in root.findall(".//item")[:max_items]:
+                items.append({
+                    "title": (item.findtext("title") or "").strip(),
+                    "link": (item.findtext("link") or "").strip(),
+                    "desc": (item.findtext("description") or "").strip()
+                })
+            if items:
+                return items
+        except Exception:
+            time.sleep(1.2 * (attempt + 1))
+            continue
+    # 모두 실패 시 빈 리스트 반환 → fallback으로 이어짐
         return []
 
 _FALLBACK_REFS = {
@@ -222,6 +242,23 @@ def build_refs_html(title_or_cat: str, cat: str) -> str:
     html += "</ul>"
     return html
 
+import os, json
+from datetime import date
+
+def cached_fetch(key: str, fetch_fn, max_age_days=1):
+    os.makedirs(".cache", exist_ok=True)
+    cache_path = f".cache/{key}-{date.today().isoformat()}.json"
+    if os.path.exists(cache_path):
+        try:
+            return json.load(open(cache_path, "r", encoding="utf-8"))
+        except Exception:
+            pass
+    data = fetch_fn()
+    try:
+        json.dump(data, open(cache_path, "w", encoding="utf-8"), ensure_ascii=False)
+    except Exception:
+        pass
+    return data
 
 # ---------------------
 # 4) 본문 조립
