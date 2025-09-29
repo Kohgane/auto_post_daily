@@ -2903,6 +2903,12 @@ def generate_post(category, cfg_auto):
 def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupang_links, amazon_links, dry_run=True):
     cld_cfg = (cfg.get("cloudinary") or {}).copy()
     cld_cfg.setdefault("folder", "blog_auto")
+    
+    # --- SAFETY: 어떤 분기에서도 참조 가능한 초기값 보장 ---
+    hero_url: str | None = None
+    ensured_top: str | None = None
+    chosen_imgs = []
+    html_en = None  # body_en_with_imgs placeholder
 
     if body and len(body) > 200:
         # 스켈레톤 재생성 우회
@@ -2915,7 +2921,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         goto_publish = False
 
     # 1) EN 본문
-    title_en, body_en = title, body
+    title_en, body_en, seed_kw = generate_post_text(category, cfg["auto"])
 
     # ─────────────────────────────────────────────────────────
     # NEW: 우리가 만들어 온 본문(body)을 '그대로' 사용하는 빠른 경로
@@ -2926,10 +2932,13 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     use_prebuilt = bool(body and plain_len >= 50)  # 최소 본문 길이 체크
 
     if use_prebuilt:
-        # 1) 이미지 2~3장 자동 삽입(Cloudinary 업로드 포함)
-        html, hero_url, chosen_imgs = enrich_with_images(
-            body, f"{title} {category} " + " ".join(seed_kw or []), title, cld_cfg
-        )
+    # 2) 이미지 삽입 (2~3장) + Cloudinary 보정
+    html_en, hero_url, chosen_imgs = enrich_with_images(
+        body_en,
+        f"{title_en} {category} " + " ".join(seed_kw or []),
+        title_en,
+        cld_cfg
+    )
 
     # 3) KO 본문
     ko_title, ko_body = __legacy_generate_post_text_ko(category, cfg["auto"])
@@ -2937,19 +2946,24 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     ko_body = polish_korean_text_block(ko_body)
     
     # 4) 병치(라벨 제거)
+    # body_en_with_imgs 자리에, 이미지 삽입이 끝난 html_en이 있으면 그걸 사용.
+    # 없으면(분기상 미정의) body를 대신 사용.
+    body_en_with_imgs = html_en if html_en else body
     if (cfg.get("bilingual") or {}).get("enabled", True):
-        title, html = build_bilingual_page(title_en, body, ko_title, ko_body, cfg, None)
+        title, html = build_bilingual_page(title_en, body_en_with_imgs, ko_title, ko_body, cfg, None)
     else:
-        title, html = title_en, html
+        title, html = title_en, body_en_with_imgs
 
     # 5) 두번째 이미지 → 한국어 시작 직전
     #  html = inject_second_image_before_korean(html, chosen_imgs, title)
     # 대신 KO 세그먼트만 추가 폴리싱(광고/제휴 전/후 어디든 안전)
     html = _apply_to_ko_segment(html, polish_korean_text_block)
     
-    # 6) 맨 위 히어로 강제 보장 (테마 무관 ‘본문 첫 미디어’ 확보)
+    # 6) 맨 위 히어로 강제 보장 (본문 첫 미디어 확보)
     html, ensured_top = _ensure_hero_top(html, title)
-    hero_url = hero_url or ensured_top or get_first_image_src(html)
+    first_img = get_first_image_src(html)
+    if not hero_url:
+        hero_url = ensured_top or first_img
 
     # 6.5) 제휴 카드 삽입 (플레이스홀더 우선, 없으면 꼬리말 자동)
     if "{AFFILIATE_ITEMS}" in html:
