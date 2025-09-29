@@ -1786,7 +1786,7 @@ def wrap_first_media_block_with_link(html: str, post_url: str) -> str:
 # 4) 라벨 없는 병치 + 두 번째 이미지 한국어 직전 (REPLACE/ADD)
 # ─────────────────────────────────────────────────────────
 def build_bilingual_page(title_en: str, body_en_with_imgs: str,
-                         title_ko: str, body_ko: str, cfg: dict, second_src: str | None):
+                         title_ko: str, body_ko: str, cfg: dict | None):
     sep = (cfg.get("bilingual") or {}).get("title_separator", " / ")
     label_en = (cfg.get("bilingual") or {}).get("label_en", "English")
     label_ko = (cfg.get("bilingual") or {}).get("label_ko", "한국어")
