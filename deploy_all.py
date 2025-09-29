@@ -2901,13 +2901,32 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     cld_cfg = (cfg.get("cloudinary") or {}).copy()
     cld_cfg.setdefault("folder", "blog_auto")
 
+    if body and len(body) > 200:
+        # 스켈레톤 재생성 우회
+        html_wp = html_bt = html_tis = body  
+        hero_url = get_first_image_src(body)
+        slug = slugify(title)
+        # 바로 발행 파트로 점프
+        goto_publish = True
+    else:
+        goto_publish = False
+
     # 1) EN 본문
     title_en, body_en = title, body
 
-    # 2) 이미지 삽입 (2~3장) + Cloudinary 보정
-    html_en, hero_url, chosen_imgs = enrich_with_images(
-        body_en, f"{title_en} {category} " + " ".join(seed_kw or []), title_en, cld_cfg
-    )
+    # ─────────────────────────────────────────────────────────
+    # NEW: 우리가 만들어 온 본문(body)을 '그대로' 사용하는 빠른 경로
+    #      (기존 EN/KO 재생성 파이프라인을 우회)
+    # ─────────────────────────────────────────────────────────
+    import re
+    plain_len = len(re.sub(r'(?is)<[^>]+>', '', body or '').strip())
+    use_prebuilt = bool(body and plain_len >= 200)  # 최소 본문 길이 체크
+
+    if use_prebuilt:
+        # 1) 이미지 2~3장 자동 삽입(Cloudinary 업로드 포함)
+        html, hero_url, chosen_imgs = enrich_with_images(
+            body, f"{title} {category} " + " ".join(seed_kw or []), title, cld_cfg
+        )
 
     # 3) KO 본문
     ko_title, ko_body = __legacy_generate_post_text_ko(category, cfg["auto"])
@@ -3147,6 +3166,11 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     html_tis = wrap_first_media_block_with_link(html, "__SELF_URL__")
     pack_path = build_tistory_pack(title, html_tis)
     print("Tistory pack:", pack_path)
+    # 6) 디버그 로그 (필수!)
+    print("=== DEBUG PREBUILT ===")
+    print("TITLE:", title)
+    print("BODY_PREVIEW:", re.sub(r'\s+', ' ', html)[:800])
+    print("HERO_URL:", hero_url)
     
     return {"category": category, "title": title, "slug": slug, "tistory_pack": pack_path}
 
