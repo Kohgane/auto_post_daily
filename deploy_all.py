@@ -2897,6 +2897,44 @@ def generate_post(category, cfg_auto):
 
     return title, body, img_query, seed_kw
 
+# --- ADAPTERS: handle legacy/new return shapes safely -------------------------
+
+def _call_generate_en(category, cfg_auto):
+    """
+    Unified adapter for generate_post_text.
+    Accepts either:
+      - (title_en, body_en, seed_kw)
+      - (title_en, body_en, img_query, seed_kw)
+    Returns: (title_en, body_en, img_query, seed_kw)
+    """
+    out = generate_post_text(category, cfg_auto)
+    if not isinstance(out, tuple):
+        raise ValueError("generate_post_text must return a tuple")
+    if len(out) == 3:
+        title_en, body_en, seed_kw = out
+        img_query = f"{title_en} {category}"
+        return title_en, body_en, img_query, seed_kw
+    if len(out) == 4:
+        title_en, body_en, img_query, seed_kw = out
+        return title_en, body_en, img_query, seed_kw
+    raise ValueError(f"generate_post_text returned {len(out)} items (expected 3 or 4)")
+
+def _call_legacy_ko(category, cfg_auto):
+    """
+    Adapter for __legacy_generate_post_text_ko.
+    Accepts either:
+      - (ko_title, ko_body)
+      - (ko_title, ko_body, anything_else...)
+    Returns: (ko_title, ko_body)
+    """
+    out = __legacy_generate_post_text_ko(category, cfg_auto)
+    if not isinstance(out, tuple):
+        # some legacy may return string-only; treat as body with empty title
+        return "", str(out or "")
+    if len(out) >= 2:
+        return out[0], out[1]
+    raise ValueError(f"__legacy_generate_post_text_ko returned {len(out)} items (expected >=2)")
+
 # ─────────────────────────────────────────────────────────
 # 7) process_generated_post 중 핵심 단계 (REPLACE 이 블록)
 # ─────────────────────────────────────────────────────────
@@ -2922,33 +2960,37 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
 
     # ========= EN/KO 생성 (필요할 때만) =========
     # EN 본문(템플릿) — 프리빌트가 없을 때만 사용
+    # ========= EN/KO 생성 (필요할 때만) =========
     if not use_prebuilt:
-        title_en, body_en, seed_kw = generate_post_text(category, cfg["auto"])
-        # 이미지 삽입 (2~3장) + Cloudinary 정리
+        # 🔹 여기를 어댑터로 교체
+        title_en, body_en, img_query_en, seed_kw = _call_generate_en(category, cfg["auto"])
+
         html_en, hero_url, chosen_imgs = enrich_with_images(
             body_en,
-            f"{title_en} {category} " + " ".join(seed_kw or []),
+            f"{img_query_en} " + " ".join(seed_kw or []),
             title_en,
             cld_cfg
         )
 
-        # KO 본문 (레거시 제너레이터 사용 + 폴리싱)
-        ko_title, ko_body = __legacy_generate_post_text_ko(category, cfg["auto"])
+        # 🔹 KO도 어댑터 통일
+        ko_title, ko_body = _call_legacy_ko(category, cfg["auto"])
         ko_body = polish_korean_text_block(ko_body)
     else:
-        # 프리빌트 본문을 EN 영역으로 간주하고, 이미지 인젝션 한 번 더 해서 히어로/대표 보장
+        # 프리빌트 EN 본문을 사용
         base_en = body
+        # 🔹 프리빌트 경로에서도 EN 쿼리 일관성 유지
+        title_en, _tmp_body, img_query_en, seed_kw = _call_generate_en(category, cfg["auto"])
+
         html_en, hero_url, chosen_imgs = enrich_with_images(
             base_en,
-            f"{title} {category} " + " ".join(seed_kw or []),
+            f"{img_query_en} " + " ".join(seed_kw or []),
             title,
             cld_cfg
         )
-        # KO 본문은 기존 레거시 제너레이터로 생성 (짧게라도 병치)
-        ko_title, ko_body = __legacy_generate_post_text_ko(category, cfg["auto"])
+
+        ko_title, ko_body = _call_legacy_ko(category, cfg["auto"])
         ko_body = polish_korean_text_block(ko_body)
-        # EN 제목으로는 프리빌트의 제목을 사용
-        title_en = title
+        title_en = title  # 프리빌트 제목을 EN 타이틀로 사용
 
     # ========= 병치(라벨 제거) =========
     # body_en_with_imgs 자리에, 이미지 삽입이 끝난 html_en을 사용 (없으면 body fallback)
