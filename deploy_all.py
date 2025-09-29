@@ -1786,12 +1786,15 @@ def wrap_first_media_block_with_link(html: str, post_url: str) -> str:
 # 4) 라벨 없는 병치 + 두 번째 이미지 한국어 직전 (REPLACE/ADD)
 # ─────────────────────────────────────────────────────────
 def build_bilingual_page(title_en: str, body_en_with_imgs: str,
-                         title_ko: str, body_ko: str, cfg: dict | None):
+                         title_ko: str, body_ko: str, cfg: dict | None = None,
+                         second_src: str | None = None):
     sep = (cfg.get("bilingual") or {}).get("title_separator", " / ")
     label_en = (cfg.get("bilingual") or {}).get("label_en", "English")
     label_ko = (cfg.get("bilingual") or {}).get("label_ko", "한국어")
 
-    merged_title = (title_ko or title_en)
+    cfg = cfg or {}
+    merged_title = title_ko or title_en
+    merged_body  = f'{body_en_with_imgs}\n<hr/>\n<!--KO_START-->\n{body_ko}'
     if title_ko and title_en:
         merged_title = f"{title_ko}{sep}{title_en}"
 
@@ -2920,7 +2923,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     # ─────────────────────────────────────────────────────────
     import re
     plain_len = len(re.sub(r'(?is)<[^>]+>', '', body or '').strip())
-    use_prebuilt = bool(body and plain_len >= 200)  # 최소 본문 길이 체크
+    use_prebuilt = bool(body and plain_len >= 50)  # 최소 본문 길이 체크
 
     if use_prebuilt:
         # 1) 이미지 2~3장 자동 삽입(Cloudinary 업로드 포함)
@@ -2935,7 +2938,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     
     # 4) 병치(라벨 제거)
     if (cfg.get("bilingual") or {}).get("enabled", True):
-        title, html = build_bilingual_page(title_en, ko_title, ko_body, cfg, None)
+        title, html = build_bilingual_page(title_en, html_en, ko_title, ko_body, cfg, None)
     else:
         title, html = title_en, html
 
