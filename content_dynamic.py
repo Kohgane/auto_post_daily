@@ -4,7 +4,7 @@ from datetime import datetime
 from crypto_chart import build_crypto_chart_img
 
 # -----------------------
-# A. 제목 → intent 자동 분류
+# A. intent 분류
 # -----------------------
 def parse_title_intent(title: str, category: str) -> str:
     t = (title or "").lower()
@@ -13,7 +13,7 @@ def parse_title_intent(title: str, category: str) -> str:
     if c == "economy":
         if re.search(r"(물가|inflation|cpi|ppi|core)", t): return "economy_inflation"
         if re.search(r"(금리|interest|yield|curve|점도표|스프레드)", t): return "economy_rates"
-        if re.search(r"(경기|cycle|recession|확장|둔화|피크|저점)", t): return "economy_cycle"
+        if re.search(r"(경기|cycle|recession|확장|둔화)", t): return "economy_cycle"
         return "economy_general"
 
     if c == "tech":
@@ -21,11 +21,16 @@ def parse_title_intent(title: str, category: str) -> str:
         if re.search(r"(ai|머신러닝|ml|딥러닝|llm|agent)", t): return "tech_ai"
         return "tech_general"
 
-    if c == "crypto":  # 표기는 암호화폐
+    if c == "crypto":
         if re.search(r"(defi|dex|staking|yield|amm|rwa)", t): return "crypto_defi"
         if re.search(r"(nft|ordinal|메타버스)", t): return "crypto_nft"
         if re.search(r"(지갑|wallet|ledger|trezor|seed)", t): return "crypto_wallet"
         return "crypto_general"
+
+    if c in ["kcafes", "coffee"]: return "lifestyle_cafe"
+        if c == "travel": return "lifestyle_travel"
+        if c == "fashion": return "lifestyle_fashion"
+        if c == "photography": return "lifestyle_photo"
 
     if c == "fashion":
         if re.search(r"(스트리트|street)", t): return "fashion_street"
@@ -51,58 +56,80 @@ def parse_title_intent(title: str, category: str) -> str:
 
 
 # -----------------------
-# C. 전문 블록
+# C. 블록 생성기 (라이프스타일 = 정보제공, 전문 = 해설)
 # -----------------------
 def build_actionable_blocks(intent: str) -> list[str]:
     blocks = []
-    rnd = random.Random(f"{intent}-{date.today().isoformat()}")
 
-    if intent == "economy_inflation":
+    # ── 라이프스타일 ──
+    if intent == "lifestyle_cafe":
         blocks += [
-            "<h3>근원 CPI 분해</h3><p>서비스(주거비·임대료), 상품(에너지·식품)으로 나누어 추세를 본다.</p>",
-            "<h3>계산 예시</h3><p>YoY = (올해지수 / 작년동월) - 1. MoM = 계절조정 1개월 변화율.</p>",
-            "<h3>추가 관전 포인트</h3><ul><li>3M SAAR(연율화)</li><li>주거비 래그 효과</li><li>기대 인플레(TIPS)</li></ul>",
+            "<h3>요즘 인기 있는 카페</h3><ul><li>루프탑 뷰 카페</li><li>디저트 전문 카페</li><li>브런치 카페</li></ul>",
+            "<h3>방문 팁</h3><p>주말 대기시간 길다 → 평일 오후 추천</p>",
+            "<h3>위치/교통</h3><p>지하철역 도보 5분 내 접근</p>",
+        ]
+    elif intent == "lifestyle_travel":
+        blocks += [
+            "<h3>추천 도시</h3><ul><li>파리 – 미술관</li><li>프라하 – 야경</li><li>바르셀로나 – 건축</li></ul>",
+            "<h3>여행 팁</h3><p>환율·비자·날씨 반드시 확인</p>",
+            "<h3>예산</h3><p>항공+숙박 평균 150만원 선</p>",
+        ]
+    elif intent == "lifestyle_fashion":
+        blocks += [
+            "<h3>이번 시즌 트렌드</h3><ul><li>컬러: 올리브그린</li><li>패턴: 체크</li><li>소재: 울 블렌드</li></ul>",
+            "<h3>추천 브랜드</h3><p>스투시, 아크네, 로컬 스트리트</p>",
+        ]
+    elif intent == "lifestyle_photo":
+        blocks += [
+            "<h3>추천 장비</h3><p>입문: 소니 A6400, 캐논 R10</p>",
+            "<h3>촬영 팁</h3><p>ISO 낮게, 삼각대 필수</p>",
+            "<h3>편집 루틴</h3><p>노출→화이트밸런스→샤프닝</p>",
         ]
 
+    # ── 경제 ──
+    elif intent == "economy_inflation":
+        blocks += [
+            "<h3>근원 CPI 분해</h3><p>서비스(주거비) vs 상품(에너지)</p>",
+            "<h3>계산 공식</h3><p>YoY=(올해/작년)-1</p>",
+        ]
     elif intent == "economy_rates":
         blocks += [
-            "<h3>수익률곡선 판독</h3><p>2y-10y, 3m-10y 스프레드 동시 관찰.</p>",
-            "<h3>TIPs 활용</h3><p>실질금리·브레이크이븐으로 정책 기대 추적.</p>",
-            "<h3>실전 체크</h3><p>FOMC 점도표 vs 선물시장 CME FedWatch 비교.</p>",
+            "<h3>수익률곡선 판독</h3><p>2y-10y, 3m-10y 스프레드</p>",
+            "<h3>TIPs</h3><p>실질금리·브레이크이븐 체크</p>",
         ]
-
     elif intent == "economy_cycle":
         blocks += [
-            "<h3>선행지표</h3><p>PMI, ISM, 신규주문, 주간실업수당</p>",
+            "<h3>선행지표</h3><p>PMI, 신규주문</p>",
             "<h3>후행지표</h3><p>실업률, GDP 확정치</p>",
-            "<h3>루틴</h3><p>선행→동행→후행 순으로 읽어라.</p>",
         ]
 
-    elif intent == "tech_security":
-        blocks += [
-            "<h3>OWASP Top 10</h3><p>Injection, Broken Auth, XSS 등 매년 갱신.</p>",
-            "<h3>NIST CSF</h3><p>Identify-Protect-Detect-Respond-Recover 프레임워크.</p>",
-            "<h3>실전</h3><p>CI/CD 단계에 SAST/DAST 통합.</p>",
-        ]
-
+    # ── 암호화폐 ──
     elif intent == "crypto_defi":
         blocks += [
-            "<h3>TVL/유동성</h3><p>DefiLlama로 체인별 TVL 추적.</p>",
-            build_crypto_chart_img("Ethereum"),  # ← 여기에 차트 자동 삽입
-            "<h3>리스크 관리</h3><p>Allowance revoke(권한 리보크) 주기적 확인.</p>",
-            "<h3>거버넌스</h3><p>토큰 인플레이션율·투표 집중도.</p>",
+            "<h3>TVL 추적</h3><p>DefiLlama에서 체인별 TVL 확인</p>",
+            "<h3>리스크 관리</h3><p>Allowance revoke 주기적 수행</p>",
         ]
-
     elif intent == "crypto_wallet":
         blocks += [
-            "<h3>지갑 보안</h3><p>하드웨어 지갑·멀티시그 필수.</p>",
-            "<h3>피싱 예방</h3><p>도메인 화이트리스트·서명범위 확인.</p>",
+            "<h3>지갑 보안</h3><p>하드웨어 월렛·멀티시그 사용</p>",
+            "<h3>피싱 예방</h3><p>서명 범위 확인</p>",
         ]
-
     elif intent == "crypto_nft":
         blocks += [
-            "<h3>NFT 평가</h3><p>홀더 분포·세컨더리 거래량</p>",
-            "<h3>RWA</h3><p>실물자산토큰화·법적 소유권 구조</p>",
+            "<h3>NFT 지표</h3><p>홀더 분포·세컨더리 거래량</p>",
+            "<h3>RWA</h3><p>실물자산토큰화 트렌드</p>",
+        ]
+
+    # ── 테크 ──
+    elif intent == "tech_security":
+        blocks += [
+            "<h3>OWASP Top 10</h3><p>XSS·Auth 취약점 체크</p>",
+            "<h3>NIST CSF</h3><p>Identify-Protect-Detect-Respond-Recover</p>",
+        ]
+    elif intent == "tech_ai":
+        blocks += [
+            "<h3>LLM 트렌드</h3><p>GitHub 스타·ArXiv 논문</p>",
+            "<h3>실무 적용</h3><p>작은 POC 먼저 실행</p>",
         ]
     elif intent == "fashion_street":
         blocks += ["<h3>스트리트 트렌드</h3><p>인스타그램 태그 100장 스캔</p>"]
@@ -166,6 +193,21 @@ _FALLBACK_REFS = {
         {"title":"OWASP Top 10", "link":"https://owasp.org/www-project-top-ten/"},
         {"title":"NIST Cybersecurity Framework", "link":"https://www.nist.gov/cyberframework"},
     ],
+    "fashion": [
+        {"title":"Vogue Runway", "link":"https://www.vogue.com/fashion-shows"},
+    ],
+    "coffee": [
+        {"title":"Coffee Chemistry", "link":"https://coffeechemistry.com/"},
+    ],
+    "koreanbeauty": [
+        {"title":"INCIDecoder", "link":"https://incidecoder.com/"},
+    ],
+    "photography": [
+        {"title":"DPReview", "link":"https://www.dpreview.com/"},
+    ],
+    "travel": [
+        {"title":"Lonely Planet", "link":"https://www.lonelyplanet.com/"},
+    ]
 }
 
 def build_refs_html(title_or_cat: str, cat: str) -> str:
