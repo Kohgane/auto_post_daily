@@ -25,6 +25,7 @@ jobs:
       # 꼭 직통해야 하는 도메인 (혹시나 환경에서 프록시가 다시 차오를 경우 대비)
       NO_PROXY: "localhost,127.0.0.1,api.github.com,uploads.github.com,actions.githubusercontent.com,api.telegram.org"
       no_proxy: "localhost,127.0.0.1,api.github.com,uploads.github.com,actions.githubusercontent.com,api.telegram.org"
+      APPLY: ${{ (github.event_name == 'schedule') && 'true' || (github.event.inputs.apply || 'false') }}
     steps:
       - name: Clear proxy env for whole job
         shell: bash
@@ -200,7 +201,7 @@ jobs:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
           GOOGLE_BOOKS_API_KEY: ${{ secrets.GOOGLE_BOOKS_API_KEY }}
-          APPLY: ${{ github.event_name == 'schedule' && 'true' || github.event.inputs.apply }}
+          # APPLY: ${{ github.event_name == 'schedule' && 'true' || github.event.inputs.apply }}
           ADSENSE_CLIENT: ${{ secrets.ADSENSE_CLIENT }}
           ADSENSE_SLOT: ${{ secrets.ADSENSE_SLOT }}
           CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
