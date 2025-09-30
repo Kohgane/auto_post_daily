@@ -19,11 +19,8 @@ jobs:
     # 잡 전체에 프록시 비활성(확실)
     env:
       HTTPS_PROXY: ""
-      https_proxy: ""
-      HTTP_PROXY: ""
-      http_proxy: ""
       NO_PROXY: "localhost,127.0.0.1,api.github.com,uploads.github.com,actions.githubusercontent.com,api.telegram.org"
-      no_proxy: "localhost,127.0.0.1,api.github.com,uploads.github.com,actions.githubusercontent.com,api.telegram.org"
+      # no_proxy: "localhost,127.0.0.1,api.github.com,uploads.github.com,actions.githubusercontent.com,api.telegram.org"
       # 스케줄이면 무조건 true, 수동이면 입력값(없으면 false)
       APPLY: ${{ (github.event_name == 'schedule') && 'true' || (github.event.inputs.apply || 'false') }}
 
@@ -31,7 +28,7 @@ jobs:
       - name: Debug env (proxy)
         run: |
           echo "HTTPS_PROXY=${HTTPS_PROXY:-<empty>}"
-          echo "HTTP_PROXY=${HTTP_PROXY:-<empty>}"
+          # echo "HTTP_PROXY=${HTTP_PROXY:-<empty>}"
           echo "NO_PROXY=${NO_PROXY:-<empty>}"
 
       - name: Checkout
