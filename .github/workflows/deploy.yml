@@ -1,4 +1,4 @@
-name: Deploy posts & email me (URLs + Ad checks)
+name: Deploy posts (v3)
 
 on:
   workflow_dispatch:
@@ -16,28 +16,24 @@ permissions:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    # 잡 전체에 프록시 비활성(가장 확실)
+    # 잡 전체에 프록시 비활성(확실)
     env:
       HTTPS_PROXY: ""
       https_proxy: ""
       HTTP_PROXY: ""
       http_proxy: ""
-      # 꼭 직통해야 하는 도메인 (혹시나 환경에서 프록시가 다시 차오를 경우 대비)
       NO_PROXY: "localhost,127.0.0.1,api.github.com,uploads.github.com,actions.githubusercontent.com,api.telegram.org"
       no_proxy: "localhost,127.0.0.1,api.github.com,uploads.github.com,actions.githubusercontent.com,api.telegram.org"
+      # 스케줄이면 무조건 true, 수동이면 입력값(없으면 false)
       APPLY: ${{ (github.event_name == 'schedule') && 'true' || (github.event.inputs.apply || 'false') }}
+
     steps:
-      - name: Clear proxy env for whole job
-        shell: bash
-        run: |
-          unset HTTPS_PROXY https_proxy HTTP_PROXY http_proxy NO_PROXY no_proxy
-          echo "Proxy disabled for this runner session"
-      
       - name: Debug env (proxy)
         run: |
           echo "HTTPS_PROXY=${HTTPS_PROXY:-<empty>}"
           echo "HTTP_PROXY=${HTTP_PROXY:-<empty>}"
           echo "NO_PROXY=${NO_PROXY:-<empty>}"
+
       - name: Checkout
         uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955
 
@@ -46,12 +42,11 @@ jobs:
         with:
           python-version: "3.11"
         
-        # 🔒 의존성 캐시 — 풀 SHA로 고정
+      # 의존성 캐시 — 풀 SHA 고정
       - name: Cache pip (reproducible)
         uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
         with:
-          path: |
-            ~/.cache/pip
+          path: ~/.cache/pip
           key: pip-${{ runner.os }}-${{ hashFiles('**/requirements.txt') }}-${{ github.sha }}
           restore-keys: |
             pip-${{ runner.os }}-${{ hashFiles('**/requirements.txt') }}-
@@ -59,14 +54,14 @@ jobs:
       - name: Network diag (curl tests)
         run: |
           set -x
-          curl -I https://news.google.com/rss?hl=ko || true
-          curl -I https://defillama.com || true
-          curl -I https://api.llama.fi/v2/historicalChainTvl/Ethereum || true
-          curl -I https://owasp.org || true
-          curl -I https://www.oecd.org || true
+          curl -4 -I https://news.google.com/rss?hl=ko || true
+          curl -4 -I https://defillama.com || true
+          curl -4 -I https://api.llama.fi/v2/historicalChainTvl/Ethereum || true
+          curl -4 -I https://owasp.org || true
+          curl -4 -I https://www.oecd.org || true
           dig +short myip.opendns.com @resolver1.opendns.com || true
         
-        # 🌀 회전 상태 유지 캐시 — 고정 키
+      # 회전 상태 유지 캐시 — 고정 키
       - name: Cache schedule state (rotation)
         uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
         with:
@@ -85,7 +80,7 @@ jobs:
           GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
         run: |
           python geo_enrich.py
- 
+
       # (A) 시크릿 길이 확인
       - name: Assert Blogger secrets exist
         shell: bash
@@ -95,7 +90,7 @@ jobs:
           test -n "${{ secrets.GCP_TOKEN_JSON_B64 }}"       || { echo "❌ GCP_TOKEN_JSON_B64 is empty"; exit 1; }
           echo "✅ Secrets present. cred_len=$(echo -n '${{ secrets.GCP_CREDENTIALS_JSON_B64 }}' | wc -c), token_len=$(echo -n '${{ secrets.GCP_TOKEN_JSON_B64 }}' | wc -c)"
 
-# (B) 복원(디코드) — printf 사용 (개행 안전)
+      # (B) 복원(디코드) — printf 사용 (개행 안전)
       - name: Restore GCP OAuth files (robust)
         shell: bash
         env:
@@ -131,7 +126,6 @@ jobs:
           write_json GCP_CREDENTIALS_JSON_B64 credentials.json
           write_json GCP_TOKEN_JSON_B64 token.json
 
-          # JSON 유효성 검사 (heredoc 들여쓰기 주의!)
           python - <<'PY'
           import json, sys
           for p in ("credentials.json","token.json"):
@@ -146,7 +140,7 @@ jobs:
 
           ls -lh credentials.json token.json
           
-      # (C) token.json 내용 검증(파일 크기 + JSON 파싱)
+      # (C) token.json 내용 검증
       - name: Validate token.json
         shell: bash
         run: |
@@ -201,7 +195,6 @@ jobs:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
           GOOGLE_BOOKS_API_KEY: ${{ secrets.GOOGLE_BOOKS_API_KEY }}
-          # APPLY: ${{ github.event_name == 'schedule' && 'true' || github.event.inputs.apply }}
           ADSENSE_CLIENT: ${{ secrets.ADSENSE_CLIENT }}
           ADSENSE_SLOT: ${{ secrets.ADSENSE_SLOT }}
           CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
@@ -217,7 +210,9 @@ jobs:
           set -euo pipefail
           mkdir -p out
           echo "Run URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" > out/run_info.txt
-
+          echo "event=${{ github.event_name }}"
+          echo "inputs.apply='${{ github.event.inputs.apply }}'"
+          echo "APPLY=${APPLY}"
           if [ "${APPLY}" = "true" ]; then
             echo "MODE=APPLY"
             python deploy_all.py --apply | tee out/run.log
@@ -243,7 +238,7 @@ jobs:
       - name: Upload artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: last-run-artifacts-${{ github.run_id }}-${{ github.run_attempt }}  # 유니크 이름
+          name: last-run-artifacts-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             out/run.log
             out/run_info.txt
@@ -253,78 +248,8 @@ jobs:
             tistory_out/**
           if-no-files-found: ignore
           retention-days: 7
-          # overwrite: true   # ← 덮어쓰기 방식 원하면 위 name을 고정값으로 바꾸고 이 줄을 주석 해제
 
-      - name: Send success email (Gmail)
-        if: success()
-        uses: dawidd6/action-send-mail@4226df7daafa6fc901a43789c49bf7ab309066e7
-        with:
-          server_address: ${{ secrets.SMTP_HOST }}
-          server_port: ${{ secrets.SMTP_PORT }}
-          secure: true
-          username: ${{ secrets.SMTP_USERNAME }}
-          password: ${{ secrets.SMTP_PASSWORD }}
-          subject: "✅ ${{ steps.run.outputs.mode }} — ${{ github.repository }} #${{ github.run_number }}"
-          to: ${{ secrets.EMAIL_TO }}
-          from: "Blog Bot <${{ secrets.SMTP_USERNAME }}>"
-          content_type: text/html
-          html_body: ${{ steps.prep_email.outputs.body }}
-
-      - name: Send failure email (Gmail)
-        if: failure()
-        uses: dawidd6/action-send-mail@4226df7daafa6fc901a43789c49bf7ab309066e7
-        with:
-          server_address: ${{ secrets.SMTP_HOST }}
-          server_port: ${{ secrets.SMTP_PORT }}
-          secure: true
-          username: ${{ secrets.SMTP_USERNAME }}
-          password: ${{ secrets.SMTP_PASSWORD }}
-          subject: "❌ FAILED — ${{ github.repository }} #${{ github.run_number }}"
-          to: ${{ secrets.EMAIL_TO }}
-          from: "Blog Bot <${{ secrets.SMTP_USERNAME }}>"
-          content_type: text/html
-          html_body: |
-            <p>Run failed. See logs:</p>
-            <p><a href="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}">Open run</a></p>
-            <p>Artifacts: run page → <b>last-run-artifacts</b></p>
-
-      - name: Send Telegram (success)
-        if: success()
-        run: |
-          curl -s -X POST "https://api.telegram.org/bot${{ secrets.TELEGRAM_BOT_TOKEN }}/sendMessage" \
-            --data-urlencode "chat_id=${{ secrets.TELEGRAM_CHAT_ID }}" \
-            --data-urlencode "text=✅ ${{ steps.run.outputs.mode }} 완료 — ${{ github.repository }} #${{ github.run_number }}%0A%0A${{ steps.prep_tg.outputs.text }}" \
-            --data-urlencode "disable_web_page_preview=true" > /dev/null
-
-      - name: Send Telegram (failure)
-        if: failure()
-        run: |
-          curl -s -X POST "https://api.telegram.org/bot${{ secrets.TELEGRAM_BOT_TOKEN }}/sendMessage" \
-            --data-urlencode "chat_id=${{ secrets.TELEGRAM_CHAT_ID }}" \
-            --data-urlencode "text=❌ FAILED — ${{ github.repository }} #${{ github.run_number }}%0A%0A${{ steps.prep_tg.outputs.text }}" \
-            --data-urlencode "disable_web_page_preview=true" > /dev/null
-
-            # 0) (선택) 네트워크 기본 진단
-      - name: Net diag (api.telegram.org)
-        run: |
-          set -x
-          curl -4 -I https://api.telegram.org || true
-          getent hosts api.telegram.org || true
-
-        # 1) 토큰/봇 정보 확인 (getMe)
-      - name: Telegram getMe (token check)
-        env:
-          TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-        run: |
-          set -euo pipefail
-          if [ -z "${TG_TOKEN:-}" ]; then
-            echo "❌ TELEGRAM_BOT_TOKEN 비어있음(Secrets 설정 필요)"; exit 1
-          fi
-          # 프록시 강제 차단 + IPv4 강제
-          curl -4 -x "" -sS "https://api.telegram.org/bot${TG_TOKEN}/getMe" | tee getMe.json
-          echo "--- getMe response above ---"
-
-      # ✅ 텔레그램: 프록시/IPv6 무시 + 결과검증
+      # 텔레그램: 프록시/IPv6 무시 + 결과검증
       - name: Telegram sendMessage (robust)
         if: always()
         env:
@@ -333,9 +258,11 @@ jobs:
           STATUS: ${{ job.status }}
         run: |
           set -euo pipefail
-          [ -n "${TG_TOKEN:-}" ] || { echo "⚠️ TELEGRAM_BOT_TOKEN missing"; exit 0; }
-          [ -n "${TG_CHAT_ID:-}" ] || { echo "⚠️ TELEGRAM_CHAT_ID missing"; exit 0; }
-          MSG="[$STATUS] ${{ github.repository }} #${{ github.run_number }} — ${{ steps.run.outputs.mode }}"
+          if [ -z "${TG_TOKEN:-}" ] || [ -z "${TG_CHAT_ID:-}" ]; then
+            echo "ℹ️ TELEGRAM secrets not set; skip."
+            exit 0
+          fi
+          MSG="[${STATUS}] ${{ github.repository }} #${{ github.run_number }} — ${APPLY}"
           curl -4 -x "" -sS \
             --data-urlencode "chat_id=${TG_CHAT_ID}" \
             --data-urlencode "text=${MSG}" \
@@ -344,21 +271,11 @@ jobs:
             | tee send.json
           python - <<'PY'
           import json,sys
-          d=json.load(open("send.json"))
-          ok=d.get("ok",False)
-          print("Telegram response ok:", ok)
+          try:
+            d=json.load(open("send.json"))
+            print("Telegram ok:", d.get("ok"))
+            if not d.get("ok"):
+              print("Response:", d)
+          except Exception as e:
+            print("Parse fail:", e)
           PY
-            
-      - name: Cache Python deps
-        uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # actions/cache@v4 풀 SHA
-        with:
-          path: ~/.cache/pip
-          key: pip-${{ runner.os }}-${{ hashFiles('**/requirements.txt') }}-${{ github.sha }}
-          restore-keys: |
-            pip-${{ runner.os }}-${{ hashFiles('**/requirements.txt') }}-
-
-      - name: Cache schedule state
-        uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
-        with:
-          path: schedule_state.json
-          key: schedule-state-v1
