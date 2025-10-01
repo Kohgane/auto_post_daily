@@ -27,6 +27,17 @@ from cloudinary_uploader import init_cloudinary, upload_local_image
 # --- Tone / Prompt Builder & Post-Processing -----------------------------
 import re
 
+# 안전한 동적 본문/이미지 쿼리 import
+try:
+    from content_dynamic import build_dynamic_body, pick_img_query
+except Exception:
+    # content_dynamic이 없거나 함수가 누락된 경우를 위해 폴백 정의
+    def build_dynamic_body(category: str, cfg_auto: dict) -> str:
+        return ""  # 동적 본문 실패 시 빈 문자열 반환 → 레거시로 폴백
+    def pick_img_query(category: str, title: str, seed_kw=None) -> str:
+        seed_kw = seed_kw or []
+        return " ".join([(title or ""), (category or "")] + list(seed_kw)).strip() or (title or category or "blog")
+
 # ─────────────────────────────────────────────────────────
 # 카테고리별 본문 프로필 (완전 분기)
 # ─────────────────────────────────────────────────────────
@@ -2147,6 +2158,37 @@ def _human_title(category: str, seed_kw: list[str]) -> str:
         return f"{base} — {sub} ({year})"
     return f"{base} ({year})"
 
+def _call_legacy_generate_post_text(category, cfg_auto):
+    """
+    __legacy_generate_post_text 반환값이 2/3/4 튜플 등 혼재해도
+    (title, body, img_query, seed_kw) 4개로 정규화해서 돌려준다.
+    """
+    out = __legacy_generate_post_text(category, cfg_auto)
+    # tuple/리스트가 아닐 수도 있으니 케이스 분기
+    if isinstance(out, (tuple, list)):
+        if len(out) == 4:
+            title, body, img_query, seed_kw = out
+        elif len(out) == 3:
+            title, body, seed_kw = out
+            img_query = pick_img_query(category, title, seed_kw)
+        elif len(out) == 2:
+            title, body = out
+            seed_kw = []
+            img_query = pick_img_query(category, title, seed_kw)
+        else:
+            # 예상치 못한 길이 → 최대한 보정
+            title = out[0] if len(out) > 0 else "Untitled"
+            body = out[1] if len(out) > 1 else ""
+            seed_kw = out[2] if len(out) > 2 else []
+            img_query = out[3] if len(out) > 3 else pick_img_query(category, title, seed_kw)
+    else:
+        # 문자열 같은 경우 → 제목만 있고 본문 없음
+        title = str(out) if out else "Untitled"
+        body = ""
+        seed_kw = []
+        img_query = pick_img_query(category, title, seed_kw)
+    return title, body, img_query, seed_kw
+
     # def __legacy_generate_post_text(category, cfg_auto):
     # ← 기존 generate_post_text의 ‘원본’ 함수 본문 전체를 그대로 둔다
 def __legacy_generate_post_text(category, cfg_auto):
@@ -2862,28 +2904,33 @@ def generate_post(category, cfg_auto):
     1) content_dynamic.build_dynamic_body 가 있으면 그 결과를 사용(진짜 내용 바뀜)
     2) 실패/비가용 시에만 레거시 타이틀/키워드로 fallback
     """
-    title = None
-    body = None
-    seed_kw = []
-    img_query = None
+    """
+    1) 먼저 레거시로 제목/본문/시드키워드/이미지쿼리 확보
+    2) 동적 본문(content_dynamic.build_dynamic_body)이 살아있으면 덮어써서 전문성 강화
+    3) 최종 (title, body, img_query, seed_kw) 반환
+    """
+    # 1) 레거시 우선 확보(반환값 길이 유연 처리)
+    
+    title_legacy, body_legacy, img_query_legacy, seed_kw = _call_legacy_generate_post_text(category, cfg_auto)
 
+    # 2) 동적 본문 시도 (실패 시 레거시 그대로)
     try:
-        from content_dynamic import build_dynamic_body, pick_img_query
-        body = build_dynamic_body(category)  # ← 실제 외부피드/지표/뉴스로 내용 생성
-        title = f"{display_name(category)} — 자동 업데이트"
-        img_query = pick_img_query(category, title)
+        dyn_body = build_dynamic_body(category, cfg_auto) or ""
+        if len(dyn_body.strip()) >= 200:
+            body_final = dyn_body
+        else:
+            body_final = body_legacy
     except Exception as e:
-        print("[WARN] dynamic body failed, fallback to legacy:", e)
+        print(f"[WARN] dynamic body failed, fallback to legacy: {e}")
+        body_final = body_legacy
 
-    if not body:
-        # 레거시 타이틀/본문(영문) 만들되, 이 값은 나중에 '우선순위 낮음'
-        title_legacy, body_legacy, seed_kw = __legacy_generate_post_text(category, cfg_auto)
-        title = title or title_legacy
-        body = body or body_legacy
-        img_query = img_query or (f"{title} {category} " + " ".join(seed_kw or []))
+    # 3) 이미지 쿼리 정리 (레거시가 이미 제공하면 사용, 없으면 pick_img_query)
+    if not img_query_legacy or len(img_query_legacy.strip()) < 3:
+        img_query = pick_img_query(category, title_legacy, seed_kw)
+    else:
+        img_query = img_query_legacy
 
-    # 동적 본문엔 seed_kw 개념이 약하니 빈 리스트로 둔다
-    return title, body, img_query, seed_kw
+    return title_legacy, body_final, img_query, seed_kw
 
 # --- ADAPTERS: handle legacy/new return shapes safely -------------------------
 
