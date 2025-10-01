@@ -31,15 +31,15 @@ jobs:
           echo "NO_PROXY=${NO_PROXY:-<empty>}"
 
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955
 
       - name: Setup Python 3.11
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: "3.11"
 
       - name: Cache pip
-        uses: actions/cache@v4
+        uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
         with:
           path: ~/.cache/pip
           key: pip-${{ runner.os }}-${{ hashFiles('**/requirements.txt') }}
@@ -54,7 +54,7 @@ jobs:
           curl -I https://api.telegram.org || true
 
       - name: Cache schedule state (rotation)
-        uses: actions/cache@v4
+        uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
         with:
           path: schedule_state.json
           key: schedule-state-v1
@@ -187,7 +187,7 @@ jobs:
       # ---- 산출물 보관 ----
       - name: Upload artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: last-run-artifacts-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
@@ -203,7 +203,7 @@ jobs:
       # ---- 메일 전송 (성공) ----
       - name: Send success email (Gmail)
         if: success()
-        uses: dawidd6/action-send-mail@v3
+        uses: dawidd6/action-send-mail@4226df7daafa6fc901a43789c49bf7ab309066e7
         with:
           server_address: ${{ secrets.SMTP_HOST }}
           server_port: ${{ secrets.SMTP_PORT }}
@@ -219,7 +219,7 @@ jobs:
       # ---- 메일 전송 (실패) ----
       - name: Send failure email (Gmail)
         if: failure()
-        uses: dawidd6/action-send-mail@v3
+        uses: dawidd6/action-send-mail@4226df7daafa6fc901a43789c49bf7ab309066e7
         with:
           server_address: ${{ secrets.SMTP_HOST }}
           server_port: ${{ secrets.SMTP_PORT }}
