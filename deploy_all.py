@@ -2999,6 +2999,11 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     cld_cfg = (cfg.get("cloudinary") or {}).copy()
     cld_cfg.setdefault("folder", "blog_auto")
 
+    # --- SAFETY: 어떤 분기에서도 참조 가능한 초기값 보장 ---
+    html_bt: str = ""      # Blogger용 HTML 기본값
+    html_wp: str = ""      # WordPress용 HTML 기본값
+    html_tis: str = ""     # Tistory용 HTML 기본값
+
     category = category or ""
     title = title or "Untitled"
     seed_kw = seed_kw or []
@@ -3148,17 +3153,22 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         affiliates_insert_at="end", adsense_marker=ads_cfg.get("marker"),
         notice_marker=cfg["coupang_notice"].get("marker"),
     )
-    html_bt_pre = normalize_images_for_blogger(unwrap_img_self_link(html))
-    html_bt = inject_ads_and_affiliates(
-        html=html_bt, adsense_code=None,
-        notice_html=cfg["coupang_notice"]["notice_html"], category=category,
-        affiliates_cfg=cfg["affiliates"], coupang_links=coupang_links, amazon_links=amazon_links,
-        adsense_insert_after=ads_cfg.get("insert_after_paragraph", 4),
-        affiliates_insert_at="end", adsense_marker=ads_cfg.get("marker"),
-        notice_marker=cfg["coupang_notice"].get("marker"),
-    )
-    html_bt = inject_adsense_balanced(html_bt, ads_client, ads_slot, max_ads=2)
-
+    # Blogger용: 링크 언랩 + jpg 정규화
+    try:
+        html_bt_pre = normalize_images_for_blogger(unwrap_img_self_link(html))
+        html_bt = inject_ads_and_affiliates(
+            html=html_bt_pre, adsense_code=None,
+            notice_html=cfg["coupang_notice"]["notice_html"], category=category,
+            affiliates_cfg=cfg["affiliates"], coupang_links=coupang_links, amazon_links=amazon_links,
+            adsense_insert_after=ads_cfg.get("insert_after_paragraph", 4),
+            affiliates_insert_at="end", adsense_marker=ads_cfg.get("marker"),
+            notice_marker=cfg["coupang_notice"].get("marker"),
+        )
+        html_bt = inject_adsense_balanced(html_bt, ads_client, ads_slot, max_ads=2)
+    except Exception as e:
+        print("[WARN] Blogger HTML generation failed, fallback to EN:", e)
+        html_bt = html or html_en or "<p>(본문 없음)</p>"
+  
     # ─────────────────────────────────────────
     # 9) KO 세그먼트만 최종 폴리싱 한 번 더
     # ─────────────────────────────────────────
