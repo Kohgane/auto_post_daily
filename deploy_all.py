@@ -3069,14 +3069,31 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     # ─────────────────────────────────────────
     # 3) KO 본문 (레거시 생성 → 폴리싱)
     # ─────────────────────────────────────────
-        try:
-            ko_title, ko_body = __legacy_generate_post_text_ko(category, cfg["auto"])
-        except Exception as e:
-            print("[WARN] legacy KO generate failed, fallback to simple:", e)
-            ko_title, ko_body = display_name(category) + " 시작 가이드", "<p>요약 본문이 준비되지 않았습니다.</p>"
+    # ✅ 어떤 경우에도 ko_title/ko_body가 비어있지 않도록 먼저 기본값을 잡아둔다.
+    ko_title: str = f"{display_name(category)} 시작 가이드"
+    ko_body: str  = "<p>오늘 당장 시도할 수 있는 간단한 방법부터 정리했어요.</p>"
 
-        ko_body = polish_korean_text_block(ko_body)
+    try:
+        _kt, _kb = __legacy_generate_post_text_ko(category, cfg["auto"])
+        if isinstance(_kt, str) and _kt.strip():
+            ko_title = _kt
+        if isinstance(_kb, str) and len(_kb.strip()) > 0:
+            ko_body = _kb
+    except Exception as e:
+        print("[WARN] legacy KO generate failed, keep fallback:", e)
 
+    # 최종 안전 폴리싱 (빈 문자열 방지용 기본값 재확인)
+    if not ko_title or not ko_title.strip():
+        ko_title = f"{display_name(category)} 가이드"
+    if not ko_body or len(ko_body.strip()) < 30:
+        ko_body = "<p>핵심만 간단히 정리해 드립니다.</p>"
+
+    ko_body = polish_korean_text_block(ko_body)
+   
+    # 병치하기 직전 KO 값 보정(혹시라도 비었으면 기본값으로)
+    if not ko_title: ko_title = f"{display_name(category)} 가이드"
+    if not ko_body:  ko_body  = "<p>핵심 요약이 준비되지 않았습니다.</p>"
+   
     # ─────────────────────────────────────────
     # 4) 병치 (영/한) — 정의 순서 주의!
     #    build_bilingual_page(title_en, body_en_with_imgs, title_ko, body_ko, cfg, second_src)
