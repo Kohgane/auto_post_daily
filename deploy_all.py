@@ -1134,6 +1134,27 @@ def cafe_static_map(lat: float, lon: float, zoom: int = 16, w: int = 1280, h: in
 # 공식 OSM Static Map 서비스
     return f"https://staticmap.openstreetmap.de/staticmap.php?center={lat},{lon}&zoom={zoom}&size={w}x{h}&markers={lat},{lon},lightblue1"
 
+# --- Safe image-query sanitizer & Openverse 안정화 보조 ---
+import re
+
+def _safe_img_query(q: str, max_words: int = 8) -> str:
+    """Openverse 400 회피용: 과도한 구두점/기호/길이를 줄여서 짧고 안전한 쿼리로 변환"""
+    if not q:
+        return "blog hero"
+    # 괄호/대시 등 제거
+    q = re.sub(r"[^\w\s]", " ", q, flags=re.U)  # 문자/숫자/밑줄/공백만
+    # 공백 정리
+    words = [w for w in q.split() if w]
+    return " ".join(words[:max_words]) if words else "blog hero"
+
+def _first_text(html: str, n: int = 160) -> str:
+    """SEO나 로깅용으로 본문 앞부분 텍스트만 추출 (빈 컨텐츠 방지)"""
+    if not isinstance(html, str):
+        return ""
+    txt = re.sub(r"(?is)<[^>]+>", " ", html)
+    txt = re.sub(r"\s+", " ", txt).strip()
+    return txt[:n]
+
 # --- ADD: 공통 히어로 FIGURE 빌더 (모바일 친화) ---
 def build_hero_figure_html(src: str, alt: str) -> str:
     if not src:
@@ -2978,20 +2999,44 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     cld_cfg = (cfg.get("cloudinary") or {}).copy()
     cld_cfg.setdefault("folder", "blog_auto")
 
-    # 어떤 분기에서도 참조 가능한 기본값 보장
+    category = category or ""
+    title = title or "Untitled"
+    seed_kw = seed_kw or []
+
     hero_url: str | None = None
     ensured_top: str | None = None
-    chosen_imgs: list = []
+    chosen_imgs = []
     html_en: str | None = None
-
-    # 안전한 slug
+    html: str = ""
     slug = slugify(title)
 
-    # ========= 프리빌트(사전 생성) 본문 사용 여부 판단 =========
-    # body가 이미 충분히 있으면 그걸 메인으로 사용 (스켈레톤/재생성 우회)
-    import re
-    plain_len = len(re.sub(r'(?is)<[^>]+>', '', body or '').strip())
+    # 이미지 쿼리 안전화 (Openverse 400 방지)
+    raw_q = img_query or pick_img_query(category, title, seed_kw)
+    safe_q = _safe_img_query(raw_q)
+
+    # ─────────────────────────────────────────
+    # 1) EN 본문 소스 선택
+    #    - body가 충분하면 그걸 그대로 사용(“사전 생성/동적 본문” 경로)
+    #    - 아니면 레거시 EN 생성 호출 사용
+    # ─────────────────────────────────────────
+    import re as _re
+    plain_len = len(_re.sub(r"(?is)<[^>]+>", "", body or "").strip())
     use_prebuilt = bool(body and plain_len >= 50)
+
+    
+    if plain_len >= 50:
+        title_en = title       # 이미 상위 generate_post에서 만들어진 title/body 기준
+        body_en = body or ""
+    else:
+        # 레거시 EN 본문 재생성 (실패해도 Unbound 없게 기본값 보장)
+        try:
+            title_en2, body_en2, seed_kw2 = __legacy_generate_post_text(category, cfg["auto"])
+            title_en = title_en2 or title
+            body_en = body_en2 or ""
+            if seed_kw2: seed_kw = seed_kw2
+        except Exception as e:
+            print("[WARN] legacy EN generate failed, fallback to given body:", e)
+            title_en, body_en = title, (body or "")
 
     if use_prebuilt:
         # ① 동적 본문(body)을 그대로 쓰되, 이미지만 주입
@@ -3005,54 +3050,76 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     else:
         # ③ 동적 본문 없으면 레거시(영문/한글 병치)로 폴백
         title_en, body_en, seed_kw = __legacy_generate_post_text(category, cfg["auto"])
-        html_en, hero_url, chosen_imgs = enrich_with_images(
-            body_en, f"{title_en} {category} " + " ".join(seed_kw or []), title_en, cld_cfg
-        )
-        ko_title, ko_body = __legacy_generate_post_text_ko(category, cfg["auto"])
-        ko_body = polish_korean_text_block(ko_body)
-        # 병치
-        final_title, html = build_bilingual_page(title_en, html_en, ko_title, ko_body, cfg, None)
-    # 프리빌트 제목을 EN 타이틀로 사용
+        # ─────────────────────────────────────────
+        # 2) 이미지 삽입(2~3장) + Cloudinary 보정
+        #    - Openverse/Unsplash 실패 시 picsum으로 자동 폴백
+        # ─────────────────────────────────────────
+        try:
+            html_en, hero_url, chosen_imgs = enrich_with_images(
+                body_en,
+                safe_q,
+                title_en,
+                cld_cfg
+            )
+        except Exception as e:
+            print("[WARN] enrich_with_images failed → using body_en only:", e)
+            html_en = body_en
+            hero_url = get_first_image_src(body_en)
 
-    # ========= 병치(라벨 제거) =========
-    # body_en_with_imgs 자리에, 이미지 삽입이 끝난 html_en을 사용 (없으면 body fallback)
-    body_en_with_imgs = html_en if html_en else (body or "")
+    # ─────────────────────────────────────────
+    # 3) KO 본문 (레거시 생성 → 폴리싱)
+    # ─────────────────────────────────────────
+        try:
+            ko_title, ko_body = __legacy_generate_post_text_ko(category, cfg["auto"])
+        except Exception as e:
+            print("[WARN] legacy KO generate failed, fallback to simple:", e)
+            ko_title, ko_body = display_name(category) + " 시작 가이드", "<p>요약 본문이 준비되지 않았습니다.</p>"
+
+        ko_body = polish_korean_text_block(ko_body)
+
+    # ─────────────────────────────────────────
+    # 4) 병치 (영/한) — 정의 순서 주의!
+    #    build_bilingual_page(title_en, body_en_with_imgs, title_ko, body_ko, cfg, second_src)
+    # ─────────────────────────────────────────
+    body_en_with_imgs = html_en or body_en  # 항상 정의되도록
     if (cfg.get("bilingual") or {}).get("enabled", True):
-        # build_bilingual_page는 cfg None 방어가 들어가 있어야 안전
         title, html = build_bilingual_page(title_en, body_en_with_imgs, ko_title, ko_body, cfg, None)
     else:
         title, html = title_en, body_en_with_imgs
 
-    # ========= 한국어 세그먼트만 추가 폴리싱 =========
-    # (광고/제휴 삽입 전후 어디든 안전)
+    # ─────────────────────────────────────────
+    # 5) KO 세그먼트 폴리싱 + 히어로 확보
+    # ─────────────────────────────────────────
     html = _apply_to_ko_segment(html, polish_korean_text_block)
 
-    # ========= 두 번째 이미지(있으면) KO 시작 직전에 삽입 =========
-    html = inject_second_image_before_korean(html, chosen_imgs, title)
+    html, ensured_top = _ensure_hero_top(html, title)
+    first_img = get_first_image_src(html)
+    if not hero_url:
+        hero_url = ensured_top or first_img
 
-    # 이후 공통 파이프라인
-    html, ensured_top = _ensure_hero_top(html, final_title)
-    hero_url = hero_url or ensured_top or get_first_image_src(html)
+    # ─────────────────────────────────────────
+    # 6) 제휴 카드 삽입 (플레이스홀더 없으면 꼬리말)
+    # ─────────────────────────────────────────
+    try:
+        block = render_affiliate_items_block(category)
+        if "{AFFILIATE_ITEMS}" in html:
+            html = html.replace("{AFFILIATE_ITEMS}", block)
+        else:
+            html += "\n" + block
+    except Exception as e:
+        print("[WARN] affiliate block render failed:", e)
 
-    # 제휴 카드
-    if "{AFFILIATE_ITEMS}" in html:
-        html = html.replace("{AFFILIATE_ITEMS}", render_affiliate_items_block(category))
-    else:
-        html += "\n" + render_affiliate_items_block(category)
-
-    # ========= 휴머니징 + 카테고리별 참고자료 블록(전문 카테고리) =========
-    html = humanize_text(html)
-    html = attach_sources_if_needed(category, html)
-
-    # SEO/CTA/품질
-    html = inject_seo_meta(final_title, html, hero_url, keywords=seed_kw)
-    html = inject_cta_box(html, category, final_title, after_n=-1)
-    html = strengthen_body_for_quality(html, category, final_title)
-
-    # KO 구간만 폴리싱
-    def _polish_ko_only(s): 
-        return _apply_to_ko_segment(s, polish_korean_text_block)
-    html = _polish_ko_only(html)
+    # ─────────────────────────────────────────
+    # 7) SEO/CTA/품질 + 카테고리별 참고자료
+    # ─────────────────────────────────────────
+    try:
+        html = inject_seo_meta(title, html, hero_url, keywords=seed_kw)
+        html = inject_cta_box(html, category, title, after_n=-1)
+        html = strengthen_body_for_quality(html, category, title)
+        html = humanize_text(html)                 # 전체 자연화
+        html = attach_sources_if_needed(category, html)
+    except Exception as e:
+        print("[WARN] quality/seo pipeline failed:", e)
 
     # 분기별 사본(WP/블로거)
     ads_cfg = (cfg["ads"] or {}).get("adsense") or {}
@@ -3064,7 +3131,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         affiliates_insert_at="end", adsense_marker=ads_cfg.get("marker"),
         notice_marker=cfg["coupang_notice"].get("marker"),
     )
-    html_bt = normalize_images_for_blogger(unwrap_img_self_link(html))
+    html_bt_pre = normalize_images_for_blogger(unwrap_img_self_link(html))
     html_bt = inject_ads_and_affiliates(
         html=html_bt, adsense_code=None,
         notice_html=cfg["coupang_notice"]["notice_html"], category=category,
@@ -3073,7 +3140,18 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         affiliates_insert_at="end", adsense_marker=ads_cfg.get("marker"),
         notice_marker=cfg["coupang_notice"].get("marker"),
     )
-    html_bt = inject_adsense_balanced(html_bt, ads_cfg.get("client"), ads_cfg.get("slot"), max_ads=2)
+    html_bt = inject_adsense_balanced(html_bt, ads_client, ads_slot, max_ads=2)
+
+    # ─────────────────────────────────────────
+    # 9) KO 세그먼트만 최종 폴리싱 한 번 더
+    # ─────────────────────────────────────────
+    def _polish_ko_only(s): 
+        return _apply_to_ko_segment(s, polish_korean_text_block)
+
+    html    = _polish_ko_only(html)
+    html_wp = _polish_ko_only(html_wp)
+    html_bt = _polish_ko_only(html_bt)
+    print("[DEBUG] placeholder present in WP?", "__SELF_URL__" in html_wp)
 
     # ========= 퍼블리시 =========
     featured_id = None
@@ -3212,8 +3290,10 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     # 디버그 로그
     print("=== DEBUG PREBUILT ===")
     print("TITLE:", title)
-    print("BODY_PREVIEW:", re.sub(r'\s+', ' ', html)[:800])
+    print("IMG_QUERY_SAFE:", safe_q)
     print("HERO_URL:", hero_url)
+    print("BODY_EN_PREVIEW:", _first_text(body_en))
+    print("HTML_PREVIEW:", _first_text(html, 300))
 
     return {"category": category, "title": title, "slug": slug, "tistory_pack": pack_path}
 
