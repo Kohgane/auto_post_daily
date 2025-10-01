@@ -248,3 +248,34 @@ def build_dynamic_body(cat: str, mapping: dict) -> str:
         parts.append(refs_html)
     parts.append(footer)
     return "".join(parts)
+
+# --- EXPORT: image query for enrich_with_images -----------------------------
+def pick_img_query(category: str, title: str, seed_kw=None) -> str:
+    """
+    enrich_with_images() 에 넘길 이미지 검색용 쿼리 문자열을 만든다.
+    content_dynamic 이 모듈 import 실패/미구현 상태여도 동일 시그니처 보장.
+    """
+    seed_kw = seed_kw or []
+    cat = (category or "").strip().lower()
+    # 카테고리별 기본 키워드 보정
+    booster = {
+        "travel": ["city skyline", "old town", "street life"],
+        "kcafes": ["interior", "signature drink", "cozy"],
+        "tech": ["desk setup", "workflow", "app"],
+        "economy": ["charts", "dashboard"],
+        "crypto": ["bitcoin", "ethereum", "on-chain"],
+        "photography": ["composition", "street", "natural light"],
+        "koreanbeauty": ["routine", "skincare", "flatlay"],
+        "coffee": ["pour over", "v60", "barista"],
+        "books": ["reading", "library", "notebook"],
+        "health": ["mobility", "workout", "stretch"],
+        "fashion": ["lookbook", "capsule wardrobe"],
+        "movies": ["cinema still", "poster"],
+        "music": ["live stage", "album cover"],
+    }.get(cat, [])
+    parts = [title or "", category or ""] + list(seed_kw) + booster
+    # 공백 정리
+    q = " ".join([p for p in parts if p]).strip()
+    return q or (title or category or "blog")
+
+
