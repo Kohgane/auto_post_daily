@@ -248,47 +248,47 @@ jobs:
           [ -f "${REPORT}" ] || REPORT="out/last_run_report.json"
 
           TOTAL_POSTS=$(python - <<'PY' "${REPORT}" || true
-import json,sys; p=sys.argv[1]
-try:
-  d=json.load(open(p,encoding="utf-8"))
-  g=d.get("generated") or []
-  print(len(g))
-except Exception: print(0)
-PY
+          import json,sys; p=sys.argv[1]
+          try:
+            d=json.load(open(p,encoding="utf-8"))
+            g=d.get("generated") or []
+            print(len(g))
+          except Exception: print(0)
+          PY
           )
 
           LINKS=$(python - <<'PY' "${REPORT}" || true
-import json,sys
-p=sys.argv[1]
-try:
-  d=json.load(open(p,encoding="utf-8"))
-  g=d.get("generated") or []
-  out=[]
-  for it in g:
-    for k in ("wp_url","blogger_url","url","tistory_pack"):
-      if it.get(k): out.append(it[k]); break
-  print("\\n".join(out[:5]))
-except Exception: pass
-PY
+          import json,sys
+          p=sys.argv[1]
+          try:
+            d=json.load(open(p,encoding="utf-8"))
+            g=d.get("generated") or []
+          out=[]
+          for it in g:
+            for k in ("wp_url","blogger_url","url","tistory_pack"):
+          if it.get(k): out.append(it[k]); break
+            print("\\n".join(out[:5]))
+          except Exception: pass
+          PY
           )
 
           TAIL="$(tail -n 40 out/run.log 2>/dev/null || true)"
           ERR="$(grep -i -E 'error|failed|traceback' -n out/run.log 2>/dev/null | tail -n 20 || true)"
 
           MSG="[${STATUS}] ${{ github.repository }} #${{ github.run_number }}
-APPLY=${APPLY}
-Total posts: ${TOTAL_POSTS}
-Run: ${RUN_URL}
+          APPLY=${APPLY}
+          Total posts: ${TOTAL_POSTS}
+          Run: ${RUN_URL}
 
-Links:
-${LINKS:-<none>}
+          Links:
+          ${LINKS:-<none>}
 
-Last 40 lines:
-${TAIL}
+          Last 40 lines:
+          ${TAIL}
 
-Errors:
-${ERR:-<none>}
-"
+          Errors:
+          ${ERR:-<none>}
+          "
           curl -sS -4 -x "" \
             --data-urlencode "chat_id=${TG_CHAT_ID}" \
             --data-urlencode "text=${MSG}" \
