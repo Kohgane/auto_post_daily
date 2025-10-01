@@ -247,32 +247,76 @@ jobs:
           retention-days: 7
 
       # 텔레그램: 프록시/IPv6 무시 + 결과검증
-      - name: Telegram sendMessage (robust)
+      - name: Telegram summary (rich)
         if: always()
         env:
           TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           STATUS: ${{ job.status }}
         run: |
           set -euo pipefail
-          if [ -z "${TG_TOKEN:-}" ] || [ -z "${TG_CHAT_ID:-}" ]; then
-            echo "ℹ️ TELEGRAM secrets not set; skip."
-            exit 0
-          fi
-          MSG="[${STATUS}] ${{ github.repository }} #${{ github.run_number }} — ${APPLY}"
+
+          # 안전 가드
+          [ -n "${TG_TOKEN:-}" ] && [ -n "${TG_CHAT_ID:-}" ] || { echo "skip TG (no token/chat)"; exit 0; }
+
+          # 요약 데이터 만들기
+          REPORT="${{ steps.run.outputs.report }}"
+          [ -f "${REPORT}" ] || REPORT="out/last_run_report.json"
+
+          TOTAL_POSTS=$(python - <<'PY' "${REPORT}" || true
+import json,sys,os
+p = sys.argv[1] if len(sys.argv)>1 else "out/last_run_report.json"
+try:
+    d=json.load(open(p,encoding="utf-8"))
+    g=d.get("generated") or []
+    print(len(g))
+except Exception:
+    print(0)
+PY
+          )
+
+          # 링크 목록 (최대 5개)
+          LINKS=$(python - <<'PY' "${REPORT}" || true
+import json,sys
+p=sys.argv[1]
+try:
+  d=json.load(open(p,encoding="utf-8"))
+  g=d.get("generated") or []
+  out=[]
+  for it in g:
+    # 내가 쓰는 구조에 맞게: WP/Blogger 퍼머링크를 저장해두었다면 꺼내기
+    for k in ("wp_url","blogger_url","url","tistory_pack"):
+      if it.get(k):
+        out.append(it[k])
+        break
+  print("\\n".join(out[:5]))
+except Exception: pass
+PY
+          )
+
+          # 로그 꼬리 40줄 + 에러 20줄
+          TAIL="$(tail -n 40 out/run.log 2>/dev/null || true)"
+          ERR="$(grep -i -E 'error|failed|traceback' -n out/run.log 2>/dev/null | tail -n 20 || true)"
+
+          MSG="[$STATUS] ${{ github.repository }} #${{ github.run_number }}
+APPLY=${APPLY}
+Total posts: ${TOTAL_POSTS}
+Run: ${RUN_URL}
+
+Links (up to 5):
+${LINKS:-<none>}
+
+Last log lines:
+${TAIL}
+
+Errors:
+${ERR:-<none>}
+"
+          # 전송 (프록시/IPv6 우회)
           curl -4 -x "" -sS \
             --data-urlencode "chat_id=${TG_CHAT_ID}" \
             --data-urlencode "text=${MSG}" \
             --data-urlencode "disable_web_page_preview=true" \
             "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" \
-            | tee send.json
-          python - <<'PY'
-          import json,sys
-          try:
-            d=json.load(open("send.json"))
-            print("Telegram ok:", d.get("ok"))
-            if not d.get("ok"):
-              print("Response:", d)
-          except Exception as e:
-            print("Parse fail:", e)
-          PY
+            | tee send.json || true
