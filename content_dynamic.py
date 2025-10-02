@@ -14,6 +14,58 @@ try:
 except Exception:
     feedparser = None
 
+import datetime
+
+def _body_travel():
+    # 월별 국가 배정 (예: 2025-10 → 10월 = 10번째 국가)
+    countries = ["Japan","France","Brazil","Canada","Italy","Thailand",
+                 "Spain","Turkey","Mexico","Australia","Vietnam","Portugal"]
+    month_idx = datetime.datetime.utcnow().month % len(countries)
+    country = countries[month_idx]
+    
+    # 도시 목록 (간단 샘플, 실제는 캐싱 or API)
+    city_bank = {
+        "Japan": ["Tokyo","Osaka","Kyoto"],
+        "France": ["Paris","Lyon","Nice"],
+        "Brazil": ["Rio de Janeiro","São Paulo","Salvador"],
+        "Canada": ["Vancouver","Toronto","Montreal"],
+        # ... 이하 생략
+    }
+    cities = city_bank.get(country, ["Seoul","Busan"])
+    picks = random.sample(cities, k=min(2,len(cities)))
+    
+    title = f"{country} 여행 — {', '.join(picks)} 핵심 가이드"
+    body = (
+        f"<p>{country}의 대표 도시 {', '.join(picks)}를 2일 코스로 추천합니다.</p>"
+        "<h2>여행 팁</h2><ul>"
+        "<li>이동 시간 20분 이내로 묶어라</li>"
+        "<li>일출/야경 포인트 하루에 하나</li>"
+        "<li>지역 카페 1곳은 반드시 포함</li></ul>"
+    )
+    return title, body, f"{country} skyline travel"
+
+def _body_kcafes():
+    key = os.getenv("GOOGLE_MAPS_API_KEY")
+    if not key:
+        return "서울 카페 추천", "<p>API Key 없음 → 랜덤 카페 목록 사용</p>", "seoul cafe interior"
+    
+    try:
+        url = "https://maps.googleapis.com/maps/api/place/textsearch/json"
+        params = {"query": "서울 카페", "key": key, "language":"ko"}
+        r = requests.get(url, params=params, timeout=10).json()
+        cafes = [(c["name"], c.get("formatted_address","")) for c in r.get("results",[])]
+        if cafes:
+            picks = random.sample(cafes, k=min(3,len(cafes)))
+            lis = "".join(f"<li><b>{n}</b> — {addr}</li>" for n, addr in picks)
+            title = "서울 카페 추천 TOP 3"
+            body = "<h2>추천 카페</h2><ul>" + lis + "</ul>"
+            return title, body, "seoul cafe interior"
+    except Exception as e:
+        print("[WARN] Places API 실패:", e)
+    
+    # 폴백
+    return "서울 카페 추천", "<p>네트워크 제한으로 로컬 리스트에서 추천합니다.</p>", "korean cafe interior"
+
 # ---------------------- 공통 유틸 ----------------------
 
 def _strip_tags(s: str) -> str:
