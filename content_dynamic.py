@@ -174,18 +174,24 @@ def _wiki_summary(title_en: str):
 # ---------------------- 카테고리 별 동적 본문 ----------------------
 
 def _body_tech():
-    links = _hn_top(7)
-    title = f"지금 읽을 만한 테크 이슈 {max(3,len(links) or 5)}가지"
+    import random, feedparser
+    try:
+        rss = feedparser.parse("https://news.ycombinator.com/rss")
+        picks = [e.title for e in rss.entries[:5]]
+    except Exception:
+        picks=[]
+    if not picks:
+        picks = ["작게 자동화해서 하루 10분 절약하기","브라우저 확장으로 반복작업 줄이기","로컬 정리 자동화(다운로드 폴더)"]
+    random.shuffle(picks)
+    title = "오늘 바로 쓰는 자동화 한 가지"
     body = (
-        "<h2>핵심 링크</h2><ul>" + _li_links(links) + "</ul>"
-        "<h2>빠르게 보는 기준</h2>"
-        "<ul><li>문제 정의와 실패/교훈이 명확한가</li>"
-        "<li>데이터/측정/성능비 비교가 있는가</li>"
-        "<li>운영·보안·비용 관점에서 지속 가능한가</li></ul>"
+      f"<p>실제 시간을 줄이는 건 작은 자동화부터예요. 오늘은 ‘{picks[0]}’를 골라봅니다.</p>"
+      "<h2>3단계 실행</h2><ol>"
+      "<li>문제 한 줄 정의</li><li>도구 1개만 선택</li><li>내일을 위한 자동 실행 예약</li></ol>"
+      "<p>내일 시작이 쉬울수록 계속됩니다.</p>"
     )
-    pad = "<p><em>Tip:</em> 오늘 한 건만 골라 5문장 요약을 노트에 남겨두세요.</p>"
-    return title, _ensure_minlen(body, pad), "developer night code office"
-
+    return title, body, "workflow automation minimal setup"
+    
 def _body_crypto():
     rows = _coingecko_prices(("bitcoin","ethereum"))
     if rows:
@@ -211,68 +217,83 @@ def _body_crypto():
     return title, _ensure_minlen(body, pad), "bitcoin ethereum price chart"
 
 def _body_economy():
-    items = _google_news("금리 기준금리 물가 인플레이션", 6)
-    title = "금리·물가 빠르게 읽는 순서"
+    import random, datetime, feedparser, requests
+    # 1) 날짜/주차 라벨
+    today = datetime.date.today()
+    week_tag = f"W{today.isocalendar()[1]}"
+    # 2) 뉴스 헤드라인 (폴백 포함)
+    try:
+        rss = feedparser.parse("https://news.google.com/rss/search?q=금리+물가&hl=ko&gl=KR&ceid=KR:ko")
+        heads = [e.title for e in rss.entries[:5]]
+    except Exception:
+        heads = []
+    if not heads:
+        heads = ["이번 주 금리·물가 체크 포인트 3가지", "체감물가가 다른 이유", "그래프 읽는 순서: 기준금리→물가→실질"]
+    random.shuffle(heads)
+    # 3) 핵심 그래프 읽는 순서(매번 섞임)
+    checklist = [
+        "기준금리 발표 일정 확인 → 직후 국채금리/환율 방향",
+        "CPI 전월비·전년비를 동시에 보고 헤드라인과 코어 차이 체크",
+        "실질금리(명목금리-물가)로 자산군 민감도 가늠",
+        "물가 세부항목: 식료/에너지 제외 vs 포함"
+    ]
+    random.shuffle(checklist)
+    # 4) 본문 생성
+    title = f"금리·물가 빠르게 읽는 법 ({week_tag})"
+    li = "".join(f"<li>{x}</li>" for x in checklist[:3])
+    heads_html = "".join(f"<li>• {h}</li>" for h in heads[:3])
     body = (
-        "<h2>오늘의 헤드라인</h2><ul>" + _li_links(items) + "</ul>"
-        "<h2>읽는 순서</h2><ol>"
-        "<li><b>기준금리</b> 발표 → 10년물 국채금리</li>"
-        "<li><b>근원 물가</b>(서비스/주거) 추세</li>"
-        "<li><b>임금/고용</b> 선행지표</li>"
-        "<li><b>기대 인플레</b>와 자산군 반응</li>"
-        "</ol>"
-        "<p>숫자 하나보다 ‘방향·속도’를 보며 맥락을 잡으세요.</p>"
+        f"<p>이번 주 핵심: {heads[0] if heads else '발표 일정과 코어 지표를 동시에 보자'}.</p>"
+        "<h2>그래프 읽는 순서</h2><ul>" + li + "</ul>"
+        "<h2>관련 헤드라인</h2><ul>" + heads_html + "</ul>"
+        "<p>한 줄 요약: ‘기준금리→코어물가→실질금리’ 순으로 보면 대체로 갈피가 잡힙니다.</p>"
     )
-    pad = "<p><em>Tip:</em> 오늘은 기준금리와 10Y 국채 금리 스프레드를 메모해 보세요.</p>"
-    return title, _ensure_minlen(body, pad), "interest rates inflation macro"
+    imgq = "inflation interest rate chart macro"
+    return title, body, imgq
 
 def _body_travel():
-    # 랜덤 도시 → 위키 요약 + (있으면) 썸네일
-    candidates = ["Lisbon","Bangkok","Seoul","Istanbul","Vancouver","Buenos Aires",
-                  "Prague","Cape Town","Hanoi","Oslo","Taipei","Kuala Lumpur",
-                  "Tbilisi","Athens","Warsaw","Madrid","Tokyo","Sydney","Dublin",
-                  "Valencia","Porto","Budapest","Tallinn","Ljubljana","Reykjavik"]
-    city = random.choice(candidates)
-    summary, thumb = _wiki_summary(city)
-    title = f"{city} 2일 핵심 동선"
-    fig = f'<figure><img src="{thumb}" alt="{city}" style="width:100%;height:auto;border-radius:12px;"></figure>' if thumb else ""
+    import datetime, random
+    countries = ["Japan","France","Brazil","Canada","Italy","Thailand","Spain","Turkey","Mexico","Australia","Vietnam","Portugal"]
+    m = datetime.datetime.utcnow().month
+    country = countries[(m-1) % len(countries)]
+    city_bank = {
+        "Japan": ["Tokyo","Osaka","Kyoto"],
+        "France": ["Paris","Lyon","Nice"],
+        # ...
+    }
+    cities = city_bank.get(country, ["Seoul","Busan"])
+    picks = random.sample(cities, k=min(2,len(cities)))
+    title = f"{country} — {', '.join(picks)} 2일 코스"
     body = (
-        (fig or "")
-        + f"<p>{summary or city + '의 핵심을 두 줄로 정리해 봅니다.'}</p>"
-        "<h2>핵심 포인트</h2><ul>"
-        "<li>오프라인 지도 + 대중교통 카드 준비</li>"
-        "<li>일몰/야경 포인트 1곳 포함</li>"
-        "<li>도보 10분/이동 20분 이내로 동선 묶기</li>"
-        "</ul>"
-        "<h2>2일 템플릿</h2><ol>"
-        "<li>Day1: 시내 핵심(시장→랜드마크→공원)</li>"
-        "<li>Day2: 근교 반나절 + 뷰 좋은 카페</li>"
-        "</ol>"
+      f"<p>{country}의 {', '.join(picks)}를 2일로 압축합니다. ‘이동 20분 이내’ 원칙으로 동선을 묶어요.</p>"
+      "<h2>핵심 동선</h2><ul><li>아침: 지역 시장/공원</li><li>오후: 미술관/박물관</li><li>저녁: 시그니처 카페/바</li></ul>"
+      "<p>실패 없는 기본 흐름부터 시작하면 변형이 쉬워집니다.</p>"
     )
-    pad = "<p><em>Tip:</em> 첫날은 ‘적응·리듬’, 둘째 날은 ‘하이라이트’에 배분하세요.</p>"
-    return title, _ensure_minlen(body, pad), f"{city} skyline street"
-
+    return title, body, f"{country} {picks[0]} skyline"
+    
 def _body_kcafes():
-    # 간단 랜덤 + 체크리스트(추후 Places API 확장 용이)
-    cafes = [
-        ("Anthracite Hannam","스페셜티, 로스팅 강점"),
-        ("Cafe Onion Anguk","한옥 카페, 모닝빵 인기"),
-        ("Blue Bottle Seongsu","싱글오리진, 대기 대처 필요"),
-        ("Fritz Dohwa","크루아상, 클래식 로스팅"),
-        ("Greem Cafe","모노톤 인테리어, 사진 포인트")
-    ]
-    name, desc = random.choice(cafes)
-    title = f"{name} — 핵심 요약"
-    body = (
-        "<h2>요점</h2><ul>"
-        f"<li>{desc}</li><li>사진 포인트: 입구 사인/창가 좌석</li><li>혼잡 회피: 평일 오전 추천</li>"
-        "</ul>"
-        "<h2>체크리스트</h2><ul>"
-        "<li>원두/드립 메뉴</li><li>좌석/콘센트 위치</li><li>주변 산책/서점/전시장</li></ul>"
-    )
-    pad = "<p><em>Tip:</em> 첫 방문은 하우스 블렌드로 기준점을 잡으세요.</p>"
-    return title, _ensure_minlen(body, pad), f"{name} cafe interior"
-
+    import os, requests, random
+    key = os.getenv("GOOGLE_MAPS_API_KEY")
+    query = "서울 카페"
+    title = "서울 카페 추천"
+    if key:
+        try:
+            r = requests.get(
+                "https://maps.googleapis.com/maps/api/place/textsearch/json",
+                params={"query": query, "key": key, "language":"ko"}, timeout=12
+            ).json()
+            res = [(x["name"], x.get("formatted_address","")) for x in r.get("results",[])]
+        except Exception as e:
+            print("[WARN] Places error:", e); res=[]
+    else:
+        res=[]
+    if not res:
+        res = [("카페온", "서울시 어딘가"),("스탠다드커피바", "서울시 어딘가"),("프릳츠", "서울시 어딘가")]
+    picks = random.sample(res, k=min(3,len(res)))
+    items = "".join(f"<li><b>{n}</b> — {addr}</li>" for n,addr in picks)
+    body = "<p>분위기/좌석간격/채광 중심으로 골랐습니다.</p><h2>추천</h2><ul>"+items+"</ul>"
+    return title, body, "seoul cafe interior"
+    
 def _body_fashion():
     # Google News(영) or 기본 규칙
     items = _google_news("캡슐 워드로브 핏 가이드 컬러 이론", 5)
