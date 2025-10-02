@@ -2935,23 +2935,20 @@ def generate_post(category, cfg_auto):
     title_legacy, body_legacy, img_query_legacy, seed_kw = _call_legacy_generate_post_text(category, cfg_auto)
 
     # 2) 동적 본문 시도 (실패 시 레거시 그대로)
-    try:
-        dyn_body = build_dynamic_body(category, cfg_auto) or ""
-        if len(dyn_body.strip()) >= 200:
-            body_final = dyn_body
-        else:
-            body_final = body_legacy
-    except Exception as e:
-        print(f"[WARN] dynamic body failed, fallback to legacy: {e}")
-        body_final = body_legacy
-
-    # 3) 이미지 쿼리 정리 (레거시가 이미 제공하면 사용, 없으면 pick_img_query)
-    if not img_query_legacy or len(img_query_legacy.strip()) < 3:
-        img_query = pick_img_query(category, title_legacy, seed_kw)
-    else:
-        img_query = img_query_legacy
-
-    return title_legacy, body_final, img_query, seed_kw
+    import re
+    seed_kw = (cfg_auto.get("keyword_bank", {}).get(category, []) or [])[:3]
+    if build_dynamic_body is not None:
+        try:
+            dyn_title, dyn_body, img_q = build_dynamic_body(category)
+            if len(re.sub(r"(?is)<[^>]+>", "", dyn_body or "").strip()) >= 200:
+                return dyn_title, dyn_body, img_q, seed_kw
+        except Exception as e:
+            print("[WARN] dynamic body failed, fallback to legacy:", e)
+    title, body, seed_kw_legacy = __legacy_generate_post_text(category, cfg_auto)
+    if seed_kw_legacy: seed_kw = seed_kw_legacy
+    img_q = pick_img_query(category, title, seed_kw)
+            
+    return title, body, img_q, seed_kw
 
 # --- ADAPTERS: handle legacy/new return shapes safely -------------------------
 
