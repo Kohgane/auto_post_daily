@@ -2237,15 +2237,10 @@ def _call_legacy_generate(category, cfg_auto):
     else:
         raise RuntimeError(f"legacy returned empty/unsupported shape: {raw}")
 
-    # 기본값 보정
-    title = title or "Untitled"
-    body = body or ""
-    seed_kw = seed_kw or []
-    img_query = img_query or ""
-
-    return title, body, seed_kw, img_query
-    # def __legacy_generate_post_text(category, cfg_auto):
-    # ← 기존 generate_post_text의 ‘원본’ 함수 본문 전체를 그대로 둔다
+    return (title or "Untitled"), (body or ""), seed_kw or [], img_query or ""
+            
+# def __legacy_generate_post_text(category, cfg_auto):
+# ← 기존 generate_post_text의 ‘원본’ 함수 본문 전체를 그대로 둔다
 def __legacy_generate_post_text(category, cfg_auto):
     import random
     from datetime import datetime, timezone, timedelta
@@ -2969,7 +2964,7 @@ def generate_post(category, cfg_auto):
             
     # 1) 레거시 우선 확보(반환값 길이 유연 처리)
     try:
-        title_legacy, body_legacy, seed_kw_legacy = __legacy_generate_post_text(category, cfg_auto)
+        title_legacy, body_legacy, seed_kw_legacy, imgq_legacy = _call_legacy_generate(category, cfg_auto)
     except Exception:
         # 일부 리포지터리에서는 레거시가 (title, body)만 반환하는 경우가 있어 호환 처리
         tmp = __legacy_generate_post_text(category, cfg_auto)
