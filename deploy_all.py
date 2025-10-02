@@ -27,6 +27,14 @@ from cloudinary_uploader import init_cloudinary, upload_local_image
 # --- Tone / Prompt Builder & Post-Processing -----------------------------
 import re
 
+# === DYNAMIC CONTENT ENTRY (ensure import works) ===
+try:
+    from content_dynamic import build_dynamic_body, pick_img_query
+    DYNAMIC_OK = True
+except Exception as e:
+    print("[WARN] dynamic import failed:", e)
+    DYNAMIC_OK = False
+
 # 안전한 동적 본문/이미지 쿼리 import
 try:
     from content_dynamic import build_dynamic_body, pick_img_query
@@ -2931,8 +2939,39 @@ def generate_post(category, cfg_auto):
     3) 최종 (title, body, img_query, seed_kw) 반환
     """
     # 1) 레거시 우선 확보(반환값 길이 유연 처리)
-    
-    title_legacy, body_legacy, img_query_legacy, seed_kw = _call_legacy_generate_post_text(category, cfg_auto)
+    try:
+        title_legacy, body_legacy, seed_kw_legacy = __legacy_generate_post_text(category, cfg_auto)
+    except Exception:
+        # 일부 리포지터리에서는 레거시가 (title, body)만 반환하는 경우가 있어 호환 처리
+        tmp = __legacy_generate_post_text(category, cfg_auto)
+        if isinstance(tmp, tuple) and len(tmp) == 2:
+            title_legacy, body_legacy = tmp
+            seed_kw_legacy = []
+        else:
+            raise
+
+    # --- 본문은 동적을 1순위로 ---
+    dyn_body = ""
+    if DYNAMIC_OK:
+        try:
+            dyn_body = build_dynamic_body(category)  # ← 핵심: 외부소스 기반 본문
+            if not isinstance(dyn_body, str) or len(dyn_body.strip()) < 50:
+                print("[WARN] dynamic body too short, fallback → legacy")
+                dyn_body = ""
+        except Exception as e:
+            print("[WARN] dynamic body failed, fallback to legacy:", e)
+            dyn_body = ""
+
+    body = dyn_body if dyn_body else body_legacy
+
+    # 이미지 쿼리는 동적 > 레거시 순
+    if DYNAMIC_OK:
+        try:
+            img_query = pick_img_query(category, title_legacy, seed_kw_legacy)
+        except Exception:
+            img_query = f"{title_legacy} {category} " + " ".join(seed_kw_legacy or [])
+    else:
+        img_query = f"{title_legacy} {category} " + " ".join(seed_kw_legacy or [])
 
     # 2) 동적 본문 시도 (실패 시 레거시 그대로)
     import re
