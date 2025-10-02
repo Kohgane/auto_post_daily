@@ -1873,10 +1873,14 @@ def polish_korean_text_block(text: str) -> str:
 # ───────────────────────────────────────────────────────────────────────────────
 
 def openverse_search(query: str | list, size=3, min_width=1200):
+    """
+    Openverse 쿼리를 '짧고 단순하게' 던져서 400/503 빈도를 낮춘다.
+    실패 시 Unsplash(Source) → Picsum 순서로 폴백.
+    """
+    from urllib.parse import quote_plus
+
     def _unsplash_fallback(qtext: str):
-        from urllib.parse import quote_plus
-        cfg = env_cfg().get("fallback_images", {})
-        size_hint = (cfg or {}).get("unsplash_size", "1600x900")
+        size_hint = (env_cfg().get("fallback_images") or {}).get("unsplash_size", "1600x900")
         q_encoded = quote_plus(qtext or "blog")
         return [{"url": f"https://source.unsplash.com/{size_hint}/?{q_encoded}", "title":"photo","creator":"","source":"","thumbnail":"","width":0,"height":0}]
 
@@ -1885,11 +1889,17 @@ def openverse_search(query: str | list, size=3, min_width=1200):
     else:
         q_str = str(query or "")
 
+    # 너무 길면 80자로 절단 (중복 단어 제거)
+    q_str = " ".join(list(dict.fromkeys(q_str.split())))[:80]
+    if not q_str.strip():
+        q_str = "blog image"
+
     url = "https://api.openverse.engineering/v1/images"
     params = {"q": q_str, "size": max(1,int(size))*2, "format":"json", "license_type":"all"}
 
+    headers = {"User-Agent":"BlogAutoPublisher/2 (+https://github.com/)"}
     try:
-        r = requests.get(url, params=params, timeout=20)
+        r = requests.get(url, params=params, headers=headers, timeout=15)
         if r.status_code != 200:
             print(f"[WARN] Openverse non-200: {r.status_code} {r.url}")
             return _unsplash_fallback(q_str)
@@ -2004,7 +2014,9 @@ def fig_from_image(img, post_title: str | None = None, link_url: str | None = No
 
 
 def enrich_with_images(body: str, query: str, page_title: str, cld_cfg: dict, link_url: str = "__POST_URL__"):
-    imgs = openverse_search(query, size=6, min_width=800) or []
+    # 🔻 여기만 바꿈: 쿼리를 짧게 만들고 실패시 자동 폴백
+    safe_q = " ".join(str(query or "").split())[:80]
+    imgs = openverse_search(safe_q, size=6, min_width=800) or []
     if not imgs:
         imgs = [{"url": "https://picsum.photos/1600/900.jpg","title":"photo"}]
 
@@ -3244,8 +3256,11 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     except Exception as e:
         print("[WARN] quality/seo pipeline failed:", e)
 
+    # 8) 광고/제휴 사본 분기  ← 반드시 Blogger 로직보다 위에 위치
+    ads_cfg = (cfg.get("ads") or {}).get("adsense") or {}
+    ads_client, ads_slot = ads_cfg.get("client"), ads_cfg.get("slot")
+
     # 분기별 사본(WP/블로거)
-    ads_cfg = (cfg["ads"] or {}).get("adsense") or {}
     html_wp = inject_ads_and_affiliates(
         html=html, adsense_code=None,
         notice_html=cfg["coupang_notice"]["notice_html"], category=category,
