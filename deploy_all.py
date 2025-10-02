@@ -2936,7 +2936,37 @@ def generate_post(category, cfg_auto):
 
     # 2) 동적 본문 시도 (실패 시 레거시 그대로)
     import re
+    res = __legacy_generate_post_text(category, cfg_auto)
+
+    # tuple/list 로만 처리 가정
+    if not isinstance(res, (list, tuple)):
+        # 예외적 리턴 형태 방어
+        title = str(res) if res else f"{category} starter"
+        body = ""
+        seed_kw = []
+        img_query = f"{title} {category}"
+        return title, body, img_query, seed_kw
+
+    if len(res) == 4:
+        # 레거시가 (title, body, img_query, seed_kw) 를 반환하는 경우
+        title, body, img_query, seed_kw = res
+        if not img_query:
+            img_query = f"{title} {category} " + " ".join(seed_kw or [])
+        return title, body, img_query, seed_kw
+
+    if len(res) == 3:
+        # 레거시가 (title, body, seed_kw) 를 반환하는 경우
+        title, body, seed_kw = res
+        img_query = f"{title} {category} " + " ".join(seed_kw or [])
+        return title, body, img_query, seed_kw
+
+    # 예상 외 길이 방어: 앞 2개는 title/body, 나머지에서 seed_kw 추출 시도
+    title = res[0] if len(res) > 0 else f"{category} starter"
+    body  = res[1] if len(res) > 1 else ""
+    seed_kw = res[2] if len(res) > 2 and isinstance(res[2], (list, tuple)) else []
+    img_query = f"{title} {category} " + " ".join(seed_kw or [])
     seed_kw = (cfg_auto.get("keyword_bank", {}).get(category, []) or [])[:3]
+    
     if build_dynamic_body is not None:
         try:
             dyn_title, dyn_body, img_q = build_dynamic_body(category)
