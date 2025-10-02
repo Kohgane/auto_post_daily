@@ -2936,135 +2936,108 @@ def pick_next_category(auto_cfg):
     idx = (int(today) + salt) % len(rot)
     return rot[idx]
 
-def _call_legacy_en(category, cfg_auto):
+# --- deploy_all.py 내: 여기 두 함수만 교체 ---
+
+from datetime import datetime
+
+def _call_legacy_generate(category, cfg_auto):
     """
-    __legacy_generate_post_text가 무엇을 반환하든
-    (title, body, seed_kw) 3튜플로 강제 정규화.
+    레거시(__legacy_generate_post_text 또는 generate_post_text)가
+    무엇을 반환하든 (title, body, seed_kw, img_query)로 정규화해서 돌려준다.
     """
-    res = __legacy_generate_post_text(category, cfg_auto)
-    if res is None:
-        raise RuntimeError("__legacy_generate_post_text returned None (missing return?)")
+    # 1) 어떤 이름이 있는지 확인
+    fn = None
+    if "__legacy_generate_post_text" in globals():
+        fn = globals()["__legacy_generate_post_text"]
+    elif "generate_post_text" in globals():
+        fn = globals()["generate_post_text"]
 
-    # tuple/리스트만 허용
-    if not isinstance(res, (tuple, list)):
-        raise RuntimeError(f"Unexpected return type from __legacy_generate_post_text: {type(res)}")
+    if fn is None:
+        # 레거시 자체가 없으면 더미
+        t = f"{category.title()} ({datetime.utcnow().year})"
+        return (t, "<p>no content</p>", [], f"{t} {category}")
 
-    n = len(res)
-    if n == 3:
-        title, body, seed_kw = res
-        return title, body, seed_kw
-    if n == 4:
-        # 과거 버전(이미지쿼리까지 4개)도 호환
-        title, body, img_query, seed_kw = res
-        return title, body, img_query, seed_kw
+    try:
+        out = fn(category, cfg_auto)
+    except Exception as e:
+        print("[WARN] legacy call failed:", e)
+        t = f"{category.title()} ({datetime.utcnow().year})"
+        return (t, "<p>no content</p>", [], f"{t} {category}")
 
-    raise RuntimeError(f"Unexpected return length from __legacy_generate_post_text: {n} (expected 3 or 4)")
+    # 모양 정규화
+    if isinstance(out, (tuple, list)):
+        if len(out) == 4:
+            t, b, s3, s4 = out
+            # 과거에 (title, body, img_query, seed_kw) 또는 (title, body, seed_kw, img_query) 혼재
+            # img_query/seed_kw 판단
+            if isinstance(s3, str) and not isinstance(s4, str):
+                imgq, seed = s3, list(s4 or [])
+            elif isinstance(s4, str) and not isinstance(s3, str):
+                imgq, seed = s4, list(s3 or [])
+            else:
+                # 둘 다 str or 둘 다 list면 안전 기본값
+                seed = list(s3 if isinstance(s3, (list, tuple)) else (s4 if isinstance(s4,(list,tuple)) else []))
+                imgq = s4 if isinstance(s4, str) else (s3 if isinstance(s3, str) else None)
+            if not imgq:
+                imgq = " ".join([t, category] + (seed or []))[:80]
+            return (t, b, seed, imgq)
+        elif len(out) == 3:
+            t, b, seed = out
+            seed = list(seed or [])
+            imgq = " ".join([t, category] + seed)[:80]
+            return (t, b, seed, imgq)
+        elif len(out) == 2:
+            t, b = out
+            seed = []
+            imgq = " ".join([t, category])[:80]
+            return (t, b, seed, imgq)
 
-# --- [PATCH A] generate_post: 동적 본문 우선 ---
+    # 예외적인 형태
+    t = str(out[0]) if isinstance(out,(list,tuple)) and out else f"{category.title()}"
+    b = "<p>no content</p>"
+    seed=[]; imgq=" ".join([t, category])[:80]
+    return (t,b,seed,imgq)
+
+
 def generate_post(category, cfg_auto):
     """
-    1) content_dynamic.build_dynamic_body 가 있으면 그 결과를 사용(진짜 내용 바뀜)
-    2) 실패/비가용 시에만 레거시 타이틀/키워드로 fallback
+    분기 규칙:
+      - movies/music: reviews_dynamic 사용(실패 시 레거시)
+      - 그 외: content_dynamic.build_dynamic_body() 우선(실패 시 레거시)
+    최종 반환: (title, body, img_query, seed_kw)
     """
-    """
-    1) 먼저 레거시로 제목/본문/시드키워드/이미지쿼리 확보
-    2) 동적 본문(content_dynamic.build_dynamic_body)이 살아있으면 덮어써서 전문성 강화
-    3) 최종 (title, body, img_query, seed_kw) 반환
-    """
-     # 1) 레거시 정상화 (여기서 ValueError 방지)
+    cat = (category or "").lower().strip()
+
+    # 0) 레거시 안전값(최종 폴백) 확보
     title_legacy, body_legacy, seed_kw_legacy, imgq_legacy = _call_legacy_generate(category, cfg_auto)
-            
-    # 1) 레거시 우선 확보(반환값 길이 유연 처리)
-    try:
-        title_legacy, body_legacy, seed_kw_legacy, imgq_legacy = _call_legacy_generate(category, cfg_auto)
-    except Exception:
-        # 일부 리포지터리에서는 레거시가 (title, body)만 반환하는 경우가 있어 호환 처리
-        tmp = __legacy_generate_post_text(category, cfg_auto)
-        if isinstance(tmp, tuple) and len(tmp) == 2:
-            title_legacy, body_legacy = tmp
-            seed_kw_legacy = []
-        else:
-            raise
 
-    # 2) 동적 본문 시도
-    dyn_body = ""
+    # 1) 영화/음악 → 리뷰 엔진
+    if cat == "movies":
+        try:
+            from reviews_dynamic import build_movie_review_post
+            t, b, iq = build_movie_review_post()
+            return t, b, iq, (seed_kw_legacy or [])
+        except Exception as e:
+            print("[WARN] movie review build failed → fallback:", e)
+
+    if cat == "music":
+        try:
+            from reviews_dynamic import build_music_review_post
+            t, b, iq = build_music_review_post()
+            return t, b, iq, (seed_kw_legacy or [])
+        except Exception as e:
+            print("[WARN] music review build failed → fallback:", e)
+
+    # 2) 일반 카테고리 → 동적 엔진 우선
     try:
-        from content_dynamic import build_dynamic_body, pick_img_query
-        DYNAMIC_OK = True
+        from content_dynamic import build_dynamic_body
+        t, b, iq, kws = build_dynamic_body(category)
+        return t, b, iq, (kws or seed_kw_legacy or [])
     except Exception as e:
-        print("[WARN] dynamic import failed:", e)
-        DYNAMIC_OK = False
+        print("[WARN] dynamic body failed, fallback to legacy:", e)
 
-    if DYNAMIC_OK:
-        try:
-            dyn_body = build_dynamic_body(category)
-            # 너무 짧으면 레거시로 폴백 (본문이 안 바뀌는 체감 방지)
-            import re
-            plain = re.sub(r'(?is)<[^>]+>', '', dyn_body or '').strip()
-            if len(plain) < 120:
-                print("[WARN] dynamic body too short, fallback → legacy")
-                dyn_body = ""
-        except Exception as e:
-            print("[WARN] dynamic body failed, fallback to legacy:", e)
-            dyn_body = ""
-
-    body = dyn_body if dyn_body else body_legacy
-
-    # 2) 동적 본문 시도 (실패 시 레거시 그대로)
-    import re
-    res = __legacy_generate_post_text(category, cfg_auto)
-
-    # tuple/list 로만 처리 가정
-    if not isinstance(res, (list, tuple)):
-        # 예외적 리턴 형태 방어
-        title = str(res) if res else f"{category} starter"
-        body = ""
-        seed_kw = []
-        img_query = f"{title} {category}"
-        return title, body, img_query, seed_kw
-
-    if len(res) == 4:
-        # 레거시가 (title, body, img_query, seed_kw) 를 반환하는 경우
-        title, body, img_query, seed_kw = res
-        if not img_query:
-            img_query = f"{title} {category} " + " ".join(seed_kw or [])
-        return title, body, img_query, seed_kw
-
-    if len(res) == 3:
-        # 레거시가 (title, body, seed_kw) 를 반환하는 경우
-        title, body, seed_kw = res
-        img_query = f"{title} {category} " + " ".join(seed_kw or [])
-        return title, body, img_query, seed_kw
-
-    # 예상 외 길이 방어: 앞 2개는 title/body, 나머지에서 seed_kw 추출 시도
-    title = res[0] if len(res) > 0 else f"{category} starter"
-    body  = res[1] if len(res) > 1 else ""
-    seed_kw = res[2] if len(res) > 2 and isinstance(res[2], (list, tuple)) else []
-    img_query = f"{title} {category} " + " ".join(seed_kw or [])
-    seed_kw = (cfg_auto.get("keyword_bank", {}).get(category, []) or [])[:3]
-    
-    if build_dynamic_body is not None:
-        try:
-            dyn_title, dyn_body, img_q = build_dynamic_body(category)
-            if len(re.sub(r"(?is)<[^>]+>", "", dyn_body or "").strip()) >= 200:
-                return dyn_title, dyn_body, img_q, seed_kw
-        except Exception as e:
-            print("[WARN] dynamic body failed, fallback to legacy:", e)
-    title, body, seed_kw_legacy = __legacy_generate_post_text(category, cfg_auto)
-    if seed_kw_legacy: seed_kw = seed_kw_legacy
-    img_q = pick_img_query(category, title, seed_kw)
-            
-    # 3) 이미지 쿼리: 동적 > 레거시
-    if DYNAMIC_OK:
-        try:
-            img_query = pick_img_query(category, title_legacy, seed_kw_legacy) or imgq_legacy
-        except Exception:
-            img_query = imgq_legacy
-    else:
-        img_query = imgq_legacy
-
-    # 최종 반환 (deploy_all.py의 나머지 파이프라인 그대로 사용)
-    return title_legacy, body, img_query, seed_kw_legacy
+    # 3) 폴백: 레거시
+    return title_legacy, body_legacy, imgq_legacy, seed_kw_legacy
 
 # --- ADAPTERS: handle legacy/new return shapes safely -------------------------
 
