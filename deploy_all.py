@@ -2187,37 +2187,63 @@ def _human_title(category: str, seed_kw: list[str]) -> str:
         return f"{base} — {sub} ({year})"
     return f"{base} ({year})"
 
-def _call_legacy_generate_post_text(category, cfg_auto):
+# --- Legacy return-shape normalizer -----------------------------------------
+def _call_legacy_generate(category, cfg_auto):
     """
-    __legacy_generate_post_text 반환값이 2/3/4 튜플 등 혼재해도
-    (title, body, img_query, seed_kw) 4개로 정규화해서 돌려준다.
+    __legacy_generate_post_text(...) 가 리턴을 2/3/4개 등 다양하게 할 수 있어
+    여기서 항상 (title, body, seed_kw, img_query) 4원소로 '정규화'해서 돌려줌.
+    존재하지 않는 값은 안전한 기본값으로 채움.
     """
-    out = __legacy_generate_post_text(category, cfg_auto)
-    # tuple/리스트가 아닐 수도 있으니 케이스 분기
-    if isinstance(out, (tuple, list)):
-        if len(out) == 4:
-            title, body, img_query, seed_kw = out
-        elif len(out) == 3:
-            title, body, seed_kw = out
-            img_query = pick_img_query(category, title, seed_kw)
-        elif len(out) == 2:
-            title, body = out
-            seed_kw = []
-            img_query = pick_img_query(category, title, seed_kw)
-        else:
-            # 예상치 못한 길이 → 최대한 보정
-            title = out[0] if len(out) > 0 else "Untitled"
-            body = out[1] if len(out) > 1 else ""
-            seed_kw = out[2] if len(out) > 2 else []
-            img_query = out[3] if len(out) > 3 else pick_img_query(category, title, seed_kw)
-    else:
-        # 문자열 같은 경우 → 제목만 있고 본문 없음
-        title = str(out) if out else "Untitled"
-        body = ""
-        seed_kw = []
-        img_query = pick_img_query(category, title, seed_kw)
-    return title, body, img_query, seed_kw
+    raw = __legacy_generate_post_text(category, cfg_auto)
+    # 튜플/리스트가 아닐 수도 있을 때 대비
+    if not isinstance(raw, (tuple, list)):
+        raise RuntimeError(f"legacy returned non-sequence: {type(raw)}")
 
+    # 가능한 패턴:
+    # (title, body)
+    # (title, body, seed_kw)
+    # (title, body, seed_kw, img_query)
+    # (title, body, img_query, seed_kw) ← 순서가 뒤바뀐 경우도 가끔 있음
+    # 그 외 → 최대한 합리적으로 추정
+
+    title = body = img_query = None
+    seed_kw = []
+
+    n = len(raw)
+    if n == 2:
+        title, body = raw
+    elif n == 3:
+        title, body, third = raw
+        # third가 리스트/튜플이면 seed로 간주
+        if isinstance(third, (list, tuple)):
+            seed_kw = list(third)
+        else:
+            # 문자열이면 이미지쿼리로 처리
+            img_query = str(third)
+    elif n >= 4:
+        a, b, c, d = raw[0], raw[1], raw[2], raw[3]
+        title, body = a, b
+        # c/d 타입 보고 seed_kw / img_query 판별
+        if isinstance(c, (list, tuple)) and (isinstance(d, str) or d is None):
+            seed_kw = list(c)
+            img_query = d
+        elif isinstance(c, str) and isinstance(d, (list, tuple)):
+            img_query = c
+            seed_kw = list(d)
+        else:
+            # 모호하면 c를 seed로 시도, d를 이미지쿼리로
+            seed_kw = list(c) if isinstance(c, (list, tuple)) else []
+            img_query = d if isinstance(d, str) else (c if isinstance(c, str) else None)
+    else:
+        raise RuntimeError(f"legacy returned empty/unsupported shape: {raw}")
+
+    # 기본값 보정
+    title = title or "Untitled"
+    body = body or ""
+    seed_kw = seed_kw or []
+    img_query = img_query or ""
+
+    return title, body, seed_kw, img_query
     # def __legacy_generate_post_text(category, cfg_auto):
     # ← 기존 generate_post_text의 ‘원본’ 함수 본문 전체를 그대로 둔다
 def __legacy_generate_post_text(category, cfg_auto):
@@ -2938,6 +2964,9 @@ def generate_post(category, cfg_auto):
     2) 동적 본문(content_dynamic.build_dynamic_body)이 살아있으면 덮어써서 전문성 강화
     3) 최종 (title, body, img_query, seed_kw) 반환
     """
+     # 1) 레거시 정상화 (여기서 ValueError 방지)
+    title_legacy, body_legacy, seed_kw_legacy, imgq_legacy = _call_legacy_generate(category, cfg_auto)
+            
     # 1) 레거시 우선 확보(반환값 길이 유연 처리)
     try:
         title_legacy, body_legacy, seed_kw_legacy = __legacy_generate_post_text(category, cfg_auto)
@@ -2950,12 +2979,22 @@ def generate_post(category, cfg_auto):
         else:
             raise
 
-    # --- 본문은 동적을 1순위로 ---
+    # 2) 동적 본문 시도
     dyn_body = ""
+    try:
+        from content_dynamic import build_dynamic_body, pick_img_query
+        DYNAMIC_OK = True
+    except Exception as e:
+        print("[WARN] dynamic import failed:", e)
+        DYNAMIC_OK = False
+
     if DYNAMIC_OK:
         try:
-            dyn_body = build_dynamic_body(category)  # ← 핵심: 외부소스 기반 본문
-            if not isinstance(dyn_body, str) or len(dyn_body.strip()) < 50:
+            dyn_body = build_dynamic_body(category)
+            # 너무 짧으면 레거시로 폴백 (본문이 안 바뀌는 체감 방지)
+            import re
+            plain = re.sub(r'(?is)<[^>]+>', '', dyn_body or '').strip()
+            if len(plain) < 120:
                 print("[WARN] dynamic body too short, fallback → legacy")
                 dyn_body = ""
         except Exception as e:
@@ -2963,15 +3002,6 @@ def generate_post(category, cfg_auto):
             dyn_body = ""
 
     body = dyn_body if dyn_body else body_legacy
-
-    # 이미지 쿼리는 동적 > 레거시 순
-    if DYNAMIC_OK:
-        try:
-            img_query = pick_img_query(category, title_legacy, seed_kw_legacy)
-        except Exception:
-            img_query = f"{title_legacy} {category} " + " ".join(seed_kw_legacy or [])
-    else:
-        img_query = f"{title_legacy} {category} " + " ".join(seed_kw_legacy or [])
 
     # 2) 동적 본문 시도 (실패 시 레거시 그대로)
     import re
@@ -3017,7 +3047,17 @@ def generate_post(category, cfg_auto):
     if seed_kw_legacy: seed_kw = seed_kw_legacy
     img_q = pick_img_query(category, title, seed_kw)
             
-    return title, body, img_q, seed_kw
+    # 3) 이미지 쿼리: 동적 > 레거시
+    if DYNAMIC_OK:
+        try:
+            img_query = pick_img_query(category, title_legacy, seed_kw_legacy) or imgq_legacy
+        except Exception:
+            img_query = imgq_legacy
+    else:
+        img_query = imgq_legacy
+
+    # 최종 반환 (deploy_all.py의 나머지 파이프라인 그대로 사용)
+    return title_legacy, body, img_query, seed_kw_legacy
 
 # --- ADAPTERS: handle legacy/new return shapes safely -------------------------
 
