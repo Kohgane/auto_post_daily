@@ -1,281 +1,355 @@
 # -*- coding: utf-8 -*-
-import re
-import random
+"""
+모든 카테고리 동적 본문 생성기
+- 네트워크 가능: 외부 공개 API/RSS/위키로 매번 달라지는 내용
+- 네트워크 불가: 안전한 체크리스트/요령으로 의미 있는 본문 보장
+- 반환형: (title:str, body_html:str, img_query:str)
+"""
+import re, random, html
 import requests
-import xml.etree.ElementTree as ET
-from datetime import datetime, date
 
-# -----------------------
-# A. intent 분류
-# -----------------------
-def parse_title_intent(title: str, category: str) -> str:
-    t = (title or "").lower()
-    c = (category or "").lower()
+# RSS 파서는 있으면 사용(변동 콘텐츠 ↑), 없으면 안전하게 생략
+try:
+    import feedparser
+except Exception:
+    feedparser = None
 
-    if c == "economy":
-        if re.search(r"(물가|inflation|cpi|ppi|core)", t):
-            return "economy_inflation"
-        if re.search(r"(금리|interest|yield|curve|점도표|스프레드)", t):
-            return "economy_rates"
-        if re.search(r"(경기|cycle|recession|확장|둔화|피크|저점)", t):
-            return "economy_cycle"
-        return "economy_general"
+# ---------------------- 공통 유틸 ----------------------
 
-    if c == "tech":
-        if re.search(r"(보안|security|취약점|해킹|owasp|nist)", t):
-            return "tech_security"
-        if re.search(r"(ai|머신러닝|ml|딥러닝|llm|agent)", t):
-            return "tech_ai"
-        return "tech_general"
+def _strip_tags(s: str) -> str:
+    return re.sub(r"(?is)<[^>]+>", " ", s or "")
 
-    if c == "crypto":
-        if re.search(r"(defi|dex|staking|yield|amm|rwa)", t):
-            return "crypto_defi"
-        if re.search(r"(nft|ordinal|메타버스)", t):
-            return "crypto_nft"
-        if re.search(r"(지갑|wallet|ledger|trezor|seed)", t):
-            return "crypto_wallet"
-        return "crypto_general"
+def _ensure_minlen(body: str, pad_html: str, min_chars: int = 500) -> str:
+    """본문이 짧을 때 보강 텍스트를 덧붙여 밀도/길이 확보"""
+    if len(_strip_tags(body)) >= min_chars:
+        return body
+    return body + pad_html
 
-    if c in ["kcafes", "coffee"]:
-        return "lifestyle_cafe"
-    if c == "travel":
-        return "lifestyle_travel"
-    if c == "fashion":
-        return "lifestyle_fashion"
-    if c == "photography":
-        return "lifestyle_photo"
-
-    return f"{c}_general"
-
-
-# -----------------------
-# B. 참고자료 (뉴스 → 실패 시 fallback)
-# -----------------------
-def fetch_news_snippets(query: str, max_items: int = 3):
-    import time
-    url = (
-        "https://news.google.com/rss/search"
-        f"?q={requests.utils.quote(query)}&hl=ko&gl=KR&ceid=KR:ko"
+def _li_links(pairs):
+    if not pairs:
+        return "<li>네트워크 제한으로 링크를 불러오지 못했습니다.</li>"
+    return "".join(
+        f'<li><a href="{u}" target="_blank" rel="noopener">{html.escape(t)}</a></li>'
+        for t, u in pairs
     )
-    headers = {
-        "User-Agent": "Mozilla/5.0 (compatible; AutoPublisher/2.0; +https://github.com/)",
-        "Accept": "application/rss+xml, application/xml;q=0.9, */*;q=0.8",
-        "Referer": "https://news.google.com/",
-        "Cache-Control": "no-cache",
-        "Pragma": "no-cache",
-    }
-    for attempt in range(3):
-        try:
-            r = requests.get(url, headers=headers, timeout=12)
-            if r.status_code in (429, 403):
-                time.sleep(2 * (attempt + 1))
-                continue
-            r.raise_for_status()
-            text = r.text
-            if "<rss" not in text.lower():
-                raise ValueError("Not RSS content")
-            root = ET.fromstring(text)
-            items = []
-            for item in root.findall(".//item")[:max_items]:
-                items.append({
-                    "title": (item.findtext("title") or "").strip(),
-                    "link": (item.findtext("link") or "").strip(),
-                    "desc": (item.findtext("description") or "").strip()
-                })
-            if items:
-                return items
-        except Exception:
-            time.sleep(1.2 * (attempt + 1))
-            continue
-    return []
 
-
-_FALLBACK_REFS = {
-    "economy": [
-        {"title": "OECD 물가지표", "link": "https://data.oecd.org/price/inflation-cpi.htm"},
-        {"title": "FRED Yield Curve", "link": "https://fred.stlouisfed.org/categories/115"},
-    ],
-    "crypto": [
-        {"title": "DefiLlama Dashboard", "link": "https://defillama.com/"},
-        {"title": "Etherscan On-chain Charts", "link": "https://etherscan.io/charts"},
-    ],
-    "tech": [
-        {"title": "OWASP Top 10", "link": "https://owasp.org/www-project-top-ten/"},
-        {"title": "NIST CSF", "link": "https://www.nist.gov/cyberframework"},
-    ],
-    "fashion": [
-        {"title": "Vogue Runway", "link": "https://www.vogue.com/fashion-shows"},
-    ],
-    "coffee": [
-        {"title": "Coffee Chemistry", "link": "https://coffeechemistry.com/"},
-    ],
-    "koreanbeauty": [
-        {"title": "INCIDecoder", "link": "https://incidecoder.com/"},
-    ],
-    "photography": [
-        {"title": "DPReview", "link": "https://www.dpreview.com/"},
-    ],
-    "travel": [
-        {"title": "Lonely Planet", "link": "https://www.lonelyplanet.com/"},
-    ],
-}
-
-
-def build_refs_html(title_or_cat: str, cat: str) -> str:
-    refs = fetch_news_snippets(title_or_cat, max_items=3)
-    if not refs:
-        refs = _FALLBACK_REFS.get(cat, [])
-    if not refs:
-        return ""
-    html = "<h3>참고 자료</h3><ul>"
-    for r in refs:
-        html += (
-            f"<li><b>{r['title']}</b> "
-            f"<a href='{r['link']}' target='_blank' rel='noopener'>원문</a></li>"
-        )
-    html += "</ul>"
-    return html
-
-
-# -----------------------
-# C. 블록 생성기 (라이프스타일 = 정보제공, 전문 = 해설)
-# -----------------------
-def build_actionable_blocks(intent: str) -> list[str]:
-    blocks: list[str] = []
-
-    # 라이프스타일
-    if intent == "lifestyle_cafe":
-        blocks += [
-            "<h3>요즘 인기 있는 카페</h3><ul><li>루프탑 뷰 카페</li><li>디저트 전문 카페</li><li>브런치 카페</li></ul>",
-            "<h3>방문 팁</h3><p>주말 대기 길어짐 → 평일 오후 추천</p>",
-            "<h3>위치/교통</h3><p>지하철역 도보 5분 내, 주차 확인</p>",
-        ]
-    elif intent == "lifestyle_travel":
-        blocks += [
-            "<h3>추천 도시</h3><ul><li>파리 – 미술관</li><li>프라하 – 야경</li><li>바르셀로나 – 건축</li></ul>",
-            "<h3>여행 팁</h3><p>환율·비자·날씨 체크</p>",
-            "<h3>예산</h3><p>항공+숙박 평균 150만원선</p>",
-        ]
-    elif intent == "lifestyle_fashion":
-        blocks += [
-            "<h3>이번 시즌 트렌드</h3><ul><li>컬러: 올리브그린</li><li>패턴: 체크</li><li>소재: 울 블렌드</li></ul>",
-            "<h3>추천 브랜드</h3><p>스투시, 아크네, 로컬 스트리트</p>",
-        ]
-    elif intent == "lifestyle_photo":
-        blocks += [
-            "<h3>추천 장비</h3><p>입문: 소니 A6400 / 캐논 R10</p>",
-            "<h3>촬영 팁</h3><p>ISO 낮게, 삼각대 필수, 역광 피하기</p>",
-            "<h3>편집 루틴</h3><p>노출→화이트밸런스→샤프닝</p>",
-        ]
-
-    # 경제
-    elif intent == "economy_inflation":
-        blocks += [
-            "<h3>근원 CPI 분해</h3><p>서비스(주거비) vs 상품(에너지)로 분리해 추세 확인</p>",
-            "<h3>계산 공식</h3><p>YoY = (올해/작년) - 1, MoM = 계절조정 1개월 변화율</p>",
-            "<h3>체크포인트</h3><ul><li>3M SAAR(연율)</li><li>주거비 래그</li><li>기대 인플레(TIPS)</li></ul>",
-        ]
-    elif intent == "economy_rates":
-        blocks += [
-            "<h3>수익률곡선</h3><p>2y-10y, 3m-10y 스프레드 동시 관찰</p>",
-            "<h3>TIPS</h3><p>실질금리·브레이크이븐으로 정책 기대 추정</p>",
-            "<h3>시장 vs 연준</h3><p>점도표와 선물시장(FedWatch) 비교</p>",
-        ]
-    elif intent == "economy_cycle":
-        blocks += [
-            "<h3>선행지표</h3><p>PMI/ISM, 신규주문, 주간실업수당</p>",
-            "<h3>후행지표</h3><p>실업률, GDP 확정치</p>",
-            "<h3>읽는 순서</h3><p>선행→동행→후행</p>",
-        ]
-
-    # 암호화폐
-    elif intent == "crypto_defi":
-        blocks += [
-            "<h3>TVL 추적</h3><p>DefiLlama에서 체인별 TVL 확인</p>",
-            "<h3>리스크 관리</h3><p>Allowance revoke(권한 리보크) 주기적으로 수행</p>",
-            "<h3>거버넌스</h3><p>토큰 인플레이션률과 투표 집중도 체크</p>",
-        ]
-    elif intent == "crypto_wallet":
-        blocks += [
-            "<h3>지갑 보안</h3><p>하드웨어 지갑 사용, 멀티시그 권장</p>",
-            "<h3>피싱 예방</h3><p>도메인 화이트리스트, 서명 범위 확인</p>",
-        ]
-    elif intent == "crypto_nft":
-        blocks += [
-            "<h3>NFT 지표</h3><p>홀더 분포·세컨더리 거래량</p>",
-            "<h3>RWA</h3><p>실물자산토큰화 동향</p>",
-        ]
-
-    # 테크
-    elif intent == "tech_security":
-        blocks += [
-            "<h3>OWASP Top 10</h3><p>Injection / Broken Auth / XSS 등 취약점 체킹</p>",
-            "<h3>NIST CSF</h3><p>Identify–Protect–Detect–Respond–Recover</p>",
-            "<h3>실전</h3><p>CI/CD에 SAST/DAST 통합</p>",
-        ]
-    elif intent == "tech_ai":
-        blocks += [
-            "<h3>LLM 트렌드</h3><p>깃허브 스타·ArXiv 팔로업</p>",
-            "<h3>적용</h3><p>작은 POC로 리스크 줄이기</p>",
-        ]
-
-    else:
-        blocks += ["<p>정보 준비 중</p>"]
-
-    return blocks
-
-
-# -----------------------
-# D. 본문 조립
-# -----------------------
-def build_refs_and_footer(cat: str) -> str:
-    cat_display = {"crypto": "암호화폐"}.get(cat, cat)
-    return f"<p style='color:#666'>카테고리: {cat_display} · 업데이트: {datetime.utcnow().strftime('%Y-%m-%d')}</p>"
-
-
-def build_dynamic_body(cat: str, mapping: dict) -> str:
-    title = mapping.get("TITLE", "")
-    intent = parse_title_intent(title, cat)
-    blocks = build_actionable_blocks(intent)
-    refs_html = build_refs_html(title or cat, cat)
-    footer = build_refs_and_footer(cat)
-
-    parts = []
-    parts.append(f"<h2>{title}</h2>")
-    parts.extend(blocks)
-    if refs_html:
-        parts.append(refs_html)
-    parts.append(footer)
-    return "".join(parts)
-
-# --- EXPORT: image query for enrich_with_images -----------------------------
 def pick_img_query(category: str, title: str, seed_kw=None) -> str:
-    """
-    enrich_with_images() 에 넘길 이미지 검색용 쿼리 문자열을 만든다.
-    content_dynamic 이 모듈 import 실패/미구현 상태여도 동일 시그니처 보장.
-    """
-    seed_kw = seed_kw or []
-    cat = (category or "").strip().lower()
-    # 카테고리별 기본 키워드 보정
-    booster = {
-        "travel": ["city skyline", "old town", "street life"],
-        "kcafes": ["interior", "signature drink", "cozy"],
-        "tech": ["desk setup", "workflow", "app"],
-        "economy": ["charts", "dashboard"],
-        "crypto": ["bitcoin", "ethereum", "on-chain"],
-        "photography": ["composition", "street", "natural light"],
-        "koreanbeauty": ["routine", "skincare", "flatlay"],
-        "coffee": ["pour over", "v60", "barista"],
-        "books": ["reading", "library", "notebook"],
-        "health": ["mobility", "workout", "stretch"],
-        "fashion": ["lookbook", "capsule wardrobe"],
-        "movies": ["cinema still", "poster"],
-        "music": ["live stage", "album cover"],
-    }.get(cat, [])
-    parts = [title or "", category or ""] + list(seed_kw) + booster
-    # 공백 정리
-    q = " ".join([p for p in parts if p]).strip()
-    return q or (title or category or "blog")
+    base = {
+        "tech": "developer coding night office",
+        "economy": "macro economy interest rates inflation newspaper",
+        "crypto": "bitcoin ethereum price chart",
+        "travel": "city skyline street market",
+        "kcafes": "korean cafe interior latte",
+        "coffee": "pour over v60 barista",
+        "koreanbeauty": "kbeauty skincare flatlay",
+        "photography": "street photography composition",
+        "books": "reading desk notebook lamp",
+        "music": "vinyl record player synth",
+        "movies": "cinema screen film still",
+        "health": "fitness mobility stretching",
+        "self-improvement": "habit tracker routine",
+        "fashion": "capsule wardrobe neutral outfit"
+    }.get((category or "").lower(), title or "blog hero")
+    if seed_kw:
+        base += " " + " ".join(seed_kw[:2])
+    return base
 
+# ---------------------- 외부 소스 헬퍼 ----------------------
 
+def _hn_top(n=6):
+    try:
+        ids = requests.get(
+            "https://hacker-news.firebaseio.com/v0/topstories.json",
+            timeout=12
+        ).json()[: n*2]
+        out = []
+        for id_ in ids:
+            it = requests.get(
+                f"https://hacker-news.firebaseio.com/v0/item/{id_}.json",
+                timeout=12
+            ).json()
+            if it and it.get("title") and it.get("url"):
+                out.append((it["title"], it["url"]))
+            if len(out) >= n:
+                break
+        return out
+    except Exception:
+        return []
+
+def _coingecko_prices(symbols=("bitcoin","ethereum")):
+    try:
+        j = requests.get(
+            "https://api.coingecko.com/api/v3/simple/price",
+            params={
+                "ids": ",".join(symbols),
+                "vs_currencies": "usd,krw",
+                "include_24hr_change": "true",
+            },
+            timeout=12,
+        ).json()
+        rows = []
+        for sid in symbols:
+            d = j.get(sid, {})
+            if d:
+                rows.append(
+                    (sid.title(), d.get("usd"), d.get("usd_24h_change"), d.get("krw"))
+                )
+        return rows
+    except Exception:
+        return []
+
+def _google_news(query_ko: str, n=6):
+    if not feedparser:
+        return []
+    try:
+        feed = feedparser.parse(
+            "https://news.google.com/rss/search?q="
+            + requests.utils.quote(query_ko)
+            + "&hl=ko"
+        )
+        return [(e.title, e.link) for e in feed.entries[:n]]
+    except Exception:
+        return []
+
+def _wiki_summary(title_en: str):
+    try:
+        url = "https://en.wikipedia.org/api/rest_v1/page/summary/" + requests.utils.quote(title_en)
+        j = requests.get(url, timeout=12, headers={"accept":"application/json"}).json()
+        return j.get("extract"), (j.get("thumbnail") or {}).get("source")
+    except Exception:
+        return None, None
+
+# ---------------------- 카테고리 별 동적 본문 ----------------------
+
+def _body_tech():
+    links = _hn_top(7)
+    title = f"지금 읽을 만한 테크 이슈 {max(3,len(links) or 5)}가지"
+    body = (
+        "<h2>핵심 링크</h2><ul>" + _li_links(links) + "</ul>"
+        "<h2>빠르게 보는 기준</h2>"
+        "<ul><li>문제 정의와 실패/교훈이 명확한가</li>"
+        "<li>데이터/측정/성능비 비교가 있는가</li>"
+        "<li>운영·보안·비용 관점에서 지속 가능한가</li></ul>"
+    )
+    pad = "<p><em>Tip:</em> 오늘 한 건만 골라 5문장 요약을 노트에 남겨두세요.</p>"
+    return title, _ensure_minlen(body, pad), "developer night code office"
+
+def _body_crypto():
+    rows = _coingecko_prices(("bitcoin","ethereum"))
+    if rows:
+        lis = "".join(
+            f"<li><b>{name}</b> — ${usd:,.2f} (₩{(krw or 0):,.0f}) "
+            + (f" / 24h: {chg:+.2f}%" if chg is not None else "")
+            + "</li>"
+            for name, usd, chg, krw in rows
+        )
+    else:
+        lis = "<li>가격 데이터를 불러오지 못했습니다.</li>"
+    title = "암호화폐 시세 — BTC/ETH 스냅샷"
+    body = (
+        "<h2>시세</h2><ul>" + lis + "</ul>"
+        "<h2>해석 프레임</h2><ul>"
+        "<li>위치: (현재가 – 전고점)/전저점</li>"
+        "<li>변동성: 24h 변화율이 클수록 포지션 축소</li>"
+        "<li>거버넌스/보안/출금 가능성 체크</li>"
+        "</ul>"
+        "<p>데이터는 Coingecko 공개 API 기준입니다.</p>"
+    )
+    pad = "<p><em>Tip:</em> 실거래 전 수수료/슬리피지/출금 수수료를 시뮬레이션하세요.</p>"
+    return title, _ensure_minlen(body, pad), "bitcoin ethereum price chart"
+
+def _body_economy():
+    items = _google_news("금리 기준금리 물가 인플레이션", 6)
+    title = "금리·물가 빠르게 읽는 순서"
+    body = (
+        "<h2>오늘의 헤드라인</h2><ul>" + _li_links(items) + "</ul>"
+        "<h2>읽는 순서</h2><ol>"
+        "<li><b>기준금리</b> 발표 → 10년물 국채금리</li>"
+        "<li><b>근원 물가</b>(서비스/주거) 추세</li>"
+        "<li><b>임금/고용</b> 선행지표</li>"
+        "<li><b>기대 인플레</b>와 자산군 반응</li>"
+        "</ol>"
+        "<p>숫자 하나보다 ‘방향·속도’를 보며 맥락을 잡으세요.</p>"
+    )
+    pad = "<p><em>Tip:</em> 오늘은 기준금리와 10Y 국채 금리 스프레드를 메모해 보세요.</p>"
+    return title, _ensure_minlen(body, pad), "interest rates inflation macro"
+
+def _body_travel():
+    # 랜덤 도시 → 위키 요약 + (있으면) 썸네일
+    candidates = ["Lisbon","Bangkok","Seoul","Istanbul","Vancouver","Buenos Aires",
+                  "Prague","Cape Town","Hanoi","Oslo","Taipei","Kuala Lumpur",
+                  "Tbilisi","Athens","Warsaw","Madrid","Tokyo","Sydney","Dublin",
+                  "Valencia","Porto","Budapest","Tallinn","Ljubljana","Reykjavik"]
+    city = random.choice(candidates)
+    summary, thumb = _wiki_summary(city)
+    title = f"{city} 2일 핵심 동선"
+    fig = f'<figure><img src="{thumb}" alt="{city}" style="width:100%;height:auto;border-radius:12px;"></figure>' if thumb else ""
+    body = (
+        (fig or "")
+        + f"<p>{summary or city + '의 핵심을 두 줄로 정리해 봅니다.'}</p>"
+        "<h2>핵심 포인트</h2><ul>"
+        "<li>오프라인 지도 + 대중교통 카드 준비</li>"
+        "<li>일몰/야경 포인트 1곳 포함</li>"
+        "<li>도보 10분/이동 20분 이내로 동선 묶기</li>"
+        "</ul>"
+        "<h2>2일 템플릿</h2><ol>"
+        "<li>Day1: 시내 핵심(시장→랜드마크→공원)</li>"
+        "<li>Day2: 근교 반나절 + 뷰 좋은 카페</li>"
+        "</ol>"
+    )
+    pad = "<p><em>Tip:</em> 첫날은 ‘적응·리듬’, 둘째 날은 ‘하이라이트’에 배분하세요.</p>"
+    return title, _ensure_minlen(body, pad), f"{city} skyline street"
+
+def _body_kcafes():
+    # 간단 랜덤 + 체크리스트(추후 Places API 확장 용이)
+    cafes = [
+        ("Anthracite Hannam","스페셜티, 로스팅 강점"),
+        ("Cafe Onion Anguk","한옥 카페, 모닝빵 인기"),
+        ("Blue Bottle Seongsu","싱글오리진, 대기 대처 필요"),
+        ("Fritz Dohwa","크루아상, 클래식 로스팅"),
+        ("Greem Cafe","모노톤 인테리어, 사진 포인트")
+    ]
+    name, desc = random.choice(cafes)
+    title = f"{name} — 핵심 요약"
+    body = (
+        "<h2>요점</h2><ul>"
+        f"<li>{desc}</li><li>사진 포인트: 입구 사인/창가 좌석</li><li>혼잡 회피: 평일 오전 추천</li>"
+        "</ul>"
+        "<h2>체크리스트</h2><ul>"
+        "<li>원두/드립 메뉴</li><li>좌석/콘센트 위치</li><li>주변 산책/서점/전시장</li></ul>"
+    )
+    pad = "<p><em>Tip:</em> 첫 방문은 하우스 블렌드로 기준점을 잡으세요.</p>"
+    return title, _ensure_minlen(body, pad), f"{name} cafe interior"
+
+def _body_fashion():
+    # Google News(영) or 기본 규칙
+    items = _google_news("캡슐 워드로브 핏 가이드 컬러 이론", 5)
+    title = "캡슐 워드로브: 시작 순서"
+    rules = (
+        "<ol><li>보풀·늘어남 점검 → 불용 의류 제거</li>"
+        "<li>상·하의 3:2 비율, 중립색 중심</li>"
+        "<li>신발 2, 아우터 1, 팬츠 2, 탑 3</li>"
+        "<li>수선/핏 우선(길이·허리·소매)</li></ol>"
+    )
+    body = (
+        "<h2>빠른 시작</h2>" + rules +
+        "<h2>참고 읽을거리</h2><ul>" + _li_links(items) + "</ul>"
+    )
+    pad = "<p><em>Tip:</em> ‘일주일 코디 7장’만 먼저 찍어 보세요. 빈칸이 기준이 됩니다.</p>"
+    return title, _ensure_minlen(body, pad), "capsule wardrobe neutral outfit"
+
+def _body_coffee():
+    title = "핸드드립(브루잉) — 초보 레시피"
+    body = (
+        "<h2>레시피(1인)</h2><ul>"
+        "<li>원두 15g, 물 240g(96℃)</li>"
+        "<li>30g 블룸(30초) → 120g → 240g 순</li>"
+        "<li>3:00 ±15초 내 추출 마무리</li></ul>"
+        "<h2>체크</h2><ul>"
+        "<li>산뜻하면 분쇄 굵게, 밍밍하면 더 곱게</li>"
+        "<li>쓴맛↑이면 온도↓/비율↑</li></ul>"
+    )
+    pad = "<p><em>Tip:</em> 물/분쇄/비율 한 가지만 하루에 한 번 바꿔 기록하세요.</p>"
+    return title, _ensure_minlen(body, pad), "pour over v60 barista"
+
+def _body_kbeauty():
+    title = "K-Beauty 아침 루틴(5분)"
+    body = (
+        "<h2>루틴</h2><ol>"
+        "<li>세안(미온수/약산성)</li><li>에센스</li><li>로션/크림</li><li>자외선 차단</li></ol>"
+        "<h2>주의</h2><ul><li>과한 각질 제거 금지</li><li>장벽 손상 시 성분 단순화</li></ul>"
+    )
+    pad = "<p><em>Tip:</em> ‘트러블 났을 때 루틴’ 따로 정해두면 회복이 빠릅니다.</p>"
+    return title, _ensure_minlen(body, pad), "kbeauty skincare flatlay"
+
+def _body_photography():
+    title = "자연광 촬영 — 바로 쓰는 3포인트"
+    body = (
+        "<h2>세팅</h2><ul><li>빛 방향: 45° 사이드</li>"
+        "<li>화이트밸런스: 오토→그늘/흐림 수동 전환</li>"
+        "<li>셔터 1/250, 조리개 f/2.8 시작</li></ul>"
+        "<h2>구도</h2><ul><li>프레이밍에 ‘앞 사물’ 넣어 깊이감</li>"
+        "<li>수평선/수직선 정리</li></ul>"
+    )
+    pad = "<p><em>Tip:</em> 같은 장소에서 3거리(가까이·중간·멀리)로 1세트씩 남겨 보세요.</p>"
+    return title, _ensure_minlen(body, pad), "street photography composition"
+
+def _body_books():
+    items = _google_news("독서 요약 노트 독서법", 5)
+    title = "매일 읽고 남기는 독서 루틴"
+    body = (
+        "<h2>루틴</h2><ol>"
+        "<li>10분 타이머</li><li>하이라이트 3개</li><li>한 줄 요약</li></ol>"
+        "<h2>참고 읽을거리</h2><ul>" + _li_links(items) + "</ul>"
+    )
+    pad = "<p><em>Tip:</em> 다음 날 시작 줄을 책갈피에 적어두세요.</p>"
+    return title, _ensure_minlen(body, pad), "reading notebook lamp"
+
+def _body_music():
+    items = _google_news("플레이리스트 큐레이션 음악 추천", 5)
+    title = "플레이리스트로 취향 넓히기"
+    body = (
+        "<h2>방법</h2><ul>"
+        "<li>테마 1개(예: Rainy Jazz)</li>"
+        "<li>곡 10개, 30분 완성</li>"
+        "<li>곡마다 포인트 1줄</li></ul>"
+        "<h2>참고</h2><ul>" + _li_links(items) + "</ul>"
+    )
+    pad = "<p><em>Tip:</em> 다음엔 ‘같은 BPM’으로 이어 보세요.</p>"
+    return title, _ensure_minlen(body, pad), "vinyl record synth"
+
+def _body_movies():
+    items = _google_news("영화 리뷰 촬영 연출 시네마토그래피", 5)
+    title = "영화 로그 작성 템플릿"
+    body = (
+        "<h2>템플릿</h2><ol><li>한 줄 감상</li><li>좋았던 샷 2개</li>"
+        "<li>인물/주제 키워드</li><li>다음에 볼 작품 1편</li></ol>"
+        "<h2>읽을거리</h2><ul>" + _li_links(items) + "</ul>"
+    )
+    pad = "<p><em>Tip:</em> 장면 스틸컷을 캡처해 구도/빛을 비교해 보세요.</p>"
+    return title, _ensure_minlen(body, pad), "cinema film stills"
+
+def _body_health():
+    title = "하루 10분 — 가동성 루틴"
+    body = (
+        "<h2>루틴(10분)</h2><ol>"
+        "<li>목/어깨 2분</li><li>고관절 3분</li><li>햄스트링 3분</li><li>발/발목 2분</li></ol>"
+        "<h2>주의</h2><ul><li>통증은 0~10 중 3 이하</li><li>범위는 ‘편안 불편’ 수준</li></ul>"
+    )
+    pad = "<p><em>Tip:</em> 전/후 가동 범위를 메모하면 동기부여가 됩니다.</p>"
+    return title, _ensure_minlen(body, pad), "mobility stretching fitness"
+
+def _body_self_improvement():
+    title = "작지만 꾸준한 루틴 설계"
+    body = (
+        "<h2>원칙</h2><ul><li>하루 1줄 목표</li>"
+        "<li>시간·장소 고정</li><li>내일을 위한 한 줄 기록</li></ul>"
+        "<h2>예시</h2><ol><li>10분 타이머</li><li>작업 1개</li><li>한 줄 회고</li></ol>"
+    )
+    pad = "<p><em>Tip:</em> ‘시작 문장’을 전날 밤에 적어두면 착수 시간이 줄어듭니다.</p>"
+    return title, _ensure_minlen(body, pad), "habit tracker routine"
+
+# ---------------------- 공개 진입점 ----------------------
+
+def build_dynamic_body(category: str):
+    c = (category or "").lower()
+    if c == "tech": return _body_tech()
+    if c in ("crypto","암호화폐"): return _body_crypto()
+    if c in ("economy","경제"): return _body_economy()
+    if c in ("travel","여행"): return _body_travel()
+    if c == "kcafes": return _body_kcafes()
+    if c == "fashion": return _body_fashion()
+    if c == "coffee": return _body_coffee()
+    if c in ("koreanbeauty","kbeauty","한국 뷰티"): return _body_kbeauty()
+    if c == "photography": return _body_photography()
+    if c == "books": return _body_books()
+    if c == "music": return _body_music()
+    if c == "movies": return _body_movies()
+    if c == "health": return _body_health()
+    if c in ("self-improvement","자기계발"): return _body_self_improvement()
+    # 기본 폴백: 뉴스 큐레이션
+    items = _google_news(c or "라이프", 5)
+    title = f"{(category or '주제').title()} — 큐레이션"
+    body = "<h2>읽을거리</h2><ul>" + _li_links(items) + "</ul>"
+    pad = "<p><em>Tip:</em> 오늘 한 개만 읽고 5문장 요약을 남겨보세요.</p>"
+    return title, _ensure_minlen(body, pad), f"{category} blog"
