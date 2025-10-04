@@ -292,7 +292,7 @@ def _auto_country_city_seed() -> dict:
               ?c rdfs:label "{cand}"@en .
               SERVICE wikibase:label {{ bd:serviceParam wikibase:language "en". }}
             }} LIMIT 10
-            """"""
+            """
             rr = _req(url, params={"format":"json","query":q_city}, timeout=12)
             cities = [b["cityLabel"]["value"] for b in rr.json()["results"]["bindings"] if "cityLabel" in b]
             if cities:
