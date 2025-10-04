@@ -41,6 +41,111 @@ def _rand_pick(seq, k=1):
     random.shuffle(seq)
     return seq[:k]
 
+# === (NEW) Google Places helpers ===========================================
+def _gmaps_text_search(query: str, region: str = "kr", limit: int = 6) -> list[dict]:
+    """
+    Google Places Text Search: 이름으로 바로 찾기
+    - https://maps.googleapis.com/maps/api/place/textsearch/json
+    """
+    api_key = os.getenv("GOOGLE_MAPS_API_KEY", "").strip()
+    if not api_key:
+        return []
+    url = "https://maps.googleapis.com/maps/api/place/textsearch/json"
+    try:
+        r = _req(url, params={"query": query, "region": region, "key": api_key}, timeout=10)
+        data = r.json()
+        out = []
+        for it in data.get("results", [])[:limit]:
+            out.append({
+                "name": it.get("name"),
+                "address": it.get("formatted_address"),
+                "lat": (it.get("geometry", {}).get("location", {}) or {}).get("lat"),
+                "lon": (it.get("geometry", {}).get("location", {}) or {}).get("lng"),
+                "rating": it.get("rating"),
+                "user_ratings_total": it.get("user_ratings_total"),
+                "place_id": it.get("place_id"),
+                "source": "places_text"
+            })
+        return out
+    except Exception as e:
+        print("[WARN] gmaps text search failed:", e)
+        return []
+
+def _gmaps_nearby(lat: float, lon: float, keyword: str = "cafe", radius: int = 1200, limit: int = 8) -> list[dict]:
+    """
+    Google Places Nearby Search: 좌표 주변의 카페 찾기
+    - https://maps.googleapis.com/maps/api/place/nearbysearch/json
+    """
+    api_key = os.getenv("GOOGLE_MAPS_API_KEY", "").strip()
+    if not api_key or lat is None or lon is None:
+        return []
+    url = "https://maps.googleapis.com/maps/api/place/nearbysearch/json"
+    try:
+        r = _req(url, params={
+            "location": f"{lat},{lon}",
+            "radius": radius,
+            "keyword": keyword,
+            "type": "cafe",
+            "key": api_key
+        }, timeout=10)
+        data = r.json()
+        out = []
+        for it in data.get("results", [])[:limit]:
+            out.append({
+                "name": it.get("name"),
+                "address": it.get("vicinity"),
+                "lat": (it.get("geometry", {}).get("location", {}) or {}).get("lat"),
+                "lon": (it.get("geometry", {}).get("location", {}) or {}).get("lng"),
+                "rating": it.get("rating"),
+                "user_ratings_total": it.get("user_ratings_total"),
+                "place_id": it.get("place_id"),
+                "source": "places_nearby"
+            })
+        return out
+    except Exception as e:
+        print("[WARN] gmaps nearby failed:", e)
+        return []
+
+def _merge_cafe_sources(seed_list: list[dict], gmaps_list: list[dict]) -> list[dict]:
+    """
+    네이버 JSON 시드 + Google Places 결과를 병합 (이름 기반 중복 제거, 좌표/평점 보강)
+    """
+    def _norm(s): return re.sub(r"\s+", "", (s or "").lower())
+    by_name = {}
+
+    # 1) 시드 우선 등록
+    for c in seed_list or []:
+        name = c.get("name")
+        if not name: continue
+        by_name[_norm(name)] = {**c, "source":"naver_seed"}
+
+    # 2) Places 보강/추가
+    for g in gmaps_list or []:
+        name = g.get("name")
+        if not name: continue
+        k = _norm(name)
+        if k in by_name:
+            base = by_name[k]
+            # 좌표/평점 등 비어 있는 필드 보강
+            if base.get("lat") is None: base["lat"] = g.get("lat")
+            if base.get("lon") is None: base["lon"] = g.get("lon")
+            if not base.get("address"): base["address"] = g.get("address", "")
+            if g.get("rating"): base["rating"] = g.get("rating")
+            if g.get("user_ratings_total"): base["user_ratings_total"] = g.get("user_ratings_total")
+            if g.get("place_id"): base["place_id"] = g.get("place_id")
+            base.setdefault("tags", [])
+            # source tag 남기기
+            if "source" not in base or base["source"] == "naver_seed":
+                base["source"] = "seed+places"
+        else:
+            by_name[k] = g
+
+    merged = list(by_name.values())
+    # 평점/리뷰수 기준으로 살짝 정렬(있으면 위로)
+    merged.sort(key=lambda x: (x.get("rating") or 0, x.get("user_ratings_total") or 0), reverse=True)
+    return merged
+
+
 # ---------------------------------------------
 # 1) 네이버 지도 “저장한 카페” JSON 시드 로더
 #    repo 루트에 kcafes.json 파일로 보관 (수동 1회 추출)
@@ -480,13 +585,39 @@ def _build_travel():
     return title, body, kw
 
 def _build_kcafes():
-    cafes = _load_kcafe_seed()
-    cafe = random.choice(cafes)
-    name = cafe.get("name") or "카페"
-    addr = cafe.get("address") or ""
-    lat  = cafe.get("lat"); lon = cafe.get("lon")
-    tags = cafe.get("tags") or []
+    # 1) 네이버 JSON 시드 로드
+    seeds = _load_kcafe_seed()
+    if not seeds:
+        # 최소 예비 2건
+        seeds = [
+            {"name": "펠트커피 여의도점", "address": "서울 영등포구", "lat": 37.5239, "lon": 126.9270, "tags": ["스페셜티"]},
+            {"name": "카페 어니언 안국", "address": "서울 종로구", "lat": 37.5766, "lon": 126.9850, "tags": ["브런치","디저트"]},
+        ]
 
+    # 2) 랜덤 시드 1곳 선택
+    seed = random.choice(seeds)
+    s_name = seed.get("name", "")
+    s_addr = seed.get("address", "")
+    s_lat, s_lon = seed.get("lat"), seed.get("lon")
+
+    # 3) Google Places 검색(선택) — 이름 기반 + 좌표 주변 병행
+    g_text = _gmaps_text_search(s_name) if s_name else []
+    g_near = _gmaps_nearby(s_lat, s_lon, keyword="카페") if (s_lat and s_lon) else []
+
+    # 4) 병합(중복 제거 + 정보 보강)
+    merged = _merge_cafe_sources([seed], g_text + g_near)
+
+    # 5) 최종 후보 중 1곳 픽
+    cafe = merged[0] if merged else seed
+    name = cafe.get("name") or s_name or "카페"
+    addr = cafe.get("address") or s_addr
+    lat  = cafe.get("lat") if cafe.get("lat") is not None else s_lat
+    lon  = cafe.get("lon") if cafe.get("lon") is not None else s_lon
+    tags = cafe.get("tags") or seed.get("tags") or []
+    rating = cafe.get("rating")
+    reviews = cafe.get("user_ratings_total")
+
+    # 6) DDG 스니펫 수집(후기/메뉴/인테리어 중 랜덤)
     q = random.choice([f"{name} 후기", f"{name} 리뷰", f"{name} 메뉴", f"{name} 인테리어"])
     results = _ddg_search_snippets(q, max_results=5)
     excerpts = []
@@ -494,27 +625,34 @@ def _build_kcafes():
         ex = _fetch_page_excerpt(it["url"], timeout=8)
         if ex: excerpts.append({"title": it["title"], "url": it["url"], "ex": ex})
 
+    # 7) 지도 링크
     naver_map = gmap = ""
     if lat is not None and lon is not None:
         naver_map = f"https://map.naver.com/v5/?c={lon},{lat},16,0,0,0,dh"
         gmap = f"https://www.google.com/maps?q={lat},{lon}"
 
+    # 8) 정보형 본문 조립 (네이버+플레이스 혼합표기)
     parts = []
     title = f"{name} — 방문 전 핵심만 보기 ({datetime.utcnow().year})"
-    parts.append(_p(f"<b>{name}</b> 소개예요. 방문 판단에 필요한 정보만 모았습니다."))
+
+    parts.append(_p(f"<b>{name}</b> 소개예요. 방문 판단에 필요한 핵심만 모았습니다."))
     parts.append(_h2("기본 정보"))
     info = []
     if addr: info.append(f"주소: {addr}")
     if tags: info.append("태그: " + ", ".join(tags))
+    if rating: info.append(f"평점(Places): {rating}")
+    if reviews: info.append(f"리뷰 수(Places): {reviews}")
     if naver_map: info.append(f'네이버 지도: <a href="{naver_map}" target="_blank" rel="noopener">열기</a>')
     if gmap: info.append(f'Google 지도: <a href="{gmap}" target="_blank" rel="noopener">열기</a>')
     parts.append(_ul(info))
+
     if results:
         parts.append(_h2("방문 전 참고할 후기"))
         parts.append("<ul>" + "".join(
             [f'<li><a href="{it["url"]}" target="_blank" rel="noopener">{it["title"]}</a> — {_shorten(it.get("desc") or "",160)}</li>'
              for it in results[:3]]) + "</ul>"
         )
+
     if excerpts:
         parts.append(_h2("현장감 있는 한 문단"))
         for ex in excerpts:
@@ -524,10 +662,12 @@ def _build_kcafes():
                 f'<a href="{ex["url"]}" target="_blank" rel="noopener" style="font-size:0.9em;color:#666">출처: {ex["title"]}</a>'
                 f"</blockquote>"
             )
+
     parts.append(_h2("간단 방문 팁"))
     parts.append(_ul(["피크 시간대 대기 여부 확인","시그니처 음료 먼저","자연광 시간대 체크"]))
+
     body = "\n".join(parts)
-    kw = ["korean cafe","signature drink","interior"]
+    kw = ["korean cafe","signature drink","interior", name]
     return title, body, kw
 
 # --- 메인 엔트리 -------------------------------------------------------------
