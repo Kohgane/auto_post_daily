@@ -3112,9 +3112,11 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     html_wp: str = ""      # WordPress용 HTML 기본값
     html_tis: str = ""     # Tistory용 HTML 기본값
 
-    category = category or ""
-    title = title or "Untitled"
+    # --- 0) 안전 가드: None 방지 ---
+    title = title or f"{category} post"
+    body = body or ""
     seed_kw = seed_kw or []
+    img_query = img_query or f"{title} {category}"
 
     hero_url: str | None = None
     ensured_top: str | None = None
@@ -3182,19 +3184,19 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     # ─────────────────────────────────────────
     # 3) KO 본문 (레거시 생성 → 폴리싱)
     # ─────────────────────────────────────────
-    # ✅ 어떤 경우에도 ko_title/ko_body가 비어있지 않도록 먼저 기본값을 잡아둔다.
-    ko_title: str = f"{display_name(category)} 시작 가이드"
-    ko_body: str  = "<p>오늘 당장 시도할 수 있는 간단한 방법부터 정리했어요.</p>"
+    # --- 4) 한국어 병치(옵션) — 기존 KO 생성로직(스켈레톤) 금지 ---
+    # 이미 한국어 본문이면 그대로, 영어면 간단 표기만. (필요하면 네 번역기 훅으로 교체)
+    ko_title, ko_body = title, ""
+    if re.search(r"[가-힣]", html_en):
+        ko_body = polish_korean_text_block(html_en)  # 한국어면 가볍게 폴리싱만
+    else:
+        ko_body = ""  # 영어만 있을 땐 KO 병치는 생략 (원하면 너의 번역 함수로 대체)
 
-    try:
-        _kt, _kb = __legacy_generate_post_text_ko(category, cfg["auto"])
-        if isinstance(_kt, str) and _kt.strip():
-            ko_title = _kt
-        if isinstance(_kb, str) and len(_kb.strip()) > 0:
-            ko_body = _kb
-    except Exception as e:
-        print("[WARN] legacy KO generate failed, keep fallback:", e)
-
+    if (cfg.get("bilingual") or {}).get("enabled", True) and ko_body:
+        page_title, html = build_bilingual_page(title, html_en, ko_title, ko_body, cfg, None)
+    else:
+        page_title, html = title, html_en
+                
     # 최종 안전 폴리싱 (빈 문자열 방지용 기본값 재확인)
     if not ko_title or not ko_title.strip():
         ko_title = f"{display_name(category)} 가이드"
@@ -3222,10 +3224,9 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     # ─────────────────────────────────────────
     html = _apply_to_ko_segment(html, polish_korean_text_block)
 
-    html, ensured_top = _ensure_hero_top(html, title)
-    first_img = get_first_image_src(html)
-    if not hero_url:
-        hero_url = ensured_top or first_img
+    # --- 5) 히어로 보장 ---
+    html, ensured_top = _ensure_hero_top(html, page_title)
+    hero_url = hero_url or ensured_top or get_first_image_src(html)
 
     # ─────────────────────────────────────────
     # 6) 제휴 카드 삽입 (플레이스홀더 없으면 꼬리말)
