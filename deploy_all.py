@@ -2202,54 +2202,41 @@ def _human_title(category: str, seed_kw: list[str]) -> str:
 # --- Legacy return-shape normalizer -----------------------------------------
 def _call_legacy_generate(category, cfg_auto):
     """
-    __legacy_generate_post_text(...) 가 리턴을 2/3/4개 등 다양하게 할 수 있어
-    여기서 항상 (title, body, seed_kw, img_query) 4원소로 '정규화'해서 돌려줌.
-    존재하지 않는 값은 안전한 기본값으로 채움.
+    __legacy_generate_post_text 반환을 4-튜플(title, body, img_query, seed_kw)로 정규화
     """
-    raw = __legacy_generate_post_text(category, cfg_auto)
-    # 튜플/리스트가 아닐 수도 있을 때 대비
-    if not isinstance(raw, (tuple, list)):
-        raise RuntimeError(f"legacy returned non-sequence: {type(raw)}")
+    res = __legacy_generate_post_text(category, cfg_auto)
+    if res is None:
+        raise RuntimeError("__legacy_generate_post_text returned None")
 
-    # 가능한 패턴:
-    # (title, body)
-    # (title, body, seed_kw)
-    # (title, body, seed_kw, img_query)
-    # (title, body, img_query, seed_kw) ← 순서가 뒤바뀐 경우도 가끔 있음
-    # 그 외 → 최대한 합리적으로 추정
+    if not isinstance(res, (tuple, list)):
+        # 제목만 온 희귀 케이스 방어
+        title = str(res) if res else f"{category} starter"
+        body = ""
+        seed_kw = []
+        img_q = f"{title} {category}"
+        return title, body, img_q, seed_kw
 
-    title = body = img_query = None
-    seed_kw = []
+    if len(res) == 4:
+        title, body, img_q, seed_kw = res
+        return title or f"{category} starter", body or "", img_q or f"{title} {category}", seed_kw or []
 
-    n = len(raw)
-    if n == 2:
-        title, body = raw
-    elif n == 3:
-        title, body, third = raw
-        # third가 리스트/튜플이면 seed로 간주
-        if isinstance(third, (list, tuple)):
-            seed_kw = list(third)
-        else:
-            # 문자열이면 이미지쿼리로 처리
-            img_query = str(third)
-    elif n >= 4:
-        a, b, c, d = raw[0], raw[1], raw[2], raw[3]
-        title, body = a, b
-        # c/d 타입 보고 seed_kw / img_query 판별
-        if isinstance(c, (list, tuple)) and (isinstance(d, str) or d is None):
-            seed_kw = list(c)
-            img_query = d
-        elif isinstance(c, str) and isinstance(d, (list, tuple)):
-            img_query = c
-            seed_kw = list(d)
-        else:
-            # 모호하면 c를 seed로 시도, d를 이미지쿼리로
-            seed_kw = list(c) if isinstance(c, (list, tuple)) else []
-            img_query = d if isinstance(d, str) else (c if isinstance(c, str) else None)
-    else:
-        raise RuntimeError(f"legacy returned empty/unsupported shape: {raw}")
+    if len(res) == 3:
+        title, body, seed_kw = res
+        img_q = f"{title} {category} " + " ".join(seed_kw or [])
+        return title or f"{category} starter", body or "", img_q, seed_kw or []
 
-    return (title or "Untitled"), (body or ""), seed_kw or [], img_query or ""
+    if len(res) == 2:
+        title, body = res
+        img_q = f"{title} {category}"
+        seed_kw = []
+        return title or f"{category} starter", body or "", img_q, seed_kw
+
+    # 예상 밖 구조
+    title = res[0] if len(res) > 0 else f"{category} starter"
+    body  = res[1] if len(res) > 1 else ""
+    seed_kw = res[2] if len(res) > 2 and isinstance(res[2], (list, tuple)) else []
+    img_q = f"{title} {category} " + " ".join(seed_kw or [])
+    return title, body, img_q, seed_kw
             
 # def __legacy_generate_post_text(category, cfg_auto):
 # ← 기존 generate_post_text의 ‘원본’ 함수 본문 전체를 그대로 둔다
@@ -3008,8 +2995,8 @@ def generate_post(category, cfg_auto):
     """
     cat = (category or "").lower().strip()
 
-    # 0) 레거시 안전값(최종 폴백) 확보
-    title_legacy, body_legacy, seed_kw_legacy, imgq_legacy = _call_legacy_generate(category, cfg_auto)
+    # 0) 레거시 확보 (항상 4튜플)
+    title_leg, body_leg, imgq_leg, seed_leg = _call_legacy_generate(category, cfg_auto)
 
     # 1) 영화/음악 → 리뷰 엔진
     if cat == "movies":
@@ -3028,17 +3015,23 @@ def generate_post(category, cfg_auto):
         except Exception as e:
             print("[WARN] music review build failed → fallback:", e)
 
-    # 2) 일반 카테고리 → 동적 엔진 우선
+    # 1) 동적 본문 시도
     try:
         from content_dynamic import build_dynamic_body
-        t, b, iq, kws = build_dynamic_body(category)
-        return t, b, iq, (kws or seed_kw_legacy or [])
+        t, b, imgq, seed = build_dynamic_body(category)
+        # 본문 최소 길이 검증 (짧으면 레거시 유지)
+        import re
+        plain = re.sub(r"(?is)<[^>]+>", "", b or "").strip()
+        if len(plain) >= 200:
+            return t, b, imgq, seed
+        else:
+            print("[WARN] dynamic body too short, fallback to legacy")
     except Exception as e:
         print("[WARN] dynamic body failed, fallback to legacy:", e)
-
-    # 3) 폴백: 레거시
-    return title_legacy, body_legacy, imgq_legacy, seed_kw_legacy
-
+                
+    # 2) 폴백: 레거시
+    return title_leg, body_leg, imgq_leg, seed_leg
+            
 # --- ADAPTERS: handle legacy/new return shapes safely -------------------------
 
 def _call_generate_en(category, cfg_auto):
