@@ -1,7 +1,31 @@
 # content_dynamic.py
 # 카테고리별 동적 본문 엔진 (네트워크 없이도 매번 다른 글 생성)
-import random, re
+import os, re, json, random, time
 from datetime import datetime
+import requests
+from bs4 import BeautifulSoup
+
+UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122 Safari/537.36"
+
+# ---------------------------------------------
+# 0) 유틸
+# ---------------------------------------------
+def _strip_html(s: str) -> str:
+    if not s: return ""
+    s = re.sub(r"(?is)<[^>]+>", " ", s)
+    s = re.sub(r"\s+", " ", s).strip()
+    return s
+
+def _shorten(txt: str, n: int = 400) -> str:
+    txt = (txt or "").strip()
+    if len(txt) <= n: return txt
+    return txt[: n - 1].rstrip() + "…"
+
+def _req(url: str, params=None, timeout=10):
+    headers = {"User-Agent": UA, "Accept-Language": "ko,en;q=0.9"}
+    r = requests.get(url, params=params, headers=headers, timeout=timeout)
+    r.raise_for_status()
+    return r
 
 # --- 공통 유틸 ---------------------------------------------------------------
 def _p(s): return f"<p>{s}</p>"
@@ -12,16 +36,94 @@ def _now_tag():
     d = datetime.utcnow()
     return f"{d.year}-{d.month:02d}"
 
-def _join_inline(parts, sep=" · "):
-    return sep.join([p for p in parts if p])
-
 def _rand_pick(seq, k=1):
     seq = list(seq)
     random.shuffle(seq)
     return seq[:k]
 
-def _build_checklist(label, items):
-    return _h2(label) + _ul(items)
+# ---------------------------------------------
+# 1) 네이버 지도 “저장한 카페” JSON 시드 로더
+#    repo 루트에 kcafes.json 파일로 보관 (수동 1회 추출)
+#    예시 구조:
+#    [
+#      {"name":"카페 어니언 안국","address":"...","lat":37.5766,"lon":126.9850,"tags":["브런치","디저트"]},
+#      ...
+#    ]
+# ---------------------------------------------
+def _load_kcafe_seed(path: str = "kcafes.json") -> list:
+    if not os.path.exists(path):
+        # 파일이 없어도 전체 파이프라인이 죽지 않게, 최소 샘플 2~3건
+        return [
+            {"name": "펠트커피 여의도점", "address": "서울 영등포구", "lat": 37.5239, "lon": 126.9270, "tags": ["스페셜티"]},
+            {"name": "카페 어니언 안국", "address": "서울 종로구", "lat": 37.5766, "lon": 126.9850, "tags": ["브런치","디저트"]},
+        ]
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        # 방어: 문자열 잘못 들어온 경우를 리스트로 정규화 시도
+        if isinstance(data, dict): data = [data]
+        out = []
+        for it in data:
+            if isinstance(it, dict) and it.get("name"):
+                out.append({
+                    "name": it.get("name"),
+                    "address": it.get("address", ""),
+                    "lat": it.get("lat"),
+                    "lon": it.get("lon"),
+                    "tags": it.get("tags", []),
+                })
+        return out or []
+    except Exception as e:
+        print("[WARN] kcafes.json parse failed:", e)
+        return []
+
+# ---------------------------------------------
+# 2) DuckDuckGo HTML 검색 → 상위 결과 스니펫 수집 (API 불필요)
+#    - GitHub Actions 같은 제한 환경에서도 동작할 확률 높음
+# ---------------------------------------------
+def _ddg_search_snippets(query: str, max_results: int = 5) -> list[dict]:
+    """
+    DuckDuckGo HTML 결과(경량 페이지)에서 제목/링크/스니펫을 추출
+    """
+    url = "https://duckduckgo.com/html/"
+    snippets = []
+    try:
+        r = _req(url, params={"q": query}, timeout=12)
+        soup = BeautifulSoup(r.text, "html.parser")
+        for res in soup.select("div.result__body"):
+            a = res.select_one("a.result__a")
+            s = res.select_one("a.result__snippet") or res.select_one("div.result__snippet")
+            if not a: continue
+            href = a.get("href")
+            title = _strip_html(a.get_text(" ", strip=True))
+            desc = _strip_html(s.get_text(" ", strip=True) if s else "")
+            if href and title:
+                snippets.append({"title": title, "url": href, "desc": desc})
+            if len(snippets) >= max_results: break
+    except Exception as e:
+        print("[WARN] ddg search failed:", e)
+    return snippets
+
+def _fetch_page_excerpt(url: str, timeout: int = 10) -> str:
+    """
+    결과 1~2개 본문 페이지에 직접 가서 <meta>나 첫 p문단을 짧게 뽑기
+    """
+    try:
+        r = _req(url, timeout=timeout)
+        html = r.text
+        # meta description
+        m = re.search(r'(?is)<meta\s+name=["\']description["\']\s+content=["\']([^"\']+)', html)
+        if m:
+            return _shorten(_strip_html(m.group(1)), 300)
+        # 첫 번째 의미있는 문단
+        soup = BeautifulSoup(html, "html.parser")
+        for p in soup.select("p"):
+            t = _strip_html(p.get_text(" ", strip=True))
+            if len(t) > 60:  # 너무 짧은 문장 제외
+                return _shorten(t, 300)
+    except Exception as e:
+        print("[WARN] fetch excerpt failed:", e)
+    return ""
 
 # --- 이미지 질의(짧고 안전하게) ---------------------------------------------
 def pick_img_query(category: str, title: str, seed_kw: list[str] | None = None) -> str:
@@ -46,6 +148,59 @@ def pick_img_query(category: str, title: str, seed_kw: list[str] | None = None) 
         "music":"album cover"
     }.get(cat, "simple photo")
     return f"{t_short} {suffix}"
+
+# ---------------------------------------------
+# 3) travel 자동 국가/도시 시드 (API→실패시 내부백업)
+# ---------------------------------------------
+_BACKUP_COUNTRY_CITIES = {
+    "Japan": ["Tokyo","Osaka","Kyoto","Fukuoka","Sapporo"],
+    "France": ["Paris","Lyon","Nice","Bordeaux","Marseille"],
+    "USA": ["New York","Chicago","San Francisco","Austin","Seattle"],
+    "Spain": ["Barcelona","Madrid","Valencia","Seville","Granada"],
+    "UK": ["London","Edinburgh","Manchester","Bath","Oxford"],
+    "Italy": ["Rome","Milan","Florence","Venice","Naples"],
+    "Germany": ["Berlin","Munich","Hamburg","Cologne","Dresden"]
+}
+
+def _auto_country_city_seed() -> dict:
+    """위키데이터 SPARQL로 랜덤 국가 1개와 그 나라 주요 도시 중 1개 선택.
+       네트워크/차단 시 내부 백업으로 대체."""
+    try:
+        # 국가 목록
+        url = "https://query.wikidata.org/sparql"
+        q_country = """
+        SELECT ?c ?cLabel WHERE {
+          ?c wdt:P31 wd:Q6256 .
+          SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
+        } LIMIT 200
+        """
+        r = _req(url, params={"format":"json","query":q_country}, timeout=12)
+        countries = [b["cLabel"]["value"] for b in r.json()["results"]["bindings"] if "cLabel" in b]
+        random.shuffle(countries)
+        target = None
+        for cand in countries[:40]:
+            # 주요 도시 10개
+            q_city = f"""
+            SELECT ?city ?cityLabel WHERE {{
+              ?city wdt:P31/wdt:P279* wd:Q515 .
+              ?city wdt:P17 ?c .
+              ?c rdfs:label "{cand}"@en .
+              SERVICE wikibase:label {{ bd:serviceParam wikibase:language "en". }}
+            }} LIMIT 10
+            """"""
+            rr = _req(url, params={"format":"json","query":q_city}, timeout=12)
+            cities = [b["cityLabel"]["value"] for b in rr.json()["results"]["bindings"] if "cityLabel" in b]
+            if cities:
+                target = {"country": cand, "city": random.choice(cities)}
+                break
+        if not target:
+            raise RuntimeError("no target from SPARQL")
+        return target
+    except Exception as e:
+        print("[WARN] wikidata failed, fallback:", e)
+        c = random.choice(list(_BACKUP_COUNTRY_CITIES))
+        return {"country": c, "city": random.choice(_BACKUP_COUNTRY_CITIES[c])}
+
 
 # --- 카테고리별 동적 빌더 ----------------------------------------------------
 def _build_economy():
@@ -273,40 +428,106 @@ def _build_photo():
     return title, body, kw
 
 def _build_travel():
-    title = random.choice([
-        "2일 도시 루트: 많이 말고 깊게",
-        "동네 하나만 정하고 걷는 여행",
-        "짐은 가볍게, 경험은 풍성하게"
+    # 자동 국가/도시 시드(위키데이터) → 실패 시 백업 목록
+    seed = _auto_country_city_seed()
+    month = datetime.utcnow().strftime("%B")
+    country = seed["country"]
+    city = seed["city"]
+
+    themes = random.choice([
+        ["현지 시장", "카페 문화", "도보 루트"],
+        ["공원/강변 산책", "미술관 1곳", "야경 포인트"],
+        ["로컬 푸드", "포토 스폿", "대중교통 패스"]
     ])
-    day1=["현지 시장/슈퍼에서 간단한 식료품","대표 동네 1곳 집중 산책","박물관 1곳 + 카페 1곳"]
-    day2=["공원/강변 산책","현지식 점심 한 곳만 제대로","선물/엽서/사진 정리"]
-    pack=["상하의 2벌 + 가벼운 아우터","워킹화 1켤레","보조배터리/로밍 eSIM","카드+현금 소량"]
-    parts=[]
-    parts.append(_p("관광지 체크리스트보다 ‘동네의 리듬’을 느끼면 오래 남습니다."))
+
+    q = f"{city} {month} travel tips"
+    results = _ddg_search_snippets(q, max_results=5)
+    excerpts = []
+    for it in results[:2]:
+        ex = _fetch_page_excerpt(it["url"])
+        if ex:
+            excerpts.append({"title": it["title"], "url": it["url"], "ex": ex})
+
+    parts = []
+    title = f"{month} {city} — 2일 루트와 핵심 팁"
+    parts.append(_p(f"<b>{city}</b>({country})를 {month}에 여행할 때, 과한 욕심보다 ‘집중 루트’가 효율적입니다."))
+    parts.append(_h2("핵심 테마"))
+    parts.append(_ul(themes))
+    if results:
+        parts.append(_h2("추천 자료"))
+        parts.append("<ul>" + "".join(
+            [f'<li><a href="{it["url"]}" target="_blank">{it["title"]}</a> — {_shorten(it["desc"],120)}</li>'
+             for it in results[:3]]) + "</ul>"
+        )
+    if excerpts:
+        parts.append(_h2("현장감 있는 한 문단"))
+        for ex in excerpts:
+            parts.append(
+                f'<blockquote>{ex["ex"]}<br>'
+                f'<a href="{ex["url"]}" target="_blank" style="font-size:0.9em;color:#666">출처: {ex["title"]}</a>'
+                f'</blockquote>'
+            )
     parts.append(_h2("2일 루트 예시"))
-    parts.append(_ul(_rand_pick(day1,3)+_rand_pick(day2,3)))
-    parts.append(_h2("가벼운 짐"))
-    parts.append(_ul(_rand_pick(pack,4)))
-    body="\n".join(parts)
-    kw=["city walk","light packing"]
+    parts.append(_ul([
+        "Day1: 대표 동네 1곳 집중 산책 + 박물관 1곳 + 카페 1곳",
+        "Day2: 공원/강변 산책 + 로컬 식당 1곳 제대로 + 야경 포인트"
+    ]))
+    parts.append(_h2("가볍게 챙길 것"))
+    parts.append(_ul(["상하의 2벌 + 가벼운 아우터","워킹화 1켤레","보조배터리/로밍 eSIM","카드+현금 소량"]))
+
+    body = "\n".join(parts)
+    kw = [city, country, "city walk", "itinerary"]
     return title, body, kw
 
 def _build_kcafes():
-    title = random.choice([
-        "한국의 큰 예쁜 카페 — 가볼 만한 포인트",
-        "자연광/좌석/시그니처 음료 체크",
-        "사진 잘 나오는 카페 고르는 법"
-    ])
-    points=["동선: 주문→좌석→픽업 혼잡도","자연광 시간대","콘센트/와이파이/소음","시그니처 음료/디저트"]
-    photo=["창가광이 좋은 테이블","화이트/우드 톤 배경","과도한 소품 피하기","오전 10~11시 추천"]
-    parts=[]
-    parts.append(_p("예쁜 곳은 많은데 ‘머물기 좋은 곳’은 따로 있습니다."))
-    parts.append(_h2("체크 포인트"))
-    parts.append(_ul(_rand_pick(points,4)))
-    parts.append(_h2("사진 팁"))
-    parts.append(_ul(_rand_pick(photo,3)))
-    body="\n".join(parts)
-    kw=["korean cafe","signature drink","interior"]
+    cafes = _load_kcafe_seed()
+    cafe = random.choice(cafes)
+    name = cafe.get("name") or "카페"
+    addr = cafe.get("address") or ""
+    lat  = cafe.get("lat"); lon = cafe.get("lon")
+    tags = cafe.get("tags") or []
+
+    q = random.choice([f"{name} 후기", f"{name} 리뷰", f"{name} 메뉴", f"{name} 인테리어"])
+    results = _ddg_search_snippets(q, max_results=5)
+    excerpts = []
+    for it in results[:2]:
+        ex = _fetch_page_excerpt(it["url"], timeout=8)
+        if ex: excerpts.append({"title": it["title"], "url": it["url"], "ex": ex})
+
+    naver_map = gmap = ""
+    if lat is not None and lon is not None:
+        naver_map = f"https://map.naver.com/v5/?c={lon},{lat},16,0,0,0,dh"
+        gmap = f"https://www.google.com/maps?q={lat},{lon}"
+
+    parts = []
+    title = f"{name} — 방문 전 핵심만 보기 ({datetime.utcnow().year})"
+    parts.append(_p(f"<b>{name}</b> 소개예요. 방문 판단에 필요한 정보만 모았습니다."))
+    parts.append(_h2("기본 정보"))
+    info = []
+    if addr: info.append(f"주소: {addr}")
+    if tags: info.append("태그: " + ", ".join(tags))
+    if naver_map: info.append(f'네이버 지도: <a href="{naver_map}" target="_blank" rel="noopener">열기</a>')
+    if gmap: info.append(f'Google 지도: <a href="{gmap}" target="_blank" rel="noopener">열기</a>')
+    parts.append(_ul(info))
+    if results:
+        parts.append(_h2("방문 전 참고할 후기"))
+        parts.append("<ul>" + "".join(
+            [f'<li><a href="{it["url"]}" target="_blank" rel="noopener">{it["title"]}</a> — {_shorten(it.get("desc") or "",160)}</li>'
+             for it in results[:3]]) + "</ul>"
+        )
+    if excerpts:
+        parts.append(_h2("현장감 있는 한 문단"))
+        for ex in excerpts:
+            parts.append(
+                f'<blockquote style="border-left:4px solid #eee;padding-left:10px;margin:10px 0;">'
+                f'{_strip_html(ex["ex"])}<br>'
+                f'<a href="{ex["url"]}" target="_blank" rel="noopener" style="font-size:0.9em;color:#666">출처: {ex["title"]}</a>'
+                f"</blockquote>"
+            )
+    parts.append(_h2("간단 방문 팁"))
+    parts.append(_ul(["피크 시간대 대기 여부 확인","시그니처 음료 먼저","자연광 시간대 체크"]))
+    body = "\n".join(parts)
+    kw = ["korean cafe","signature drink","interior"]
     return title, body, kw
 
 # --- 메인 엔트리 -------------------------------------------------------------
@@ -325,15 +546,172 @@ BUILDERS = {
     "self-improvement": _build_health,  # 자기계발은 건강 루틴 변형 재사용
 }
 
+# 4) 본문 조립: kcafes
+#    - 네이버 JSON(seed)에서 1곳 선택
+#    - DuckDuckGo로 스니펫/후기 2~3개 섞기
+#    - 네이버 지도/구글 지도 링크 자동
+# ---------------------------------------------
+def _render_kcafe_article(cafe: dict) -> tuple[str, str]:
+    name = cafe.get("name") or "카페"
+    addr = cafe.get("address") or ""
+    lat  = cafe.get("lat"); lon = cafe.get("lon")
+    tags = cafe.get("tags") or []
+
+    # 검색어 다양화 (랜덤)
+    q_variants = [
+        f"{name} 후기",
+        f"{name} 리뷰",
+        f"{name} 메뉴",
+        f"{name} 인테리어",
+        f"{name} 브루잉",
+        f"{name} 디저트",
+    ]
+    query = random.choice(q_variants)
+    results = _ddg_search_snippets(query, max_results=5)
+
+    # 상위 1~2개 페이지에서 짧은 본문 문단 캡처
+    excerpts = []
+    for it in results[:2]:
+        ex = _fetch_page_excerpt(it["url"], timeout=8)
+        if ex:
+            excerpts.append({"title": it["title"], "url": it["url"], "ex": ex})
+
+    # 지도 링크
+    naver_map = ""
+    gmap = ""
+    if lat is not None and lon is not None:
+        # 네이버 지도는 경도,위도 순
+        naver_map = f"https://map.naver.com/v5/?c={lon},{lat},16,0,0,0,dh"
+        gmap = f"https://www.google.com/maps?q={lat},{lon}"
+
+    # 본문 조립 (깔끔한 정보형)
+    parts = []
+    parts.append(f"<p><b>{name}</b> 소개예요. 아래 정보만 보고도 방문을 판단할 수 있게 핵심만 묶었습니다.</p>")
+    parts.append("<h2>기본 정보</h2>")
+    info = []
+    if addr: info.append(f"주소: {addr}")
+    if tags: info.append("태그: " + ", ".join(tags))
+    if naver_map: info.append(f'네이버 지도: <a href="{naver_map}" target="_blank" rel="noopener">열기</a>')
+    if gmap: info.append(f'Google 지도: <a href="{gmap}" target="_blank" rel="noopener">열기</a>')
+    if info:
+        parts.append("<ul>" + "".join([f"<li>{x}</li>" for x in info]) + "</ul>")
+
+    # 외부 후기 스니펫
+    if results:
+        parts.append("<h2>방문 전 참고할 후기</h2>")
+        lis = []
+        for it in results[:3]:
+            desc = _shorten(it.get("desc") or "", 160)
+            if desc:
+                lis.append(f'<li><a href="{it["url"]}" target="_blank" rel="noopener">{it["title"]}</a> — {desc}</li>')
+            else:
+                lis.append(f'<li><a href="{it["url"]}" target="_blank" rel="noopener">{it["title"]}</a></li>')
+        parts.append("<ul>" + "".join(lis) + "</ul>")
+
+    # 페이지에서 뽑은 짧은 본문 문단(실제 컨텐츠)
+    if excerpts:
+        parts.append("<h2>현장감 있는 한 문단</h2>")
+        for ex in excerpts:
+            parts.append(
+                f'<blockquote style="border-left:4px solid #eee;padding-left:10px;margin:10px 0;">'
+                f'{_strip_html(ex["ex"])}<br>'
+                f'<a href="{ex["url"]}" target="_blank" rel="noopener" style="font-size:0.9em;color:#666">출처: {ex["title"]}</a>'
+                f"</blockquote>"
+            )
+
+    # 마무리: 방문 팁
+    parts.append("<h2>간단 방문 팁</h2>")
+    parts.append(
+        "<ul>"
+        "<li>테이크아웃/피크 시간대(점심·저녁) 대기 여부 확인</li>"
+        "<li>대표 메뉴(시그니처 음료) 먼저 시도 후 취향 확장</li>"
+        "<li>사진이 목적이라면 자연광 시간 체크</li>"
+        "</ul>"
+    )
+    body = "\n".join(parts)
+
+    # 제목
+    title = f"{name} — 방문 전 핵심만 보기 ({datetime.utcnow().year})"
+    return title, body
+
+# ---------------------------------------------
+# 6) 여행 카테고리 (국가/월별)
+# ---------------------------------------------
+def _load_travel_seed(path: str = "travel_seed.json") -> list:
+    import json, os
+    if not os.path.exists(path):
+        return [
+            {"country": "일본", "city": "도쿄", "themes": ["거리 음식", "도쿄타워"]},
+            {"country": "프랑스", "city": "파리", "themes": ["루브르", "세느강"]},
+        ]
+    with open(path, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+def _render_travel_article(seed: dict) -> tuple[str, str, str]:
+    now = datetime.utcnow()
+    month = now.strftime("%B")  # ex: October
+    country, city = seed["country"], seed["city"]
+    themes = seed.get("themes", [])
+
+    # 검색 키워드 다양화
+    q = f"{city} {month} travel tips"
+    results = _ddg_search_snippets(q, max_results=5)
+
+    excerpts = []
+    for it in results[:2]:
+        ex = _fetch_page_excerpt(it["url"])
+        if ex:
+            excerpts.append({"title": it["title"], "url": it["url"], "ex": ex})
+
+    title = f"{month} {city} 여행 — 놓치지 말아야 할 포인트"
+    body_parts = []
+    body_parts.append(f"<p><b>{city}</b> ({country})를 {month}에 여행할 때 참고할 만한 핵심 팁을 모았습니다.</p>")
+
+    if themes:
+        body_parts.append("<h2>핵심 테마</h2>")
+        body_parts.append("<ul>" + "".join([f"<li>{t}</li>" for t in themes]) + "</ul>")
+
+    if results:
+        body_parts.append("<h2>추천 자료</h2>")
+        body_parts.append("<ul>" + "".join(
+            [f'<li><a href="{it["url"]}" target="_blank">{it["title"]}</a> — {_shorten(it["desc"],120)}</li>'
+             for it in results[:3]]) + "</ul>"
+        )
+
+    if excerpts:
+        body_parts.append("<h2>실제 후기 한 문단</h2>")
+        for ex in excerpts:
+            body_parts.append(
+                f'<blockquote>{ex["ex"]}<br>'
+                f'<a href="{ex["url"]}" target="_blank" style="font-size:0.9em;color:#666">출처: {ex["title"]}</a>'
+                f'</blockquote>'
+            )
+
+    body_parts.append("<h2>여행 팁</h2><ul>"
+                      "<li>현지 SIM/교통카드 미리 준비</li>"
+                      "<li>대표 음식은 낮 시간대 도전</li>"
+                      "<li>야경은 치안 안전한 구역 우선</li>"
+                      "</ul>")
+
+    body = "\n".join(body_parts)
+    img_q = f"{city} {country} travel photography {month}"
+    return title, body, img_q
+
+
+# ---------------------------------------------
+# 6) 엔트리 — 표준화된 4튜플 반환
+# ---------------------------------------------
 def build_dynamic_body(category: str):
     cat = (category or "").lower().strip()
     fn = BUILDERS.get(cat)
     if not fn:
         raise RuntimeError(f"no dynamic builder for {cat}")
     title, body, seed_kw = fn()
-    # 본문 길이 안전장치 (스팸 방지)
-    # 너무 짧으면 한 단락 더 추가
-    if len(re.sub(r"(?is)<[^>]+>", "", body).strip()) < 400:
+
+    # 길이 보정 (너무 짧으면 안전 문단 추가)
+    plain = re.sub(r"(?is)<[^>]+>", "", body or "").strip()
+    if len(plain) < 350:
         body += _p("마지막으로: 내일 다시 보아도 이해되는 구조로 남겨두세요. 기록은 길게가 아니라 ‘다시 찾기 쉽게’가 핵심입니다.")
-    img_query = pick_img_query(category, title, seed_kw)
-    return title, body, img_query, seed_kw
+
+    img_query = pick_img_query(category, title, seed_kw or [])
+    return title, body, img_query, (seed_kw or [])
