@@ -1145,15 +1145,20 @@ def cafe_static_map(lat: float, lon: float, zoom: int = 16, w: int = 1280, h: in
 # --- Safe image-query sanitizer & Openverse 안정화 보조 ---
 import re
 
-def _safe_img_query(q: str, max_words: int = 8) -> str:
-    """Openverse 400 회피용: 과도한 구두점/기호/길이를 줄여서 짧고 안전한 쿼리로 변환"""
-    if not q:
-        return "blog hero"
-    # 괄호/대시 등 제거
-    q = re.sub(r"[^\w\s]", " ", q, flags=re.U)  # 문자/숫자/밑줄/공백만
-    # 공백 정리
-    words = [w for w in q.split() if w]
-    return " ".join(words[:max_words]) if words else "blog hero"
+# --- 이미지 쿼리 문자열 안전화 ----------------------------------------
+def _safe_img_query(q):
+    """
+    Openverse나 Unsplash로 넘기기 전에 문자열만 남기도록 정규화.
+    리스트/튜플로 들어오면 공백으로 join.
+    """
+    import re
+    if isinstance(q, (list, tuple)):
+        q = " ".join(str(x) for x in q)
+    if not isinstance(q, str):
+        q = str(q)
+    q = re.sub(r"[^\w\s]", " ", q, flags=re.U)  # 문자/숫자/밑줄/공백만 허용
+    q = re.sub(r"\s+", " ", q).strip()
+    return q[:200]
 
 def _first_text(html: str, n: int = 160) -> str:
     """SEO나 로깅용으로 본문 앞부분 텍스트만 추출 (빈 컨텐츠 방지)"""
@@ -2985,19 +2990,41 @@ def _call_legacy_generate(category, cfg_auto):
     seed=[]; imgq=" ".join([t, category])[:80]
     return (t,b,seed,imgq)
 
-
+# --- 포스트 생성: 동적 본문 + 레거시 병합 ----------------------------------------
 def generate_post(category, cfg_auto):
     """
-    분기 규칙:
-      - movies/music: reviews_dynamic 사용(실패 시 레거시)
-      - 그 외: content_dynamic.build_dynamic_body() 우선(실패 시 레거시)
-    최종 반환: (title, body, img_query, seed_kw)
+    1) content_dynamic.build_dynamic_body() 가 있으면 그 결과를 우선 사용 (주제별 진짜 내용)
+    2) 실패/비가용 시 __legacy_generate_post_text() 결과로 fallback
+    3) 모든 반환은 (title, body, img_query, seed_kw) 통일
     """
+    from content_dynamic import build_dynamic_body, pick_img_query
+    import re
+
+    # --- 1. 레거시 시드 확보 ---
+    try:
+        res = __legacy_generate_post_text(category, cfg_auto)
+        if isinstance(res, (tuple, list)):
+            if len(res) == 4:
+                title_legacy, body_legacy, img_query_legacy, seed_kw_legacy = res
+            elif len(res) == 3:
+                title_legacy, body_legacy, seed_kw_legacy = res
+                img_query_legacy = f"{title_legacy} {category} " + " ".join(seed_kw_legacy or [])
+            else:
+                title_legacy, body_legacy = res[0], res[1]
+                seed_kw_legacy = []
+                img_query_legacy = f"{title_legacy} {category}"
+        else:
+            title_legacy, body_legacy, img_query_legacy, seed_kw_legacy = (
+                f"{category} starter", "", f"{category}", []
+            )
+    except Exception as e:
+        print("[WARN] legacy generate failed:", e)
+        title_legacy, body_legacy, img_query_legacy, seed_kw_legacy = (
+            f"{category} starter", "", f"{category}", []
+        )
+    
     cat = (category or "").lower().strip()
-
-    # 0) 레거시 확보 (항상 4튜플)
-    title_leg, body_leg, imgq_leg, seed_leg = _call_legacy_generate(category, cfg_auto)
-
+            
     # 1) 영화/음악 → 리뷰 엔진
     if cat == "movies":
         try:
@@ -3015,22 +3042,24 @@ def generate_post(category, cfg_auto):
         except Exception as e:
             print("[WARN] music review build failed → fallback:", e)
 
-    # 1) 동적 본문 시도
+    # --- 2. 동적 본문 시도 ---
+    title, body, img_query, seed_kw = title_legacy, body_legacy, img_query_legacy, seed_kw_legacy
     try:
-        from content_dynamic import build_dynamic_body
-        t, b, imgq, seed = build_dynamic_body(category)
-        # 본문 최소 길이 검증 (짧으면 레거시 유지)
-        import re
-        plain = re.sub(r"(?is)<[^>]+>", "", b or "").strip()
-        if len(plain) >= 200:
-            return t, b, imgq, seed
+        dyn_title, dyn_body, dyn_imgq, dyn_kw = build_dynamic_body(category)
+        plain = re.sub(r"(?is)<[^>]+>", "", dyn_body or "").strip()
+        if len(plain) >= 150:
+            title, body, img_query, seed_kw = dyn_title, dyn_body, dyn_imgq, dyn_kw
         else:
-            print("[WARN] dynamic body too short, fallback to legacy")
+            print("[WARN] dynamic body too short → fallback to legacy")
     except Exception as e:
-        print("[WARN] dynamic body failed, fallback to legacy:", e)
-                
-    # 2) 폴백: 레거시
-    return title_leg, body_leg, imgq_leg, seed_leg
+        print("[WARN] dynamic body failed, fallback → legacy:", e)
+
+    # --- 3. 이미지 쿼리 정리 ---
+    if not img_query:
+        img_query = pick_img_query(category, title, seed_kw)
+    img_query = _safe_img_query(img_query)
+
+    return title, body, img_query, seed_kw
             
 # --- ADAPTERS: handle legacy/new return shapes safely -------------------------
 
@@ -3095,7 +3124,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     slug = slugify(title)
 
     # 이미지 쿼리 안전화 (Openverse 400 방지)
-    raw_q = img_query or pick_img_query(category, title, seed_kw)
+    raw_q = img_query if isinstance(img_query, str) else " ".join(str(x) for x in (img_query or []))
     safe_q = _safe_img_query(raw_q)
 
     # ─────────────────────────────────────────
