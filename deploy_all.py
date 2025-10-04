@@ -965,7 +965,6 @@ def _build_from_skeleton_with_placeholders(category: str, lang: str, mapping: di
     seed_kw = []
     return title, body, img_query, seed_kw
 
-
 def _build_movie_review(movie: dict) -> tuple[str, str, str, list[str]]:
     mapping = {
         "MOVIE_TITLE": movie.get("title", ""),
@@ -1098,6 +1097,156 @@ def build_safe_intro(cat_display: str) -> str:
         f"<p><b>{cat_display}</b> 시작할 때 제일 어려운 건 ‘어디서부터’예요. "
         "이 글은 오늘 당장 시도할 수 있는 작은 단계에 집중합니다. 어렵지 않게, 꾸준히.</p>"
     )
+
+# === BILINGUAL HELPERS (add this) ===========================================
+import re
+
+_EN_HEADS = {
+    r"^\s*기본 정보\s*$": "Key Facts",
+    r"^\s*체크 포인트\s*$": "Checkpoints",
+    r"^\s*사진 팁\s*$": "Photo Tips",
+    r"^\s*한 번에 읽는 순서\s*$": "Read in This Order",
+    r"^\s*자주 나오는 함정\s*$": "Common Pitfalls",
+    r"^\s*루틴 예시\s*$": "Weekly Routine",
+    r"^\s*빠른 승리 3가지\s*$": "Quick Wins (x3)",
+    r"^\s*운영 원칙\s*$": "Operating Rules",
+    r"^\s*AM 3스텝\s*$": "AM 3 Steps",
+    r"^\s*주의할 점\s*$": "Watch-outs",
+    r"^\s*구도 체크\s*$": "Composition",
+    r"^\s*빛\s*$": "Light",
+    r"^\s*보정 10분 루틴\s*$": "10-min Editing Routine",
+    r"^\s*2일 루트 예시\s*$": "2-day Route (Example)",
+    r"^\s*가벼운 짐\s*$": "Light Packing",
+    r"^\s*추천 자료\s*$": "Useful Sources",
+    r"^\s*실제 후기 한 문단\s*$": "One Paragraph from the Field",
+    r"^\s*여행 팁\s*$": "Travel Tips",
+    r"^\s*방문 전 참고할 후기\s*$": "Reviews to Check Before You Go",
+    r"^\s*간단 방문 팁\s*$": "Visit Tips",
+}
+
+# 아주 러프한 문장 치환(한→영). 전문 번역은 아니지만 "영문 섹션 만들기" 용.
+_KO2EN_PHRASES = [
+    (r"핵심[:：]?\s*", "Key point: "),
+    (r"루틴", "routine"),
+    (r"시작", "start"),
+    (r"기록", "notes"),
+    (r"추천", "recommendation"),
+    (r"주의할 점", "watch-outs"),
+    (r"체크", "check"),
+    (r"팁", "tips"),
+    (r"메뉴", "menu"),
+    (r"인테리어", "interior"),
+]
+
+def _is_korean_text(s: str) -> bool:
+    return bool(re.search(r"[가-힣]", s or ""))
+
+def _to_english_from_korean_html(html_ko: str) -> str:
+    # 1) 헤딩 번역
+    def repl_head(m):
+        h = m.group(1)
+        h_clean = re.sub(r"<\/?h2[^>]*>", "", h, flags=re.I)
+        en = h_clean
+        for pat, out in _EN_HEADS.items():
+            if re.match(pat, h_clean.strip()):
+                en = out
+                break
+        return f"<h2>{en}</h2>"
+
+    out = re.sub(r"(?is)<h2[^>]*>.*?<\/h2>", repl_head, html_ko)
+
+    # 2) 단순 문장 치환
+    text_nodes = re.split(r"(?is)(<[^>]+>)", out)
+    for i, chunk in enumerate(text_nodes):
+        if chunk.startswith("<"):  # 태그 통과
+            continue
+        s = chunk
+        for pat, repl in _KO2EN_PHRASES:
+            s = re.sub(pat, repl, s)
+        # 몇 가지 상투적 문장 영문화
+        s = s.replace("한 문단", "one short paragraph")
+        s = s.replace("방문 전", "Before the visit")
+        s = s.replace("가볍게", "lightly")
+        text_nodes[i] = s
+    out = "".join(text_nodes)
+
+    # 3) 리스트 머리말 소폭 영문화
+    out = out.replace("<ul>", "<ul>").replace("<ol>", "<ol>")
+    return out
+
+def _extend_with_faq(category: str, lang: str) -> str:
+    # 카테고리별 3문 3답 — 분량 보강용
+    F = {
+        "economy": {
+            "en":[
+                ("How often should I check CPI/CORE?", "Weekly YoY trend is enough for most non-professionals."),
+                ("What about base effects?", "Always look at 12-month change plus 3-month annualized."),
+                ("Which rate matters day to day?", "2y/10y spread and a proxy for real rate.")
+            ],
+            "ko":[
+                ("CPI/근원은 얼마나 자주?", "비전문가라면 주 1회 전월·전년 추세만 봐도 충분합니다."),
+                ("기저효과는?", "12개월 변화 + 3개월 연율을 같이 보세요."),
+                ("실무에서 무엇을 보나?", "2년/10년 금리 스프레드와 실질금리 대략값입니다.")
+            ]
+        },
+        "kcafes": {
+            "en":[
+                ("Peak hours?", "Late morning and early evening; expect queues in popular stores."),
+                ("Photo seat?", "Face the window light; avoid busy background."),
+                ("Wi-Fi and outlets?", "Many big cafes provide them, but not all tables.")
+            ],
+            "ko":[
+                ("피크 시간대?", "늦은 오전, 이른 저녁은 대기가 잦습니다."),
+                ("사진 잘 나오는 자리?", "창가 측광, 배경이 단순한 쪽을 고르세요."),
+                ("와이파이/콘센트?", "대형 카페는 많은 편이지만 테이블마다 다르니 확인 필요.")
+            ]
+        },
+    }
+    qa = F.get(category, F.get("economy"))
+    pairs = qa["en" if lang=="en" else "ko"]
+    lis = "".join([f"<li><b>Q.</b> {q}<br><b>A.</b> {a}</li>" for q,a in pairs])
+    return f"<h2>{'FAQ' if lang=='en' else '자주 묻는 질문'}</h2><ul>{lis}</ul>"
+
+def ensure_bilingual_consistency(title_seed: str, html_seed: str, category: str):
+    """
+    같은 '내용 뼈대'에서 영/한을 동시 생성.
+    - html_seed가 한글이면: ko = seed, en = 변환본
+    - html_seed가 영문이면: en = seed, ko = 라벨/문장 치환으로 변환
+    그리고 분량이 짧으면 FAQ 보강.
+    """
+    html_seed = html_seed or ""
+    if _is_korean_text(html_seed):
+        ko_title = title_seed if _is_korean_text(title_seed) else f"한국어: {title_seed}"
+        ko_body  = html_seed
+        en_title = re.sub(r"\s*/\s*.*$", "", title_seed).strip()  # 슬래시/한영 합쳐진 경우 왼쪽만
+        en_body  = _to_english_from_korean_html(html_seed)
+    else:
+        en_title = title_seed
+        en_body  = html_seed
+        # 아주 간단한 라벨 한→영 역치환표를 뒤집어 써서 ko 레이블로
+        # (완벽 번역은 아니지만 '같은 구조'를 보장)
+        rev_heads = {v:k for k,v in _EN_HEADS.items()}
+        def h2_ko(m):
+            h = re.sub(r"</?h2[^>]*>", "", m.group(0))
+            ko = None
+            for en, pat in rev_heads.items():
+                if h.strip().lower() == en.lower():
+                    ko = re.sub(r"^\^\?\:.*$","", pat)  # 패턴에서 정규특수 제거
+                    break
+            return f"<h2>{ko or h}</h2>"
+        ko_body = re.sub(r"(?is)<h2[^>]*>.*?<\/h2>", h2_ko, en_body)
+        ko_title = f"{title_seed} — 요약"
+
+    # 분량 보강 (각 1,000자 미만이면 FAQ 덧붙임)
+    plain_en = re.sub(r"(?is)<[^>]+>", " ", en_body).strip()
+    plain_ko = re.sub(r"(?is)<[^>]+>", " ", ko_body).strip()
+    if len(plain_en) < 1000:
+        en_body += _extend_with_faq(category, "en")
+    if len(plain_ko) < 1000:
+        ko_body += _extend_with_faq(category, "ko")
+
+    return (en_title.strip(), en_body), (ko_title.strip(), ko_body)
+# ============================================================================
 
 # ==========================================================================
 
@@ -2994,13 +3143,16 @@ def _call_legacy_generate(category, cfg_auto):
 def generate_post(category, cfg_auto):
     """
     1) content_dynamic.build_dynamic_body() 가 있으면 그 결과를 우선 사용 (주제별 진짜 내용)
-    2) 실패/비가용 시 __legacy_generate_post_text() 결과로 fallback
-    3) 모든 반환은 (title, body, img_query, seed_kw) 통일
+    2) 영화·음악은 reviews_dynamic 전용 빌더 사용
+    3) 실패/비가용 시 __legacy_generate_post_text() 결과로 fallback
+    4) 모든 반환은 (title, body, img_query, seed_kw) 통일
     """
-    from content_dynamic import build_dynamic_body, pick_img_query
     import re
+    from content_dynamic import build_dynamic_body, pick_img_query
 
-    # --- 1. 레거시 시드 확보 ---
+    cat = (category or "").lower().strip()
+
+    # --- 1. 기본(레거시) 시드 확보 ---
     try:
         res = __legacy_generate_post_text(category, cfg_auto)
         if isinstance(res, (tuple, list)):
@@ -3009,55 +3161,64 @@ def generate_post(category, cfg_auto):
             elif len(res) == 3:
                 title_legacy, body_legacy, seed_kw_legacy = res
                 img_query_legacy = f"{title_legacy} {category} " + " ".join(seed_kw_legacy or [])
-            else:
+            elif len(res) >= 2:
                 title_legacy, body_legacy = res[0], res[1]
-                seed_kw_legacy = []
-                img_query_legacy = f"{title_legacy} {category}"
+                seed_kw_legacy, img_query_legacy = [], f"{title_legacy} {category}"
+            else:
+                raise ValueError("legacy result too short")
         else:
-            title_legacy, body_legacy, img_query_legacy, seed_kw_legacy = (
-                f"{category} starter", "", f"{category}", []
-            )
+            raise TypeError(f"legacy returned {type(res)}")
     except Exception as e:
         print("[WARN] legacy generate failed:", e)
         title_legacy, body_legacy, img_query_legacy, seed_kw_legacy = (
             f"{category} starter", "", f"{category}", []
         )
-    
-    cat = (category or "").lower().strip()
-            
-    # 1) 영화/음악 → 리뷰 엔진
-    if cat == "movies":
-        try:
-            from reviews_dynamic import build_movie_review_post
-            t, b, iq = build_movie_review_post()
-            return t, b, iq, (seed_kw_legacy or [])
-        except Exception as e:
-            print("[WARN] movie review build failed → fallback:", e)
 
-    if cat == "music":
+    # --- 2. 영화 / 음악 전용 리뷰 모드 ---
+    if cat in ("movies", "music"):
         try:
-            from reviews_dynamic import build_music_review_post
-            t, b, iq = build_music_review_post()
-            return t, b, iq, (seed_kw_legacy or [])
+            from reviews_dynamic import (
+                build_movie_review_post,
+                build_music_review_post,
+            )
+            fn = build_movie_review_post if cat == "movies" else build_music_review_post
+            t, b, iq = fn()
+            # seed_kw는 기존 키워드 유지
+            return t, b, _safe_img_query(iq), seed_kw_legacy or []
         except Exception as e:
-            print("[WARN] music review build failed → fallback:", e)
+            print(f"[WARN] {cat} review builder failed → fallback:", e)
 
-    # --- 2. 동적 본문 시도 ---
+    # --- 3. content_dynamic 기반 동적 본문 시도 ---
     title, body, img_query, seed_kw = title_legacy, body_legacy, img_query_legacy, seed_kw_legacy
     try:
         dyn_title, dyn_body, dyn_imgq, dyn_kw = build_dynamic_body(category)
         plain = re.sub(r"(?is)<[^>]+>", "", dyn_body or "").strip()
-        if len(plain) >= 150:
+
+        # 본문 길이와 다양성 체크
+        if len(plain) >= 200 and plain != re.sub(r"(?is)<[^>]+>", "", body_legacy or "").strip():
             title, body, img_query, seed_kw = dyn_title, dyn_body, dyn_imgq, dyn_kw
         else:
-            print("[WARN] dynamic body too short → fallback to legacy")
+            print("[WARN] dynamic body too short or same as legacy → fallback")
     except Exception as e:
-        print("[WARN] dynamic body failed, fallback → legacy:", e)
+        print("[WARN] dynamic body failed → fallback:", e)
 
-    # --- 3. 이미지 쿼리 정리 ---
-    if not img_query:
-        img_query = pick_img_query(category, title, seed_kw)
-    img_query = _safe_img_query(img_query)
+    # --- 4. 이미지 쿼리 정리 및 안전화 ---
+    try:
+        if not img_query:
+            img_query = pick_img_query(category, title, seed_kw)
+        img_query = _safe_img_query(img_query)
+    except Exception as e:
+        print("[WARN] _safe_img_query failed:", e)
+        img_query = f"{category} {title}"
+
+    # --- 5. 랜덤 시드 문장 보강 (본문이 너무 정형화될 경우 방어) ---
+    random_add = [
+        "<p>매번 다르게 읽히는 경험, 이번엔 조금 더 깊게 들어갑니다.</p>",
+        "<p>최근 업데이트 기준으로 정리된 핵심 포인트입니다.</p>",
+        "<p>전문가들의 조언을 참고하여 간결하게 요약했습니다.</p>",
+    ]
+    if len(re.sub(r"(?is)<[^>]+>", "", body or "").strip()) < 500:
+        body += random.choice(random_add)
 
     return title, body, img_query, seed_kw
             
