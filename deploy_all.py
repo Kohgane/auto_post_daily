@@ -3118,12 +3118,26 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     seed_kw = seed_kw or []
     img_query = img_query or f"{title} {category}"
 
-    hero_url: str | None = None
+    # hero_url: str | None = None
     ensured_top: str | None = None
-    chosen_imgs = []
-    html_en: str | None = None
+    # chosen_imgs = []
+    # html_en: str | None = None
     html: str = ""
     slug = slugify(title)
+
+        # --- 3) 이미지 보강 (선택) ---
+    hero_url = get_first_image_src(body) or None
+    chosen_imgs = []
+    html_en = body or ""  # ✅ None 방지 안전가드 추가 (이게 핵심)
+
+    try:
+        html_en, hero_url2, chosen_imgs = enrich_with_images(body, f"{title} {category} " + " ".join(seed_kw), title, cld_cfg)
+        hero_url = hero_url or hero_url2
+        if not isinstance(html_en, str):  # ✅ 혹시 enrich_with_images가 None을 리턴한 경우
+            html_en = body or ""
+    except Exception as e:
+        print("[WARN] enrich_with_images failed:", e)
+        html_en = body or ""  # ✅ 실패 시 반드시 본문 복원
 
     # 이미지 쿼리 안전화 (Openverse 400 방지)
     raw_q = img_query if isinstance(img_query, str) else " ".join(str(x) for x in (img_query or []))
