@@ -837,6 +837,473 @@ def _render_travel_article(seed: dict) -> tuple[str, str, str]:
     img_q = f"{city} {country} travel photography {month}"
     return title, body, img_q
 
+# ====== NEW: bilingual builder (EN + KO) ======
+def _ensure_len(s, min_chars=700):
+    import re
+    plain = re.sub(r"(?is)<[^>]+>", "", s or "").strip()
+    if len(plain) >= min_chars:
+        return s
+    # 짧으면 마무리 단락 자동 보강
+    addon = (
+        "<p>In practice, keep the flow simple: skim, capture three highlights, "
+        "and revisit weekly. That’s how the habit compounds without friction.</p>"
+    )
+    return s + addon
+
+def _en_h2(s): return f"<h2>{s}</h2>"
+def _en_p(s):  return f"<p>{s}</p>"
+def _en_ul(items): return "<ul>" + "".join(f"<li>{i}</li>" for i in items if i) + "</ul>"
+def _en_ol(items): return "<ol>" + "".join(f"<li>{i}</li>" for i in items if i) + "</ol>"
+
+def _build_economy_en():
+    title = random.choice([
+        "How to Read Inflation & Rates, the Simple Way ({})".format(_now_tag()),
+        "A Clean Playbook for Inflation Headlines",
+        "Rates & Prices: Practical Reading Order"
+    ])
+    lead  = "Skip the noise. Follow a fixed order and you’ll see direction, not just numbers."
+    steps = [
+        "Headline CPI (YoY): direction only, not the micro-noise",
+        "Core CPI: sticky parts excluding energy/food",
+        "Shelter & services split: rent, wages sensitivity",
+        "2y–10y spread: rough, but useful context",
+        "Real rate (nominal – expected inflation): tightening or easing bias"
+    ]
+    pitfalls = ["One-month overfitting", "Ignoring base effects", "Pre-FOMC hot takes"]
+    routine  = ["10-min weekly snapshot of CPI deltas", "Record 2y–10y spread", "Update a rough real-rate note"]
+
+    body = []
+    body.append(_en_p(lead))
+    body.append(_en_h2("Reading Order"))
+    body.append(_en_ol(steps))
+    body.append(_en_h2("Pitfalls"))
+    body.append(_en_ul(pitfalls))
+    body.append(_en_h2("Light Weekly Routine"))
+    body.append(_en_ul(routine))
+    body.append(_en_p("Direction over precision. Add detail only when the trend turns."))
+    return title, "\n".join(body), ["CPI","core","yield-curve","real-rate"]
+
+def _build_crypto_en():
+    title = random.choice([
+        "On-Chain First: A Beginner’s Risk Checklist ({})".format(_now_tag()),
+        "Crypto Without the Noise: What to Actually Watch",
+        "Wallets, Bridges, Exchanges — Cut Risk First"
+    ])
+    opener = "Price is the outcome; risk lives in the process. Keep your checklist short and consistent."
+    checks  = [
+        "Custody split: hot vs. cold wallet, 2FA required",
+        "Fees & slippage: check before swap/bridge",
+        "Chain congestion: when gas spikes, pause",
+        "New tokens: unlock/vesting calendar matters",
+        "Exchanges: withdrawal latency & notices"
+    ]
+    onchain = ["Active wallet count (weekly)", "Exchange reserves net change", "Bridge in/out", "Average fees volatility"]
+    body = []
+    body.append(_en_p(opener))
+    body.append(_en_h2("Cut Risk First"))
+    body.append(_en_ul(checks))
+    body.append(_en_h2("On-Chain Signals"))
+    body.append(_en_ul(onchain))
+    body.append(_en_p("In heated markets, fees/slippage/unlocks are not optional checks."))
+    return title, "\n".join(body), ["wallet","bridge","fees","on-chain"]
+
+def _build_tech_en():
+    title = random.choice([
+        "Save an Hour with One Tiny Automation",
+        "Search > Tags > Folders: Keep It Simple",
+        "Remove Tools Before Adding AI"
+    ])
+    body = []
+    body.append(_en_p("One step of automation beats five new tools. Keep it boring, keep it fast."))
+    body.append(_en_h2("Quick Wins"))
+    body.append(_en_ul([
+        "Inbox → action inbox auto-routing",
+        "Meeting notes → summary + action items",
+        "Batch file renaming script with a rule"
+    ]))
+    body.append(_en_h2("Operating Rules"))
+    body.append(_en_ul(["Fewer tools, clearer rules", "≤7 tags; rely on search", "15-min weekly reset"]))
+    body.append(_en_p("Design for the next start to be fast. That’s the whole game."))
+    return title, "\n".join(body), ["automation","workflow","notes"]
+
+def _build_health_en():
+    title = random.choice([
+        "10-Minute No-Gear Routine",
+        "Fix Sleep First, Performance Follows",
+        "Beginner Strength in 3 Moves"
+    ])
+    body = []
+    body.append(_en_p("Lower friction and you’ll finally stay consistent."))
+    body.append(_en_h2("10-Minute Plan"))
+    body.append(_en_ul(["Neck/shoulder mobility (2m)","Hip openers (2m)","Breathing (1m)","2× squat / push / plank"]))
+    body.append(_en_h2("Sleep Basics"))
+    body.append(_en_ul(["No bright screens 1h before bed","5-minute sunlight in the morning","Bedroom at ~19°C"]))
+    body.append(_en_p("Keep notes short. Consistency compounds."))
+    return title, "\n".join(body), ["mobility","sleep","beginner strength"]
+
+def _build_books_en():
+    title = random.choice([
+        "Reading Workflow You’ll Reuse",
+        "Three Highlights, One Index, Done",
+        "Read → Capture → Find Again"
+    ])
+    body = []
+    body.append(_en_p("Retention is a search problem. Build your index as you read."))
+    body.append(_en_h2("Simple Flow"))
+    body.append(_en_ol(["Read 15 minutes","Capture 3 highlights","One-line note with a tag","Weekly index refresh"]))
+    body.append(_en_p("Less is more — if you can find it again."))
+    return title, "\n".join(body), ["reading","index","notes"]
+
+def _build_fashion_en():
+    title = random.choice([
+        "Capsule Wardrobe: 7-Piece Starter",
+        "Fit, Color, Fabric — Cut the Misses",
+        "Two Jackets Fix the Mid-Season"
+    ])
+    body = []
+    body.append(_en_p("Trends fade. Fit saves time."))
+    body.append(_en_h2("7-Piece Starter"))
+    body.append(_en_ul(["2 tees","Oxford shirt","Trousers","Denim","Cardigan/Jacket","White sneakers","Leather/canvas belt"]))
+    body.append(_en_h2("Rules"))
+    body.append(_en_ul(["Shoulder line first","Hem lengths aligned","≤3 tones","Contrast fabrics"]))
+    return title, "\n".join(body), ["capsule","fit","color"]
+
+def _build_coffee_en():
+    title = random.choice([
+        "Home Pour-Over: 18g / 300g / ~3:00",
+        "Cafe-Level at Home: Control 3 Variables",
+        "Freshness, Grind, Water Temp — That’s It"
+    ])
+    body = []
+    body.append(_en_p("Avoid the ‘too fine / too fast’ trap and you’re halfway there."))
+    body.append(_en_h2("Baseline Recipe"))
+    body.append(_en_ol(["18g beans / 300g water / 92–94°C","30s bloom (40g), then two pours","2:30–3:00 total, adjust grind"]))
+    body.append(_en_h2("Tips"))
+    body.append(_en_ul(["Singles = acidity, blends = balance","Finish beans within 2 weeks","Check grinder consistency"]))
+    return title, "\n".join(body), ["pour-over","brew ratio","freshness"]
+
+def _build_kbeauty_en():
+    title = random.choice([
+        "AM Minimal Routine: Hydrate First, Always SPF",
+        "Barrier First: 3-Step Morning",
+        "Record Before You Rotate Products"
+    ])
+    body = []
+    body.append(_en_p("Skin responds to consistency more than novelty."))
+    body.append(_en_h2("AM 3-Step"))
+    body.append(_en_ol(["Gentle cleanse","Hydrating toner ×2","Essence/serum","SPF coverage"]))
+    body.append(_en_h2("Avoid"))
+    body.append(_en_ul(["Overusing acids when irritated","Adding multiple new items at once","Scrubbing right after irritation"]))
+    return title, "\n".join(body), ["SPF","barrier","hydration"]
+
+def _build_photo_en():
+    title = random.choice([
+        "Natural Light First, Composition Second",
+        "Simple Framing, Clean Results",
+        "10-Min Editing Workflow"
+    ])
+    body = []
+    body.append(_en_p("Spend 30 seconds reading the light. Your images will jump."))
+    body.append(_en_h2("Composition"))
+    body.append(_en_ul(["Rule of thirds","Foreground–subject–background layers","Clean horizontal/vertical lines"]))
+    body.append(_en_h2("Light"))
+    body.append(_en_ul(["Side/back light by windows","20 minutes of golden hour","Stability over high ISO"]))
+    body.append(_en_h2("Editing (10m)"))
+    body.append(_en_ol(["Exposure/contrast first","WB → color","Sharpen lightly"]))
+    return title, "\n".join(body), ["composition","natural light","editing"]
+
+def _build_travel_en():
+    title = random.choice([
+        "Two-Day City Template You Can Reuse Anywhere",
+        "Pick One Neighborhood and Walk Deep",
+        "Light Pack, Rich Experience"
+    ])
+    body = []
+    body.append(_en_p("Less checklist, more neighborhood rhythm — that’s what lasts."))
+    body.append(_en_h2("2-Day Skeleton"))
+    body.append(_en_ul([
+        "Day 1: market/grocer; one core neighborhood; one museum + one cafe",
+        "Day 2: riverside/park walk; one proper local lunch; gifts/photos/notes"
+    ]))
+    body.append(_en_h2("Carry-On Pack"))
+    body.append(_en_ul(["2 outfits + light outer","One pair of walking shoes","Power bank/eSIM","Card + small cash"]))
+    return title, "\n".join(body), ["city walk","carry-on","local food"]
+
+def _build_kcafes_en():
+    title = random.choice([
+        "Korean ‘Big & Pretty’ Cafes — What to Check",
+        "Natural Light, Seating, Signature Drinks",
+        "How to Pick a Photo-Friendly Cafe"
+    ])
+    body = []
+    body.append(_en_p("Pretty is easy; staying comfortable takes a checklist."))
+    body.append(_en_h2("Checkpoints"))
+    body.append(_en_ul(["Order→seat→pickup flow","Best natural-light window hours","Power/Wi-Fi/noise","Signature drinks/desserts"]))
+    body.append(_en_h2("Photo Tips"))
+    body.append(_en_ul(["Window-side tables","White/wood tones","Avoid clutter props","10–11am light"]))
+    return title, "\n".join(body), ["korean cafe","signature","interior"]
+
+EN_BUILDERS = {
+    "economy": _build_economy_en,
+    "crypto": _build_crypto_en,
+    "tech": _build_tech_en,
+    "health": _build_health_en,
+    "books": _build_books_en,
+    "fashion": _build_fashion_en,
+    "coffee": _build_coffee_en,
+    "koreanbeauty": _build_kbeauty_en,
+    "photography": _build_photo_en,
+    "travel": _build_travel_en,
+    "kcafes": _build_kcafes_en,
+    "self-improvement": _build_health_en,
+}
+
+def build_dynamic_pair(category: str):
+    """
+    EN/KO 본문을 각각 따로 만들어 반환.
+    반환: (title_en, body_en, title_ko, body_ko, img_query, seed_kw)
+    """
+    cat = (category or "").lower().strip()
+
+    # KO 쪽: 기존 한글 빌더 재사용
+    ko_fn = BUILDERS.get(cat)
+    if not ko_fn:
+        raise RuntimeError(f"no KO builder for {cat}")
+    ko_title, ko_body, seed_kw = ko_fn()
+
+    # EN 쪽: 새 영문 빌더 사용
+    en_fn = EN_BUILDERS.get(cat)
+    if not en_fn:
+        # 영문 빌더가 없다면, KO 골격을 영어 요약으로 대체(안전가드)
+        en_title = f"{cat.title()} — A Simple Guide"
+        en_body  = _en_p("Category summary is not available yet. Here’s a compact guide you can reuse.")
+        dyn_imgq = pick_img_query(category, en_title, seed_kw)
+        return en_title, _ensure_len(en_body), ko_title, ko_body, dyn_imgq, seed_kw
+
+    en_title, en_body, en_kw = en_fn()
+    # 키워드 합치되 중복 제거
+    kw = list({*(seed_kw or []), *(en_kw or [])})
+    dyn_imgq = pick_img_query(category, en_title, kw)
+
+    # 길이 보강(EN/KO 각각 700자 이상 목표)
+    en_body = _ensure_len(en_body, 700)
+    ko_body = _ensure_len(ko_body, 700)
+
+    return en_title, en_body, ko_title, ko_body, dyn_imgq, kw
+# ====== /NEW ======
+
+# ====== Affiliate helpers & Auto Recommendation Section (쿠팡/아마존) ======
+import os, html
+from urllib.parse import quote_plus
+
+# (선택) 카탈로그: 카테고리별 "추천 후보". title/asin/img/keyword 중 있는 필드만 사용.
+# - asin 있으면 아마존 딥링크 정확도 ↑
+# - img 없으면 텍스트/링크형 카드로 표시
+# - keyword는 쿠팡/아마존 검색 쿼리로 사용
+AFFILIATE_CATALOG = {
+    "photography": [
+        {"title": "Fujifilm X100VI", "keyword": "Fujifilm X100VI", "img": "https://images.unsplash.com/photo-1519183071298-a2962be96f83?q=80&w=800"},
+        {"title": "Sony A7C II", "keyword": "Sony A7C II", "img": "https://images.unsplash.com/photo-1516035069371-29a1b244cc32?q=80&w=800"},
+        {"title": "Sigma 35mm F1.4 Art", "keyword": "Sigma 35mm 35 1.4 Art"},
+        {"title": "Sandisk Extreme Pro SD 128GB", "keyword": "Sandisk Extreme Pro SD 128GB"},
+        {"title": "Peak Design Sling 6L", "keyword": "Peak Design Sling 6L"},
+    ],
+    "coffee": [
+        {"title": "Hario V60 Dripper Set", "keyword": "Hario V60"},
+        {"title": "Timemore Hand Grinder", "keyword": "Timemore hand grinder"},
+        {"title": "Gooseneck Kettle 600ml", "keyword": "gooseneck kettle 600ml"},
+    ],
+    "fashion": [
+        {"title": "COS Linen Shirt", "keyword": "COS linen shirt"},
+        {"title": "Converse Chuck 70 High", "keyword": "Converse Chuck 70"},
+        {"title": "UnIQLO U Setup Jacket", "keyword": "Uniqlo U jacket"},
+    ],
+    "health": [
+        {"title": "TPE Yoga Mat 6mm", "keyword": "TPE yoga mat 6mm"},
+        {"title": "Foam Roller Set", "keyword": "foam roller set"},
+        {"title": "Focus Timer", "keyword": "pomodoro timer"},
+    ],
+    "books": [
+        {"title": "Atomic Habits (영문)", "keyword": "Atomic Habits book", "asin": "0735211299"},
+        {"title": "Deep Work (영문)", "keyword": "Deep Work", "asin": "1455586692"},
+        {"title": "에센셜리즘", "keyword": "에센셜리즘"},
+    ],
+    "koreanbeauty": [
+        {"title": "라운드랩 자작나무 수분크림", "keyword": "라운드랩 자작나무 수분크림"},
+        {"title": "닥터지 레드 블레미쉬 크림", "keyword": "닥터지 레드 블레미쉬"},
+        {"title": "토리든 다이브인 세럼", "keyword": "토리든 다이브인 세럼"},
+    ],
+    "tech": [
+        {"title": "Logitech MX Keys", "keyword": "Logitech MX Keys"},
+        {"title": "Anker Nano 65W", "keyword": "Anker Nano 65W"},
+        {"title": "Apple Magic Trackpad 2", "keyword": "Apple Magic Trackpad 2"},
+    ],
+    "crypto": [
+        {"title": "Ledger Nano X", "keyword": "Ledger Nano X", "asin": "B07KGVB6D6"},
+        {"title": "Trezor Safe 3", "keyword": "Trezor Safe 3"},
+    ],
+    "economy": [
+        {"title": "WSJ Digital 구독권", "keyword": "WSJ subscription"},
+        {"title": "FT Digital 구독권", "keyword": "Financial Times subscription"},
+    ],
+    "kcafes": [
+        {"title": "하리오 서버 360ml", "keyword": "하리오 서버 360"},
+        {"title": "라탄 트레이", "keyword": "라탄 트레이"},
+    ],
+    "travel": [
+        {"title": "Samsonite 25\" Suitcase", "keyword": "Samsonite 25 inch suitcase"},
+        {"title": "Anker PowerCore Power Bank", "keyword": "Anker PowerCore"},
+        {"title": "무지 PASSPORT 케이스", "keyword": "무인양품 여권 케이스"},
+    ],
+    "self-improvement": [
+        {"title": "Moleskine 노트", "keyword": "Moleskine ruled"},
+        {"title": "플래너/데일리 루틴", "keyword": "daily planner"},
+    ],
+    "music": [
+        {"title": "SONY WH-1000XM5", "keyword": "Sony WH-1000XM5"},
+        {"title": "Audio-Technica AT-LP60X", "keyword": "Audio-Technica AT-LP60X"},
+    ],
+    "movies": [
+        {"title": "Criterion Blu-ray", "keyword": "Criterion Collection Blu-ray"},
+        {"title": "BOSE Soundbar", "keyword": "Bose soundbar"},
+    ],
+}
+
+# --- 필수: 안전한 URL 조립 ---
+def _amazon_link(item: dict) -> str | None:
+    """
+    아마존 어소시에이트 링크 생성:
+    - ASIN 있으면 /dp/<ASIN> 에 tag 파라미터
+    - 없으면 검색 링크로 대체
+    환경변수:
+      AMAZON_ASSOCIATE_TAG   (예: mytag-20)
+      AMAZON_MARKET          (선택, 기본 amazon.com / 예: amazon.co.jp)
+    """
+    tag = os.getenv("AMAZON_ASSOCIATE_TAG", "").strip()
+    market = os.getenv("AMAZON_MARKET", "amazon.com").strip()
+    if not market:
+        market = "amazon.com"
+    base = f"https://{market}"
+
+    if item.get("asin"):
+        url = f"{base}/dp/{item['asin']}"
+        if tag:
+            url += f"?tag={quote_plus(tag)}"
+        return url
+
+    q = item.get("keyword") or item.get("title")
+    if not q:
+        return None
+    url = f"{base}/s?k={quote_plus(q)}"
+    if tag:
+        sep = "&" if "?" in url else "?"
+        url += f"{sep}tag={quote_plus(tag)}"
+    return url
+
+def _coupang_link(item: dict) -> str | None:
+    """
+    쿠팡 파트너스 링크:
+    - API/딥링크 키가 없으면 검색 링크로 폴백(커미션 X지만 UX 확보)
+    - 향후 '쿠팡 딥링크 변환' API 붙이면 여기서 변환 처리
+    환경변수(있으면 사용):
+      COUPANG_PARTNER_ID      (예: affiliate_abc)
+      COUPANG_CAMPAIGN_ID     (선택) 캠페인 서브태깅용
+      COUPANG_DEEPLINK_PREFIX (선택, 내부 단축링크/프록시 도입 시)
+    """
+    q = item.get("keyword") or item.get("title")
+    if not q:
+        return None
+
+    partner = os.getenv("COUPANG_PARTNER_ID", "").strip()
+    campaign = os.getenv("COUPANG_CAMPAIGN_ID", "").strip()
+    # 단순 검색 링크 (누를 수는 있음; 공식 커미션은 딥링크 필요)
+    base = f"https://www.coupang.com/np/search?q={quote_plus(q)}"
+    # 추후 프록시/단축 도입시
+    prefix = os.getenv("COUPANG_DEEPLINK_PREFIX", "").strip()
+    if prefix:
+        # 예: https://link.example.com/coupang?q=<encoded>&subid=<...>
+        sub = f"&subid={quote_plus(campaign)}" if campaign else ""
+        return f"{prefix}?q={quote_plus(q)}{sub}"
+    # 일반 검색 URL (정보 제공 목적)
+    return base
+
+def _wrap_affiliate_anchor(title: str, url: str, brand: str) -> str:
+    """rel=sponsored/noopener 포함한 안전 링크"""
+    t = html.escape(title)
+    u = html.escape(url)
+    return f'<a href="{u}" target="_blank" rel="sponsored noopener">{t} ↗</a> <span style="opacity:.7;font-size:.9em">({brand})</span>'
+
+def _affiliate_cards_html(category: str, items: list[dict]) -> str:
+    """
+    모바일 친화 리스트/카드. 이미지 있으면 카드, 없으면 텍스트 리스트.
+    아마존/쿠팡 모두 만들고, 아마존 우선 링크 + 쿠팡 보조 링크로 표기.
+    """
+    blocks = []
+    card_mode = any(it.get("img") for it in items)
+
+    if card_mode:
+        blocks.append('<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;">')
+        for it in items[:6]:
+            amz = _amazon_link(it)
+            cpg = _coupang_link(it)
+            title = it.get("title") or it.get("keyword") or "상품"
+            img = html.escape(it.get("img") or "")
+            if img:
+                # 카드형
+                card = '<div style="border:1px solid #eee;border-radius:12px;overflow:hidden;background:#fff">'
+                card += f'<div style="aspect-ratio:4/3;background:#fafafa;display:flex;align-items:center;justify-content:center">'
+                card += f'<img src="{img}" alt="{html.escape(title)}" style="max-width:100%;max-height:100%;object-fit:cover" />'
+                card += '</div><div style="padding:10px">'
+                if amz:
+                    card += f'<div style="margin-bottom:6px">{_wrap_affiliate_anchor(title, amz, "Amazon")}</div>'
+                else:
+                    card += f'<div style="margin-bottom:6px">{html.escape(title)}</div>'
+                if cpg:
+                    card += f'<div style="font-size:.9em">{_wrap_affiliate_anchor("쿠팡에서 보기", cpg, "Coupang")}</div>'
+                card += '</div></div>'
+                blocks.append(card)
+            else:
+                # 이미지 없으면 텍스트 항목
+                line = f'<div style="padding:10px;border:1px solid #eee;border-radius:8px;background:#fff">'
+                if amz:
+                    line += f'{_wrap_affiliate_anchor(title, amz, "Amazon")}'
+                else:
+                    line += html.escape(title)
+                if cpg:
+                    line += f'<div style="margin-top:4px;font-size:.9em">{_wrap_affiliate_anchor("쿠팡에서 보기", cpg, "Coupang")}</div>'
+                line += '</div>'
+                blocks.append(line)
+        blocks.append('</div>')
+    else:
+        # 텍스트 리스트
+        li = []
+        for it in items[:6]:
+            amz = _amazon_link(it)
+            cpg = _coupang_link(it)
+            title = it.get("title") or it.get("keyword") or "상품"
+            line = ""
+            if amz:
+                line += _wrap_affiliate_anchor(title, amz, "Amazon")
+            else:
+                line += html.escape(title)
+            if cpg:
+                line += f' · {_wrap_affiliate_anchor("쿠팡", cpg, "Coupang")}'
+            li.append(f"<li>{line}</li>")
+        blocks.append("<ul>" + "".join(li) + "</ul>")
+
+    # Disclosure
+    blocks.append('<p style="opacity:.7;font-size:.9em;margin-top:8px">일부 링크는 제휴 링크일 수 있으며, 구매 시 소정의 커미션을 받을 수 있습니다.</p>')
+    return "\n".join(blocks)
+
+def _append_recommendations(category: str, body: str) -> str:
+    """본문 끝에 카테고리별 제휴 추천 섹션 자동 삽입"""
+    cat = (category or "").lower().strip()
+    items = AFFILIATE_CATALOG.get(cat) or []
+    if not items:
+        return body
+    section = "<h2>관련 추천 상품</h2>\n" + _affiliate_cards_html(cat, items)
+    return body + "\n" + section
+
 
 # ---------------------------------------------
 # 6) 엔트리 — 표준화된 4튜플 반환
@@ -854,4 +1321,7 @@ def build_dynamic_body(category: str):
         body += _p("마지막으로: 내일 다시 보아도 이해되는 구조로 남겨두세요. 기록은 길게가 아니라 ‘다시 찾기 쉽게’가 핵심입니다.")
 
     img_query = pick_img_query(category, title, seed_kw or [])
+
+    # ★ 여기서 추천 섹션 자동 부착 (한 줄)
+    body = _append_recommendations(cat, body)
     return title, body, img_query, (seed_kw or [])
