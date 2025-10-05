@@ -1352,5 +1352,8 @@ def build_dynamic_body(category: str):
     img_query = pick_img_query(category, title, seed_kw or [])
 
     # ★ 여기서 추천 섹션 자동 부착 (한 줄)
+    # ★ 자동 추천 + 길이 보강 + 한국어 보장
     body = _append_recommendations(cat, body)
-    return title, body, img_query, (seed_kw or [])
+    body = _ensure_min_length(cat, title, body, min_chars=900)
+    body = _ensure_korean_presence(cat, body)
+    return title, body, img_query, seed_kw
