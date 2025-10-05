@@ -1092,14 +1092,11 @@ def build_dynamic_pair(category: str):
     return en_title, en_body, ko_title, ko_body, dyn_imgq, kw
 # ====== /NEW ======
 
-# ====== Affiliate helpers & Auto Recommendation Section (쿠팡/아마존) ======
-import os, html
+# ====== Affiliate & Length/Korean Boosters (drop-in) ======
+import os, re, html, random
 from urllib.parse import quote_plus
 
-# (선택) 카탈로그: 카테고리별 "추천 후보". title/asin/img/keyword 중 있는 필드만 사용.
-# - asin 있으면 아마존 딥링크 정확도 ↑
-# - img 없으면 텍스트/링크형 카드로 표시
-# - keyword는 쿠팡/아마존 검색 쿼리로 사용
+# --- (1) 카테고리별 추천 후보 (필요시 자유롭게 교체/추가) ---
 AFFILIATE_CATALOG = {
     "photography": [
         {"title": "Fujifilm X100VI", "keyword": "Fujifilm X100VI", "img": "https://images.unsplash.com/photo-1519183071298-a2962be96f83?q=80&w=800"},
@@ -1116,7 +1113,7 @@ AFFILIATE_CATALOG = {
     "fashion": [
         {"title": "COS Linen Shirt", "keyword": "COS linen shirt"},
         {"title": "Converse Chuck 70 High", "keyword": "Converse Chuck 70"},
-        {"title": "UnIQLO U Setup Jacket", "keyword": "Uniqlo U jacket"},
+        {"title": "Uniqlo U Setup Jacket", "keyword": "Uniqlo U jacket"},
     ],
     "health": [
         {"title": "TPE Yoga Mat 6mm", "keyword": "TPE yoga mat 6mm"},
@@ -1124,8 +1121,8 @@ AFFILIATE_CATALOG = {
         {"title": "Focus Timer", "keyword": "pomodoro timer"},
     ],
     "books": [
-        {"title": "Atomic Habits (영문)", "keyword": "Atomic Habits book", "asin": "0735211299"},
-        {"title": "Deep Work (영문)", "keyword": "Deep Work", "asin": "1455586692"},
+        {"title": "Atomic Habits", "keyword": "Atomic Habits book", "asin": "0735211299"},
+        {"title": "Deep Work", "keyword": "Deep Work", "asin": "1455586692"},
         {"title": "에센셜리즘", "keyword": "에센셜리즘"},
     ],
     "koreanbeauty": [
@@ -1152,12 +1149,12 @@ AFFILIATE_CATALOG = {
     ],
     "travel": [
         {"title": "Samsonite 25\" Suitcase", "keyword": "Samsonite 25 inch suitcase"},
-        {"title": "Anker PowerCore Power Bank", "keyword": "Anker PowerCore"},
-        {"title": "무지 PASSPORT 케이스", "keyword": "무인양품 여권 케이스"},
+        {"title": "Anker PowerCore", "keyword": "Anker PowerCore"},
+        {"title": "무인양품 여권 케이스", "keyword": "무지 여권 케이스"},
     ],
     "self-improvement": [
         {"title": "Moleskine 노트", "keyword": "Moleskine ruled"},
-        {"title": "플래너/데일리 루틴", "keyword": "daily planner"},
+        {"title": "데일리 플래너", "keyword": "daily planner"},
     ],
     "music": [
         {"title": "SONY WH-1000XM5", "keyword": "Sony WH-1000XM5"},
@@ -1169,140 +1166,172 @@ AFFILIATE_CATALOG = {
     ],
 }
 
-# --- 필수: 안전한 URL 조립 ---
+# --- (2) 링크 생성: 태그 없어도 Amazon은 항상 생성 ---
 def _amazon_link(item: dict) -> str | None:
-    """
-    아마존 어소시에이트 링크 생성:
-    - ASIN 있으면 /dp/<ASIN> 에 tag 파라미터
-    - 없으면 검색 링크로 대체
-    환경변수:
-      AMAZON_ASSOCIATE_TAG   (예: mytag-20)
-      AMAZON_MARKET          (선택, 기본 amazon.com / 예: amazon.co.jp)
-    """
     tag = os.getenv("AMAZON_ASSOCIATE_TAG", "").strip()
-    market = os.getenv("AMAZON_MARKET", "amazon.com").strip()
-    if not market:
-        market = "amazon.com"
+    market = os.getenv("AMAZON_MARKET", "amazon.com").strip() or "amazon.com"
     base = f"https://{market}"
-
     if item.get("asin"):
         url = f"{base}/dp/{item['asin']}"
         if tag:
             url += f"?tag={quote_plus(tag)}"
         return url
-
     q = item.get("keyword") or item.get("title")
     if not q:
         return None
     url = f"{base}/s?k={quote_plus(q)}"
     if tag:
-        sep = "&" if "?" in url else "?"
-        url += f"{sep}tag={quote_plus(tag)}"
+        url += f"&tag={quote_plus(tag)}"
     return url
 
 def _coupang_link(item: dict) -> str | None:
-    """
-    쿠팡 파트너스 링크:
-    - API/딥링크 키가 없으면 검색 링크로 폴백(커미션 X지만 UX 확보)
-    - 향후 '쿠팡 딥링크 변환' API 붙이면 여기서 변환 처리
-    환경변수(있으면 사용):
-      COUPANG_PARTNER_ID      (예: affiliate_abc)
-      COUPANG_CAMPAIGN_ID     (선택) 캠페인 서브태깅용
-      COUPANG_DEEPLINK_PREFIX (선택, 내부 단축링크/프록시 도입 시)
-    """
     q = item.get("keyword") or item.get("title")
     if not q:
         return None
-
     partner = os.getenv("COUPANG_PARTNER_ID", "").strip()
     campaign = os.getenv("COUPANG_CAMPAIGN_ID", "").strip()
-    # 단순 검색 링크 (누를 수는 있음; 공식 커미션은 딥링크 필요)
-    base = f"https://www.coupang.com/np/search?q={quote_plus(q)}"
-    # 추후 프록시/단축 도입시
     prefix = os.getenv("COUPANG_DEEPLINK_PREFIX", "").strip()
     if prefix:
-        # 예: https://link.example.com/coupang?q=<encoded>&subid=<...>
         sub = f"&subid={quote_plus(campaign)}" if campaign else ""
         return f"{prefix}?q={quote_plus(q)}{sub}"
-    # 일반 검색 URL (정보 제공 목적)
-    return base
+    return f"https://www.coupang.com/np/search?q={quote_plus(q)}"
 
-def _wrap_affiliate_anchor(title: str, url: str, brand: str) -> str:
-    """rel=sponsored/noopener 포함한 안전 링크"""
+def _wrap_aff_anchor(title: str, url: str, brand: str) -> str:
     t = html.escape(title)
     u = html.escape(url)
-    return f'<a href="{u}" target="_blank" rel="sponsored noopener">{t} ↗</a> <span style="opacity:.7;font-size:.9em">({brand})</span>'
+    lab = "Amazon" if brand.lower().startswith("am") else "Coupang"
+    return f'<a href="{u}" target="_blank" rel="sponsored noopener">{t if brand=="Amazon" else lab} ↗</a>'
 
+# --- (3) 카드 렌더링: 이미지/타이틀 모두 Amazon 우선 링크, Coupang은 보조 버튼 ---
 def _affiliate_cards_html(category: str, items: list[dict]) -> str:
-    """
-    모바일 친화 리스트/카드. 이미지 있으면 카드, 없으면 텍스트 리스트.
-    아마존/쿠팡 모두 만들고, 아마존 우선 링크 + 쿠팡 보조 링크로 표기.
-    """
-    blocks = []
-    card_mode = any(it.get("img") for it in items)
-
-    if card_mode:
-        blocks.append('<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;">')
+    nodes = []
+    has_img = any(it.get("img") for it in items)
+    if has_img:
+        nodes.append('<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;">')
         for it in items[:6]:
             amz = _amazon_link(it)
             cpg = _coupang_link(it)
             title = it.get("title") or it.get("keyword") or "상품"
-            img = html.escape(it.get("img") or "")
-            if img:
-                # 카드형
-                card = '<div style="border:1px solid #eee;border-radius:12px;overflow:hidden;background:#fff">'
-                card += f'<div style="aspect-ratio:4/3;background:#fafafa;display:flex;align-items:center;justify-content:center">'
-                card += f'<img src="{img}" alt="{html.escape(title)}" style="max-width:100%;max-height:100%;object-fit:cover" />'
-                card += '</div><div style="padding:10px">'
-                if amz:
-                    card += f'<div style="margin-bottom:6px">{_wrap_affiliate_anchor(title, amz, "Amazon")}</div>'
-                else:
-                    card += f'<div style="margin-bottom:6px">{html.escape(title)}</div>'
-                if cpg:
-                    card += f'<div style="font-size:.9em">{_wrap_affiliate_anchor("쿠팡에서 보기", cpg, "Coupang")}</div>'
-                card += '</div></div>'
-                blocks.append(card)
+            img = it.get("img")
+            card = '<div style="border:1px solid #eee;border-radius:12px;overflow:hidden;background:#fff">'
+            # 이미지 전체를 Amazon 링크로 (없으면 Coupang, 그것도 없으면 div)
+            if img and (amz or cpg):
+                primary = amz or cpg
+                card += f'<a href="{html.escape(primary)}" target="_blank" rel="sponsored noopener" style="display:block;aspect-ratio:4/3;background:#fafafa;overflow:hidden">'
+                card += f'<img src="{html.escape(img)}" alt="{html.escape(title)}" style="width:100%;height:100%;object-fit:cover" />'
+                card += '</a>'
             else:
-                # 이미지 없으면 텍스트 항목
-                line = f'<div style="padding:10px;border:1px solid #eee;border-radius:8px;background:#fff">'
-                if amz:
-                    line += f'{_wrap_affiliate_anchor(title, amz, "Amazon")}'
-                else:
-                    line += html.escape(title)
-                if cpg:
-                    line += f'<div style="margin-top:4px;font-size:.9em">{_wrap_affiliate_anchor("쿠팡에서 보기", cpg, "Coupang")}</div>'
-                line += '</div>'
-                blocks.append(line)
-        blocks.append('</div>')
-    else:
-        # 텍스트 리스트
-        li = []
-        for it in items[:6]:
-            amz = _amazon_link(it)
-            cpg = _coupang_link(it)
-            title = it.get("title") or it.get("keyword") or "상품"
-            line = ""
+                card += f'<div style="aspect-ratio:4/3;background:#fafafa;display:flex;align-items:center;justify-content:center;color:#999">{html.escape(title)}</div>'
+            # 텍스트/버튼
+            card += '<div style="padding:10px">'
             if amz:
-                line += _wrap_affiliate_anchor(title, amz, "Amazon")
+                card += f'<div style="margin-bottom:6px">{_wrap_aff_anchor(title, amz, "Amazon")}</div>'
             else:
-                line += html.escape(title)
+                card += f'<div style="margin-bottom:6px">{html.escape(title)}</div>'
             if cpg:
-                line += f' · {_wrap_affiliate_anchor("쿠팡", cpg, "Coupang")}'
-            li.append(f"<li>{line}</li>")
-        blocks.append("<ul>" + "".join(li) + "</ul>")
-
-    # Disclosure
-    blocks.append('<p style="opacity:.7;font-size:.9em;margin-top:8px">일부 링크는 제휴 링크일 수 있으며, 구매 시 소정의 커미션을 받을 수 있습니다.</p>')
-    return "\n".join(blocks)
+                card += f'<div style="font-size:.9em;opacity:.95">{_wrap_aff_anchor("쿠팡에서 보기", cpg, "Coupang")}</div>'
+            card += '</div></div>'
+            nodes.append(card)
+        nodes.append('</div>')
+    else:
+        lis = []
+        for it in items[:6]:
+            amz = _amazon_link(it)
+            cpg = _coupang_link(it)
+            title = it.get("title") or it.get("keyword") or "상품"
+            line = []
+            if amz:
+                line.append(_wrap_aff_anchor(title, amz, "Amazon"))
+            else:
+                line.append(html.escape(title))
+            if cpg:
+                line.append(_wrap_aff_anchor("쿠팡", cpg, "Coupang"))
+            lis.append("<li>" + " · ".join(line) + "</li>")
+        nodes.append("<ul>" + "".join(lis) + "</ul>")
+    nodes.append('<p style="opacity:.7;font-size:.9em;margin-top:8px">일부 링크는 제휴 링크일 수 있으며, 구매 시 소정의 커미션을 받을 수 있습니다.</p>')
+    return "\n".join(nodes)
 
 def _append_recommendations(category: str, body: str) -> str:
-    """본문 끝에 카테고리별 제휴 추천 섹션 자동 삽입"""
-    cat = (category or "").lower().strip()
-    items = AFFILIATE_CATALOG.get(cat) or []
-    if not items:
+    items = AFFILIATE_CATALOG.get((category or "").lower().strip()) or []
+    if not items: 
         return body
-    section = "<h2>관련 추천 상품</h2>\n" + _affiliate_cards_html(cat, items)
+    section = "<h2>관련 추천 상품</h2>\n" + _affiliate_cards_html(category, items)
     return body + "\n" + section
+
+# --- (4) 길이/한국어 보강 유틸 ---
+def _count_hangul(s: str) -> int:
+    return len(re.findall(r"[가-힣]", s or ""))
+
+def _ensure_min_length(category: str, title: str, body: str, min_chars: int = 900) -> str:
+    plain = re.sub(r"(?is)<[^>]+>", "", body or "").strip()
+    if len(plain) >= min_chars:
+        return body
+    # DDG 스니펫 2~4개 추가 + 카테고리별 질문/체크리스트
+    q = f"{title} {category} tips guide review"
+    extra = _ddg_search_snippets(q, max_results=6)
+    blocks = []
+    if extra:
+        blocks.append("<h2>참고할 만한 자료</h2><ul>")
+        for it in extra[:4]:
+            desc = _shorten(it.get("desc") or "", 160)
+            if desc:
+                blocks.append(f'<li><a href="{it["url"]}" target="_blank" rel="noopener">{html.escape(it["title"])}</a> — {html.escape(desc)}</li>')
+            else:
+                blocks.append(f'<li><a href="{it["url"]}" target="_blank" rel="noopener">{html.escape(it["title"])}</a></li>')
+        blocks.append("</ul>")
+        # 상위 1~2곳 본문 한 단락 인용
+        picks = []
+        for r in extra[:2]:
+            ex = _fetch_page_excerpt(r["url"])
+            if ex:
+                picks.append((r["title"], r["url"], ex))
+        if picks:
+            blocks.append("<h2>핵심 문단 한 줄 인용</h2>")
+            for t,u,ex in picks:
+                blocks.append(f'<blockquote style="border-left:4px solid #eee;padding-left:10px">{html.escape(ex)}<br><a href="{u}" target="_blank" rel="noopener" style="font-size:.9em;color:#666">출처: {html.escape(t)}</a></blockquote>')
+    # 카테고리 공통 보강
+    blocks.append("<h2>자주 묻는 질문(FAQ)</h2><ul>")
+    blocks.append("<li>초보는 무엇부터 보면 좋을까요? — 핵심 지표/체크리스트 2~3개부터 시작하세요.</li>")
+    blocks.append("<li>장비/제품은 필수인가요? — 먼저 루틴을 만들고 병목이 보이면 장비를 추가합니다.</li>")
+    blocks.append("<li>얼마나 자주 점검하나요? — 주간 10~15분으로 ‘방향’만 확인하면 충분합니다.</li>")
+    blocks.append("</ul>")
+    return body + "\n" + "\n".join(blocks)
+
+def _ensure_korean_presence(category: str, body: str) -> str:
+    # 한글 문자가 너무 적으면, 카테고리별 한국어 보강 섹션 주입
+    if _count_hangul(body) >= 60:
+        return body
+    presets = {
+        "economy": [
+            "이 글은 금리·물가를 ‘순서대로’ 읽는 실전 가이드입니다.",
+            "헤드라인/근원/스프레드/실질금리 4축으로 흐름만 파악하면 충분합니다.",
+            "월간 방향 + 주간 체크리스트 조합을 추천합니다."
+        ],
+        "crypto": [
+            "가격보다 리스크 관리가 먼저입니다.",
+            "보관/수수료/혼잡도/락업 캘린더를 루틴화하면 변동성에 흔들리지 않습니다.",
+        ],
+        "tech": [
+            "툴 개수를 늘리기보다 연결 규칙을 줄이면 생산성이 올라갑니다.",
+            "하루 한 가지 자동화부터 시작하세요."
+        ],
+        "coffee": ["가정 드립은 ‘너무 가늘게/빨리’ 실수만 줄여도 절반은 해결됩니다."],
+        "photography": ["자연광 관찰 → 구도 정리 → 간단 보정, 이 3단계만 지켜도 결과가 달라집니다."],
+        "travel": ["관광지 ‘개수’보다 동네의 리듬을 느끼는 워크 루트를 추천합니다."],
+        "kcafes": ["예쁜 인테리어보다 ‘머물기 좋은 동선/채광/소음’이 만족도를 좌우합니다."],
+        "books": ["다시 찾을 수 있는 기록 구조(노트/태그/검색)가 본질입니다."],
+        "koreanbeauty": ["과잉 루틴보다 일관성 있는 3~4스텝으로 충분합니다."],
+    }
+    lines = presets.get((category or "").lower().strip(), ["핵심만 빠르게 정리해 드립니다."])
+    patch = "<h2>요약(한국어)</h2>\n" + "<ul>" + "".join(f"<li>{html.escape(x)}</li>" for x in lines) + "</ul>"
+    return body + "\n" + patch
+
+# --- (5) build_dynamic_body 끝에서 자동 주입(추천/길이/한국어) ---
+# 기존 build_dynamic_body가 있다면, 반환 직전에 아래 3줄을 추가하세요.
+#   body = _append_recommendations(cat, body)
+#   body = _ensure_min_length(cat, title, body, min_chars=900)
+#   body = _ensure_korean_presence(cat, body)
+
 
 
 # ---------------------------------------------
