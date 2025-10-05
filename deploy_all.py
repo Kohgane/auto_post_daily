@@ -3222,6 +3222,8 @@ def generate_post(category, cfg_auto):
     try:
         from content_dynamic import build_dynamic_body
         dyn_title, dyn_body, dyn_imgq, dyn_kw = build_dynamic_body(category)
+        if dyn_body and len(re.sub(r"(?is)<[^>]+>", "", dyn_body)) >= 200:
+            title, body, img_query, seed_kw = dyn_title, dyn_body, dyn_imgq, dyn_kw
         plain = re.sub(r"(?is)<[^>]+>", "", dyn_body or "").strip()
         # 본문 길이와 다양성 체크
         if len(plain) >= 300 and plain != re.sub(r"(?is)<[^>]+>", "", body_legacy or "").strip():
