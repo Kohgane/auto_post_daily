@@ -28,6 +28,19 @@ def _req(url: str, params=None, timeout=10):
     return r
 
 # --- 공통 유틸 ---------------------------------------------------------------
+def _plain_len(html: str) -> int:
+    return len(_strip_html(html or ""))
+
+def _count_hangul(s: str) -> int:
+    return len(re.findall(r"[가-힣]", s or ""))
+
+def _now_tag():
+    d = datetime.utcnow()
+    return f"{d.year}-{d.month:02d}"
+
+def _p(s):  return f"<p>{s}</p>"
+def _h2(s): return f"<h2>{s}</h2>"
+def _ul(items): return "<ul>" + "".join(f"<li>{i}</li>" for i in items if i) + "</ul>"
 def _p(s): return f"<p>{s}</p>"
 def _h2(s): return f"<h2>{s}</h2>"
 def _ul(items): return "<ul>" + "".join(f"<li>{i}</li>" for i in items if i) + "</ul>"
@@ -1097,74 +1110,141 @@ import os, re, html, random
 from urllib.parse import quote_plus
 
 # --- (1) 카테고리별 추천 후보 (필요시 자유롭게 교체/추가) ---
-AFFILIATE_CATALOG = {
+# ─────────────────────────────────────────────────────────
+# 1) 제휴 카탈로그 로딩 (파일 + 기본 내장)
+# ─────────────────────────────────────────────────────────
+# ① 리포 루트에 affiliate_catalog.json 이 있으면 우선 사용
+#    아이템 스키마:
+#    {
+#      "category": "photography",
+#      "title": "Sony a6400 kit",
+#      "image_url": "https://...",
+#      "url_amazon": "https://www.amazon.com/...tag=YOURTAG-20",
+#      "url_coupang": "https://link.coupang.com/a/XXXX",
+#      "price": "USD 879"
+#    }
+
+_AFFILIATE_FALLBACK = {
     "photography": [
-        {"title": "Fujifilm X100VI", "keyword": "Fujifilm X100VI", "img": "https://images.unsplash.com/photo-1519183071298-a2962be96f83?q=80&w=800"},
-        {"title": "Sony A7C II", "keyword": "Sony A7C II", "img": "https://images.unsplash.com/photo-1516035069371-29a1b244cc32?q=80&w=800"},
-        {"title": "Sigma 35mm F1.4 Art", "keyword": "Sigma 35mm 35 1.4 Art"},
-        {"title": "Sandisk Extreme Pro SD 128GB", "keyword": "Sandisk Extreme Pro SD 128GB"},
-        {"title": "Peak Design Sling 6L", "keyword": "Peak Design Sling 6L"},
+        {
+            "title":"Sony a6400 (16-50mm)",
+            "image_url":"https://images.unsplash.com/photo-1519183071298-a2962be96f83?w=1024",
+            "url_amazon":"https://www.amazon.com/s?k=sony+a6400&tag=YOURTAG-20",
+            "url_coupang":"https://link.coupang.com/a/your-coupang-deeplink",
+            "price":"미러리스 입문 추천"
+        },
+        {
+            "title":"Sigma 18-50mm F2.8",
+            "image_url":"https://images.unsplash.com/photo-1518770660439-4636190af475?w=1024",
+            "url_amazon":"https://www.amazon.com/s?k=sigma+18-50+sony&tag=YOURTAG-20",
+            "url_coupang":"https://link.coupang.com/a/your-coupang-deeplink",
+            "price":"표준줌 가성비"
+        },
     ],
     "coffee": [
-        {"title": "Hario V60 Dripper Set", "keyword": "Hario V60"},
-        {"title": "Timemore Hand Grinder", "keyword": "Timemore hand grinder"},
-        {"title": "Gooseneck Kettle 600ml", "keyword": "gooseneck kettle 600ml"},
+        {
+            "title":"하리오 V60 02 드리퍼",
+            "image_url":"https://images.unsplash.com/photo-1504754524776-8f4f37790ca0?w=1024",
+            "url_amazon":"https://www.amazon.com/s?k=hario+v60&tag=YOURTAG-20",
+            "url_coupang":"https://link.coupang.com/a/your-coupang-deeplink",
+            "price":"핸드드립 기본"
+        },
+        {
+            "title":"TIMEMORE C2 그라인더",
+            "image_url":"https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=1024",
+            "url_amazon":"https://www.amazon.com/s?k=timemore+c2&tag=YOURTAG-20",
+            "url_coupang":"https://link.coupang.com/a/your-coupang-deeplink",
+            "price":"입문용 휴대 그라인더"
+        },
     ],
     "fashion": [
-        {"title": "COS Linen Shirt", "keyword": "COS linen shirt"},
-        {"title": "Converse Chuck 70 High", "keyword": "Converse Chuck 70"},
-        {"title": "Uniqlo U Setup Jacket", "keyword": "Uniqlo U jacket"},
-    ],
-    "health": [
-        {"title": "TPE Yoga Mat 6mm", "keyword": "TPE yoga mat 6mm"},
-        {"title": "Foam Roller Set", "keyword": "foam roller set"},
-        {"title": "Focus Timer", "keyword": "pomodoro timer"},
-    ],
-    "books": [
-        {"title": "Atomic Habits", "keyword": "Atomic Habits book", "asin": "0735211299"},
-        {"title": "Deep Work", "keyword": "Deep Work", "asin": "1455586692"},
-        {"title": "에센셜리즘", "keyword": "에센셜리즘"},
+        {
+            "title":"화이트 레더 스니커즈",
+            "image_url":"https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=1024",
+            "url_amazon":"https://www.amazon.com/s?k=white+leather+sneakers&tag=YOURTAG-20",
+            "url_coupang":"https://link.coupang.com/a/your-coupang-deeplink",
+            "price":"캡슐워드로브 핵심"
+        }
     ],
     "koreanbeauty": [
-        {"title": "라운드랩 자작나무 수분크림", "keyword": "라운드랩 자작나무 수분크림"},
-        {"title": "닥터지 레드 블레미쉬 크림", "keyword": "닥터지 레드 블레미쉬"},
-        {"title": "토리든 다이브인 세럼", "keyword": "토리든 다이브인 세럼"},
+        {
+            "title":"자차 SPF50+",
+            "image_url":"https://images.unsplash.com/photo-1585238342028-4bbc2a3b7fcd?w=1024",
+            "url_amazon":"https://www.amazon.com/s?k=korean+sunscreen&tag=YOURTAG-20",
+            "url_coupang":"https://link.coupang.com/a/your-coupang-deeplink",
+            "price":"가벼운 제형 선호"
+        }
     ],
     "tech": [
-        {"title": "Logitech MX Keys", "keyword": "Logitech MX Keys"},
-        {"title": "Anker Nano 65W", "keyword": "Anker Nano 65W"},
-        {"title": "Apple Magic Trackpad 2", "keyword": "Apple Magic Trackpad 2"},
-    ],
-    "crypto": [
-        {"title": "Ledger Nano X", "keyword": "Ledger Nano X", "asin": "B07KGVB6D6"},
-        {"title": "Trezor Safe 3", "keyword": "Trezor Safe 3"},
-    ],
-    "economy": [
-        {"title": "WSJ Digital 구독권", "keyword": "WSJ subscription"},
-        {"title": "FT Digital 구독권", "keyword": "Financial Times subscription"},
-    ],
-    "kcafes": [
-        {"title": "하리오 서버 360ml", "keyword": "하리오 서버 360"},
-        {"title": "라탄 트레이", "keyword": "라탄 트레이"},
-    ],
-    "travel": [
-        {"title": "Samsonite 25\" Suitcase", "keyword": "Samsonite 25 inch suitcase"},
-        {"title": "Anker PowerCore", "keyword": "Anker PowerCore"},
-        {"title": "무인양품 여권 케이스", "keyword": "무지 여권 케이스"},
-    ],
-    "self-improvement": [
-        {"title": "Moleskine 노트", "keyword": "Moleskine ruled"},
-        {"title": "데일리 플래너", "keyword": "daily planner"},
-    ],
-    "music": [
-        {"title": "SONY WH-1000XM5", "keyword": "Sony WH-1000XM5"},
-        {"title": "Audio-Technica AT-LP60X", "keyword": "Audio-Technica AT-LP60X"},
-    ],
-    "movies": [
-        {"title": "Criterion Blu-ray", "keyword": "Criterion Collection Blu-ray"},
-        {"title": "BOSE Soundbar", "keyword": "Bose soundbar"},
-    ],
+        {
+            "title":"로지텍 MX Master",
+            "image_url":"https://images.unsplash.com/photo-1585079542156-2755d9c8affd?w=1024",
+            "url_amazon":"https://www.amazon.com/s?k=mx+master&tag=YOURTAG-20",
+            "url_coupang":"https://link.coupang.com/a/your-coupang-deeplink",
+            "price":"생산성 마우스"
+        }
+    ]
 }
+
+def _load_affiliate_catalog() -> dict:
+    path = "affiliate_catalog.json"
+    if os.path.exists(path):
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                raw = json.load(f)
+            # 파일이 배열(카테고리 섞여 있음)인 경우 → dict로 접기
+            if isinstance(raw, list):
+                out = {}
+                for it in raw:
+                    cat = (it.get("category") or "").lower().strip()
+                    out.setdefault(cat, []).append(it)
+                # 폴백 병합
+                for k,v in _AFFILIATE_FALLBACK.items():
+                    out.setdefault(k, v)
+                return out
+            elif isinstance(raw, dict):
+                # 폴백 병합
+                for k,v in _AFFILIATE_FALLBACK.items():
+                    raw.setdefault(k, v)
+                return raw
+        except Exception as e:
+            print("[WARN] affiliate_catalog.json parse failed:", e)
+    return _AFFILIATE_FALLBACK
+
+# ─────────────────────────────────────────────────────────
+# 2) 상품 카드 빌더 (이미지 클릭 → Amazon 링크, 제목 클릭 → 쿠팡 링크)
+# ─────────────────────────────────────────────────────────
+def _build_affiliate_cards(items: list[dict]) -> str:
+    if not items: return ""
+    # 모바일 친화 그리드 (간단 inline CSS)
+    out = []
+    out.append("""
+<section class="affiliates" style="margin:24px 0;">
+  <h2 style="margin:0 0 12px 0;">추천 아이템</h2>
+  <p style="color:#666;margin:0 0 12px 0;font-size:0.95em;">일부 링크는 제휴 링크일 수 있습니다.</p>
+  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;">
+""")
+    for it in items:
+        t   = it.get("title") or "추천 제품"
+        img = it.get("image_url") or ""
+        a   = it.get("url_amazon") or ""
+        c   = it.get("url_coupang") or ""
+        price = it.get("price") or ""
+        # 이미지 자체는 아마존으로, 텍스트/가격 라인은 쿠팡으로
+        card = f"""
+    <article style="border:1px solid #eee;border-radius:12px;overflow:hidden;background:#fff;">
+      <a href="{a}" target="_blank" rel="noopener nofollow sponsored">
+        <img src="{img}" alt="{t}" loading="lazy" style="width:100%;height:120px;object-fit:cover;display:block;" />
+      </a>
+      <div style="padding:10px;">
+        <a href="{c}" target="_blank" rel="noopener nofollow sponsored" style="display:block;text-decoration:none;color:#111;font-weight:600;line-height:1.3">{t}</a>
+        <div style="color:#666;font-size:0.9em;margin-top:4px;">{price}</div>
+      </div>
+    </article>
+"""
+        out.append(card)
+    out.append("  </div>\n</section>")
+    return "".join(out)
 
 # --- (2) 링크 생성: 태그 없어도 Amazon은 항상 생성 ---
 def _amazon_link(item: dict) -> str | None:
@@ -1251,12 +1331,126 @@ def _affiliate_cards_html(category: str, items: list[dict]) -> str:
     nodes.append('<p style="opacity:.7;font-size:.9em;margin-top:8px">일부 링크는 제휴 링크일 수 있으며, 구매 시 소정의 커미션을 받을 수 있습니다.</p>')
     return "\n".join(nodes)
 
-def _append_recommendations(category: str, body: str) -> str:
-    items = AFFILIATE_CATALOG.get((category or "").lower().strip()) or []
-    if not items: 
-        return body
-    section = "<h2>관련 추천 상품</h2>\n" + _affiliate_cards_html(category, items)
-    return body + "\n" + section
+# ─────────────────────────────────────────────────────────
+# 3) 본문 보강: 한국어 존재 보장 + 최소 길이 보장
+# ─────────────────────────────────────────────────────────
+def _ensure_korean_presence(category: str, body_html: str) -> str:
+    """
+    동적 본문이 영어 문장 위주로 나오는 경우를 대비해
+    한국어 요약 블록을 자동으로 붙임(최상단이 아니라 본문 하단에 추가).
+    """
+    if _count_hangul(body_html) >= 80:
+        return body_html  # 이미 충분
+
+    # 제목/소제목을 훑어서 한국어 안내/요약을 만들어 붙인다.
+    # (크롤링 없이 반복 안전)
+    summary_points = []
+    # <h2> 소제목 추출
+    for m in re.finditer(r"(?is)<h2[^>]*>(.*?)</h2>", body_html or ""):
+        txt = _strip_html(m.group(1))
+        if txt:
+            summary_points.append(f"• {txt} 핵심만 빠르게 체크하세요.")
+    if not summary_points:
+        summary_points = [
+            "• 핵심만 빠르게 확인하고 필요한 링크만 저장하세요.",
+            "• 처음엔 가볍게 시도하고, 기록을 남기며 개선하세요.",
+            "• 내 상황에 맞춰 1~2가지만 적용해도 충분합니다."
+        ]
+
+    kor_block = (
+        _h2("요약(한국어)") +
+        "<p>아래는 내용을 빠르게 이해하기 위한 한국어 요약입니다.</p>" +
+        _ul(summary_points[:6]) +
+        _p("이제 한국어 설명을 기준으로 필요한 부분만 실행해보세요.")
+    )
+    return body_html + "\n" + kor_block
+
+def _ensure_min_length(category: str, title: str, body_html: str, min_chars: int = 1400) -> str:
+    """
+    본문이 짧을 때 자동으로 보강 섹션을 덧붙임.
+    카테고리별로 자연스럽게 늘리되, 중복감 없게 랜덤 선택.
+    """
+    if _plain_len(body_html) >= min_chars:
+        return body_html
+
+    cat = (category or "").lower().strip()
+    fillers_common = [
+        _h2("실행 체크리스트") + _ul([
+            "오늘 15분만 투자해서 한 가지를 끝내기",
+            "내일 같은 시간/장소에서 다시 시작할 준비하기",
+            "실패 로그를 간단히 메모해 다음 시도를 가볍게"
+        ]),
+        _h2("자주 하는 실수와 피하는 법") + _ul([
+            "너무 많은 도구를 한 번에 바꿈 → 1가지만 바꾸기",
+            "완벽주의로 미루기 → ‘대충이라도 끝내기’ 우선",
+            "기록을 안 남김 → 1줄 요약으로 충분"
+        ]),
+    ]
+    fillers_by_cat = {
+        "coffee": [
+            _h2("추출 변수 빠르게 점검") + _ul(["물 300g / 2:30~3:00", "분쇄도를 한 단계씩만 조정", "온도는 92~94℃에서 시작"]),
+            _h2("추천 원두 접근법") + _ul(["싱글오리진=산미 중심", "블렌드=밸런스 중심", "로스팅일자 확인"]),
+        ],
+        "photography": [
+            _h2("현장 셋업") + _ul(["삼분할 그리드 켜기", "수평/수직 먼저 맞추기", "노출은 과소보다 약간 과다"]),
+            _h2("후보정 10분 루틴") + _ul(["노출/대비", "WB/색상", "샤프닝/노이즈 최소"]),
+        ],
+        "fashion": [
+            _h2("핏/색/소재 3원칙") + _ul(["어깨선/밑단 길이 통일", "색은 3톤 이내", "소재 대비로 변주"]),
+        ],
+        "koreanbeauty": [
+            _h2("아침 3스텝") + _ul(["미온수/약산성", "에센스 1", "SPF 충분히"]),
+            _h2("주의") + _ul(["동시 신제품 2개 금지", "자극 후 각질 제거 금지"]),
+        ],
+    }
+    chunks = list(fillers_by_cat.get(cat, [])) + _rand_pick(fillers_common, 1)
+    more = "\n".join(chunks)
+    # 길이 채워질 때까지 반복해서 약간 당겨준다(최대 2회)
+    extra = 0
+    body = body_html
+    while _plain_len(body) < min_chars and extra < 2:
+        body += "\n" + more
+        extra += 1
+    return body
+
+def _rand_pick(seq, k=1):
+    seq = list(seq)
+    random.shuffle(seq)
+    return seq[:k]
+
+# ─────────────────────────────────────────────────────────
+# 4) 추천 아이템 자동 삽입
+# ─────────────────────────────────────────────────────────
+def _append_recommendations(category: str, body_html: str) -> str:
+    cat_key = (category or "").lower().strip()
+    # self-improvement 같은 복합 키 보정
+    cat_key = cat_key.split("-")[0]
+    catalog = _load_affiliate_catalog()
+    items = catalog.get(cat_key) or []
+
+    # 최소 1~3개만 노출
+    items = _rand_pick(items, k=min(3, len(items))) if items else []
+
+    block = ""
+    if items:
+        block = _build_affiliate_cards(items)
+
+    # 본문에 {AFFILIATE_ITEMS} 플레이스홀더가 있으면 치환, 없으면 하단 추가
+    if "{AFFILIATE_ITEMS}" in (body_html or ""):
+        return (body_html or "").replace("{AFFILIATE_ITEMS}", block)
+    return (body_html or "") + ("\n" + block if block else "")
+
+# ─────────────────────────────────────────────────────────
+# 5) 메인 진입점에서 호출할 최종 보강기
+# ─────────────────────────────────────────────────────────
+def apply_post_boosters(category: str, title: str, body_html: str) -> str:
+    # ① 한국어 존재 보장
+    body_html = _ensure_korean_presence(category, body_html)
+    # ② 길이 보강
+    body_html = _ensure_min_length(category, title, body_html, min_chars=1400)
+    # ③ 추천 아이템(이미지 카드) 자동 삽입
+    body_html = _append_recommendations(category, body_html)
+    return body_html
 
 # --- (4) 길이/한국어 보강 유틸 ---
 def _count_hangul(s: str) -> int:
@@ -1297,42 +1491,11 @@ def _ensure_min_length(category: str, title: str, body: str, min_chars: int = 90
     blocks.append("</ul>")
     return body + "\n" + "\n".join(blocks)
 
-def _ensure_korean_presence(category: str, body: str) -> str:
-    # 한글 문자가 너무 적으면, 카테고리별 한국어 보강 섹션 주입
-    if _count_hangul(body) >= 60:
-        return body
-    presets = {
-        "economy": [
-            "이 글은 금리·물가를 ‘순서대로’ 읽는 실전 가이드입니다.",
-            "헤드라인/근원/스프레드/실질금리 4축으로 흐름만 파악하면 충분합니다.",
-            "월간 방향 + 주간 체크리스트 조합을 추천합니다."
-        ],
-        "crypto": [
-            "가격보다 리스크 관리가 먼저입니다.",
-            "보관/수수료/혼잡도/락업 캘린더를 루틴화하면 변동성에 흔들리지 않습니다.",
-        ],
-        "tech": [
-            "툴 개수를 늘리기보다 연결 규칙을 줄이면 생산성이 올라갑니다.",
-            "하루 한 가지 자동화부터 시작하세요."
-        ],
-        "coffee": ["가정 드립은 ‘너무 가늘게/빨리’ 실수만 줄여도 절반은 해결됩니다."],
-        "photography": ["자연광 관찰 → 구도 정리 → 간단 보정, 이 3단계만 지켜도 결과가 달라집니다."],
-        "travel": ["관광지 ‘개수’보다 동네의 리듬을 느끼는 워크 루트를 추천합니다."],
-        "kcafes": ["예쁜 인테리어보다 ‘머물기 좋은 동선/채광/소음’이 만족도를 좌우합니다."],
-        "books": ["다시 찾을 수 있는 기록 구조(노트/태그/검색)가 본질입니다."],
-        "koreanbeauty": ["과잉 루틴보다 일관성 있는 3~4스텝으로 충분합니다."],
-    }
-    lines = presets.get((category or "").lower().strip(), ["핵심만 빠르게 정리해 드립니다."])
-    patch = "<h2>요약(한국어)</h2>\n" + "<ul>" + "".join(f"<li>{html.escape(x)}</li>" for x in lines) + "</ul>"
-    return body + "\n" + patch
-
 # --- (5) build_dynamic_body 끝에서 자동 주입(추천/길이/한국어) ---
 # 기존 build_dynamic_body가 있다면, 반환 직전에 아래 3줄을 추가하세요.
 #   body = _append_recommendations(cat, body)
 #   body = _ensure_min_length(cat, title, body, min_chars=900)
 #   body = _ensure_korean_presence(cat, body)
-
-
 
 # ---------------------------------------------
 # 6) 엔트리 — 표준화된 4튜플 반환
@@ -1356,4 +1519,9 @@ def build_dynamic_body(category: str):
     body = _append_recommendations(cat, body)
     body = _ensure_min_length(cat, title, body, min_chars=900)
     body = _ensure_korean_presence(cat, body)
+    try:
+        from content_dynamic import apply_post_boosters  # 같은 파일이므로 자기참조 OK
+        body = apply_post_boosters(category, title, body)
+    except Exception as e:
+        print("[WARN] boosters failed:", e)
     return title, body, img_query, seed_kw
