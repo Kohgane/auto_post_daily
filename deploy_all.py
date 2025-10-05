@@ -3147,7 +3147,7 @@ def generate_post(category, cfg_auto):
     3) 실패/비가용 시 __legacy_generate_post_text() 결과로 fallback
     4) 모든 반환은 (title, body, img_query, seed_kw) 통일
     """
-    import re
+    import re, random
     from content_dynamic import build_dynamic_body, pick_img_query
 
     cat = (category or "").lower().strip()
@@ -3174,6 +3174,8 @@ def generate_post(category, cfg_auto):
             f"{category} starter", "", f"{category}", []
         )
 
+    cat = (category or "").lower().strip()
+
     # --- 2. 영화 / 음악 전용 리뷰 모드 ---
     if cat in ("movies", "music"):
         try:
@@ -3188,15 +3190,42 @@ def generate_post(category, cfg_auto):
         except Exception as e:
             print(f"[WARN] {cat} review builder failed → fallback:", e)
 
+    # 3) NEW: EN/KO를 동시에 만드는 동적 빌더가 있으면 최우선 사용
+    try:
+        from content_dynamic import build_dynamic_pair
+        en_t, en_b, ko_t, ko_b, imgq, kw = build_dynamic_pair(category)
+
+        # EN 섹션 길이/다양성 체크
+        plain_en = re.sub(r"(?is)<[^>]+>", "", en_b or "").strip()
+        if len(plain_en) >= 300:
+            # process_generated_post 에서 bilingual 페이지를 만들 때
+            # EN은 en_b, KO는 ko_b 를 그대로 사용하도록 전파 (글로벌 캐시나 cfg에 전달)
+            # 👉 별도 저장소가 있다면 전역 캐시에 보관하는 훅을 사용
+            global _LAST_BILINGUAL_DYNAMIC
+            try:
+                _LAST_BILINGUAL_DYNAMIC = {
+                    "en_title": en_t, "en_body": en_b,
+                    "ko_title": ko_t, "ko_body": ko_b
+                }
+            except Exception:
+                pass
+
+            imgq = _safe_img_query(imgq or pick_img_query(category, en_t, kw))
+            return en_t, en_b, imgq, (kw or seed_kw_legacy or [])
+        else:
+            print("[WARN] build_dynamic_pair produced too short EN → fallback")
+    except Exception as e:
+        print("[WARN] build_dynamic_pair failed → fallback:", e)
+
     # --- 3. content_dynamic 기반 동적 본문 시도 ---
     title, body, img_query, seed_kw = title_legacy, body_legacy, img_query_legacy, seed_kw_legacy
     try:
+        from content_dynamic import build_dynamic_body
         dyn_title, dyn_body, dyn_imgq, dyn_kw = build_dynamic_body(category)
         plain = re.sub(r"(?is)<[^>]+>", "", dyn_body or "").strip()
-
         # 본문 길이와 다양성 체크
-        if len(plain) >= 200 and plain != re.sub(r"(?is)<[^>]+>", "", body_legacy or "").strip():
-            title, body, img_query, seed_kw = dyn_title, dyn_body, dyn_imgq, dyn_kw
+        if len(plain) >= 300 and plain != re.sub(r"(?is)<[^>]+>", "", body_legacy or "").strip():
+            return dyn_title, dyn_body, _safe_img_query(dyn_imgq or pick_img_query(category, dyn_title, dyn_kw)), (dyn_kw or seed_kw_legacy)
         else:
             print("[WARN] dynamic body too short or same as legacy → fallback")
     except Exception as e:
@@ -3220,7 +3249,18 @@ def generate_post(category, cfg_auto):
     if len(re.sub(r"(?is)<[^>]+>", "", body or "").strip()) < 500:
         body += random.choice(random_add)
 
-    return title, body, img_query, seed_kw
+    # 5) 최종 폴백: 레거시 + 안전 쿼리 + 최소 보강
+    try:
+        imgq_final = _safe_img_query(img_query_legacy or pick_img_query(category, title_legacy, seed_kw_legacy))
+    except Exception:
+        imgq_final = f"{category} {title_legacy}"
+    body_final = body_legacy
+    if len(re.sub(r"(?is)<[^>]+>", "", body_final or "").strip()) < 600:
+        body_final += random.choice([
+            "<p>Quick note: the checklist above works even on noisy weeks—follow the order and update weekly.</p>",
+            "<p>This structure is practical on busy days; keep notes short and revisit trends weekly.</p>",
+        ])
+    return title_legacy, body_final, imgq_final, seed_kw_legacy
             
 # --- ADAPTERS: handle legacy/new return shapes safely -------------------------
 
