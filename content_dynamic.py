@@ -63,7 +63,7 @@ def _now_tag():
     d = datetime.utcnow()
     return f"{d.year}-{d.month:02d}"
 
-def _ensure_len(body: str, min_plain: int = 900) -> str:
+def _ensure_len(body: str, min_plain: int = 1300) -> str:
     plain = _strip_html(body)
     if len(plain) >= min_plain:
         return body
