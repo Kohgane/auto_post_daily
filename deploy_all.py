@@ -3073,24 +3073,34 @@ def generate_post(category, cfg_auto):
     4) 모든 반환은 (title, body, img_query, seed_kw) 통일
     """
     import re, random
-    from content_dynamic import build_dynamic_body, pick_img_query
+    from content_dynamic import build_dynamic_body_bilingual, pick_img_query
 
-    title_legacy, body_legacy, img_query_legacy, seed_kw_legacy = f"{category} starter", "", f"{category}", []
+    # 기본값 초기화
+    title = f"{category} starter"
+    body = ""
+    img_query = category
+    seed_kw = []
+    cat = (category or "").lower().strip()
+            
+    # ---- 0) 레거시 시드 확보 ----
     try:
         res = __legacy_generate_post_text(category, cfg_auto)
         if isinstance(res, (tuple, list)):
             if len(res) == 4:
-                title_legacy, body_legacy, img_query_legacy, seed_kw_legacy = res
+                tl, bl, iql, kwl = res
             elif len(res) == 3:
-                title_legacy, body_legacy, seed_kw_legacy = res
-                img_query_legacy = f"{title_legacy} {category} " + " ".join(seed_kw_legacy or [])
-            elif len(res) >= 2:
-                title_legacy, body_legacy = res[0], res[1]
-                seed_kw_legacy = list(res[2]) if len(res) > 2 and isinstance(res[2], (list, tuple)) else []
-                img_query_legacy = f"{title_legacy} {category} " + " ".join(seed_kw_legacy or [])
+                tl, bl, kwl = res
+                iql = f"{tl} {category} " + " ".join(kwl or [])
+            else:
+                tl, bl = res[0], res[1]
+                iql = f"{category}"
+                kwl = []
+        else:
+            tl, bl, iql, kwl = f"{category} starter", "", category, []
     except Exception as e:
         print("[WARN] legacy seed fail:", e)
-
+        tl, bl, iql, kwl = f"{category} starter", "", category, []
+                
     # --- KO 오버라이드 초기화(항상 지워놓고 시작) ---
     if isinstance(cfg_auto, dict):
         cfg_auto.pop("__ko_override", None)
@@ -3102,10 +3112,13 @@ def generate_post(category, cfg_auto):
         try:
             from reviews_dynamic import build_movie_review_post_bilingual
             t_en, b_en, t_ko, b_ko, iq, kw = build_movie_review_post_bilingual()
-            # KO 오버라이드 전달
-            if isinstance(cfg_auto, dict):
-                cfg_auto["__ko_override"] = {"title": t_ko, "body": b_ko}
-            return t_en, b_en, _safe_img_query(iq), (kw or [])
+            full_body = (
+                f"<div class='bilingual'>"
+                f"<h1>[EN] {t_en}</h1>{b_en}"
+                f"<hr style='margin:2em 0;border:0;border-top:2px dashed #ccc'/>"
+                f"<h1>[KO] {t_ko}</h1>{b_ko}</div>"
+            )
+            return t_en, full_body, _safe_img_query(iq), (kw or [])
         except Exception as e:
             print("[WARN] movie review build failed → fallback:", e)
 
@@ -3113,26 +3126,29 @@ def generate_post(category, cfg_auto):
         try:
             from reviews_dynamic import build_music_review_post_bilingual
             t_en, b_en, t_ko, b_ko, iq, kw = build_music_review_post_bilingual()
-            if isinstance(cfg_auto, dict):
-                cfg_auto["__ko_override"] = {"title": t_ko, "body": b_ko}
-            return t_en, b_en, _safe_img_query(iq), (kw or [])
+            full_body = (
+                f"<div class='bilingual'>"
+                f"<h1>[EN] {t_en}</h1>{b_en}"
+                f"<hr style='margin:2em 0;border:0;border-top:2px dashed #ccc'/>"
+                f"<h1>[KO] {t_ko}</h1>{b_ko}</div>"
+            )
+            return t_en, full_body, _safe_img_query(iq), (kw or [])
         except Exception as e:
             print("[WARN] music review build failed → fallback:", e)
-
     # ========== 2) 일반 카테고리: bilingual 동적 엔진 시도 ==========
     try:
         from content_dynamic import build_dynamic_body_bilingual, pick_img_query
         try:
             t_en, b_en, t_ko, b_ko, kw, iq = build_dynamic_body_bilingual(category)
-            plain = re.sub(r"(?is)<[^>]+>", "", b_en or "").strip()
-            if len(plain) >= 300:
-                if isinstance(cfg_auto, dict):
-                    cfg_auto["__ko_override"] = {"title": t_ko, "body": b_ko}
-                return t_en, b_en, _safe_img_query(iq), (kw or [])
-            else:
-                print("[WARN] dynamic bilingual too short → fallback legacy")
+            full_body = (
+                f"<div class='bilingual'>"
+                f"<h1>[EN] {t_en}</h1>{b_en}"
+                f"<hr style='margin:2em 0;border:0;border-top:2px dashed #ccc'/>"
+                f"<h1>[KO] {t_ko}</h1>{b_ko}</div>"
+            )
+            return t_en, full_body, _safe_img_query(iq), (kw or [])
         except Exception as e:
-            print("[WARN] dynamic bilingual fail → fallback legacy:", e)
+            print("[WARN] dynamic bilingual fail → fallback:", e)
 
         # bilingual 실패했으면 단일 동적도 시도
         try:
@@ -3151,10 +3167,10 @@ def generate_post(category, cfg_auto):
         # content_dynamic import 자체 실패 → 레거시
         pass
 
-    # ========== 3) 최종 폴백: 레거시 ==========
-    return title_legacy, body_legacy, _safe_img_query(img_query_legacy), (seed_kw_legacy or [])
-
-
+    # ---- 3) 폴백: 레거시 ----
+    seed_kw = kwl or []
+    img_query = _safe_img_query(iql if isinstance(iql, str) else f"{tl} {category}")
+    return tl, bl, img_query, seed_kw
             
 # --- ADAPTERS: handle legacy/new return shapes safely -------------------------
 
