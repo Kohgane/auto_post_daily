@@ -3155,7 +3155,7 @@ def generate_post(category, cfg_auto):
                 bl = res[1] if len(res) > 1 else ""
                 iql = f"{category}"
                 kwl = []
-         else:
+        else:
             tl, bl, iql, kwl = f"{category} starter", "", category, []
     except Exception as e:
         print("[WARN] legacy seed fail:", e)
