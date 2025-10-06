@@ -3498,7 +3498,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     )
     # Blogger용: 링크 언랩 + jpg 정규화
     try:
-        # html_bt_pre = normalize_images_for_blogger(unwrap_img_self_link(html))
+        html_bt_pre = normalize_images_for_blogger(unwrap_img_self_link(html))
         html_bt = inject_ads_and_affiliates(
             html=html_bt_pre, adsense_code=None,
             notice_html=cfg["coupang_notice"]["notice_html"], category=category,
@@ -3507,6 +3507,19 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
             affiliates_insert_at="end", adsense_marker=ads_cfg.get("marker"),
             notice_marker=cfg["coupang_notice"].get("marker"),
         )
+        # ▼▼ 추가: 첫 <img>에 플레이스홀더 링크가 없다면 강제로 감싸기
+        def _ensure_first_img_wrapped_with_placeholder(s: str) -> str:
+        import re
+        if "__SELF_URL__" in s:
+            return s
+        m = re.search(r'(<img[^>]+src="[^"]+"[^>]*>)', s, flags=re.I|re.S)
+        if not m:
+            return s
+        img = m.group(1)
+        wrap = f'<a href="__SELF_URL__">{img}</a>'
+        return s.replace(img, wrap, 1)
+        
+        html_bt = _ensure_first_img_wrapped_with_placeholder(html_bt)
         html_bt = inject_adsense_balanced(html_bt, ads_client, ads_slot, max_ads=2)
     except Exception as e:
         print("[WARN] Blogger HTML generation failed, fallback to EN:", e)
@@ -3612,12 +3625,11 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                     updated_html = replace_self_link(html_bt_wrapped, post_url)
                     print("[DEBUG] blogger placeholder after replace?", "__SELF_URL__" in updated_html)
                     updated_html = _fix_en_ko_josa(fix_korean_particles(updated_html))
-                    upd_body = {
-                        "kind": "blogger#post",
-                        "id": post_id,
-                        "title": title,
-                        "content": updated_html,
-                    }
+                    # (선택) 조사 보정 등 추가 처리
+                    upd_body = {"kind":"blogger#post","id":post_id,"title":title,"content":updated_html}
+                    post = service.posts().update(blogId=cfg["blogger"]["blog_id"], postId=post_id,
+                                  body=upd_body, publish=cfg["blogger"]["publish"]).execute()
+                    print("Blogger OK (first image links to post):", post.get("url"))
                     post = service.posts().update(
                         blogId=cfg["blogger"]["blog_id"],
                         postId=post_id,
