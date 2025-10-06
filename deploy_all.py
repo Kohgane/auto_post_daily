@@ -1295,19 +1295,19 @@ def cafe_static_map(lat: float, lon: float, zoom: int = 16, w: int = 1280, h: in
 import re
 
 # --- 이미지 쿼리 문자열 안전화 ----------------------------------------
-def _safe_img_query(q):
-    """
-    Openverse나 Unsplash로 넘기기 전에 문자열만 남기도록 정규화.
-    리스트/튜플로 들어오면 공백으로 join.
-    """
-    import re
-    if isinstance(q, (list, tuple)):
-        q = " ".join(str(x) for x in q)
-    if not isinstance(q, str):
-        q = str(q)
-    q = re.sub(r"[^\w\s]", " ", q, flags=re.U)  # 문자/숫자/밑줄/공백만 허용
-    q = re.sub(r"\s+", " ", q).strip()
-    return q[:200]
+# _safe_img_query 가 문자열만 받도록 방어 (list 들어와 터지는 케이스 방지)
+def _safe_img_query(q) -> str:
+    try:
+        if not isinstance(q, str):
+            if isinstance(q, (list, tuple)):
+                q = " ".join([str(x) for x in q])
+            else:
+                q = str(q or "")
+        q = re.sub(r"[^\w\s-]", " ", q, flags=re.U)
+        q = re.sub(r"\s+", " ", q).strip()
+        return q or "simple photo"
+    except Exception:
+        return "simple photo"
 
 def _first_text(html: str, n: int = 160) -> str:
     """SEO나 로깅용으로 본문 앞부분 텍스트만 추출 (빈 컨텐츠 방지)"""
@@ -2497,93 +2497,18 @@ def __legacy_generate_post_text(category, cfg_auto):
     # def __legacy_generate_post_text_ko(category, cfg_auto):
 
 def __legacy_generate_post_text_ko(category, cfg_auto):
-    import random
-    from datetime import datetime, timezone, timedelta
-
-    # 날짜(KST) 시드 고정
-    kst = timezone(timedelta(hours=9))
-    random.seed(datetime.now(kst).strftime("%Y%m%d") + (category or ""))
-
-    title_bank = {
-        "fashion": ["부담 없이 시작하는 스타일 루틴", "캡슐 워드로브, 어렵지 않게"],
-        "coffee": ["집에서 카페처럼: 시작 가이드", "핸드드립, 오늘부터 가볍게"],
-        "koreanbeauty": ["아침 루틴 최소화, 효과 최대화", "수분·차단·장벽부터 단단하게"],
-        "travel": ["2일 도시 여행, 실전 템플릿", "짐은 가볍게, 경험은 풍성하게"],
-        "photography": ["자연광 촬영, 당장 써먹는 포인트", "구도는 간단하게, 결과는 깔끔하게"],
-        "self-improvement": ["작지만 진짜 유지되는 루틴", "시간을 아끼는 작은 습관"],
-        "music": ["귀가 트이는 플레이리스트", "히트곡 말고, 취향 기르는 법"],
-        "movies": ["영화 기록, 꾸준히 남기는 방법", "보면서 배우는 촬영 포인트"],
-        "tech": ["바로 쓰는 자동화 한 가지", "AI, 부담 없이 적응하기"],
-        "health": ["하루 10분 루틴으로 몸 트기", "잠부터 바로잡는 건강 습관"],
-        "books": ["매일 읽고 남기는 독서 루틴", "하이라이트를 기록으로"],
-        "economy": ["경제 상식, 핵심만 빠르게", "금리·물가 쉽게 읽는 법"],
-        "crypto": ["지갑 보안과 기본 개념", "초보를 위한 간단 규칙"],
-        "kcafes": ["한국의 큰 예쁜 카페들", "시그니처 음료·포토 스팟 총정리"],
-    }
-    ko_title = random.choice(title_bank.get(category, [f"{display_name(category)} 시작 가이드"]))
-
-    sub_pool = (cfg_auto or {}).get("subtopic_bank", {}).get(category, [])
-    subs = random.sample(sub_pool, k=min(3, len(sub_pool))) if sub_pool else []
-
-    intro = build_safe_intro(display_name(category))
-    rules = (
-        "<h2>실제로 효과 있는 방법</h2>"
-        "<ul>"
-        "<li>하루에 한 가지 작은 행동이라도 꾸준히.</li>"
-        "<li>완벽보다 꾸준함이 더 중요합니다.</li>"
-        "<li>불필요한 선택을 줄이고 단순하게.</li>"
-        "</ul>"
-    )
-
-    def section(name: str) -> str:
-        lines = [
-            "욕심을 줄이면 속도는 오히려 붙습니다.",
-            "같은 시간·장소에서 시작하면 ‘자동 시작’이 됩니다.",
-            "끝나고 한 줄만 적어두면 내일이 쉬워져요.",
-            "완벽은 다음에. 오늘은 가볍게라도 끝내는 게 먼저.",
-        ]
-        body = random.choice([
-            f"<p>{random.choice(lines)} 아래 순서 그대로 해보세요.</p>"
-            "<ol><li>오늘 ‘하나’만 골라서 끝내기</li>"
-            "<li>항상 같은 맥락(시간/장소)에서 시작하기</li>"
-            "<li>마무리에 한 줄 기록 남기기</li></ol>",
-            f"<p>{random.choice(lines)} 이렇게도 좋습니다.</p>"
-            "<ul><li>이번 주는 도구 바꾸지 않기</li>"
-            "<li>핵심 하나만 추적(시간/반복/결과 중 택1)</li>"
-            "<li>주 1회만 가볍게 조정</li></ul>",
-        ])
-        return f"<h2>{name}</h2>{body}"
-
-    sections = [section(s) for s in subs]
-    pitfalls = (
-        "<h2>자주 하는 실수</h2>"
-        "<ul>"
-        "<li>정보만 모으고 손은 안 움직이는 경우</li>"
-        "<li>도구를 자주 바꿔서 습관이 초기화되는 경우</li>"
-        "<li>계획을 너무 크게 잡아 시작 자체를 미루는 경우</li>"
-        "</ul>"
-    )
-    example = "<h2>바로 해보는 예시</h2><p>타이머 20분. 위 목록에서 한 줄만 실행. 끝나면 한 줄 기록.</p>"
-    tldr = "<h2>한 줄 요약</h2><p>작은 행동 + 한 줄 기록 + 주 1회 가벼운 조정.</p>"
-    cta = (
-        "<div style='border:1px solid #ddd;padding:14px 16px;margin:22px 0;background:#fafafa;border-radius:10px;'>"
-        "<strong>오늘 바로 실행:</strong> 15분만 타이머 켜고, 정말 작은 한 줄부터.</div>"
-    )
-    ko_body = "\n".join([intro, rules] + sections + [pitfalls, example, tldr, cta])
-
-    # 카테고리 전용 블록 살짝 덧붙이기
-    extra_ko = EXTRA_BLOCKS_KO.get((category or "").lower())
-    if extra_ko:
-        ko_body += "\n<hr/>\n" + extra_ko
-
-    # 최소 단어수 보강 + 자연화
-    min_words = (env_cfg().get("quality") or {}).get("min_words", 800)
-    while _word_count(ko_body) < min_words:
-        ko_body += "<p>팁: 내일 시작이 명확하게 보일 만큼 단순하게 유지하세요.</p>"
-
-    ko_body = humanize_text(ko_body)            # 조사/접속사/헤딩 현지화
-    ko_body = fix_korean_particles(ko_body)     # 경량 규칙 추가 보정
-    return ko_title, ko_body
+    """
+    레거시 KO 대신 content_dynamic의 한국어 빌더를 사용.
+    → 한국어 섹션이 영어로 나오거나/불일치하던 문제 원천 차단
+    """
+    try:
+        from content_dynamic import build_dynamic_body
+        t, b, _iq, _kw = build_dynamic_body(category, lang="ko")
+        return t, b
+    except Exception as e:
+        print("[WARN] KO dynamic fail → fallback skeleton:", e)
+        # 여기서 진짜 레거시로 폴백(기존 함수가 있으면)
+        return ("한국어 본문", "간단 소개")
 
 # 카테고리 전용 EN 블럭(본문 뒤에 살짝 덧붙일 HTML)
 EXTRA_BLOCKS_EN = {
@@ -3150,119 +3075,58 @@ def generate_post(category, cfg_auto):
     import re, random
     from content_dynamic import build_dynamic_body, pick_img_query
 
+    title, body, img_query, seed_kw = f"{category} starter", "", category, []
     cat = (category or "").lower().strip()
 
-    # --- 1. 기본(레거시) 시드 확보 ---
+    # 0) 기본 레거시(폴백 시드 확보)
     try:
         res = __legacy_generate_post_text(category, cfg_auto)
         if isinstance(res, (tuple, list)):
             if len(res) == 4:
-                title_legacy, body_legacy, img_query_legacy, seed_kw_legacy = res
+                tl, bl, iql, kwl = res
             elif len(res) == 3:
-                title_legacy, body_legacy, seed_kw_legacy = res
-                img_query_legacy = f"{title_legacy} {category} " + " ".join(seed_kw_legacy or [])
-            elif len(res) >= 2:
-                title_legacy, body_legacy = res[0], res[1]
-                seed_kw_legacy, img_query_legacy = [], f"{title_legacy} {category}"
+                tl, bl, kwl = res; iql = f"{tl} {category} " + " ".join(kwl or [])
             else:
-                raise ValueError("legacy result too short")
+                tl, bl = res[0], res[1]; iql = f"{category}"; kwl = []
         else:
-            raise TypeError(f"legacy returned {type(res)}")
+            tl, bl, iql, kwl = f"{category} starter", "", category, []
     except Exception as e:
-        print("[WARN] legacy generate failed:", e)
-        title_legacy, body_legacy, img_query_legacy, seed_kw_legacy = (
-            f"{category} starter", "", f"{category}", []
-        )
+        print("[WARN] legacy seed fail:", e)
+        tl, bl, iql, kwl = f"{category} starter", "", category, []
 
-    cat = (category or "").lower().strip()
-
-    # --- 2. 영화 / 음악 전용 리뷰 모드 ---
-    if cat in ("movies", "music"):
+    # 1) 영화/음악 → 리뷰 엔진(EN/KO 동시)
+    if cat == "movies":
         try:
-            from reviews_dynamic import (
-                build_movie_review_post,
-                build_music_review_post,
-            )
-            fn = build_movie_review_post if cat == "movies" else build_music_review_post
-            t, b, iq = fn()
-            # seed_kw는 기존 키워드 유지
-            return t, b, _safe_img_query(iq), seed_kw_legacy or []
+            from reviews_dynamic import build_movie_review_post_bilingual
+            t_en, b_en, t_ko, b_ko, iq, kw = build_movie_review_post_bilingual()
+            # EN을 리턴(body)로 쓰고, KO는 __legacy_generate_post_text_ko가 동적 KO로 생성
+            return t_en, b_en, _safe_img_query(iq), (kw or [])
         except Exception as e:
-            print(f"[WARN] {cat} review builder failed → fallback:", e)
+            print("[WARN] movie review build failed → fallback:", e)
 
-    # 3) NEW: EN/KO를 동시에 만드는 동적 빌더가 있으면 최우선 사용
+    if cat == "music":
+        try:
+            from reviews_dynamic import build_music_review_post_bilingual
+            t_en, b_en, t_ko, b_ko, iq, kw = build_music_review_post_bilingual()
+            return t_en, b_en, _safe_img_query(iq), (kw or [])
+        except Exception as e:
+            print("[WARN] music review build failed → fallback:", e)
+
+    # 2) 그 외 카테고리 → bilingual 동적 본문
     try:
-        from content_dynamic import build_dynamic_pair
-        en_t, en_b, ko_t, ko_b, imgq, kw = build_dynamic_pair(category)
-
-        # EN 섹션 길이/다양성 체크
-        plain_en = re.sub(r"(?is)<[^>]+>", "", en_b or "").strip()
-        if len(plain_en) >= 300:
-            # process_generated_post 에서 bilingual 페이지를 만들 때
-            # EN은 en_b, KO는 ko_b 를 그대로 사용하도록 전파 (글로벌 캐시나 cfg에 전달)
-            # 👉 별도 저장소가 있다면 전역 캐시에 보관하는 훅을 사용
-            global _LAST_BILINGUAL_DYNAMIC
-            try:
-                _LAST_BILINGUAL_DYNAMIC = {
-                    "en_title": en_t, "en_body": en_b,
-                    "ko_title": ko_t, "ko_body": ko_b
-                }
-            except Exception:
-                pass
-
-            imgq = _safe_img_query(imgq or pick_img_query(category, en_t, kw))
-            return en_t, en_b, imgq, (kw or seed_kw_legacy or [])
-        else:
-            print("[WARN] build_dynamic_pair produced too short EN → fallback")
+        from content_dynamic import build_dynamic_body_bilingual, pick_img_query
+        t_en, b_en, t_ko, b_ko, kw, iq = build_dynamic_body_bilingual(category)
+        # EN 본문 리턴, KO는 위의 __legacy_generate_post_text_ko가 같은 엔진을 쓰므로 일관됨
+        return t_en, b_en, _safe_img_query(iq), (kw or [])
     except Exception as e:
-        print("[WARN] build_dynamic_pair failed → fallback:", e)
+        print("[WARN] dynamic bilingual fail → fallback to legacy:", e)
 
-    # --- 3. content_dynamic 기반 동적 본문 시도 ---
-    title, body, img_query, seed_kw = title_legacy, body_legacy, img_query_legacy, seed_kw_legacy
-    try:
-        from content_dynamic import build_dynamic_body
-        dyn_title, dyn_body, dyn_imgq, dyn_kw = build_dynamic_body(category)
-        if dyn_body and len(re.sub(r"(?is)<[^>]+>", "", dyn_body)) >= 200:
-            title, body, img_query, seed_kw = dyn_title, dyn_body, dyn_imgq, dyn_kw
-        plain = re.sub(r"(?is)<[^>]+>", "", dyn_body or "").strip()
-        # 본문 길이와 다양성 체크
-        if len(plain) >= 300 and plain != re.sub(r"(?is)<[^>]+>", "", body_legacy or "").strip():
-            return dyn_title, dyn_body, _safe_img_query(dyn_imgq or pick_img_query(category, dyn_title, dyn_kw)), (dyn_kw or seed_kw_legacy)
-        else:
-            print("[WARN] dynamic body too short or same as legacy → fallback")
-    except Exception as e:
-        print("[WARN] dynamic body failed → fallback:", e)
+    # 3) 폴백: 레거시
+    seed_kw = kwl or []
+    img_query = _safe_img_query(iql if isinstance(iql, str) else f"{tl} {category}")
+    return tl, bl, img_query, seed_kw
 
-    # --- 4. 이미지 쿼리 정리 및 안전화 ---
-    try:
-        if not img_query:
-            img_query = pick_img_query(category, title, seed_kw)
-        img_query = _safe_img_query(img_query)
-    except Exception as e:
-        print("[WARN] _safe_img_query failed:", e)
-        img_query = f"{category} {title}"
 
-    # --- 5. 랜덤 시드 문장 보강 (본문이 너무 정형화될 경우 방어) ---
-    random_add = [
-        "<p>매번 다르게 읽히는 경험, 이번엔 조금 더 깊게 들어갑니다.</p>",
-        "<p>최근 업데이트 기준으로 정리된 핵심 포인트입니다.</p>",
-        "<p>전문가들의 조언을 참고하여 간결하게 요약했습니다.</p>",
-    ]
-    if len(re.sub(r"(?is)<[^>]+>", "", body or "").strip()) < 500:
-        body += random.choice(random_add)
-
-    # 5) 최종 폴백: 레거시 + 안전 쿼리 + 최소 보강
-    try:
-        imgq_final = _safe_img_query(img_query_legacy or pick_img_query(category, title_legacy, seed_kw_legacy))
-    except Exception:
-        imgq_final = f"{category} {title_legacy}"
-    body_final = body_legacy
-    if len(re.sub(r"(?is)<[^>]+>", "", body_final or "").strip()) < 600:
-        body_final += random.choice([
-            "<p>Quick note: the checklist above works even on noisy weeks—follow the order and update weekly.</p>",
-            "<p>This structure is practical on busy days; keep notes short and revisit trends weekly.</p>",
-        ])
-    return title_legacy, body_final, imgq_final, seed_kw_legacy
             
 # --- ADAPTERS: handle legacy/new return shapes safely -------------------------
 
