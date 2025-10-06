@@ -155,7 +155,7 @@ def build_music_review_post():
     img_query = f"{title} album cover music"
     return title, "\n".join(parts), img_query
 
-def _ddg(q: str, n=5):
+def _ddg(q: str, n=10):
     url = "https://duckduckgo.com/html/"
     out = []
     try:
