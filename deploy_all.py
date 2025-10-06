@@ -3509,7 +3509,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         )
         # ▼▼ 추가: 첫 <img>에 플레이스홀더 링크가 없다면 강제로 감싸기
         def _ensure_first_img_wrapped_with_placeholder(s: str) -> str:
-        import re
+            import re
         if "__SELF_URL__" in s:
             return s
         m = re.search(r'(<img[^>]+src="[^"]+"[^>]*>)', s, flags=re.I|re.S)
