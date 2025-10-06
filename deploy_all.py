@@ -3151,8 +3151,11 @@ def generate_post(category, cfg_auto):
             elif len(res) == 3:
                 tl, bl, kwl = res; iql = f"{tl} {category} " + " ".join(kwl or [])
             else:
-                tl, bl = res[0], res[1]; iql = f"{category}"; kwl = []
-        else:
+                tl = res[0] if len(res) > 0 else f"{category} starter"
+                bl = res[1] if len(res) > 1 else ""
+                iql = f"{category}"
+                kwl = []
+         else:
             tl, bl, iql, kwl = f"{category} starter", "", category, []
     except Exception as e:
         print("[WARN] legacy seed fail:", e)
@@ -3212,17 +3215,25 @@ def generate_post(category, cfg_auto):
             else:
                 t_en, b_en, t_ko, b_ko, iq, kw = build_music_review_post_bilingual()
 
-            # 하나의 본문으로 병치 (EN → HR → KO)
-            full = (
+            # EN/KO 구획을 명확히 나눠 뒤섞임 방지 + 충분한 길이
+            full_body = (
                 "<div class='bilingual'>"
-                f"<section class='section-en'><h1>[EN] {t_en}</h1>{b_en}</section>"
+                "<section class='section-en'>"
+                f"<h2>[EN] {t_en}</h2>\n{b_en}"
+                "</section>"
                 "<hr style='margin:2em 0;border:0;border-top:2px dashed #ccc'/>"
-                f"<section class='section-ko'><h1>[KO] {t_ko}</h1>{b_ko}</section>"
+                "<section class='section-ko'>"
+                f"<h2>[KO] {t_ko}</h2>\n{b_ko}"
+                "</section>"
                 "</div>"
             )
-            return t_en, full, _safe_img_query(iq), (kw or [])
+            # 광고 카드 자리 보장
+            if "{AFFILIATE_ITEMS}" not in full_body:
+                full_body += "\n\n{AFFILIATE_ITEMS}"
+
+            return t_en, full_body, _safe_img_query(iq), (kw or [])
         except Exception as e:
-            print("[WARN] review build failed → fallback:", e)
+            print("[WARN] review(bilingual) failed → fallback:", e)
 
         # 1-2) 단일(EN/KO 동일) 빌더로라도 구성
         try:
@@ -3241,23 +3252,44 @@ def generate_post(category, cfg_auto):
 
     # 2) 일반 카테고리: bilingual 동적 엔진
     try:
-        from content_dynamic import build_dynamic_body_bilingual
+        from content_dynamic import build_dynamic_body_bilingual, pick_img_query
         t_en, b_en, t_ko, b_ko, kw, iq = build_dynamic_body_bilingual(category)
-        full = (
+
+        full_body = (
             "<div class='bilingual'>"
-            f"<section class='section-en'><h1>[EN] {t_en}</h1>{b_en}</section>"
+            "<section class='section-en'>"
+            f"<h2>[EN] {t_en}</h2>\n{b_en}"
+            "</section>"
             "<hr style='margin:2em 0;border:0;border-top:2px dashed #ccc'/>"
-            f"<section class='section-ko'><h1>[KO] {t_ko}</h1>{b_ko}</section>"
+            "<section class='section-ko'>"
+            f"<h2>[KO] {t_ko}</h2>\n{b_ko}"
+            "</section>"
             "</div>"
         )
-        return t_en, full, _safe_img_query(iq), (kw or [])
-    except Exception as e:
-        print("[WARN] dynamic bilingual fail → fallback:", e)
+        if "{AFFILIATE_ITEMS}" not in full_body:
+            full_body += "\n\n{AFFILIATE_ITEMS}"
 
-    # 3) 최후 폴백: 레거시
+        return t_en, full_body, _safe_img_query(iq), (kw or [])
+    except Exception as e:
+        print("[WARN] dynamic(bilingual) fail → try single:", e)
+        try:
+            from content_dynamic import build_dynamic_body, pick_img_query
+            t, b, iq, kw = build_dynamic_body(category)
+            # EN 단일 본문이라도 최소 길이 체크
+            if len(re.sub(r"(?is)<[^>]+>", "", b or "").strip()) >= 300:
+                if "{AFFILIATE_ITEMS}" not in b:
+                    b += "\n\n{AFFILIATE_ITEMS}"
+                return t, b, _safe_img_query(iq), (kw or [])
+        except Exception as e2:
+            print("[WARN] dynamic(single) fail → fallback legacy:", e2)
+
+    # --- 폴백: 레거시 ---
     seed_kw = kwl or []
     img_query = _safe_img_query(iql if isinstance(iql, str) else f"{tl} {category}")
-    return tl, bl, img_query, seed_kw
+    body = bl or ""
+    if "{AFFILIATE_ITEMS}" not in body:
+        body += "\n\n{AFFILIATE_ITEMS}"
+    return tl, body, img_query, seed_kw
             
 # --- ADAPTERS: handle legacy/new return shapes safely -------------------------
 
