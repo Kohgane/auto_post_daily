@@ -21,6 +21,72 @@ import requests
 import markdown
 import base64  # REST Basic Auth
 
+# --- PLATFORM-SPECIFIC CLEANERS ---------------------------------
+import re
+
+def _strip_stub_lines(html: str) -> str:
+    """
+    'photo', '이미지' 같은 더미 텍스트 라인 제거
+    - 마크다운/크롤링 변환 시 생기는 토막 방지
+    """
+    if not html:
+        return html
+    # 블록 태그 사이에 홀로 있는 'photo' 제거
+    html = re.sub(r'(?im)^\s*(photo|사진|이미지)\s*$', '', html)
+    # 연속 공백 정리
+    html = re.sub(r'\n{3,}', '\n\n', html)
+    return html
+
+def _dedupe_bilingual(html: str) -> str:
+    """
+    [EN] / [KO] 헤더가 중복되거나, 섹션이 이중으로 들어간 경우 정리
+    """
+    if not html:
+        return html
+    # <div class='bilingual'> 블럭이 두 번 이상 들어가면 하나만 남기기
+    blocks = re.findall(r"(?is)<div\s+class=['\"]bilingual['\"][^>]*>.*?</div>", html)
+    if len(blocks) > 1:
+        html = html.replace(blocks[0], "__KEEP__")
+        for b in blocks[1:]:
+            html = html.replace(b, "")
+        html = html.replace("__KEEP__", blocks[0])
+    # [EN] / [KO] 라벨이 본문 안에서 중복 노출되는 경우(테마가 TOC로 복제) 방지: 바로 뒤에 같은 제목 반복 제거
+    html = re.sub(r'(?is)(<h1>\s*\[EN\][^<]*</h1>)(\s*<h1>\s*\[EN\][^<]*</h1>)+', r'\1', html)
+    html = re.sub(r'(?is)(<h1>\s*\[KO\][^<]*</h1>)(\s*<h1>\s*\[KO\][^<]*</h1>)+', r'\1', html)
+    return html
+
+def _ensure_affiliate_placement(html: str) -> str:
+    """
+    제휴 공지/카드가 문서 상단에 튀어나오지 않게
+    - 본문 1~2개 단락 뒤로 밀어 넣기
+    """
+    if not html:
+        return html
+    # 공지가 맨 위에 있는 경우 <p> 뒤로 이동
+    m = re.search(r'(?is)^(<p>[^<]+</p>)', html.strip())
+    if m and "제휴" in html[:200]:
+        # 공지 단락을 떼어내서 첫 단락 뒤로
+        notice = re.search(r'(?is)<p>[^<]*제휴[^<]*</p>', html)
+        if notice:
+            nhtml = html.replace(notice.group(0), "")
+            return nhtml.replace(m.group(1), m.group(1) + "\n" + notice.group(0), 1)
+    return html
+
+def _prepare_platform_html(html: str, platform: str) -> str:
+    """
+    플랫폼별(워드프레스/블로거) 본문 정리
+    """
+    html = _strip_stub_lines(html)
+    html = _dedupe_bilingual(html)
+    html = _ensure_affiliate_placement(html)
+
+    if platform == "blogger":
+        # 블로거는 스크립트/스타일에 까다로움: 불필요한 스타일 최소화
+        html = re.sub(r'(?is)<hr[^>]*>', '<hr/>', html)
+        # 일부 테마가 <h1>을 네비게이션으로 복제 → h2로 낮춰 깔끔화
+        html = re.sub(r'(?is)<h1>(\s*\[(EN|KO)\][^<]*)</h1>', r'<h2>\1</h2>', html)
+    return html
+
 # ===== Cloudinary (optional) =====
 from cloudinary_uploader import init_cloudinary, upload_local_image
 
@@ -3127,10 +3193,17 @@ def generate_post(category, cfg_auto):
             from reviews_dynamic import build_music_review_post_bilingual
             t_en, b_en, t_ko, b_ko, iq, kw = build_music_review_post_bilingual()
             full_body = (
-                f"<div class='bilingual'>"
-                f"<h1>[EN] {t_en}</h1>{b_en}"
-                f"<hr style='margin:2em 0;border:0;border-top:2px dashed #ccc'/>"
-                f"<h1>[KO] {t_ko}</h1>{b_ko}</div>"
+                "<div class='bilingual'>"
+                "<section class='section-en'>"
+                f"<h2>[EN] {t_en}</h2>"  
+                f"{b_en}"
+                "</section>"
+                "<hr style='margin:2em 0;border:0;border-top:2px dashed #ccc'/>"
+                "<section class='section-ko'>"
+                f"<h2>[KO] {t_ko}</h2>"
+                f"{b_ko}"
+                "</section>"
+                "</div>"
             )
             return t_en, full_body, _safe_img_query(iq), (kw or [])
         except Exception as e:
@@ -3394,6 +3467,9 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     # 8) 광고/제휴 사본 분기  ← 반드시 Blogger 로직보다 위에 위치
     ads_cfg = (cfg.get("ads") or {}).get("adsense") or {}
     ads_client, ads_slot = ads_cfg.get("client"), ads_cfg.get("slot")
+    # 9) --- 최종 언어/레이아웃 보정 전에 플랫폼 템플릿 정리 ---
+    html_wp = _prepare_platform_html(html, "wp")       # 워드프레스용
+    html_bt = _prepare_platform_html(html, "blogger")  # 블로거용
 
     # 분기별 사본(WP/블로거)
     html_wp = inject_ads_and_affiliates(
@@ -3406,7 +3482,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     )
     # Blogger용: 링크 언랩 + jpg 정규화
     try:
-        html_bt_pre = normalize_images_for_blogger(unwrap_img_self_link(html))
+        # html_bt_pre = normalize_images_for_blogger(unwrap_img_self_link(html))
         html_bt = inject_ads_and_affiliates(
             html=html_bt_pre, adsense_code=None,
             notice_html=cfg["coupang_notice"]["notice_html"], category=category,
@@ -3503,9 +3579,10 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 service = build("blogger", "v3", credentials=creds, cache_discovery=False)
 
                 body_req = {"kind": "blogger#post", "title": title, "content": html_bt_wrapped}
+                # 2) 게시 (fetchImages=True 권장)
                 post = service.posts().insert(
                     blogId=cfg["blogger"]["blog_id"],
-                    body=body_req,
+                    body={"kind":"blogger#post","title":title,"content":html_bt_wrapped},
                     isDraft=not cfg["blogger"]["publish"],
                     fetchImages=True,
                 ).execute()
@@ -3514,11 +3591,11 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 post_url = post.get("url")
                 print("[DEBUG] blogger_id:", post_id, "blogger_url:", post_url)
 
+                # 3) 게시 후: 실제 URL로 치환하여 즉시 업데이트
                 if post_id and post_url:
                     updated_html = replace_self_link(html_bt_wrapped, post_url)
                     print("[DEBUG] blogger placeholder after replace?", "__SELF_URL__" in updated_html)
                     updated_html = _fix_en_ko_josa(fix_korean_particles(updated_html))
-
                     upd_body = {
                         "kind": "blogger#post",
                         "id": post_id,
@@ -3528,7 +3605,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                     post = service.posts().update(
                         blogId=cfg["blogger"]["blog_id"],
                         postId=post_id,
-                        body=upd_body,
+                        body={"kind":"blogger#post","id":post_id,"title":title,"content":updated_html},
                         publish=cfg["blogger"]["publish"],
                     ).execute()
 
