@@ -3138,6 +3138,25 @@ def generate_post(category, cfg_auto):
     3) 항상 (title, body_html, img_query, seed_kw) 형태로 반환
     """
     import re
+    from content_dynamic import pick_img_query as _pick_img
+    title = f"{category} starter"; body = ""; img_query = category; seed_kw = []
+    cat = (category or "").lower().strip()
+
+    # 레거시 시드 (최후 폴백용)
+    try:
+        res = __legacy_generate_post_text(category, cfg_auto)
+        if isinstance(res, (tuple, list)):
+            if len(res) == 4:
+                tl, bl, iql, kwl = res
+            elif len(res) == 3:
+                tl, bl, kwl = res; iql = f"{tl} {category} " + " ".join(kwl or [])
+            else:
+                tl, bl = res[0], res[1]; iql = f"{category}"; kwl = []
+        else:
+            tl, bl, iql, kwl = f"{category} starter", "", category, []
+    except Exception as e:
+        print("[WARN] legacy seed fail:", e)
+        tl, bl, iql, kwl = f"{category} starter", "", category, []
 
     # --- 공용 안전 함수(레거시에 이미 있음 가정) ---
     try:
@@ -3152,22 +3171,6 @@ def generate_post(category, cfg_auto):
             return q or "photo"
 
     # --- 0) 레거시 시드 확보(항상 성공하도록 방어) ---
-    tl, bl, iql, kwl = f"{category} starter", "", f"{category}", []
-    try:
-        res = __legacy_generate_post_text(category, cfg_auto)
-        if isinstance(res, (tuple, list)):
-            if len(res) == 4:
-                tl, bl, iql, kwl = res
-            elif len(res) == 3:
-                tl, bl, kwl = res
-                iql = f"{tl} {category} " + " ".join(kwl or [])
-            else:
-                tl = res[0] if len(res) > 0 else tl
-                bl = res[1] if len(res) > 1 else bl
-                iql = f"{tl} {category}"
-        # dict/str 등 이상 리턴이면 tl/bl 기본값 유지
-    except Exception as e:
-        print("[WARN] legacy seed fail:", e)
 
     # --- KO 오버라이드 잔재 제거(섞임 방지) ---
     if isinstance(cfg_auto, dict):
@@ -3198,20 +3201,28 @@ def generate_post(category, cfg_auto):
             "</div>"
         )
 
-    # --- 1) 영화/음악: 리뷰 엔진 우선 ---
-    if cat in ("movies", "movie", "music", "songs"):
-        # 1-1) bilingual 빌더 우선
+    # 1) 영화/음악: bilingual 리뷰 엔진
+    if cat in ("movies", "music"):
         try:
-            if cat.startswith("mov"):
-                from reviews_dynamic import build_movie_review_post_bilingual as _mv_bi
-                t_en, b_en, t_ko, b_ko, iq, kw = _mv_bi()
+            from reviews_dynamic import (
+                build_movie_review_post_bilingual, build_music_review_post_bilingual
+            )
+            if cat == "movies":
+                t_en, b_en, t_ko, b_ko, iq, kw = build_movie_review_post_bilingual()
             else:
-                from reviews_dynamic import build_music_review_post_bilingual as _mu_bi
-                t_en, b_en, t_ko, b_ko, iq, kw = _mu_bi()
-            html = _bilingual(t_en, b_en, t_ko, b_ko)
-            return t_en, html, _safe_img_query(iq), (kw or [])
+                t_en, b_en, t_ko, b_ko, iq, kw = build_music_review_post_bilingual()
+
+            # 하나의 본문으로 병치 (EN → HR → KO)
+            full = (
+                "<div class='bilingual'>"
+                f"<section class='section-en'><h1>[EN] {t_en}</h1>{b_en}</section>"
+                "<hr style='margin:2em 0;border:0;border-top:2px dashed #ccc'/>"
+                f"<section class='section-ko'><h1>[KO] {t_ko}</h1>{b_ko}</section>"
+                "</div>"
+            )
+            return t_en, full, _safe_img_query(iq), (kw or [])
         except Exception as e:
-            print("[WARN] bilingual review build failed → try single:", e)
+            print("[WARN] review build failed → fallback:", e)
 
         # 1-2) 단일(EN/KO 동일) 빌더로라도 구성
         try:
@@ -3228,38 +3239,25 @@ def generate_post(category, cfg_auto):
             print("[WARN] single review build failed → fallback dynamic:", e)
         # 아래로 내려가 dynamic/legacy 폴백
 
-    # --- 2) 일반 카테고리: bilingual 동적 본문 ---
+    # 2) 일반 카테고리: bilingual 동적 엔진
     try:
-        from content_dynamic import build_dynamic_body_bilingual, pick_img_query
+        from content_dynamic import build_dynamic_body_bilingual
         t_en, b_en, t_ko, b_ko, kw, iq = build_dynamic_body_bilingual(category)
-        html = _bilingual(t_en, b_en, t_ko, b_ko)
-        return t_en, html, _safe_img_query(iq), (kw or [])
+        full = (
+            "<div class='bilingual'>"
+            f"<section class='section-en'><h1>[EN] {t_en}</h1>{b_en}</section>"
+            "<hr style='margin:2em 0;border:0;border-top:2px dashed #ccc'/>"
+            f"<section class='section-ko'><h1>[KO] {t_ko}</h1>{b_ko}</section>"
+            "</div>"
+        )
+        return t_en, full, _safe_img_query(iq), (kw or [])
     except Exception as e:
-        print("[WARN] dynamic bilingual fail → try single:", e)
-        # 단일 동적도 시도
-        try:
-            from content_dynamic import build_dynamic_body, pick_img_query
-            t, b, iq, kw = build_dynamic_body(category)
-            # KO는 레거시에 맡기지 말고, EN을 그대로 미러해서 병치(섞임 방지)
-            html = _bilingual(t, b, t, b)
-            return t, html, _safe_img_query(iq), (kw or [])
-        except Exception as e2:
-            print("[WARN] dynamic(single) fail → legacy:", e2)
+        print("[WARN] dynamic bilingual fail → fallback:", e)
 
-    # --- 3) 최종 폴백: 레거시 시드 그대로(그래도 병치로 감싼다) ---
-    # 레거시가 EN/KO 구분을 못 하므로 EN/KO 동일 병치로 안전하게 출력
-    html = (
-        "<div class='bilingual'>"
-        "<section class='section-en'>"
-        f"<h2>[EN] {tl}</h2>{bl}"
-        "</section>"
-        "<hr style='margin:2em 0;border:0;border-top:2px dashed #ccc'/>"
-        "<section class='section-ko'>"
-        f"<h2>[KO] {tl}</h2>{bl}"
-        "</section>"
-        "</div>"
-    )
-    return tl, html, _safe_img_query(iql if isinstance(iql, str) else f"{tl} {category}"), (kwl or [])
+    # 3) 최후 폴백: 레거시
+    seed_kw = kwl or []
+    img_query = _safe_img_query(iql if isinstance(iql, str) else f"{tl} {category}")
+    return tl, bl, img_query, seed_kw
             
 # --- ADAPTERS: handle legacy/new return shapes safely -------------------------
 
@@ -3499,6 +3497,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     # Blogger용: 링크 언랩 + jpg 정규화
     try:
         html_bt_pre = normalize_images_for_blogger(unwrap_img_self_link(html))
+        html_bt_wrapped = wrap_first_img_with_link(html_bt_pre, "__SELF_URL__")
         html_bt = inject_ads_and_affiliates(
             html=html_bt_pre, adsense_code=None,
             notice_html=cfg["coupang_notice"]["notice_html"], category=category,
@@ -3628,16 +3627,8 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                     # (선택) 조사 보정 등 추가 처리
                     upd_body = {"kind":"blogger#post","id":post_id,"title":title,"content":updated_html}
                     post = service.posts().update(blogId=cfg["blogger"]["blog_id"], postId=post_id,
-                                  body=upd_body, publish=cfg["blogger"]["publish"]).execute()
+                                  body=upd_body, publish=cfg["blogger"]["publish"],).execute()
                     print("Blogger OK (first image links to post):", post.get("url"))
-                    post = service.posts().update(
-                        blogId=cfg["blogger"]["blog_id"],
-                        postId=post_id,
-                        body={"kind":"blogger#post","id":post_id,"title":title,"content":updated_html},
-                        publish=cfg["blogger"]["publish"],
-                    ).execute()
-
-                print("Blogger OK:", post.get("url") or post.get("id"))
 
             except Exception as e:
                 print("[WARN] Blogger publish failed:", e)
