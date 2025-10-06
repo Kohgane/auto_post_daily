@@ -120,126 +120,89 @@ def build_movie_review_post_bilingual():
 
     base = "https://api.themoviedb.org/3"
 
-    r = requests.get(f"{base}/list/{list_id}",
-                     params={"api_key": key, "language": "ko-KR"},
-                     timeout=REQ_TIMEOUT)
-    r.raise_for_status()
-    items = (r.json() or {}).get("items", [])
+    r = _req(f"{base}/list/{list_id}", params={"api_key": key, "language": "ko-KR"}, timeout=REQ_TIMEOUT)
+    data = r.json(); items = data.get("items", [])
     if not items: raise RuntimeError("Empty TMDB list")
-    mv = random.choice(items)
-    mid = mv["id"]
 
-    # ko 우선 정보
+    mv = random.choice(items); mid = mv["id"]
+    # ko 우선 → en 보강
     title_ko = mv.get("title") or mv.get("original_title") or "제목 미상"
+    year = (mv.get("release_date") or "")[:4]
     overview_ko = mv.get("overview") or ""
     if not overview_ko:
-        r_en = requests.get(f"{base}/movie/{mid}",
-                            params={"api_key": key, "language": "en-US"},
-                            timeout=REQ_TIMEOUT)
-        if r_en.ok:
-            overview_ko = r_en.json().get("overview") or ""
-
-    release_year = (mv.get("release_date") or "")[:4]
+        r_en = _req(f"{base}/movie/{mid}", params={"api_key": key, "language":"en-US"}, timeout=REQ_TIMEOUT)
+        overview_ko = r_en.json().get("overview") or ""
     poster = mv.get("poster_path")
     poster_url = f"https://image.tmdb.org/t/p/w780{poster}" if poster else None
     tmdb_url = f"https://www.themoviedb.org/movie/{mid}"
 
-    # 리뷰 API(영문) → 인용 3개
-    review_excerpt = []
-    rev = requests.get(f"{base}/movie/{mid}/reviews",
-                       params={"api_key": key, "language": "en-US"},
-                       timeout=REQ_TIMEOUT)
-    if rev.ok:
-        for it in (rev.json() or {}).get("results", [])[:3]:
-            txt = _shorten(_strip_html(it.get("content","")), 700)
-            if txt: review_excerpt.append(txt)
+    # 2) TMDB 리뷰(영문) + DDG 스니펫 2~3개 + 본문 발췌
+    review_excerpt = ""
+    try:
+        rev_r = _req(f"{base}/movie/{mid}/reviews", params={"api_key": key, "language":"en-US"}, timeout=REQ_TIMEOUT)
+        revs = rev_r.json().get("results", [])
+        if revs: review_excerpt = _shorten(_strip_html(random.choice(revs).get("content","")), 900)
+    except Exception as e:
+        print("[WARN] tmdb review fail:", e)
 
-    # 외부 스니펫 3개
-    ddg = _ddg(f"{title_ko} review analysis", 8)[:3]
-    ex_snippets = []
-    for it in ddg:
+    ddg = _ddg(f"{title_ko} {year} review analysis", 6)
+    ext = []
+    for it in ddg[:2]:
         ex = _fetch_excerpt(it["url"])
-        if ex: ex_snippets.append((it["title"], it["url"], ex))
+        if ex: ext.append((it["title"], it["url"], ex))
 
-    # EN 본문
-    en_title = f"Review — {title_ko} ({release_year})" if release_year else f"Review — {title_ko}"
-    en = []
+    # 3) EN 본문
+    en_title = f"Review — {title_ko} ({year})"
+    en_parts = []
+    en_parts.append(_p(f"This is a grounded take on <b>{title_ko} ({year})</b>. "
+                       f"We focus on structure, motifs, and rewatch value rather than plot summary."))
     if poster_url:
-        en.append(f'<p><a href="__SELF_URL__"><img src="{poster_url}" alt="{title_ko}" style="max-width:100%;border-radius:12px"/></a></p>')
-    en += [
-        _p(f"Concise take on <b>{title_ko}</b>—structure, motifs, and rewatch value."),
-        _h2("Quick context"),
-        _ul([f"Release year: {release_year or 'N/A'}",
-             f"TMDB: <a href=\"{tmdb_url}\" target=\"_blank\" rel=\"noopener\">open</a>"]),
-        _h2("Why it works"),
-        _ul(["Clear stakes per sequence",
-             "Silence used as pressure",
-             "Agency visible in small decisions"])
-    ]
+        en_parts.append(f'<p><a href="{tmdb_url}" target="_blank" rel="noopener">'
+                        f'<img src="{poster_url}" alt="{title_ko}" style="max-width:100%;border-radius:12px"/></a></p>')
     if overview_ko:
-        en += [_h2("Synopsis (short)"), _p(_shorten(overview_ko, 900))]
+        en_parts.append(_h2("Synopsis (brief)")); en_parts.append(_p(_shorten(overview_ko, 900)))
+    if ext:
+        en_parts.append(_h2("From reviews"))
+        for t,u,ex in ext: en_parts.append(f'<blockquote>{ex}<br>'
+                                           f'<a href="{u}" target="_blank" rel="noopener" style="font-size:0.9em;color:#666">Source: {t}</a></blockquote>')
     if review_excerpt:
-        en.append(_h2("From official/user reviews"))
-        en += [f"<blockquote>{ex}</blockquote>" for ex in review_excerpt]
-    if ex_snippets:
-        en.append(_h2("External takes"))
-        en += [f'<blockquote>{ex}<br><a href="{u}" target="_blank" rel="noopener" style="font-size:0.9em;color:#666">Source: {t}</a></blockquote>'
-               for t,u,ex in ex_snippets]
-    en.append(_h2("Verdict"))
-    en.append(_p("Highly rewatchable if you like layered tension and playful structure."))
-    en.append("{AFFILIATE_ITEMS}")
-    en_body = "\n".join(en)
+        en_parts.append(_h2("A telling paragraph")); en_parts.append(_p(review_excerpt))
+    en_parts.append(_h2("Verdict")); en_parts.append(_p("Rewatchable. If you like layered tension and playful structure, this holds up."))
+    en_parts.append(_p(f'Official page: <a href="{tmdb_url}" target="_blank" rel="noopener">{tmdb_url}</a>'))
+    en_parts.append("{AFFILIATE_ITEMS}")
+    en_body = _ensure_len_sections("\n".join(en_parts), "en", {
+        "why": ["Clear stakes per chapter", "Sound and silence used as pressure", "Agency visible in small decisions"],
+        "watch": ["Opening interrogation", "Midpoint reversal", "Final set-piece framing"],
+        "faq": ["Q: Is it violent? A: Stylized more than graphic."]
+    })
 
-    # KO 본문
-    ko_title = f"리뷰 — {title_ko} ({release_year})" if release_year else f"리뷰 — {title_ko}"
-    ko = []
+    # 4) KO 본문
+    ko_title = f"리뷰 — {title_ko} ({year})"
+    ko_parts = []
+    ko_parts.append(_p(f"<b>{title_ko} ({year})</b>를 줄거리 요약보다 ‘구조·모티프·재감상 가치’ 관점에서 봅니다."))
     if poster_url:
-        ko.append(f'<p><a href="__SELF_URL__"><img src="{poster_url}" alt="{title_ko}" style="max-width:100%;border-radius:12px"/></a></p>')
-    ko += [
-        _p(f"<b>{title_ko}</b>를 ‘구조·모티프·재감상 가치’로 압축 리뷰합니다."),
-        _h2("기본 정보"),
-        _ul([f"개봉: {release_year or 'N/A'}",
-             f"TMDB: <a href=\"{tmdb_url}\" target=\"_blank\" rel=\"noopener\">열기</a>"]),
-        _h2("좋은 지점"),
-        _ul(["시퀀스마다 위험·목표가 선명",
-             "정적(침묵)을 압력으로 활용",
-             "작은 선택에서 주도성이 드러남"])
-    ]
+        ko_parts.append(f'<p><a href="{tmdb_url}" target="_blank" rel="noopener">'
+                        f'<img src="{poster_url}" alt="{title_ko}" style="max-width:100%;border-radius:12px"/></a></p>')
     if overview_ko:
-        ko += [_h2("간단 시놉시스"), _p(_shorten(overview_ko, 900))]
+        ko_parts.append(_h2("짧은 소개")); ko_parts.append(_p(_shorten(overview_ko, 900)))
+    if ext:
+        ko_parts.append(_h2("리뷰에서 뽑은 문단"))
+        for t,u,ex in ext: ko_parts.append(f'<blockquote>{ex}<br>'
+                                           f'<a href="{u}" target="_blank" rel="noopener" style="font-size:0.9em;color:#666">출처: {t}</a></blockquote>')
     if review_excerpt:
-        ko.append(_h2("리뷰에서 한 문단"))
-        ko += [f"<blockquote>{ex}</blockquote>" for ex in review_excerpt]
-    if ex_snippets:
-        ko.append(_h2("외부 관점"))
-        ko += [f'<blockquote>{ex}<br><a href="{u}" target="_blank" rel="noopener" style="font-size:0.9em;color:#666">출처: {t}</a></blockquote>'
-               for t,u,ex in ex_snippets]
-    ko.append(_h2("총평"))
-    ko.append(_p("‘겹겹의 긴장’과 장난기 있는 구성을 좋아한다면 재감상 가치가 높습니다."))
-    ko.append("{AFFILIATE_ITEMS}")
-    ko_body = "\n".join(ko)
+        ko_parts.append(_h2("요지를 담은 한 문단")); ko_parts.append(_p(review_excerpt))
+    ko_parts.append(_h2("총평")); ko_parts.append(_p("‘겹겹의 긴장’과 장난기 있는 구성을 좋아한다면 재감상 가치 높습니다."))
+    ko_parts.append(_p(f'공식 페이지: <a href="{tmdb_url}" target="_blank" rel="noopener">{tmdb_url}</a>'))
+    ko_parts.append("{AFFILIATE_ITEMS}")
+    ko_body = _ensure_len_sections("\n".join(ko_parts), "ko", {
+        "why": ["챕터마다 위험과 목표 선명", "음향/정적을 압력으로 활용", "작은 선택에서 주도성 드러남"],
+        "watch": ["오프닝 심문", "중반 반전", "클라이맥스 구도"],
+        "faq": ["Q: 수위 높은가요? A: 과도한 고어보단 연출형 긴장감."]
+    })
 
-    # 길이/구성 보강
-    extras = {
-        "context": "Where the film sits in the director’s style and how tension is layered.",
-        "context_ko": "감독의 스타일 안에서 작품이 차지하는 위치와 긴장감의 설계 방식.",
-        "watch_for": ["Blocking & camera movement", "Sonic motif vs silence", "How scenes reset the stakes"],
-        "watch_for_ko": ["블로킹/카메라 움직임", "사운드 모티프와 정적의 대비", "장면별 긴장 재설정"],
-        "compare": ["If you like chaptered narratives", "Fans of dialogue-driven tension"],
-        "compare_ko": ["챕터식 내러티브 선호자", "대사 중심 긴장감 선호자"],
-        "faq": ["Is it rewatchable? — Yes, layers reveal on rewatch.",
-                "Too violent? — More about tension than gore."],
-        "faq_ko": ["재감상 가치? — 층위가 드러나 재감상에 유리.",
-                   "폭력 수위? — 고어보다는 긴장 설계 중심."],
-        "sources": [(t,u) for t,u,_ in ex_snippets][:3]
-    }
-    en_body = _ensure_len_sections(en_body, "en", extras)
-    ko_body = _ensure_len_sections(ko_body, "ko", extras)
-
-    seed_kw = [mv.get("title","movie"), "film review"]
+    seed_kw = [title_ko, "film review", year]
     img_q = f"{title_ko} movie poster"
     return en_title, en_body, ko_title, ko_body, img_q, seed_kw
-
 
 def build_music_review_post_bilingual():
     key = os.getenv("YOUTUBE_API_KEY")
@@ -247,96 +210,94 @@ def build_music_review_post_bilingual():
     if not key or not playlist_id:
         raise RuntimeError("YouTube API secrets missing (YOUTUBE_API_KEY / YOUTUBE_PLAYLIST_ID)")
 
-    r = requests.get("https://www.googleapis.com/youtube/v3/playlistItems", params={
+    url = "https://www.googleapis.com/youtube/v3/playlistItems"
+    r = _req(url, params={
         "part": "snippet,contentDetails",
         "maxResults": 50,
         "playlistId": playlist_id,
         "key": key,
     }, timeout=REQ_TIMEOUT)
-    r.raise_for_status()
-    items = (r.json() or {}).get("items", [])
+    items = r.json().get("items", [])
     if not items: raise RuntimeError("Empty YouTube playlist")
 
-    song = random.choice(items)
-    sn = song.get("snippet", {}) or {}
-    title = sn.get("title") or "Untitled"
-    channel = sn.get("videoOwnerChannelTitle") or sn.get("channelTitle") or ""
-    vid = (sn.get("resourceId") or {}).get("videoId")
-    y_url = f"https://www.youtube.com/watch?v={vid}" if vid else ""
+    song = random.choice(items); snip = song.get("snippet", {})
+    title = snip.get("title") or "제목 미상"
+    channel = snip.get("videoOwnerChannelTitle") or snip.get("channelTitle") or ""
+    vid = (snip.get("resourceId") or {}).get("videoId")
+    yurl = f"https://www.youtube.com/watch?v={vid}" if vid else ""
+    thumb = ((snip.get("thumbnails") or {}).get("maxres") or {}).get("url") \
+         or ((snip.get("thumbnails") or {}).get("standard") or {}).get("url") \
+         or ((snip.get("thumbnails") or {}).get("high") or {}).get("url")
 
-    th = sn.get("thumbnails") or {}
-    thumb = (th.get("maxres") or {}).get("url") or (th.get("standard") or {}).get("url") \
-            or (th.get("high") or {}).get("url") or (th.get("medium") or {}).get("url")
+    desc = snip.get("description") or ""
+    desc_clean = _shorten(_strip_html(desc), 1100)
 
-    # 외부 스니펫 최대 3개
-    ddg = _ddg(f"{title} {channel} review meaning", 8)[:3]
-    ex_snippets = []
-    for it in ddg:
+    # 외부 리뷰 스니펫
+    ddg = _ddg(f"{title} {channel} review meaning", 6)
+    ext = []
+    for it in ddg[:2]:
         ex = _fetch_excerpt(it["url"])
-        if ex: ex_snippets.append((it["title"], it["url"], ex))
+        if ex: ext.append((it["title"], it["url"], ex))
+
+    base = f"{title}" + (f" — {channel}" if channel else "")
 
     # EN
-    en_title = f"Track Review — {title} — {channel}" if channel else f"Track Review — {title}"
-    en = []
-    if thumb:
-        en.append(f'<p><a href="__SELF_URL__"><img src="{thumb}" alt="{title}" style="max-width:100%;border-radius:12px"/></a></p>')
-    en += [
-        _p(f"<b>{title}</b> in one listenable frame: structure, motifs, and re-listen value."),
-        _h2("Play first"),
-        _p(f'<a href="{y_url}" target="_blank" rel="noopener">Open on YouTube</a>' if y_url else "Link unavailable."),
-        _h2("Production & Structure"),
-        _ul(["Layered arrangement; no dead bars",
-             "Percussive choices leave space for the hook",
-             "Breakdown resets the ear before the final lift"]),
-    ]
-    if ex_snippets:
-        en.append(_h2("External takes"))
-        en += [f'<blockquote>{ex}<br><a href="{u}" target="_blank" rel="noopener" style="font-size:0.9em;color:#666">Source: {t}</a></blockquote>'
-               for t,u,ex in ex_snippets]
-    en.append(_h2("Verdict"))
-    en.append(_p("Replay-friendly; works for commutes and late-night edits alike."))
-    en.append("{AFFILIATE_ITEMS}")
-    en_body = "\n".join(en)
+    en_title = f"Track Review — {base}"
+    en_parts = []
+    en_parts.append(_p(f"<b>{base}</b> in one listenable frame: structure, motif, and re-listen value."))
+    if thumb and yurl:
+        en_parts.append(f'<p><a href="{yurl}" target="_blank" rel="noopener">'
+                        f'<img src="{thumb}" alt="{title}" style="max-width:100%;border-radius:12px"/></a></p>')
+    if desc_clean:
+        en_parts.append(_h2("Artist’s notes / description")); en_parts.append(_p(desc_clean))
+    en_parts.append(_h2("Production & Structure"))
+    en_parts.append(_ul([
+        "Arrangement builds in understated layers; no dead bars",
+        "Percussive choices leave room for the vocal hook",
+        "Breakdown resets the ear before the final lift",
+    ]))
+    if ext:
+        en_parts.append(_h2("From reviews"))
+        for t,u,ex in ext:
+            en_parts.append(f'<blockquote>{ex}<br>'
+                            f'<a href="{u}" target="_blank" rel="noopener" style="font-size:0.9em;color:#666">Source: {t}</a></blockquote>')
+    en_parts.append(_h2("Verdict"))
+    en_parts.append(_p("Replay-friendly. Works on commutes and late-night edits alike."))
+    en_parts.append(_p(f'Listen: <a href="{yurl}" target="_blank" rel="noopener">{yurl}</a>'))
+    en_parts.append("{AFFILIATE_ITEMS}")
+    en_body = _ensure_len_sections("\n".join(en_parts), "en", {
+        "why": ["Hook placement and space", "Subtle dynamic lift", "Mix leaves headroom"],
+        "listen": ["First hook entry", "Bridge textures", "Outro decay"]
+    })
 
     # KO
-    ko_title = f"트랙 리뷰 — {title} — {channel}" if channel else f"트랙 리뷰 — {title}"
-    ko = []
-    if thumb:
-        ko.append(f'<p><a href="__SELF_URL__"><img src="{thumb}" alt="{title}" style="max-width:100%;border-radius:12px"/></a></p>')
-    ko += [
-        _p(f"<b>{title}</b>를 구조·모티프·재청취 가치로 요약 리뷰합니다."),
-        _h2("먼저 듣기"),
-        _p(f'<a href="{y_url}" target="_blank" rel="noopener">YouTube에서 열기</a>' if y_url else "링크를 찾지 못했습니다."),
-        _h2("프로덕션/구성"),
-        _ul(["레이어가 차곡차곡 쌓이며 비는 마디가 없다",
-             "퍼커션 선택이 보컬 훅의 공간을 남긴다",
-             "브레이크다운으로 귀를 리셋한 뒤 마지막 상승"]),
-    ]
-    if ex_snippets:
-        ko.append(_h2("외부 리뷰 한 문단"))
-        ko += [f'<blockquote>{ex}<br><a href="{u}" target="_blank" rel="noopener" style="font-size:0.9em;color:#666">출처: {t}</a></blockquote>'
-               for t,u,ex in ex_snippets]
-    ko.append(_h2("총평"))
-    ko.append(_p("반복 재생에 강함. 이동/작업 BGM으로 모두 적합합니다."))
-    ko.append("{AFFILIATE_ITEMS}")
-    ko_body = "\n".join(ko)
-
-    # 길이/구성 보강
-    extras = {
-        "context": "Where the track sits in the artist’s catalog; mood & use cases.",
-        "context_ko": "아티스트 디스코그래피 안에서의 위치, 무드/활용 상황.",
-        "watch_for": ["Hook placement vs percussion", "How breakdown resets attention", "Stereo field details"],
-        "watch_for_ko": ["훅과 퍼커션의 자리 배치", "브레이크다운의 리셋 지점", "스테레오 필드 포인트"],
-        "compare": ["If you like minimal groove", "Fans of late-night electronica"],
-        "compare_ko": ["미니멀 그루브 선호자", "야간 일렉트로니카 취향"],
-        "faq": ["Good for focus? — Yes, low fatigue across repeats.",
-                "Best volume? — Slightly lower than pop to keep the space."],
-        "faq_ko": ["집중용? — 반복에도 피로감 낮음.",
-                   "볼륨? — 팝보다 약간 낮게 유지 추천."],
-        "sources": [(t,u) for t,u,_ in ex_snippets][:3]
-    }
-    en_body = _ensure_len_sections(en_body, "en", extras)
-    ko_body = _ensure_len_sections(ko_body, "ko", extras)
+    ko_title = f"트랙 리뷰 — {base}"
+    ko_parts = []
+    ko_parts.append(_p(f"<b>{base}</b>를 구조·모티프·재청취 가치로 압축 리뷰합니다."))
+    if thumb and yurl:
+        ko_parts.append(f'<p><a href="{yurl}" target="_blank" rel="noopener">'
+                        f'<img src="{thumb}" alt="{title}" style="max-width:100%;border-radius:12px"/></a></p>')
+    if desc_clean:
+        ko_parts.append(_h2("아티스트/공식 설명")); ko_parts.append(_p(desc_clean))
+    ko_parts.append(_h2("프로덕션/구성"))
+    ko_parts.append(_ul([
+        "잔잔하게 레이어가 쌓이며 비는 마디가 없다",
+        "퍼커션 선택이 보컬 훅의 공간을 남긴다",
+        "브레이크다운으로 귀를 리셋한 뒤 마지막 상승",
+    ]))
+    if ext:
+        ko_parts.append(_h2("리뷰에서"))
+        for t,u,ex in ext:
+            ko_parts.append(f'<blockquote>{ex}<br>'
+                            f'<a href="{u}" target="_blank" rel="noopener" style="font-size:0.9em;color:#666">출처: {t}</a></blockquote>')
+    ko_parts.append(_h2("총평"))
+    ko_parts.append(_p("반복감상에 강함. 이동/작업 BGM으로 모두 적합."))
+    ko_parts.append(_p(f'듣기: <a href="{yurl}" target="_blank" rel="noopener">{yurl}</a>'))
+    ko_parts.append("{AFFILIATE_ITEMS}")
+    ko_body = _ensure_len_sections("\n".join(ko_parts), "ko", {
+        "why": ["훅 배치/여백", "절제된 다이내믹 상승", "믹스 헤드룸 확보"],
+        "listen": ["첫 훅 진입", "브리지 질감", "아웃트로 잔향"]
+    })
 
     seed_kw = [title, channel, "track review"]
     img_q = f"{title} album cover"
