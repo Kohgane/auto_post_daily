@@ -193,6 +193,31 @@ BUILDERS_EN = {
     "crypto": _en_crypto,
 }
 
+def ensure_rich_length(body_html: str, lang: str) -> str:
+    import re
+    def plain(s):
+        s = re.sub(r"(?is)<[^>]+>", " ", s or "")
+        return re.sub(r"\s+", " ", s).strip()
+    if len(plain(body_html)) >= 1400:
+        return body_html
+    # 공통 보강
+    H2 = "<h2>{}</h2>"
+    UL = lambda items: "<ul>" + "".join(f"<li>{i}</li>" for i in items if i) + "</ul>"
+    extra_en = [
+        H2.format("Practical checklist"),
+        UL(["One small action today","Weekly 15-minute reset","Keep ≤7 tags","Search-first workflow"]),
+        H2.format("Common pitfalls"),
+        UL(["Over-fitting to tools","Deciding from one datapoint","Skipping weekly review"])
+    ]
+    extra_ko = [
+        H2.format("실전 체크리스트"),
+        UL(["오늘 작은 한 가지","주간 15분 리셋","태그 7개 이하","검색 중심 워크플로"]),
+        H2.format("자주 하는 실수"),
+        UL(["도구에 과도 적응","한 번의 데이터로 결론","주간 점검 생략"])
+    ]
+    body_html += "\n" + "\n".join(extra_en if lang=="en" else extra_ko)
+    return body_html
+
 def build_dynamic_body(category: str, lang: str = "ko"):
     cat = (category or "").lower().strip()
     if lang == "ko":
@@ -200,7 +225,7 @@ def build_dynamic_body(category: str, lang: str = "ko"):
     else:
         fn = BUILDERS_EN.get(cat, lambda: _en_generic(cat))
     title, body, seed_kw = fn()
-    body = _ensure_len(body, 900)
+    body = ensure_rich_length(body, lang)
     body = _append_affiliate_placeholder(body)
     img_q = pick_img_query(category, title, seed_kw)
     return title, body, img_q, seed_kw
@@ -212,4 +237,6 @@ def build_dynamic_body_bilingual(category: str):
     # 이미지 질의는 EN 기준으로 단일화(짧고 안전)
     img_q = pick_img_query(category, t_en, kw_en)
     seed_kw = kw_en or kw_ko or []
+    b_ko = ensure_rich_length(b_ko, "ko")
+    b_en = ensure_rich_length(b_en, "en")
     return t_en, b_en, t_ko, b_ko, seed_kw, img_q
