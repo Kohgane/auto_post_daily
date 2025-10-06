@@ -3298,7 +3298,14 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     # 3) KO 본문
     ko_title, ko_body = __legacy_generate_post_text_ko(category, cfg["auto"])
     # ★ 추가: generate_post에서 보낸 KO 오버라이드가 있으면 우선 사용
+    # 추가
     ko_override = (cfg.get("auto") or {}).get("__ko_override")
+    if isinstance(ko_override, dict):
+        if ko_override.get("title"):
+            ko_title = ko_override["title"]
+        if ko_override.get("body"):
+            ko_body = ko_override["body"]
+                    
     if isinstance(ko_override, dict):
         ko_title = ko_override.get("title") or ko_title
         ko_body  = ko_override.get("body")  or ko_body
