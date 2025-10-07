@@ -3242,68 +3242,43 @@ def generate_post(category, cfg_auto):
         )
 
     cat = (category or "").lower().strip()
-    # ---- 리뷰형 카테고리(EN/KO 병기 본문 '한 번만' 생성) ----
+    # 리뷰형 4종
+    def _wrap_bilingual(t_en, b_en, t_ko, b_ko, iq, kw):
+        combined = (
+            "<!--BILINGUAL_READY-->"
+            "<div class='bilingual'>"
+            f"<section class='section-en'><h2>[EN] {t_en}</h2>{b_en}</section>"
+            "<hr style='margin:2em 0;border:0;border-top:2px dashed #ccc'/>"
+            f"<section class='section-ko'><h2>[KO] {t_ko}</h2>{b_ko}</section>"
+            "</div>"
+        )
+        return t_en, combined, _safe_img_query(iq), (kw or [])
+
     if cat == "movies":
         try:
             from reviews_dynamic import build_movie_review_post_bilingual as B
-            t_en, b_en, t_ko, b_ko, iq, kw = B()
-            combined = (
-                "<!--BILINGUAL_READY-->"
-                "<div class='bilingual'>"
-                f"<section class='section-en'><h2>[EN] {t_en}</h2>{b_en}</section>"
-                "<hr style='margin:2em 0;border:0;border-top:2px dashed #ccc'/>"
-                f"<section class='section-ko'><h2>[KO] {t_ko}</h2>{b_ko}</section>"
-                "</div>"
-            )
-            return t_en, combined, _safe_img_query(iq), (kw or [])
+            return _wrap_bilingual(*B())
         except Exception as e:
             print("[WARN] review(bilingual) failed → fallback:", e)
 
     if cat == "music":
         try:
             from reviews_dynamic import build_music_review_post_bilingual as B
-            t_en, b_en, t_ko, b_ko, iq, kw = B()
-            combined = (
-                "<!--BILINGUAL_READY-->"
-                "<div class='bilingual'>"
-                f"<section class='section-en'><h2>[EN] {t_en}</h2>{b_en}</section>"
-                "<hr style='margin:2em 0;border:0;border-top:2px dashed #ccc'/>"
-                f"<section class='section-ko'><h2>[KO] {t_ko}</h2>{b_ko}</section>"
-                "</div>"
-            )
-            return t_en, combined, _safe_img_query(iq), (kw or [])
+            return _wrap_bilingual(*B())
         except Exception as e:
             print("[WARN] review(bilingual) failed → fallback:", e)
 
     if cat == "travel":
         try:
             from content_dynamic import build_travel_review_post_bilingual as B
-            t_en, b_en, t_ko, b_ko, iq, kw = B()
-            combined = (
-                "<!--BILINGUAL_READY-->"
-                "<div class='bilingual'>"
-                f"<section class='section-en'><h2>[EN] {t_en}</h2>{b_en}</section>"
-                "<hr style='margin:2em 0;border:0;border-top:2px dashed #ccc'/>"
-                f"<section class='section-ko'><h2>[KO] {t_ko}</h2>{b_ko}</section>"
-                "</div>"
-            )
-            return t_en, combined, _safe_img_query(iq), (kw or [])
+            return _wrap_bilingual(*B())
         except Exception as e:
             print("[WARN] travel(bilingual) failed → fallback:", e)
 
     if cat == "kcafes":
         try:
             from content_dynamic import build_kcafe_review_post_bilingual as B
-            t_en, b_en, t_ko, b_ko, iq, kw = B()
-            combined = (
-                "<!--BILINGUAL_READY-->"
-                "<div class='bilingual'>"
-                f"<section class='section-en'><h2>[EN] {t_en}</h2>{b_en}</section>"
-                "<hr style='margin:2em 0;border:0;border-top:2px dashed #ccc'/>"
-                f"<section class='section-ko'><h2>[KO] {t_ko}</h2>{b_ko}</section>"
-                "</div>"
-            )
-            return t_en, combined, _safe_img_query(iq), (kw or [])
+            return _wrap_bilingual(*B())
         except Exception as e:
             print("[WARN] kcafes(bilingual) failed → fallback:", e)
                     
@@ -3326,15 +3301,7 @@ def generate_post(category, cfg_auto):
     try:
         from content_dynamic import build_dynamic_body_bilingual
         t_en, b_en, t_ko, b_ko, kw, iq = build_dynamic_body_bilingual(category)
-        combined = (
-            "<!--BILINGUAL_READY-->"
-            "<div class='bilingual'>"
-            f"<section class='section-en'><h2>[EN] {t_en}</h2>{b_en}</section>"
-            "<hr style='margin:2em 0;border:0;border-top:2px dashed #ccc'/>"
-            f"<section class='section-ko'><h2>[KO] {t_ko}</h2>{b_ko}</section>"
-            "</div>"
-        )
-        return t_en, combined, _safe_img_query(iq), (kw or [])
+        return _wrap_bilingual(t_en, b_en, t_ko, b_ko, iq, kw)
     except Exception as e:
         print("[WARN] dynamic bilingual fail → fallback:", e)
 
@@ -3532,8 +3499,9 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     #    build_bilingual_page(title_en, body_en_with_imgs, title_ko, body_ko, cfg, second_src)
     # ─────────────────────────────────────────
     body_en_with_imgs = html_en or body_en  # 항상 정의되도록
-    if (cfg.get("bilingual") or {}).get("enabled", True):
-        title, html = build_bilingual_page(title_en, body_en_with_imgs, ko_title, ko_body, cfg, None)
+    # (★추가) 이미 병기 완성된 본문이면 그대로 사용
+    if "<!--BILINGUAL_READY-->" in (body or ""):
+        title, html = title, body
     else:
         title, html = title_en, body_en_with_imgs
 
@@ -3745,29 +3713,6 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 import traceback
                 print("[WARN] Blogger publish failed:", e)
                 traceback.print_exc()
-
-    # NAVER (옵션)
-    naver_enabled = (cfg.get("naver") or {}).get("enabled", False)
-    if naver_enabled:
-        try:
-            ko_title_only, ko_body_only = generate_post_text_ko(category, cfg["auto"])
-            html_naver = build_naver_html(
-                ko_body=ko_body_only,
-                category=category,
-                hero_url=hero_url,
-                coupang_links=coupang_links,
-                notice_html=cfg["coupang_notice"]["notice_html"]
-            )
-            if dry_run:
-                print("[DRYRUN] NAVER:", ko_title_only)
-            else:
-                publish_naver_blog(
-                    title=ko_title_only,
-                    content_html=html_naver,
-                    category_no=(cfg.get("naver") or {}).get("category_no")
-                )
-        except Exception as e:
-            print("[WARN] NAVER publish failed:", e)
 
     # Tistory pack: 첫 이미지만 placeholder로 래핑해서 저장 (__SELF_URL__ 치환 전제)
     html_tis = wrap_first_media_block_with_link(html, "__SELF_URL__")
