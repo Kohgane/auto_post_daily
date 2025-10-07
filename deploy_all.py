@@ -2929,44 +2929,6 @@ import html as _html
 
 _IMG_TAG_RE = _re.compile(r'(?is)(<img\b[^>]*>)')
 
-def wrap_first_img_with_link(html_text: str, url: str) -> str:
-    """
-    본문에서 '첫 <img>'를 찾아 <a href="...">로 감싼다.
-    이미 a로 감싸져 있으면 href만 post URL로 교체.
-    """
-    if not html_text:
-        return html_text
-
-    m = _IMG_TAG_RE.search(html_text)
-    if not m:
-        return html_text
-
-    img_tag = m.group(1)
-
-    # 주변 컨텍스트 300자 범위에서 <a>img</a> 래핑 여부 체크
-    start = max(0, m.start(1) - 300)
-    end   = min(len(html_text), m.end(1) + 300)
-    ctx   = html_text[start:end]
-
-    # 이미 감싼 경우: href만 교체
-    _A_WRAP_RE = _re.compile(r'(?is)<a\b[^>]*>(\s*' + _re.escape(img_tag) + r'\s*)</a>')
-    if _A_WRAP_RE.search(ctx):
-        def _repl(match):
-            a_tag = match.group(0)
-            # href 교체
-            a_tag = _re.sub(r'(?is)href\s*=\s*"[^"]*"', f'href="{_html.escape(url)}"', a_tag)
-            a_tag = _re.sub(r"(?is)href\s*=\s*'[^']*'", f"href='{_html.escape(url)}'", a_tag)
-            # 새 창 + noopener 보장
-            if "target=" not in a_tag:
-                a_tag = a_tag.replace("<a ", '<a target="_blank" rel="noopener" ', 1)
-            return a_tag
-        return _A_WRAP_RE.sub(_repl, html_text, count=1)
-
-    # 아니면 새로 감싸기
-    wrapped = f'<a href="{_html.escape(url)}" target="_blank" rel="noopener">{img_tag}</a>'
-    return html_text[:m.start(1)] + wrapped + html_text[m.end(1):]
-
-
 def enforce_first_img_selflink_after_publish(service, blog_id: str, post_id: str, post_url: str):
     """
     Blogger에 게시된 글을 다시 GET해서 첫 이미지가 본문 URL로 가도록 강제 교정.
@@ -3356,6 +3318,61 @@ def _call_legacy_ko(category, cfg_auto):
         return out[0], out[1]
     raise ValueError(f"__legacy_generate_post_text_ko returned {len(out)} items (expected >=2)")
 
+import re
+from bs4 import BeautifulSoup
+
+def _extract_external_targets_from_body(html: str) -> list[str]:
+    """
+    본문 안에 이미 들어있는 외부 링크들을 우선순위로 뽑아온다.
+    (영화/TMDB, 유튜브, 스포티파이, 애플뮤직, IMDB 등)
+    """
+    if not html:
+        return []
+    urls = re.findall(r'href="(https?://[^"]+)"', html, flags=re.I)
+    priority_domains = [
+        "youtube.com", "youtu.be",
+        "themoviedb.org", "imdb.com",
+        "open.spotify.com", "music.apple.com", "bandcamp.com",
+        "soundcloud.com"
+    ]
+    # 우선순위 도메인 → 그 외 외부링크
+    pri, others = [], []
+    seen = set()
+    for u in urls:
+        if u in seen:
+            continue
+        seen.add(u)
+        if any(d in u for d in priority_domains):
+            pri.append(u)
+        elif not re.search(r"(kohganewps\.org|blogspot\.com|tistory\.com)", u, re.I):
+            others.append(u)
+    return pri + others
+
+
+def _wrap_first_n_images_with_links(html: str, targets: list[str], n: int = 2) -> str:
+    """
+    본문 첫 n개의 <img>를 각각 targets[i]로 감싸거나(없으면) 부모 <a>의 href를 교체한다.
+    이미 a로 감싸져 있으면 href만 바꿔줌.
+    """
+    if not html or not targets:
+        return html
+    soup = BeautifulSoup(html, "html.parser")
+    count = 0
+    for img in soup.find_all("img"):
+        if count >= n:
+            break
+        target = targets[min(count, len(targets)-1)]
+        parent = img.parent
+        if parent and getattr(parent, "name", "").lower() == "a":
+            parent["href"] = target
+            parent["target"] = "_blank"
+            parent["rel"] = "noopener nofollow"
+        else:
+            a = soup.new_tag("a", href=target, target="_blank", rel="noopener nofollow")
+            img.wrap(a)
+        count += 1
+    return str(soup)
+
 # ─────────────────────────────────────────────────────────
 # 7) process_generated_post 중 핵심 단계 (REPLACE 이 블록)
 # ─────────────────────────────────────────────────────────
@@ -3526,6 +3543,14 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     except Exception as e:
         print("[WARN] affiliate block render failed:", e)
 
+    # ... (html 최종 조립이 끝난 직후 위치가 안전)
+    try:
+        ext_targets = _extract_external_targets_from_body(html)
+        if ext_targets:
+            html = _wrap_first_n_images_with_links(html, ext_targets, n=2)
+    except Exception as e:
+        print("[WARN] external image link wrap failed:", e)
+
     # ─────────────────────────────────────────
     # 7) SEO/CTA/품질 + 카테고리별 참고자료
     # ─────────────────────────────────────────
@@ -3554,10 +3579,11 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         affiliates_insert_at="end", adsense_marker=ads_cfg.get("marker"),
         notice_marker=cfg["coupang_notice"].get("marker"),
     )
-    # Blogger용: 링크 언랩 + jpg 정규화
+    # Blogger용: 외부 링크 유지(자체 링크 감싸기 금지) + 이미지 정규화
     try:
+        # 블로거 특성에 맞춰 이미지 태그 정리만
         html_bt_pre = normalize_images_for_blogger(unwrap_img_self_link(html))
-        html_bt_wrapped = wrap_first_img_with_link(html_bt_pre, "__SELF_URL__")
+        # (이미 위에서 외부 링크로 2장 래핑 완료됨) 그대로 광고/제휴만 주입
         html_bt = inject_ads_and_affiliates(
             html=html_bt_pre, adsense_code=None,
             notice_html=cfg["coupang_notice"]["notice_html"], category=category,
@@ -3566,17 +3592,10 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
             affiliates_insert_at="end", adsense_marker=ads_cfg.get("marker"),
             notice_marker=cfg["coupang_notice"].get("marker"),
         )
-        # ▼▼ 추가: 첫 <img>에 플레이스홀더 링크가 없다면 강제로 감싸기
-        def _ensure_first_img_wrapped_with_placeholder(s: str) -> str:
-            import re
-        if "__SELF_URL__" in s:
-            return s
-        m = re.search(r'(<img[^>]+src="[^"]+"[^>]*>)', s, flags=re.I|re.S)
-        if not m:
-            return s
-        img = m.group(1)
-        wrap = f'<a href="__SELF_URL__">{img}</a>'
-        return s.replace(img, wrap, 1)
+        html_bt = inject_adsense_balanced(html_bt, ads_client, ads_slot, max_ads=2)
+    except Exception as e:
+        print("[WARN] Blogger HTML generation failed, fallback to EN:", e)
+        html_bt = html or html_en or "<p>(본문 없음)</p>"
         
         html_bt = _ensure_first_img_wrapped_with_placeholder(html_bt)
         html_bt = inject_adsense_balanced(html_bt, ads_client, ads_slot, max_ads=2)
@@ -3674,7 +3693,8 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 )
                 service = build("blogger", "v3", credentials=creds, cache_discovery=False)
 
-                body = {"kind": "blogger#post", "title": title, "content": html_bt_wrapped}
+                # 2) 게시
+                body = {"kind": "blogger#post", "title": title, "content": html_bt}
                 post = service.posts().insert(
                     blogId=cfg["blogger"]["blog_id"],
                     body=body,
@@ -3686,28 +3706,8 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 post_url = post.get("url")
                 print("[DEBUG] blogger_id:", post_id, "blogger_url:", post_url)
 
-                # 3) 게시 후: 실제 URL로 치환 + 강제 교정(최종 보장)
-                if post_id and post_url:
-                    updated_html = html_bt_wrapped.replace("__SELF_URL__", post_url)
-                    upd_body = {
-                        "kind": "blogger#post",
-                        "id": post_id,
-                        "title": title,
-                        "content": updated_html,
-                    }
-                    post = service.posts().update(
-                        blogId=cfg["blogger"]["blog_id"],
-                        postId=post_id,
-                        body=upd_body,
-                        publish=cfg["blogger"]["publish"],
-                    ).execute()
-
-                    # 템플릿이 다시 건드리더라도 최종 강제 보정
-                    enforce_first_img_selflink_after_publish(
-                        service, cfg["blogger"]["blog_id"], post_id, post_url
-                    )
-
-                print("Blogger OK (first image links to post):", post.get("url") or post.get("id"))
+               # (외부 링크를 유지하므로 __SELF_URL__ 치환/강제 보정 단계 없음)
+                print("Blogger OK:", post.get("url") or post.get("id"))
 
             except Exception as e:
                 import traceback
