@@ -2957,19 +2957,32 @@ def wrap_first_img_with_placeholder(html: str) -> str:
         return f'<a href="__SELF_URL__">{m.group(0)}</a>'
     return re.sub(r'<img[^>]+>', _wrap_first, html, count=1, flags=re.I)
 
-def unwrap_img_self_link(html: str) -> str:
+def unwrap_img_self_link(s: str) -> str:
     """
-    Blogger 사전 발행용: a(__SELF_URL__)로 감싼 img를 'img 단독'으로 언랩.
-    fetchImages=True가 이미지 수집을 제대로 하도록 보장.
+    <a href="(이미지 자신 또는 '#')"><img .../></a> 형태만 언랩.
+    외부 링크(href가 tmdb/youtube 등)는 절대 언랩하지 않음.
     """
-    if not isinstance(html, str) or not html:
-        return html or ""
-    return re.sub(
-        r'<a\s+href=["\']__SELF_URL__["\'][^>]*>\s*(<img[^>]+>)\s*</a>',
-        r'\1',
-        html,
-        flags=re.I
+    import re
+    if not s:
+        return s
+    # img 바로 감싸는 a만 대상으로 함
+    def repl(m):
+        a_tag = m.group(0)
+        href  = m.group("href") or ""
+        img   = m.group("img")
+        # href가 '#' 이거나, img src와 동일한 '자체링크'만 언랩
+        msrc = re.search(r'src="([^"]+)"', img, flags=re.I)
+        img_src = msrc.group(1) if msrc else ""
+        if href == "#" or (img_src and href.strip() == img_src.strip()):
+            return img
+        # 그 외(외부 링크)는 그대로 둔다
+        return a_tag
+
+    pattern = re.compile(
+        r'<a\s+[^>]*href="(?P<href>[^"]+)"[^>]*>\s*(?P<img><img[^>]+>)\s*</a>',
+        flags=re.I | re.S
     )
+    return pattern.sub(repl, s)
 
 def replace_self_link(html: str, url: str) -> str:
     return (html or "").replace('__SELF_URL__', url)
@@ -3323,55 +3336,54 @@ from bs4 import BeautifulSoup
 
 def _extract_external_targets_from_body(html: str) -> list[str]:
     """
-    본문 안에 이미 들어있는 외부 링크들을 우선순위로 뽑아온다.
-    (영화/TMDB, 유튜브, 스포티파이, 애플뮤직, IMDB 등)
+    본문 안의 외부 링크 후보(TMDB/YouTube 등)를 수집.
+    우선순위: TMDB → YouTube → 기타 외부.
     """
+    import re
     if not html:
         return []
     urls = re.findall(r'href="(https?://[^"]+)"', html, flags=re.I)
-    priority_domains = [
-        "youtube.com", "youtu.be",
-        "themoviedb.org", "imdb.com",
-        "open.spotify.com", "music.apple.com", "bandcamp.com",
-        "soundcloud.com"
-    ]
-    # 우선순위 도메인 → 그 외 외부링크
-    pri, others = [], []
-    seen = set()
-    for u in urls:
-        if u in seen:
-            continue
-        seen.add(u)
-        if any(d in u for d in priority_domains):
-            pri.append(u)
-        elif not re.search(r"(kohganewps\.org|blogspot\.com|tistory\.com)", u, re.I):
-            others.append(u)
-    return pri + others
-
+    if not urls:
+        return []
+    # 우선순위 정렬: tmdb > youtube > 나머지
+    def score(u: str) -> int:
+        lu = u.lower()
+        if "themoviedb.org" in lu:
+            return 0
+        if "youtube.com" in lu or "youtu.be" in lu:
+            return 1
+        return 2
+    urls_sorted = sorted(dict.fromkeys(urls), key=score)
+    return urls_sorted
 
 def _wrap_first_n_images_with_links(html: str, targets: list[str], n: int = 2) -> str:
     """
-    본문 첫 n개의 <img>를 각각 targets[i]로 감싸거나(없으면) 부모 <a>의 href를 교체한다.
-    이미 a로 감싸져 있으면 href만 바꿔줌.
+    링크가 없는 <img> 중 앞에서 n개를 targets 순서에 맞춰 <a href="...">로 감싼다.
+    이미 <a>안에 있는 이미지는 건드리지 않음.
     """
+    import re
     if not html or not targets:
         return html
-    soup = BeautifulSoup(html, "html.parser")
+
+    # 이미 a로 감싼 img는 제외하고, '맨 바깥'의 img만 검색
+    img_pat = re.compile(r'(?<!</a>)\s*(<img[^>]+>)', flags=re.I)
+    out = html
     count = 0
-    for img in soup.find_all("img"):
-        if count >= n:
-            break
-        target = targets[min(count, len(targets)-1)]
-        parent = img.parent
-        if parent and getattr(parent, "name", "").lower() == "a":
-            parent["href"] = target
-            parent["target"] = "_blank"
-            parent["rel"] = "noopener nofollow"
-        else:
-            a = soup.new_tag("a", href=target, target="_blank", rel="noopener nofollow")
-            img.wrap(a)
+
+    def repl(m):
+        nonlocal count
+        img = m.group(1)
+        # 이미 a로 감싸진 img는 스킵 (간단 보호)
+        if re.search(r'<a[^>]*>\s*' + re.escape(img) + r'\s*</a>', out, flags=re.I | re.S):
+            return img
+        if count >= min(n, len(targets)):
+            return img
+        href = targets[count]
         count += 1
-    return str(soup)
+        return f'<a href="{href}" target="_blank" rel="noopener nofollow">{img}</a>'
+
+    out = img_pat.sub(repl, out)
+    return out
 
 # ─────────────────────────────────────────────────────────
 # 7) process_generated_post 중 핵심 단계 (REPLACE 이 블록)
@@ -3650,19 +3662,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 )
                 wp_id = res.get("id"); wp_url = res.get("link")
                 print("WP(REST) OK:", wp_url)
-
-                # 발행 후: 첫 이미지 클릭 → 본문 링크 적용
-                if wp_id and wp_url:
-                    updated_html = replace_self_link(html_wp, wp_url)
-                    print("[DEBUG] placeholder after replace?", "__SELF_URL__" in updated_html)
-                    updated_html = _fix_en_ko_josa(fix_korean_particles(updated_html))
-                    if updated_html != html_wp:
-                        update_wordpress_post_content(
-                            cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
-                            cfg["wordpress"]["username"], cfg["wordpress"]["app_password"],
-                            wp_id, updated_html
-                        )
-                        print("WP updated: first image links to post")
+                        
             except Exception as e:
                 import traceback
                 print("[WARN] WP publish flow failed:", e)
