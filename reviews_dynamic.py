@@ -88,109 +88,131 @@ def _render_links_block(title: str, pairs: list[tuple[str,str]]):
     return _h2("Links") + "<ul>" + "".join(lis) + "</ul>"
 
 # ───────── MOVIE (TMDB) ─────────
-def build_movie_review_post_bilingual():
+def build_movie_review_post_bilingual() -> tuple[str,str,str,str,str,list]:
+    """
+    EN/KO 완전 분리:
+    - EN: 영어 개요(en-US) + 리뷰 스니펫(영문) + 포스터/백드롭 2장 모두 TMDB 상세로 링크
+    - KO: 한국어 개요(ko-KR) + 같은 스니펫을 한국어 헤더로만 정리 + 포스터/백드롭 2장 모두 TMDB 상세로 링크
+    """
+    import html
     key = os.getenv("TMDB_API_KEY")
     list_id = os.getenv("TMDB_LIST_ID")
     if not key or not list_id:
         raise RuntimeError("TMDB API secrets missing (TMDB_API_KEY / TMDB_LIST_ID)")
 
     base = "https://api.themoviedb.org/3"
+    img_base = "https://image.tmdb.org/t/p"
+    headers = {"accept": "application/json"}
 
-    r = requests.get(f"{base}/list/{list_id}", params={"api_key": key, "language": "ko-KR"}, timeout=REQ_TIMEOUT)
-    r.raise_for_status()
-    items = r.json().get("items", [])
+    # 리스트(ko 우선으로 제목만 확보)
+    rlist = requests.get(f"{base}/list/{list_id}",
+                         params={"api_key": key, "language": "ko-KR"},
+                         headers=headers, timeout=REQ_TIMEOUT)
+    rlist.raise_for_status()
+    items = rlist.json().get("items", [])
     if not items:
         raise RuntimeError("Empty TMDB list")
     mv = random.choice(items)
     mid = mv["id"]
 
-    # 기본 메타
-    title_en = mv.get("original_title") or mv.get("title") or "Unknown"
-    title_ko = mv.get("title") or title_en
-    year = (mv.get("release_date") or "")[:4]
-    poster_path = mv.get("poster_path")
-    poster_url = f"https://image.tmdb.org/t/p/w780{poster_path}" if poster_path else None
+    # 디테일: EN/KO를 따로 가져온다
+    det_en = requests.get(f"{base}/movie/{mid}",
+                          params={"api_key": key, "language": "en-US"},
+                          timeout=REQ_TIMEOUT).json()
+    det_ko = requests.get(f"{base}/movie/{mid}",
+                          params={"api_key": key, "language": "ko-KR"},
+                          timeout=REQ_TIMEOUT).json()
+
+    title_en = det_en.get("title") or det_en.get("original_title") or mv.get("original_title") or "Untitled"
+    title_ko = det_ko.get("title") or det_ko.get("original_title") or mv.get("title") or "제목 미상"
+    year = (det_en.get("release_date") or det_ko.get("release_date") or "")[:4]
+
+    overview_en = det_en.get("overview") or ""
+    overview_ko = det_ko.get("overview") or ""
+
+    poster = det_en.get("poster_path") or det_ko.get("poster_path")
+    backdrop = det_en.get("backdrop_path") or det_ko.get("backdrop_path")
+    poster_url = f"{img_base}/w780{poster}" if poster else None
+    back_url   = f"{img_base}/w1280{backdrop}" if backdrop else None
+
     tmdb_url = f"https://www.themoviedb.org/movie/{mid}"
 
-    # 개요 한글 우선 (translations → ko-KR)
-    overview_ko = mv.get("overview") or ""
-    try:
-        tr = requests.get(f"{base}/movie/{mid}/translations", params={"api_key": key}, timeout=REQ_TIMEOUT)
-        if tr.ok:
-            for trk in tr.json().get("translations", []):
-                if trk.get("iso_639_1") == "ko":
-                    ov = ((trk.get("data") or {}).get("overview") or "").strip()
-                    if ov:
-                        overview_ko = ov
-                        break
-    except Exception:
-        pass
-    if not overview_ko:
-        # en으로라도 채움
-        try:
-            r_en = requests.get(f"{base}/movie/{mid}", params={"api_key": key, "language": "en-US"}, timeout=REQ_TIMEOUT)
-            if r_en.ok:
-                overview_ko = r_en.json().get("overview") or ""
-        except Exception:
-            pass
+    # 리뷰(영문) — TMDB reviews 사용
+    rev_r = requests.get(f"{base}/movie/{mid}/reviews",
+                         params={"api_key": key, "language": "en-US"},
+                         timeout=REQ_TIMEOUT)
+    excerpts = []
+    if rev_r.ok:
+        for it in (rev_r.json().get("results") or [])[:3]:
+            author = it.get("author") or "Review"
+            content = it.get("content") or ""
+            content = _shorten(_strip_html(content), 900)
+            if content:
+                excerpts.append((author, content))
 
-    # 리뷰(영문)
-    snippets = []
-    try:
-        rev = requests.get(f"{base}/movie/{mid}/reviews", params={"api_key": key, "language": "en-US"}, timeout=REQ_TIMEOUT)
-        if rev.ok:
-            for rv in rev.json().get("results", [])[:3]:
-                c = _shorten(_strip_html(rv.get("content","")), 600)
-                if c:
-                    snippets.append((rv.get("author") or "TMDB", c))
-    except Exception:
-        pass
-    if not snippets:
-        snippets = [("TMDB", "No external review excerpts were available for this title.")]
+    # 공통 섹션 생성 유틸
+    def _img_pair_block(title_for_alt: str) -> str:
+        parts = []
+        if poster_url:
+            parts.append(
+                f'<p><a href="{tmdb_url}" target="_blank" rel="noopener nofollow">'
+                f'<img src="{poster_url}" alt="{html.escape(title_for_alt)} poster" '
+                f'style="max-width:100%;border-radius:12px"/></a></p>'
+            )
+        if back_url:
+            parts.append(
+                f'<p><a href="{tmdb_url}" target="_blank" rel="noopener nofollow">'
+                f'<img src="{back_url}" alt="{html.escape(title_for_alt)} still" '
+                f'style="max-width:100%;border-radius:12px"/></a></p>'
+            )
+        return "\n".join(parts)
 
-    # EN
-    en_title = f"Review — {title_en} ({year})"
+    # EN 본문
+    en_title = f"Review — {title_en} ({year})" if year else f"Review — {title_en}"
     en_parts = []
-    if poster_url:
-        en_parts.append(
-            f'<p><a href="{tmdb_url}" target="_blank" rel="noopener">'
-            f'<img src="{poster_url}" alt="{html.escape(title_en)}" style="max-width:100%;border-radius:12px"/></a></p>')
-    en_parts.append(_p(f"This is a grounded take on <b>{html.escape(title_en)}</b>, focused on structure, motif, and tension cycles."))
-    if overview_ko:
-        en_parts.append(_h2("Synopsis (from TMDB)"))
-        en_parts.append(_p(html.escape(overview_ko)))
-    en_parts.append(_h2("From Reviews"))
-    for author, text in snippets:
-        en_parts.append(f"<blockquote>{html.escape(text)}<br><span style='font-size:0.9em;color:#666'>Source: TMDB — {html.escape(author)}</span></blockquote>")
-    en_parts.append(_h2("Why it works"))
-    en_parts.append("<ul><li>Chapter stakes reset before cooling</li><li>Sound motifs and silence as pressure</li><li>Agency visible in small decisions</li></ul>")
-    en_parts.append(_h2("Verdict"))
-    en_parts.append(_p("Rewatchable if you enjoy layered tension and playful structure."))
-    en_parts.append(_p(f'<a href="{tmdb_url}" target="_blank" rel="noopener">Open on TMDB</a>'))
+    en_parts.append(f"<p>This is a grounded take on <b>{html.escape(title_en)}</b>, focusing on structure, motif, and tension cycles.</p>")
+    en_parts.append(_img_pair_block(title_en))
+    if overview_en:
+        en_parts.append("<h2>Synopsis (from TMDB)</h2>")
+        en_parts.append(_p(html.escape(overview_en)))
+    if excerpts:
+        en_parts.append("<h2>From Reviews</h2>")
+        for author, ex in excerpts:
+            en_parts.append(f"<blockquote>{html.escape(ex)}<br><span style='font-size:0.9em;color:#666'>Source: TMDB — {html.escape(author)}</span></blockquote>")
+    en_parts.append("<h2>Why it works</h2><ul>"
+                    "<li>Chapter stakes reset before cooling</li>"
+                    "<li>Sound motifs and silence as pressure</li>"
+                    "<li>Agency visible in small decisions</li>"
+                    "</ul>")
+    en_parts.append("<h2>Verdict</h2><p>Rewatchable if you enjoy layered tension and playful structure.</p>")
+    en_parts.append(f'<p><a href="{tmdb_url}" target="_blank" rel="noopener">Open on TMDB</a></p>')
+    en_body = "\n".join(en_parts)
 
-    # KO
-    ko_title = f"리뷰 — {title_ko} ({year})"
+    # KO 본문
+    ko_title = f"리뷰 — {title_ko} ({year})" if year else f"리뷰 — {title_ko}"
     ko_parts = []
-    if poster_url:
-        ko_parts.append(
-            f'<p><a href="{tmdb_url}" target="_blank" rel="noopener">'
-            f'<img src="{poster_url}" alt="{html.escape(title_ko)}" style="max-width:100%;border-radius:12px"/></a></p>')
-    ko_parts.append(_p(f"<b>{html.escape(title_ko)}</b>를 줄거리 나열이 아닌 구조·모티프·긴장 주기로 정리합니다."))
+    ko_parts.append(f"<p><b>{html.escape(title_ko)}</b>를 줄거리 나열이 아닌 구조·모티프·긴장 주기로 짧게 정리합니다.</p>")
+    ko_parts.append(_img_pair_block(title_ko))
     if overview_ko:
-        ko_parts.append(_h2("줄거리 (TMDB)"))
+        ko_parts.append("<h2>줄거리 (TMDB)</h2>")
         ko_parts.append(_p(html.escape(overview_ko)))
-    ko_parts.append(_h2("리뷰에서"))
-    for author, text in snippets:
-        ko_parts.append(f"<blockquote>{html.escape(text)}<br><span style='font-size:0.9em;color:#666'>출처: TMDB — {html.escape(author)}</span></blockquote>")
-    ko_parts.append(_h2("좋은 이유"))
-    ko_parts.append("<ul><li>챕터 단위로 위험·목표가 선명</li><li>음향/정적을 압력으로 활용</li><li>작은 선택에서 캐릭터 주도성 확인</li></ul>")
-    ko_parts.append(_h2("총평"))
-    ko_parts.append(_p("‘겹겹의 긴장’과 장난기 있는 구성 취향이라면 재감상 가치가 큽니다."))
-    ko_parts.append(_p(f'<a href="{tmdb_url}" target="_blank" rel="noopener">TMDB 상세 보기</a>'))
+    if excerpts:
+        ko_parts.append("<h2>리뷰에서</h2>")
+        for author, ex in excerpts:
+            # 영문 인용은 그대로 두고, 레이블만 한글
+            ko_parts.append(f"<blockquote>{html.escape(ex)}<br><span style='font-size:0.9em;color:#666'>출처: TMDB — {html.escape(author)}</span></blockquote>")
+    ko_parts.append("<h2>좋은 이유</h2><ul>"
+                    "<li>챕터 단위로 위험·목표가 선명</li>"
+                    "<li>음향/정적을 압력으로 활용</li>"
+                    "<li>작은 선택에서 캐릭터 주도성 확인</li>"
+                    "</ul>")
+    ko_parts.append("<h2>총평</h2><p>‘겹겹의 긴장’과 장난기 있는 구성 취향이라면 재감상 가치가 큽니다.</p>")
+    ko_parts.append(f'<p><a href="{tmdb_url}" target="_blank" rel="noopener">TMDB 상세 보기</a></p>')
+    ko_body = "\n".join(ko_parts)
 
+    seed_kw = [title_en, "film review", "TMDB"]
     img_q = f"{title_en} movie poster still"
-    seed_kw = [title_en, title_ko, "film review", "movie analysis"]
-    return en_title, "\n".join(en_parts), ko_title, "\n".join(ko_parts), img_q, seed_kw
+    return en_title, en_body, ko_title, ko_body, img_q, seed_kw
 
 # ───────── MUSIC (YouTube) ─────────
 def build_music_review_post_bilingual():
