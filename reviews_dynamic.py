@@ -3,7 +3,7 @@
 # 영화/음악: GitHub Secrets의 TMDB/YT 리스트를 기반으로 1개 랜덤 선택
 # + DuckDuckGo 스니펫/발췌 섞어서 EN/KO 각각 ‘길게’ 생성
 # ───────────────────────────────────────────────────
-import os, json, random, re
+import os, json, random, re, html
 from datetime import datetime
 from bs4 import BeautifulSoup
 import requests
