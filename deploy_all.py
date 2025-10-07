@@ -3204,19 +3204,20 @@ def generate_post(category, cfg_auto):
             "</div>"
         )
 
-    # 1) 영화/음악: bilingual 리뷰 엔진
+    # --- 영화/음악: bilingual 리뷰 엔진 ---
     if cat in ("movies", "music"):
         try:
+            # ❗옛 함수(import build_movie_review_post 등) 절대 불러오지 말 것
             from reviews_dynamic import (
-                build_movie_review_post_bilingual, build_music_review_post_bilingual
+                build_movie_review_post_bilingual,
+                build_music_review_post_bilingual,
             )
             if cat == "movies":
                 t_en, b_en, t_ko, b_ko, iq, kw = build_movie_review_post_bilingual()
             else:
                 t_en, b_en, t_ko, b_ko, iq, kw = build_music_review_post_bilingual()
 
-            # EN/KO 구획을 명확히 나눠 뒤섞임 방지 + 충분한 길이
-            full_body = (
+            body = (
                 "<div class='bilingual'>"
                 "<section class='section-en'>"
                 f"<h2>[EN] {t_en}</h2>\n{b_en}"
@@ -3227,14 +3228,13 @@ def generate_post(category, cfg_auto):
                 "</section>"
                 "</div>"
             )
-            # 광고 카드 자리 보장
-            if "{AFFILIATE_ITEMS}" not in full_body:
-                full_body += "\n\n{AFFILIATE_ITEMS}"
+            if "{AFFILIATE_ITEMS}" not in body:
+                body += "\n\n{AFFILIATE_ITEMS}"
 
-            return t_en, full_body, _safe_img_query(iq), (kw or [])
+            return t_en, body, _safe_img_query(iq), (kw or [])
         except Exception as e:
             print("[WARN] review(bilingual) failed → fallback:", e)
-
+                    
         # 1-2) 단일(EN/KO 동일) 빌더로라도 구성
         try:
             if cat.startswith("mov"):
@@ -3250,12 +3250,11 @@ def generate_post(category, cfg_auto):
             print("[WARN] single review build failed → fallback dynamic:", e)
         # 아래로 내려가 dynamic/legacy 폴백
 
-    # 2) 일반 카테고리: bilingual 동적 엔진
+    # --- 일반 카테고리: bilingual 동적 엔진 ---
     try:
         from content_dynamic import build_dynamic_body_bilingual, pick_img_query
         t_en, b_en, t_ko, b_ko, kw, iq = build_dynamic_body_bilingual(category)
-
-        full_body = (
+        body = (
             "<div class='bilingual'>"
             "<section class='section-en'>"
             f"<h2>[EN] {t_en}</h2>\n{b_en}"
@@ -3266,16 +3265,14 @@ def generate_post(category, cfg_auto):
             "</section>"
             "</div>"
         )
-        if "{AFFILIATE_ITEMS}" not in full_body:
-            full_body += "\n\n{AFFILIATE_ITEMS}"
-
-        return t_en, full_body, _safe_img_query(iq), (kw or [])
+        if "{AFFILIATE_ITEMS}" not in body:
+            body += "\n\n{AFFILIATE_ITEMS}"
+        return t_en, body, _safe_img_query(iq), (kw or [])
     except Exception as e:
-        print("[WARN] dynamic(bilingual) fail → try single:", e)
+        print("[WARN] dynamic(bilingual) fail → single/downgrade:", e)
         try:
             from content_dynamic import build_dynamic_body, pick_img_query
             t, b, iq, kw = build_dynamic_body(category)
-            # EN 단일 본문이라도 최소 길이 체크
             if len(re.sub(r"(?is)<[^>]+>", "", b or "").strip()) >= 300:
                 if "{AFFILIATE_ITEMS}" not in b:
                     b += "\n\n{AFFILIATE_ITEMS}"
