@@ -3180,24 +3180,23 @@ def generate_post(category, cfg_auto):
     title = f"{category} starter"; body = ""; img_query = category; seed_kw = []
     cat = (category or "").lower().strip()
 
-    # 레거시 시드 (최후 폴백용)
+    # ---- 레거시 시드 (폴백 대비) ----
     try:
         res = __legacy_generate_post_text(category, cfg_auto)
         if isinstance(res, (tuple, list)):
             if len(res) == 4:
-                tl, bl, iql, kwl = res
+                title_legacy, body_legacy, imgq_legacy, kw_legacy = res
             elif len(res) == 3:
-                tl, bl, kwl = res; iql = f"{tl} {category} " + " ".join(kwl or [])
+                title_legacy, body_legacy, kw_legacy = res
+                imgq_legacy = f"{title_legacy} {category} " + " ".join(kw_legacy or [])
             else:
-                tl = res[0] if len(res) > 0 else f"{category} starter"
-                bl = res[1] if len(res) > 1 else ""
-                iql = f"{category}"
-                kwl = []
+                title_legacy, body_legacy = res[0], res[1]
+                imgq_legacy, kw_legacy = f"{category}", []
         else:
-            tl, bl, iql, kwl = f"{category} starter", "", category, []
+            title_legacy, body_legacy, imgq_legacy, kw_legacy = f"{category} starter", "", f"{category}", []
     except Exception as e:
         print("[WARN] legacy seed fail:", e)
-        tl, bl, iql, kwl = f"{category} starter", "", category, []
+        title_legacy, body_legacy, imgq_legacy, kw_legacy = f"{category} starter", "", f"{category}", []
 
     # --- 공용 안전 함수(레거시에 이미 있음 가정) ---
     try:
@@ -3243,49 +3242,70 @@ def generate_post(category, cfg_auto):
         )
 
     cat = (category or "").lower().strip()
-    if cat == "music":
-        from reviews_dynamic import build_music_review_post_bilingual as B
-        t_en, b_en, t_ko, b_ko, iq, kw = B()
-        body = (
-            "<div class='bilingual'>"
-            f"<h1>[EN] {t_en}</h1>{b_en}"
-            "<hr style='margin:2em 0;border:0;border-top:2px dashed #ccc'/>"
-            f"<h1>[KO] {t_ko}</h1>{b_ko}</div>"
-        )
-        return t_en, body, _safe_img_query(iq), kw
-
+    # ---- 리뷰형 카테고리(EN/KO 병기 본문 '한 번만' 생성) ----
     if cat == "movies":
-        from reviews_dynamic import build_movie_review_post_bilingual as B
-        t_en, b_en, t_ko, b_ko, iq, kw = B()
-        body = (
-            "<div class='bilingual'>"
-            f"<h1>[EN] {t_en}</h1>{b_en}"
-            "<hr style='margin:2em 0;border:0;border-top:2px dashed #ccc'/>"
-            f"<h1>[KO] {t_ko}</h1>{b_ko}</div>"
-        )
-        return t_en, body, _safe_img_query(iq), kw
+        try:
+            from reviews_dynamic import build_movie_review_post_bilingual as B
+            t_en, b_en, t_ko, b_ko, iq, kw = B()
+            combined = (
+                "<!--BILINGUAL_READY-->"
+                "<div class='bilingual'>"
+                f"<section class='section-en'><h2>[EN] {t_en}</h2>{b_en}</section>"
+                "<hr style='margin:2em 0;border:0;border-top:2px dashed #ccc'/>"
+                f"<section class='section-ko'><h2>[KO] {t_ko}</h2>{b_ko}</section>"
+                "</div>"
+            )
+            return t_en, combined, _safe_img_query(iq), (kw or [])
+        except Exception as e:
+            print("[WARN] review(bilingual) failed → fallback:", e)
+
+    if cat == "music":
+        try:
+            from reviews_dynamic import build_music_review_post_bilingual as B
+            t_en, b_en, t_ko, b_ko, iq, kw = B()
+            combined = (
+                "<!--BILINGUAL_READY-->"
+                "<div class='bilingual'>"
+                f"<section class='section-en'><h2>[EN] {t_en}</h2>{b_en}</section>"
+                "<hr style='margin:2em 0;border:0;border-top:2px dashed #ccc'/>"
+                f"<section class='section-ko'><h2>[KO] {t_ko}</h2>{b_ko}</section>"
+                "</div>"
+            )
+            return t_en, combined, _safe_img_query(iq), (kw or [])
+        except Exception as e:
+            print("[WARN] review(bilingual) failed → fallback:", e)
 
     if cat == "travel":
-        from reviews_dynamic import build_travel_post_bilingual as B
-        t_en, b_en, t_ko, b_ko, iq, kw = B()
-        body = (
-            "<div class='bilingual'>"
-            f"<h1>[EN] {t_en}</h1>{b_en}"
-            "<hr style='margin:2em 0;border:0;border-top:2px dashed #ccc'/>"
-            f"<h1>[KO] {t_ko}</h1>{b_ko}</div>"
-        )
-        return t_en, body, _safe_img_query(iq), kw
+        try:
+            from content_dynamic import build_travel_review_post_bilingual as B
+            t_en, b_en, t_ko, b_ko, iq, kw = B()
+            combined = (
+                "<!--BILINGUAL_READY-->"
+                "<div class='bilingual'>"
+                f"<section class='section-en'><h2>[EN] {t_en}</h2>{b_en}</section>"
+                "<hr style='margin:2em 0;border:0;border-top:2px dashed #ccc'/>"
+                f"<section class='section-ko'><h2>[KO] {t_ko}</h2>{b_ko}</section>"
+                "</div>"
+            )
+            return t_en, combined, _safe_img_query(iq), (kw or [])
+        except Exception as e:
+            print("[WARN] travel(bilingual) failed → fallback:", e)
 
     if cat == "kcafes":
-        from reviews_dynamic import build_kcafe_post_bilingual as B
-        t_en, b_en, t_ko, b_ko, iq, kw = B()
-        body = (
-            "<div class='bilingual'>"
-            f"<h1>[EN] {t_en}</h1>{b_en}"
-            "<hr style='margin:2em 0;border:0;border-top:2px dashed #ccc'/>"
-            f"<h1>[KO] {t_ko}</h1>{b_ko}</div>"
-        )
-        return t_en, body, _safe_img_query(iq), kw
+        try:
+            from content_dynamic import build_kcafe_review_post_bilingual as B
+            t_en, b_en, t_ko, b_ko, iq, kw = B()
+            combined = (
+                "<!--BILINGUAL_READY-->"
+                "<div class='bilingual'>"
+                f"<section class='section-en'><h2>[EN] {t_en}</h2>{b_en}</section>"
+                "<hr style='margin:2em 0;border:0;border-top:2px dashed #ccc'/>"
+                f"<section class='section-ko'><h2>[KO] {t_ko}</h2>{b_ko}</section>"
+                "</div>"
+            )
+            return t_en, combined, _safe_img_query(iq), (kw or [])
+        except Exception as e:
+            print("[WARN] kcafes(bilingual) failed → fallback:", e)
                     
         # 1-2) 단일(EN/KO 동일) 빌더로라도 구성
         try:
@@ -3302,43 +3322,34 @@ def generate_post(category, cfg_auto):
             print("[WARN] single review build failed → fallback dynamic:", e)
         # 아래로 내려가 dynamic/legacy 폴백
 
-    # --- 일반 카테고리: bilingual 동적 엔진 ---
+    # ---- 일반 카테고리: content_dynamic bilingual → single → legacy ----
     try:
-        from content_dynamic import build_dynamic_body_bilingual, pick_img_query
+        from content_dynamic import build_dynamic_body_bilingual
         t_en, b_en, t_ko, b_ko, kw, iq = build_dynamic_body_bilingual(category)
-        body = (
+        combined = (
+            "<!--BILINGUAL_READY-->"
             "<div class='bilingual'>"
-            "<section class='section-en'>"
-            f"<h2>[EN] {t_en}</h2>\n{b_en}"
-            "</section>"
+            f"<section class='section-en'><h2>[EN] {t_en}</h2>{b_en}</section>"
             "<hr style='margin:2em 0;border:0;border-top:2px dashed #ccc'/>"
-            "<section class='section-ko'>"
-            f"<h2>[KO] {t_ko}</h2>\n{b_ko}"
-            "</section>"
+            f"<section class='section-ko'><h2>[KO] {t_ko}</h2>{b_ko}</section>"
             "</div>"
         )
-        if "{AFFILIATE_ITEMS}" not in body:
-            body += "\n\n{AFFILIATE_ITEMS}"
-        return t_en, body, _safe_img_query(iq), (kw or [])
+        return t_en, combined, _safe_img_query(iq), (kw or [])
     except Exception as e:
-        print("[WARN] dynamic(bilingual) fail → single/downgrade:", e)
-        try:
-            from content_dynamic import build_dynamic_body, pick_img_query
-            t, b, iq, kw = build_dynamic_body(category)
-            if len(re.sub(r"(?is)<[^>]+>", "", b or "").strip()) >= 300:
-                if "{AFFILIATE_ITEMS}" not in b:
-                    b += "\n\n{AFFILIATE_ITEMS}"
-                return t, b, _safe_img_query(iq), (kw or [])
-        except Exception as e2:
-            print("[WARN] dynamic(single) fail → fallback legacy:", e2)
+        print("[WARN] dynamic bilingual fail → fallback:", e)
 
-    # --- 폴백: 레거시 ---
-    seed_kw = kwl or []
-    img_query = _safe_img_query(iql if isinstance(iql, str) else f"{tl} {category}")
-    body = bl or ""
-    if "{AFFILIATE_ITEMS}" not in body:
-        body += "\n\n{AFFILIATE_ITEMS}"
-    return tl, body, img_query, seed_kw
+    try:
+        from content_dynamic import build_dynamic_body
+        t, b, iq, kw = build_dynamic_body(category)
+        plain = re.sub(r"(?is)<[^>]+>","", b or "").strip()
+        if len(plain) >= 300:
+            return t, b, _safe_img_query(iq), (kw or [])
+    except Exception as e:
+        print("[WARN] dynamic(single) fail → fallback:", e)
+
+    # ---- 최종 폴백: 레거시 ----
+    img_query = _safe_img_query(imgq_legacy if isinstance(imgq_legacy, str) else f"{title_legacy} {category}")
+    return title_legacy, body_legacy, img_query, (kw_legacy or [])
             
 # --- ADAPTERS: handle legacy/new return shapes safely -------------------------
 
