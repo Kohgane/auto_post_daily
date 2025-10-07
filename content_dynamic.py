@@ -218,6 +218,136 @@ def ensure_rich_length(body_html: str, lang: str) -> str:
     body_html += "\n" + "\n".join(extra_en if lang=="en" else extra_ko)
     return body_html
 
+# === [ADD] bilingual builders for travel / kcafes =============================
+
+def build_travel_review_post_bilingual():
+    """
+    travel_seed.json에서 랜덤 1도시 + DDG 스니펫 → EN/KO 병기
+    반환: (t_en, b_en, t_ko, b_ko, img_q, seed_kw)
+    """
+    import os, json, random, html
+    from datetime import datetime
+
+    seed_path = "travel_seed.json"
+    if not os.path.exists(seed_path):
+        seeds = [{"country":"Japan","city":"Tokyo","themes":["market","museum","cafe"]}]
+    else:
+        seeds = json.load(open(seed_path,"r",encoding="utf-8"))
+    it = random.choice(seeds)
+    country = it.get("country","")
+    city = it.get("city","")
+    month = datetime.utcnow().strftime("%B")
+
+    # DDG
+    q = f"{city} {month} travel tips"
+    res = _ddg_search_snippets(q, max_results=6)
+    ex = []
+    for r in res[:2]:
+        txt = _fetch_excerpt(r["url"])
+        if txt:
+            ex.append((r["title"], r["url"], txt))
+
+    # EN
+    t_en = f"{city} — Quick Planner ({month})"
+    b_en = []
+    b_en.append(_p(f"Short and usable notes for <b>{html.escape(city)}</b>, {html.escape(country)}, in {month}."))
+    if it.get("themes"):
+        b_en.append(_h2("Themes")); b_en.append("<ul>"+ "".join(f"<li>{html.escape(x)}</li>" for x in it["themes"]) +"</ul>")
+    if res:
+        b_en.append(_h2("Helpful links"))
+        b_en.append("<ul>"+ "".join(f'<li><a href="{r["url"]}" target="_blank" rel="noopener">{html.escape(r["title"])}</a> — {html.escape(_shorten(r.get("desc",""),120))}</li>' for r in res[:4]) +"</ul>")
+    if ex:
+        b_en.append(_h2("From the web"))
+        for t,u,txt in ex:
+            b_en.append(f"<blockquote>{html.escape(txt)}<br><a href='{u}' target='_blank' rel='noopener' style='font-size:0.9em;color:#666'>Source: {html.escape(t)}</a></blockquote>")
+    b_en.append(_h2("Tips")); b_en.append("<ul><li>Local SIM / transit card</li><li>Do signature foods at lunch</li><li>Pick safe areas for night views</li></ul>")
+
+    # KO
+    t_ko = f"{city} — {month} 핵심 여행 노트"
+    b_ko = []
+    b_ko.append(_p(f"{month}에 <b>{html.escape(country)} {html.escape(city)}</b>를 여행할 때 바로 쓸 수 있는 핵심 팁만 모았습니다."))
+    if it.get("themes"):
+        b_ko.append(_h2("핵심 테마")); b_ko.append("<ul>"+ "".join(f"<li>{html.escape(x)}</li>" for x in it["themes"]) +"</ul>")
+    if res:
+        b_ko.append(_h2("추천 자료")); 
+        b_ko.append("<ul>"+ "".join(f'<li><a href="{r["url"]}" target="_blank" rel="noopener">{html.escape(r["title"])}</a> — {html.escape(_shorten(r.get("desc",""),120))}</li>' for r in res[:4]) +"</ul>")
+    if ex:
+        b_ko.append(_h2("현장감 한 문단"));
+        for t,u,txt in ex:
+            b_ko.append(f"<blockquote>{html.escape(txt)}<br><a href='{u}' target='_blank' rel='noopener' style='font-size:0.9em;color:#666'>출처: {html.escape(t)}</a></blockquote>")
+    b_ko.append(_h2("여행 팁")); b_ko.append("<ul><li>현지 SIM/교통카드</li><li>대표 음식은 낮 시간대</li><li>야경은 치안 좋은 구역</li></ul>")
+
+    img_q = f"{city} {country} city skyline travel"
+    seed_kw = [city, country, month, "travel tips"]
+    return t_en, "\n".join(b_en), t_ko, "\n".join(b_ko), img_q, seed_kw
+
+
+def build_kcafe_review_post_bilingual():
+    """
+    kcafes.json + DDG 스니펫 → EN/KO 병기
+    반환: (t_en, b_en, t_ko, b_ko, img_q, seed_kw)
+    """
+    import os, json, random, html
+    path="kcafes.json"
+    if not os.path.exists(path):
+        cafes=[{"name":"카페 어니언 안국","address":"서울 종로구","lat":37.5766,"lon":126.9850,"tags":["디저트","브런치"]}]
+    else:
+        cafes=json.load(open(path,"r",encoding="utf-8"))
+    c=random.choice(cafes)
+    name=c.get("name","카페"); addr=c.get("address","")
+    lat=c.get("lat"); lon=c.get("lon"); tags=c.get("tags") or []
+    q=random.choice([f"{name} 리뷰", f"{name} 메뉴", f"{name} 인테리어"])
+    res=_ddg_search_snippets(q, max_results=6)
+    ex=[]
+    for r in res[:2]:
+        txt=_fetch_excerpt(r["url"])
+        if txt:
+            ex.append((r["title"], r["url"], txt))
+    nmap=gmap=""
+    if lat is not None and lon is not None:
+        nmap=f"https://map.naver.com/v5/?c={lon},{lat},16,0,0,0,dh"
+        gmap=f"https://www.google.com/maps?q={lat},{lon}"
+
+    # EN
+    t_en=f"Cafe — {name}"
+    b_en=[]
+    b_en.append(_p(f"Quick look at <b>{html.escape(name)}</b> before a visit. Essentials only."))
+    info=[]
+    if addr: info.append(f"Address: {html.escape(addr)}")
+    if tags: info.append("Tags: " + ", ".join(html.escape(x) for x in tags))
+    if nmap: info.append(f'NAVER Map: <a href="{nmap}" target="_blank" rel="noopener">open</a>')
+    if gmap: info.append(f'Google Maps: <a href="{gmap}" target="_blank" rel="noopener">open</a>')
+    if info: b_en.append("<ul>"+"".join(f"<li>{x}</li>" for x in info)+"</ul>")
+    if res:
+        b_en.append(_h2("References"))
+        b_en.append("<ul>"+ "".join(f'<li><a href="{r["url"]}" target="_blank" rel="noopener">{html.escape(r["title"])}</a> — {html.escape(_shorten(r.get("desc",""),140))}</li>' for r in res[:4]) +"</ul>")
+    if ex:
+        b_en.append(_h2("From the web"))
+        for t,u,txt in ex:
+            b_en.append(f"<blockquote>{html.escape(txt)}<br><a href='{u}' target='_blank' rel='noopener' style='font-size:0.9em;color:#666'>Source: {html.escape(t)}</a></blockquote>")
+
+    # KO
+    t_ko=f"카페 — {name}"
+    b_ko=[]
+    b_ko.append(_p(f"<b>{html.escape(name)}</b> 방문 전 판단에 필요한 핵심만 모았습니다."))
+    info=[]
+    if addr: info.append(f"주소: {html.escape(addr)}")
+    if tags: info.append("태그: " + ", ".join(html.escape(x) for x in tags))
+    if nmap: info.append(f'네이버 지도: <a href="{nmap}" target="_blank" rel="noopener">열기</a>')
+    if gmap: info.append(f'Google 지도: <a href="{gmap}" target="_blank" rel="noopener">열기</a>')
+    if info: b_ko.append("<ul>"+"".join(f"<li>{x}</li>" for x in info)+"</ul>")
+    if res:
+        b_ko.append(_h2("참고 자료"))
+        b_ko.append("<ul>"+ "".join(f'<li><a href="{r["url"]}" target="_blank" rel="noopener">{html.escape(r["title"])}</a> — {html.escape(_shorten(r.get("desc",""),140))}</li>' for r in res[:4]) +"</ul>")
+    if ex:
+        b_ko.append(_h2("한 문단 요약"))
+        for t,u,txt in ex:
+            b_ko.append(f"<blockquote>{html.escape(txt)}<br><a href='{u}' target='_blank' rel='noopener' style='font-size:0.9em;color:#666'>출처: {html.escape(t)}</a></blockquote>")
+
+    img_q=f"{name} korean cafe interior"
+    seed_kw=[name,"korean cafe","review"]
+    return t_en, "\n".join(b_en), t_ko, "\n".join(b_ko), img_q, seed_kw
+
 def build_dynamic_body(category: str, lang: str = "ko"):
     cat = (category or "").lower().strip()
     if lang == "ko":
