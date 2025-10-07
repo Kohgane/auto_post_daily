@@ -3204,36 +3204,50 @@ def generate_post(category, cfg_auto):
             "</div>"
         )
 
-    # --- 영화/음악: bilingual 리뷰 엔진 ---
-    if cat in ("movies", "music"):
-        try:
-            # ❗옛 함수(import build_movie_review_post 등) 절대 불러오지 말 것
-            from reviews_dynamic import (
-                build_movie_review_post_bilingual,
-                build_music_review_post_bilingual,
-            )
-            if cat == "movies":
-                t_en, b_en, t_ko, b_ko, iq, kw = build_movie_review_post_bilingual()
-            else:
-                t_en, b_en, t_ko, b_ko, iq, kw = build_music_review_post_bilingual()
+    cat = (category or "").lower().strip()
+    if cat == "music":
+        from reviews_dynamic import build_music_review_post_bilingual as B
+        t_en, b_en, t_ko, b_ko, iq, kw = B()
+        body = (
+            "<div class='bilingual'>"
+            f"<h1>[EN] {t_en}</h1>{b_en}"
+            "<hr style='margin:2em 0;border:0;border-top:2px dashed #ccc'/>"
+            f"<h1>[KO] {t_ko}</h1>{b_ko}</div>"
+        )
+        return t_en, body, _safe_img_query(iq), kw
 
-            body = (
-                "<div class='bilingual'>"
-                "<section class='section-en'>"
-                f"<h2>[EN] {t_en}</h2>\n{b_en}"
-                "</section>"
-                "<hr style='margin:2em 0;border:0;border-top:2px dashed #ccc'/>"
-                "<section class='section-ko'>"
-                f"<h2>[KO] {t_ko}</h2>\n{b_ko}"
-                "</section>"
-                "</div>"
-            )
-            if "{AFFILIATE_ITEMS}" not in body:
-                body += "\n\n{AFFILIATE_ITEMS}"
+    if cat == "movies":
+        from reviews_dynamic import build_movie_review_post_bilingual as B
+        t_en, b_en, t_ko, b_ko, iq, kw = B()
+        body = (
+            "<div class='bilingual'>"
+            f"<h1>[EN] {t_en}</h1>{b_en}"
+            "<hr style='margin:2em 0;border:0;border-top:2px dashed #ccc'/>"
+            f"<h1>[KO] {t_ko}</h1>{b_ko}</div>"
+        )
+        return t_en, body, _safe_img_query(iq), kw
 
-            return t_en, body, _safe_img_query(iq), (kw or [])
-        except Exception as e:
-            print("[WARN] review(bilingual) failed → fallback:", e)
+    if cat == "travel":
+        from reviews_dynamic import build_travel_post_bilingual as B
+        t_en, b_en, t_ko, b_ko, iq, kw = B()
+        body = (
+            "<div class='bilingual'>"
+            f"<h1>[EN] {t_en}</h1>{b_en}"
+            "<hr style='margin:2em 0;border:0;border-top:2px dashed #ccc'/>"
+            f"<h1>[KO] {t_ko}</h1>{b_ko}</div>"
+        )
+        return t_en, body, _safe_img_query(iq), kw
+
+    if cat == "kcafes":
+        from reviews_dynamic import build_kcafe_post_bilingual as B
+        t_en, b_en, t_ko, b_ko, iq, kw = B()
+        body = (
+            "<div class='bilingual'>"
+            f"<h1>[EN] {t_en}</h1>{b_en}"
+            "<hr style='margin:2em 0;border:0;border-top:2px dashed #ccc'/>"
+            f"<h1>[KO] {t_ko}</h1>{b_ko}</div>"
+        )
+        return t_en, body, _safe_img_query(iq), kw
                     
         # 1-2) 단일(EN/KO 동일) 빌더로라도 구성
         try:
@@ -3627,36 +3641,39 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 html_bt_final = _fix_en_ko_josa(fix_korean_particles(html_bt))
                 html_bt_wrapped = wrap_first_img_with_link(html_bt_final, "__SELF_URL__")
 
+                # ... (Blogger 발행 직전) ...
                 from google.oauth2.credentials import Credentials
                 from googleapiclient.discovery import build
-                creds = Credentials.from_authorized_user_file(
-                    "token.json",
-                    scopes=["https://www.googleapis.com/auth/blogger"]
-                )
+                creds = Credentials.from_authorized_user_file("token.json", scopes=["https://www.googleapis.com/auth/blogger"])
                 service = build("blogger", "v3", credentials=creds, cache_discovery=False)
 
                 body_req = {"kind": "blogger#post", "title": title, "content": html_bt_wrapped}
-                # 2) 게시 (fetchImages=True 권장)
+                # 1) 게시 전에 '첫 이미지에 placeholder 링크' 감싸기 (발행 후 post_url로 다시 교체)
+                html_bt_prepared = wrap_first_img_with_link(html_bt_final, "__SELF_URL__")
+
+                body = {"kind": "blogger#post", "title": title, "content": html_bt_prepared}
                 post = service.posts().insert(
                     blogId=cfg["blogger"]["blog_id"],
-                    body={"kind":"blogger#post","title":title,"content":html_bt_wrapped},
+                    body=body,
                     isDraft=not cfg["blogger"]["publish"],
                     fetchImages=True,
                 ).execute()
 
-                post_id = post.get("id")
-                post_url = post.get("url")
+                post_id = post.get("id"); post_url = post.get("url")
                 print("[DEBUG] blogger_id:", post_id, "blogger_url:", post_url)
 
-                # 3) 게시 후: 실제 URL로 치환하여 즉시 업데이트
+                # 2) 발행 후: 실제 URL로 치환 + 혹시 Blogger가 img를 다시 감쌌으면 강제 교정
                 if post_id and post_url:
-                    updated_html = replace_self_link(html_bt_wrapped, post_url)
-                    print("[DEBUG] blogger placeholder after replace?", "__SELF_URL__" in updated_html)
-                    updated_html = _fix_en_ko_josa(fix_korean_particles(updated_html))
-                    # (선택) 조사 보정 등 추가 처리
-                    upd_body = {"kind":"blogger#post","id":post_id,"title":title,"content":updated_html}
-                    post = service.posts().update(blogId=cfg["blogger"]["blog_id"], postId=post_id,
-                                  body=upd_body, publish=cfg["blogger"]["publish"],).execute()
+                    updated_html = html_bt_prepared.replace("__SELF_URL__", post_url)
+                    upd_body = {"kind": "blogger#post", "id": post_id, "title": title, "content": updated_html}
+                    post = service.posts().update(
+                        blogId=cfg["blogger"]["blog_id"],
+                        postId=post_id,
+                        body=upd_body,
+                        publish=cfg["blogger"]["publish"],
+                    ).execute()
+                    # 최종 안전망: 실제 게시물 다시 get → 첫 이미지가 본문 URL로 가도록 강제 재교정
+                    enforce_first_img_selflink_after_publish(service, cfg["blogger"]["blog_id"], post_id, post_url)
                     print("Blogger OK (first image links to post):", post.get("url"))
 
             except Exception as e:
