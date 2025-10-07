@@ -2923,25 +2923,63 @@ def build_naver_html(ko_body: str, category: str, hero_url: str | None, coupang_
 # 대표이미지 래핑/치환 유틸 (ADD / REPLACE)
 # ───────────────────────────────────────────────────────────────────────────────
 
-def wrap_first_img_with_link(html: str, post_url: str) -> str:
-    """
-    본문에서 '첫 번째 <img>'만 <a href="post_url">로 감싸서
-    '대표이미지 클릭 → 본문' 동작을 만든다. (발행 후에만 수행)
-    이미 링크로 감싸져 있으면 건너뜀.
-    """
-    if not isinstance(html, str) or not html:
-        return html or ""
-    # 첫 번째 IMG 찾기
-    m = re.search(r'<img[^>]+>', html, flags=re.I)
-    if not m:
-        return html
-    # 이미 인접 a태그로 감싼 경우는 생략
-    start, end = m.start(), m.end()
-    around = html[max(0, start-80):min(len(html), end+80)]
-    if re.search(r'<a\s+[^>]*>\s*<img[^>]+>\s*</a>', around, flags=re.I):
-        return html
-    return html[:start] + f'<a href="{post_url}">' + html[start:end] + '</a>' + html[end:]
+# --- Blogger 클릭 보장 헬퍼 -------------------------------
+import re as _re
+import html as _html
 
+_IMG_TAG_RE = _re.compile(r'(?is)(<img\b[^>]*>)')
+
+def wrap_first_img_with_link(html_text: str, url: str) -> str:
+    """
+    본문에서 '첫 <img>'를 찾아 <a href="...">로 감싼다.
+    이미 a로 감싸져 있으면 href만 post URL로 교체.
+    """
+    if not html_text:
+        return html_text
+
+    m = _IMG_TAG_RE.search(html_text)
+    if not m:
+        return html_text
+
+    img_tag = m.group(1)
+
+    # 주변 컨텍스트 300자 범위에서 <a>img</a> 래핑 여부 체크
+    start = max(0, m.start(1) - 300)
+    end   = min(len(html_text), m.end(1) + 300)
+    ctx   = html_text[start:end]
+
+    # 이미 감싼 경우: href만 교체
+    _A_WRAP_RE = _re.compile(r'(?is)<a\b[^>]*>(\s*' + _re.escape(img_tag) + r'\s*)</a>')
+    if _A_WRAP_RE.search(ctx):
+        def _repl(match):
+            a_tag = match.group(0)
+            # href 교체
+            a_tag = _re.sub(r'(?is)href\s*=\s*"[^"]*"', f'href="{_html.escape(url)}"', a_tag)
+            a_tag = _re.sub(r"(?is)href\s*=\s*'[^']*'", f"href='{_html.escape(url)}'", a_tag)
+            # 새 창 + noopener 보장
+            if "target=" not in a_tag:
+                a_tag = a_tag.replace("<a ", '<a target="_blank" rel="noopener" ', 1)
+            return a_tag
+        return _A_WRAP_RE.sub(_repl, html_text, count=1)
+
+    # 아니면 새로 감싸기
+    wrapped = f'<a href="{_html.escape(url)}" target="_blank" rel="noopener">{img_tag}</a>'
+    return html_text[:m.start(1)] + wrapped + html_text[m.end(1):]
+
+
+def enforce_first_img_selflink_after_publish(service, blog_id: str, post_id: str, post_url: str):
+    """
+    Blogger에 게시된 글을 다시 GET해서 첫 이미지가 본문 URL로 가도록 강제 교정.
+    (템플릿/자동 가공으로 링크가 깨지는 경우 대비)
+    """
+    post = service.posts().get(blogId=blog_id, postId=post_id, view="ADMIN").execute()
+    content = post.get("content") or ""
+    fixed = wrap_first_img_with_link(content, post_url)
+    if fixed != content:
+        upd = {"kind": "blogger#post", "id": post_id, "title": post.get("title"), "content": fixed}
+        service.posts().update(blogId=blog_id, postId=post_id, body=upd, publish=True).execute()
+        print("Blogger updated: first image now links to post URL")
+# ---------------------------------------------------------
 
 def wrap_first_img_with_placeholder(html: str) -> str:
     """
@@ -3632,26 +3670,32 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 print("[WARN] WP publish flow failed:", e)
                 traceback.print_exc()
 
-    # Blogger: 발행 → 즉시 업데이트(첫 이미지 링크를 실제 글 URL로 치환)
+        # ─── Blogger: 발행 → 즉시 업데이트(첫 이미지 링크를 실제 글 URL로 치환) ───
     if cfg["blogger"]["enabled"]:
         if dry_run:
             print("[DRYRUN] Blogger:", title)
         else:
             try:
-                html_bt_final = _fix_en_ko_josa(fix_korean_particles(html_bt))
+                # 0) 본문 교정(있으면 사용, 없으면 그냥 통과)
+                html_bt_final = html_bt
+                try:
+                    html_bt_final = _fix_en_ko_josa(fix_korean_particles(html_bt_final))
+                except Exception:
+                    pass
+
+                # 1) 첫 이미지에 placeholder 링크 감싸기
                 html_bt_wrapped = wrap_first_img_with_link(html_bt_final, "__SELF_URL__")
 
-                # ... (Blogger 발행 직전) ...
+                # 2) 게시
                 from google.oauth2.credentials import Credentials
                 from googleapiclient.discovery import build
-                creds = Credentials.from_authorized_user_file("token.json", scopes=["https://www.googleapis.com/auth/blogger"])
+                creds = Credentials.from_authorized_user_file(
+                    "token.json",
+                    scopes=["https://www.googleapis.com/auth/blogger"]
+                )
                 service = build("blogger", "v3", credentials=creds, cache_discovery=False)
 
-                body_req = {"kind": "blogger#post", "title": title, "content": html_bt_wrapped}
-                # 1) 게시 전에 '첫 이미지에 placeholder 링크' 감싸기 (발행 후 post_url로 다시 교체)
-                html_bt_prepared = wrap_first_img_with_link(html_bt_final, "__SELF_URL__")
-
-                body = {"kind": "blogger#post", "title": title, "content": html_bt_prepared}
+                body = {"kind": "blogger#post", "title": title, "content": html_bt_wrapped}
                 post = service.posts().insert(
                     blogId=cfg["blogger"]["blog_id"],
                     body=body,
@@ -3659,25 +3703,37 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                     fetchImages=True,
                 ).execute()
 
-                post_id = post.get("id"); post_url = post.get("url")
+                post_id = post.get("id")
+                post_url = post.get("url")
                 print("[DEBUG] blogger_id:", post_id, "blogger_url:", post_url)
 
-                # 2) 발행 후: 실제 URL로 치환 + 혹시 Blogger가 img를 다시 감쌌으면 강제 교정
+                # 3) 게시 후: 실제 URL로 치환 + 강제 교정(최종 보장)
                 if post_id and post_url:
-                    updated_html = html_bt_prepared.replace("__SELF_URL__", post_url)
-                    upd_body = {"kind": "blogger#post", "id": post_id, "title": title, "content": updated_html}
+                    updated_html = html_bt_wrapped.replace("__SELF_URL__", post_url)
+                    upd_body = {
+                        "kind": "blogger#post",
+                        "id": post_id,
+                        "title": title,
+                        "content": updated_html,
+                    }
                     post = service.posts().update(
                         blogId=cfg["blogger"]["blog_id"],
                         postId=post_id,
                         body=upd_body,
                         publish=cfg["blogger"]["publish"],
                     ).execute()
-                    # 최종 안전망: 실제 게시물 다시 get → 첫 이미지가 본문 URL로 가도록 강제 재교정
-                    enforce_first_img_selflink_after_publish(service, cfg["blogger"]["blog_id"], post_id, post_url)
-                    print("Blogger OK (first image links to post):", post.get("url"))
+
+                    # 템플릿이 다시 건드리더라도 최종 강제 보정
+                    enforce_first_img_selflink_after_publish(
+                        service, cfg["blogger"]["blog_id"], post_id, post_url
+                    )
+
+                print("Blogger OK (first image links to post):", post.get("url") or post.get("id"))
 
             except Exception as e:
+                import traceback
                 print("[WARN] Blogger publish failed:", e)
+                traceback.print_exc()
 
     # NAVER (옵션)
     naver_enabled = (cfg.get("naver") or {}).get("enabled", False)
