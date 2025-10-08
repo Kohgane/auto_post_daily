@@ -3234,24 +3234,39 @@ def generate_post(category, cfg_auto):
 
     cat = (category or "").lower().strip()
 
-    # ========== 1) 리뷰 카테고리(영화/음악)만 리뷰 엔진 ==========
-    if cat in ("movies", "film"):
+    # === (inside generate_post) ===
+
+    if cat == "movies":
         try:
             from reviews_dynamic import build_movie_review_post_bilingual
             t_en, b_en, t_ko, b_ko, iq, kw = build_movie_review_post_bilingual()
-            _set_ko_override(t_ko, b_ko)                 # KO는 오버라이드로 전달
-            return t_en, b_en, _safe_img_query(iq), (kw or [])
+            # bilingual 완성 HTML로 합치기 (중복 방지: 각 본문에 <!--BILINGUAL_READY--> 이미 포함)
+            ready = (
+                "<div class='bilingual'>"
+                f"<section class='section-en'><h2>[EN] {t_en}</h2>{b_en}</section>"
+                "<hr style='margin:2em 0;border:0;border-top:2px dashed #ccc'/>"
+                f"<section class='section-ko'><h2>[KO] {t_ko}</h2>{b_ko}</section>"
+                "</div>"
+            )
+            # 이미 포스터/링크/길이 다 들어있으니, 이미지 주입/레거시 병기는 금지
+            return t_en, ready, "", (kw or [])
         except Exception as e:
-            print("[WARN] movie review build failed → fallback dynamic:", e)
+            print("[WARN] movie review build failed → fallback:", e)
 
-    if cat in ("music", "tracks"):
+    if cat == "music":
         try:
             from reviews_dynamic import build_music_review_post_bilingual
             t_en, b_en, t_ko, b_ko, iq, kw = build_music_review_post_bilingual()
-            _set_ko_override(t_ko, b_ko)
-            return t_en, b_en, _safe_img_query(iq), (kw or [])
+            ready = (
+                "<div class='bilingual'>"
+                f"<section class='section-en'><h2>[EN] {t_en}</h2>{b_en}</section>"
+                "<hr style='margin:2em 0;border:0;border-top:2px dashed #ccc'/>"
+                f"<section class='section-ko'><h2>[KO] {t_ko}</h2>{b_ko}</section>"
+                "</div>"
+            )
+            return t_en, ready, "", (kw or [])
         except Exception as e:
-            print("[WARN] music review build failed → fallback dynamic:", e)
+            print("[WARN] music review build failed → fallback:", e)
 
     # ========== 2) 그 외 카테고리: 일반(에세이형) 동적 빌더 ==========
     try:
