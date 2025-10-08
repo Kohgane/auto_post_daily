@@ -3638,8 +3638,14 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         # 블로거 특성에 맞춰 이미지 태그 정리만
         html_bt_pre = normalize_images_for_blogger(unwrap_img_self_link(html))
         # (이미 위에서 외부 링크로 2장 래핑 완료됨) 그대로 광고/제휴만 주입
+        html_bt_wrapped = re.sub(
+            r'(<img[^>]+src="[^"]+"[^>]*>)',
+            r'<a href="__SELF_URL__" target="_blank" rel="noopener">\1</a>',
+            html_bt_pre,
+            flags=re.I
+        )
         html_bt = inject_ads_and_affiliates(
-            html=html_bt_pre, adsense_code=None,
+            html=html_bt_wrapped, adsense_code=None,
             notice_html=cfg["coupang_notice"]["notice_html"], category=category,
             affiliates_cfg=cfg["affiliates"], coupang_links=coupang_links, amazon_links=amazon_links,
             adsense_insert_after=ads_cfg.get("insert_after_paragraph", 4),
