@@ -3531,82 +3531,65 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     slug = slugify(title)
     cat = (category or "").lower().strip()
 
-    # ========== 내부 헬퍼 ==========
-    def _first_text(s: str, n: int = 180):
-        txt = re.sub(r"(?is)<[^>]+>", " ", s or "")
-        txt = re.sub(r"\s+", " ", txt).strip()
-        return (txt[:n] + "…") if len(txt) > n else txt
+    # ========= 유틸 =========
+    _aff_marker = "AFF_PROTECT_"
+    def protect_affiliate_anchors(s: str, marker: str) -> str:
+        # 외부/제휴 a 태그를 파괴하지 않도록 임시 보호
+        def repl(m):
+            a = m.group(0)
+            return a.replace("<a", f"<{marker}a").replace("</a>", f"</{marker}a>")
+        return re.sub(r"<a\s+[^>]*href=\"https?://[^\"\']+\"[^>]*>.*?</a>", repl, s, flags=re.I|re.S)
 
-    def _safe_img_query(q):
-        if not isinstance(q, str):
-            q = " ".join(str(x) for x in (q or []))
-        q = re.sub(r"[^\w\s-]", " ", q, flags=re.U)
-        q = re.sub(r"\s+", " ", q).strip()
-        return q or "photo"
+    def unprotect_affiliate_anchors(s: str, marker: str) -> str:
+        return s.replace(f"<{marker}a", "<a").replace(f"</{marker}a>", "</a>")
 
-    def ensure_first_img_wrapped_with_placeholder(s: str) -> str:
-        """본문 첫 <img>를 __SELF_URL__로 감싼다(이미 외부<a>면 유지)."""
-        if "__SELF_URL__" in s:
-            return s
-        # 외부 링크로 감싼 이미지가 이미 있으면 그대로 둠
-        m_ext = re.search(r'(<a\s+[^>]*href="https?://[^"]+"[^>]*>\s*<img[^>]+>\s*</a>)', s, flags=re.I|re.S)
-        if m_ext:
-            return s
-        m = re.search(r'(<img[^>]+src="[^"]+"[^>]*>)', s, flags=re.I|re.S)
-        if not m:
-            return s
-        img = m.group(1)
-        wrap = f'<a href="__SELF_URL__">{img}</a>'
-        return s.replace(img, wrap, 1)
+    def clean_google_redirect(s: str) -> str:
+        # google/redir?u=... 같은 리디렉션 제거 (가끔 DDG → 구글 링크가 돌림)
+        s = re.sub(r'href="https?://www\.google\.[^/]+/url\?q=([^"&]+)[^"]*"', r'href="\1"', s, flags=re.I)
+        s = re.sub(r'href="https?://r\.search\.yahoo\.com/[^"]*?RU=([^/&"]+)[^"]*"', r'href="\1"', s, flags=re.I)
+        return s
 
-    def replace_placeholder_self_url(s: str, real_url: str) -> str:
-        return s.replace("__SELF_URL__", real_url or "#")
-
-    def protect_affiliate_anchors(s: str):
-        """rel='nofollow'가 있는 제휴 앵커를 normalize/주입 중에 보호."""
-        marker = "data-keep-aff=1"
-        out = re.sub(r'(<a\s+[^>]*rel="[^"]*nofollow[^"]*"[^>]*)(>)',
-                     r'\1 ' + marker + r'\2', s, flags=re.I)
-        return out, marker
-
-    def unprotect_affiliate_anchors(s: str, marker: str):
-        return s.replace(" " + marker, "") if marker else s
-
-    def _pick_best_external_href(s: str) -> str | None:
-        for pat in (
-            r'https?://www\.themoviedb\.org/[^"\']+',
-            r'https?://(www\.)?youtube\.com/[^"\']+',
-            r'https?://(music\.)?youtube\.com/[^"\']+',
-            r'https?://open\.spotify\.com/[^"\']+',
-            r'https?://(www\.)?imdb\.com/[^"\']+',
-        ):
-            m = re.search(pat, s, flags=re.I)
-            if m: return m.group(0)
-        m = re.search(r'href="(https?://[^"]+)"', s, flags=re.I)
+    def _first_img_src(s: str) -> str | None:
+        m = re.search(r'<img[^>]+src="([^"]+)"', s, flags=re.I)
         return m.group(1) if m else None
 
-    def _wrap_first_n_imgs_with_external_link(s: str, n: int = 2) -> str:
-        """본문 속 첫 n개 이미지를 외부 링크로 래핑(이미 <a>인 경우 건너뜀)."""
-        href = _pick_best_external_href(s)
-        if not href:
-            return s
+    # 영화/음악용: 제목 기반 키 → 제휴 링크 맵 조회
+    def _aff_key_from_title(t: str) -> str:
+        # 제품 키 후보(정확도↑): 한영 다 대비해서 슬러그로 만든다
+        k = slugify((t or "").strip())
+        return k
+
+    def _aff_href_for(cat: str, product_key: str, cp_map: dict, amz_map: dict) -> str | None:
+        # 1) 정확 키 우선 (amazon > coupang)
+        if product_key:
+            if amz_map.get(product_key): return amz_map[product_key]
+            if cp_map.get(product_key):  return cp_map[product_key]
+        # 2) 카테고리 기본 (예: "movie", "music" 등)
+        if amz_map.get(cat): return amz_map[cat]
+        if cp_map.get(cat):  return cp_map[cat]
+        return None
+
+    def _wrap_first_n_imgs_with_link(s: str, n: int, href: str) -> str:
+        if not href: return s
         out = s
         imgs = list(re.finditer(r'(<img[^>]+src="[^"]+"[^>]*>)', out, flags=re.I|re.S))
         cnt = 0
         for m in imgs:
             if cnt >= n: break
-            img_html = m.group(1)
-            window = out[max(0, m.start()-160):m.end()+160]
-            if re.search(r'<a\s+[^>]*href="https?://[^"]+"[^>]*>\s*<img[^>]+>\s*</a>', window, flags=re.I|re.S):
+            tag = m.group(1)
+            # 이미 <a>로 감싼 경우 skip
+            window = out[max(0, m.start()-120):m.end()+120]
+            if re.search(r'<a\s+[^>]*>\s*<img[^>]+>\s*</a>', window, flags=re.I|re.S):
                 continue
-            wrap = f'<a href="{_html.escape(href)}" target="_blank" rel="noopener nofollow sponsored ugc">{img_html}</a>'
-            out = out.replace(img_html, wrap, 1)
+            wrap = f'<a href="{_html.escape(href)}" target="_blank" rel="noopener nofollow sponsored ugc">{tag}</a>'
+            out = out.replace(tag, wrap, 1)
             cnt += 1
         return out
 
     def _inject_selflink_banner_top(s: str, url_placeholder: str, hero: str | None) -> str:
-        """목록/카드에서 이미지 클릭 → 본문 이동 보장용 히어로 배너 삽입."""
-        hero = hero or get_first_image_src(s)
+        """아카이브(목록) → 본문 클릭 이슈용. 최상단에 본문 링크 배너(히어로) 삽입."""
+        if not hero:
+            hero = _first_img_src(s)
         if not hero:
             return s
         banner = (
@@ -3615,57 +3598,56 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
             f'<img src="{_html.escape(hero)}" alt="" style="max-width:100%;height:auto;border-radius:12px"/></a></p>'
         )
         m = re.search(r'(<h[12][^>]*>)', s, flags=re.I)
-        if m:
-            return s[:m.start()] + banner + s[m.start():]
-        return banner + s
+        return s[:m.start()] + banner + s[m.start():] if m else banner + s
 
     def _linkify_affiliate_images(s: str, cp_map: dict, amz_map: dict) -> str:
-        """data-aff 또는 alt/title 단서로 제휴 이미지에 외부 링크 강제."""
+        """data-aff, alt/title 힌트를 제휴 링크로 래핑"""
         out = s
-        # data-aff="coupang:키" or "amazon:키"
+
+        # data-aff="vendor:key"
         for m in re.finditer(r'(<img[^>]+data-aff="([^":]+):([^"]+)"[^>]*>)', out, flags=re.I):
             full, vendor, key = m.group(1), m.group(2).lower(), m.group(3).strip()
             href = ""
-            if vendor == "coupang" and (cp_map or {}).get(key): href = cp_map[key]
-            if vendor == "amazon" and (amz_map or {}).get(key): href = amz_map[key]
+            if vendor == "coupang" and cp_map.get(key):
+                href = cp_map[key]
+            elif vendor == "amazon" and amz_map.get(key):
+                href = amz_map[key]
             if href:
                 wrap = f'<a href="{_html.escape(href)}" target="_blank" rel="noopener nofollow sponsored ugc">{full}</a>'
                 out = out.replace(full, wrap, 1)
-        # alt/title 힌트 보조
+
+        # alt/title 힌트
+        def _find_href_by_hint(img_tag: str) -> str | None:
+            alt = re.search(r'alt="([^"]+)"', img_tag, flags=re.I)
+            ttl = re.search(r'title="([^"]+)"', img_tag, flags=re.I)
+            hint = (alt.group(1) if alt else "") or (ttl.group(1) if ttl else "")
+            k = _aff_key_from_title(hint)
+            return _aff_href_for(cat, k, cp_map, amz_map)
+
         imgs = list(re.finditer(r'(<img[^>]+>)', out, flags=re.I))
         for m in imgs:
             tag = m.group(1)
-            tail = out[max(0, m.start()-120):m.end()+120]
+            tail = out[max(0, m.start()-100):m.end()+100]
             if re.search(r'<a\s+[^>]*>\s*<img[^>]+>\s*</a>', tail, flags=re.I|re.S):
                 continue
-            alt = re.search(r'alt="([^"]+)"', tag, flags=re.I)
-            ttl = re.search(r'title="([^"]+)"', tag, flags=re.I)
-            hint = ((alt.group(1) if alt else "") or (ttl.group(1) if ttl else "")).strip().lower()
-            href = None
-            if hint:
-                for k,v in (coupang_links or {}).items():
-                    if k.lower()==hint: href = v; break
-                if not href:
-                    for k,v in (amazon_links or {}).items():
-                        if k.lower()==hint: href = v; break
+            href = _find_href_by_hint(tag)
             if href:
                 wrap = f'<a href="{_html.escape(href)}" target="_blank" rel="noopener nofollow sponsored ugc">{tag}</a>'
                 out = out.replace(tag, wrap, 1)
         return out
 
-    # --- 이미지 쿼리 안전화 ---
-    safe_q = _safe_img_query(img_query)
-
-    # --- 1) EN 본문 확보 + 최소 길이 보강 ---
-    plain_len = len(re.sub(r"(?is)<[^>]+>", "", body).strip())
-    if plain_len < 80:
-        try:
-            t2, b2, kw2 = __legacy_generate_post_text(category, cfg["auto"])
-            title = t2 or title
-            body  = b2 or body
-            if kw2: seed_kw = kw2
-        except Exception as e:
-            print("[WARN] legacy EN generate failed, keep given body:", e)
+    def _pad_if_short(s: str, min_plain: int = 1000) -> str:
+        plain = re.sub(r"(?is)<[^>]+>", " ", s or "").strip()
+        if len(plain) >= min_plain:
+            return s
+        extra = (
+            "<h2>더 보기</h2><ul>"
+            "<li>핵심 장면을 시간대별로 정리</li>"
+            "<li>자주 언급된 장점/약점 요약</li>"
+            "<li>비슷한 작품/곡과 비교 포인트</li>"
+            "</ul>"
+        )
+        return s + "\n" + extra
 
     # --- 2) EN 본문 이미지 주입(없을 때만) ---
     hero_url = get_first_image_src(body) or None
@@ -3695,10 +3677,15 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     # --- 4) EN/KO 병치(한 번만) ---
     page_title, html = build_bilingual_page(title, html_en, ko_title, ko_body, cfg, None)
 
-    # --- 5) 리뷰(영화/음악): 본문 이미지 2장 외부 링크 강제 + 상단 히어로 배너(SELF_URL) ---
+    # ========= 4) 리뷰 카테고리: 이미지 → 내 제휴 링크 우선 =========
     is_review = cat in ("movies", "movie", "film", "music", "track", "tracks")
     if is_review:
-        html = _wrap_first_n_imgs_with_external_link(html, n=2)
+        # 내 링크 우선 순위
+        product_key = _aff_key_from_title(title)
+        aff_href = _aff_href_for(cat if cat in ("movies","movie","film") else "music",
+                                 product_key, coupang_links or {}, amazon_links or {})
+        if aff_href:
+            html = _wrap_first_n_imgs_with_link(html, n=2, href=aff_href)
 
     html = _inject_selflink_banner_top(html, "__SELF_URL__", hero_url)
 
@@ -3711,13 +3698,20 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
             html += "\n" + block
     except Exception as e:
         print("[WARN] affiliate block render failed:", e)
+        
     try:
         html = _linkify_affiliate_images(html, coupang_links or {}, amazon_links or {})
     except Exception as e:
         print("[WARN] affiliate linkify failed:", e)
 
-    # --- 7) SEO/CTA/품질 보강 ---
-    hero_final = hero_url or get_first_image_src(html)
+    # 외부 리디렉션 정리(구글/야후)
+    html = clean_google_redirect(html)
+
+    # 길이 보강(최종)
+    html = _pad_if_short(html, 1100)
+
+    # ========= 7) SEO/CTA/품질 =========
+    hero_final = hero_url or _first_img_src(html)
     try:
         html = inject_seo_meta(title, html, hero_final, keywords=seed_kw)
         html = inject_cta_box(html, category, title, after_n=-1)
@@ -3727,16 +3721,15 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     except Exception as e:
         print("[WARN] quality/seo pipeline failed:", e)
 
-    # --- 8) 광고/제휴 사본 분기 (플랫폼별) ---
+    # ========= 8) 플랫폼별 사본 준비(외부 a 보호 → 퍼블리시 후 복원) =========
     ads_cfg = (cfg.get("ads") or {}).get("adsense") or {}
     ads_client, ads_slot = ads_cfg.get("client"), ads_cfg.get("slot")
 
-    # 공통 플랫폼 준비
-    html_wp = _prepare_platform_html(html, "wp")
-    html_bt = _prepare_platform_html(html, "blogger")
+    # 퍼블리시 전: 외부/제휴 a 보호
+    html_safe = protect_affiliate_anchors(html, _aff_marker)
 
-    # (A) WordPress: 제휴 앵커 보호 → 광고/제휴 삽입 → 보호 해제는 게시 후
-    html_wp, _aff_marker_wp = protect_affiliate_anchors(html_wp)
+    # WP 사본
+    html_wp = _prepare_platform_html(html_safe, "wp")
     html_wp = inject_ads_and_affiliates(
         html=html_wp, adsense_code=None,
         notice_html=cfg["coupang_notice"]["notice_html"], category=category,
@@ -3745,10 +3738,9 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         affiliates_insert_at="end", adsense_marker=ads_cfg.get("marker"),
         notice_marker=cfg["coupang_notice"].get("marker"),
     )
-    # 첫 이미지 self URL placeholder 래핑(외부 앵커는 건드리지 않음)
-    html_wp = ensure_first_img_wrapped_with_placeholder(html_wp)
 
-    # (B) Blogger: normalize는 <a rel="nofollow"> 유지되게 설계됨, 광고/제휴 삽입
+    # Blogger 사본
+    html_bt = _prepare_platform_html(html_safe, "blogger")
     html_bt = normalize_images_for_blogger(html_bt)
     html_bt = inject_ads_and_affiliates(
         html=html_bt, adsense_code=None,
@@ -3760,24 +3752,15 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     )
     html_bt = inject_adsense_balanced(html_bt, ads_client, ads_slot, max_ads=2)
 
-    # --- 9) KO 세그먼트 폴리싱 한 번 더 ---
-    def _polish_ko_only(s):
-        return _apply_to_ko_segment(s, polish_korean_text_block)
-    html    = _polish_ko_only(html)
-    html_wp = _polish_ko_only(html_wp)
-    html_bt = _polish_ko_only(html_bt)
-
-    print("[DEBUG] placeholder present in WP?", "__SELF_URL__" in html_wp)
-
     # ========= 퍼블리시 =========
     featured_id = None
     if cfg["wordpress"]["enabled"]:
         if dry_run:
-            print("[DRYRUN] WP(REST):", title, "| featured_media:", featured_id)
+            print("[DRYRUN] WP(REST):", title)
         else:
             try:
                 base = (cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url") or "").rstrip("/")
-                # 1) 첫 2장 업로드 → 본문 src 치환 (a[href]는 건드리지 않음)
+                # 1) 첫 2장 업로드 → 본문 src 치환
                 img_srcs = extract_img_srcs(html_wp, limit=2)
                 uploaded_map = {}
                 for idx, url in enumerate(img_srcs):
@@ -3806,9 +3789,10 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 wp_id = res.get("id"); wp_url = res.get("link")
                 print("WP(REST) OK:", wp_url)
 
-                # 3) placeholder만 치환(제휴/외부 a는 그대로 유지)
+                # 3) 보호 해제 + __SELF_URL__ 치환 (제휴/외부 a 건드리지 않음)
                 if wp_id and wp_url:
-                    updated_html = replace_placeholder_self_url(html_wp, wp_url)
+                    updated_html = unprotect_affiliate_anchors(html_wp, _aff_marker)
+                    updated_html = updated_html.replace("__SELF_URL__", wp_url)
                     if updated_html != html_wp:
                         updated_html = _fix_en_ko_josa(fix_korean_particles(updated_html))
                         update_wordpress_post_content(
@@ -3817,15 +3801,11 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                             wp_id, updated_html
                         )
                         print("WP updated(html placeholder → post URL)")
-
-                # 보호 마커 제거(마지막에)
-                html_wp = unprotect_affiliate_anchors(html_wp, _aff_marker_wp)
             except Exception as e:
                 import traceback
                 print("[WARN] WP publish flow failed:", e)
                 traceback.print_exc()
 
-    # ─── Blogger: 발행 → 즉시 업데이트(히어로 배너의 __SELF_URL__만 치환) ───
     if cfg["blogger"]["enabled"]:
         if dry_run:
             print("[DRYRUN] Blogger:", title)
@@ -3839,6 +3819,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 )
                 service = build("blogger", "v3", credentials=creds, cache_discovery=False)
 
+                # 1) 발행(보호 상태 그대로)
                 post = service.posts().insert(
                     blogId=cfg["blogger"]["blog_id"],
                     body={"kind":"blogger#post", "title": title, "content": html_bt},
@@ -3846,11 +3827,15 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                     fetchImages=True,
                 ).execute()
 
-                post_id = post.get("id"); post_url = post.get("url")
+                post_id = post.get("id")
+                post_url = post.get("url")
                 print("[DEBUG] blogger_id:", post_id, "blogger_url:", post_url)
 
+                # 2) 보호 해제 + __SELF_URL__ 치환
                 if post_id and post_url:
-                    updated_html = replace_placeholder_self_url(html_bt, post_url)
+                    updated_html = unprotect_affiliate_anchors(html_bt, _aff_marker)
+                    updated_html = updated_html.replace("__SELF_URL__", post_url)
+                    updated_html = _fix_en_ko_josa(fix_korean_particles(updated_html))
                     post = service.posts().update(
                         blogId=cfg["blogger"]["blog_id"],
                         postId=post_id,
@@ -3864,17 +3849,17 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 traceback.print_exc()
 
     # ---- Tistory pack (미리보기/백업) ----
-    html_tis = wrap_first_media_block_with_link(html, "__SELF_URL__")
+    html_tis = wrap_first_media_block_with_link(unprotect_affiliate_anchors(html, _aff_marker), "__SELF_URL__")
     pack_path = build_tistory_pack(title, html_tis)
     print("Tistory pack:", pack_path)
 
-    # 디버그 로그
+    # 디버그
     print("=== DEBUG PREBUILT ===")
     print("TITLE:", title)
-    print("IMG_QUERY_SAFE:", safe_q)
-    print("HERO_URL:", hero_final)
+    print("IMG_QUERY_SAFE:", _safe_img_query(img_query if isinstance(img_query, str) else " ".join(map(str, img_query or []))))
+    print("HERO_URL:", hero_final if 'hero_final' in locals() else (hero_url or _first_img_src(html)))
     print("BODY_EN_PREVIEW:", _first_text(html_en))
-    print("HTML_PREVIEW:", _first_text(html, 300))
+    print("HTML_PREVIEW:", _first_text(unprotect_affiliate_anchors(html, _aff_marker), 300))
 
     return {"category": category, "title": title, "slug": slug, "tistory_pack": pack_path}
 
