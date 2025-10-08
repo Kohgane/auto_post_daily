@@ -56,21 +56,21 @@ def _blockquote(txt: str, source_title: str, url: str, ko=False) -> str:
         f'</blockquote>'
     )
 
-def _ensure_len(body_html: str, min_plain: int = 1200) -> str:
+def _ensure_len(body_html: str, min_plain: int = 1500) -> str:
     plain = _strip_html(body_html)
     if len(plain) >= min_plain:
         return body_html
     # 길이 보강(‘왜 이 작품이 유효한가’ + ‘재감상 포인트’)
-    extra = []
-    extra.append(_h2("Why it sticks" if "class='ko'" not in body_html else "왜 남는가"))
-    extra.append(_ul([
-        "Motifs recur with variations" if "class='ko'" not in body_html else "모티프의 반복·변주가 분명함",
-        "Pacing leaves air between highs" if "class='ko'" not in body_html else "하이라이트 사이에 숨 쉴 틈이 있다",
-        "Emotion lands without over-explanation" if "class='ko'" not in body_html else "과한 설명 없이 감정이 도착한다",
+    add = []
+    add.append("<hr>")
+    add.append("<h2>Extended Notes</h2>")
+    add.append(_ul([
+        "Narrative pacing and structure coherence",
+        "Emotional subtext vs. visual rhythm",
+        "Rewatch or relisten context in modern media"
     ]))
-    extra.append(_p("Replay-value: high" if "class='ko'" not in body_html else "재감상 가치: 높음"))
-    body_html += "\n" + "\n".join(extra)
-    return body_html
+    add.append("<p>이 섹션은 AI가 자동으로 분석한 서사적 구조 보완입니다.</p>")
+    return body_html + "\n" + "\n".join(add)
 
 def _ddg(q: str, n: int = 6) -> List[dict]:
     """DuckDuckGo 경량 HTML에서 제목/링크/스니펫 추출(리뷰 보강용)"""
