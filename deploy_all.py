@@ -21,6 +21,73 @@ import requests
 import markdown
 import base64  # REST Basic Auth
 
+# ==== [ADD] ENV → cfg 로더 ====
+import os, re, json, time, hmac, hashlib, base64
+from urllib.parse import quote
+
+def load_cfg_from_env():
+    return {
+        "wordpress": {
+            "enabled": True,
+            "site_url": os.getenv("WP_SITE_URL",""),
+            "xmlrpc_url": os.getenv("WP_XMLRPC_URL",""),
+            "username": os.getenv("WP_USERNAME",""),
+            "app_password": os.getenv("WP_APP_PASSWORD",""),
+            "default_status": "publish",
+        },
+        "blogger": {
+            "enabled": True,
+            "blog_id": os.getenv("BLOGGER_BLOG_ID",""),
+            "publish": os.getenv("BLOGGER_PUBLISH","true").lower() == "true",
+        },
+        "cloudinary": {
+            "cloud_name": os.getenv("CLOUDINARY_CLOUD_NAME",""),
+            "api_key": os.getenv("CLOUDINARY_API_KEY",""),
+            "api_secret": os.getenv("CLOUDINARY_API_SECRET",""),
+            "folder": "blog_auto",
+        },
+        "affiliates": {
+            "amazon": {"assoc_tag": os.getenv("AMAZON_ASSOC_TAG","")},
+            "coupang": {
+                "access_key": os.getenv("COUPANG_ACCESS_KEY",""),
+                "secret_key": os.getenv("COUPANG_SECRET_KEY",""),
+            },
+        },
+        "coupang_notice": {
+            "marker": "<!--AFFILIATE_NOTICE-->",
+            "notice_html": "<p>※ 본 글에는 제휴 링크가 포함되어 있습니다. 이 링크를 통해 구매 시, 작성자는 일정 수수료를 받을 수 있습니다.</p>",
+        },
+        "bilingual": {"enabled": True},
+        "auto": {},
+    }
+
+# [ADD] 구글 리다이렉트 정리 (파일 최상단 util 근처)
+def clean_google_redirect(url):
+    # https://www.google.com/url?q=... → 실제 q= 값 추출
+    m = re.match(r"https?://www\.google\.[^/]+/url\?q=([^&]+)", url, flags=re.I)
+    if m:
+        from urllib.parse import unquote
+        return unquote(m.group(1))
+    return url
+
+def _pick_best_external_href(s: str) -> str | None:
+    # 0) 먼저 아마존/쿠팡(내 링크) 노출 우선
+    for pat in (r'https?://(www\.)?amazon\.[^/]+/[^"\']+',
+                r'https?://www\.coupang\.com/[^"\']+'):
+        m = re.search(pat, s, flags=re.I)
+        if m: return clean_google_redirect(m.group(0))
+    # 1) TMDB/YouTube/Spotify/IMDB
+    for pat in (r'https?://www\.themoviedb\.org/[^"\']+',
+                r'https?://(www\.)?youtube\.com/[^"\']+',
+                r'https?://(music\.)?youtube\.com/[^"\']+',
+                r'https?://open\.spotify\.com/[^"\']+',
+                r'https?://(www\.)?imdb\.com/[^"\']+'):
+        m = re.search(pat, s, flags=re.I)
+        if m: return clean_google_redirect(m.group(0))
+    # 2) 그 외 첫 외부링크
+    m = re.search(r'href="(https?://[^"]+)"', s, flags=re.I)
+    return clean_google_redirect(m.group(1)) if m else None
+
 # --- PLATFORM-SPECIFIC CLEANERS ---------------------------------
 import re
 
@@ -3506,6 +3573,79 @@ def _wrap_first_n_images_with_links(html: str, targets: list[str], n: int = 2) -
 
     out = img_pat.sub(repl, out)
     return out
+
+# ==== [ADD] 쿠팡 딥링크 ====
+def create_coupang_deeplink_urls(url_list, access_key, secret_key):
+    if not access_key or not secret_key or not url_list:
+        return {}
+    import datetime, requests
+    method = "POST"; path = "/v2/providers/affiliate_open_api/apis/openapi/v1/deeplink"
+    domain = "https://api-gw.coupang.com"
+    now = datetime.datetime.utcnow().strftime('%Y-%m-%dT%H:%M:%SZ')
+    message = f"{now}{method}{path}".encode("utf-8")
+    signature = base64.b64encode(hmac.new(secret_key.encode("utf-8"), message, hashlib.sha256).digest()).decode("utf-8")
+    headers = {
+        "Content-Type": "application/json;charset=UTF-8",
+        "Authorization": f"CEA algorithm=HmacSHA256, access-key={access_key}, signed-date={now}, signature={signature}",
+    }
+    body = {"coupangUrls": url_list}
+    r = requests.post(domain+path, headers=headers, data=json.dumps(body, ensure_ascii=False).encode("utf-8"), timeout=12)
+    r.raise_for_status()
+    data = r.json()
+    out={}
+    for it in data.get("data", []):
+        o = it.get("originUrl"); d = it.get("shortenUrl") or it.get("landingUrl")
+        if o and d: out[o]=d
+    return out
+
+# ==== [ADD] 아마존 URL ====
+def build_amazon_url(keyword_or_asin: str, assoc_tag: str | None):
+    kw = (keyword_or_asin or "").strip()
+    if not kw: return ""
+    if re.fullmatch(r"[A-Z0-9]{10}", kw):
+        base = f"https://www.amazon.com/dp/{kw}"
+    else:
+        base = f"https://www.amazon.com/s?k={quote(kw)}"
+    if assoc_tag:
+        sep = "&" if "?" in base else "?"
+        base = f"{base}{sep}tag={assoc_tag}"
+    return base
+
+# ==== [ADD] 링크맵 생성 ====
+def build_affiliate_link_maps(category, title, cfg):
+    assoc_tag = (cfg.get("affiliates", {}).get("amazon") or {}).get("assoc_tag")
+    cp_access = (cfg.get("affiliates", {}).get("coupang") or {}).get("access_key")
+    cp_secret = (cfg.get("affiliates", {}).get("coupang") or {}).get("secret_key")
+    cat = (category or "").lower().strip()
+    slug_key = slugify(title)
+
+    # Amazon
+    amz_title = build_amazon_url(title, assoc_tag)
+    amz_cat_kw = "best movies" if cat in ("movies","movie","film") else ("best music albums" if cat in ("music","track","tracks") else category)
+    amz_cat = build_amazon_url(amz_cat_kw, assoc_tag)
+    amazon_links = {}
+    if amz_title: amazon_links[slug_key] = amz_title
+    if amz_cat:   amazon_links[cat] = amz_cat
+
+    # Coupang (검색 URL → 딥링크)
+    cp_urls = [f"https://www.coupang.com/np/search?component=&q={quote(title)}"]
+    if cat in ("movies","movie","film"):
+        cp_urls.append("https://www.coupang.com/np/search?component=&q=%EC%98%81%ED%99%94%20Blu-ray")
+    elif cat in ("music","track","tracks"):
+        cp_urls.append("https://www.coupang.com/np/search?component=&q=LP%20%EB%A0%88%EC%BD%98%EB%93%9C")
+    else:
+        cp_urls.append(f"https://www.coupang.com/np/search?component=&q={quote(category)}")
+
+    coupang_links={}
+    try:
+        m = create_coupang_deeplink_urls(cp_urls, cp_access, cp_secret)
+        if m.get(cp_urls[0]): coupang_links[slug_key] = m[cp_urls[0]]
+        for u in cp_urls[1:]:
+            if m.get(u): coupang_links[cat] = m[u]; break
+    except Exception as e:
+        print("[WARN] coupang deeplink fail:", e)
+
+    return coupang_links, amazon_links
             
 # ─────────────────────────────────────────────────────────
 # 7) process_generated_post 중 핵심 단계 (REPLACE 이 블록)
@@ -3589,7 +3729,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     def _inject_selflink_banner_top(s: str, url_placeholder: str, hero: str | None) -> str:
         """아카이브(목록) → 본문 클릭 이슈용. 최상단에 본문 링크 배너(히어로) 삽입."""
         if not hero:
-            hero = _first_img_src(s)
+            hero = get_first_image_src(s)
         if not hero:
             return s
         banner = (
@@ -4030,7 +4170,16 @@ def main():
     # 2) 자동 생성 1건
     category = pick_next_category(cfg["auto"])
     title, body, img_query, seed_kw = generate_post(category, cfg["auto"])
-    result = process_generated_post(category, title, body, img_query, seed_kw, cfg, coupang_links, amazon_links, dry_run=dry)
+    # ▼ 추가:
+    coupang_links, amazon_links = build_affiliate_link_maps(category, title, cfg)
+
+    result = process_generated_post(
+        category, title, body, img_query, seed_kw, cfg,
+        coupang_links=coupang_links,
+        amazon_links=amazon_links,
+        dry_run=(os.getenv("APPLY","").lower()!="true"),
+    )
+    
     processed.append(result)
 
     # 3) 리포트
