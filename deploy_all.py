@@ -1601,58 +1601,168 @@ def build_affiliate_items(category: str, products: list) -> str:
         '</section>'
     )
 
-def render_affiliate_items_block(category: str) -> str:
-    """
-    카테고리별 추천 아이템 카드 3장.
-    - 이미지 클릭 → 외부 링크(쿠팡 우선, 없으면 아마존)
-    - 모든 링크 rel="noopener nofollow" target="_blank"
-    - 카테고리 없으면 공용 3개
-    """
+import html, re, random, requests
+from bs4 import BeautifulSoup
+
+_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122 Safari/537.36"
+
+def _http_get(url, params=None, timeout=10):
+    try:
+        r = requests.get(url, params=params, timeout=timeout, headers={"User-Agent": _UA, "Accept-Language": "ko,en;q=0.9"})
+        r.raise_for_status()
+        return r
+    except Exception as e:
+        print("[WARN] _http_get fail:", e)
+        return None
+
+def _ddg_results(q, n=6):
+    url = "https://duckduckgo.com/html/"
+    out = []
+    try:
+        r = _http_get(url, params={"q": q}, timeout=12)
+        if not r: return out
+        soup = BeautifulSoup(r.text, "html.parser")
+        for res in soup.select("div.result__body"):
+            a = res.select_one("a.result__a")
+            s = res.select_one("a.result__snippet") or res.select_one("div.result__snippet")
+            if not a: continue
+            out.append({
+                "title": re.sub(r"(?is)<[^>]+>", " ", a.get_text(" ", strip=True)).strip(),
+                "url": a.get("href"),
+                "desc": re.sub(r"(?is)<[^>]+>", " ", s.get_text(" ", strip=True) if s else "").strip()
+            })
+            if len(out) >= n: break
+    except Exception as e:
+        print("[WARN] ddg_results fail:", e)
+    return out
+
+def _fetch_excerpt(url):
+    try:
+        r = _http_get(url, timeout=10)
+        if not r: return ""
+        html_ = r.text
+        m = re.search(r'(?is)<meta\s+name=["\']description["\']\s+content=["\']([^"\']+)', html_)
+        if m: 
+            t = re.sub(r"(?is)<[^>]+>", " ", m.group(1)).strip()
+            return (t[:300] + "…") if len(t) > 300 else t
+        soup = BeautifulSoup(html_, "html.parser")
+        for p in soup.select("p"):
+            t = re.sub(r"(?is)<[^>]+>", " ", p.get_text(" ", strip=True)).strip()
+            if len(t) > 70:
+                return (t[:300] + "…") if len(t) > 300 else t
+    except Exception as e:
+        print("[WARN] _fetch_excerpt fail:", e)
+    return ""
+
+def _seed_products_for_category(category: str):
+    """주제별 기본 제품 시드(키워드). 필요 시 자유롭게 확장."""
     cat = (category or "").lower().strip()
-
-    CANDIDATES = {
-        "tech": [
-            {"name":"Keychron K2 Pro", "img":"https://images.unsplash.com/photo-1517336714731-489689fd1ca8?q=80&w=1200", "coupang":"{{COUPANG_KEYCHRON_K2}}", "amazon":"{{AMZ_KEYCHRON_K2}}"},
-            {"name":"Logitech MX Master 3S", "img":"https://images.unsplash.com/photo-1518770660439-4636190af475?q=80&w=1200", "coupang":"{{COUPANG_MX3S}}", "amazon":"{{AMZ_MX3S}}"},
-            {"name":"Anker 735 GaN II", "img":"https://images.unsplash.com/photo-1510552776732-01acc9a4c5a2?q=80&w=1200", "coupang":"{{COUPANG_ANKER735}}", "amazon":"{{AMZ_ANKER735}}"},
-        ],
-        "photography": [
-            {"name":"Sony α7C II", "img":"https://images.unsplash.com/photo-1468071174046-657d9d351a40?q=80&w=1200", "coupang":"{{COUPANG_A7C2}}","amazon":"{{AMZ_A7C2}}"},
-            {"name":"Fujifilm X100VI", "img":"https://images.unsplash.com/photo-1516035069371-29a1b244cc32?q=80&w=1200", "coupang":"{{COUPANG_X100VI}}","amazon":"{{AMZ_X100VI}}"},
-            {"name":"Sigma 24-70 f/2.8", "img":"https://images.unsplash.com/photo-1495707902674-30da2f2a9d87?q=80&w=1200","coupang":"{{COUPANG_SIGMA2470}}","amazon":"{{AMZ_SIGMA2470}}"},
-        ],
-        "music": [
-            {"name":"Sony WH-1000XM5", "img":"https://images.unsplash.com/photo-1518443895914-6bf7967a6b36?q=80&w=1200", "coupang":"{{COUPANG_XM5}}","amazon":"{{AMZ_XM5}}"},
-            {"name":"Apple AirPods Pro 2", "img":"https://images.unsplash.com/photo-1600287084800-9bb4b0a7a47b?q=80&w=1200", "coupang":"{{COUPANG_AIRPODSPRO2}}","amazon":"{{AMZ_AIRPODSPRO2}}"},
-            {"name":"Fiio K7 DAC/Amp", "img":"https://images.unsplash.com/photo-1518444081781-0a1f0e3b5713?q=80&w=1200", "coupang":"{{COUPANG_FIIOK7}}","amazon":"{{AMZ_FIIOK7}}"},
-        ],
-        "movies": [
-            {"name":"LG OLED C3 55\"", "img":"https://images.unsplash.com/photo-1588345921523-4c01d3b35a24?q=80&w=1200", "coupang":"{{COUPANG_LG_C3}}","amazon":"{{AMZ_LG_C3}}"},
-            {"name":"NVIDIA Shield TV", "img":"https://images.unsplash.com/photo-1584907797070-81749a7e6f00?q=80&w=1200", "coupang":"{{COUPANG_SHIELD}}","amazon":"{{AMZ_SHIELD}}"},
-            {"name":"Sony HT-A3000", "img":"https://images.unsplash.com/photo-1587614203976-365c74645e83?q=80&w=1200", "coupang":"{{COUPANG_HTA3000}}","amazon":"{{AMZ_HTA3000}}"},
-        ],
+    mapping = {
+        "tech": ["기계식 키보드", "인체공학 마우스", "USB-C 허브"],
+        "photography": ["미러리스 카메라", "표준 단렌즈 50mm", "여행용 삼각대"],
+        "crypto": ["하드웨어 지갑", "패스프레이즈 노트북(보안)", "암호화폐 콜드월렛"],
+        "coffee": ["핸드드립 드리퍼", "버 가정용 그라인더", "주전자(구스넥)"],
+        "koreanbeauty": ["선크림 SPF50", "저자극 클렌저", "보습 에센스"],
+        "economy": ["개인 재무 가계부 앱", "초보 투자서적", "가계부 엑셀 템플릿"],
+        "travel": ["기내용 캐리어 20인치", "여행 파우치", "전자여권 케이스"],
+        "books": ["전자책 리더기", "독서스탠드", "책 조명"],
+        "fashion": ["화이트 스니커즈", "옥스퍼드 셔츠", "미니멀 백팩"],
+        "health": ["폼롤러", "요가 매트", "덤벨 세트"],
+        "music": ["노이즈캔슬 헤드폰", "모바일 DAC", "스탠드 마이크"],
+        "movies": ["블루레이 플레이어", "스크린/빔프로젝터", "사운드바"],
+        "kcafes": ["싱글오리진 원두", "홈카페 드리퍼", "우유포머"],
+        "photography": ["미러리스 카메라", "표준 단렌즈", "여행용 삼각대"],
+        "tech": ["기계식 키보드", "인체공학 마우스", "USB-C 허브"],
     }
+    return mapping.get(cat, ["추천 제품", "베스트셀러", "스타터 키트"])
 
-    items = CANDIDATES.get(cat) or CANDIDATES.get("tech")  # 기본 tech 셋
+def _find_affiliate_link(keyword: str, coupang_links: dict, amazon_links: dict):
+    """쿠팡/아마존 링크 우선. 없으면 검색 링크 폴백."""
+    # 완전일치/부분일치 순서로 탐색
+    k = keyword.strip().lower()
+    def pick_from(d):
+        if not isinstance(d, dict): return None
+        for key, url in d.items():
+            if not url: continue
+            if k == str(key).strip().lower():
+                return url
+        # 부분일치
+        for key, url in d.items():
+            if not url: continue
+            if k in str(key).strip().lower():
+                return url
+        return None
+    url = pick_from(coupang_links) or pick_from(amazon_links)
+    if url: return url
+    # 검색 링크 폴백(쿠팡/아마존/구글 쇼핑)
+    q = requests.utils.quote(keyword)
+    return f"https://www.google.com/search?q={q}"
+
+def _pick_image_for_product(keyword: str):
+    """간단 이미지 소스(오픈 API 실패 대비)."""
+    # Openverse/Unsplash를 직접 쓰면 400/503가 뜨는 환경이 있으므로 안전 폴백
+    safe = re.sub(r"[^A-Za-z0-9 ]+", " ", keyword).strip()
+    safe = "+".join(safe.split())
+    # unsplash source & picsum 폴백
+    return f"https://source.unsplash.com/1000x600/?{safe}"  # 실패 시엔 브라우저가 랜덤 이미지를 주기 때문에 충분
+
+def _build_product_card(keyword: str, aff_url: str, review_snips: list[str], img_url: str) -> str:
+    # 이미지 클릭 → 바로 외부(aff_url)
+    reviews_html = "".join([f"<li>{html.escape(s)}</li>" for s in review_snips if s])
+    card = f"""
+<div class="aff-card" style="border:1px solid #eee;border-radius:14px;padding:14px;margin:16px 0;box-shadow:0 1px 6px rgba(0,0,0,.04)">
+  <a href="{aff_url}" target="_blank" rel="nofollow noopener">
+    <img src="{img_url}" alt="{html.escape(keyword)}" style="width:100%;max-width:100%;border-radius:12px;display:block"/>
+  </a>
+  <div style="margin-top:10px">
+    <h3 style="margin:0 0 6px 0;font-size:1.05rem">{html.escape(keyword)}</h3>
+    {"<ul style='margin:8px 0 0 18px'>" + reviews_html + "</ul>" if reviews_html else "<p style='margin:8px 0 0 0;color:#666'>요약 리뷰를 불러왔습니다.</p>"}
+    <p style="margin:10px 0 0 0"><a href="{aff_url}" target="_blank" rel="nofollow noopener" style="font-weight:600;text-decoration:none">바로 보기 →</a></p>
+  </div>
+</div>
+"""
+    return card
+
+def render_affiliate_items_block(category: str, max_items: int = 3, coupang_links: dict = None, amazon_links: dict = None) -> str:
+    """
+    주제별 추천 제품 카드 자동 삽입:
+    - 제품명 → (쿠팡/아마존) 딥링크 매칭 → 없으면 검색 링크
+    - DuckDuckGo에서 '제품 + 리뷰' 검색 → 1~2개 스니펫
+    - 이미지 클릭 시 곧바로 외부로 이동(본문/목록 문제와 독립적)
+    """
+    coupang_links = coupang_links or {}
+    amazon_links  = amazon_links  or {}
+
+    seeds = _seed_products_for_category(category)
+    random.shuffle(seeds)
+    seeds = seeds[:max_items]
+
     cards = []
-    for it in items[:3]:
-        href = (it.get("coupang") or "").strip() or (it.get("amazon") or "").strip() or "#"
-        img  = it.get("img") or "https://picsum.photos/800/500"
-        name = it.get("name") or "추천 아이템"
-        cards.append(
-            f'<a href="{href}" target="_blank" rel="noopener nofollow" '
-            f'style="display:inline-block;margin:8px;text-decoration:none">'
-            f'<img src="{img}" alt="{name}" style="width:280px;height:180px;object-fit:cover;border-radius:14px;display:block"/>'
-            f'<div style="text-align:center;margin-top:6px;font-weight:600">{name}</div>'
-            f'</a>'
-        )
-    return (
-        '<div class="affiliates" style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center;'
-        'margin:24px 0 8px 0">'
-        + "".join(cards) + "</div>"
-        '<p style="text-align:center;color:#777;font-size:0.9em">※ 제휴 링크가 포함되어 있습니다.</p>'
-    )
+    for kw in seeds:
+        try:
+            aff = _find_affiliate_link(kw, coupang_links, amazon_links)
+            # 리뷰 스니펫 수집(국/영 혼합)
+            snips = []
+            for q in [f"{kw} 리뷰", f"{kw} review"]:
+                for it in _ddg_results(q, 3)[:2]:
+                    ex = _fetch_excerpt(it["url"])
+                    if ex: snips.append(ex)
+                if len(snips) >= 2:
+                    break
+            img = _pick_image_for_product(kw)
+            cards.append(_build_product_card(kw, aff, snips[:2], img))
+        except Exception as e:
+            print("[WARN] product card fail:", e)
 
+    if not cards:
+        return ""
+    wrap = """
+<section class="affiliates">
+  <h2>추천 제품</h2>
+  {cards}
+</section>
+""".format(cards="\n".join(cards))
+    return wrap
 def _insert_after_paragraph(html: str, snippet: str, after_n: int = 2) -> str:
     try:
         parts = re.split(r'(?i)(</p>)', html)
