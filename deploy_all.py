@@ -3407,7 +3407,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
 
     # --- 1) EN 본문 확보(사전 생성 본문 그대로 사용) + 최소 길이 체크 ---
     plain_len = len(re.sub(r"(?is)<[^>]+>", "", body).strip())
-    if plain_len < 50:
+    if plain_len < 80:
         # 너무 짧으면 레거시 EN 보강
         try:
             t2, b2, kw2 = __legacy_generate_post_text(category, cfg["auto"])
@@ -3471,35 +3471,95 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         if not href: 
             return s
         out = s
-        # 이미 외부 링크로 감싸져 있으면 건드리지 않음
-        it = re.finditer(r'(<img[^>]+src="[^"]+"[^>]*>)', out, flags=re.I|re.S)
-        count = 0
-        for m in list(it)[:n]:
+        imgs = list(re.finditer(r'(<img[^>]+src="[^"]+"[^>]*>)', out, flags=re.I|re.S))
+        cnt = 0
+        for m in imgs:
+            if cnt >= n: break
             img_html = m.group(1)
-            # 바로 앞 뒤에 a태그로 감싸져 있는지 확인
-            before = out[:m.start()]
-            after  = out[m.end():]
-            already_wrapped = False
-            # 간단 검출: 직전 200자 이내에 <a ...>가 열리고 그 뒤에 </a>가 바로 닫히는 형태
-            tail = out[max(0, m.start()-200):m.end()+200]
-            if re.search(r'<a\s+[^>]*href="https?://[^"]+"[^>]*>\s*<img[^>]+>\s*</a>', tail, flags=re.I|re.S):
-                already_wrapped = True
-            if already_wrapped:
+            # 이미 <a>로 감싼 경우 skip
+            window = out[max(0, m.start()-120):m.end()+120]
+            if re.search(r'<a\s+[^>]*href="https?://[^"]+"[^>]*>\s*<img[^>]+>\s*</a>', window, flags=re.I|re.S):
                 continue
             wrap = f'<a href="{_html.escape(href)}" target="_blank" rel="noopener nofollow sponsored ugc">{img_html}</a>'
             out = out.replace(img_html, wrap, 1)
-            count += 1
-            if count >= n: 
-                break
+            cnt += 1
         return out
 
     if cat in ("movies", "film", "music", "tracks"):
         html = _wrap_first_n_imgs_with_external_link(html, n=2)
 
-    # --- 6) 제휴 카드/SEO/CTA/품질 보강 ---
-    hero_url_final = hero_url or get_first_image_src(html)
+    def _inject_selflink_banner_top(s: str, url_placeholder: str, hero: str | None) -> str:
+        """목록→본문 클릭 문제용: 최상단에 히어로 self-link 배너 1개 삽입(블로거/워드프레스 공통).
+           본문 리뷰 이미지들은 외부링크 유지."""
+        if not hero:
+            hero = get_first_image_src(s)
+        if not hero:
+            return s
+        banner = (
+            f'<p class="post-hero-self" style="margin:0 0 18px 0">'
+            f'<a href="{url_placeholder}" class="selflink" rel="noopener">'
+            f'<img src="{_html.escape(hero)}" alt="" style="max-width:100%;height:auto;border-radius:12px"/></a></p>'
+        )
+        # 가장 처음의 <h1>/<h2> 앞쪽에 삽입
+        m = re.search(r'(<h[12][^>]*>)', s, flags=re.I)
+        if m:
+            return s[:m.start()] + banner + s[m.start():]
+        return banner + s
+
+    def _linkify_affiliate_images(s: str, cp_map: dict, amz_map: dict) -> str:
+        """제휴 이미지가 <img data-aff="coupang:키"> 형태거나 alt/title에 키가 있을 때 a태그로 강제 래핑."""
+        out = s
+        # data-aff 우선
+        for m in re.finditer(r'(<img[^>]+data-aff="([^":]+):([^"]+)"[^>]*>)', out, flags=re.I):
+            full, vendor, key = m.group(1), m.group(2).lower(), m.group(3).strip()
+            href = ""
+            if vendor == "coupang" and cp_map.get(key):
+                href = cp_map[key]
+            elif vendor == "amazon" and amz_map.get(key):
+                href = amz_map[key]
+            if href:
+                wrap = f'<a href="{_html.escape(href)}" target="_blank" rel="noopener nofollow sponsored ugc">{full}</a>'
+                out = out.replace(full, wrap, 1)
+
+        # alt/title 힌트(보조)
+        def _find_href_by_hint(img_tag: str) -> str | None:
+            alt = re.search(r'alt="([^"]+)"', img_tag, flags=re.I)
+            ttl = re.search(r'title="([^"]+)"', img_tag, flags=re.I)
+            hint = (alt.group(1) if alt else "") or (ttl.group(1) if ttl else "")
+            hint = hint.strip().lower()
+            if not hint: return None
+            # exact key
+            if hint in (k.lower() for k in (cp_map or {}).keys()):
+                for k,v in (cp_map or {}).items():
+                    if k.lower()==hint: return v
+            if hint in (k.lower() for k in (amz_map or {}).keys()):
+                for k,v in (amz_map or {}).items():
+                    if k.lower()==hint: return v
+            return None
+
+        imgs = list(re.finditer(r'(<img[^>]+>)', out, flags=re.I))
+        for m in imgs:
+            tag = m.group(1)
+            # 이미 a로 감싼건 skip
+            tail = out[max(0, m.start()-100):m.end()+100]
+            if re.search(r'<a\s+[^>]*>\s*<img[^>]+>\s*</a>', tail, flags=re.I|re.S):
+                continue
+            href = _find_href_by_hint(tag)
+            if href:
+                wrap = f'<a href="{_html.escape(href)}" target="_blank" rel="noopener nofollow sponsored ugc">{tag}</a>'
+                out = out.replace(tag, wrap, 1)
+        return out
+
+    # ========= 5) 리뷰 카테고리: 외부 링크 래핑 + 셀프 히어로 배너 =========
+    is_review = cat in ("movies", "movie", "film", "music", "track", "tracks")
+    if is_review:
+        html = _wrap_first_n_imgs_with_external_link(html, n=2)
+
+    # 목록→본문 클릭 배너(둘 다 삽입: WP/Blogger)
+    html = _inject_selflink_banner_top(html, "__SELF_URL__", hero_url)
+
+    # ========= 6) 제휴 블록 삽입 + 404 방지 링크화 =========
     try:
-        # 제휴 박스
         block = render_affiliate_items_block(category)
         if "{AFFILIATE_ITEMS}" in html:
             html = html.replace("{AFFILIATE_ITEMS}", block)
@@ -3508,15 +3568,23 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     except Exception as e:
         print("[WARN] affiliate block render failed:", e)
 
+    # 제휴 이미지 강제 링크화
     try:
-        html = inject_seo_meta(title, html, hero_url_final, keywords=seed_kw)
+        html = _linkify_affiliate_images(html, coupang_links or {}, amazon_links or {})
+    except Exception as e:
+        print("[WARN] affiliate linkify failed:", e)
+
+    # ========= 7) SEO/CTA/품질 보강 =========
+    hero_final = hero_url or get_first_image_src(html)
+    try:
+        html = inject_seo_meta(title, html, hero_final, keywords=seed_kw)
         html = inject_cta_box(html, category, title, after_n=-1)
         html = strengthen_body_for_quality(html, category, title)
         html = humanize_text(html)
         html = attach_sources_if_needed(category, html)
     except Exception as e:
         print("[WARN] quality/seo pipeline failed:", e)
-
+                
     # 8) 광고/제휴 사본 분기  ← 반드시 Blogger 로직보다 위에 위치
     ads_cfg = (cfg.get("ads") or {}).get("adsense") or {}
     ads_client, ads_slot = ads_cfg.get("client"), ads_cfg.get("slot")
@@ -3641,7 +3709,16 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 post_id = post.get("id")
                 post_url = post.get("url")
                 print("[DEBUG] blogger_id:", post_id, "blogger_url:", post_url)
-                print("Blogger OK:", post_url)
+                # 게시 후: __SELF_URL__ 치환(배너), 외부 a태그는 손대지 않음
+                if post_id and post_url:
+                    updated_html = html_bt.replace("__SELF_URL__", post_url)
+                    service.posts().update(
+                        blogId=cfg["blogger"]["blog_id"],
+                        postId=post_id,
+                        body={"kind":"blogger#post","id":post_id,"title":title,"content":updated_html},
+                        publish=cfg["blogger"]["publish"],
+                    ).execute()
+                    print("Blogger OK:", post_url)
             except Exception as e:
                 import traceback
                 print("[WARN] Blogger publish failed:", e)
