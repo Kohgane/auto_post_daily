@@ -1602,7 +1602,56 @@ def build_affiliate_items(category: str, products: list) -> str:
     )
 
 def render_affiliate_items_block(category: str) -> str:
-    return build_affiliate_items(category, get_products(category))
+    """
+    카테고리별 추천 아이템 카드 3장.
+    - 이미지 클릭 → 외부 링크(쿠팡 우선, 없으면 아마존)
+    - 모든 링크 rel="noopener nofollow" target="_blank"
+    - 카테고리 없으면 공용 3개
+    """
+    cat = (category or "").lower().strip()
+
+    CANDIDATES = {
+        "tech": [
+            {"name":"Keychron K2 Pro", "img":"https://images.unsplash.com/photo-1517336714731-489689fd1ca8?q=80&w=1200", "coupang":"{{COUPANG_KEYCHRON_K2}}", "amazon":"{{AMZ_KEYCHRON_K2}}"},
+            {"name":"Logitech MX Master 3S", "img":"https://images.unsplash.com/photo-1518770660439-4636190af475?q=80&w=1200", "coupang":"{{COUPANG_MX3S}}", "amazon":"{{AMZ_MX3S}}"},
+            {"name":"Anker 735 GaN II", "img":"https://images.unsplash.com/photo-1510552776732-01acc9a4c5a2?q=80&w=1200", "coupang":"{{COUPANG_ANKER735}}", "amazon":"{{AMZ_ANKER735}}"},
+        ],
+        "photography": [
+            {"name":"Sony α7C II", "img":"https://images.unsplash.com/photo-1468071174046-657d9d351a40?q=80&w=1200", "coupang":"{{COUPANG_A7C2}}","amazon":"{{AMZ_A7C2}}"},
+            {"name":"Fujifilm X100VI", "img":"https://images.unsplash.com/photo-1516035069371-29a1b244cc32?q=80&w=1200", "coupang":"{{COUPANG_X100VI}}","amazon":"{{AMZ_X100VI}}"},
+            {"name":"Sigma 24-70 f/2.8", "img":"https://images.unsplash.com/photo-1495707902674-30da2f2a9d87?q=80&w=1200","coupang":"{{COUPANG_SIGMA2470}}","amazon":"{{AMZ_SIGMA2470}}"},
+        ],
+        "music": [
+            {"name":"Sony WH-1000XM5", "img":"https://images.unsplash.com/photo-1518443895914-6bf7967a6b36?q=80&w=1200", "coupang":"{{COUPANG_XM5}}","amazon":"{{AMZ_XM5}}"},
+            {"name":"Apple AirPods Pro 2", "img":"https://images.unsplash.com/photo-1600287084800-9bb4b0a7a47b?q=80&w=1200", "coupang":"{{COUPANG_AIRPODSPRO2}}","amazon":"{{AMZ_AIRPODSPRO2}}"},
+            {"name":"Fiio K7 DAC/Amp", "img":"https://images.unsplash.com/photo-1518444081781-0a1f0e3b5713?q=80&w=1200", "coupang":"{{COUPANG_FIIOK7}}","amazon":"{{AMZ_FIIOK7}}"},
+        ],
+        "movies": [
+            {"name":"LG OLED C3 55\"", "img":"https://images.unsplash.com/photo-1588345921523-4c01d3b35a24?q=80&w=1200", "coupang":"{{COUPANG_LG_C3}}","amazon":"{{AMZ_LG_C3}}"},
+            {"name":"NVIDIA Shield TV", "img":"https://images.unsplash.com/photo-1584907797070-81749a7e6f00?q=80&w=1200", "coupang":"{{COUPANG_SHIELD}}","amazon":"{{AMZ_SHIELD}}"},
+            {"name":"Sony HT-A3000", "img":"https://images.unsplash.com/photo-1587614203976-365c74645e83?q=80&w=1200", "coupang":"{{COUPANG_HTA3000}}","amazon":"{{AMZ_HTA3000}}"},
+        ],
+    }
+
+    items = CANDIDATES.get(cat) or CANDIDATES.get("tech")  # 기본 tech 셋
+    cards = []
+    for it in items[:3]:
+        href = (it.get("coupang") or "").strip() or (it.get("amazon") or "").strip() or "#"
+        img  = it.get("img") or "https://picsum.photos/800/500"
+        name = it.get("name") or "추천 아이템"
+        cards.append(
+            f'<a href="{href}" target="_blank" rel="noopener nofollow" '
+            f'style="display:inline-block;margin:8px;text-decoration:none">'
+            f'<img src="{img}" alt="{name}" style="width:280px;height:180px;object-fit:cover;border-radius:14px;display:block"/>'
+            f'<div style="text-align:center;margin-top:6px;font-weight:600">{name}</div>'
+            f'</a>'
+        )
+    return (
+        '<div class="affiliates" style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center;'
+        'margin:24px 0 8px 0">'
+        + "".join(cards) + "</div>"
+        '<p style="text-align:center;color:#777;font-size:0.9em">※ 제휴 링크가 포함되어 있습니다.</p>'
+    )
 
 def _insert_after_paragraph(html: str, snippet: str, after_n: int = 2) -> str:
     try:
@@ -3219,15 +3268,18 @@ def generate_post(category, cfg_auto):
     cat = (category or "").lower().strip()
     # 리뷰형 4종
     def _wrap_bilingual(t_en, b_en, t_ko, b_ko, iq, kw):
-        combined = (
-            "<!--BILINGUAL_READY-->"
+        full_body = (
             "<div class='bilingual'>"
-            f"<section class='section-en'><h2>[EN] {t_en}</h2>{b_en}</section>"
+            "<section class='section-en'>"
+            f"{b_en}"   # 제목은 밖에서 title로만 사용, 섹션 안에서는 헤딩 반복 X
+            "</section>"
             "<hr style='margin:2em 0;border:0;border-top:2px dashed #ccc'/>"
-            f"<section class='section-ko'><h2>[KO] {t_ko}</h2>{b_ko}</section>"
+            "<section class='section-ko'>"
+            f"{b_ko}"
+            "</section>"
             "</div>"
         )
-        return t_en, combined, _safe_img_query(iq), (kw or [])
+        return t_en, full_body, _safe_img_query(iq), (kw or [])
 
     if cat == "movies":
         try:
@@ -3335,56 +3387,46 @@ import re
 from bs4 import BeautifulSoup
 
 def _extract_external_targets_from_body(html: str) -> list[str]:
-    """
-    본문 안의 외부 링크 후보(TMDB/YouTube 등)를 수집.
-    우선순위: TMDB → YouTube → 기타 외부.
-    """
     import re
     if not html:
         return []
     urls = re.findall(r'href="(https?://[^"]+)"', html, flags=re.I)
     if not urls:
         return []
-    # 우선순위 정렬: tmdb > youtube > 나머지
+    # tmdb > youtube > 기타 우선순위
     def score(u: str) -> int:
         lu = u.lower()
-        if "themoviedb.org" in lu:
-            return 0
-        if "youtube.com" in lu or "youtu.be" in lu:
-            return 1
+        if "themoviedb.org" in lu: return 0
+        if "youtube.com" in lu or "youtu.be" in lu: return 1
         return 2
-    urls_sorted = sorted(dict.fromkeys(urls), key=score)
-    return urls_sorted
+    out = sorted(dict.fromkeys(urls), key=score)
+    return out
 
 def _wrap_first_n_images_with_links(html: str, targets: list[str], n: int = 2) -> str:
-    """
-    링크가 없는 <img> 중 앞에서 n개를 targets 순서에 맞춰 <a href="...">로 감싼다.
-    이미 <a>안에 있는 이미지는 건드리지 않음.
-    """
     import re
     if not html or not targets:
         return html
 
-    # 이미 a로 감싼 img는 제외하고, '맨 바깥'의 img만 검색
+    # 이미 a로 감싸진 img는 건드리지 않음
     img_pat = re.compile(r'(?<!</a>)\s*(<img[^>]+>)', flags=re.I)
     out = html
-    count = 0
+    used = 0
 
     def repl(m):
-        nonlocal count
+        nonlocal used
         img = m.group(1)
-        # 이미 a로 감싸진 img는 스킵 (간단 보호)
+        # 간단 보호: 이미 감싸져 있으면 그대로 두기
         if re.search(r'<a[^>]*>\s*' + re.escape(img) + r'\s*</a>', out, flags=re.I | re.S):
             return img
-        if count >= min(n, len(targets)):
+        if used >= min(n, len(targets)):
             return img
-        href = targets[count]
-        count += 1
+        href = targets[used]
+        used += 1
         return f'<a href="{href}" target="_blank" rel="noopener nofollow">{img}</a>'
 
     out = img_pat.sub(repl, out)
     return out
-
+            
 # ─────────────────────────────────────────────────────────
 # 7) process_generated_post 중 핵심 단계 (REPLACE 이 블록)
 # ─────────────────────────────────────────────────────────
