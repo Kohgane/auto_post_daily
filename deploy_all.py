@@ -3195,155 +3195,85 @@ def _call_legacy_generate(category, cfg_auto):
 # --- 포스트 생성: 동적 본문 + 레거시 병합 ----------------------------------------
 def generate_post(category, cfg_auto):
     """
-    1) 영화·음악: reviews_dynamic의 bilingual → 실패 시 단일빌더 → 최종 폴백은 dynamic/legacy
-    2) 그 외: content_dynamic.build_dynamic_body_bilingual()
-    3) 항상 (title, body_html, img_query, seed_kw) 형태로 반환
+    1) 영화/음악 → reviews_dynamic의 'bilingual' 빌더 사용(크롤링 기반 리뷰)
+       - 여기서는 EN 본문만 반환하고,
+       - KO 본문은 cfg_auto['__ko_override']로 넘겨서 process_generated_post()가 병치하게 함
+    2) 그 외 카테고리 → content_dynamic의 bilingual 빌더 (일반 에세이형)
+    3) 실패 시 __legacy_generate_post_text()로 폴백
+    4) 반환은 항상 (title_en, body_en, img_query, seed_kw)
     """
     import re
-    from content_dynamic import pick_img_query as _pick_img
-    title = f"{category} starter"; body = ""; img_query = category; seed_kw = []
-    cat = (category or "").lower().strip()
+    from content_dynamic import build_dynamic_body_bilingual, build_dynamic_body, pick_img_query
 
-    # ---- 레거시 시드 (폴백 대비) ----
+    # --- KO 오버라이드 항상 초기화 ---
+    if isinstance(cfg_auto, dict):
+        cfg_auto.pop("__ko_override", None)
+
+    def _set_ko_override(t_ko: str, b_ko: str):
+        """process_generated_post()가 읽을 수 있게 한국어 본문을 전달"""
+        if isinstance(cfg_auto, dict):
+            cfg_auto["__ko_override"] = {"title": t_ko or "", "body": b_ko or ""}
+
+    # --- 0) 레거시 시드 확보(최종 폴백시 사용) ---
     try:
         res = __legacy_generate_post_text(category, cfg_auto)
         if isinstance(res, (tuple, list)):
             if len(res) == 4:
-                title_legacy, body_legacy, imgq_legacy, kw_legacy = res
+                tl, bl, iql, kwl = res
             elif len(res) == 3:
-                title_legacy, body_legacy, kw_legacy = res
-                imgq_legacy = f"{title_legacy} {category} " + " ".join(kw_legacy or [])
+                tl, bl, kwl = res
+                iql = f"{tl} {category} " + " ".join(kwl or [])
             else:
-                title_legacy, body_legacy = res[0], res[1]
-                imgq_legacy, kw_legacy = f"{category}", []
+                tl, bl = res[0], res[1]
+                iql, kwl = f"{category}", []
         else:
-            title_legacy, body_legacy, imgq_legacy, kw_legacy = f"{category} starter", "", f"{category}", []
+            tl, bl, iql, kwl = f"{category} starter", "", category, []
     except Exception as e:
         print("[WARN] legacy seed fail:", e)
-        title_legacy, body_legacy, imgq_legacy, kw_legacy = f"{category} starter", "", f"{category}", []
-
-    # --- 공용 안전 함수(레거시에 이미 있음 가정) ---
-    try:
-        _safe = _safe_img_query  # 존재 확인
-    except NameError:
-        def _safe_img_query(q):
-            import re
-            if not isinstance(q, str):
-                q = " ".join([str(x) for x in (q or [])])
-            q = re.sub(r"[^\w\s]", " ", q, flags=re.U)
-            q = re.sub(r"\s+", " ", q).strip()
-            return q or "photo"
-
-    # --- 0) 레거시 시드 확보(항상 성공하도록 방어) ---
-
-    # --- KO 오버라이드 잔재 제거(섞임 방지) ---
-    if isinstance(cfg_auto, dict):
-        cfg_auto.pop("__ko_override", None)
+        tl, bl, iql, kwl = f"{category} starter", "", category, []
 
     cat = (category or "").lower().strip()
 
-    # 작은 유틸: EN/KO 병치 템플릿(일관된 마크업)
-    def _bilingual(en_title, en_html, ko_title, ko_html):
-        # 빈 공백/줄바꿈 최소화
-        def tight(s):
-            s = re.sub(r"\n{3,}", "\n\n", s or "")
-            s = re.sub(r"\s{3,}", "  ", s)
-            return s.strip()
-        en_html = tight(en_html)
-        ko_html = tight(ko_html)
-        return (
-            "<div class='bilingual'>"
-            "<section class='section-en'>"
-            f"<h2>[EN] {en_title}</h2>"
-            f"{en_html}"
-            "</section>"
-            "<hr style='margin:2em 0;border:0;border-top:2px dashed #ccc'/>"
-            "<section class='section-ko'>"
-            f"<h2>[KO] {ko_title}</h2>"
-            f"{ko_html}"
-            "</section>"
-            "</div>"
-        )
-
-    cat = (category or "").lower().strip()
-    # 리뷰형 4종
-    def _wrap_bilingual(t_en, b_en, t_ko, b_ko, iq, kw):
-        full_body = (
-            "<div class='bilingual'>"
-            "<section class='section-en'>"
-            f"{b_en}"   # 제목은 밖에서 title로만 사용, 섹션 안에서는 헤딩 반복 X
-            "</section>"
-            "<hr style='margin:2em 0;border:0;border-top:2px dashed #ccc'/>"
-            "<section class='section-ko'>"
-            f"{b_ko}"
-            "</section>"
-            "</div>"
-        )
-        return t_en, full_body, _safe_img_query(iq), (kw or [])
-
-    if cat == "movies":
+    # ========== 1) 리뷰 카테고리(영화/음악)만 리뷰 엔진 ==========
+    if cat in ("movies", "film"):
         try:
-            from reviews_dynamic import build_movie_review_post_bilingual as B
-            return _wrap_bilingual(*B())
+            from reviews_dynamic import build_movie_review_post_bilingual
+            t_en, b_en, t_ko, b_ko, iq, kw = build_movie_review_post_bilingual()
+            _set_ko_override(t_ko, b_ko)                 # KO는 오버라이드로 전달
+            return t_en, b_en, _safe_img_query(iq), (kw or [])
         except Exception as e:
-            print("[WARN] review(bilingual) failed → fallback:", e)
+            print("[WARN] movie review build failed → fallback dynamic:", e)
 
-    if cat == "music":
+    if cat in ("music", "tracks"):
         try:
-            from reviews_dynamic import build_music_review_post_bilingual as B
-            return _wrap_bilingual(*B())
+            from reviews_dynamic import build_music_review_post_bilingual
+            t_en, b_en, t_ko, b_ko, iq, kw = build_music_review_post_bilingual()
+            _set_ko_override(t_ko, b_ko)
+            return t_en, b_en, _safe_img_query(iq), (kw or [])
         except Exception as e:
-            print("[WARN] review(bilingual) failed → fallback:", e)
+            print("[WARN] music review build failed → fallback dynamic:", e)
 
-    if cat == "travel":
-        try:
-            from content_dynamic import build_travel_review_post_bilingual as B
-            return _wrap_bilingual(*B())
-        except Exception as e:
-            print("[WARN] travel(bilingual) failed → fallback:", e)
-
-    if cat == "kcafes":
-        try:
-            from content_dynamic import build_kcafe_review_post_bilingual as B
-            return _wrap_bilingual(*B())
-        except Exception as e:
-            print("[WARN] kcafes(bilingual) failed → fallback:", e)
-                    
-        # 1-2) 단일(EN/KO 동일) 빌더로라도 구성
-        try:
-            if cat.startswith("mov"):
-                from reviews_dynamic import build_movie_review_post as _mv
-                t, b, iq = _mv()
-            else:
-                from reviews_dynamic import build_music_review_post as _mu
-                t, b, iq = _mu()
-            # EN/KO 동일 본문으로 병치(‘섞임’ 없이 좌우 동일)
-            html = _bilingual(t, b, t, b)
-            return t, html, _safe_img_query(iq), (kwl or [])
-        except Exception as e:
-            print("[WARN] single review build failed → fallback dynamic:", e)
-        # 아래로 내려가 dynamic/legacy 폴백
-
-    # ---- 일반 카테고리: content_dynamic bilingual → single → legacy ----
+    # ========== 2) 그 외 카테고리: 일반(에세이형) 동적 빌더 ==========
     try:
-        from content_dynamic import build_dynamic_body_bilingual
         t_en, b_en, t_ko, b_ko, kw, iq = build_dynamic_body_bilingual(category)
-        return _wrap_bilingual(t_en, b_en, t_ko, b_ko, iq, kw)
+        _set_ko_override(t_ko, b_ko)
+        return t_en, b_en, _safe_img_query(iq), (kw or [])
     except Exception as e:
-        print("[WARN] dynamic bilingual fail → fallback:", e)
-
-    try:
-        from content_dynamic import build_dynamic_body
-        t, b, iq, kw = build_dynamic_body(category)
-        plain = re.sub(r"(?is)<[^>]+>","", b or "").strip()
-        if len(plain) >= 300:
+        print("[WARN] dynamic bilingual fail → try single:", e)
+        try:
+            t, b, iq, kw = build_dynamic_body(category)
+            # 단일 빌더는 KO 오버라이드가 없으므로 빈 문자열로 세팅(중복 병치 방지)
+            _set_ko_override("", "")
             return t, b, _safe_img_query(iq), (kw or [])
-    except Exception as e:
-        print("[WARN] dynamic(single) fail → fallback:", e)
+        except Exception as e2:
+            print("[WARN] dynamic(single) fail → fallback legacy:", e2)
 
-    # ---- 최종 폴백: 레거시 ----
-    img_query = _safe_img_query(imgq_legacy if isinstance(imgq_legacy, str) else f"{title_legacy} {category}")
-    return title_legacy, body_legacy, img_query, (kw_legacy or [])
+    # ========== 3) 최종 폴백: 레거시 ==========
+    seed_kw = kwl or []
+    img_query = _safe_img_query(iql if isinstance(iql, str) else f"{tl} {category}")
+    # KO 오버라이드도 비워둠(레거시 KO는 process에서 알아서)
+    _set_ko_override("", "")
+    return tl, bl, img_query, seed_kw
             
 # --- ADAPTERS: handle legacy/new return shapes safely -------------------------
 
