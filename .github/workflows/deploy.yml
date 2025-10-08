@@ -156,6 +156,10 @@ jobs:
           WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
           BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
           BLOGGER_PUBLISH: 'true'
+          # ▼ 제휴/리뷰 링크에 필수
+          AMAZON_ASSOC_TAG: ${{ secrets.AMAZON_ASSOC_TAG }}  # 네가 세팅해둔 경우
+          COUPANG_ACCESS_KEY: ${{ secrets.COUPANG_ACCESS_KEY }}
+          COUPANG_SECRET_KEY: ${{ secrets.COUPANG_SECRET_KEY }}
         run: |
           set -euo pipefail
           mkdir -p out
