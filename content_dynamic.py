@@ -7,6 +7,8 @@ from datetime import datetime
 import requests
 from bs4 import BeautifulSoup
 
+BUILDERS_KO = {}
+BUILDERS_EN = {}
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122 Safari/537.36"
 
 def _strip_html(s: str) -> str:
@@ -501,7 +503,6 @@ def build_travel_review_post_bilingual():
     img_q = f"{city} {country} city skyline travel"
     seed_kw = [city, country, month, "travel tips"]
     return t_en, "\n".join(b_en), t_ko, "\n".join(b_ko), img_q, seed_kw
-
 
 def build_kcafe_review_post_bilingual():
     """
