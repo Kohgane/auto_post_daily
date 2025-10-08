@@ -3733,7 +3733,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     print("=== DEBUG PREBUILT ===")
     print("TITLE:", title)
     print("IMG_QUERY_SAFE:", safe_q)
-    print("HERO_URL:", hero_url_final)
+    print("HERO_URL:", hero_final)
     print("BODY_EN_PREVIEW:", _first_text(html_en))
     print("HTML_PREVIEW:", _first_text(html, 300))
 
