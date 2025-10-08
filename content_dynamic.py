@@ -109,62 +109,108 @@ def pick_img_query(category: str, title: str, seed_kw: list[str] | None = None) 
 # ─────────────────────────────────────────────────────────────────
 
 def _ko_economy():
-    title = f"금리·물가를 쉽게 읽는 방법 ({_now_tag()})"
-    steps = [
-        "헤드라인 CPI → 근원 CPI 순서로 큰 방향만 먼저 본다",
-        "서비스/주거비 항목 분해: 임대료·임금 민감도 체크",
-        "국채 2년/10년 금리 스프레드로 경기 선행 신호 참고",
-        "실질금리(명목-기대물가)로 금융여건 조이기/풀기 가늠",
-    ]
-    pitfalls = ["한 달치만 보고 방향 단정","기저효과 무시","정책 이벤트 직후 과해석"]
-    body = "\n".join([
-        _p("지표를 외우기보다 ‘읽는 순서’를 만들면 훨씬 쉬워집니다."),
-        _h2("한 번에 읽는 순서"), _ol(steps),
-        _h2("자주 하는 실수"), _ul(pitfalls),
-        _p("핵심: 월간 큰 방향만 확인하고, 주간 루틴으로 세부를 보완하세요."),
-    ])
-    return title, body, ["CPI","CORE","yield","real rate"]
+    title = f"2025 경제 구조 읽기 — 데이터 기반 생존 전략 ({_now_tag()})"
+    parts = []
+    parts.append(_p("경제를 읽는다는 것은 ‘속도보다 순서’를 이해하는 일입니다. 아래는 거시지표·소비패턴·자산배분 관점에서 보는 핵심 포인트입니다."))
+    parts.append(_h2("1) 글로벌 거시 흐름"))
+    parts.append(_ul([
+        "미국: 금리 피크아웃 → 완만한 인하 예상",
+        "중국: 부동산 구조조정 지속, 소비 위축",
+        "한국: 수출 회복세, 내수 둔화 — 2025 상반기 변곡점"
+    ]))
+    parts.append(_h2("2) 소비 및 자산 트렌드"))
+    parts.append(_ul([
+        "MZ세대: 소비보다 경험 중심 투자(음악·전시·여행)",
+        "부동산 → 리츠/조각투자 비중 상승",
+        "달러자산 분산: ETF/머니마켓펀드 선호"
+    ]))
+    parts.append(_h2("3) 투자 포지션 전략"))
+    parts.append(_ul([
+        "현금비중 30% 이상 유지",
+        "기술/에너지 섹터 중심 분산",
+        "환율 변동성 대비 — 달러선물 or 금 ETF 활용"
+    ]))
+    parts.append(_p("핵심: ‘타이밍’보다 ‘구조의 방향’을 잡아라."))
+    kw = ["economy","inflation","macro","investment"]
+    return title, "\n".join(parts), kw
 
 def _en_economy():
-    title = f"How to Read Inflation & Rates Quickly ({_now_tag()})"
-    steps = [
-        "Headline CPI → then Core CPI for sticky pressure",
-        "Decompose services/housing (rent & wage-sensitive items)",
-        "Watch the 2y/10y spread for early-cycle signals",
-        "Use real rate (nominal – expected inflation) as a gauge"
-    ]
-    pitfalls = ["Over-focusing on one month","Ignoring base effects","Over-reading pre/post-FOMC noise"]
-    body = "\n".join([
-        _p("A fixed reading order beats memorizing every data point."),
-        _h2("Fast reading order"), _ol(steps),
-        _h2("Common pitfalls"), _ul(pitfalls),
-        _p("Bottom line: decide the monthly direction, then refine via a weekly routine."),
-    ])
-    return title, body, ["CPI","core","yield curve","real rate"]
+    title = f"Reading 2025 Economy — Data-Driven Survival Playbook ({_now_tag()})"
+    parts = []
+    parts.append(_p("Economic reading is not about speed but sequence. Here's a macro-to-personal framework."))
+    parts.append(_h2("1) Global Macro"))
+    parts.append(_ul([
+        "US: rate peak-out, mild easing ahead",
+        "China: property restructure, muted demand",
+        "Korea: export rebound, domestic slowdown — mid-2025 inflection"
+    ]))
+    parts.append(_h2("2) Consumer & Asset Trends"))
+    parts.append(_ul([
+        "Gen MZ: experience > ownership",
+        "Property → fractional & REIT exposure",
+        "USD assets via ETFs and money-market funds"
+    ]))
+    parts.append(_h2("3) Investment Positioning"))
+    parts.append(_ul([
+        "Keep >30% cash buffer",
+        "Diversify in tech/energy sectors",
+        "Hedge FX via USD futures or gold ETF"
+    ]))
+    parts.append(_p("Principle: structure beats timing."))
+    kw = ["macro","economy","investment","strategy"]
+    return title, "\n".join(parts), kw
 
 def _ko_crypto():
-    title = f"암호화폐: 가격 말고 구조부터 읽는 법 ({_now_tag()})"
-    checks = ["핫/콜드월렛 분리 + 2FA","브리지/스왑 전 수수료·슬리피지 확인","신규 토큰 락업 해제 일정 확인"]
-    onchain = ["활성 지갑 수 추이","거래소 보유량 순증/순감","평균 수수료와 변동성"]
-    body = "\n".join([
-        _p("가격은 ‘결과’고, 리스크는 ‘과정’에서 드러납니다."),
-        _h2("리스크 줄이는 체크리스트"), _ul(checks),
-        _h2("온체인에서 볼 것"), _ul(onchain),
-        _p("과열 구간에서는 수수료/슬리피지/언락 캘린더를 같이 보세요."),
-    ])
-    return title, body, ["wallet","fees","bridge","on-chain"]
+    title = f"비트코인 이후의 전략 — 실전 암호화폐 운영 가이드 ({_now_tag()})"
+    parts = []
+    parts.append(_p("단기 시세보다 '현금 흐름과 리스크 관리'를 중심으로 설계해야 합니다. 아래는 실전 트레이더와 장기 투자자 모두가 적용 가능한 운영 루틴입니다."))
+    parts.append(_h2("1) 포트폴리오 구분"))
+    parts.append(_ul([
+        "단기 트레이드 (10~20%) — 변동성 활용, 명확한 손절 규칙",
+        "중기 스윙 (30~40%) — 트렌드 추종, 펀더멘털 검증",
+        "장기 홀드 (40~60%) — 인플레이션 해지 및 거버넌스 참여"
+    ]))
+    parts.append(_h2("2) 리스크 매니지먼트"))
+    parts.append(_ul([
+        "1포지션 당 2% 룰: 손실 허용치 초과 시 포지션 축소",
+        "스테이블 코인 분리 보관 — USDT / USDC / DAI 분산",
+        "DeFi 이자 수익은 원금 손실 가능성 감안 후 제한적 사용"
+    ]))
+    parts.append(_h2("3) 자동화 & 데이터 소스"))
+    parts.append(_ul([
+        "TradingView 알람 → 텔레그램 봇 자동 통보",
+        "Coingecko API → Google Sheet 연동해 일일 변동률 기록",
+        "포지션 리밸런싱 자동화: 30일 주기 리밸런스 스크립트"
+    ]))
+    parts.append(_p("핵심: 시장을 예측하려 하지 말고, 구조적 손실을 방지하라."))
+    kw = ["bitcoin", "crypto", "defi", "automation"]
+    return title, "\n".join(parts), kw
 
 def _en_crypto():
-    title = f"Crypto: Read the Structure, Not Just Price ({_now_tag()})"
-    checks = ["Split hot/cold wallets + 2FA","Check bridge/swap fees & slippage","Review token unlock/vesting schedules"]
-    onchain = ["Active wallets trend","Exchange reserves up/down","Avg fees & volatility"]
-    body = "\n".join([
-        _p("Price is an outcome; risk lives in the process."),
-        _h2("Risk-reduction checklist"), _ul(checks),
-        _h2("On-chain signals to watch"), _ul(onchain),
-        _p("In overheated markets: always check fees, slippage, and unlock calendars together."),
-    ])
-    return title, body, ["wallet","fees","bridge","on-chain"]
+    title = f"Beyond Bitcoin — Practical Crypto Management Guide ({_now_tag()})"
+    parts = []
+    parts.append(_p("Focus less on prediction and more on protecting structure and liquidity."))
+    parts.append(_h2("1) Portfolio Layers"))
+    parts.append(_ul([
+        "Short-term trades (10–20%) — strict stops, volatility plays",
+        "Swing positions (30–40%) — trend-following, fundamental filters",
+        "Long-term holds (40–60%) — inflation hedge & governance"
+    ]))
+    parts.append(_h2("2) Risk Management"))
+    parts.append(_ul([
+        "2% rule per position",
+        "Diversify stablecoins (USDT / USDC / DAI)",
+        "DeFi yield farming: limited use, monitor impermanent loss"
+    ]))
+    parts.append(_h2("3) Automation & Data"))
+    parts.append(_ul([
+        "TradingView alerts → Telegram bot feed",
+        "Coingecko API → Google Sheets daily sync",
+        "Auto rebalance every 30 days"
+    ]))
+    parts.append(_p("Principle: defense first, alpha second."))
+    kw = ["bitcoin", "crypto", "defi", "risk management"]
+    return title, "\n".join(parts), kw
 
 # --- TECH (KO/EN) 확장 버전 ---
 def _ko_tech():
@@ -233,6 +279,109 @@ def _en_tech():
     kw = ["automation","gmail filter","zapier","weekly reset"]
     return title, body, kw
 
+def _ko_kbeauty():
+    title = f"K-Beauty 루틴 & 브랜드 전략 — 글로벌 감성 트렌드 ({_now_tag()})"
+    parts = []
+    parts.append(_p("K-Beauty는 '과학적 감성'을 중심으로 진화하고 있습니다. 아래는 브랜드·셀러·소비자 관점 모두에 적용 가능한 최신 루틴입니다."))
+    parts.append(_h2("1) 기본 구조"))
+    parts.append(_ul([
+        "3단계 루틴: 클렌징 → 토너/앰플 → 보습/UV",
+        "성분 중심 트렌드: 레티놀, 펩타이드, 판테놀",
+        "패키징/향의 ‘감각적 스토리텔링’ 강화"
+    ]))
+    parts.append(_h2("2) 해외 시장 확장 포인트"))
+    parts.append(_ul([
+        "성분 표기 투명성 — INCI 기반",
+        "비건 인증 / Cruelty-free 마크 필수",
+        "SNS 바이럴은 ‘Before/After’ 시각화 중심"
+    ]))
+    parts.append(_h2("3) 실전 판매 전략"))
+    parts.append(_ul([
+        "TikTok Shop: 짧은 사용감 클립 + 자막 강조",
+        "Amazon US: A+ 콘텐츠 등록 + 전성분 이미지화",
+        "스마트스토어: 리뷰·사진·영상 큐레이션 자동화"
+    ]))
+    parts.append(_p("핵심: 성분이 아니라 ‘감각의 결과’를 팔아라."))
+    kw = ["kbeauty", "skincare", "trend", "branding"]
+    return title, "\n".join(parts), kw
+
+def _en_kbeauty():
+    title = f"K-Beauty Routine & Brand Playbook — Global Sensory Trend ({_now_tag()})"
+    parts = []
+    parts.append(_p("K-Beauty evolves through ‘scientific emotion’ — data-backed empathy."))
+    parts.append(_h2("1) Core Routine"))
+    parts.append(_ul([
+        "3 steps: cleanse → tone/serum → moisture/SPF",
+        "Ingredient trends: retinol, peptides, panthenol",
+        "Packaging/branding: tactile minimalism & scent stories"
+    ]))
+    parts.append(_h2("2) Global Expansion Tips"))
+    parts.append(_ul([
+        "Full INCI transparency",
+        "Vegan / Cruelty-free labeling mandatory",
+        "Viral videos = ‘before/after’ transformation visuals"
+    ]))
+    parts.append(_h2("3) Sales Execution"))
+    parts.append(_ul([
+        "TikTok Shop: sensory short clips + captions",
+        "Amazon A+: ingredient storytelling in image panels",
+        "Naver SmartStore: auto-review curation"
+    ]))
+    parts.append(_p("Sell results, not routines."))
+    kw = ["kbeauty", "skincare", "branding", "global"]
+    return title, "\n".join(parts), kw
+def _ko_photography():
+    title = f"사진가의 루틴 — 감정·빛·기술의 교차점 ({_now_tag()})"
+    parts = []
+    parts.append(_p("사진은 기술보다 ‘맥락’을 다루는 작업입니다. 장비와 감성의 밸런스를 맞추는 루틴을 아래에 정리했습니다."))
+    parts.append(_h2("1) 장비 세팅"))
+    parts.append(_ul([
+        "RAW 촬영 기본, 화이트밸런스 수동 고정",
+        "렌즈별 색감 프로파일 저장 (24-70 / 35 / 85)",
+        "Lightroom 프리셋은 ‘톤 커브 기준’으로 설계"
+    ]))
+    parts.append(_h2("2) 감정·스토리 연출"))
+    parts.append(_ul([
+        "빛의 방향보다 피사체의 시선 먼저 관찰",
+        "도시/인물/정물별 감정 레퍼런스 보드 운영",
+        "색감 일관성을 위해 LUT·필름룩 라이브러리 구축"
+    ]))
+    parts.append(_h2("3) 콘텐츠 수익화"))
+    parts.append(_ul([
+        "Unsplash / Pexels 업로드 — 포트폴리오 트래픽 확보",
+        "Instagram → 프리셋·사진집 판매 연결",
+        "스마트스토어 → 오리지널 프린트 판매(리미티드 넘버링)"
+    ]))
+    parts.append(_p("핵심: ‘찍는 기술’보다 ‘남기는 이유’가 먼저다."))
+    kw = ["photography", "lightroom", "preset", "storytelling"]
+    return title, "\n".join(parts), kw
+
+def _en_photography():
+    title = f"Photographer’s Routine — Where Emotion Meets Light ({_now_tag()})"
+    parts = []
+    parts.append(_p("Photography is context, not just exposure. Balance technique with intention."))
+    parts.append(_h2("1) Technical Setup"))
+    parts.append(_ul([
+        "Shoot RAW, fix white balance manually",
+        "Lens-specific profiles (24–70 / 35 / 85)",
+        "Tone-curve-first preset design"
+    ]))
+    parts.append(_h2("2) Emotion & Story"))
+    parts.append(_ul([
+        "Observe gaze before light direction",
+        "Use emotion boards by subject (street, portrait, still life)",
+        "Maintain color consistency via LUT/film emulations"
+    ]))
+    parts.append(_h2("3) Monetization"))
+    parts.append(_ul([
+        "Upload to Unsplash/Pexels for reach",
+        "Sell presets or photo zines via social links",
+        "Offer limited prints on SmartStore or Etsy"
+    ]))
+    parts.append(_p("Principle: your reason matters more than your ratio."))
+    kw = ["photography", "storytelling", "preset", "visual design"]
+    return title, "\n".join(parts), kw
+
 def _ko_generic(cat):
     title = f"{cat} — 핵심만 빠르게 정리({datetime.utcnow().year})"
     body = "\n".join([
@@ -251,14 +400,19 @@ def _en_generic(cat):
     ])
     return title, body, ["routine","starter","checklist"]
 
-BUILDERS_KO = {
-    "economy": _ko_economy,
+BUILDERS_KO.update({
     "crypto": _ko_crypto,
-}
-BUILDERS_EN = {
-    "economy": _en_economy,
+    "kbeauty": _ko_kbeauty,
+    "photography": _ko_photography,
+    "economy": _ko_economy,
+})
+
+BUILDERS_EN.update({
     "crypto": _en_crypto,
-}
+    "kbeauty": _en_kbeauty,
+    "photography": _en_photography,
+    "economy": _en_economy,
+})
 
 def ensure_rich_length(body_html: str, lang: str) -> str:
     import re
