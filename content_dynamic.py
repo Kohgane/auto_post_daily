@@ -166,6 +166,73 @@ def _en_crypto():
     ])
     return title, body, ["wallet","fees","bridge","on-chain"]
 
+# --- TECH (KO/EN) 확장 버전 ---
+def _ko_tech():
+    title = f"업무 자동화로 하루 1시간 절약하기 — 실전 운영 가이드 ({_now_tag()})"
+    parts = []
+    parts.append(_p("툴을 늘리기보다 ‘흐름을 한 단계 줄이는’ 데서 시작하세요. 아래 순서를 그대로 따라하면 오늘 바로 적용할 수 있습니다."))
+    parts.append(_h2("1) 입력 통로 단순화"))
+    parts.append(_ul([
+        "이메일 → 태그/라벨 3개로만 분류(대기/액션/읽을거리)",
+        "회의 노트 → 동일 템플릿(결정/할 일/메모)으로 고정",
+        "링크 저장 → 1곳으로 일원화(예: Notion Inbox)"
+    ]))
+    parts.append(_h2("2) 자동 분류/라우팅(노코드)"))
+    parts.append(_ul([
+        "Gmail 필터 + 라벨 → To-do로 푸시(Zapier/IFTTT/Make)",
+        "캘린더 요약 → 회의 종료 후 5분 리마인더 + 회의노트 링크",
+        "파일명 규칙 → 업로드 시 규칙 자동변환(YYYYMMDD_프로젝트)"
+    ]))
+    parts.append(_h2("3) 주간 15분 리셋"))
+    parts.append(_ol([
+        "대기/액션 인박스 0 만들기",
+        "다음 주 3대 목표만 재정의",
+        "자동화가 과도/중복인지 점검(한 번에 한 단계만)"
+    ]))
+    parts.append(_h2("실전 예시(초보용)"))
+    parts.append(_ul([
+        "메일 제목에 ‘[액션]’ 포함 → 태그 자동 + Todo로 이동",
+        "회의 끝나면 슬랙에 ‘결정/할 일’만 요약 푸시",
+        "다운로드 폴더 정리 스크립트: 확장자별/날짜별 이동"
+    ]))
+    parts.append(_p("핵심: 자동화는 ‘다음 시작을 빠르게’ 만드는 데만 집중합니다."))
+    body = "\n".join(parts)
+    kw = ["automation","gmail filter","zapier","weekly reset"]
+    return title, body, kw
+
+def _en_tech():
+    title = f"Save ~1h/day with Practical Automation — Field Guide ({_now_tag()})"
+    parts = []
+    parts.append(_p("Start by removing a step from your flow, not by adding tools. Follow the sequence below and you can ship it today."))
+    parts.append(_h2("1) Collapse intake channels"))
+    parts.append(_ul([
+        "Email → only 3 labels (Waiting/Action/Read)",
+        "Meeting notes → one template (Decisions/Actions/Notes)",
+        "Links → a single inbox (e.g., Notion Inbox)"
+    ]))
+    parts.append(_h2("2) No-code routing"))
+    parts.append(_ul([
+        "Gmail filter + label → push to to-do (Zapier/IFTTT/Make)",
+        "Calendar recap → 5-min post-meeting reminder + note link",
+        "Filename rule → normalize on upload (YYYYMMDD_project)"
+    ]))
+    parts.append(_h2("3) Weekly 15-minute reset"))
+    parts.append(_ol([
+        "Zero out Waiting/Action inboxes",
+        "Re-pick top-3 goals for next week",
+        "Check over-automation and duplication (one step at a time)"
+    ]))
+    parts.append(_h2("Starter recipes"))
+    parts.append(_ul([
+        "Subject starts with ‘[Action]’ → label + to-do pipe",
+        "After meeting, push ‘Decisions/Actions’ to Slack",
+        "Downloads folder cleanup: move by date/type"
+    ]))
+    parts.append(_p("Principle: optimize for ‘faster next start’, not novelty."))
+    body = "\n".join(parts)
+    kw = ["automation","gmail filter","zapier","weekly reset"]
+    return title, body, kw
+
 def _ko_generic(cat):
     title = f"{cat} — 핵심만 빠르게 정리({datetime.utcnow().year})"
     body = "\n".join([
