@@ -3762,6 +3762,22 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     def unprotect_affiliate_anchors(s: str, marker: str) -> str:
         return s.replace(f"<{marker}a", "<a").replace(f"</{marker}a>", "</a>")
 
+    def _inject_selflink_banner_top(html: str, url_placeholder: str, hero_url: str | None) -> str:
+        import re, html as _html
+        hero = hero_url or get_first_image_src(html)
+        if not hero:
+            return html
+        banner = (
+            f'<p class="post-hero-self" style="margin:0 0 18px 0">'
+            f'  <a href="{url_placeholder}" class="selflink" rel="noopener">'
+            f'    <img src="{_html.escape(hero)}" alt="" style="max-width:100%;height:auto;border-radius:12px"/>'
+            f'  </a>'
+            f'</p>'
+        )
+        m = re.search(r'(<h[12][^>]*>)', html, flags=re.I)
+        return (html[:m.start()] + banner + html[m.start():]) if m else (banner + html)
+
+
     # --- 0-1) 스켈레톤 꼬리표 제거 ---
     title = re.sub(r"\s*[—-]\s*Practical\s+Starter\s*\(\d{4}\)\s*$", "", title, flags=re.I)
 
@@ -3804,6 +3820,20 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         print("[WARN] enrich_with_images failed:", e)
 
     hero_url = hero_url or get_first_image_src(html_en)
+
+    def _protect_links_and_imgs(s: str):
+        import re
+        ph, i = {}, 0
+        def store(m):
+            nonlocal i
+            key = f"[[PH{i}]]"; ph[key] = m.group(0); i += 1; return key
+        s = re.sub(r"<a\b[^>]*?>.*?</a>", store, s, flags=re.I|re.S)
+        s = re.sub(r"<img\b[^>]*?>",       store, s, flags=re.I|re.S)
+        return s, ph
+
+    def _restore_links_and_imgs(s: str, ph: dict):
+        for k,v in ph.items(): s = s.replace(k, v)
+        return s
 
     # --- 2) KO 본문(오버라이드만 사용) ---
     ko_title = ""
@@ -3866,20 +3896,6 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
             cnt += 1
         return out
 
-    def _inject_selflink_banner_top(s: str, url_placeholder: str, hero: str | None) -> str:
-        """목록→본문 클릭 대체: 최상단에 히어로 self-link 배너 삽입(양 플랫폼 공통)"""
-        hero = hero or get_first_image_src(s)
-        if not hero:
-            return s
-        banner = (
-            f'<p class="post-hero-self" style="margin:0 0 18px 0">'
-            f'<a href="{url_placeholder}" class="selflink" rel="noopener">'
-            f'<img src="{_html.escape(hero)}" alt="" style="max-width:100%;height:auto;border-radius:12px"/></a></p>'
-        )
-        m = re.search(r'(<h[12][^>]*>)', s, flags=re.I)
-        if m: return s[:m.start()] + banner + s[m.start():]
-        return banner + s
-
     def _linkify_affiliate_images(s: str, cp_map: dict, amz_map: dict) -> str:
         """<img data-aff="coupang:키"> / alt,title 힌트 → 딥링크 래핑"""
         out = s
@@ -3921,7 +3937,9 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     # --- 5) 리뷰/제휴 링크 래핑 + self 배너 삽입 ---
     is_review = cat in ("movies","movie","film","music","track","tracks")
     if is_review:
-        html = _wrap_first_n_imgs_with_external_link(html, n=2)
+        ext = _pick_best_external_href(html, coupang_links or {}, amazon_links or {})
+        html = _wrap_first_n_imgs_with_external_link(html, n=2, href=ext)
+
 
     html = _inject_selflink_banner_top(html, "__SELF_URL__", hero_url)
 
@@ -3941,20 +3959,18 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     # --- 7) 품질/SEO 보강(보호 레일로 href 안전 보장) ---
     hero_final = hero_url or get_first_image_src(html)
     try:
-        # 보호
-        html_prot, ph_map = _protect_tags(html)
+        prot, ph = _protect_links_and_imgs(html)
+        prot = inject_seo_meta(title, prot, hero_final, keywords=seed_kw)
+        prot = inject_cta_box(prot, category, title, after_n=-1)
+        prot = strengthen_body_for_quality(prot, category, title)
+        prot = humanize_text(prot)
+        prot = attach_sources_if_needed(category, prot)
+        html = _restore_links_and_imgs(prot, ph)
 
-        # (텍스트 전용 보강)
-        html_prot = inject_seo_meta(title, html_prot, hero_final, keywords=seed_kw)
-        html_prot = inject_cta_box(html_prot, category, title, after_n=-1)
-        html_prot = strengthen_body_for_quality(html_prot, category, title)
-        html_prot = humanize_text(html_prot)
-        html_prot = attach_sources_if_needed(category, html_prot)
-
-        # 복원
-        html = _unprotect_tags(html_prot, ph_map)
     except Exception as e:
         print("[WARN] quality/seo pipeline failed:", e)
+
+    title = re.sub(r"\s*[—-]\s*Practical\s+Starter\s*\(\d{4}\)\s*$", "", title, flags=re.I)
 
     # --- 7-1) 본문 최소 길이 보강(짧으면 간단 섹션 추가) ---
     plain_len = len(re.sub(r"(?is)<[^>]+>", "", html or "").strip())
@@ -3974,6 +3990,46 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
 
     # 퍼블리시 전: 외부/제휴 a 보호
     html_safe = protect_affiliate_anchors(html, _aff_marker)
+
+    def _pick_best_external_href(html: str, aff_cp: dict, aff_amz: dict) -> str | None:
+        import re
+        # data-aff 우선
+        for m in re.finditer(r'<img[^>]+data-aff="([^":]+):([^"]+)"[^>]*>', html, flags=re.I):
+            vendor = m.group(1).lower().strip(); key = m.group(2).strip()
+            if vendor == "coupang" and (aff_cp or {}).get(key): return aff_cp[key]
+            if vendor == "amazon"  and (aff_amz or {}).get(key): return aff_amz[key]
+        # 선호 도메인 (구글류 제외)
+        PATS = (
+            r'https?://(www\.)?coupa\.ng/[^"\']+',
+            r'https?://(www\.)?amazon\.[^/]+/[^"\']+',
+            r'https?://www\.themoviedb\.org/[^"\']+',
+            r'https?://(www\.)?imdb\.com/[^"\']+',
+            r'https?://(music\.)?youtube\.com/[^"\']+',
+            r'https?://(www\.)?youtube\.com/[^"\']+',
+            r'https?://open\.spotify\.com/[^"\']+',
+        )
+        for pat in PATS:
+            m = re.search(pat, html, flags=re.I)
+            if m: return m.group(0)
+        # 그 외, 구글 제외
+        m = re.search(r'href="(https?://(?!www\.google)[^"]+)"', html, flags=re.I)
+        return m.group(1) if m else None
+
+    def _wrap_first_n_imgs_with_external_link(html: str, n: int, href: str) -> str:
+        import re, html as _html
+        if not href: return html
+        out, cnt = html, 0
+        for m in re.finditer(r'(<img[^>]+src="[^"]+"[^>]*>)', out, flags=re.I|re.S):
+            if cnt >= n: break
+            img = m.group(1)
+            # 이미 a로 감싸져 있으면 skip
+            window = out[max(0, m.start()-120):m.end()+120]
+            if re.search(r'<a\s+[^>]*>\s*<img[^>]+>\s*</a>', window, flags=re.I|re.S):
+                continue
+            wrap = f'<a href="{_html.escape(href)}" target="_blank" rel="noopener nofollow sponsored ugc">{img}</a>'
+            out = out.replace(img, wrap, 1)
+            cnt += 1
+        return out
 
     # WP 사본
     html_wp = _prepare_platform_html(html_safe, "wp")
@@ -4053,8 +4109,8 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                             cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
                             cfg["wordpress"]["username"], cfg["wordpress"]["app_password"],
                             wp_id, updated_html
-                        )
-                        print("WP updated(html placeholder → post URL)")
+                    )
+                    print("WP updated: hero self-link replaced")
             except Exception as e:
                 import traceback
                 print("[WARN] WP publish flow failed:", e)
@@ -4091,8 +4147,8 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                         postId=post_id,
                         body={"kind":"blogger#post","id":post_id,"title":title,"content":updated_html},
                         publish=cfg["blogger"]["publish"],
-                    ).execute()
-                    print("Blogger OK:", post_url)
+                ).execute()
+                print("Blogger updated: hero self-link replaced")
             except Exception as e:
                 import traceback
                 print("[WARN] Blogger publish failed:", e)
