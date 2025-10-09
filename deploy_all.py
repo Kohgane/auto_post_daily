@@ -3750,6 +3750,18 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     slug = slugify(title)
     cat = (category or "").lower().strip()
 
+    _aff_marker = "AFF_PROTECT_"
+    
+    def protect_affiliate_anchors(s: str, marker: str) -> str:
+        # 외부/제휴 a 태그를 파괴하지 않도록 임시 보호
+        def repl(m):
+            a = m.group(0)
+            return a.replace("<a", f"<{marker}a").replace("</a>", f"</{marker}a>")
+        return re.sub(r"<a\s+[^>]*href=\"https?://[^\"\']+\"[^>]*>.*?</a>", repl, s, flags=re.I|re.S)
+
+    def unprotect_affiliate_anchors(s: str, marker: str) -> str:
+        return s.replace(f"<{marker}a", "<a").replace(f"</{marker}a>", "</a>")
+
     # --- 0-1) 스켈레톤 꼬리표 제거 ---
     title = re.sub(r"\s*[—-]\s*Practical\s+Starter\s*\(\d{4}\)\s*$", "", title, flags=re.I)
 
