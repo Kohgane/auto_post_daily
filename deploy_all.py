@@ -236,6 +236,122 @@ def _attach_affiliate_links(html_text: str, coupang_links: dict | None, amazon_l
     return out
 # === [/PATCH] ================================================================
 
+# ====== CRAWL UTILS (drop-in) ======
+import re as _re
+import requests as _req
+from bs4 import BeautifulSoup as _BS
+
+_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122 Safari/537.36"
+
+def _http_get(url, timeout=10):
+    r = _req.get(url, headers={"User-Agent": _UA, "Accept-Language":"ko,en;q=0.9"}, timeout=timeout)
+    r.raise_for_status()
+    return r
+
+def _ddg_search(q, n=5):
+    """DuckDuckGo HTML 검색 (API 불필요) → 상위 결과 title/url/desc"""
+    out = []
+    try:
+        r = _http_get("https://duckduckgo.com/html/?q=" + _req.utils.quote(q), timeout=12)
+        soup = _BS(r.text, "html.parser")
+        for res in soup.select("div.result__body"):
+            a = res.select_one("a.result__a")
+            s = res.select_one("a.result__snippet") or res.select_one("div.result__snippet")
+            if not a: 
+                continue
+            href = a.get("href"); 
+            ttl = (a.get_text(" ", strip=True) or "").strip()
+            desc = (s.get_text(" ", strip=True) if s else "").strip()
+            if href and ttl:
+                out.append({"title": ttl, "url": href, "desc": desc})
+            if len(out) >= n:
+                break
+    except Exception as e:
+        print("[WARN] _ddg_search fail:", e)
+    return out
+
+def _extract_main_html(html, base_url):
+    """기사/리뷰 본문 후보 추출: <article> → 대표 content div → p들"""
+    soup = _BS(html, "html.parser")
+
+    # 1) <article>
+    art = soup.select_one("article")
+    if not art:
+        # 2) 흔한 컨테이너
+        for sel in ["div#content", "div.entry-content", "div.post-content", "div.post-body", "section.article-body", "main"]:
+            art = soup.select_one(sel)
+            if art: break
+    if not art:
+        # 3) fallback: 긴 <p> 모음
+        ps = soup.find_all("p")
+        if ps:
+            joined = "\n".join(p.get_text(" ", strip=True) for p in ps[:8])
+            return f"<p>{joined}</p>"
+
+    # 상대링크 절대치환
+    for a in art.find_all("a", href=True):
+        href = a["href"]
+        if href.startswith("/"):
+            a["href"] = _req.compat.urljoin(base_url, href)
+    # 스크립트/광고 잡스러운거 제거
+    for bad in art.select("script, style, noscript, iframe"):
+        bad.decompose()
+    return str(art)
+
+def try_crawl_body_by_title(title: str, category: str) -> str | None:
+    """
+    제목/카테고리 기반으로 리뷰/기사 크롤. 성공 시 HTML(본문) 리턴.
+    실패 시 None.
+    """
+    # 영화/음악은 ‘리뷰’ 위주, 그 외는 ‘가이드/비교/베스트’ 등으로 질의 다양화
+    if category in ("movies", "movie", "film"):
+        queries = [f"{title} review", f"{title} film analysis", f"{title} critics review"]
+    elif category in ("music", "track", "tracks"):
+        queries = [f"{title} review", f"{title} track review", f"{title} song meaning"]
+    else:
+        queries = [f"{title} guide", f"{title} tips", f"{title} review"]
+
+    cands = []
+    for q in queries:
+        cands.extend(_ddg_search(q, n=5))
+
+    # 링크 후보 필터: 블로거/미디움/워드프레스/전문미디어 선호
+    prefer = ["wordpress", "medium", "blogspot", "substack", "metacritic", "rottentomatoes", "pitchfork", "rollingstone", "ign", "theverge", "techradar", "wired", "tomsguide", "tistory"]
+    sorted_cands = sorted(
+        (c for c in cands if c.get("url", "").startswith("http")),
+        key=lambda x: any(p in x["url"] for p in prefer),
+        reverse=True
+    )
+    for it in sorted_cands[:6]:
+        url = it["url"]
+        try:
+            resp = _http_get(url, timeout=10)
+            body = _extract_main_html(resp.text, url)
+            # 최소 길이 체크(너무 짧으면 스킵)
+            if len(_re.sub(r"(?is)<[^>]+>", "", body).strip()) >= 600:
+                # 출처 박스
+                src = f'<div class="ext-source" style="margin:12px 0;color:#666;font-size:0.9em">Source: <a href="{url}" target="_blank" rel="noopener">{_req.utils.requote_uri(url)}</a></div>'
+                return body + src
+        except Exception as e:
+            print("[WARN] crawl try fail:", url, e)
+            continue
+    return None
+
+def better_title(category: str, raw_title: str) -> str:
+    cat = (category or "").lower().strip()
+    t = raw_title.strip()
+    if cat in ("movies", "movie", "film"):
+        # ex) "Review — Asteroid City (2023)"
+        if not _re.search(r"\b[Rr]eview\b", t):
+            t = f"Review — {t}"
+        return t
+    if cat in ("music", "track", "tracks"):
+        if not _re.search(r"\b[Rr]eview\b", t):
+            t = f"Track Review — {t}"
+        return t
+    return t
+# ====== end CRAWL UTILS ======
+
 def load_cfg_from_env():
     return {
         "wordpress": {
@@ -4002,6 +4118,74 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     # --- 3) EN/KO 병치 ---
     page_title, html = build_bilingual_page(title, html_en, ko_title, ko_body, cfg, None)
 
+    # --- [CRAWL FIRST] 제목 보정 + 크롤링으로 본문 채우기 시도 ---
+    title = better_title(cat, title)
+    crawled_html = None
+    try:
+        crawled_html = try_crawl_body_by_title(title, cat)
+    except Exception as e:
+        print("[WARN] crawl step failed:", e)
+    if crawled_html:
+        html_en = crawled_html
+        hero_url = get_first_image_src(html_en) or hero_url
+
+        # --- 크롤링 시도: 리뷰/기사 가져오기 (가능하면 body 덮어쓰기) ---
+    def try_crawl_review_or_article(category: str, title: str) -> str | None:
+        """
+        제목/주제 기반으로 웹 검색 후 snippet 또는 본문 일부 크롤링.
+        리턴된 HTML 스트링이면 본문으로 쓰고, 실패하면 None 리턴.
+        """
+        import requests
+        from bs4 import BeautifulSoup
+
+        # 검색: DuckDuckGo 또는 Google 검색의 상위 3개 링크
+        query = title + " review"
+        # 예: duckduckgo 검색 (기존 _ddg 함수 같은 게 있으면 재사용)
+        snippets = _ddg(query, n=3)  # 너 코드 내부의 네이티브 검색 함수 사용
+        for sn in snippets:
+            url = sn.get("url")
+            if not url or not url.startswith("http"):
+                continue
+            try:
+                resp = requests.get(url, headers={"User-Agent": UA}, timeout=8)
+                if resp.status_code != 200:
+                    continue
+                soup = BeautifulSoup(resp.text, "html.parser")
+                # 본문 추출: <article>, 또는 <div class="content"> 등
+                article = None
+                for sel in ("article", "div#content", "div.entry-content", "div.post-body"):
+                    article = soup.select_one(sel)
+                    if article:
+                        break
+                if not article:
+                    # fallback: 가장 긴 <p> 조합
+                    ps = soup.find_all("p")
+                    if ps:
+                        article = BeautifulSoup("<br/>".join(p.get_text() for p in ps[:5]), "html.parser")
+                if article:
+                    # 내부 상대 링크들은 절대 경로로 변환
+                    for a in article.find_all("a", href=True):
+                        href = a["href"]
+                        if href.startswith("/"):
+                            a["href"] = requests.compat.urljoin(url, href)
+                    return str(article)
+            except Exception as e:
+                # 실패하면 넘어감
+                continue
+        return None
+
+    # 크롤링 본문 시도
+    crawled = None
+    try:
+        crawled = try_crawl_review_or_article(cat, title)
+    except Exception as e:
+        print("[WARN] try_crawl_review failed:", e)
+    if crawled:
+        # 본문 대체 + 이미지 보강
+        html_en = crawled
+        hero_url = get_first_image_src(html_en) or hero_url
+
+
     # --- 4) 리뷰(영화/음악) 이미지 외부링크 강제, self 링크 배너 삽입 ---
     is_review = cat in ("movies", "movie", "film", "music", "track", "tracks")
     if is_review:
@@ -4174,17 +4358,19 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 wp_id = res.get("id"); wp_url = res.get("link")
                 print("WP(REST) OK:", wp_url)
 
-                # 3) self URL 치환(배너), 외부/제휴 링크는 이미 복원돼 있어서 손댈 것 없음
+                # 3) ★ 발행 후: 보호 해제 + self-URL 치환 → 실제 본문 업데이트
                 if wp_id and wp_url:
-                    updated_html = html_wp.replace("__SELF_URL__", wp_url)
+                    updated_html = unprotect_affiliate_anchors(html_wp, _aff_marker)
+                    updated_html = updated_html.replace("__SELF_URL__", wp_url)
+                    # (선택) 한국어 조사지원/교정
+                    updated_html = _fix_en_ko_josa(fix_korean_particles(updated_html))
                     if updated_html != html_wp:
-                        updated_html = _fix_en_ko_josa(fix_korean_particles(updated_html))
                         update_wordpress_post_content(
                             cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
                             cfg["wordpress"]["username"], cfg["wordpress"]["app_password"],
                             wp_id, updated_html
                         )
-                        print("WP updated(html placeholder → post URL)")
+                        print("WP updated(html placeholder → post URL + anchor unprotect)")
             except Exception as e:
                 import traceback
                 print("[WARN] WP publish flow failed:", e)
