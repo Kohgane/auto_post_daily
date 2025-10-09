@@ -237,104 +237,59 @@ def _attach_affiliate_links(html_text: str, coupang_links: dict | None, amazon_l
 # === [/PATCH] ================================================================
 
 # ====== CRAWL UTILS (drop-in) ======
-import re as _re
-import requests as _req
-from bs4 import BeautifulSoup as _BS
+import re, requests
+from bs4 import BeautifulSoup
 
-_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122 Safari/537.36"
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127 Safari/537.36"
 
-def _http_get(url, timeout=10):
-    r = _req.get(url, headers={"User-Agent": _UA, "Accept-Language":"ko,en;q=0.9"}, timeout=timeout)
-    r.raise_for_status()
-    return r
+def _http(url):
+    return requests.get(url, headers={"User-Agent": UA}, timeout=10)
 
-def _ddg_search(q, n=5):
-    """DuckDuckGo HTML 검색 (API 불필요) → 상위 결과 title/url/desc"""
-    out = []
-    try:
-        r = _http_get("https://duckduckgo.com/html/?q=" + _req.utils.quote(q), timeout=12)
-        soup = _BS(r.text, "html.parser")
-        for res in soup.select("div.result__body"):
-            a = res.select_one("a.result__a")
-            s = res.select_one("a.result__snippet") or res.select_one("div.result__snippet")
-            if not a: 
-                continue
-            href = a.get("href"); 
-            ttl = (a.get_text(" ", strip=True) or "").strip()
-            desc = (s.get_text(" ", strip=True) if s else "").strip()
-            if href and ttl:
-                out.append({"title": ttl, "url": href, "desc": desc})
-            if len(out) >= n:
-                break
-    except Exception as e:
-        print("[WARN] _ddg_search fail:", e)
-    return out
+def crawl_snippets_ddg(q, n=4):
+    """DuckDuckGo HTML search, API 없이."""
+    r = _http("https://duckduckgo.com/html/?q=" + requests.utils.quote(q))
+    s = BeautifulSoup(r.text, "html.parser")
+    res = []
+    for a in s.select("a.result__a")[:n]:
+        href = a.get("href")
+        if href and href.startswith("http"):
+            res.append(href)
+    return res
 
-def _extract_main_html(html, base_url):
-    """기사/리뷰 본문 후보 추출: <article> → 대표 content div → p들"""
-    soup = _BS(html, "html.parser")
-
-    # 1) <article>
-    art = soup.select_one("article")
+def extract_main_html(html, base):
+    soup = BeautifulSoup(html, "html.parser")
+    art = soup.select_one("article") or soup.select_one("div.entry-content") or soup.select_one("main")
     if not art:
-        # 2) 흔한 컨테이너
-        for sel in ["div#content", "div.entry-content", "div.post-content", "div.post-body", "section.article-body", "main"]:
-            art = soup.select_one(sel)
-            if art: break
-    if not art:
-        # 3) fallback: 긴 <p> 모음
         ps = soup.find_all("p")
         if ps:
-            joined = "\n".join(p.get_text(" ", strip=True) for p in ps[:8])
-            return f"<p>{joined}</p>"
-
-    # 상대링크 절대치환
-    for a in art.find_all("a", href=True):
+            art = BeautifulSoup("<p>" + "</p><p>".join(p.get_text() for p in ps[:8]) + "</p>", "html.parser")
+    if not art:
+        return ""
+    for a in art.select("a[href]"):
         href = a["href"]
         if href.startswith("/"):
-            a["href"] = _req.compat.urljoin(base_url, href)
-    # 스크립트/광고 잡스러운거 제거
-    for bad in art.select("script, style, noscript, iframe"):
-        bad.decompose()
+            a["href"] = requests.compat.urljoin(base, href)
+    for tag in art.select("script,style,iframe,noscript"):
+        tag.decompose()
     return str(art)
 
-def try_crawl_body_by_title(title: str, category: str) -> str | None:
-    """
-    제목/카테고리 기반으로 리뷰/기사 크롤. 성공 시 HTML(본문) 리턴.
-    실패 시 None.
-    """
-    # 영화/음악은 ‘리뷰’ 위주, 그 외는 ‘가이드/비교/베스트’ 등으로 질의 다양화
-    if category in ("movies", "movie", "film"):
-        queries = [f"{title} review", f"{title} film analysis", f"{title} critics review"]
-    elif category in ("music", "track", "tracks"):
-        queries = [f"{title} review", f"{title} track review", f"{title} song meaning"]
-    else:
-        queries = [f"{title} guide", f"{title} tips", f"{title} review"]
-
-    cands = []
-    for q in queries:
-        cands.extend(_ddg_search(q, n=5))
-
-    # 링크 후보 필터: 블로거/미디움/워드프레스/전문미디어 선호
-    prefer = ["wordpress", "medium", "blogspot", "substack", "metacritic", "rottentomatoes", "pitchfork", "rollingstone", "ign", "theverge", "techradar", "wired", "tomsguide", "tistory"]
-    sorted_cands = sorted(
-        (c for c in cands if c.get("url", "").startswith("http")),
-        key=lambda x: any(p in x["url"] for p in prefer),
-        reverse=True
-    )
-    for it in sorted_cands[:6]:
-        url = it["url"]
-        try:
-            resp = _http_get(url, timeout=10)
-            body = _extract_main_html(resp.text, url)
-            # 최소 길이 체크(너무 짧으면 스킵)
-            if len(_re.sub(r"(?is)<[^>]+>", "", body).strip()) >= 600:
-                # 출처 박스
-                src = f'<div class="ext-source" style="margin:12px 0;color:#666;font-size:0.9em">Source: <a href="{url}" target="_blank" rel="noopener">{_req.utils.requote_uri(url)}</a></div>'
-                return body + src
-        except Exception as e:
-            print("[WARN] crawl try fail:", url, e)
-            continue
+def try_crawl_body_by_title(title, cat):
+    """제목+카테고리로 웹에서 본문 긁기."""
+    qs = [
+        f"{title} review",
+        f"{title} analysis",
+        f"{title} detailed review",
+        f"{cat} {title} article",
+    ]
+    for q in qs:
+        for link in crawl_snippets_ddg(q, n=4):
+            try:
+                r = _http(link)
+                art = extract_main_html(r.text, link)
+                if len(re.sub(r"<[^>]+>", "", art)) > 500:
+                    return art + f'<p style="color:#888;font-size:0.9em">Source: <a href="{link}" target="_blank">{link}</a></p>'
+            except Exception as e:
+                print("[crawl skip]", e)
     return None
 
 def better_title(category: str, raw_title: str) -> str:
@@ -4097,12 +4052,25 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     hero_url = get_first_image_src(body) or None
     html_en = body
     try:
-        if not re.search(r"<img[^>]+>", html_en or "", flags=re.I|re.S):
-            html_en, hero2, _chosen = enrich_with_images(html_en, f"{title} {category} " + " ".join(seed_kw), title, cld_cfg)
-            hero_url = hero_url or hero2
+        if not re.search(r"<img", html_en):
+        try:
+            from unsplash_search import get_unsplash_urls  # 네 util 있으면 그대로
+            imgs = get_unsplash_urls(f"{title} {category}", n=3)
+            for img in imgs:
+                html_en = f'<p><img src="{img}" alt="{title}" style="max-width:100%"/></p>' + html_en
+        except Exception as e:
+            print("[WARN] Unsplash fail:", e)
     except Exception as e:
         print("[WARN] enrich_with_images failed:", e)
     hero_url = hero_url or get_first_image_src(html_en)
+
+    # --- 강제 크롤링 시도 ---
+    crawled_html = try_crawl_body_by_title(title, cat)
+    if crawled_html:
+        html_en = crawled_html
+        print("[CRAWL SUCCESS] body replaced by external article")
+    else:
+        print("[CRAWL FAIL] use local generated body")
 
     # --- 2) KO 본문(오버라이드만) ---
     ko_title, ko_body = "", ""
@@ -4296,7 +4264,8 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         notice_marker=cfg["coupang_notice"].get("marker"),
     )
     # >>> WP 퍼블리시 직전 ‘복원’ <<<
-    html_wp = unprotect_affiliate_anchors(html_wp, _aff_marker)
+    # 1) protect
+    html_wp = protect_affiliate_anchors(html_wp, _aff_marker)
 
     # Blogger 사본
     html_bt = _prepare_platform_html(html_safe, "blogger")
