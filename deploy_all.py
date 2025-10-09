@@ -25,6 +25,122 @@ import base64  # REST Basic Auth
 import os, re, json, time, hmac, hashlib, base64
 from urllib.parse import quote
 
+# === [PATCH] 헬퍼: 제휴 링크/이미지 래핑 & 길이 보강 ==========================
+import re, html as _html
+
+def _ensure_min_length(html_text: str, min_plain: int = 1000) -> str:
+    """본문이 너무 짧을 때(크롤 실패 등) 기본 섹션을 자동 보강."""
+    plain = re.sub(r"(?is)<[^>]+>", " ", html_text or "").strip()
+    if len(plain) >= min_plain:
+        return html_text
+    extra = []
+    extra.append("<h2>요약</h2><p>핵심 아이디어를 짧게 정리했습니다. 아래 실행 체크리스트와 함께 읽어보세요.</p>")
+    extra.append("<h2>실행 체크리스트</h2><ul>"
+                 "<li>오늘 하나만 끝내기</li>"
+                 "<li>주간 15분 리셋</li>"
+                 "<li>태그 7개 이하로 단순화</li>"
+                 "<li>검색 중심 구조 만들기</li>"
+                 "</ul>")
+    extra.append("<h2>참고 자료</h2><p>관련된 기사/리뷰/문서들을 차근히 모아두고, 월 1회 업데이트하세요.</p>")
+    return (html_text or "") + "\n" + "\n".join(extra)
+
+def _wrap_first_n_imgs_with_external_link(html_text: str, n: int = 2) -> str:
+    """
+    리뷰(영화/음악) 본문에서 이미지 2개까지 외부 링크(TMDB/YouTube/Spotify/IMDB 등)로 강제 래핑.
+    이미 a태그로 감싸져 있으면 건드리지 않음.
+    """
+    def _pick_best_external_href(s: str) -> str | None:
+        prefs = [
+            r'https?://(www\.)?themoviedb\.org/[^"\']+',
+            r'https?://(www\.)?imdb\.com/[^"\']+',
+            r'https?://(www\.)?youtube\.com/[^"\']+',
+            r'https?://music\.youtube\.com/[^"\']+',
+            r'https?://open\.spotify\.com/[^"\']+',
+        ]
+        for pat in prefs:
+            m = re.search(pat, s, flags=re.I)
+            if m: return m.group(0)
+        m = re.search(r'href="(https?://[^"]+)"', s, flags=re.I)
+        return m.group(1) if m else None
+
+    href = _pick_best_external_href(html_text or "")
+    if not href:
+        return html_text
+    out = html_text
+    imgs = list(re.finditer(r'(<img[^>]+src="[^"]+"[^>]*>)', out or "", flags=re.I|re.S))
+    cnt = 0
+    for m in imgs:
+        if cnt >= n: break
+        tag = m.group(1)
+        # 이미 링크 감싸짐?
+        window = out[max(0, m.start()-120): m.end()+120]
+        if re.search(r'<a\s+[^>]*>\s*<img[^>]+>\s*</a>', window, flags=re.I|re.S):
+            continue
+        wrap = f'<a href="{_html.escape(href)}" target="_blank" rel="noopener nofollow sponsored ugc">{tag}</a>'
+        out = out.replace(tag, wrap, 1)
+        cnt += 1
+    return out
+
+def _attach_affiliate_links(html_text: str, coupang_links: dict | None, amazon_links: dict | None) -> str:
+    """
+    본문 내 '추천 제품' 이미지/텍스트를 제휴 URL로 강제 연결.
+    - <img data-aff="coupang:키"> 형식 우선
+    - alt/title에 키워드가 있으면 보조 연결
+    - 순수 텍스트 제품명도 링크화
+    """
+    out = html_text or ""
+    cp = coupang_links or {}
+    amz = amazon_links or {}
+
+    # 1) data-aff 우선
+    for m in re.finditer(r'(<img[^>]+data-aff="([^":]+):([^"]+)"[^>]*>)', out, flags=re.I):
+        full, vendor, key = m.group(1), m.group(2).lower(), m.group(3).strip()
+        href = ""
+        if vendor == "coupang" and cp.get(key): href = cp[key]
+        if vendor == "amazon" and amz.get(key): href = amz[key]
+        if href:
+            wrap = f'<a href="{_html.escape(href)}" target="_blank" rel="noopener nofollow sponsored ugc">{full}</a>'
+            out = out.replace(full, wrap, 1)
+
+    # 2) alt/title 힌트
+    def _find_href_by_hint(tag: str) -> str | None:
+        alt = re.search(r'alt="([^"]+)"', tag, flags=re.I)
+        ttl = re.search(r'title="([^"]+)"', tag, flags=re.I)
+        hint = ((alt.group(1) if alt else "") or (ttl.group(1) if ttl else "")).strip().lower()
+        if not hint: return None
+        for k, v in cp.items():
+            if k.lower() == hint: return v
+        for k, v in amz.items():
+            if k.lower() == hint: return v
+        return None
+
+    imgs = list(re.finditer(r'(<img[^>]+>)', out, flags=re.I))
+    for m in imgs:
+        tag = m.group(1)
+        # 이미 a로 감싸짐?
+        win = out[max(0, m.start()-100): m.end()+100]
+        if re.search(r'<a\s+[^>]*>\s*<img[^>]+>\s*</a>', win, flags=re.I|re.S):
+            continue
+        href = _find_href_by_hint(tag)
+        if href:
+            wrap = f'<a href="{_html.escape(href)}" target="_blank" rel="noopener nofollow sponsored ugc">{tag}</a>'
+            out = out.replace(tag, wrap, 1)
+
+    # 3) 텍스트 제품명도 링크화 (정확 일치)
+    name_to_url = {}
+    name_to_url.update(cp); name_to_url.update(amz)
+    for name, url in name_to_url.items():
+        if not name or not url: continue
+        # a태그 안은 건드리지 않기 위해 바깥 텍스트만 교체
+        out = re.sub(
+            rf'(?<!["\>])\b({re.escape(name)})\b(?![^<]*</a>)',
+            rf'<a href="{_html.escape(url)}" target="_blank" rel="noopener nofollow sponsored ugc">\1</a>',
+            out, flags=re.I
+        )
+
+    return out
+# === [/PATCH] ================================================================
+
 def load_cfg_from_env():
     return {
         "wordpress": {
@@ -96,24 +212,6 @@ def _clean_google_redirect(url: str) -> str:
         return unquote(m.group(1))
     return url
 
-def _pick_best_external_href_from_html(s: str) -> str | None:
-    # 최우선: 아마존/쿠팡 (이미 본문 어딘가에 있는 경우)
-    for pat in (r'https?://(www\.)?amazon\.[^/]+/[^"\']+',
-                r'https?://www\.coupang\.com/[^"\']+'):
-        m = re.search(pat, s, flags=re.I)
-        if m: return _clean_google_redirect(m.group(0))
-    # 그 다음: TMDB/YouTube/Spotify/IMDB
-    for pat in (r'https?://www\.themoviedb\.org/[^"\']+',
-                r'https?://(www\.)?youtube\.com/[^"\']+',
-                r'https?://(music\.)?youtube\.com/[^"\']+',
-                r'https?://open\.spotify\.com/[^"\']+',
-                r'https?://(www\.)?imdb\.com/[^"\']+'):
-        m = re.search(pat, s, flags=re.I)
-        if m: return _clean_google_redirect(m.group(0))
-    # 그 외 첫 외부 링크
-    m = re.search(r'href="(https?://[^"]+)"', s, flags=re.I)
-    return _clean_google_redirect(m.group(1)) if m else None
-
 def _wrap_first_n_imgs_with_href(s: str, href: str, n: int = 2) -> str:
     """본문 첫 n개 <img>를 외부 링크로 감싸기 (이미 <a>면 패스)"""
     if not href: return s
@@ -148,24 +246,6 @@ def _inject_selflink_banner_top(s: str, url_placeholder: str, hero: str | None) 
     # 첫 H1/H2 앞에 삽입
     m = re.search(r'(<h[12][^>]*>)', s, flags=re.I)
     return (s[:m.start()] + banner + s[m.start():]) if m else (banner + s)
-
-def _pick_best_external_href(s: str) -> str | None:
-    # 0) 먼저 아마존/쿠팡(내 링크) 노출 우선
-    for pat in (r'https?://(www\.)?amazon\.[^/]+/[^"\']+',
-                r'https?://www\.coupang\.com/[^"\']+'):
-        m = re.search(pat, s, flags=re.I)
-        if m: return clean_google_redirect(m.group(0))
-    # 1) TMDB/YouTube/Spotify/IMDB
-    for pat in (r'https?://www\.themoviedb\.org/[^"\']+',
-                r'https?://(www\.)?youtube\.com/[^"\']+',
-                r'https?://(music\.)?youtube\.com/[^"\']+',
-                r'https?://open\.spotify\.com/[^"\']+',
-                r'https?://(www\.)?imdb\.com/[^"\']+'):
-        m = re.search(pat, s, flags=re.I)
-        if m: return clean_google_redirect(m.group(0))
-    # 2) 그 외 첫 외부링크
-    m = re.search(r'href="(https?://[^"]+)"', s, flags=re.I)
-    return clean_google_redirect(m.group(1)) if m else None
 
 # --- PLATFORM-SPECIFIC CLEANERS ---------------------------------
 import re
@@ -3762,22 +3842,6 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     def unprotect_affiliate_anchors(s: str, marker: str) -> str:
         return s.replace(f"<{marker}a", "<a").replace(f"</{marker}a>", "</a>")
 
-    def _inject_selflink_banner_top(html: str, url_placeholder: str, hero_url: str | None) -> str:
-        import re, html as _html
-        hero = hero_url or get_first_image_src(html)
-        if not hero:
-            return html
-        banner = (
-            f'<p class="post-hero-self" style="margin:0 0 18px 0">'
-            f'  <a href="{url_placeholder}" class="selflink" rel="noopener">'
-            f'    <img src="{_html.escape(hero)}" alt="" style="max-width:100%;height:auto;border-radius:12px"/>'
-            f'  </a>'
-            f'</p>'
-        )
-        m = re.search(r'(<h[12][^>]*>)', html, flags=re.I)
-        return (html[:m.start()] + banner + html[m.start():]) if m else (banner + html)
-
-
     # --- 0-1) 스켈레톤 꼬리표 제거 ---
     title = re.sub(r"\s*[—-]\s*Practical\s+Starter\s*\(\d{4}\)\s*$", "", title, flags=re.I)
 
@@ -3852,50 +3916,6 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     # --- 3) EN/KO 병치 (한 번만) ---
     page_title, html = build_bilingual_page(title, html_en, ko_title, ko_body, cfg, None)
 
-    # --- 4) 리뷰/제휴 링크 래핑 준비 ---
-    def _pick_best_external_href(s: str) -> str | None:
-        """쿠팡/아마존 딥링크 > TMDB/YouTube/Spotify/IMDB > 그 외(구글 제외)"""
-        # 4-1) data-aff 힌트 우선
-        for m in re.finditer(r'<img[^>]+data-aff="([^":]+):([^"]+)"[^>]*>', s, flags=re.I):
-            vendor = m.group(1).lower().strip()
-            key = m.group(2).strip()
-            if vendor == "coupang" and (coupang_links or {}).get(key):
-                return coupang_links[key]
-            if vendor == "amazon" and (amazon_links or {}).get(key):
-                return amazon_links[key]
-        # 4-2) 선호 도메인
-        for pat in (r'https?://www\.themoviedb\.org/[^"\']+',
-                    r'https?://(www\.)?youtube\.com/[^"\']+',
-                    r'https?://(music\.)?youtube\.com/[^"\']+',
-                    r'https?://open\.spotify\.com/[^"\']+',
-                    r'https?://(www\.)?imdb\.com/[^"\']+',
-                    r'https?://(www\.)?coupa\.ng/[^"\']+',
-                    r'https?://(www\.)?amazon\.[^/]+/[^"\']+'):
-            m = re.search(pat, s, flags=re.I)
-            if m:
-                return m.group(0)
-        # 4-3) 그 외, 구글은 제외
-        m = re.search(r'href="(https?://(?!www\.google)[^"]+)"', s, flags=re.I)
-        return m.group(1) if m else None
-
-    def _wrap_first_n_imgs_with_external_link(s: str, n: int = 2) -> str:
-        href = _pick_best_external_href(s)
-        if not href:
-            return s
-        out = s
-        cnt = 0
-        for m in re.finditer(r'(<img[^>]+src="[^"]+"[^>]*>)', out, flags=re.I|re.S):
-            if cnt >= n: break
-            img_tag = m.group(1)
-            # 이미 앵커로 감싼 경우 skip
-            win = out[max(0, m.start()-120):m.end()+120]
-            if re.search(r'<a\s+[^>]*>\s*<img[^>]+>\s*</a>', win, flags=re.I|re.S):
-                continue
-            wrap = f'<a href="{_html.escape(href)}" target="_blank" rel="noopener nofollow sponsored ugc">{img_tag}</a>'
-            out = out.replace(img_tag, wrap, 1)
-            cnt += 1
-        return out
-
     def _linkify_affiliate_images(s: str, cp_map: dict, amz_map: dict) -> str:
         """<img data-aff="coupang:키"> / alt,title 힌트 → 딥링크 래핑"""
         out = s
@@ -3910,19 +3930,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
             if href:
                 wrap = f'<a href="{_html.escape(href)}" target="_blank" rel="noopener nofollow sponsored ugc">{full}</a>'
                 out = out.replace(full, wrap, 1)
-
-        # alt/title 힌트(보조)
-        def _find_href(img_tag: str) -> str | None:
-            alt = re.search(r'alt="([^"]+)"', img_tag, flags=re.I)
-            ttl = re.search(r'title="([^"]+)"', img_tag, flags=re.I)
-            hint = ((alt.group(1) if alt else "") or (ttl.group(1) if ttl else "")).strip().lower()
-            if not hint: return None
-            for k,v in (cp_map or {}).items():
-                if k.lower() == hint: return v
-            for k,v in (amz_map or {}).items():
-                if k.lower() == hint: return v
-            return None
-
+                
         for m in re.finditer(r'(<img[^>]+>)', out, flags=re.I):
             tag = m.group(1)
             tail = out[max(0, m.start()-100):m.end()+100]
@@ -3934,27 +3942,37 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 out = out.replace(tag, wrap, 1)
         return out
 
-    # --- 5) 리뷰/제휴 링크 래핑 + self 배너 삽입 ---
-    is_review = cat in ("movies","movie","film","music","track","tracks")
+        # ================== [PATCH] 본문 후처리 공통 ==================
+    # A) 리뷰 카테고리면 본문 첫 2장 외부링크 강제
+    is_review = cat in ("movies", "movie", "film", "music", "track", "tracks")
     if is_review:
-        ext = _pick_best_external_href(html, coupang_links or {}, amazon_links or {})
-        html = _wrap_first_n_imgs_with_external_link(html, n=2, href=ext)
+        html = _wrap_first_n_imgs_with_external_link(html, n=2)
 
+    # B) 목록→본문 클릭 배너(히어로를 __SELF_URL__에 연결) - 발행 후 실제 URL로 치환함
+    def _inject_selflink_banner_top(s: str, url_placeholder: str, hero: str | None) -> str:
+        hero_src = hero or get_first_image_src(s)
+        if not hero_src:
+            return s
+        banner = (
+            f'<p class="post-hero-self" style="margin:0 0 18px 0">'
+            f'<a href="{url_placeholder}" class="selflink" rel="noopener">'
+            f'<img src="{_html.escape(hero_src)}" alt="" style="max-width:100%;height:auto;border-radius:12px"/></a></p>'
+        )
+        m = re.search(r'(<h[12][^>]*>)', s, flags=re.I)
+        return s[:m.start()] + banner + s[m.start():] if m else banner + s
 
-    html = _inject_selflink_banner_top(html, "__SELF_URL__", hero_url)
+    hero_for_banner = hero_url or get_first_image_src(html)
+    html = _inject_selflink_banner_top(html, "__SELF_URL__", hero_for_banner)
 
-    # --- 6) 제휴 카드 삽입 + 제휴 이미지 강제 링크화 ---
+    # C) 제휴 링크 강제 연결 (쿠팡/아마존)
     try:
-        block = render_affiliate_items_block(category)
-        html = (html.replace("{AFFILIATE_ITEMS}", block)
-                if "{AFFILIATE_ITEMS}" in html else html + "\n" + block)
-    except Exception as e:
-        print("[WARN] affiliate block render failed:", e)
-
-    try:
-        html = _linkify_affiliate_images(html, coupang_links or {}, amazon_links or {})
+        html = _attach_affiliate_links(html, coupang_links or {}, amazon_links or {})
     except Exception as e:
         print("[WARN] affiliate linkify failed:", e)
+
+    # D) 길이 보강(크롤 실패/짧은 글 대비)
+    html = _ensure_min_length(html, min_plain=1000)
+    # =============================================================
 
     # --- 7) 품질/SEO 보강(보호 레일로 href 안전 보장) ---
     hero_final = hero_url or get_first_image_src(html)
@@ -3990,47 +4008,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
 
     # 퍼블리시 전: 외부/제휴 a 보호
     html_safe = protect_affiliate_anchors(html, _aff_marker)
-
-    def _pick_best_external_href(html: str, aff_cp: dict, aff_amz: dict) -> str | None:
-        import re
-        # data-aff 우선
-        for m in re.finditer(r'<img[^>]+data-aff="([^":]+):([^"]+)"[^>]*>', html, flags=re.I):
-            vendor = m.group(1).lower().strip(); key = m.group(2).strip()
-            if vendor == "coupang" and (aff_cp or {}).get(key): return aff_cp[key]
-            if vendor == "amazon"  and (aff_amz or {}).get(key): return aff_amz[key]
-        # 선호 도메인 (구글류 제외)
-        PATS = (
-            r'https?://(www\.)?coupa\.ng/[^"\']+',
-            r'https?://(www\.)?amazon\.[^/]+/[^"\']+',
-            r'https?://www\.themoviedb\.org/[^"\']+',
-            r'https?://(www\.)?imdb\.com/[^"\']+',
-            r'https?://(music\.)?youtube\.com/[^"\']+',
-            r'https?://(www\.)?youtube\.com/[^"\']+',
-            r'https?://open\.spotify\.com/[^"\']+',
-        )
-        for pat in PATS:
-            m = re.search(pat, html, flags=re.I)
-            if m: return m.group(0)
-        # 그 외, 구글 제외
-        m = re.search(r'href="(https?://(?!www\.google)[^"]+)"', html, flags=re.I)
-        return m.group(1) if m else None
-
-    def _wrap_first_n_imgs_with_external_link(html: str, n: int, href: str) -> str:
-        import re, html as _html
-        if not href: return html
-        out, cnt = html, 0
-        for m in re.finditer(r'(<img[^>]+src="[^"]+"[^>]*>)', out, flags=re.I|re.S):
-            if cnt >= n: break
-            img = m.group(1)
-            # 이미 a로 감싸져 있으면 skip
-            window = out[max(0, m.start()-120):m.end()+120]
-            if re.search(r'<a\s+[^>]*>\s*<img[^>]+>\s*</a>', window, flags=re.I|re.S):
-                continue
-            wrap = f'<a href="{_html.escape(href)}" target="_blank" rel="noopener nofollow sponsored ugc">{img}</a>'
-            out = out.replace(img, wrap, 1)
-            cnt += 1
-        return out
-
+    
     # WP 사본
     html_wp = _prepare_platform_html(html_safe, "wp")
     html_wp = inject_ads_and_affiliates(
@@ -4110,7 +4088,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                             cfg["wordpress"]["username"], cfg["wordpress"]["app_password"],
                             wp_id, updated_html
                     )
-                    print("WP updated: hero self-link replaced")
+                    print("WP updated(html placeholder → post URL)")
             except Exception as e:
                 import traceback
                 print("[WARN] WP publish flow failed:", e)
@@ -4141,14 +4119,14 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
 
                 # 배너의 __SELF_URL__ 치환(리뷰 이미지 외부링크는 유지)
                 if post_id and post_url:
-                    updated_html = html_bt.replace("__SELF_URL__", post_url)
+                    updated_html = (html_bt or "").replace("__SELF_URL__", post_url)
                     service.posts().update(
                         blogId=cfg["blogger"]["blog_id"],
                         postId=post_id,
                         body={"kind":"blogger#post","id":post_id,"title":title,"content":updated_html},
                         publish=cfg["blogger"]["publish"],
-                ).execute()
-                print("Blogger updated: hero self-link replaced")
+                    ).execute()
+                    print("Blogger OK:", post_url)
             except Exception as e:
                 import traceback
                 print("[WARN] Blogger publish failed:", e)
