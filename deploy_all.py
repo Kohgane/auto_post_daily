@@ -25,6 +25,73 @@ import base64  # REST Basic Auth
 import os, re, json, time, hmac, hashlib, base64
 from urllib.parse import quote
 
+# ==== SIMPLE CRAWL HELPERS (no external module) ====
+import re, requests
+from bs4 import BeautifulSoup
+from urllib.parse import quote_plus
+
+_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127 Safari/537.36"
+
+def _http(url, params=None, timeout=10):
+    return requests.get(url, params=params, headers={"User-Agent": _UA}, timeout=timeout)
+
+def crawl_snippets_ddg(q, n=4):
+    """DuckDuckGo HTML 검색 결과 링크 몇 개만 뽑기 (API 불필요)."""
+    try:
+        r = _http("https://duckduckgo.com/html/?q=" + quote_plus(q))
+        s = BeautifulSoup(r.text, "html.parser")
+        out = []
+        for a in s.select("a.result__a")[:n]:
+            href = a.get("href")
+            if href and href.startswith("http"):
+                out.append(href)
+        return out
+    except Exception as e:
+        print("[crawl ddg fail]", e)
+        return []
+
+def extract_main_html(html, base_url):
+    """본문 후보만 추출(없으면 p태그 묶음). 스크립트/스타일 제거."""
+    soup = BeautifulSoup(html, "html.parser")
+    art = soup.select_one("article") or soup.select_one("div.entry-content") or soup.select_one("main")
+    if not art:
+        ps = soup.find_all("p")
+        if ps:
+            art = BeautifulSoup("<p>" + "</p><p>".join(p.get_text() for p in ps[:10]) + "</p>", "html.parser")
+    if not art:
+        return ""
+    for tag in art.select("script,style,iframe,noscript"):
+        tag.decompose()
+    # 상대링크 절대화(있을 때만)
+    for a in art.select("a[href]"):
+        href = a["href"]
+        if href.startswith("/"):
+            a["href"] = requests.compat.urljoin(base_url, href)
+    return str(art)
+
+def try_crawl_body_by_title(title, cat):
+    """제목/카테고리로 리뷰/분석 글을 긁어와 500자 이상이면 사용."""
+    queries = [
+        f"{title} review", f"{title} analysis",
+        f"{cat} {title} review", f"{cat} {title} article"
+    ]
+    for q in queries:
+        links = crawl_snippets_ddg(q, n=5)
+        for link in links:
+            try:
+                r = _http(link)
+                art = extract_main_html(r.text, link)
+                if len(re.sub(r"(?is)<[^>]+>", "", art)) >= 500:
+                    footer = f'<p style="color:#888;font-size:0.9em">Source: <a href="{link}" target="_blank" rel="noopener">{link}</a></p>'
+                    return art + footer
+            except Exception as e:
+                print("[crawl skip]", e)
+    return None
+
+# 기존 코드 어딘가에서 호출하는 try_crawl_review가 있다면 아래로 연결(호환용)
+def try_crawl_review(title, cat):
+    return try_crawl_body_by_title(title, cat)
+
 # === [PATCH] 헬퍼: 제휴 링크/이미지 래핑 & 길이 보강 ==========================
 import re, html as _html
 
@@ -4083,6 +4150,21 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     if not ko_title: ko_title = f"{display_name(category)}"
     if not ko_body:  ko_body  = "<p>핵심만 간단히 정리해 드립니다.</p>"
 
+    from urllib.parse import quote_plus as _qp
+
+    def _fallback_img(query: str) -> str:
+        # 1차: 키워드 기반 Unsplash 소스(직접 URL, 모듈 불필요)
+        q = re.sub(r"\s+", " ", (query or "wallpaper")).strip()
+        return f"https://source.unsplash.com/1600x900/?{_qp(q)}"
+
+    def _ensure_at_least_one_image(s: str, query: str, title: str) -> tuple[str, str]:
+        """본문 s에 <img>가 없으면 강제로 1장 삽입. (src, hero) 반환"""
+        if re.search(r"<img\b", s, flags=re.I|re.S):
+            return s, (get_first_image_src(s) or "")
+        src = _fallback_img(query or title)
+        block = f'<p><img src="{_html.escape(src)}" alt="{_html.escape(title)}" style="max-width:100%;height:auto;border-radius:12px"/></p>'
+        return block + s, src
+
     # --- 3) EN/KO 병치 ---
     page_title, html = build_bilingual_page(title, html_en, ko_title, ko_body, cfg, None)
 
@@ -4096,6 +4178,9 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     if crawled_html:
         html_en = crawled_html
         hero_url = get_first_image_src(html_en) or hero_url
+
+    # ---- 강제 이미지 1장 보장 ----
+    html_en, hero_url = _ensure_at_least_one_image(html_en, safe_q, title)
 
         # --- 크롤링 시도: 리뷰/기사 가져오기 (가능하면 body 덮어쓰기) ---
     def try_crawl_review_or_article(category: str, title: str) -> str | None:
@@ -4317,6 +4402,9 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 for old, new in uploaded_map.items():
                     html_wp = html_wp.replace(old, new)
 
+                # (발행 전) 보호
+                html_wp_safe = protect_affiliate_anchors(html_wp, _aff_marker)
+
                 # 2) 발행
                 res = publish_wordpress_rest(
                     cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
@@ -4329,15 +4417,15 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
 
                 # 3) ★ 발행 후: 보호 해제 + self-URL 치환 → 실제 본문 업데이트
                 if wp_id and wp_url:
-                    updated_html = unprotect_affiliate_anchors(html_wp, _aff_marker)
-                    updated_html = updated_html.replace("__SELF_URL__", wp_url)
+                    final_html = unprotect_affiliate_anchors(html_wp_safe, _aff_marker)
+                    final_html = final_html.replace("__SELF_URL__", wp_url)
                     # (선택) 한국어 조사지원/교정
-                    updated_html = _fix_en_ko_josa(fix_korean_particles(updated_html))
+                    updated_html = _fix_en_ko_josa(fix_korean_particles(final_html))
                     if updated_html != html_wp:
                         update_wordpress_post_content(
                             cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
                             cfg["wordpress"]["username"], cfg["wordpress"]["app_password"],
-                            wp_id, updated_html
+                            wp_id, final_html
                         )
                         print("WP updated(html placeholder → post URL + anchor unprotect)")
             except Exception as e:
@@ -4356,6 +4444,8 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 creds = Credentials.from_authorized_user_file("token.json", scopes=["https://www.googleapis.com/auth/blogger"])
                 service = build("blogger", "v3", credentials=creds, cache_discovery=False)
 
+                # (발행 전) 보호
+                html_bt_safe = protect_affiliate_anchors(html_bt, _aff_marker)
                 # 게시 (복원된 html_bt 사용)
                 post = service.posts().insert(
                     blogId=cfg["blogger"]["blog_id"],
@@ -4370,11 +4460,13 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
 
                 # 배너의 __SELF_URL__ 치환
                 if post_id and post_url:
-                    updated_html = (html_bt or "").replace("__SELF_URL__", post_url)
+                    if post_id and post_url:
+                        final_html = unprotect_affiliate_anchors(html_bt_safe, _aff_marker)
+                        final_html = final_html.replace("__SELF_URL__", post_url)
                     service.posts().update(
                         blogId=cfg["blogger"]["blog_id"],
                         postId=post_id,
-                        body={"kind":"blogger#post","id":post_id,"title":title,"content":updated_html},
+                        body={"kind":"blogger#post","id":post_id,"title":title,"content":final_html},
                         publish=cfg["blogger"]["publish"],
                     ).execute()
                     print("Blogger OK:", post_url)
