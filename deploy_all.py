@@ -35,60 +35,85 @@ _UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like
 def _http(url, params=None, timeout=10):
     return requests.get(url, params=params, headers={"User-Agent": _UA}, timeout=timeout)
 
-def crawl_snippets_ddg(q, n=4):
-    """DuckDuckGo HTML 검색 결과 링크 몇 개만 뽑기 (API 불필요)."""
+def _ddg(q: str, n: int = 5):
+    """레거시 호환: DuckDuckGo HTML 검색 (API 불필요) → reviews_dynamic에서 기대하는 형태로 반환"""
     try:
         r = _http("https://duckduckgo.com/html/?q=" + quote_plus(q))
         s = BeautifulSoup(r.text, "html.parser")
         out = []
-        for a in s.select("a.result__a")[:n]:
+        for res in s.select("div.result__body")[:n]:
+            a = res.select_one("a.result__a")
+            if not a: 
+                continue
             href = a.get("href")
+            ttl  = a.get_text(" ", strip=True)
+            dsn  = ""
+            sn = res.select_one("a.result__snippet") or res.select_one("div.result__snippet")
+            if sn: dsn = sn.get_text(" ", strip=True)
             if href and href.startswith("http"):
-                out.append(href)
+                out.append({"title": ttl, "url": href, "desc": dsn})
         return out
     except Exception as e:
         print("[crawl ddg fail]", e)
         return []
+                
+def _fetch_excerpt(url: str) -> str:
+    """레거시 호환: 간단 요약 추출"""
+    try:
+        r = _http(url, timeout=10)
+        html = r.text
+        m = re.search(r'(?is)<meta\s+(?:name|property)=["\'](?:description|og:description)["\']\s+content=["\']([^"\']+)', html)
+        if m: 
+            return m.group(1)[:280]
+        soup = BeautifulSoup(html, "html.parser")
+        for p in soup.select("p"):
+            t = p.get_text(" ", strip=True)
+            if len(t) > 70:
+                return t[:280]
+    except Exception as e:
+        print("[excerpt fail]", e)
+    return ""
 
-def extract_main_html(html, base_url):
-    """본문 후보만 추출(없으면 p태그 묶음). 스크립트/스타일 제거."""
+def _extract_article_block(html: str, base_url: str) -> str:
     soup = BeautifulSoup(html, "html.parser")
     art = soup.select_one("article") or soup.select_one("div.entry-content") or soup.select_one("main")
     if not art:
         ps = soup.find_all("p")
         if ps:
-            art = BeautifulSoup("<p>" + "</p><p>".join(p.get_text() for p in ps[:10]) + "</p>", "html.parser")
-    if not art:
+            return "<p>" + "</p><p>".join(p.get_text(" ", strip=True) for p in ps[:10]) + "</p>"
         return ""
     for tag in art.select("script,style,iframe,noscript"):
         tag.decompose()
-    # 상대링크 절대화(있을 때만)
+    # 상대링크 보정
     for a in art.select("a[href]"):
         href = a["href"]
         if href.startswith("/"):
             a["href"] = requests.compat.urljoin(base_url, href)
     return str(art)
 
-def try_crawl_body_by_title(title, cat):
-    """제목/카테고리로 리뷰/분석 글을 긁어와 500자 이상이면 사용."""
+def try_crawl_body_by_title(title: str, cat: str):
+    """제목/카테고리로 리뷰/기사 긁어서 500자 이상이면 본문으로 사용"""
     queries = [
         f"{title} review", f"{title} analysis",
-        f"{cat} {title} review", f"{cat} {title} article"
+        f"{cat} {title} review", f"{cat} {title} article",
     ]
     for q in queries:
-        links = crawl_snippets_ddg(q, n=5)
-        for link in links:
+        for item in _ddg(q, 6):
+            link = item.get("url")
             try:
                 r = _http(link)
-                art = extract_main_html(r.text, link)
-                if len(re.sub(r"(?is)<[^>]+>", "", art)) >= 500:
+                art = _extract_article_block(r.text, link)
+                plain = re.sub(r"(?is)<[^>]+>", " ", art).strip()
+                if len(plain) >= 500:
                     footer = f'<p style="color:#888;font-size:0.9em">Source: <a href="{link}" target="_blank" rel="noopener">{link}</a></p>'
+                    print("[CRAWL SUCCESS]", link)
                     return art + footer
             except Exception as e:
                 print("[crawl skip]", e)
+    print("[CRAWL FAIL] use local generated body")
     return None
 
-# 기존 코드 어딘가에서 호출하는 try_crawl_review가 있다면 아래로 연결(호환용)
+# 레거시 이름으로도 노출(혹시 다른 곳에서 호출)
 def try_crawl_review(title, cat):
     return try_crawl_body_by_title(title, cat)
 
@@ -4152,18 +4177,21 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
 
     from urllib.parse import quote_plus as _qp
 
-    def _fallback_img(query: str) -> str:
-        # 1차: 키워드 기반 Unsplash 소스(직접 URL, 모듈 불필요)
-        q = re.sub(r"\s+", " ", (query or "wallpaper")).strip()
-        return f"https://source.unsplash.com/1600x900/?{_qp(q)}"
+    def _fallback_img(q: str, title: str) -> str:
+        # 1) picsum (가장 잘 뜸) → 2) Unsplash 간단 featured → 3) placehold
+        cand = [
+            "https://picsum.photos/1600/900.jpg",
+            f"https://source.unsplash.com/featured/1600x900?{_qp((q or title or 'photo').strip())}",
+            "https://placehold.co/1600x900?text=Image",
+        ]
+        return cand[0] if cand else ""
 
-    def _ensure_at_least_one_image(s: str, query: str, title: str) -> tuple[str, str]:
-        """본문 s에 <img>가 없으면 강제로 1장 삽입. (src, hero) 반환"""
-        if re.search(r"<img\b", s, flags=re.I|re.S):
+    def _ensure_one_img(s: str, q: str, title: str) -> tuple[str, str]:
+        if re.search(r"<img\b", s or "", flags=re.I|re.S):
             return s, (get_first_image_src(s) or "")
-        src = _fallback_img(query or title)
+        src = _fallback_img(q, title)
         block = f'<p><img src="{_html.escape(src)}" alt="{_html.escape(title)}" style="max-width:100%;height:auto;border-radius:12px"/></p>'
-        return block + s, src
+        return block + (s or ""), src
 
     # --- 3) EN/KO 병치 ---
     page_title, html = build_bilingual_page(title, html_en, ko_title, ko_body, cfg, None)
@@ -4180,9 +4208,9 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         hero_url = get_first_image_src(html_en) or hero_url
 
     # ---- 강제 이미지 1장 보장 ----
-    html_en, hero_url = _ensure_at_least_one_image(html_en, safe_q, title)
-
-        # --- 크롤링 시도: 리뷰/기사 가져오기 (가능하면 body 덮어쓰기) ---
+    html_en, hero_url = _ensure_one_img(html_en, safe_q, title)
+    
+    # --- 크롤링 시도: 리뷰/기사 가져오기 (가능하면 body 덮어쓰기) ---
     def try_crawl_review_or_article(category: str, title: str) -> str | None:
         """
         제목/주제 기반으로 웹 검색 후 snippet 또는 본문 일부 크롤링.
@@ -4418,6 +4446,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 # 3) ★ 발행 후: 보호 해제 + self-URL 치환 → 실제 본문 업데이트
                 if wp_id and wp_url:
                     final_html = unprotect_affiliate_anchors(html_wp_safe, _aff_marker)
+                    final_html = final_html.replace("__SELF_URL__", wp_url)  # 목록 썸네일 → 본문 이동
                     final_html = final_html.replace("__SELF_URL__", wp_url)
                     # (선택) 한국어 조사지원/교정
                     updated_html = _fix_en_ko_josa(fix_korean_particles(final_html))
