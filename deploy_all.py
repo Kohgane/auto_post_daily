@@ -4053,13 +4053,13 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     html_en = body
     try:
         if not re.search(r"<img", html_en):
-        try:
-            from unsplash_search import get_unsplash_urls  # 네 util 있으면 그대로
-            imgs = get_unsplash_urls(f"{title} {category}", n=3)
-            for img in imgs:
-                html_en = f'<p><img src="{img}" alt="{title}" style="max-width:100%"/></p>' + html_en
-        except Exception as e:
-            print("[WARN] Unsplash fail:", e)
+            try:
+                from unsplash_search import get_unsplash_urls  # 네 util 있으면 그대로
+                imgs = get_unsplash_urls(f"{title} {category}", n=3)
+                for img in imgs:
+                    html_en = f'<p><img src="{img}" alt="{title}" style="max-width:100%"/></p>' + html_en
+            except Exception as e:
+                print("[WARN] Unsplash fail:", e)
     except Exception as e:
         print("[WARN] enrich_with_images failed:", e)
     hero_url = hero_url or get_first_image_src(html_en)
