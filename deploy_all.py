@@ -135,6 +135,94 @@ def build_economy_post(topic="inflation"):
     en_html = "\n".join(parts)
     return en_title, en_html, hero, seed_kw
 
+def build_expert_body(category: str, title: str, base_html: str, min_words: int = 1600) -> str:
+    """
+    경제/테크/암호화폐 같은 '전문' 카테고리는 추가로 다중 소스(RSS/뉴스/공식문서 요약)를 붙여
+    본문을 길고 촘촘하게 만든다. (네트워크 실패 시에도 안전하게 폴백)
+    """
+    cat = (category or "").lower().strip()
+    need_expert = cat in ("economy", "tech", "crypto", "economics")
+    if not need_expert:
+        return base_html
+
+    q = (title or cat).strip()
+    extras = []
+
+    def _rss(url, limit=6):
+        try:
+            r = _http_get(url, timeout=18)
+            if not r: return []
+            import xml.etree.ElementTree as ET
+            root = ET.fromstring(r.text)
+            items = []
+            for it in root.findall(".//item"):
+                t = (it.findtext("title") or "").strip()
+                l = (it.findtext("link") or "").strip()
+                d = (it.findtext("description") or "").strip()
+                if t and l:
+                    items.append((t, l, d))
+                if len(items) >= limit: break
+            return items
+        except Exception:
+            return []
+
+    # 카테고리별 기본 소스 (필요시 추가/교체 가능)
+    feeds = []
+    if cat == "crypto":
+        feeds += [
+            f"https://news.google.com/rss/search?q={requests.utils.quote(q+' crypto OR bitcoin OR ethereum')}&hl=ko&gl=KR&ceid=KR:ko",
+            "https://www.coindesk.com/arc/outboundfeeds/rss/?outputType=xml",
+            "https://cointelegraph.com/rss",
+        ]
+    elif cat in ("tech",):
+        feeds += [
+            f"https://news.google.com/rss/search?q={requests.utils.quote(q+' technology OR AI OR software')}&hl=ko&gl=KR&ceid=KR:ko",
+            "https://www.theverge.com/rss/index.xml",
+            "https://www.techcrunch.com/feed/",
+        ]
+    else:  # economy
+        feeds += [
+            f"https://news.google.com/rss/search?q={requests.utils.quote(q+' economy OR inflation OR rates OR ETF')}&hl=ko&gl=KR&ceid=KR:ko",
+            "https://www.reuters.com/markets/economy/rss",
+        ]
+
+    # 간단 요약 수집
+    notes = []
+    for fu in feeds:
+        for t, l, d in _rss(fu):
+            if not t or not l: 
+                continue
+            ex = _fetch_excerpt(l) or (d[:300] + "…")
+            notes.append(f"<li><a href=\"{_html.escape(l)}\" target=\"_blank\" rel=\"noopener nofollow\">{_html.escape(t)}</a> — { _html.escape(ex or '').strip() }</li>")
+            if len(notes) >= 12:
+                break
+        if len(notes) >= 12:
+            break
+
+    if notes:
+        extras.append(
+            "<h2>[핵심 요약]</h2>"
+            "<p>아래는 최근 신뢰 가능한 소스에서 추린 핵심 포인트입니다.</p>"
+            f"<ul>{''.join(notes)}</ul>"
+        )
+
+    # 구조화 보강 섹션
+    extras.append(
+        "<h2>[해설]</h2>"
+        "<p>핵심 개념과 현재 맥락을 묶어 설명합니다. 표면적인 요약이 아니라 실제 의사결정/실행에 도움이 되도록 정리합니다.</p>"
+        "<h3>왜 중요한가</h3><p>실제 영향 범위(정책/시장/소비자/개발자)를 구분해 서술.</p>"
+        "<h3>숫자/지표</h3><p>지표 정의, 읽는 법(전월비/전년비, 코호트/기간)을 명확하게.</p>"
+        "<h3>실행 체크리스트</h3><ul><li>바로 적용 가능한 3가지</li><li>리스크/대안</li></ul>"
+    )
+
+    out = base_html + "\n" + "\n".join(extras)
+
+    # 최소 단어 수 보장 (간단 확장)
+    if _word_count(out) < min_words:
+        out = _ensure_min_length(out, min_plain=min_words)
+
+    return out
+
 # ========= GENERIC CATEGORY CRAWLER (DuckDuckGo HTML + category whitelist) =========
 import re, requests, html as _html
 from bs4 import BeautifulSoup
@@ -2472,6 +2560,15 @@ def render_affiliate_items_block(category: str, max_items: int = 3, coupang_link
     seeds = _seed_products_for_category(category)
     random.shuffle(seeds)
     seeds = seeds[:max_items]
+    
+    snips = []
+    for q in [f"{kw} 리뷰", f"{kw} review", f"{kw} pros cons", f"{kw} 후기"]:
+        items = _ddg_results(q, 4)[:3]
+        for it in items:
+            ex = _fetch_excerpt(it["url"])
+            if ex: snips.append(ex)
+        if len(snips) >= 3:
+            break
 
     cards = []
     for kw in seeds:
@@ -3757,6 +3854,39 @@ def publish_blogger_with_image(blog_id, title, content, is_draft=False, hero_url
     body = {'kind': 'blogger#post', 'title': title, 'content': content}
     return service.posts().insert(blogId=blog_id, body=body, isDraft=is_draft, fetchImages=True).execute()
 
+def finalize_blogger_post(blog_id: str, post_id: str, post_url: str, html_bt: str) -> None:
+    """
+    1) __SELF_URL__ → 실제 post_url + '#post-body'로 치환
+    2) 첫 이미지가 <a>로 안 감싸져 있으면 감싸기 (post_url#post-body)
+    3) 내용 업데이트 (posts.update)
+    """
+    if not (blog_id and post_id and post_url):
+        return
+    try:
+        target = f"{post_url}#post-body"
+        html_fixed = html_bt or ""
+        # 첫 이미지 래핑 (이미 a로 감싸져 있으면 그대로 둠)
+        if not re.search(r'<a[^>]+>\s*<img[^>]+>\s*</a>', html_fixed, flags=re.I|re.S):
+            html_fixed = re.sub(
+                r'(<img[^>]+src=["\'])([^"\']+)(["\'][^>]*>)',
+                lambda m: f'{m.group(1)}{m.group(2)}{m.group(3)}', 
+                html_fixed, count=1, flags=re.I
+            )
+            html_fixed = re.sub(
+                r'(<img[^>]+src=["\'][^"\']+["\'][^>]*>)',
+                lambda m: f'<a href="{target}" rel="noopener">{m.group(1)}</a>',
+                html_fixed, count=1, flags=re.I
+            )
+        # __SELF_URL__ 치환
+        html_fixed = html_fixed.replace("__SELF_URL__", target)
+
+        svc = _blogger_service()
+        body = {"content": html_fixed}
+        svc.posts().update(blogId=blog_id, postId=post_id, body=body, publish=True).execute()
+        print("[Blogger] post finalized with self link + anchor")
+    except Exception as e:
+        print("[WARN] finalize_blogger_post failed:", e)
+
 # NEW: Blogger 발행 후 URL을 받아 __SELF_URL__ 치환 뒤 즉시 업데이트
 def publish_blogger_with_update(blog_id, title, content, is_draft=False):
     from google.oauth2.credentials import Credentials
@@ -4483,7 +4613,8 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     # --- 3) EN/KO 병치 ---
     page_title, html = build_bilingual_page(title, html_en, ko_title, ko_body, cfg, None)
     html = ensure_post_body_anchor(html)
-
+    # 전문 카테고리(경제/테크/암호화폐)일 땐 본문을 추가로 깊게 보강
+    html = build_expert_body(category, title, html, min_words=1600)
 
     # --- [CRAWL FIRST] 제목 보정 + 크롤링으로 본문 채우기 시도 ---
     title = better_title(cat, title)
