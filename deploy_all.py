@@ -277,6 +277,7 @@ def build_expert_body(category: str, title: str, base_html: str, min_words: int 
     # (기존) bullets/blocks 를 그대로 본문에 붙이던 구간 → (변경) 서술형으로 녹여쓰기
     narr = _weave_excerpts_to_narrative(title or category, notes, lang="ko", want_words=2200)
     html = base_html + "\n" + narr  # 기존 해설/지표/체크리스트는 그대로 더하기
+    aux_urls = []
     if _word_count(html) < 1400 and aux_urls:
         narr = _weave_excerpts_to_narrative(title or category, notes, lang="ko", want_words=min_words)
         html = html + "\n" + narr
