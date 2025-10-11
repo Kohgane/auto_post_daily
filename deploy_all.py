@@ -136,7 +136,6 @@ def build_economy_post(topic="inflation"):
     return en_title, en_html, hero, seed_kw
 
 def _weave_excerpts_to_narrative(topic: str, notes: list[tuple[str,str,str]], lang: str="ko", want_words: int=1800) -> str:
-    def _weave_excerpts_to_narrative(topic: str, notes, lang: str="ko", want_words: int=1800) -> str:
     """
     notes: list of (title, url, excerpt) OR list of dicts like {'title','url','link','excerpt','desc',...}
     다양한 형태가 와도 (t,u,e) 3개로 정규화한다.
