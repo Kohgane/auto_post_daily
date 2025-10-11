@@ -578,6 +578,7 @@ def _prefer_subject_hero(body_html: str, category: str, fallback: str | None = N
     Category-aware hero selection prioritizing on-topic domains.
     """
     import re as _re
+    body_html = _as_str(body_html); category = _as_str(category); fallback = _as_str(fallback) if fallback is not None else None
     body = body_html or ""
     imgs = _re.findall(r'<img[^>]+src="([^"]+)"', body, flags=_re.I|_re.S)
     if not imgs:
@@ -979,6 +980,7 @@ def ensure_post_body_anchor(html: str) -> str:
     Insert <a id="post-body"></a> right after the first H1/H2 so thumbnails can jump to body.
     Idempotent.
     """
+    html = _as_str(html)
     try:
         import re as _re
         s = html or ""
@@ -1049,6 +1051,7 @@ def _force_wrap_first_img_with_link(html: str, href: str) -> str:
     return s.replace(img, f'<a href="{href}" rel="noopener nofollow" style="cursor:pointer">{img}</a>', 1)
 
 def finalize_blogger_selflink(blog_id: str, post_id: str, post_url: str, html_bt: str) -> None:
+    html_bt = _as_str(html_bt); post_url = _as_str(post_url)
     if not (blog_id and post_id and post_url): return
     try:
         target = f"{post_url}#post-body"
@@ -2568,9 +2571,22 @@ def _http_get(url, params=None, timeout=10):
         print("[WARN] _http_get fail:", e)
         return None
 
+def _as_str(x):
+    if isinstance(x, str):
+        return x
+    if x is None:
+        return ""
+    if isinstance(x, (list, tuple)):
+        try:
+            return " ".join(map(str, x))
+        except Exception:
+            return " ".join([str(s) for s in x])
+    return str(x)
+
 # ── BLOGGER: 첫 비주얼 블록을 a로 감싸고, 클릭 차단 CSS 무력화 ──
 import re as _re
 def _wrap_first_visual_block_with_link(html: str, href: str) -> str:
+    html = _as_str(html); href = _as_str(href)
     s = html or ""; target = href or "#"
     # <div class="separator"> 블록 우선
     m = _re.search(r'(<div[^>]*class=["\']separator["\'][^>]*>.*?</div>)', s, flags=_re.I|_re.S)
@@ -2587,6 +2603,7 @@ def _wrap_first_visual_block_with_link(html: str, href: str) -> str:
     return s
 
 def _inject_click_enable_css_for_blogger(html: str) -> str:
+    html = _as_str(html)
     css = ('<style>'
            '.post-body a img{pointer-events:auto!important;cursor:pointer!important}'
            '.post-body a{cursor:pointer!important;display:inline-block!important;position:relative;z-index:2}'
@@ -2619,6 +2636,7 @@ def _extract_main_html(url: str, max_len: int = 8000) -> str | None:
     매우 보수적 메인 추출: 본문 영역 candidates를 단순 정규식으로 긁고 태그만 정리.
     (외부 의존 안 늘리고 '최소 수정' 원칙)
     """
+    url = _as_str(url)
     try:
         r = _http_get(url, timeout=18)
         if not r or not r.text:
@@ -2655,6 +2673,7 @@ def import_or_excerpt_block(url: str, title: str = "", fallback_desc: str = "") 
     아니면 1~2문단 발췌/요약 블록으로 게시 + 원문 링크.
     정책 IMPORT_POLICY에 따라 강제(full_only/excerpt_only) 가능.
     """
+    url = _as_str(url); title = _as_str(title); fallback_desc = _as_str(fallback_desc)
     u = (url or "").strip()
     if not u:
         return ""
@@ -2884,6 +2903,7 @@ def _fill_placeholders(text: str, mapping: dict) -> str:
 '''
 # 첫 번째 <img>만 링크로 감싸기 (발행 전: 플레이스홀더 링크)
 def wrap_first_img_with_link(html: str, post_url: str = "__SELF_URL__") -> str:
+    html = _as_str(html); post_url = _as_str(post_url)
     if not isinstance(html, str) or not html:
         return html or ""
     # 이미 placeholder로 래핑돼 있으면 재래핑 금지
