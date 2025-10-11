@@ -311,6 +311,17 @@ def build_crawled_post(category: str, topic: str | None = None):
     en_html = "\n".join(parts)
 
     en_title = f'{title_tpl.format(topic=topic.capitalize())} ({datetime.utcnow().year})'
+    try:
+        results = _ddg(f"{category} trend 2025", n=5)
+        if results:
+            refs_html = "<h2>📊 Related Articles</h2><ul>"
+            for r in results:
+                refs_html += f"<li><a href='{r['url']}' target='_blank' rel='noopener'>{r['title']}</a></li>"
+            refs_html += "</ul>"
+            html_body += refs_html
+            print(f"[CRAWL OK] added {len(results)} links")
+    except Exception as e:
+        print("[CRAWL WARN]", e)
     seed_kw = [category, topic, "guide","practical","checklist"]
     # --- 길이 보강 (크롤링이 짧을 때) ---
     plain_len = len(re.sub(r"(?is)<[^>]+>", "", en_html or ""))
