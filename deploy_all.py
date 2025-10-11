@@ -186,6 +186,7 @@ def build_expert_body(category: str, title: str, base_html: str, min_words: int 
     경제/테크/암호화폐는 다중 RSS/뉴스에서 요점 10~12개 뽑아 요약 블록 + 해설/체크리스트를 붙인다.
     네트워크 실패 시에도 최소 길이를 보장한다.
     """
+    notes = []
     import xml.etree.ElementTree as ET
     cat = (category or "").lower().strip()
     need = cat in ("economy", "economics", "tech", "crypto")
@@ -242,6 +243,7 @@ def build_expert_body(category: str, title: str, base_html: str, min_words: int 
                 count += 1
             if count >= 12:   # 12~15 권장
                 break
+            notes.append((title, url, excerpt))
         if count >= 12:
             break
 
@@ -249,7 +251,7 @@ def build_expert_body(category: str, title: str, base_html: str, min_words: int 
     if blocks:
         extras.append('<h2>핵심 자료(전문 수입/발췌)</h2>' + "\n".join(blocks))
     # 나머지 '해설/지표/체크리스트' 섹션은 네 기존 코드 그대로 유지
-
+    
     # (기존) bullets/blocks 를 그대로 본문에 붙이던 구간 → (변경) 서술형으로 녹여쓰기
     narr = _weave_excerpts_to_narrative(title or category, notes, lang="ko", want_words=2200)
     html = base_html + "\n" + narr + "\n" + 기타_해설_섹션  # 기존 해설/지표/체크리스트는 그대로 더하기
