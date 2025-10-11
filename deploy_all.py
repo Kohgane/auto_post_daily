@@ -25,97 +25,297 @@ import base64  # REST Basic Auth
 import os, re, json, time, hmac, hashlib, base64
 from urllib.parse import quote
 
-# ==== SIMPLE CRAWL HELPERS (no external module) ====
-import re, requests
+# ========= ECONOMY CRAWLER (DuckDuckGo HTML + 도메인 화이트리스트) =========
+import re, requests, html as _html
 from bs4 import BeautifulSoup
-from urllib.parse import quote_plus
+from urllib.parse import quote_plus, urljoin
 
-_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127 Safari/537.36"
+_E_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127 Safari/537.36"
+_E_OK = (
+    "www.federalreserve.gov", "www.imf.org", "www.bis.org",
+    "fred.stlouisfed.org", "data.oecd.org", "www.ecb.europa.eu",
+    "www.bankofengland.co.uk", "www.bok.or.kr", "www.kostat.go.kr",
+    "www.ceicdata.com", "ourworldindata.org", "www.investopedia.com"
+)
 
-def _http(url, params=None, timeout=10):
-    return requests.get(url, params=params, headers={"User-Agent": _UA}, timeout=timeout)
+def _e_http(url, timeout=12):
+    return requests.get(url, headers={"User-Agent": _E_UA}, timeout=timeout)
 
-def _ddg(q: str, n: int = 5):
-    """레거시 호환: DuckDuckGo HTML 검색 (API 불필요) → reviews_dynamic에서 기대하는 형태로 반환"""
+def _e_ddg_links(q, n=8):
     try:
-        r = _http("https://duckduckgo.com/html/?q=" + quote_plus(q))
+        r = _e_http(f"https://duckduckgo.com/html/?q={quote_plus(q)}")
         s = BeautifulSoup(r.text, "html.parser")
         out = []
-        for res in s.select("div.result__body")[:n]:
-            a = res.select_one("a.result__a")
-            if not a: 
-                continue
+        for a in s.select("a.result__a"):
             href = a.get("href")
-            ttl  = a.get_text(" ", strip=True)
-            dsn  = ""
-            sn = res.select_one("a.result__snippet") or res.select_one("div.result__snippet")
-            if sn: dsn = sn.get_text(" ", strip=True)
-            if href and href.startswith("http"):
-                out.append({"title": ttl, "url": href, "desc": dsn})
+            if not href or not href.startswith("http"): continue
+            if any(host in href for host in _E_OK):
+                out.append(href)
+            if len(out) >= n: break
         return out
     except Exception as e:
-        print("[crawl ddg fail]", e)
+        print("[ECON ddg fail]", e)
         return []
-                
-def _fetch_excerpt(url: str) -> str:
-    """레거시 호환: 간단 요약 추출"""
-    try:
-        r = _http(url, timeout=10)
-        html = r.text
-        m = re.search(r'(?is)<meta\s+(?:name|property)=["\'](?:description|og:description)["\']\s+content=["\']([^"\']+)', html)
-        if m: 
-            return m.group(1)[:280]
-        soup = BeautifulSoup(html, "html.parser")
-        for p in soup.select("p"):
-            t = p.get_text(" ", strip=True)
-            if len(t) > 70:
-                return t[:280]
-    except Exception as e:
-        print("[excerpt fail]", e)
-    return ""
 
-def _extract_article_block(html: str, base_url: str) -> str:
+def _e_extract_main(url, html):
     soup = BeautifulSoup(html, "html.parser")
-    art = soup.select_one("article") or soup.select_one("div.entry-content") or soup.select_one("main")
-    if not art:
+    main = soup.select_one("article") or soup.select_one("main") or soup.select_one("div.entry-content")
+    if not main:
         ps = soup.find_all("p")
         if ps:
-            return "<p>" + "</p><p>".join(p.get_text(" ", strip=True) for p in ps[:10]) + "</p>"
+            text = " ".join(p.get_text(" ", strip=True) for p in ps[:10])
+            return f"<p>{_html.escape(text)}</p>"
         return ""
-    for tag in art.select("script,style,iframe,noscript"):
-        tag.decompose()
-    # 상대링크 보정
-    for a in art.select("a[href]"):
-        href = a["href"]
+    for t in main.select("script,style,iframe,noscript"): t.decompose()
+    for a in main.select("a[href]"):
+        href = a.get("href", "")
         if href.startswith("/"):
-            a["href"] = requests.compat.urljoin(base_url, href)
-    return str(art)
+            a["href"] = urljoin(url, href)
+        a["target"] = "_blank"; a["rel"] = "noopener nofollow"
+    return str(main)
 
-def try_crawl_body_by_title(title: str, cat: str):
-    """제목/카테고리로 리뷰/기사 긁어서 500자 이상이면 본문으로 사용"""
-    queries = [
-        f"{title} review", f"{title} analysis",
-        f"{cat} {title} review", f"{cat} {title} article",
-    ]
-    for q in queries:
-        for item in _ddg(q, 6):
-            link = item.get("url")
-            try:
-                r = _http(link)
-                art = _extract_article_block(r.text, link)
-                plain = re.sub(r"(?is)<[^>]+>", " ", art).strip()
-                if len(plain) >= 500:
-                    footer = f'<p style="color:#888;font-size:0.9em">Source: <a href="{link}" target="_blank" rel="noopener">{link}</a></p>'
-                    print("[CRAWL SUCCESS]", link)
-                    return art + footer
-            except Exception as e:
-                print("[crawl skip]", e)
-    print("[CRAWL FAIL] use local generated body")
-    return None
+def crawl_economy_sections(topic_query: str) -> list:
+    """주제 질의로 2~3개 신뢰 도메인 기사 본문을 가져와 섹션 리스트 반환"""
+    links = _e_ddg_links(topic_query, n=8)
+    out = []
+    for u in links[:3]:
+        try:
+            r = _e_http(u); r.raise_for_status()
+            body = _e_extract_main(u, r.text)
+            plain = re.sub(r"<[^>]+>", " ", body).strip()
+            if len(plain) >= 500:
+                ttl = u.split("//",1)[-1].split("/",1)[0]
+                out.append({"title": ttl, "url": u, "html": body})
+        except Exception as e:
+            print("[ECON crawl skip]", u, e)
+    return out
 
-# 레거시 이름으로도 노출(혹시 다른 곳에서 호출)
-def try_crawl_review(title, cat):
-    return try_crawl_body_by_title(title, cat)
+def fred_chart_png(series_id: str) -> str:
+    """FRED 정적 차트 이미지(키 불필요)"""
+    sid = re.sub(r"[^A-Z0-9_]", "", (series_id or "").upper())
+    if not sid: sid = "CPIAUCSL"
+    return f"https://fred.stlouisfed.org/graph/fredgraph.png?id={sid}"
+
+def build_economy_post(topic="inflation"):
+    """
+    반환: (en_title, en_html, hero_img, seed_kw)
+    - 신뢰 도메인에서 2~3개 섹션 크롤링
+    - FRED 차트 이미지를 히어로로
+    """
+    # 1) 제목/키워드/차트
+    topic_map = {
+        "inflation": ("Inflation, Core CPI, Real Rates", "CPIAUCSL"),
+        "rate": ("Policy Rate, Yield Curve, 10y-2y", "T10Y2Y"),
+        "cpi": ("CPI, Core Services, Shelter", "CPIAUCSL"),
+        "korea": ("Korea CPI, BOK Rate", "KOCPICOREAINMEI")
+    }
+    qtext, fred_sid = topic_map.get(topic.lower(), ("Inflation, Core CPI, Real Rates", "CPIAUCSL"))
+    en_title = f"Economy — Reading {topic.capitalize()} Quickly ({datetime.utcnow().year})"
+    hero = fred_chart_png(fred_sid)
+    seed_kw = [topic, "CPI", "yield curve", "real rates"]
+
+    # 2) 크롤링
+    sections = crawl_economy_sections(f"{topic} CPI Core real rates yield curve")
+    parts = [f'<p><img src="{_html.escape(hero)}" alt="{_html.escape(topic)} chart" style="max-width:100%;border-radius:12px"/></p>']
+    parts.append("<h2>Quick Reading Order</h2><ol>" +
+                 "<li>Headline → Core CPI (sticky pressure)</li>" +
+                 "<li>Services/Housing breakdown</li>" +
+                 "<li>2y–10y spread for cycle signal</li>" +
+                 "<li>Real rate = nominal – expected inflation</li></ol>")
+    if sections:
+        parts.append("<h2>From reliable sources</h2>")
+        for sec in sections:
+            parts.append(f'<h3>{_html.escape(sec["title"])}</h3>')
+            parts.append(sec["html"])
+            parts.append(f'<p style="color:#888;font-size:0.9em">Source: <a href="{_html.escape(sec["url"])}" target="_blank" rel="noopener nofollow">{_html.escape(sec["url"])}</a></p>')
+    else:
+        parts.append("<p>Couldn’t fetch articles now. Showing the reading order and the FRED chart above as a quick reference.</p>")
+
+    parts.append("{AFFILIATE_ITEMS}")
+    en_html = "\n".join(parts)
+    return en_title, en_html, hero, seed_kw
+
+# ========= GENERIC CATEGORY CRAWLER (DuckDuckGo HTML + category whitelist) =========
+import re, requests, html as _html
+from bs4 import BeautifulSoup
+from urllib.parse import quote_plus, urljoin
+from datetime import datetime
+
+_C_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127 Safari/537.36"
+
+def _c_http(url, timeout=12):
+    return requests.get(url, headers={"User-Agent": _C_UA}, timeout=timeout)
+
+def _c_ddg_links(q, whitelist_domains, n=8):
+    try:
+        r = _c_http(f"https://duckduckgo.com/html/?q={quote_plus(q)}")
+        s = BeautifulSoup(r.text, "html.parser")
+        out = []
+        for a in s.select("a.result__a"):
+            href = a.get("href")
+            if not href or not href.startswith("http"): 
+                continue
+            if whitelist_domains and not any(d in href for d in whitelist_domains):
+                continue
+            out.append(href)
+            if len(out) >= n: break
+        return out
+    except Exception as e:
+        print("[CRAWL ddg fail]", e); 
+        return []
+
+def _c_extract_main(url, html):
+    soup = BeautifulSoup(html, "html.parser")
+    main = soup.select_one("article") or soup.select_one("main") or soup.select_one("div.entry-content")
+    if not main:
+        ps = soup.find_all("p")
+        if ps:
+            text = " ".join(p.get_text(" ", strip=True) for p in ps[:12])
+            return f"<p>{_html.escape(text)}</p>"
+        return ""
+    for t in main.select("script,style,iframe,noscript"): 
+        t.decompose()
+    for a in main.select("a[href]"):
+        href = a.get("href", "")
+        if href.startswith("/"):
+            a["href"] = urljoin(url, href)
+        a["target"] = "_blank"; a["rel"] = "noopener nofollow"
+    return str(main)
+
+def crawl_sections(query, whitelist_domains, max_sections=3):
+    links = _c_ddg_links(query, whitelist_domains, n=10)
+    out = []
+    for u in links:
+        try:
+            r = _c_http(u); 
+            if r.status_code != 200: 
+                continue
+            html = _c_extract_main(u, r.text)
+            plain = re.sub(r"<[^>]+>", " ", html).strip()
+            if len(plain) >= 450:   # 너무 짧은 페이지 거르기
+                ttl = u.split("//",1)[-1].split("/",1)[0]
+                out.append({"title": ttl, "url": u, "html": html})
+            if len(out) >= max_sections: 
+                break
+        except Exception as e:
+            print("[CRAWL skip]", u, e)
+    return out
+
+def unsplash_static(keyword: str) -> str:
+    # 외부 이미지 공급자 503 시에도 동작하도록 단순 URL + picsum 폴백
+    kw = quote_plus(keyword or "photo")
+    return f"https://source.unsplash.com/1600x900/?{kw}"
+
+def hero_fallback() -> str:
+    return "https://picsum.photos/1600/900.jpg"
+
+# 카테고리별 화이트리스트 & 쿼리 템플릿 & 히어로 키워드
+CRAWL_CONF = {
+    "tech": {
+        "query": "{topic} review guide best practices hardware software",
+        "whitelist": ["www.tomshardware.com","www.anandtech.com","www.theverge.com","arstechnica.com","developers.google.com","learn.microsoft.com","docs.python.org"],
+        "hero_kw": "tech desk keyboard mechanical keycaps",
+        "title": "Tech — {topic} deep guide"
+    },
+    "health": {
+        "query": "{topic} evidence-based routine tips benefits site:.org",
+        "whitelist": ["www.cdc.gov","www.nih.gov","www.mayoclinic.org","www.ncbi.nlm.nih.gov","www.who.int","examine.com"],
+        "hero_kw": "home workout routine health lifestyle",
+        "title": "Health — {topic} that actually works"
+    },
+    "crypto": {
+        "query": "{topic} on-chain data analysis wallet security fees slippage",
+        "whitelist": ["coinmetrics.io","glassnode.com","blog.chainalysis.com","messari.io","www.theblock.co","ourworldindata.org"],
+        "hero_kw": "crypto wallet onchain chart",
+        "title": "Crypto — reading {topic} beyond price"
+    },
+    "kbeauty": {
+        "query": "{topic} routine ingredients how to choose site:.kr",
+        "whitelist": ["www.cosdna.com","incidecoder.com","www.oliveyoung.co.kr","www.hwahae.co.kr","www.getitbeauty.co.kr"],
+        "hero_kw": "korean skincare flatlay minimal",
+        "title": "K-Beauty — {topic} routine, simplified"
+    },
+    "photography": {
+        "query": "{topic} composition gear settings tutorial",
+        "whitelist": ["petapixel.com","fstoppers.com","www.dpreview.com","www.digitalcameraworld.com","www.slrlounge.com"],
+        "hero_kw": "street photography camera prime lens",
+        "title": "Photography — {topic} you can apply today"
+    },
+    "economy": {  # 경제도 이 테이블로 함께 사용(너가 만든 economy 빌더와 병행 가능)
+        "query": "{topic} CPI core yield curve real rate explanation",
+        "whitelist": ["fred.stlouisfed.org","www.bls.gov","www.federalreserve.gov","www.bok.or.kr","data.oecd.org","www.imf.org","www.ecb.europa.eu"],
+        "hero_kw": "economy inflation rates chart",
+        "title": "Economy — reading {topic} quickly"
+    },
+    "travel": {
+        "query": "{topic} itinerary tips transport pass local food",
+        "whitelist": ["www.lonelyplanet.com","www.japan-guide.com","www.koreatourism.or.kr","theculturetrip.com","www.cntraveler.com"],
+        "hero_kw": "city skyline travel itinerary",
+        "title": "Travel — {topic} practical itinerary"
+    },
+    "kcafes": {
+        "query": "{topic} specialty coffee 추천 원두 로스터 매장",
+        "whitelist": ["sprudge.com","www.beanbrothers.co.kr","blog.naver.com","www.instagram.com","www.timeout.com","www.seoulandcoffee.com"],
+        "hero_kw": "korean cafe interior pour over",
+        "title": "K-Cafes — {topic} worth a visit"
+    },
+    "books": {
+        "query": "{topic} reading list summary highlights review",
+        "whitelist": ["www.goodreads.com","www.nybooks.com","www.newyorker.com","www.theguardian.com","www.kirkusreviews.com"],
+        "hero_kw": "books reading desk",
+        "title": "Books — {topic} without the fluff"
+    },
+    "fashion": {
+        "query": "{topic} capsule wardrobe how to style guide",
+        "whitelist": ["www.vogue.com","www.gq.com","www.highsnobiety.com","www.esquire.com","www.whowhatwear.com"],
+        "hero_kw": "street style minimal outfit",
+        "title": "Fashion — {topic} you’ll actually wear"
+    }
+}
+
+def build_crawled_post(category: str, topic: str | None = None):
+    """리뷰형(영화/음악) 외 모든 카테고리 공통: 크롤링 기반 본문 빌더"""
+    cat = (category or "").lower().strip()
+    conf = CRAWL_CONF.get(cat)
+    if not conf:
+        # 알 수 없는 카테고리 → tech 스타일로 일반 처리
+        conf = CRAWL_CONF["tech"]
+    topic = (topic or cat or "starter").strip()
+    query = (conf["query"]).format(topic=topic)
+    wl = conf["whitelist"]
+    hero_kw = conf["hero_kw"]
+    title_tpl = conf["title"]
+
+    # 1) 히어로 이미지 (항상 노출되게)
+    hero = unsplash_static(hero_kw)  # 실패하면 브라우저가 picsum으로 폴백하도록 아래에서 보정
+    # 2) 크롤링 섹션
+    sections = crawl_sections(query, wl, max_sections=3)
+    parts = []
+    # 안전한 히어로 출력
+    parts.append(f'<p><img src="{_html.escape(hero)}" alt="{_html.escape(topic)}" style="max-width:100%;border-radius:12px"/></p>')
+    # 핵심 실행 포인트(간단)
+    parts.append("<h2>What actually helps</h2><ul>" +
+                 "<li>Use a tiny repeatable routine</li>" +
+                 "<li>Keep notes searchable, not pretty</li>" +
+                 "<li>Review weekly for 10 minutes</li>" +
+                 "</ul>")
+    if sections:
+        parts.append("<h2>From solid sources</h2>")
+        for sec in sections:
+            parts.append(f'<h3>{_html.escape(sec["title"])} — excerpt</h3>')
+            parts.append(sec["html"])
+            parts.append(f'<p style="color:#888;font-size:0.9em">Source: <a href="{_html.escape(sec["url"])}" target="_blank" rel="noopener nofollow">{_html.escape(sec["url"])}</a></p>')
+    else:
+        parts.append("<p>Couldn’t fetch articles now. Kept it practical so you can still act today.</p>")
+    parts.append("{AFFILIATE_ITEMS}")  # 제휴 블록은 기존 파이프라인에서 치환
+    en_html = "\n".join(parts)
+
+    en_title = f'{title_tpl.format(topic=topic.capitalize())} ({datetime.utcnow().year})'
+    seed_kw = [category, topic, "guide","practical","checklist"]
+    # 히어로가 막히면 picsum으로라도
+    if not hero: 
+        hero = hero_fallback()
+    return en_title, en_html, hero, seed_kw
 
 # === [PATCH] 헬퍼: 제휴 링크/이미지 래핑 & 길이 보강 ==========================
 import re, html as _html
@@ -3855,6 +4055,15 @@ def generate_post(category, cfg_auto):
 
     # === (inside generate_post) ===
 
+    # === economy 전용: 웹 크롤링 기반 빌더 ===
+    if cat == "economy":
+        try:
+            en_t, en_b, img, kw = build_economy_post(topic="inflation")
+            # 한국어는 기존 오버라이드 파이프라인에서 병치됨
+            return en_t, en_b, _safe_img_query(img or en_t), (kw or [])
+        except Exception as e:
+            print("[WARN] economy build failed → fallback:", e)
+
     if cat == "movies":
         try:
             from reviews_dynamic import build_movie_review_post_bilingual
@@ -3887,26 +4096,29 @@ def generate_post(category, cfg_auto):
         except Exception as e:
             print("[WARN] music review build failed → fallback:", e)
 
-    # ========== 2) 그 외 카테고리: 일반(에세이형) 동적 빌더 ==========
+    # ========== 2) 일반 카테고리: 전부 크롤링 기반으로 우선 시도 ==========
     try:
-        t_en, b_en, t_ko, b_ko, kw, iq = build_dynamic_body_bilingual(category)
-        _set_ko_override(t_ko, b_ko)
-        return t_en, b_en, _safe_img_query(iq), (kw or [])
+        en_t, en_b, hero_or_iq, kw = build_crawled_post(category, topic=category)
+        return en_t, en_b, _safe_img_query(hero_or_iq or en_t), (kw or [])
     except Exception as e:
-        print("[WARN] dynamic bilingual fail → try single:", e)
+        print("[WARN] generic crawl failed → try bilingual dynamic:", e)
+        # (실패 시 기존 동적 엔진으로 후순위 시도)
         try:
-            t, b, iq, kw = build_dynamic_body(category)
-            # 단일 빌더는 KO 오버라이드가 없으므로 빈 문자열로 세팅(중복 병치 방지)
-            _set_ko_override("", "")
-            return t, b, _safe_img_query(iq), (kw or [])
+            from content_dynamic import build_dynamic_body_bilingual
+            t_en, b_en, t_ko, b_ko, kw2, iq2 = build_dynamic_body_bilingual(category)
+            full_body = (
+                f"<div class='bilingual'>"
+                f"<h1>[EN] {t_en}</h1>{b_en}"
+                f"<hr style='margin:2em 0;border:0;border-top:2px dashed #ccc'/>"
+                f"<h1>[KO] {t_ko}</h1>{b_ko}</div>"
+            )
+            return t_en, full_body, _safe_img_query(iq2), (kw2 or [])
         except Exception as e2:
-            print("[WARN] dynamic(single) fail → fallback legacy:", e2)
+            print("[WARN] dynamic bilingual fail → fallback legacy:", e2)
 
-    # ========== 3) 최종 폴백: 레거시 ==========
+    # 최종 폴백: 네 레거시 유지
     seed_kw = kwl or []
     img_query = _safe_img_query(iql if isinstance(iql, str) else f"{tl} {category}")
-    # KO 오버라이드도 비워둠(레거시 KO는 process에서 알아서)
-    _set_ko_override("", "")
     return tl, bl, img_query, seed_kw
             
 # --- ADAPTERS: handle legacy/new return shapes safely -------------------------
