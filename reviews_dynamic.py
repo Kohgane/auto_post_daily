@@ -32,6 +32,7 @@ def _ddg(query: str, n: int = 8):
         if not href or not href.startswith("http"):
             continue
         results.append({"title": title, "url": href})
+        print(f"[_ddg] fetched {len(results)} results for {query}")
     return results
 
 # === DDG HTML 검색 (의존성 없이 동작) ===
