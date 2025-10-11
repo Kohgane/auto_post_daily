@@ -4387,6 +4387,27 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     if not ko_title: ko_title = f"{display_name(category)}"
     if not ko_body:  ko_body  = "<p>핵심만 간단히 정리해 드립니다.</p>"
 
+    # --- KO 본문 자동 생성 백업 경로 ---
+    try:
+        needs_ko = (not re.search(r"[가-힣]", ko_body or "")) or (len(re.sub(r"(?is)<[^>]+>", "", ko_body or "").strip()) < 200)
+        if needs_ko:
+            # 리뷰 카테고리면 bilingual 빌더 우선
+            if cat in ("movies","movie","film","music","track","tracks"):
+                from reviews_dynamic import build_movie_review_post_bilingual, build_music_review_post_bilingual
+                if cat in ("movies","movie","film"):
+                    _ten,_ben,_tko,_bko,_,_ = build_movie_review_post_bilingual()
+                    ko_title, ko_body = _tko, _bko
+                else:
+                    _ten,_ben,_tko,_bko,_,_ = build_music_review_post_bilingual()
+                    ko_title, ko_body = _tko, _bko
+            else:
+                # 일반 카테고리 → content_dynamic 한국어 빌더
+                from content_dynamic import build_dynamic_body
+                _tko,_bko,_,_ = build_dynamic_body(category, lang="ko")
+                ko_title, ko_body = (_tko or ko_title), (_bko or ko_body)
+    except Exception as e:
+        print("[WARN] KO auto-build failed:", e)
+
     from urllib.parse import quote_plus as _qp
 
     def _fallback_img(q: str, title: str) -> str:
