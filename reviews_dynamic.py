@@ -10,6 +10,29 @@ import requests
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122 Safari/537.36"
 REQ_TIMEOUT = 12
 
+# === DDG HTML 검색 (의존성 없이 동작) ===
+def _ddg(q: str, n=6):
+    url = "https://duckduckgo.com/html/"
+    out = []
+    try:
+        r = _req(url, params={"q": q}, timeout=12)
+        soup = BeautifulSoup(r.text, "html.parser")
+        for res in soup.select("div.result__body"):
+            a = res.select_one("a.result__a")
+            s = res.select_one("a.result__snippet") or res.select_one("div.result__snippet")
+            if not a:
+                continue
+            out.append({
+                "title": _strip_html(a.get_text(" ", strip=True)),
+                "url": a.get("href"),
+                "desc": _strip_html(s.get_text(" ", strip=True) if s else "")
+            })
+            if len(out) >= n:
+                break
+    except Exception as e:
+        print("[WARN] _ddg failed:", e)
+    return out
+
 def _req(url: str, params=None, timeout=12):
     headers = {"User-Agent": UA, "Accept-Language": "ko,en;q=0.9"}
     r = requests.get(url, params=params, headers=headers, timeout=timeout)
