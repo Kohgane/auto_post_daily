@@ -135,6 +135,52 @@ def build_economy_post(topic="inflation"):
     en_html = "\n".join(parts)
     return en_title, en_html, hero, seed_kw
 
+def _weave_excerpts_to_narrative(topic: str, notes: list[tuple[str,str,str]], lang: str="ko", want_words: int=1800) -> str:
+    """
+    notes: [(title, url, excerpt), ...]
+    간단 룰로 '배경→핵심→영향→전망/리스크→다음단계' 순서의 서술형 문단을 합성.
+    """
+    def plain(s): return (s or "").strip().replace("\n"," ")
+    topic = plain(topic)
+    # 중복/유사 제거(제목 키워드 기준)
+    seen, uniq = set(), []
+    for t,u,e in notes:
+        key = (plain(t)[:80]).lower()
+        if key in seen: continue
+        seen.add(key); uniq.append((plain(t), plain(u), plain(e)))
+        if len(uniq) >= 12: break
+
+    parts = []
+    if lang.lower().startswith("ko"):
+        parts.append(f"<h2>{topic} — 한눈에 보기</h2>")
+        # 배경
+        parts.append("<h3>배경</h3><p>" + " ".join([f"{t} — {e}" for t,_,e in uniq[:3] if e]) + "</p>")
+        # 핵심(증거 포함)
+        core = []
+        for t,u,e in uniq[3:8]:
+            if not (t or e): continue
+            cite = f' (<a href="{_html.escape(u)}" target="_blank" rel="noopener nofollow">출처</a>)' if u else ""
+            core.append(f"{t} — {e}{cite}")
+        if core: parts.append("<h3>핵심</h3><p>" + " ".join(core) + "</p>")
+        # 영향
+        impact = " ".join([e for _,_,e in uniq[8:10] if e])
+        if impact: parts.append("<h3>영향</h3><p>" + impact + "</p>")
+        # 전망/리스크
+        outlook = " ".join([e for _,_,e in uniq[10:12] if e])
+        if outlook: parts.append("<h3>전망·리스크</h3><p>" + outlook + "</p>")
+        # 다음 단계
+        parts.append("<h3>다음 단계</h3><ul><li>핵심 지표 추적</li><li>대안 시나리오 준비</li><li>단기/중기 액션 정리</li></ul>")
+    else:
+        # EN fallback (간단)
+        parts.append(f"<h2>{topic} — Overview</h2>")
+        parts.append("<p>" + " ".join([f"{t}: {e}" for t,_,e in uniq[:8]]) + "</p>")
+
+    out = "\n".join(parts)
+    # 짧으면 살짝 늘리기
+    if _word_count(out) < want_words:
+        out = out + ("\n<p>" + (" ".join([e for _,_,e in uniq])) + "</p>")
+    return out
+
 def build_expert_body(category: str, title: str, base_html: str, min_words: int = 1600) -> str:
     """
     경제/테크/암호화폐는 다중 RSS/뉴스에서 요점 10~12개 뽑아 요약 블록 + 해설/체크리스트를 붙인다.
@@ -204,9 +250,12 @@ def build_expert_body(category: str, title: str, base_html: str, min_words: int 
         extras.append('<h2>핵심 자료(전문 수입/발췌)</h2>' + "\n".join(blocks))
     # 나머지 '해설/지표/체크리스트' 섹션은 네 기존 코드 그대로 유지
 
-    out = base_html + "\n" + "\n".join(extras)
-    if _word_count(out) < min_words:
-        out = _ensure_min_length(out, min_plain=min_words)
+    # (기존) bullets/blocks 를 그대로 본문에 붙이던 구간 → (변경) 서술형으로 녹여쓰기
+    narr = _weave_excerpts_to_narrative(title or category, notes, lang="ko", want_words=2200)
+    html = base_html + "\n" + narr + "\n" + 기타_해설_섹션  # 기존 해설/지표/체크리스트는 그대로 더하기
+    if _word_count(html) < 1400 and aux_urls:
+        notes = [(t, l, _fetch_excerpt(l) or d or "") for t,l,d in aux_urls[:4]]
+        html = html + "\n" + _weave_excerpts_to_narrative(title or category, notes, lang="ko", want_words=1500)
     return out
 
 # ========= GENERIC CATEGORY CRAWLER (DuckDuckGo HTML + category whitelist) =========
@@ -2493,6 +2542,32 @@ def _http_get(url, params=None, timeout=10):
         print("[WARN] _http_get fail:", e)
         return None
 
+# ── BLOGGER: 첫 비주얼 블록을 a로 감싸고, 클릭 차단 CSS 무력화 ──
+import re as _re
+def _wrap_first_visual_block_with_link(html: str, href: str) -> str:
+    s = html or ""; target = href or "#"
+    # <div class="separator"> 블록 우선
+    m = _re.search(r'(<div[^>]*class=["\']separator["\'][^>]*>.*?</div>)', s, flags=_re.I|_re.S)
+    if m and not _re.search(r'<a\b[^>]*>\s*<img\b', m.group(1), flags=_re.I|_re.S):
+        blk = m.group(1); return s.replace(blk, f'<a href="{target}" rel="noopener nofollow" style="cursor:pointer;display:inline-block">{blk}</a>', 1)
+    # <figure> 블록
+    m = _re.search(r'(<figure[^>]*>.*?</figure>)', s, flags=_re.I|_re.S)
+    if m and not _re.search(r'<a\b[^>]*>\s*<img\b', m.group(1), flags=_re.I|_re.S):
+        blk = m.group(1); return s.replace(blk, f'<a href="{target}" rel="noopener nofollow" style="cursor:pointer;display:inline-block">{blk}</a>', 1)
+    # 첫 <img>
+    m = _re.search(r'(<img\b[^>]*>)', s, flags=_re.I|_re.S)
+    if m and not _re.search(r'<a\b[^>]*>\s*<img\b', s, flags=_re.I|_re.S):
+        img = m.group(1); return s.replace(img, f'<a href="{target}" rel="noopener nofollow" style="cursor:pointer;display:inline-block">{img}</a>', 1)
+    return s
+
+def _inject_click_enable_css_for_blogger(html: str) -> str:
+    css = ('<style>'
+           '.post-body a img{pointer-events:auto!important;cursor:pointer!important}'
+           '.post-body a{cursor:pointer!important;display:inline-block!important;position:relative;z-index:2}'
+           '.separator{position:relative;z-index:1}'
+           '</style>')
+    return css + (html or "")
+
 # ─────────────── 전문 수입/발췌 공통 설정 ───────────────
 import os as _os, re as _re
 from urllib.parse import urlparse as _urlparse
@@ -2708,9 +2783,14 @@ def render_affiliate_items_block(category: str, max_items: int = 3, coupang_link
     seeds = _seed_products_for_category(category)
     random.shuffle(seeds)
     seeds = seeds[:max_items]
-    href = (aff.get("url") or aff.get("deeplink") or aff.get("amazon") or aff.get("coupang") or "")
-    img  = f'<a href="{_html.escape(href)}" rel="nofollow sponsored noopener" target="_blank"><img src="{_html.escape(img_url)}" alt="{_html.escape(kw)}"/></a>'
-    title = f'<a href="{_html.escape(href)}" rel="nofollow sponsored noopener" target="_blank">{_html.escape(kw)}</a>'
+    # href 결정(우선순위: deeplink > url > amazon > coupang)
+    href = (aff.get("deeplink") or aff.get("url") or aff.get("amazon") or aff.get("coupang") or "").strip()
+    if not href:
+        # 카테고리 공통 링크맵 있으면 하나라도 쓰기(최소 보장)
+        href = ((amazon_links or {}).get("common") or (coupang_links or {}).get("common") or [""])[0].split('"')[1] if isinstance((amazon_links or {}).get("common"), list) else href
+
+    img_html   = f'<a href="{_html.escape(href)}" rel="nofollow sponsored noopener" target="_blank"><img src="{_html.escape(img_url)}" alt="{_html.escape(kw)}"/></a>'
+    title_html = f'<a href="{_html.escape(href)}" rel="nofollow sponsored noopener" target="_blank">{_html.escape(kw)}</a>'
     
     snips = []
     for q in [f"{kw} 리뷰", f"{kw} review", f"{kw} pros cons", f"{kw} 후기"]:
@@ -4983,7 +5063,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     html_bt = _polish_ko_only(html_bt)
     # (Blogger 퍼블리시 직전)
     html_bt = ensure_post_body_anchor(html_bt)
-    html_bt = _inject_click_enable_css(_wrap_first_visual_block_with_link(html_bt, "__SELF_URL__#post-body"))
+    html_bt = _inject_click_enable_css_for_blogger(_wrap_first_visual_block_with_link(html_bt, "__SELF_URL__#post-body"))
     # ① 클릭 차단하는 테마/오버레이를 무조건 무력화 (pointer-events)
     html_bt = '<style>.post-body a img{pointer-events:auto!important;cursor:pointer!important}.post-body a{cursor:pointer!important;display:inline-block!important;position:relative;z-index:2}</style>' + html_bt
 
