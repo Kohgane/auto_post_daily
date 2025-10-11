@@ -10,6 +10,30 @@ import requests
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122 Safari/537.36"
 REQ_TIMEOUT = 12
 
+# ========= DuckDuckGo HTML Search Fallback =========
+import requests, html
+from bs4 import BeautifulSoup
+
+def _ddg(query: str, n: int = 8):
+    """DuckDuckGo HTML 검색 (로그인/JS 필요 없는 단순 HTML 크롤링)"""
+    headers = {"User-Agent": "Mozilla/5.0"}
+    try:
+        r = requests.get("https://duckduckgo.com/html/", params={"q": query}, headers=headers, timeout=10)
+        r.raise_for_status()
+    except Exception as e:
+        print("[_ddg] request fail:", e)
+        return []
+
+    soup = BeautifulSoup(r.text, "html.parser")
+    results = []
+    for a in soup.select("a.result__a")[:n]:
+        href = a.get("href")
+        title = a.get_text(strip=True)
+        if not href or not href.startswith("http"):
+            continue
+        results.append({"title": title, "url": href})
+    return results
+
 # === DDG HTML 검색 (의존성 없이 동작) ===
 def _ddg(q: str, n=6):
     url = "https://duckduckgo.com/html/"
