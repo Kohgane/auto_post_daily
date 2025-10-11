@@ -137,36 +137,32 @@ def build_economy_post(topic="inflation"):
 
 def build_expert_body(category: str, title: str, base_html: str, min_words: int = 1600) -> str:
     """
-    경제/테크/암호화폐 같은 '전문' 카테고리는 추가로 다중 소스(RSS/뉴스/공식문서 요약)를 붙여
-    본문을 길고 촘촘하게 만든다. (네트워크 실패 시에도 안전하게 폴백)
+    경제/테크/암호화폐는 다중 RSS/뉴스에서 요점 10~12개 뽑아 요약 블록 + 해설/체크리스트를 붙인다.
+    네트워크 실패 시에도 최소 길이를 보장한다.
     """
+    import xml.etree.ElementTree as ET
     cat = (category or "").lower().strip()
-    need_expert = cat in ("economy", "tech", "crypto", "economics")
-    if not need_expert:
+    need = cat in ("economy", "economics", "tech", "crypto")
+    if not need:
         return base_html
-
-    q = (title or cat).strip()
-    extras = []
 
     def _rss(url, limit=6):
         try:
             r = _http_get(url, timeout=18)
-            if not r: return []
-            import xml.etree.ElementTree as ET
+            if not r or not r.text: return []
             root = ET.fromstring(r.text)
             items = []
             for it in root.findall(".//item"):
                 t = (it.findtext("title") or "").strip()
                 l = (it.findtext("link") or "").strip()
                 d = (it.findtext("description") or "").strip()
-                if t and l:
-                    items.append((t, l, d))
+                if t and l: items.append((t, l, d))
                 if len(items) >= limit: break
             return items
         except Exception:
             return []
 
-    # 카테고리별 기본 소스 (필요시 추가/교체 가능)
+    q = (title or cat).strip()
     feeds = []
     if cat == "crypto":
         feeds += [
@@ -174,11 +170,11 @@ def build_expert_body(category: str, title: str, base_html: str, min_words: int 
             "https://www.coindesk.com/arc/outboundfeeds/rss/?outputType=xml",
             "https://cointelegraph.com/rss",
         ]
-    elif cat in ("tech",):
+    elif cat == "tech":
         feeds += [
             f"https://news.google.com/rss/search?q={requests.utils.quote(q+' technology OR AI OR software')}&hl=ko&gl=KR&ceid=KR:ko",
             "https://www.theverge.com/rss/index.xml",
-            "https://www.techcrunch.com/feed/",
+            "https://techcrunch.com/feed/",
         ]
     else:  # economy
         feeds += [
@@ -186,41 +182,30 @@ def build_expert_body(category: str, title: str, base_html: str, min_words: int 
             "https://www.reuters.com/markets/economy/rss",
         ]
 
-    # 간단 요약 수집
-    notes = []
+    bullets = []
     for fu in feeds:
         for t, l, d in _rss(fu):
-            if not t or not l: 
-                continue
             ex = _fetch_excerpt(l) or (d[:300] + "…")
-            notes.append(f"<li><a href=\"{_html.escape(l)}\" target=\"_blank\" rel=\"noopener nofollow\">{_html.escape(t)}</a> — { _html.escape(ex or '').strip() }</li>")
-            if len(notes) >= 12:
+            bullets.append(f"<li><a href=\"{_html.escape(l)}\" target=\"_blank\" rel=\"noopener nofollow\">{_html.escape(t)}</a> — { _html.escape(ex or '').strip() }</li>")
+            if len(bullets) >= 12:
                 break
-        if len(notes) >= 12:
+        if len(bullets) >= 12:
             break
 
-    if notes:
-        extras.append(
-            "<h2>[핵심 요약]</h2>"
-            "<p>아래는 최근 신뢰 가능한 소스에서 추린 핵심 포인트입니다.</p>"
-            f"<ul>{''.join(notes)}</ul>"
-        )
-
-    # 구조화 보강 섹션
+    extras = []
+    if bullets:
+        extras.append("<h2>핵심 요약</h2><ul>" + "".join(bullets) + "</ul>")
     extras.append(
-        "<h2>[해설]</h2>"
-        "<p>핵심 개념과 현재 맥락을 묶어 설명합니다. 표면적인 요약이 아니라 실제 의사결정/실행에 도움이 되도록 정리합니다.</p>"
-        "<h3>왜 중요한가</h3><p>실제 영향 범위(정책/시장/소비자/개발자)를 구분해 서술.</p>"
-        "<h3>숫자/지표</h3><p>지표 정의, 읽는 법(전월비/전년비, 코호트/기간)을 명확하게.</p>"
-        "<h3>실행 체크리스트</h3><ul><li>바로 적용 가능한 3가지</li><li>리스크/대안</li></ul>"
+        "<h2>해설</h2>"
+        "<p>표면 요약을 넘어서 실제 의사결정(정책/시장/소비/개발)에 연결되도록 정리합니다.</p>"
+        "<h3>왜 중요한가</h3><p>영향 범위(정책/시장/소비자/개발자)를 구분해 요점화.</p>"
+        "<h3>지표 읽기</h3><p>전월비/전년비, 기간 비교, 코호트 해석을 포함.</p>"
+        "<h3>실행 체크리스트</h3><ul><li>바로 할 수 있는 3가지</li><li>리스크/대안</li></ul>"
     )
 
     out = base_html + "\n" + "\n".join(extras)
-
-    # 최소 단어 수 보장 (간단 확장)
     if _word_count(out) < min_words:
         out = _ensure_min_length(out, min_plain=min_words)
-
     return out
 
 # ========= GENERIC CATEGORY CRAWLER (DuckDuckGo HTML + category whitelist) =========
@@ -2638,7 +2623,7 @@ def wrap_first_img_with_link(html: str, post_url: str = "__SELF_URL__") -> str:
     # 첫 <img>를 찾아서 한 번만 감싼다
     def repl(m):
         before, src, after = m.group(1), m.group(2), m.group(3)
-        return f'{before}<a href="{post_url}"><img src="{src}"{after}></a>'
+        return f'{before}<a href="{post_url}" style="cursor:pointer" rel="noopener"><img src="{src}"{after}></a>'
     return re.sub(r'(<img[^>]+src=["\'])([^"\']+)(["\'][^>]*>)', repl, html, count=1, flags=re.I)
 
 # 발행 후 실제 퍼머링크로 placeholder 치환
@@ -3903,7 +3888,7 @@ def publish_blogger_with_update(blog_id, title, content, is_draft=False):
     # 2) 대표이미지 클릭 링크 적용: 첫 IMG만 감싸기
     if post_url:
         # 주의: Blogger는 업데이트 시 fetchImages 옵션 없이 update
-        updated_html = wrap_first_img_with_link(content, post_url)
+        updated_html = wrap_first_img_with_link(content, post_url + "#post-body")
         upd_body = {'kind': 'blogger#post', 'id': post_id, 'title': title, 'content': updated_html}
         post = service.posts().update(blogId=blog_id, postId=post_id, body=upd_body, publish=not is_draft).execute()
     return post
@@ -4614,7 +4599,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     page_title, html = build_bilingual_page(title, html_en, ko_title, ko_body, cfg, None)
     html = ensure_post_body_anchor(html)
     # 전문 카테고리(경제/테크/암호화폐)일 땐 본문을 추가로 깊게 보강
-    html = build_expert_body(category, title, html, min_words=1600)
+    html = build_expert_body(category, title, html, min_words=2000)
 
     # --- [CRAWL FIRST] 제목 보정 + 크롤링으로 본문 채우기 시도 ---
     title = better_title(cat, title)
@@ -4626,6 +4611,10 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     if crawled_html:
         html_en = crawled_html
         hero_url = get_first_image_src(html_en) or hero_url
+        # add:
+            page_title, html = build_bilingual_page(title, html_en, ko_title, ko_body, cfg, None)
+            html = ensure_post_body_anchor(html)
+            html = build_expert_body(category, title, html, min_words=2000)
 
     # ---- 강제 이미지 1장 보장 ----
     html_en, hero_url = _ensure_one_img(html_en, safe_q, title)
@@ -4685,6 +4674,10 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         # 본문 대체 + 이미지 보강
         html_en = crawled
         hero_url = get_first_image_src(html_en) or hero_url
+        # add:
+            page_title, html = build_bilingual_page(title, html_en, ko_title, ko_body, cfg, None)
+            html = ensure_post_body_anchor(html)
+            html = build_expert_body(category, title, html, min_words=2000)
 
 
     # --- 4) 리뷰(영화/음악) 이미지 외부링크 강제, self 링크 배너 삽입 ---
@@ -5045,7 +5038,7 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
             print("[DRYRUN] Blogger:", title)
         else:
             try:
-                post = publish_blogger_with_image(cfg["blogger"]["blog_id"], title, html_bt, is_draft=not cfg["blogger"]["publish"], hero_url=hero_url)
+                post = publish_blogger_with_update(cfg["blogger"]["blog_id"], title, html_bt, is_draft=not cfg["blogger"]["publish"])
                 print("Blogger OK:", post.get("url") or post.get("id"))
             except Exception as e:
                 print("[WARN] Blogger publish failed:", e)
