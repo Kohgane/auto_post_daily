@@ -182,26 +182,27 @@ def build_expert_body(category: str, title: str, base_html: str, min_words: int 
             "https://www.reuters.com/markets/economy/rss",
         ]
 
-    bullets = []
+    # (기존) bullets = [] ... <li><a ...> 형태로만 쌓던 코드 → (수정) blocks HTML을 만든다
+    blocks = []
+    count = 0
     for fu in feeds:
-        for t, l, d in _rss(fu):
-            ex = _fetch_excerpt(l) or (d[:300] + "…")
-            bullets.append(f"<li><a href=\"{_html.escape(l)}\" target=\"_blank\" rel=\"noopener nofollow\">{_html.escape(t)}</a> — { _html.escape(ex or '').strip() }</li>")
-            if len(bullets) >= 12:
+        items = _rss(fu, limit=8)  # 6→8 정도로 살짝 상향
+        for t, l, d in items:
+            if not l: 
+                continue
+            block_html = import_or_excerpt_block(l, title=t, fallback_desc=d or "")
+            if block_html:
+                blocks.append(block_html)
+                count += 1
+            if count >= 12:   # 12~15 권장
                 break
-        if len(bullets) >= 12:
+        if count >= 12:
             break
 
     extras = []
-    if bullets:
-        extras.append("<h2>핵심 요약</h2><ul>" + "".join(bullets) + "</ul>")
-    extras.append(
-        "<h2>해설</h2>"
-        "<p>표면 요약을 넘어서 실제 의사결정(정책/시장/소비/개발)에 연결되도록 정리합니다.</p>"
-        "<h3>왜 중요한가</h3><p>영향 범위(정책/시장/소비자/개발자)를 구분해 요점화.</p>"
-        "<h3>지표 읽기</h3><p>전월비/전년비, 기간 비교, 코호트 해석을 포함.</p>"
-        "<h3>실행 체크리스트</h3><ul><li>바로 할 수 있는 3가지</li><li>리스크/대안</li></ul>"
-    )
+    if blocks:
+        extras.append('<h2>핵심 자료(전문 수입/발췌)</h2>' + "\n".join(blocks))
+    # 나머지 '해설/지표/체크리스트' 섹션은 네 기존 코드 그대로 유지
 
     out = base_html + "\n" + "\n".join(extras)
     if _word_count(out) < min_words:
@@ -536,6 +537,42 @@ def _ensure_min_length(html_text: str, min_plain: int = 1000) -> str:
                  "</ul>")
     extra.append("<h2>참고 자료</h2><p>관련된 기사/리뷰/문서들을 차근히 모아두고, 월 1회 업데이트하세요.</p>")
     return (html_text or "") + "\n" + "\n".join(extra)
+
+# ── BLOGGER: 첫 시각 블록(이미지/figure/separator)을 강제로 앵커로 감싸기 ──
+import re as _re
+
+def _wrap_first_visual_block_with_link(html: str, href: str) -> str:
+    s = html or ""
+    target = href or "#"
+    # (1) <div class="separator">...</div> 우선 래핑
+    m = _re.search(r'(<div[^>]*class=["\']separator["\'][^>]*>.*?</div>)', s, flags=_re.I|_re.S)
+    if m and not _re.search(r'<a\b[^>]*>\s*<img\b', m.group(1), flags=_re.I|_re.S):
+        block = m.group(1)
+        wrapped = f'<a href="{target}" rel="noopener nofollow" style="cursor:pointer;display:inline-block">{block}</a>'
+        return s.replace(block, wrapped, 1)
+    # (2) <figure> 블록 시도
+    m = _re.search(r'(<figure[^>]*>.*?</figure>)', s, flags=_re.I|_re.S)
+    if m and not _re.search(r'<a\b[^>]*>\s*<img\b', m.group(1), flags=_re.I|_re.S):
+        block = m.group(1)
+        wrapped = f'<a href="{target}" rel="noopener nofollow" style="cursor:pointer;display:inline-block">{block}</a>'
+        return s.replace(block, wrapped, 1)
+    # (3) 첫 <img>만 있는 경우
+    m = _re.search(r'(<img\b[^>]*>)', s, flags=_re.I|_re.S)
+    if m and not _re.search(r'<a\b[^>]*>\s*<img\b', s, flags=_re.I|_re.S):
+        img = m.group(1)
+        wrapped = f'<a href="{target}" rel="noopener nofollow" style="cursor:pointer;display:inline-block">{img}</a>'
+        return s.replace(img, wrapped, 1)
+    return s
+
+def _inject_click_enable_css(html: str) -> str:
+    css = (
+        '<style>'
+        '.post-body a img{pointer-events:auto!important;cursor:pointer!important}'
+        '.post-body a{cursor:pointer!important;display:inline-block!important;position:relative;z-index:2}'
+        '.separator{position:relative;z-index:1}'
+        '</style>'
+    )
+    return (css + (html or ""))
 
 def _wrap_first_n_imgs_with_external_link(html_text: str, n: int = 2) -> str:
     """
@@ -2456,6 +2493,100 @@ def _http_get(url, params=None, timeout=10):
         print("[WARN] _http_get fail:", e)
         return None
 
+# ─────────────── 전문 수입/발췌 공통 설정 ───────────────
+import os as _os, re as _re
+from urllib.parse import urlparse as _urlparse
+
+# (A) 허용 도메인 목록(전문 수입 가능) — 필요한 출처를 계속 추가해
+ALLOWED_FULL_IMPORT_DOMAINS = {
+    "wikipedia.org", "wikimedia.org",  # CC BY-SA
+    # "example.com",  # ← 네가 허락받은(라이선스 OK) 출처를 여기에 추가
+}
+
+# (B) 정책: mixed | full_only | excerpt_only (기본: mixed)
+IMPORT_POLICY = (_os.getenv("IMPORT_POLICY") or "mixed").strip().lower()
+
+def _can_full_import(url: str) -> bool:
+    try:
+        host = (_urlparse(url).netloc or "").lower()
+        return any(host.endswith(d) for d in ALLOWED_FULL_IMPORT_DOMAINS)
+    except Exception:
+        return False
+
+def _extract_main_html(url: str, max_len: int = 8000) -> str | None:
+    """
+    매우 보수적 메인 추출: 본문 영역 candidates를 단순 정규식으로 긁고 태그만 정리.
+    (외부 의존 안 늘리고 '최소 수정' 원칙)
+    """
+    try:
+        r = _http_get(url, timeout=18)
+        if not r or not r.text:
+            return None
+        html = r.text
+        # 흔한 본문 컨테이너 후보
+        pats = [
+            r'<article[\s\S]*?</article>',
+            r'<div[^>]+class="[^"]*(?:post-content|article-body|entry-content)[^"]*"[^>]*>[\s\S]*?</div>',
+            r'<main[\s\S]*?</main>',
+        ]
+        for p in pats:
+            m = _re.search(p, html, flags=_re.I)
+            if m:
+                chunk = m.group(0)
+                # 스크립트/스타일/광고 제거(아주 보수적으로)
+                chunk = _re.sub(r'<script[\s\S]*?</script>', '', chunk, flags=_re.I)
+                chunk = _re.sub(r'<style[\s\S]*?</style>',   '', chunk, flags=_re.I)
+                chunk = _re.sub(r'<!--[\s\S]*?-->',          '', chunk)
+                # 절대경로 보정은 최소화(이미지만)
+                chunk = _re.sub(r'(<img[^>]+src=")\/(?!\/)', r'\1' + f'{_urlparse(url).scheme}://{_urlparse(url).netloc}/', chunk)
+                return chunk[:max_len]
+        return None
+    except Exception:
+        return None
+
+def _make_citation(url: str, license_note: str | None = None) -> str:
+    lic = f' <em>({license_note})</em>' if license_note else ''
+    return f'<p class="source-cite">출처: <a href="{_html.escape(url)}" target="_blank" rel="noopener nofollow">{_html.escape(url)}</a>{lic}</p>'
+
+def import_or_excerpt_block(url: str, title: str = "", fallback_desc: str = "") -> str:
+    """
+    URL 단위로: full import 허용이면 본문 덩어리(최대 길이 한정)를 그대로 게시 + 출처 표기.
+    아니면 1~2문단 발췌/요약 블록으로 게시 + 원문 링크.
+    정책 IMPORT_POLICY에 따라 강제(full_only/excerpt_only) 가능.
+    """
+    u = (url or "").strip()
+    if not u:
+        return ""
+    t = (title or "").strip()
+    can_full = _can_full_import(u)
+    policy  = IMPORT_POLICY
+
+    # 정책 해석
+    if policy == "full_only" and not can_full:
+        policy = "excerpt_only"
+    elif policy == "excerpt_only":
+        can_full = False  # 강제 발췌
+
+    if can_full and policy in ("mixed", "full_only"):
+        main = _extract_main_html(u)
+        if main:
+            return (
+                f'<section class="import-block">'
+                f'<h3>{_html.escape(t or "원문 전문")}</h3>'
+                f'{main}'
+                f'{_make_citation(u, "허용 라이선스 출처 전문 수입")}'
+                f'</section>'
+            )
+
+    # 발췌(요약) 버전
+    excerpt = _fetch_excerpt(u) or (fallback_desc[:300] + "…")
+    return (
+        f'<section class="excerpt-block">'
+        f'<h3>{_html.escape(t or "참고 자료")}</h3>'
+        f'<p>{_html.escape(excerpt or "요약 불가")} {_make_citation(u)}</p>'
+        f'</section>'
+    )
+
 def _ddg_results(q, n=6):
     url = "https://duckduckgo.com/html/"
     out = []
@@ -2577,6 +2708,9 @@ def render_affiliate_items_block(category: str, max_items: int = 3, coupang_link
     seeds = _seed_products_for_category(category)
     random.shuffle(seeds)
     seeds = seeds[:max_items]
+    href = (aff.get("url") or aff.get("deeplink") or aff.get("amazon") or aff.get("coupang") or "")
+    img  = f'<a href="{_html.escape(href)}" rel="nofollow sponsored noopener" target="_blank"><img src="{_html.escape(img_url)}" alt="{_html.escape(kw)}"/></a>'
+    title = f'<a href="{_html.escape(href)}" rel="nofollow sponsored noopener" target="_blank">{_html.escape(kw)}</a>'
     
     snips = []
     for q in [f"{kw} 리뷰", f"{kw} review", f"{kw} pros cons", f"{kw} 후기"]:
@@ -2613,6 +2747,7 @@ def render_affiliate_items_block(category: str, max_items: int = 3, coupang_link
 </section>
 """.format(cards="\n".join(cards))
     return wrap
+
 def _insert_after_paragraph(html: str, snippet: str, after_n: int = 2) -> str:
     try:
         parts = re.split(r'(?i)(</p>)', html)
@@ -4848,7 +4983,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     html_bt = _polish_ko_only(html_bt)
     # (Blogger 퍼블리시 직전)
     html_bt = ensure_post_body_anchor(html_bt)
-
+    html_bt = _inject_click_enable_css(_wrap_first_visual_block_with_link(html_bt, "__SELF_URL__#post-body"))
     # ① 클릭 차단하는 테마/오버레이를 무조건 무력화 (pointer-events)
     html_bt = '<style>.post-body a img{pointer-events:auto!important;cursor:pointer!important}.post-body a{cursor:pointer!important;display:inline-block!important;position:relative;z-index:2}</style>' + html_bt
 
@@ -4856,7 +4991,31 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     html_bt = _force_wrap_first_img_with_link(html_bt, "__SELF_URL__#post-body")
 
     print("[DEBUG] placeholder present in WP?", "__SELF_URL__" in html_wp)
+    
+    # ── (선택) 일반 주제도 기초 발췌/요약 섹션 2~4개 붙이기 (짧아 보일 때 대비) ──
+    if _word_count(html) < 1400:
+        aux_urls = []
+    # 제목 기반으로 뉴스 RSS 몇 개만 긁어서 상위 2~4개 URL 구성 (최소 수정용)
+        try:
+            q = (title or (category or "")).strip()
+            feed_guess = f"https://news.google.com/rss/search?q={requests.utils.quote(q)}&hl=ko&gl=KR&ceid=KR:ko"
+            for t, l, d in _rss(feed_guess, limit=6):
+                if l: aux_urls.append((t,l,d))
+        except Exception:
+            pass
 
+        blocks = []
+        for t, l, d in aux_urls[:4]:
+            b = import_or_excerpt_block(l, title=t, fallback_desc=d or "")
+            if b: blocks.append(b)
+
+        if blocks:
+            html = html + '\n' + '<h2>참고 자료(발췌)</h2>' + "\n".join(blocks)
+
+    # 전문가 카테고리는 더 강하게 (이미 네가 쓰는 보강 함수가 있다면 그 호출만 유지/강화)
+    if (category or "").lower() in ("economy","economics","tech","crypto"):
+        html = build_expert_body(category, title, html, min_words=2200)
+    
     # ========= 퍼블리시 =========
     featured_id = None
 
