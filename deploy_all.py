@@ -57,6 +57,27 @@ def _e_ddg_links(q, n=8):
         print("[ECON ddg fail]", e)
         return []
 
+# ==== DDG HTML wrapper (로그인/JS 불필요) ====
+def _ddg_html(query: str, n: int = 8):
+    import requests, re
+    from bs4 import BeautifulSoup
+    try:
+        r = requests.get("https://duckduckgo.com/html/", params={"q": query},
+                         headers={"User-Agent": "Mozilla/5.0"}, timeout=10)
+        r.raise_for_status()
+    except Exception as e:
+        print("[_ddg_html] request fail:", e)
+        return []
+    soup = BeautifulSoup(r.text, "html.parser")
+    out = []
+    for a in soup.select("a.result__a")[:n]:
+        href = a.get("href") or ""
+        if not href.startswith("http"): 
+            continue
+        out.append(href)
+    return out
+
+
 def _e_extract_main(url, html):
     soup = BeautifulSoup(html, "html.parser")
     main = soup.select_one("article") or soup.select_one("main") or soup.select_one("div.entry-content")
@@ -311,17 +332,19 @@ def build_crawled_post(category: str, topic: str | None = None):
     en_html = "\n".join(parts)
 
     en_title = f'{title_tpl.format(topic=topic.capitalize())} ({datetime.utcnow().year})'
+    # ★ 아래 블록으로 통째로 교체
     try:
-        results = _ddg(f"{category} trend 2025", n=5)
-        if results:
+        links = _c_ddg_links(f"{category} trend 2025", whitelist_domains=conf["whitelist"], n=6)
+        if links:
             refs_html = "<h2>📊 Related Articles</h2><ul>"
-            for r in results:
-                refs_html += f"<li><a href='{r['url']}' target='_blank' rel='noopener'>{r['title']}</a></li>"
+            for u in links:
+                refs_html += f"<li><a href='{_html.escape(u)}' target='_blank' rel='noopener'>{_html.escape(u)}</a></li>"
             refs_html += "</ul>"
-            html_body += refs_html
-            print(f"[CRAWL OK] added {len(results)} links")
+            en_html += refs_html
+            print(f"[CRAWL OK] added {len(links)} links")
     except Exception as e:
         print("[CRAWL WARN]", e)
+
     seed_kw = [category, topic, "guide","practical","checklist"]
     # --- 길이 보강 (크롤링이 짧을 때) ---
     plain_len = len(re.sub(r"(?is)<[^>]+>", "", en_html or ""))
@@ -395,7 +418,10 @@ def build_affiliate_block_hard(category: str, coupang_links: dict | None, amazon
     cards = []
     for it in items:
         name = _html.escape(it["name"])
-        img  = _html.escape(it["img"])
+        img = _html.escape(it["img"])
+        if it["href"]:
+            og = _og_image(it["href"])
+            if og: img = _html.escape(og)  # 제품 실이미지로 교체 시도
         # 링크가 있으면 즉시 <a>로, 없으면 data-aff로 사후 래핑(쿠팡/아마존 딥링크 매핑에 의해)
         if it["href"]:
             a_open = f'<a href="{_html.escape(it["href"])}" target="_blank" rel="noopener nofollow sponsored ugc">'
@@ -686,11 +712,16 @@ def _unprotect_affiliate_anchors(s: str) -> str:
 
 def _clean_google_redirect(url: str) -> str:
     # https://www.google.com/url?q=... 형태 정리
-    m = re.match(r"https?://www\.google\.[^/]+/url\?q=([^&]+)", url, flags=re.I)
-    if m:
-        from urllib.parse import unquote
-        return unquote(m.group(1))
-    return url
+    import urllib.parse as ul
+    try:
+        if "://www.google." in u and "/url" in u:
+            q = ul.urlparse(u).query
+            qs = ul.parse_qs(q)
+            if "q" in qs and qs["q"]:
+                return qs["q"][0]
+    except Exception:
+        pass
+    return u
 
 def _wrap_first_n_imgs_with_href(s: str, href: str, n: int = 2) -> str:
     """본문 첫 n개 <img>를 외부 링크로 감싸기 (이미 <a>면 패스)"""
@@ -4336,39 +4367,6 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     def unprotect_affiliate_anchors(s: str, marker: str) -> str:
         return s.replace(f"<{marker}a", "<a").replace(f"</{marker}a>", "</a>")
 
-    # TMDB/YouTube/Spotify 등 리뷰 외부 링크 우선 선택
-    def _pick_best_external_href(s: str) -> str | None:
-        for pat in (
-            r'https?://www\.themoviedb\.org/[^"\']+',
-            r'https?://(www\.)?youtube\.com/[^"\']+',
-            r'https?://(music\.)?youtube\.com/[^"\']+',
-            r'https?://open\.spotify\.com/[^"\']+',
-            r'https?://(www\.)?imdb\.com/[^"\']+',
-        ):
-            m = re.search(pat, s, flags=re.I)
-            if m: return m.group(0)
-        # 아니라도 첫 외부링크
-        m = re.search(r'href="(https?://[^"]+)"', s, flags=re.I)
-        return m.group(1) if m else None
-
-    def _wrap_first_n_imgs_with_external_link(s: str, n: int = 2) -> str:
-        """본문 내 앞쪽 이미지 n개를 리뷰 외부 링크로 래핑(이미 래핑된 건 보존)"""
-        href = _pick_best_external_href(s)
-        if not href:
-            return s
-        out = s
-        cnt = 0
-        for m in re.finditer(r'(<img[^>]+src="[^"]+"[^>]*>)', out, flags=re.I|re.S):
-            if cnt >= n: break
-            img_tag = m.group(1)
-            window = out[max(0, m.start()-120):m.end()+120]
-            if re.search(r'<a\s+[^>]*>\s*<img[^>]+>\s*</a>', window, flags=re.I|re.S):
-                continue
-            wrap = f'<a href="{_html.escape(href)}" target="_blank" rel="noopener nofollow sponsored ugc">{img_tag}</a>'
-            out = out.replace(img_tag, wrap, 1)
-            cnt += 1
-        return out
-
     # --- 0-1) 제목 뒤 꼬리표 제거 ---
     title = re.sub(r"\s*[—-]\s*Practical\s+Starter\s*\(\d{4}\)\s*$", "", title, flags=re.I)
 
@@ -4401,17 +4399,32 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         print("[CRAWL FAIL] use local generated body")
 
     # --- 2) KO 본문(오버라이드만) ---
-    ko_title, ko_body = "", ""
+    # (교체) 리뷰 외 카테고리는 프로필로 한국어 본문 생성
+    ko_title = ""
+    ko_body  = ""
     try:
         ko_override = (cfg.get("auto") or {}).get("__ko_override") or {}
         ko_title = (ko_override.get("title") or "").strip()
         ko_body  = (ko_override.get("body")  or "").strip()
     except Exception:
         pass
-    if not ko_title: ko_title = f"{display_name(category)}"
-    if not ko_body:  ko_body  = "<p>핵심만 간단히 정리해 드립니다.</p>"
 
-    # --- KO 본문 자동 생성 백업 경로 ---
+    is_review = (cat in ("movies","movie","film","music","track","tracks"))
+    if not is_review and (not ko_body or len(re.sub(r"(?is)<[^>]+>", "", ko_body).strip()) < 200):
+        try:
+            # 프로필 기반 한국어 본문 (deploy_all.py에 이미 있음)
+            ko_title2, ko_body2 = build_ko_post_from_profile(cat)
+            ko_title = ko_title or ko_title2
+            ko_body  = ko_body  or ko_body2
+        except Exception as e:
+            print("[KO Fallback warn]", e)
+
+    if not ko_title:
+        ko_title = f"{display_name(category)}"
+    if not ko_body:
+        ko_body = "<p>핵심만 간단히 정리해 드립니다.</p>"
+        
+     # --- KO 본문 자동 생성 백업 경로 ---
     try:
         needs_ko = (not re.search(r"[가-힣]", ko_body or "")) or (len(re.sub(r"(?is)<[^>]+>", "", ko_body or "").strip()) < 200)
         if needs_ko:
@@ -4580,6 +4593,43 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         html = _linkify_affiliate_images(html, coupang_links or {}, amazon_links or {})
     except Exception as e:
         print("[WARN] affiliate linkify failed:", e)
+
+    def _pick_best_external_href(s: str) -> str | None:
+        for pat in (
+            r'https?://www\.themoviedb\.org/[^"\']+',
+            r'https?://(www\.)?youtube\.com/[^"\']+',
+            r'https?://(music\.)?youtube\.com/[^"\']+',
+            r'https?://open\.spotify\.com/[^"\']+',
+            r'https?://(www\.)?imdb\.com/[^"\']+',
+        ):
+            m = re.search(pat, s, flags=re.I)
+            if m: return m.group(0)
+        m = re.search(r'href="(https?://[^"]+)"', s, flags=re.I)
+        return m.group(1) if m else None
+
+    def _wrap_first_n_imgs_with_external_link(s: str, n: int = 2) -> str:
+        href = _pick_best_external_href(s)
+        if not href:
+            return s
+        out = s
+        imgs = list(re.finditer(r'(<img[^>]+src="[^"]+"[^>]*>)', out, flags=re.I|re.S))
+        cnt = 0
+        for m in imgs:
+            if cnt >= n: break
+            img = m.group(1)
+            # 이미 a로 감싼건 skip
+            window = out[max(0, m.start()-120):m.end()+120]
+            if re.search(r'<a\s+[^>]*>\s*<img[^>]+>\s*</a>', window, flags=re.I|re.S):
+                continue
+            wrap = f'<a href="{_html.escape(href)}" target="_blank" rel="noopener nofollow sponsored ugc">{img}</a>'
+            out = out.replace(img, wrap, 1)
+            cnt += 1
+        return out
+
+    is_review = cat in ("movies", "movie", "film", "music", "track", "tracks")
+    if is_review:
+        html = _wrap_first_n_imgs_with_external_link(html, n=2)
+
 
     # --- 6) 길이 보강/SEO 등(기존 파이프라인 보존) ---
     def _protect_links_and_imgs(s: str):
