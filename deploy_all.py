@@ -243,7 +243,7 @@ def build_expert_body(category: str, title: str, base_html: str, min_words: int 
                 count += 1
             if count >= 12:   # 12~15 권장
                 break
-            notes.append((title, url, excerpt))
+            notes.append((t, l, d, ""))
         if count >= 12:
             break
 
@@ -256,8 +256,8 @@ def build_expert_body(category: str, title: str, base_html: str, min_words: int 
     narr = _weave_excerpts_to_narrative(title or category, notes, lang="ko", want_words=2200)
     html = base_html + "\n" + narr + "\n" + 기타_해설_섹션  # 기존 해설/지표/체크리스트는 그대로 더하기
     if _word_count(html) < 1400 and aux_urls:
-        notes = [(t, l, _fetch_excerpt(l) or d or "") for t,l,d in aux_urls[:4]]
-        html = html + "\n" + _weave_excerpts_to_narrative(title or category, notes, lang="ko", want_words=1500)
+        narr = _weave_excerpts_to_narrative(title or category, notes, lang="ko", want_words=min_words)
+        html = html + "\n" + narr
     return out
 
 # ========= GENERIC CATEGORY CRAWLER (DuckDuckGo HTML + category whitelist) =========
