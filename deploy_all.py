@@ -312,6 +312,17 @@ def build_crawled_post(category: str, topic: str | None = None):
 
     en_title = f'{title_tpl.format(topic=topic.capitalize())} ({datetime.utcnow().year})'
     seed_kw = [category, topic, "guide","practical","checklist"]
+    # --- 길이 보강 (크롤링이 짧을 때) ---
+    plain_len = len(re.sub(r"(?is)<[^>]+>", "", en_html or ""))
+    if plain_len < 1200:
+        extra = (
+            "<h2>Further reading</h2><ul>"
+            "<li>Data trend comparison (3Y CPI vs PCE)</li>"
+            "<li>Policy outlook notes from IMF & OECD</li>"
+            "<li>Practical checklist for investors</li>"
+            "</ul>"
+        )
+        en_html += extra
     # 히어로가 막히면 picsum으로라도
     if not hero: 
         hero = hero_fallback()
@@ -4096,25 +4107,27 @@ def generate_post(category, cfg_auto):
         except Exception as e:
             print("[WARN] music review build failed → fallback:", e)
 
-    # ========== 2) 일반 카테고리: 전부 크롤링 기반으로 우선 시도 ==========
+    # ---------- 일반 카테고리 (리뷰형 제외): 크롤링 기반 + bilingual 통합 ----------
     try:
-        en_t, en_b, hero_or_iq, kw = build_crawled_post(category, topic=category)
-        return en_t, en_b, _safe_img_query(hero_or_iq or en_t), (kw or [])
-    except Exception as e:
-        print("[WARN] generic crawl failed → try bilingual dynamic:", e)
-        # (실패 시 기존 동적 엔진으로 후순위 시도)
+        en_t, en_b, hero, kw = build_crawled_post(category, topic=category)
+        # 크롤링 본문을 기본으로, 한국어 단락 추가
         try:
-            from content_dynamic import build_dynamic_body_bilingual
-            t_en, b_en, t_ko, b_ko, kw2, iq2 = build_dynamic_body_bilingual(category)
-            full_body = (
-                f"<div class='bilingual'>"
-                f"<h1>[EN] {t_en}</h1>{b_en}"
-                f"<hr style='margin:2em 0;border:0;border-top:2px dashed #ccc'/>"
-                f"<h1>[KO] {t_ko}</h1>{b_ko}</div>"
-            )
-            return t_en, full_body, _safe_img_query(iq2), (kw2 or [])
-        except Exception as e2:
-            print("[WARN] dynamic bilingual fail → fallback legacy:", e2)
+            from content_dynamic import build_dynamic_body
+            _tko, _bko, _, _ = build_dynamic_body(category, lang="ko")
+        except Exception as e:
+            print("[WARN] KO build_dynamic_body fail:", e)
+            _bko = "<p>핵심만 간단히 정리해 드립니다.</p>"
+        ko_merge = f"<h2>요약</h2>{_bko}"
+
+        bilingual = (
+            f"<div class='bilingual'>"
+            f"<h1>[EN] {en_t}</h1>{en_b}"
+            f"<hr style='margin:2em 0;border:0;border-top:2px dashed #ccc'/>"
+            f"<h1>[KO] {display_name(category)}</h1>{ko_merge}</div>"
+        )
+        return en_t, bilingual, hero, kw
+    except Exception as e:
+        print("[WARN] fallback bilingual:", e)
 
     # 최종 폴백: 네 레거시 유지
     seed_kw = kwl or []
