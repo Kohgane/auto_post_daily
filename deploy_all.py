@@ -136,49 +136,72 @@ def build_economy_post(topic="inflation"):
     return en_title, en_html, hero, seed_kw
 
 def _weave_excerpts_to_narrative(topic: str, notes: list[tuple[str,str,str]], lang: str="ko", want_words: int=1800) -> str:
+    def _weave_excerpts_to_narrative(topic: str, notes, lang: str="ko", want_words: int=1800) -> str:
     """
-    notes: [(title, url, excerpt), ...]
-    간단 룰로 '배경→핵심→영향→전망/리스크→다음단계' 순서의 서술형 문단을 합성.
+    notes: list of (title, url, excerpt) OR list of dicts like {'title','url','link','excerpt','desc',...}
+    다양한 형태가 와도 (t,u,e) 3개로 정규화한다.
     """
-    def plain(s): return (s or "").strip().replace("\n"," ")
-    topic = plain(topic)
-    # 중복/유사 제거(제목 키워드 기준)
-    seen, uniq = set(), []
-    for t,u,e in notes:
-        key = (plain(t)[:80]).lower()
-        if key in seen: continue
-        seen.add(key); uniq.append((plain(t), plain(u), plain(e)))
-        if len(uniq) >= 12: break
+    def _plain(s): 
+        return (s or "").strip().replace("\n", " ")
 
+    # 1) 입력 정규화: 어떤 형태가 와도 (title, url, excerpt) 로 맞춘다
+    _norm = []
+    for item in (notes or []):
+        t = u = e = ""
+        if isinstance(item, dict):
+            t = _plain(item.get("title") or item.get("t") or "")
+            u = _plain(item.get("url") or item.get("link") or item.get("u") or "")
+            e = _plain(item.get("excerpt") or item.get("desc") or item.get("e") or "")
+        elif isinstance(item, (list, tuple)):
+            # tuple/list 길이에 따라 안전하게 추출
+            if len(item) >= 1: t = _plain(item[0])
+            if len(item) >= 2: u = _plain(item[1])
+            if len(item) >= 3: e = _plain(item[2])
+            if not e and len(item) >= 4:  # 4번째에 요약이 섞여온 경우
+                e = _plain(item[3])
+        else:
+            continue
+        if t or u or e:
+            _norm.append((t, u, e))
+
+    # 2) 중복 제거(제목 키 기준)
+    seen, uniq = set(), []
+    for t, u, e in _norm:
+        key = (t[:80]).lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        uniq.append((t, u, e))
+        if len(uniq) >= 12:
+            break
+
+    topic = _plain(topic)
     parts = []
     if lang.lower().startswith("ko"):
         parts.append(f"<h2>{topic} — 한눈에 보기</h2>")
-        # 배경
         parts.append("<h3>배경</h3><p>" + " ".join([f"{t} — {e}" for t,_,e in uniq[:3] if e]) + "</p>")
-        # 핵심(증거 포함)
         core = []
         for t,u,e in uniq[3:8]:
-            if not (t or e): continue
+            if not (t or e): 
+                continue
             cite = f' (<a href="{_html.escape(u)}" target="_blank" rel="noopener nofollow">출처</a>)' if u else ""
             core.append(f"{t} — {e}{cite}")
-        if core: parts.append("<h3>핵심</h3><p>" + " ".join(core) + "</p>")
-        # 영향
+        if core: 
+            parts.append("<h3>핵심</h3><p>" + " ".join(core) + "</p>")
         impact = " ".join([e for _,_,e in uniq[8:10] if e])
-        if impact: parts.append("<h3>영향</h3><p>" + impact + "</p>")
-        # 전망/리스크
+        if impact: 
+            parts.append("<h3>영향</h3><p>" + impact + "</p>")
         outlook = " ".join([e for _,_,e in uniq[10:12] if e])
-        if outlook: parts.append("<h3>전망·리스크</h3><p>" + outlook + "</p>")
-        # 다음 단계
+        if outlook: 
+            parts.append("<h3>전망·리스크</h3><p>" + outlook + "</p>")
         parts.append("<h3>다음 단계</h3><ul><li>핵심 지표 추적</li><li>대안 시나리오 준비</li><li>단기/중기 액션 정리</li></ul>")
     else:
-        # EN fallback (간단)
         parts.append(f"<h2>{topic} — Overview</h2>")
         parts.append("<p>" + " ".join([f"{t}: {e}" for t,_,e in uniq[:8]]) + "</p>")
 
     out = "\n".join(parts)
-    # 짧으면 살짝 늘리기
     if _word_count(out) < want_words:
-        out = out + ("\n<p>" + (" ".join([e for _,_,e in uniq])) + "</p>")
+        out = out + ("\n<p>" + (" ".join([e for _,_,e in uniq if e])) + "</p>")
     return out
 
 def build_expert_body(category: str, title: str, base_html: str, min_words: int = 1600) -> str:
