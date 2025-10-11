@@ -4612,9 +4612,9 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         html_en = crawled_html
         hero_url = get_first_image_src(html_en) or hero_url
         # add:
-            page_title, html = build_bilingual_page(title, html_en, ko_title, ko_body, cfg, None)
-            html = ensure_post_body_anchor(html)
-            html = build_expert_body(category, title, html, min_words=2000)
+        page_title, html = build_bilingual_page(title, html_en, ko_title, ko_body, cfg, None)
+        html = ensure_post_body_anchor(html)
+        html = build_expert_body(category, title, html, min_words=2000)
 
     # ---- 강제 이미지 1장 보장 ----
     html_en, hero_url = _ensure_one_img(html_en, safe_q, title)
@@ -4675,9 +4675,9 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         html_en = crawled
         hero_url = get_first_image_src(html_en) or hero_url
         # add:
-            page_title, html = build_bilingual_page(title, html_en, ko_title, ko_body, cfg, None)
-            html = ensure_post_body_anchor(html)
-            html = build_expert_body(category, title, html, min_words=2000)
+        page_title, html = build_bilingual_page(title, html_en, ko_title, ko_body, cfg, None)
+        html = ensure_post_body_anchor(html)
+        html = build_expert_body(category, title, html, min_words=2000)
 
 
     # --- 4) 리뷰(영화/음악) 이미지 외부링크 강제, self 링크 배너 삽입 ---
