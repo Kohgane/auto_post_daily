@@ -921,6 +921,38 @@ except Exception:
         seed_kw = seed_kw or []
         return " ".join([(title or ""), (category or "")] + list(seed_kw)).strip() or (title or category or "blog")
 
+# ── BLOGGER 썸네일(첫 이미지) 강제 래핑 + 퍼블리시 후 실제 URL로 치환 ──
+import re
+def _force_wrap_first_img_with_link(html: str, href: str) -> str:
+    s = html or ""
+    if re.search(r'<a\b[^>]*>\s*<img\b[^>]*>\s*</a>', s, flags=re.I|re.S):
+        # 이미 래핑되어 있으면 커서만 보강
+        s = re.sub(r'(<a\b[^>]*)(>)',
+                   lambda m: (m.group(1)+' style="cursor:pointer"'+m.group(2)) if 'cursor:' not in m.group(1).lower() else m.group(0),
+                   s, count=1, flags=re.I)
+        return s
+    m = re.search(r'(<img\b[^>]*>)', s, flags=re.I|re.S)
+    if not m: return s
+    img = m.group(1)
+    return s.replace(img, f'<a href="{href}" rel="noopener nofollow" style="cursor:pointer">{img}</a>', 1)
+
+def finalize_blogger_selflink(blog_id: str, post_id: str, post_url: str, html_bt: str) -> None:
+    if not (blog_id and post_id and post_url): return
+    try:
+        target = f"{post_url}#post-body"
+        html_fixed = (html_bt or "").replace("__SELF_URL__#post-body", target)
+        html_fixed = html_fixed.replace("__SELF_URL__", target)
+        html_fixed = _force_wrap_first_img_with_link(html_fixed, target)  # 이중 보강
+
+        from googleapiclient.discovery import build
+        from google.oauth2.credentials import Credentials
+        creds = Credentials.from_authorized_user_file("token.json", scopes=["https://www.googleapis.com/auth/blogger"])
+        svc = build("blogger", "v3", credentials=creds)
+        svc.posts().update(blogId=blog_id, postId=post_id, body={"content": html_fixed}, publish=True).execute()
+        print("[Blogger] finalized: selflink + first-img wrapped")
+    except Exception as e:
+        print("[WARN] finalize_blogger_selflink failed:", e)
+
 # ─────────────────────────────────────────────────────────
 # 카테고리별 본문 프로필 (완전 분기)
 # ─────────────────────────────────────────────────────────
@@ -3307,7 +3339,7 @@ def inject_seo_meta(title: str, html: str, hero_url: str | None, keywords: list[
         micro = micro.replace('</div>', f'<meta itemprop="keywords" content="{kw}"/></div>')
     try:
         q = env_cfg().get("quality", {})
-        if _word_count(html) < q.get("noindex_below", 700):
+        if _word_count(html) < q.get("noindex_below", 1400):
             micro = micro.replace('</div>','<meta itemprop="robots" content="noindex,nofollow"/></div>')
     except Exception:
         pass
@@ -4814,6 +4846,14 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     html    = _polish_ko_only(html)
     html_wp = _polish_ko_only(html_wp)
     html_bt = _polish_ko_only(html_bt)
+    # (Blogger 퍼블리시 직전)
+    html_bt = ensure_post_body_anchor(html_bt)
+
+    # ① 클릭 차단하는 테마/오버레이를 무조건 무력화 (pointer-events)
+    html_bt = '<style>.post-body a img{pointer-events:auto!important;cursor:pointer!important}.post-body a{cursor:pointer!important;display:inline-block!important;position:relative;z-index:2}</style>' + html_bt
+
+    # ② 첫 이미지가 a로 안 감싸져 있으면 임시로 __SELF_URL__#post-body로 감싸두기
+    html_bt = _force_wrap_first_img_with_link(html_bt, "__SELF_URL__#post-body")
 
     print("[DEBUG] placeholder present in WP?", "__SELF_URL__" in html_wp)
 
@@ -4897,7 +4937,10 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 ).execute()
 
                 post_id = post.get("id")
-                post_url = post.get("url")
+                post_url = post.get("url") or post.get("selfLink") or ""
+                # ★ 여기서 실제 URL로 치환 + 다시 update (핵심)
+                finalize_blogger_selflink(cfg["blogger"]["blog_id"], post_id, post_url, final_html)
+                
                 print("[DEBUG] blogger_id:", post_id, "blogger_url:", post_url)
 
                 # 배너의 __SELF_URL__ 치환
