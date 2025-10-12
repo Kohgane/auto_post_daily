@@ -135,80 +135,149 @@ def build_economy_post(topic="inflation"):
     en_html = "\n".join(parts)
     return en_title, en_html, hero, seed_kw
 
-def _weave_excerpts_to_narrative(topic: str, notes: list[tuple[str,str,str]], lang: str="ko", want_words: int=1800) -> str:
+def _weave_excerpts_to_narrative(topic: str, notes, lang: str = "ko", want_words: int = 1800) -> str:
     """
-    notes: list of (title, url, excerpt) OR list of dicts like {'title','url','link','excerpt','desc',...}
-    다양한 형태가 와도 (t,u,e) 3개로 정규화한다.
+    notes: [(title, url, excerpt), ...] 형식 권장. 하지만 list[str], list[dict], 섞인 값도 안전하게 처리.
+    반환: 서술형 HTML 문자열(항상 str 보장)
     """
-    def _plain(s): 
-        return (s or "").strip().replace("\n", " ")
+    import re, html as _html
 
-    # 배경
-    bg = []
-    for t,u,e in uniq[:3]:
-        if not (t or e): continue
-        cite = f' (<a href="{_html.escape(u)}" target="_blank" rel="noopener nofollow">출처</a>)' if u else ""
-        bg.append(f"{t} — {e}{cite}")
-    # 핵심/영향/전망도 동일하게 cite 붙이기
-    # 1) 입력 정규화: 어떤 형태가 와도 (title, url, excerpt) 로 맞춘다
-    _norm = []
-    for item in (notes or []):
-        t = u = e = ""
-        if isinstance(item, dict):
-            t = _plain(item.get("title") or item.get("t") or "")
-            u = _plain(item.get("url") or item.get("link") or item.get("u") or "")
-            e = _plain(item.get("excerpt") or item.get("desc") or item.get("e") or "")
-        elif isinstance(item, (list, tuple)):
-            # tuple/list 길이에 따라 안전하게 추출
-            if len(item) >= 1: t = _plain(item[0])
-            if len(item) >= 2: u = _plain(item[1])
-            if len(item) >= 3: e = _plain(item[2])
-            if not e and len(item) >= 4:  # 4번째에 요약이 섞여온 경우
-                e = _plain(item[3])
-        else:
+    # 0) 안전 정규화 -----------------------------------------------------------
+    def _norm_one(x):
+        # (t,u,e) 튜플/리스트
+        if isinstance(x, (list, tuple)):
+            t = str(x[0]) if len(x) > 0 and x[0] is not None else ""
+            u = str(x[1]) if len(x) > 1 and x[1] is not None else ""
+            e = str(x[2]) if len(x) > 2 and x[2] is not None else ""
+            return (t.strip(), u.strip(), e.strip())
+        # dict
+        if isinstance(x, dict):
+            t = str(x.get("title")  or x.get("t") or x.get("headline") or "") 
+            u = str(x.get("url")    or x.get("u") or x.get("link")     or "") 
+            e = str(x.get("excerpt")or x.get("e") or x.get("desc")     or x.get("summary") or "")
+            return (t.strip(), u.strip(), e.strip())
+        # str
+        if isinstance(x, str):
+            return (x.strip(), "", "")
+        # 기타
+        return (str(x).strip(), "", "")
+
+    raw_notes = notes or []
+    try:
+        normalized = [_norm_one(x) for x in raw_notes]
+    except Exception:
+        normalized = []
+
+    # 1) 디중복 & 비어있는 항목 제거 -------------------------------------------
+    seen = set()
+    uniq = []
+    for t,u,e in normalized:
+        key = (t or "").lower(), (u or "").lower()
+        if (not t and not e) and not u:
             continue
-        if t or u or e:
-            _norm.append((t, u, e))
-
-    # 2) 중복 제거(제목 키 기준)
-    seen, uniq = set(), []
-    for t, u, e in _norm:
-        key = (t[:80]).lower()
         if key in seen:
             continue
         seen.add(key)
-        uniq.append((t, u, e))
-        if len(uniq) >= 12:
-            break
+        # 너무 긴 공백/태그 제거
+        e_clean = re.sub(r"(?is)<[^>]+>", " ", e or "")
+        e_clean = re.sub(r"\s+", " ", e_clean).strip()
+        uniq.append((t or "", u or "", e_clean or ""))
 
-    topic = _plain(topic)
-    parts = []
+    # 2) 데이터가 전혀 없을 때의 안전 출력 -----------------------------------
+    if not uniq:
+        # 최소한의 틀은 반환(빈 리스트라도 크래시 없이 넘어가도록)
+        if lang.lower().startswith("ko"):
+            return (
+                f"<h2>{_html.escape(topic or '주제')}</h2>"
+                "<p>관련 출처가 부족해 핵심 요약을 간단히 제공합니다. "
+                "핵심은 변동성 예측보다 리스크 관리와 실행 루틴 유지입니다.</p>"
+            )
+        else:
+            return (
+                f"<h2>{_html.escape(topic or 'Topic')}</h2>"
+                "<p>Sources were insufficient; providing a compact summary. "
+                "Focus on risk controls and repeatable routines over prediction.</p>"
+            )
+
+    # 3) 언어별 서술 블록 ------------------------------------------------------
     if lang.lower().startswith("ko"):
-        parts.append(f"<h2>{topic} — 한눈에 보기</h2>")
-        parts.append("<h3>배경</h3><p>" + " ".join([f"{t} — {e}" for t,_,e in uniq[:3] if e]) + "</p>")
+        parts = []
+        parts.append(f"<h2>{_html.escape(topic or '주제')} — 한눈에 보기</h2>")
+
+        # 배경
+        bg = []
+        for t,u,e in uniq[:3]:
+            cite = f' (<a href="{_html.escape(u)}" target="_blank" rel="noopener nofollow">출처</a>)' if u else ""
+            segment = (t or e or "").strip()
+            if segment:
+                bg.append(f"{_html.escape(segment)}{cite}")
+        if bg:
+            parts.append("<h3>배경</h3><p>" + " ".join(bg) + "</p>")
+
+        # 핵심
         core = []
         for t,u,e in uniq[3:8]:
-            if not (t or e): 
-                continue
             cite = f' (<a href="{_html.escape(u)}" target="_blank" rel="noopener nofollow">출처</a>)' if u else ""
-            core.append(f"{t} — {e}{cite}")
-        if core: 
+            segment = (t or e or "").strip()
+            if segment:
+                core.append(f"{_html.escape(segment)}{cite}")
+        if core:
             parts.append("<h3>핵심</h3><p>" + " ".join(core) + "</p>")
-        impact = " ".join([e for _,_,e in uniq[8:10] if e])
-        if impact: 
-            parts.append("<h3>영향</h3><p>" + impact + "</p>")
-        outlook = " ".join([e for _,_,e in uniq[10:12] if e])
-        if outlook: 
-            parts.append("<h3>전망·리스크</h3><p>" + outlook + "</p>")
-        parts.append("<h3>다음 단계</h3><ul><li>핵심 지표 추적</li><li>대안 시나리오 준비</li><li>단기/중기 액션 정리</li></ul>")
-    else:
-        parts.append(f"<h2>{topic} — Overview</h2>")
-        parts.append("<p>" + " ".join([f"{t}: {e}" for t,_,e in uniq[:8]]) + "</p>")
 
-    out = "\n".join(parts)
-    if _word_count(out) < want_words:
-        out = out + ("\n<p>" + (" ".join([e for _,_,e in uniq if e])) + "</p>")
-    return out
+        # 영향
+        imp = []
+        for t,u,e in uniq[8:10]:
+            cite = f' (<a href="{_html.escape(u)}" target="_blank" rel="noopener nofollow">출처</a>)' if u else ""
+            segment = (t or e or "").strip()
+            if segment:
+                imp.append(f"{_html.escape(segment)}{cite}")
+        if imp:
+            parts.append("<h3>영향</h3><p>" + " ".join(imp) + "</p>")
+
+        # 전망·리스크
+        outl = []
+        for t,u,e in uniq[10:12]:
+            cite = f' (<a href="{_html.escape(u)}" target="_blank" rel="noopener nofollow">출처</a>)' if u else ""
+            segment = (t or e or "").strip()
+            if segment:
+                outl.append(f"{_html.escape(segment)}{cite}")
+        if outl:
+            parts.append("<h3>전망·리스크</h3><p>" + " ".join(outl) + "</p>")
+
+        out = "\n".join(parts)
+        # 길이 하한(부족하면 요약을 더 이어붙임)
+        plain = re.sub(r"(?is)<[^>]+>", " ", out)
+        if len(plain.split()) < max(180, want_words // 8):
+            tail = " ".join([ (e or t or "") for t,_,e in uniq ])
+            out += "<p>" + _html.escape(tail[:800]) + "</p>"
+        return out
+
+    # --- English --------------------------------------------------------------
+    else:
+        parts = []
+        parts.append(f"<h2>{_html.escape(topic or 'Topic')} — At a glance</h2>")
+
+        def _mk(items, title):
+            segs = []
+            for t,u,e in items:
+                cite = f' (<a href="{_html.escape(u)}" target="_blank" rel="noopener nofollow">source</a>)' if u else ""
+                segment = (t or e or "").strip()
+                if segment:
+                    segs.append(f"{_html.escape(segment)}{cite}")
+            if segs:
+                parts.append(f"<h3>{title}</h3><p>" + " ".join(segs) + "</p>")
+
+        _mk(uniq[:3],  "Background")
+        _mk(uniq[3:8], "Key points")
+        _mk(uniq[8:10],"Impacts")
+        _mk(uniq[10:12],"Outlook/Risks")
+
+        out = "\n".join(parts)
+        plain = re.sub(r"(?is)<[^>]+>", " ", out)
+        if len(plain.split()) < max(180, want_words // 8):
+            tail = " ".join([ (e or t or "") for t,_,e in uniq ])
+            out += "<p>" + _html.escape(tail[:800]) + "</p>"
+        return out
 
 def build_expert_body(category: str, title: str, base_html: str, min_words: int = 1600) -> str:
     """
