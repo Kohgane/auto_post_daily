@@ -237,17 +237,32 @@ def build_expert_body(category: str, title: str, base_html: str, min_words: int 
         feeds += [
             f"https://news.google.com/rss/search?q={requests.utils.quote(q+' crypto OR bitcoin OR ethereum')}&hl=ko&gl=KR&ceid=KR:ko",
             "https://www.coindesk.com/arc/outboundfeeds/rss/?outputType=xml",
+            "https://www.theblock.co/rss",             # The Block (일반 RSS)
+            "https://www.coindesk.com/arc/outboundfeeds/rss/?outputType=xml",
+            "https://cointelegraph.com/rss",
+            "https://blog.imf.org/feed/",              # IMF Blog
+            "https://www.bis.org/list/bis_speeches.rss",  # BIS 스피치/논평
             "https://cointelegraph.com/rss",
         ]
     elif cat == "tech":
         feeds += [
             f"https://news.google.com/rss/search?q={requests.utils.quote(q+' technology OR AI OR software')}&hl=ko&gl=KR&ceid=KR:ko",
             "https://www.theverge.com/rss/index.xml",
+            "https://www.theblock.co/rss",             # The Block (일반 RSS)
+            "https://www.coindesk.com/arc/outboundfeeds/rss/?outputType=xml",
+            "https://cointelegraph.com/rss",
+            "https://blog.imf.org/feed/",              # IMF Blog
+            "https://www.bis.org/list/bis_speeches.rss",  # BIS 스피치/논평
             "https://techcrunch.com/feed/",
         ]
     else:  # economy
         feeds += [
             f"https://news.google.com/rss/search?q={requests.utils.quote(q+' economy OR inflation OR rates OR ETF')}&hl=ko&gl=KR&ceid=KR:ko",
+            "https://www.theblock.co/rss",             # The Block (일반 RSS)
+            "https://www.coindesk.com/arc/outboundfeeds/rss/?outputType=xml",
+            "https://cointelegraph.com/rss",
+            "https://blog.imf.org/feed/",              # IMF Blog
+            "https://www.bis.org/list/bis_speeches.rss",  # BIS 스피치/논평
             "https://www.reuters.com/markets/economy/rss",
         ]
 
@@ -277,6 +292,9 @@ def build_expert_body(category: str, title: str, base_html: str, min_words: int 
     # (기존) bullets/blocks 를 그대로 본문에 붙이던 구간 → (변경) 서술형으로 녹여쓰기
     narr = _weave_excerpts_to_narrative(title or category, notes, lang="ko", want_words=2200)
     html = base_html + "\n" + narr  # 기존 해설/지표/체크리스트는 그대로 더하기
+    # (영문도 같이 붙여서 빈약 방지)
+    narr_en = _weave_excerpts_to_narrative((title or category) + " — in English", notes, lang="en", want_words=900)
+    html = html + "\n" + narr_en
     # (선택) 추가 섹션 붙이기
     if extras:
         html += "\n" + "\n".join(extras)
@@ -2817,9 +2835,10 @@ def _seed_products_for_category(category: str):
     }
     return mapping.get(cat, ["추천 제품", "베스트셀러", "스타터 키트"])
 
-def _find_affiliate_link(keyword: str, coupang_links: dict, amazon_links: dict):
+def _find_affiliate_link(html_in, keyword: str, coupang_links: dict, amazon_links: dict):
     """쿠팡/아마존 링크 우선. 없으면 검색 링크 폴백."""
     # 완전일치/부분일치 순서로 탐색
+    html = _as_str(html_in)
     k = keyword.strip().lower()
     def pick_from(d):
         if not isinstance(d, dict): return None
@@ -2837,7 +2856,7 @@ def _find_affiliate_link(keyword: str, coupang_links: dict, amazon_links: dict):
     if url: return url
     # 검색 링크 폴백(쿠팡/아마존/구글 쇼핑)
     q = requests.utils.quote(keyword)
-    return f"https://www.google.com/search?q={q}"
+    return _as_str(html)
 
 def _pick_image_for_product(keyword: str):
     """간단 이미지 소스(오픈 API 실패 대비)."""
@@ -3196,7 +3215,8 @@ def _internal_links_block(category: str) -> str:
     items = "".join([f'<li><a href="{u}">{t}</a></li>' for u,t in picks])
     return '<section class="related"><h2>Related reads</h2><ul>' + items + '</ul></section>'
 
-def strengthen_body_for_quality(html: str, category: str, title: str) -> str:
+def strengthen_body_for_quality(html_in, html: str, category: str, title: str) -> str:
+    html = _as_str(html_in)
     try:
         html = _insert_after_paragraph(html, _internal_links_block(category), after_n=3)
     except Exception:
@@ -3204,7 +3224,7 @@ def strengthen_body_for_quality(html: str, category: str, title: str) -> str:
     html += _site_footer_links()
     html = _strip_markers(html, "<!--ADSENSE_MARKER-->", "<!--NOTICE_MARKER-->")
     html = _dedup_paragraphs(html, max_repeats=1)
-    return html
+    return _as_str(html)
 
 # ─────────────────────────────────────────────────────────
 # 1) 텍스트 노드만 안전하게 치환하는 헬퍼 (ADD)
@@ -5303,10 +5323,15 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                     fetchImages=True,
                 ).execute()
 
-                post_id = post.get("id")
-                post_url = post.get("url") or post.get("selfLink") or ""
-                # ★ 여기서 실제 URL로 치환 + 다시 update (핵심)
-                finalize_blogger_selflink(cfg["blogger"]["blog_id"], bt_id, bt_url, html_bt)
+                if not bt_post:
+                    print("[WARN] Blogger publish returned None; skip finalize")
+                else:
+                    bt_id  = bt_post.get("id")
+                    bt_url = bt_post.get("url") or bt_post.get("selfLink") or ""
+                    if bt_id and bt_url:
+                        finalize_blogger_selflink(cfg["blogger"]["blog_id"], bt_id, bt_url, html_bt)
+                    else:
+                        print("[WARN] Blogger response missing id/url; skip finalize")
                 
                 print("[DEBUG] blogger_id:", post_id, "blogger_url:", post_url)
 
