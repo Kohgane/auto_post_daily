@@ -2604,10 +2604,16 @@ def _as_str(x):
     if x is None:
         return ""
     if isinstance(x, (list, tuple)):
-        try:
-            return " ".join(map(str, x))
-        except Exception:
-            return " ".join([str(s) for s in x])
+        # 낱글자 리스트 감지 → 구분자 없이 붙이기(공백 생기는 문제 차단)
+        flat = []
+        for item in x:
+            if isinstance(item, (list, tuple)):
+                flat.extend([str(s) for s in item])
+            else:
+                flat.append(str(item))
+        if flat and all(len(s) == 1 for s in flat):
+            return "".join(flat)     # ★ char list는 공백 없이
+        return "\n".join(flat)       # 블록 리스트는 줄바꿈으로
     return str(x)
 
 # ── BLOGGER: 첫 비주얼 블록을 a로 감싸고, 클릭 차단 CSS 무력화 ──
