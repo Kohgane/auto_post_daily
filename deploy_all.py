@@ -5363,7 +5363,7 @@ def _inject_selflink_banner_top(html_in, self_url, hero_url=None):
                      bt_url = bt_post.get("url") or bt_post.get("selfLink") or ""
                      if bt_id and bt_url:
                          finalize_blogger_selflink(cfg["blogger"]["blog_id"], bt_id, bt_url, html_bt)
-                    else:
+                     else:
                         print("[WARN] Blogger response missing id/url; skip finalize")
                 
                 print("[DEBUG] blogger_id:", post_id, "blogger_url:", post_url)
