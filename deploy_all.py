@@ -2707,6 +2707,21 @@ def import_or_excerpt_block(url: str, title: str = "", fallback_desc: str = "") 
         f'</section>'
     )
 
+# 존재하면 아무 일도 안 함
+try:
+    _ddg
+except NameError:
+    def _ddg(q: str, n: int = 6):
+        """
+        호환 래퍼: 기존 코드가 _ddg(...)를 호출하더라도
+        내부적으로 _ddg_results(...)가 있으면 그걸 사용하고,
+        없으면 빈 리스트 반환해서 크래시 방지.
+        """
+        try:
+            return _ddg_results(q, n)  # 이미 있으면 재사용
+        except Exception:
+            return []
+            
 def _ddg_results(q, n=6):
     url = "https://duckduckgo.com/html/"
     out = []
@@ -4979,6 +4994,19 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         html = _wrap_first_n_imgs_with_external_link(html, n=2)
 
     def _inject_selflink_banner_top(s: str, url_placeholder: str, hero: str | None) -> str:
+        # ★★★ list/tuple이 들어와도 문자열로 변환 (줄바꿈으로 합치기)
+        def _as_str(x):
+            if isinstance(x, str): return x
+            if x is None: return ""
+            if isinstance(x, (list, tuple)): return "\n".join(map(str, x))
+            return str(x)
+
+        html     = _as_str(html)
+        self_url = _as_str(self_url)
+        hero_url = _as_str(hero_url)
+
+        s = html or ""
+        
         hero_src = hero or get_first_image_src(s)
         if not hero_src: return s
         banner = (
@@ -4990,6 +5018,9 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         return s[:m.start()] + banner + s[m.start():] if m else banner + s
 
     hero_for_banner = hero_url or get_first_image_src(html)
+    # 퍼블리시 전 최종 html 구성 직전, 단 1줄
+    if isinstance(html, (list, tuple)):
+        html = "\n".join(map(str, html))
     html = _inject_selflink_banner_top(html, "__SELF_URL__", hero_for_banner)
 
     # --- 5) 제휴 이미지 래핑(쿠팡/아마존) ---
