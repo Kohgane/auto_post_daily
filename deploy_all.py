@@ -474,7 +474,7 @@ def build_crawled_post(category: str, topic: str | None = None):
             en_html += refs_html  # ✅ html_body → en_html 로 수정
             print(f"[CRAWL OK] added {len(links)} links")
     except Exception as e:
-        print("[CRAWL WARN]", e))
+        print("[CRAWL WARN]", e)
     seed_kw = [category, topic, "guide","practical","checklist"]
     # --- 길이 보강 (크롤링이 짧을 때) ---
     plain_len = len(re.sub(r"(?is)<[^>]+>", "", en_html or ""))
