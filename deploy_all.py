@@ -948,11 +948,8 @@ def _inject_selflink_banner_top(html_in, self_url, hero_url=None):
 
         block = banner + linkbar
         if insert_at:
-            html = s[:insert_at] + block + s[insert_at:]
-        else:
-            html = block + s
-
-        return html
+            return s[:insert_at] + block + s[insert_at:]
+        return block + s
 
 # --- PLATFORM-SPECIFIC CLEANERS ---------------------------------
 import re
@@ -2614,7 +2611,7 @@ def _as_str(x):
                 flat.extend([str(s) for s in item])
             else:
                 flat.append(str(item))
-        # 낱글자 리스트면 공백 없이 붙임 → "<h2>" 복구
+        # 낱글자 리스트는 공백 없이 붙여 <h2> 형태 복구
         if flat and all(len(s) == 1 for s in flat):
             return "".join(flat)
         return "\n".join(flat)
@@ -4357,11 +4354,13 @@ def protect_affiliate_anchors(html: str) -> str:
     제휴 앵커( rel="nofollow noopener" )는 normalize/unwrap 단계에서 제거되지 않도록 보호.
     """
     # 아주 강한 보수: rel 이 붙은 <a>는 건드리지 않도록 마커를 심고 normalize 후 원복
+    s = _as_str(s)
     marker = "data-keep-aff=1"
     html = re.sub(r'(<a\s+[^>]*rel="[^"]*nofollow[^"]*"[^>]*)(>)', r'\1 ' + marker + r'\2', html, flags=re.I)
     return html, marker
 
 def unprotect_affiliate_anchors(html: str, marker: str) -> str:
+    s = _as_str(s)
     if marker:
         html = html.replace(" " + marker, "")
     return html
@@ -4817,6 +4816,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
 
     # ========== (핵심) 보호/복원 유틸 ==========
     def protect_affiliate_anchors(s: str, marker: str) -> str:
+        s = _as_str(s)
         """외부/제휴 링크가 후처리에서 깨지지 않게 임시 태그로 보호"""
         def repl(m):
             a = m.group(0)
@@ -4824,6 +4824,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         return re.sub(r"<a\s+[^>]*href=\"https?://[^\"']+\"[^>]*>.*?</a>", repl, s, flags=re.I|re.S)
 
     def unprotect_affiliate_anchors(s: str, marker: str) -> str:
+        s = _as_str(s)
         return s.replace(f"<{marker}a", "<a").replace(f"</{marker}a>", "</a>")
 
     # TMDB/YouTube/Spotify 등 리뷰 외부 링크 우선 선택
@@ -4943,9 +4944,9 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     # --- 3) EN/KO 병치 ---
     page_title, html = build_bilingual_page(title, html_en, ko_title, ko_body, cfg, None)
     html = ensure_post_body_anchor(html)
-    # 전문 카테고리(경제/테크/암호화폐)일 땐 본문을 추가로 깊게 보강
-    html = build_expert_body(category, title, html, min_words=2000)
-
+    # 전문가 카테고리(경제/테크/암호화폐)
+    if (category or "").lower() in ("economy","economics","tech","crypto"):
+        html = build_expert_body(category, title, html, min_words=2200)
     # --- [CRAWL FIRST] 제목 보정 + 크롤링으로 본문 채우기 시도 ---
     title = better_title(cat, title)
     crawled_html = None
@@ -5065,11 +5066,8 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
 
         block = banner + linkbar
         if insert_at:
-            html = s[:insert_at] + block + s[insert_at:]
-        else:
-            html = block + s
-
-        return html
+            return s[:insert_at] + block + s[insert_at:]
+        return block + s
 
     # --- 5) 제휴 이미지 래핑(쿠팡/아마존) ---
     def _linkify_affiliate_images(s: str, cp_map: dict, amz_map: dict) -> str:
@@ -5152,6 +5150,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     # protect 호출 직전 안전망 (html 에 list가 들어오는 경우 방어)
     if isinstance(html, (list, tuple)):
         html = "\n".join(map(str, html))
+    html = _as_str(html)
 
     # (중요) 퍼블리시 전 보호 → 플랫폼 템플릿 → 퍼블리시 직전 ‘복원’으로 변경
     html_safe = protect_affiliate_anchors(html, _aff_marker)
@@ -5195,11 +5194,9 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     # (Blogger 퍼블리시 직전)
     html_bt = ensure_post_body_anchor(html_bt)
     html_bt = _inject_click_enable_css_for_blogger(_wrap_first_visual_block_with_link(html_bt, "__SELF_URL__#post-body"))
-    # ① 클릭 차단하는 테마/오버레이를 무조건 무력화 (pointer-events)
-    html_bt = '<style>.post-body a img{pointer-events:auto!important;cursor:pointer!important}.post-body a{cursor:pointer!important;display:inline-block!important;position:relative;z-index:2}</style>' + html_bt
-
-    # ② 첫 이미지가 a로 안 감싸져 있으면 임시로 __SELF_URL__#post-body로 감싸두기
-    html_bt = _force_wrap_first_img_with_link(html_bt, "__SELF_URL__#post-body")
+    # 클릭 막는 테마/오버레이 무력화 + 첫 비주얼에 임시 셀프링크
+    html_bt = '<style>.post-body a img{pointer-events:auto!important;cursor:pointer!important}.post-body a{cursor:pointer!important;display:inline-block!important;position:relative;z-index:2}.separator{position:relative;z-index:1}</style>' + (html_bt or "")
+    html_bt = _wrap_first_visual_block_with_link(_as_str(html_bt), "__SELF_URL__#post-body")
 
     print("[DEBUG] placeholder present in WP?", "__SELF_URL__" in html_wp)
     
@@ -5309,7 +5306,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 post_id = post.get("id")
                 post_url = post.get("url") or post.get("selfLink") or ""
                 # ★ 여기서 실제 URL로 치환 + 다시 update (핵심)
-                finalize_blogger_selflink(cfg["blogger"]["blog_id"], post_id, post_url, final_html)
+                finalize_blogger_selflink(cfg["blogger"]["blog_id"], bt_id, bt_url, html_bt)
                 
                 print("[DEBUG] blogger_id:", post_id, "blogger_url:", post_url)
 
