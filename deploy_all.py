@@ -865,6 +865,7 @@ def _protect_affiliate_anchors(s: str) -> str:
     WP/Gadget가 a[href]를 뜯어먹거나 속성 바꾸는 걸 피하기 위한 임시 보호.
     href="https://..." → href="__AFF_HREF_OPEN__<b64>__AFF_HREF_CLOSE__"
     """
+    s = _as_str(s) 
     def _repl(m):
         url = m.group(1)
         b64 = base64.urlsafe_b64encode(url.encode("utf-8")).decode("ascii")
@@ -872,6 +873,7 @@ def _protect_affiliate_anchors(s: str) -> str:
     return re.sub(r'href="(https?://[^"]+)"', _repl, s, flags=re.I)
 
 def _unprotect_affiliate_anchors(s: str) -> str:
+    s = _as_str(s) 
     def _repl(m):
         b64 = m.group(1)
         try:
@@ -1415,6 +1417,7 @@ def localize_english_headings(text: str) -> str:
     return text
 
 def humanize_text(text: str) -> str:
+    html = _as_str(html)
     text = strip_josa_after_english(text)  # travel를 → travel
     text = soften_korean(text)              # 기계번역 느낌 완화
     text = localize_english_headings(text)  # ← 추가: 영어 헤딩 자연화
@@ -5060,6 +5063,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
 
     # --- 5) 제휴 이미지 래핑(쿠팡/아마존) ---
     def _linkify_affiliate_images(s: str, cp_map: dict, amz_map: dict) -> str:
+        html = _as_str(html)
         out = s
         # data-aff="coupang:키"/"amazon:키"
         for m in re.finditer(r'(<img[^>]+data-aff="([^":]+):([^"]+)"[^>]*>)', out, flags=re.I):
@@ -5135,6 +5139,10 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     ads_cfg = (cfg.get("ads") or {}).get("adsense") or {}
     ads_client, ads_slot = ads_cfg.get("client"), ads_cfg.get("slot")
 
+    # protect 호출 직전 안전망 (html 에 list가 들어오는 경우 방어)
+    if isinstance(html, (list, tuple)):
+        html = "\n".join(map(str, html))
+
     # (중요) 퍼블리시 전 보호 → 플랫폼 템플릿 → 퍼블리시 직전 ‘복원’으로 변경
     html_safe = protect_affiliate_anchors(html, _aff_marker)
 
@@ -5170,6 +5178,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     # --- KO 세그먼트 폴리싱 ---
     def _polish_ko_only(s): 
         return _apply_to_ko_segment(s, polish_korean_text_block)
+    html = _as_str(html)
     html    = _polish_ko_only(html)
     html_wp = _polish_ko_only(html_wp)
     html_bt = _polish_ko_only(html_bt)
