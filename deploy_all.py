@@ -277,12 +277,16 @@ def build_expert_body(category: str, title: str, base_html: str, min_words: int 
     # (기존) bullets/blocks 를 그대로 본문에 붙이던 구간 → (변경) 서술형으로 녹여쓰기
     narr = _weave_excerpts_to_narrative(title or category, notes, lang="ko", want_words=2200)
     html = base_html + "\n" + narr  # 기존 해설/지표/체크리스트는 그대로 더하기
+    # (선택) 추가 섹션 붙이기
+    if extras:
+        html += "\n" + "\n".join(extras)
     aux_urls = []
     out = []
-    if _word_count(html) < 1400 and aux_urls:
-        narr = _weave_excerpts_to_narrative(title or category, notes, lang="ko", want_words=min_words)
-        html = html + "\n" + narr
-    return out
+    # (안전망) 너무 짧으면 보강
+    if _word_count(html) < 1400:
+        html = _ensure_min_length(html, min_plain=1400)
+
+    return html  # ✅ 리스트(out) 반환 금지
 
 # ========= GENERIC CATEGORY CRAWLER (DuckDuckGo HTML + category whitelist) =========
 import re, requests, html as _html
@@ -461,16 +465,16 @@ def build_crawled_post(category: str, topic: str | None = None):
 
     en_title = f'{title_tpl.format(topic=topic.capitalize())} ({datetime.utcnow().year})'
     try:
-        results = _ddg(f"{category} trend 2025", n=5)
-        if results:
+        links = crawl_snippets_ddg(f"{category} trend 2025", n=5)
+        if links:
             refs_html = "<h2>📊 Related Articles</h2><ul>"
-            for r in results:
-                refs_html += f"<li><a href='{r['url']}' target='_blank' rel='noopener'>{r['title']}</a></li>"
+            for u in links:
+                refs_html += f"<li><a href='{_html.escape(u)}' target='_blank' rel='noopener nofollow'>{_html.escape(u)}</a></li>"
             refs_html += "</ul>"
-            html_body += refs_html
-            print(f"[CRAWL OK] added {len(results)} links")
+            en_html += refs_html  # ✅ html_body → en_html 로 수정
+            print(f"[CRAWL OK] added {len(links)} links")
     except Exception as e:
-        print("[CRAWL WARN]", e)
+        print("[CRAWL WARN]", e))
     seed_kw = [category, topic, "guide","practical","checklist"]
     # --- 길이 보강 (크롤링이 짧을 때) ---
     plain_len = len(re.sub(r"(?is)<[^>]+>", "", en_html or ""))
@@ -870,7 +874,7 @@ def _protect_affiliate_anchors(s: str) -> str:
         url = m.group(1)
         b64 = base64.urlsafe_b64encode(url.encode("utf-8")).decode("ascii")
         return f'href="{_AFF_MARK_OPEN}{b64}{_AFF_MARK_CLOSE}"'
-    return re.sub(r'href="(https?://[^"]+)"', _repl, s, flags=re.I)
+    return _protect_affiliate_anchors(s)
 
 def _unprotect_affiliate_anchors(s: str) -> str:
     s = _as_str(s) 
@@ -881,7 +885,7 @@ def _unprotect_affiliate_anchors(s: str) -> str:
         except Exception:
             url = "#"
         return f'href="{_html.escape(url)}"'
-    return re.sub(r'href="__AFF_HREF_OPEN__([A-Za-z0-9_\-]+)__AFF_HREF_CLOSE__"', _repl, s)
+    return _unprotect_affiliate_anchors(s)
 
 def _clean_google_redirect(url: str) -> str:
     # https://www.google.com/url?q=... 형태 정리
@@ -2604,16 +2608,16 @@ def _as_str(x):
     if x is None:
         return ""
     if isinstance(x, (list, tuple)):
-        # 낱글자 리스트 감지 → 구분자 없이 붙이기(공백 생기는 문제 차단)
         flat = []
         for item in x:
             if isinstance(item, (list, tuple)):
                 flat.extend([str(s) for s in item])
             else:
                 flat.append(str(item))
+        # 낱글자 리스트면 공백 없이 붙임 → "<h2>" 복구
         if flat and all(len(s) == 1 for s in flat):
-            return "".join(flat)     # ★ char list는 공백 없이
-        return "\n".join(flat)       # 블록 리스트는 줄바꿈으로
+            return "".join(flat)
+        return "\n".join(flat)
     return str(x)
 
 # ── BLOGGER: 첫 비주얼 블록을 a로 감싸고, 클릭 차단 CSS 무력화 ──
@@ -5099,7 +5103,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
             if href:
                 wrap = f'<a href="{_html.escape(href)}" target="_blank" rel="noopener nofollow sponsored ugc">{tag}</a>'
                 out = out.replace(tag, wrap, 1)
-        return out
+        return _as_str(html)
 
     try:
         html = _linkify_affiliate_images(html, coupang_links or {}, amazon_links or {})
