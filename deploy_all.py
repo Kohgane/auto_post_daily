@@ -280,8 +280,40 @@ def build_expert_body(category: str, title: str, base_html: str, min_words: int 
     # 나머지 '해설/지표/체크리스트' 섹션은 네 기존 코드 그대로 유지
     notes =[]
     # 요약·서술(출처 링크 포함) — KO/EN 동시
+    # 요약/서술(출처 링크 포함) 생성
     narr_ko = _weave_excerpts_to_narrative(title or category, notes, lang="ko", want_words=max(1800, min_words))
     narr_en = _weave_excerpts_to_narrative((title or category) + " — in English", notes, lang="en", want_words=900)
+
+    # 내 생각(에디터 의견) — 아주 간단 합성기
+    def _editors_take(notes, lang="ko"):
+        titles = [t for t,_,_ in notes if t][:4]
+        if lang.startswith("ko"):
+            return (
+                "<h2>에디터 의견</h2>"
+                "<p>요약된 자료에 따르면, 단기 이벤트(가격 변동)보다 구조적 변수(유동성, 규제, 수요/공급)가 더 중요합니다. "
+                "따라서 포지션 크기와 현금흐름 관리, 리스크 기준(손절/리밸런싱)을 우선해 실행하도록 권합니다. "
+                f"핵심 이슈: {', '.join(_html.escape(x) for x in titles)}</p>"
+            )
+        else:
+            return (
+                "<h2>Editor’s Take</h2>"
+                "<p>Focus on structural drivers (liquidity, regulation, flow) rather than predicting short-term moves. "
+                "Prioritize position sizing, cashflow discipline and scheduled rebalancing. "
+                f"Key topics: {', '.join(_html.escape(x) for x in titles)}</p>"
+            )
+
+    # 최종 조립 — 한/영 분리, 가독성 확보
+    html = (
+        f'<h1>{_html.escape(title)}</h1>\n'
+        '{HERO_BANNER}\n'
+        '<div id="post-body"></div>\n'
+        '<h2>핵심 요약</h2>\n' + narr_ko + '\n' +
+        _editors_take(notes, "ko") + '\n' +
+        '<h2>참고 자료</h2>\n' + _render_sources_list(notes) + '\n' +
+        '<hr/>\n' +
+        '<h2>English Section</h2>\n' + narr_en + '\n' +
+        _editors_take(notes, "en") + '\n'
+    )
 
     # 결론 섹션(간단 합성기)
     def _synthesize_conclusion(notes, lang="ko"):
@@ -317,6 +349,13 @@ def build_expert_body(category: str, title: str, base_html: str, min_words: int 
         html = _ensure_min_length(html, min_plain=1600)
 
     return html
+
+def _render_sources_list(notes) -> str:
+    items = []
+    for t,u,_ in notes[:12]:
+        if u:
+            items.append(f'<li><a href="{_html.escape(u)}" target="_blank" rel="noopener nofollow">{_html.escape(t or u)}</a></li>')
+    return "<ul>" + "\n".join(items) + "</ul>"
 
 # ========= GENERIC CATEGORY CRAWLER (DuckDuckGo HTML + category whitelist) =========
 import re, requests, html as _html
@@ -948,6 +987,45 @@ def _wrap_first_n_imgs_with_href(s: str, href: str, n: int = 2) -> str:
     return out
 
 def _inject_selflink_banner_top(html_in, self_url, hero_url=None):
+    import re as _re
+
+    def _inject_click_enable_css_for_blogger(html: str) -> str:
+        html = _as_str(html)
+        css = (
+            '<style>'
+            '.post-body a img{pointer-events:auto!important;cursor:pointer!important}'
+            '.post-body a{cursor:pointer!important;display:inline-block!important;position:relative;z-index:2}'
+            '.separator{position:relative;z-index:1}'
+            '</style>'
+        )
+        return css + (html or "")
+
+    def _wrap_first_visual_block_with_link(html: str, href: str) -> str:
+        html = _as_str(html); href = _as_str(href)
+        s = html or ""
+        # <div class="separator"> 우선
+        m = _re.search(r'(<div[^>]*class=["\']separator["\'][^>]*>.*?</div>)', s, flags=_re.I|_re.S)
+        if m and not _re.search(r'<a\b[^>]*>\s*<img\b', m.group(1), flags=_re.I|_re.S):
+            blk = m.group(1); return s.replace(blk, f'<a href="{href}" rel="noopener nofollow" style="cursor:pointer;display:inline-block">{blk}</a>', 1)
+        # <figure>
+        m = _re.search(r'(<figure[^>]*>.*?</figure>)', s, flags=_re.I|_re.S)
+        if m and not _re.search(r'<a\b[^>]*>\s*<img\b', m.group(1), flags=_re.I|_re.S):
+            blk = m.group(1); return s.replace(blk, f'<a href="{href}" rel="noopener nofollow" style="cursor:pointer;display:inline-block">{blk}</a>', 1)
+        # 첫 <img>
+        m = _re.search(r'(<img\b[^>]*>)', s, flags=_re.I|_re.S)
+        if m and not _re.search(r'<a\b[^>]*>\s*<img\b', s, flags=_re.I|_re.S):
+            img = m.group(1); return s.replace(img, f'<a href="{href}" rel="noopener nofollow" style="cursor:pointer;display:inline-block">{img}</a>', 1)
+        return s
+
+    def _wrap_intro_paragraph_with_link(html: str, href: str) -> str:
+        html = _as_str(html); href = _as_str(href)
+        s = html or ""
+        # 첫 문단/문장 덩어리를 감싼다
+        m = _re.search(r'(<p[^>]*>.*?</p>)', s, flags=_re.I|_re.S)
+        if m and not _re.search(r'<a\b[^>]*href=', m.group(1), flags=_re.I|_re.S):
+            blk = m.group(1)
+            return s.replace(blk, f'<a href="{href}" rel="noopener nofollow" style="cursor:pointer;text-decoration:none">{blk}</a>', 1)
+        return s
     """
     - html_in: 최종 HTML (list/tuple 허용)
     - self_url: "__SELF_URL__" 또는 실제 URL
@@ -2925,12 +3003,19 @@ def render_affiliate_items_block(category: str, max_items: int = 3, coupang_link
             aff = _find_affiliate_link(kw, coupang_links, amazon_links) or {}
             href = (aff.get("deeplink") or aff.get("url") or aff.get("amazon") or aff.get("coupang") or "").strip()
             if not href:
-                # 아마존 태그 있으면 아마존 검색, 없으면 쿠팡 검색
                 assoc = (os.getenv("AMAZON_ASSOC_TAG") or "").strip()
-                if assoc:
-                    href = f'https://www.amazon.com/s?k={requests.utils.quote(kw)}&tag={assoc}'
-                else:
-                    href = f'https://www.coupang.com/np/search?component=&q={requests.utils.quote(kw)}'
+                href = f'https://www.amazon.com/s?k={requests.utils.quote(kw)}&tag={assoc}' if assoc else f'https://www.coupang.com/np/search?component=&q={requests.utils.quote(kw)}'
+
+            img_url = _pick_image_for_product(kw) or f'https://source.unsplash.com/400x250/?{requests.utils.quote(kw)}'
+
+            card_html = (
+                f'<div class="aff-card" style="display:inline-block;margin:8px;vertical-align:top;width:240px">'
+                f'  <a href="{_html.escape(href)}" target="_blank" rel="nofollow sponsored noopener" style="text-decoration:none;display:block">'
+                f'    <img src="{_html.escape(img_url)}" alt="{_html.escape(kw)}" style="width:100%;height:auto;border-radius:8px"/>'
+                f'    <div style="margin-top:6px;font-weight:600">{_html.escape(kw)}</div>'
+                f'  </a>'
+                f'</div>'
+            )
 
             # 2-2) 리뷰 스니펫(국/영 혼합)
             snips = []
@@ -2947,19 +3032,19 @@ def render_affiliate_items_block(category: str, max_items: int = 3, coupang_link
                     print("[WARN] product snippet fail:", e)
 
             # 2-3) 이미지(제품 연관 키워드 → 안전한 대체 이미지)
-            img_url = _pick_image_for_product(kw) or f'https://source.unsplash.com/400x250/?{requests.utils.quote(kw)}'
+            # img_url = _pick_image_for_product(kw) or f'https://source.unsplash.com/400x250/?{requests.utils.quote(kw)}'
 
             # 2-4) 카드 HTML (이미지/제목 모두 외부링크)
-            card_html = (
-                f'<div class="aff-card" style="display:inline-block;margin:8px;vertical-align:top;width:240px">'
-                f'  <a href="{_html.escape(href)}" target="_blank" rel="nofollow sponsored noopener" style="text-decoration:none;display:block">'
-                f'    <img src="{_html.escape(img_url)}" alt="{_html.escape(kw)}" style="width:100%;height:auto;border-radius:8px"/>'
-                f'    <div style="margin-top:6px;font-weight:600">{_html.escape(kw)}</div>'
-                f'    <div style="font-size:12px;color:#666">{_html.escape(" ".join(snips[:1])) if snips else "외부 리뷰 요약"}</div>'
-                f'  </a>'
-                f'</div>'
-            )
-            cards.append(card_html)
+            # card_html = (
+                # f'<div class="aff-card" style="display:inline-block;margin:8px;vertical-align:top;width:240px">'
+                # f'  <a href="{_html.escape(href)}" target="_blank" rel="nofollow sponsored noopener" style="text-decoration:none;display:block">'
+                # f'    <img src="{_html.escape(img_url)}" alt="{_html.escape(kw)}" style="width:100%;height:auto;border-radius:8px"/>'
+                # f'    <div style="margin-top:6px;font-weight:600">{_html.escape(kw)}</div>'
+                # f'    <div style="font-size:12px;color:#666">{_html.escape(" ".join(snips[:1])) if snips else "외부 리뷰 요약"}</div>'
+                # f'  </a>'
+                # f'</div>'
+   #         )
+            # cards.append(card_html)
 
         except Exception as e:
             print("[WARN] product card fail:", e)
@@ -5085,6 +5170,45 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         html = _wrap_first_n_imgs_with_external_link(html, n=2)
 
 def _inject_selflink_banner_top(html_in, self_url, hero_url=None):
+    import re as _re
+
+    def _inject_click_enable_css_for_blogger(html: str) -> str:
+        html = _as_str(html)
+        css = (
+            '<style>'
+            '.post-body a img{pointer-events:auto!important;cursor:pointer!important}'
+            '.post-body a{cursor:pointer!important;display:inline-block!important;position:relative;z-index:2}'
+            '.separator{position:relative;z-index:1}'
+            '</style>'
+        )
+        return css + (html or "")
+
+    def _wrap_first_visual_block_with_link(html: str, href: str) -> str:
+        html = _as_str(html); href = _as_str(href)
+        s = html or ""
+        # <div class="separator"> 우선
+        m = _re.search(r'(<div[^>]*class=["\']separator["\'][^>]*>.*?</div>)', s, flags=_re.I|_re.S)
+        if m and not _re.search(r'<a\b[^>]*>\s*<img\b', m.group(1), flags=_re.I|_re.S):
+            blk = m.group(1); return s.replace(blk, f'<a href="{href}" rel="noopener nofollow" style="cursor:pointer;display:inline-block">{blk}</a>', 1)
+        # <figure>
+        m = _re.search(r'(<figure[^>]*>.*?</figure>)', s, flags=_re.I|_re.S)
+        if m and not _re.search(r'<a\b[^>]*>\s*<img\b', m.group(1), flags=_re.I|_re.S):
+            blk = m.group(1); return s.replace(blk, f'<a href="{href}" rel="noopener nofollow" style="cursor:pointer;display:inline-block">{blk}</a>', 1)
+        # 첫 <img>
+        m = _re.search(r'(<img\b[^>]*>)', s, flags=_re.I|_re.S)
+        if m and not _re.search(r'<a\b[^>]*>\s*<img\b', s, flags=_re.I|_re.S):
+            img = m.group(1); return s.replace(img, f'<a href="{href}" rel="noopener nofollow" style="cursor:pointer;display:inline-block">{img}</a>', 1)
+        return s
+
+    def _wrap_intro_paragraph_with_link(html: str, href: str) -> str:
+        html = _as_str(html); href = _as_str(href)
+        s = html or ""
+        # 첫 문단/문장 덩어리를 감싼다
+        m = _re.search(r'(<p[^>]*>.*?</p>)', s, flags=_re.I|_re.S)
+        if m and not _re.search(r'<a\b[^>]*href=', m.group(1), flags=_re.I|_re.S):
+            blk = m.group(1)
+            return s.replace(blk, f'<a href="{href}" rel="noopener nofollow" style="cursor:pointer;text-decoration:none">{blk}</a>', 1)
+        return s
     """
     - html_in: 최종 HTML (list/tuple 허용)
     - self_url: "__SELF_URL__" 또는 실제 URL
@@ -5242,13 +5366,15 @@ def _inject_selflink_banner_top(html_in, self_url, hero_url=None):
     # --- KO 세그먼트 폴리싱 ---
     def _polish_ko_only(s): 
         return _apply_to_ko_segment(s, polish_korean_text_block)
-    html = _as_str(html)
+    html = _as_str(html).replace("{AFFILIATE_ITEMS}", render_affiliate_items_block(category, max_items=4, coupang_links=coupang_links, amazon_links=amazon_links))
     html    = _polish_ko_only(html)
     html_wp = _polish_ko_only(html_wp)
     html_bt = _polish_ko_only(html_bt)
     # (Blogger 퍼블리시 직전)
     html_bt = ensure_post_body_anchor(html_bt)
-    html_bt = _inject_click_enable_css_for_blogger(_wrap_first_visual_block_with_link(html_bt, "__SELF_URL__#post-body"))
+    html_bt = _inject_click_enable_css_for_blogger(html_bt)
+    html_bt = _wrap_first_visual_block_with_link(html_bt, "__SELF_URL__#post-body")
+    html_bt = _wrap_intro_paragraph_with_link(html_bt, "__SELF_URL__#post-body")
     # 클릭 막는 테마/오버레이 무력화 + 첫 비주얼에 임시 셀프링크
     html_bt = '<style>.post-body a img{pointer-events:auto!important;cursor:pointer!important}.post-body a{cursor:pointer!important;display:inline-block!important;position:relative;z-index:2}.separator{position:relative;z-index:1}</style>' + (html_bt or "")
     html_bt = _wrap_first_visual_block_with_link(_as_str(html_bt), "__SELF_URL__#post-body")
@@ -5362,7 +5488,14 @@ def _inject_selflink_banner_top(html_in, self_url, hero_url=None):
                      bt_id  = bt_post.get("id")
                      bt_url = bt_post.get("url") or bt_post.get("selfLink") or ""
                      if bt_id and bt_url:
-                         finalize_blogger_selflink(cfg["blogger"]["blog_id"], bt_id, bt_url, html_bt)
+                         # "__SELF_URL__" → 실제로 치환
+                         html_bt_final = (_as_str(html_bt)
+                                          .replace("__SELF_URL__", bt_url))
+                         # 필요시 first-visual 재래핑(테마가 바꿔치기 했다면)
+                         html_bt_final = _wrap_first_visual_block_with_link(html_bt_final, bt_url + "#post-body")
+                         html_bt_final = _wrap_intro_paragraph_with_link(html_bt_final, bt_url + "#post-body")
+                         # posts().update 같은 네 기존 finalize 함수에서 업데이트 호출
+                         finalize_blogger_selflink(cfg["blogger"]["blog_id"], bt_id, bt_url, html_bt_final)
                      else:
                         print("[WARN] Blogger response missing id/url; skip finalize")
                 
