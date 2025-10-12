@@ -4994,13 +4994,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         html = _wrap_first_n_imgs_with_external_link(html, n=2)
 
     def _inject_selflink_banner_top(s: str, url_placeholder: str, hero: str | None) -> str:
-        # ★★★ list/tuple이 들어와도 문자열로 변환 (줄바꿈으로 합치기)
-        def _as_str(x):
-            if isinstance(x, str): return x
-            if x is None: return ""
-            if isinstance(x, (list, tuple)): return "\n".join(map(str, x))
-            return str(x)
-
+          # 🔧 내부에 def _as_str(...) 만들지 말 것!
         html     = _as_str(html)
         self_url = _as_str(self_url)
         hero_url = _as_str(hero_url)
