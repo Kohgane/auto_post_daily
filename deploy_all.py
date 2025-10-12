@@ -907,22 +907,46 @@ def _wrap_first_n_imgs_with_href(s: str, href: str, n: int = 2) -> str:
         cnt += 1
     return out
 
-def _inject_selflink_banner_top(s: str, url_placeholder: str, hero: str | None) -> str:
-    """목록 썸네일 클릭 → 본문 이동 강제 보장용 상단 배너 (히어로 이미지로 링크)"""
-    if not hero:
-        # 본문에서 첫 이미지라도 잡아서 배너로 씀
-        m = re.search(r'<img[^>]+src="([^"]+)"', s, flags=re.I)
-        hero = m.group(1) if m else None
-    if not hero:
-        return s
-    banner = (
-        f'<p class="post-hero-self" style="margin:0 0 18px 0">'
-        f'<a href="{url_placeholder}" class="selflink" rel="noopener">'
-        f'<img src="{_html.escape(hero)}" alt="" style="max-width:100%;height:auto;border-radius:12px"/></a></p>'
-    )
-    # 첫 H1/H2 앞에 삽입
-    m = re.search(r'(<h[12][^>]*>)', s, flags=re.I)
-    return (s[:m.start()] + banner + s[m.start():]) if m else (banner + s)
+def _inject_selflink_banner_top(html_in, self_url, hero_url=None):
+        """
+        - html_in: 최종 HTML (list/tuple이 와도 허용)
+        - self_url: "__SELF_URL__" 같은 자리표시자 또는 실제 URL
+        - hero_url: 배너 이미지 URL
+        """
+        # ✅ 리스트/튜플이 들어와도 문자열로 강제
+        html     = _as_str(html_in)
+        self_url = _as_str(self_url)
+        hero_url = _as_str(hero_url)
+
+        s = html or ""
+
+        import re
+        # 본문 첫 H1/H2 직후에 배너/셀플링크 삽입 (기존 로직과 동일하게 유지)
+        m = re.search(r'(<h[12][^>]*>)', s, flags=re.I)
+        insert_at = m.end() if m else 0
+
+        banner = ""
+        if hero_url:
+            banner = (
+                f'<div class="post-hero" style="margin:12px 0">'
+                f'  <a href="{self_url}#post-body" style="cursor:pointer" rel="noopener nofollow">'
+                f'    <img src="{hero_url}" alt="" />'
+                f'  </a>'
+                f'</div>'
+            )
+        linkbar = (
+            f'<p class="post-start" style="margin:8px 0 16px">'
+            f'  <a href="{self_url}#post-body" style="cursor:pointer" rel="noopener">본문으로 바로가기</a>'
+            f'</p>'
+        )
+
+        block = banner + linkbar
+        if insert_at:
+            html = s[:insert_at] + block + s[insert_at:]
+        else:
+            html = block + s
+
+        return html
 
 # --- PLATFORM-SPECIFIC CLEANERS ---------------------------------
 import re
@@ -4993,29 +5017,46 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     if is_review:
         html = _wrap_first_n_imgs_with_external_link(html, n=2)
 
-    def _inject_selflink_banner_top(s: str, url_placeholder: str, hero: str | None) -> str:
-          # 🔧 내부에 def _as_str(...) 만들지 말 것!
-        html     = _as_str(html)
+    def _inject_selflink_banner_top(html_in, self_url, hero_url=None):
+        """
+        - html_in: 최종 HTML (list/tuple이 와도 허용)
+        - self_url: "__SELF_URL__" 같은 자리표시자 또는 실제 URL
+        - hero_url: 배너 이미지 URL
+        """
+        # ✅ 리스트/튜플이 들어와도 문자열로 강제
+        html     = _as_str(html_in)
         self_url = _as_str(self_url)
         hero_url = _as_str(hero_url)
 
         s = html or ""
-        
-        hero_src = hero or get_first_image_src(s)
-        if not hero_src: return s
-        banner = (
-            f'<p class="post-hero-self" style="margin:0 0 18px 0">'
-            f'<a href="{url_placeholder}" class="selflink" rel="noopener">'
-            f'<img src="{_html.escape(hero_src)}" alt="" style="max-width:100%;height:auto;border-radius:12px"/></a></p>'
-        )
-        m = re.search(r'(<h[12][^>]*>)', s, flags=re.I)
-        return s[:m.start()] + banner + s[m.start():] if m else banner + s
 
-    hero_for_banner = hero_url or get_first_image_src(html)
-    # 퍼블리시 전 최종 html 구성 직전, 단 1줄
-    if isinstance(html, (list, tuple)):
-        html = "\n".join(map(str, html))
-    html = _inject_selflink_banner_top(html, "__SELF_URL__", hero_for_banner)
+        import re
+        # 본문 첫 H1/H2 직후에 배너/셀플링크 삽입 (기존 로직과 동일하게 유지)
+        m = re.search(r'(<h[12][^>]*>)', s, flags=re.I)
+        insert_at = m.end() if m else 0
+
+        banner = ""
+        if hero_url:
+            banner = (
+                f'<div class="post-hero" style="margin:12px 0">'
+                f'  <a href="{self_url}#post-body" style="cursor:pointer" rel="noopener nofollow">'
+                f'    <img src="{hero_url}" alt="" />'
+                f'  </a>'
+                f'</div>'
+            )
+        linkbar = (
+            f'<p class="post-start" style="margin:8px 0 16px">'
+            f'  <a href="{self_url}#post-body" style="cursor:pointer" rel="noopener">본문으로 바로가기</a>'
+            f'</p>'
+        )
+
+        block = banner + linkbar
+        if insert_at:
+            html = s[:insert_at] + block + s[insert_at:]
+        else:
+            html = block + s
+
+        return html
 
     # --- 5) 제휴 이미지 래핑(쿠팡/아마존) ---
     def _linkify_affiliate_images(s: str, cp_map: dict, amz_map: dict) -> str:
