@@ -233,37 +233,27 @@ def build_expert_body(category: str, title: str, base_html: str, min_words: int 
 
     q = (title or cat).strip()
     feeds = []
-    if cat == "crypto":
+    if cat in ("crypto","cryptocurrency"):
         feeds += [
-            f"https://news.google.com/rss/search?q={requests.utils.quote(q+' crypto OR bitcoin OR ethereum')}&hl=ko&gl=KR&ceid=KR:ko",
-            "https://www.coindesk.com/arc/outboundfeeds/rss/?outputType=xml",
-            "https://www.theblock.co/rss",             # The Block (일반 RSS)
             "https://www.coindesk.com/arc/outboundfeeds/rss/?outputType=xml",
             "https://cointelegraph.com/rss",
-            "https://blog.imf.org/feed/",              # IMF Blog
-            "https://www.bis.org/list/bis_speeches.rss",  # BIS 스피치/논평
-            "https://cointelegraph.com/rss",
+            "https://www.theblock.co/rss",
+            "https://blog.imf.org/feed/",
+            "https://www.bis.org/list/bis_speeches.rss",
         ]
-    elif cat == "tech":
+    elif cat in ("economy","economics"):
         feeds += [
-            f"https://news.google.com/rss/search?q={requests.utils.quote(q+' technology OR AI OR software')}&hl=ko&gl=KR&ceid=KR:ko",
+            "https://www.reuters.com/finance/economy/rss",
+            "https://www.ft.com/world/rss",
+            "https://www.oecd.org/newsroom/index.xml",
+            "https://www.imf.org/external/what/feeds/rss_eco.xml",
+        ]
+    elif cat in ("tech","technology"):
+        feeds += [
+            "https://spectrum.ieee.org/rss/fulltext",
             "https://www.theverge.com/rss/index.xml",
-            "https://www.theblock.co/rss",             # The Block (일반 RSS)
-            "https://www.coindesk.com/arc/outboundfeeds/rss/?outputType=xml",
-            "https://cointelegraph.com/rss",
-            "https://blog.imf.org/feed/",              # IMF Blog
-            "https://www.bis.org/list/bis_speeches.rss",  # BIS 스피치/논평
-            "https://techcrunch.com/feed/",
-        ]
-    else:  # economy
-        feeds += [
-            f"https://news.google.com/rss/search?q={requests.utils.quote(q+' economy OR inflation OR rates OR ETF')}&hl=ko&gl=KR&ceid=KR:ko",
-            "https://www.theblock.co/rss",             # The Block (일반 RSS)
-            "https://www.coindesk.com/arc/outboundfeeds/rss/?outputType=xml",
-            "https://cointelegraph.com/rss",
-            "https://blog.imf.org/feed/",              # IMF Blog
-            "https://www.bis.org/list/bis_speeches.rss",  # BIS 스피치/논평
-            "https://www.reuters.com/markets/economy/rss",
+            "https://www.wired.com/feed/rss",
+            "https://arstechnica.com/feed/",
         ]
 
     # (기존) bullets = [] ... <li><a ...> 형태로만 쌓던 코드 → (수정) blocks HTML을 만든다
@@ -288,23 +278,45 @@ def build_expert_body(category: str, title: str, base_html: str, min_words: int 
     if blocks:
         extras.append('<h2>핵심 자료(전문 수입/발췌)</h2>' + "\n".join(blocks))
     # 나머지 '해설/지표/체크리스트' 섹션은 네 기존 코드 그대로 유지
-    
-    # (기존) bullets/blocks 를 그대로 본문에 붙이던 구간 → (변경) 서술형으로 녹여쓰기
-    narr = _weave_excerpts_to_narrative(title or category, notes, lang="ko", want_words=2200)
-    html = base_html + "\n" + narr  # 기존 해설/지표/체크리스트는 그대로 더하기
-    # (영문도 같이 붙여서 빈약 방지)
+    notes =[]
+    # 요약·서술(출처 링크 포함) — KO/EN 동시
+    narr_ko = _weave_excerpts_to_narrative(title or category, notes, lang="ko", want_words=max(1800, min_words))
     narr_en = _weave_excerpts_to_narrative((title or category) + " — in English", notes, lang="en", want_words=900)
-    html = html + "\n" + narr_en
-    # (선택) 추가 섹션 붙이기
-    if extras:
-        html += "\n" + "\n".join(extras)
-    aux_urls = []
-    out = []
-    # (안전망) 너무 짧으면 보강
-    if _word_count(html) < 1400:
-        html = _ensure_min_length(html, min_plain=1400)
 
-    return html  # ✅ 리스트(out) 반환 금지
+    # 결론 섹션(간단 합성기)
+    def _synthesize_conclusion(notes, lang="ko"):
+        # (t,u,e)에서 핵심 키워드/리스크를 뽑아 간단 문단 생성(외부 라이브러리 없이)
+        titles = [t for t,_,_ in notes if t][:5]
+        risks  = [e for _,_,e in notes if e and any(k in e.lower() for k in ["risk","리스크","volatility","변동","uncertain","불확실"])][:3]
+        if lang.startswith("ko"):
+            s = "<h2>결론</h2><p>"
+            s += " · ".join([_html.escape(x) for x in titles]) + " — 를 중심으로 "
+            s += "리스크 관리와 포지션 크기 조절, 데이터 기반의 점검 루틴이 핵심입니다."
+            if risks: s += " 주요 리스크: " + " / ".join([_html.escape(r) for r in risks])
+            s += "</p>"
+        else:
+            s = "<h2>Conclusion</h2><p>"
+            s += "Focus on " + ", ".join([_html.escape(x) for x in titles]) + ", "
+            s += "manage position sizing and follow a data-first weekly routine."
+            if risks: s += " Key risks: " + "; ".join([_html.escape(r) for r in risks])
+            s += "</p>"
+        return s
+
+    conclusion_ko = _synthesize_conclusion(notes, "ko")
+    conclusion_en = _synthesize_conclusion(notes, "en")
+
+    # 최종 본문 조립 (반드시 문자열)
+    html = base_html + "\n" + narr_ko + "\n" + conclusion_ko + "\n" + narr_en + "\n" + conclusion_en
+
+    # (선택) 전문/발췌 블록도 뒤에 붙이기
+    if blocks:
+        html += "\n" + '<h2>핵심 자료(전문 수입/발췌)</h2>' + "\n".join(blocks)
+
+    # 하한선 방어
+    if _word_count(html) < 1600:
+        html = _ensure_min_length(html, min_plain=1600)
+
+    return html
 
 # ========= GENERIC CATEGORY CRAWLER (DuckDuckGo HTML + category whitelist) =========
 import re, requests, html as _html
@@ -882,19 +894,23 @@ import base64, re, html as _html
 _AFF_MARK_OPEN  = "__AFF_HREF_OPEN__"
 _AFF_MARK_CLOSE = "__AFF_HREF_CLOSE__"
 
-def _protect_affiliate_anchors(s: str) -> str:
+def _protect_affiliate_anchors(s, marker):
     """
     WP/Gadget가 a[href]를 뜯어먹거나 속성 바꾸는 걸 피하기 위한 임시 보호.
     href="https://..." → href="__AFF_HREF_OPEN__<b64>__AFF_HREF_CLOSE__"
     """
-    s = _as_str(s) 
-    def _repl(m):
-        url = m.group(1)
-        b64 = base64.urlsafe_b64encode(url.encode("utf-8")).decode("ascii")
-        return f'href="{_AFF_MARK_OPEN}{b64}{_AFF_MARK_CLOSE}"'
+    s = _as_str(s)
+    # 내부 selflink 제외: href가 "__SELF_URL__" 또는 "#post-body"로 시작하면 건드리지 않음
+    # 외부 http(s) 링크만 보호
+    return re.sub(
+        r"<a\s+[^>]*href=\"https?://[^\"']+\"[^>]*>.*?</a>",
+        repl,
+        s,
+        flags=re.I|re.S
+    )
     return _protect_affiliate_anchors(s)
 
-def _unprotect_affiliate_anchors(s: str) -> str:
+def _unprotect_affiliate_anchors(s, marker):
     s = _as_str(s) 
     def _repl(m):
         b64 = m.group(1)
@@ -932,42 +948,44 @@ def _wrap_first_n_imgs_with_href(s: str, href: str, n: int = 2) -> str:
     return out
 
 def _inject_selflink_banner_top(html_in, self_url, hero_url=None):
-        """
-        - html_in: 최종 HTML (list/tuple이 와도 허용)
-        - self_url: "__SELF_URL__" 같은 자리표시자 또는 실제 URL
-        - hero_url: 배너 이미지 URL
-        """
-        # ✅ 리스트/튜플이 들어와도 문자열로 강제
-        html     = _as_str(html_in)
-        self_url = _as_str(self_url)
-        hero_url = _as_str(hero_url)
+    """
+    - html_in: 최종 HTML (list/tuple 허용)
+    - self_url: "__SELF_URL__" 또는 실제 URL
+    - hero_url: 배너 이미지 URL(없으면 텍스트 링크만)
+    """
+    html     = _as_str(html_in)
+    self_url = _as_str(self_url)
+    hero_url = _as_str(hero_url)
 
-        s = html or ""
+    s = html or ""
 
-        import re
-        # 본문 첫 H1/H2 직후에 배너/셀플링크 삽입 (기존 로직과 동일하게 유지)
-        m = re.search(r'(<h[12][^>]*>)', s, flags=re.I)
-        insert_at = m.end() if m else 0
+    import re
+    m = re.search(r'(<h[12][^>]*>)', s, flags=re.I)
+    insert_at = m.end() if m else 0
 
-        banner = ""
-        if hero_url:
-            banner = (
-                f'<div class="post-hero" style="margin:12px 0">'
-                f'  <a href="{self_url}#post-body" style="cursor:pointer" rel="noopener nofollow">'
-                f'    <img src="{hero_url}" alt="" />'
-                f'  </a>'
-                f'</div>'
-            )
-        linkbar = (
-            f'<p class="post-start" style="margin:8px 0 16px">'
-            f'  <a href="{self_url}#post-body" style="cursor:pointer" rel="noopener">본문으로 바로가기</a>'
-            f'</p>'
+    banner = ""
+    if hero_url:
+        banner = (
+            f'<div class="post-hero" style="margin:12px 0">'
+            f'  <a href="{self_url}#post-body" style="cursor:pointer" rel="noopener nofollow">'
+            f'    <img src="{_html.escape(hero_url)}" alt="hero" style="max-width:100%;height:auto"/>'
+            f'  </a>'
+            f'  <p class="post-hero-caption" style="margin:6px 0 0">'
+            f'    <a href="{self_url}#post-body" style="cursor:pointer;text-decoration:underline">본문으로 바로가기</a>'
+            f'  </p>'
+            f'</div>'
         )
 
-        block = banner + linkbar
-        if insert_at:
-            return s[:insert_at] + block + s[insert_at:]
-        return block + s
+    linkbar = (
+        f'<p class="post-start" style="margin:8px 0 16px">'
+        f'  <a href="{self_url}#post-body" style="cursor:pointer" rel="noopener">본문으로 바로가기</a>'
+        f'</p>'
+    )
+
+    block = banner + linkbar
+    if insert_at:
+        return s[:insert_at] + block + s[insert_at:]
+    return block + s
 
 # --- PLATFORM-SPECIFIC CLEANERS ---------------------------------
 import re
@@ -2886,60 +2904,75 @@ def _build_product_card(keyword: str, aff_url: str, review_snips: list[str], img
 def render_affiliate_items_block(category: str, max_items: int = 3, coupang_links: dict = None, amazon_links: dict = None) -> str:
     """
     주제별 추천 제품 카드 자동 삽입:
-    - 제품명 → (쿠팡/아마존) 딥링크 매칭 → 없으면 검색 링크
+    - 제품 키워드(seed) → (쿠팡/아마존) 딥링크 매칭 → 없으면 검색 링크
     - DuckDuckGo에서 '제품 + 리뷰' 검색 → 1~2개 스니펫
-    - 이미지 클릭 시 곧바로 외부로 이동(본문/목록 문제와 독립적)
+    - 이미지/제목을 반드시 <a href=외부링크>로 감싸기
     """
     coupang_links = coupang_links or {}
     amazon_links  = amazon_links  or {}
 
-    seeds = _seed_products_for_category(category)
+    # 1) 카테고리별 제품 키워드
+    seeds = _seed_products_for_category(category) or []
     random.shuffle(seeds)
     seeds = seeds[:max_items]
-    # href 결정(우선순위: deeplink > url > amazon > coupang)
-    href = (aff.get("deeplink") or aff.get("url") or aff.get("amazon") or aff.get("coupang") or "").strip()
-    if not href:
-        # 카테고리 공통 링크맵 있으면 하나라도 쓰기(최소 보장)
-        href = ((amazon_links or {}).get("common") or (coupang_links or {}).get("common") or [""])[0].split('"')[1] if isinstance((amazon_links or {}).get("common"), list) else href
-
-    img_html   = f'<a href="{_html.escape(href)}" rel="nofollow sponsored noopener" target="_blank"><img src="{_html.escape(img_url)}" alt="{_html.escape(kw)}"/></a>'
-    title_html = f'<a href="{_html.escape(href)}" rel="nofollow sponsored noopener" target="_blank">{_html.escape(kw)}</a>'
-    
-    snips = []
-    for q in [f"{kw} 리뷰", f"{kw} review", f"{kw} pros cons", f"{kw} 후기"]:
-        items = _ddg_results(q, 4)[:3]
-        for it in items:
-            ex = _fetch_excerpt(it["url"])
-            if ex: snips.append(ex)
-        if len(snips) >= 3:
-            break
 
     cards = []
+
+    # 2) 제품별 카드 생성
     for kw in seeds:
         try:
-            aff = _find_affiliate_link(kw, coupang_links, amazon_links)
-            # 리뷰 스니펫 수집(국/영 혼합)
+            # 2-1) 제휴/검색 링크 우선순위
+            aff = _find_affiliate_link(kw, coupang_links, amazon_links) or {}
+            href = (aff.get("deeplink") or aff.get("url") or aff.get("amazon") or aff.get("coupang") or "").strip()
+            if not href:
+                # 아마존 태그 있으면 아마존 검색, 없으면 쿠팡 검색
+                assoc = (os.getenv("AMAZON_ASSOC_TAG") or "").strip()
+                if assoc:
+                    href = f'https://www.amazon.com/s?k={requests.utils.quote(kw)}&tag={assoc}'
+                else:
+                    href = f'https://www.coupang.com/np/search?component=&q={requests.utils.quote(kw)}'
+
+            # 2-2) 리뷰 스니펫(국/영 혼합)
             snips = []
-            for q in [f"{kw} 리뷰", f"{kw} review"]:
-                for it in _ddg_results(q, 3)[:2]:
-                    ex = _fetch_excerpt(it["url"])
-                    if ex: snips.append(ex)
-                if len(snips) >= 2:
-                    break
-            img = _pick_image_for_product(kw)
-            cards.append(_build_product_card(kw, aff, snips[:2], img))
+            for q in (f"{kw} 리뷰", f"{kw} review", f"{kw} pros cons", f"{kw} 후기"):
+                try:
+                    items = _ddg_results(q, 4)[:3]
+                    for it in items:
+                        ex = _fetch_excerpt(it.get("url", ""))
+                        if ex:
+                            snips.append(ex)
+                    if len(snips) >= 2:
+                        break
+                except Exception as e:
+                    print("[WARN] product snippet fail:", e)
+
+            # 2-3) 이미지(제품 연관 키워드 → 안전한 대체 이미지)
+            img_url = _pick_image_for_product(kw) or f'https://source.unsplash.com/400x250/?{requests.utils.quote(kw)}'
+
+            # 2-4) 카드 HTML (이미지/제목 모두 외부링크)
+            card_html = (
+                f'<div class="aff-card" style="display:inline-block;margin:8px;vertical-align:top;width:240px">'
+                f'  <a href="{_html.escape(href)}" target="_blank" rel="nofollow sponsored noopener" style="text-decoration:none;display:block">'
+                f'    <img src="{_html.escape(img_url)}" alt="{_html.escape(kw)}" style="width:100%;height:auto;border-radius:8px"/>'
+                f'    <div style="margin-top:6px;font-weight:600">{_html.escape(kw)}</div>'
+                f'    <div style="font-size:12px;color:#666">{_html.escape(" ".join(snips[:1])) if snips else "외부 리뷰 요약"}</div>'
+                f'  </a>'
+                f'</div>'
+            )
+            cards.append(card_html)
+
         except Exception as e:
             print("[WARN] product card fail:", e)
 
     if not cards:
         return ""
-    wrap = """
-<section class="affiliates">
-  <h2>추천 제품</h2>
-  {cards}
-</section>
-""".format(cards="\n".join(cards))
-    return wrap
+
+    return (
+        '<section class="affiliates">'
+        '  <h2>추천 제품</h2>'
+        f'  {"".join(cards)}'
+        '</section>'
+    )
 
 def _insert_after_paragraph(html: str, snippet: str, after_n: int = 2) -> str:
     try:
@@ -5051,43 +5084,45 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     if is_review:
         html = _wrap_first_n_imgs_with_external_link(html, n=2)
 
-    def _inject_selflink_banner_top(html_in, self_url, hero_url=None):
-        """
-        - html_in: 최종 HTML (list/tuple이 와도 허용)
-        - self_url: "__SELF_URL__" 같은 자리표시자 또는 실제 URL
-        - hero_url: 배너 이미지 URL
-        """
-        # ✅ 리스트/튜플이 들어와도 문자열로 강제
-        html     = _as_str(html_in)
-        self_url = _as_str(self_url)
-        hero_url = _as_str(hero_url)
+def _inject_selflink_banner_top(html_in, self_url, hero_url=None):
+    """
+    - html_in: 최종 HTML (list/tuple 허용)
+    - self_url: "__SELF_URL__" 또는 실제 URL
+    - hero_url: 배너 이미지 URL(없으면 텍스트 링크만)
+    """
+    html     = _as_str(html_in)
+    self_url = _as_str(self_url)
+    hero_url = _as_str(hero_url)
 
-        s = html or ""
+    s = html or ""
 
-        import re
-        # 본문 첫 H1/H2 직후에 배너/셀플링크 삽입 (기존 로직과 동일하게 유지)
-        m = re.search(r'(<h[12][^>]*>)', s, flags=re.I)
-        insert_at = m.end() if m else 0
+    import re
+    m = re.search(r'(<h[12][^>]*>)', s, flags=re.I)
+    insert_at = m.end() if m else 0
 
-        banner = ""
-        if hero_url:
-            banner = (
-                f'<div class="post-hero" style="margin:12px 0">'
-                f'  <a href="{self_url}#post-body" style="cursor:pointer" rel="noopener nofollow">'
-                f'    <img src="{hero_url}" alt="" />'
-                f'  </a>'
-                f'</div>'
-            )
-        linkbar = (
-            f'<p class="post-start" style="margin:8px 0 16px">'
-            f'  <a href="{self_url}#post-body" style="cursor:pointer" rel="noopener">본문으로 바로가기</a>'
-            f'</p>'
+    banner = ""
+    if hero_url:
+        banner = (
+            f'<div class="post-hero" style="margin:12px 0">'
+            f'  <a href="{self_url}#post-body" style="cursor:pointer" rel="noopener nofollow">'
+            f'    <img src="{_html.escape(hero_url)}" alt="hero" style="max-width:100%;height:auto"/>'
+            f'  </a>'
+            f'  <p class="post-hero-caption" style="margin:6px 0 0">'
+            f'    <a href="{self_url}#post-body" style="cursor:pointer;text-decoration:underline">본문으로 바로가기</a>'
+            f'  </p>'
+            f'</div>'
         )
 
-        block = banner + linkbar
-        if insert_at:
-            return s[:insert_at] + block + s[insert_at:]
-        return block + s
+    linkbar = (
+        f'<p class="post-start" style="margin:8px 0 16px">'
+        f'  <a href="{self_url}#post-body" style="cursor:pointer" rel="noopener">본문으로 바로가기</a>'
+        f'</p>'
+    )
+
+    block = banner + linkbar
+    if insert_at:
+        return s[:insert_at] + block + s[insert_at:]
+    return block + s
 
     # --- 5) 제휴 이미지 래핑(쿠팡/아마존) ---
     def _linkify_affiliate_images(s: str, cp_map: dict, amz_map: dict) -> str:
@@ -5323,13 +5358,11 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                     fetchImages=True,
                 ).execute()
 
-                if not bt_post:
-                    print("[WARN] Blogger publish returned None; skip finalize")
-                else:
-                    bt_id  = bt_post.get("id")
-                    bt_url = bt_post.get("url") or bt_post.get("selfLink") or ""
-                    if bt_id and bt_url:
-                        finalize_blogger_selflink(cfg["blogger"]["blog_id"], bt_id, bt_url, html_bt)
+                if bt_post:
+                     bt_id  = bt_post.get("id")
+                     bt_url = bt_post.get("url") or bt_post.get("selfLink") or ""
+                     if bt_id and bt_url:
+                         finalize_blogger_selflink(cfg["blogger"]["blog_id"], bt_id, bt_url, html_bt)
                     else:
                         print("[WARN] Blogger response missing id/url; skip finalize")
                 
