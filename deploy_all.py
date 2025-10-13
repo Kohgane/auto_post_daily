@@ -5384,20 +5384,20 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
 
     # ---- 6) “이상한 체크리스트/Related reads” 제거 필터(절대 생성 금지) ----
     def _strip_boilerplates(s_in: str) -> str:
-    # 이상한 체크리스트/Related reads 블록 싹 제거 (KO/EN 둘 다)
-    import re as _re
-    s = _as_str(s_in or "")
+        # 이상한 체크리스트/Related reads 블록 싹 제거 (KO/EN 둘 다)
+        import re as _re
+        s = _as_str(s_in or "")
 
-    # 헤딩으로 시작하는 블록 제거
-    s = _re.sub(
-        r"(?is)<h2[^>]*>\s*(핵심\s*포인트|빠른\s*실행\s*체크|실전\s*체크리스트|자주\s*하는\s*실수|Related\s*reads|What\s+actually\s+helps|Further\s+reading)\s*</h2>.*?(?=<h2|$)",
-        "",
-        s,
-    )
-    # 문서 끝 쪽의 짧은 <ul> 나열 제거(잔여물)
-    s = _re.sub(r"(?is)(<ul>\s*(<li>.*?</li>\s*){1,6}\s*</ul>\s*)+$", "", s)
+        # 헤딩으로 시작하는 블록 제거
+        s = _re.sub(
+            r"(?is)<h2[^>]*>\s*(핵심\s*포인트|빠른\s*실행\s*체크|실전\s*체크리스트|자주\s*하는\s*실수|Related\s*reads|What\s+actually\s+helps|Further\s+reading)\s*</h2>.*?(?=<h2|$)",
+            "",
+            s,
+        )
+        # 문서 끝 쪽의 짧은 <ul> 나열 제거(잔여물)
+        s = _re.sub(r"(?is)(<ul>\s*(<li>.*?</li>\s*){1,6}\s*</ul>\s*)+$", "", s)
 
-    return s
+        return s
 
     # 적용 위치 유지:
     html    = _strip_boilerplates(html)
