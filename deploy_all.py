@@ -3006,7 +3006,7 @@ def _seed_products_for_category(category: str):
     }
     return mapping.get(cat, ["추천 제품", "베스트셀러", "스타터 키트"])
 
-def _find_affiliate_link(html_in, keyword: str, coupang_links: dict, amazon_links: dict):
+def _find_affiliate_link(html_in, kw: str, coupang_links: dict, amazon_links: dict):
     """쿠팡/아마존 링크 우선. 없으면 검색 링크 폴백."""
     # 완전일치/부분일치 순서로 탐색
     html = _as_str(html_in)
@@ -3028,6 +3028,18 @@ def _find_affiliate_link(html_in, keyword: str, coupang_links: dict, amazon_link
     # 검색 링크 폴백(쿠팡/아마존/구글 쇼핑)
     q = requests.utils.quote(keyword)
     return _as_str(html)
+    kwl = (kw or "").strip().lower()
+    if coupang_links:
+        for k,v in coupang_links.items():
+            if k.lower()==kwl and v: return v
+    if amazon_links:
+        for k,v in amazon_links.items():
+            if k.lower()==kwl and v: return v
+    # fallback: 아마존/쿠팡 검색
+    assoc = (os.getenv("AMAZON_ASSOC_TAG") or "").strip()
+    if assoc:
+        return f'https://www.amazon.com/s?k={requests.utils.quote(kw)}&tag={assoc}'
+    return f'https://www.coupang.com/np/search?component=&q={requests.utils.quote(kw)}'
 
 def _pick_image_for_product(keyword: str):
     """간단 이미지 소스(오픈 API 실패 대비)."""
@@ -3675,6 +3687,25 @@ def openverse_search(query: str | list, size=3, min_width=1200):
         print("[WARN] Openverse failed:", e)
         return _unsplash_fallback(q_str)
 
+# (교체) 이미지 보강부 2곳
+
+def _fallback_img(q: str, title: str) -> str:
+    from urllib.parse import quote_plus as _qp
+    qv = _qp((q or title or 'photo').strip())
+    # 1) picsum은 가용성이 매우 높음
+    return f"https://picsum.photos/1600/900.jpg?random=1"
+
+def _ensure_one_img(s: str, q: str, title: str) -> tuple[str, str]:
+    import re, html as _html
+    if re.search(r"<img\b", s or "", flags=re.I|re.S):
+        return s, (get_first_image_src(s) or "")
+    src = _fallback_img(q, title)
+    block = f'<p><img src="{_html.escape(src)}" alt="{_html.escape(title)}" style="max-width:100%;height:auto;border-radius:12px"/></p>'
+    return block + (s or ""), src
+
+# 상단 보강 로직에서 Unsplash 먼저 시도하던 부분은 try/except로 두고,
+# 실패해도 hero_url이 _ensure_one_img로 최종 보장되도록 유지 (지금 구조면 OK)
+
 def _download_to_tmp(url: str) -> str | None:
     try:
         headers = {"User-Agent":"BlogAutoPublisher/2 (+github-actions)"}
@@ -3763,7 +3794,6 @@ def fig_from_image(img, post_title: str | None = None, link_url: str | None = No
 
     cap_html = f'<figcaption style="font-size:0.9em;color:#666;margin-top:6px;">{alt}{(" — " + cap) if cap else ""}</figcaption>' if (alt or cap) else ""
     return f'<figure class="post-hero" style="margin:16px 0;">{img_tag}{cap_html}</figure>'
-
 
 def enrich_with_images(body: str, query: str, page_title: str, cld_cfg: dict, link_url: str = "__POST_URL__"):
     # 🔻 여기만 바꿈: 쿼리를 짧게 만들고 실패시 자동 폴백
@@ -5120,7 +5150,45 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
 
     # 지도 임베드(카페/맛집/여행/지도 키워드) — GOOGLE_MAPS_API_KEY 필요
     def _maybe_embed_map(html_in: str, category: str, title: str, kws: list, cfg: dict) -> str:
+        """
+        카페/맛집/여행/지도 키워드면 지도 iframe 삽입.
+        우선 '키 없는' 임베드로 붙이고, 키가 허용되면 Embed API로 자동 대체.
+        """
+        import re, os, html as _html
+        from urllib.parse import quote_plus as _qp
+
+        s = _as_str(html_in)
+        keyw = " ".join([str(x) for x in (kws or [])]).lower()
+        cond = any(w in (category or "").lower() for w in ["cafe","카페","restaurant","맛집","travel","여행","map","지도"]) \
+               or any(w in (title or "").lower()    for w in ["cafe","카페","restaurant","맛집","travel","여행","map","지도"]) \
+               or any(w in keyw                      for w in ["cafe","카페","restaurant","맛집","travel","여행","map","지도"])
+        if not cond:
+            return s
+
+        place_q = (next((k for k in (kws or []) if isinstance(k,str) and len(k) > 2), None) or title or category or "카페")
+        # 1) 키 없이도 100% 뜨는 임베드 (권장)
+        iframe_keyless = (
+            f'<div class="map-wrap" style="margin:12px 0;border-radius:12px;overflow:hidden">'
+            f'<iframe width="100%" height="360" style="border:0" loading="lazy" allowfullscreen '
+            f'src="https://www.google.com/maps?q={_qp(place_q)}&output=embed"></iframe></div>'
+        )
+
+        # 2) 키가 허용될 때만 대체(허용 안 되면 그대로 keyless가 보임)
         api_key = (cfg.get("google") or {}).get("maps_api_key") or os.getenv("GOOGLE_MAPS_API_KEY") or ""
+        iframe_keyed = ""
+        if api_key:
+            iframe_keyed = (
+                f'<div class="map-wrap" style="margin:12px 0;border-radius:12px;overflow:hidden">'
+                f'<iframe width="100%" height="360" style="border:0" loading="lazy" allowfullscreen '
+                f'src="https://www.google.com/maps/embed/v1/place?key={_html.escape(api_key)}&q={_qp(place_q)}"></iframe></div>'
+            )
+
+        block = iframe_keyed or iframe_keyless
+        if "{HERO_BANNER}" in s:
+            return s.replace("{HERO_BANNER}", "{HERO_BANNER}\n"+block, 1)
+        m = re.search(r'(<h2[^>]*>)', s, flags=re.I)
+        return (s[:m.start()] + block + s[m.start():]) if m else (block + s)
+        
         if not api_key: return html_in
         keyw = " ".join([str(x) for x in (kws or [])]).lower()
         cond = any(w in (category or "").lower() for w in ["cafe","카페","restaurant","맛집","travel","여행","map","지도"]) \
@@ -5304,9 +5372,13 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
 
     # ---- 6) “이상한 체크리스트/Related reads” 제거 필터(절대 생성 금지) ----
     def _strip_boilerplates(s: str) -> str:
-        s = re.sub(r"(?is)<h2[^>]*>\s*(핵심\s*포인트|빠른\s*실행\s*체크|실전\s*체크리스트|자주\s*하는\s*실수|Related\s*reads)\s*</h2>.*?(?=<h2|$)", "", s)
-        s = re.sub(r"(?is)<ul>\s*(<li>.*?</li>\s*){1,6}\s*</ul>\s*$", "", s)
-        return s
+        import re
+    s = re.sub(r"(?is)<h2[^>]*>\s*(핵심\s*포인트|빠른\s*실행\s*체크|실전\s*체크리스트|자주\s*하는\s*실수|Related\s*reads|What actually helps|Further reading)\s*</h2>.*?(?=<h2|$)", "", s)
+    # 끝단에 의미 없는 짧은 <ul> 덩어리 제거
+    s = re.sub(r"(?is)(<ul>\s*(<li>.*?</li>\s*){1,6}\s*</ul>\s*)+$", "", s)
+    return s
+
+    # 적용 위치 유지:
     html    = _strip_boilerplates(html)
     html_en = _strip_boilerplates(html_en)
 
@@ -5335,8 +5407,11 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     except Exception as e:
         print("[WARN] quality/seo pipeline failed:", e)
 
-    # ========= 8) 플랫폼 사본 + 배너/보호/복원 =========
-    html = _as_text(html)
+    # (교체) 추천카드 치환 — 본문/플랫폼 사본 모두 확실히 삽입
+    aff_block = render_affiliate_items_block(category, max_items=4, coupang_links=coupang_links, amazon_links=amazon_links)
+    html    = _as_str(html).replace("{AFFILIATE_ITEMS}", aff_block)
+    html_wp = _as_str(html_wp).replace("{AFFILIATE_ITEMS}", aff_block)
+    html_bt = _as_str(html_bt).replace("{AFFILIATE_ITEMS}", aff_block)
     # 배너(히어로) — 퍼블리시 전엔 __SELF_URL__ 유지
     def _inject_selflink_banner_top(html_in, self_url, hero_url=None):
         h     = _as_str(html_in)
