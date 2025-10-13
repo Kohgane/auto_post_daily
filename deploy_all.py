@@ -5090,6 +5090,22 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
             img = m.group(1); return s.replace(img, f'<a href="{href}" rel="noopener nofollow" style="cursor:pointer;display:inline-block">{img}</a>', 1)
         return s
 
+    def _strip_boilerplates(s_in: str) -> str:
+        # 이상한 체크리스트/Related reads 블록 싹 제거 (KO/EN 둘 다)
+        import re as _re
+        s = _as_str(s_in or "")
+
+        # 헤딩으로 시작하는 블록 제거
+        s = _re.sub(
+            r"(?is)<h2[^>]*>\s*(핵심\s*포인트|빠른\s*실행\s*체크|실전\s*체크리스트|자주\s*하는\s*실수|Related\s*reads|What\s+actually\s+helps|Further\s+reading)\s*</h2>.*?(?=<h2|$)",
+            "",
+            s,
+        )
+        # 문서 끝 쪽의 짧은 <ul> 나열 제거(잔여물)
+        s = _re.sub(r"(?is)(<ul>\s*(<li>.*?</li>\s*){1,6}\s*</ul>\s*)+$", "", s)
+
+        return s
+
     def _wrap_intro_paragraph_with_link(s: str, href: str) -> str:
         s = _as_str(s); href = _as_str(href)
         import re as _re
@@ -5154,10 +5170,9 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         카페/맛집/여행/지도 키워드면 지도 iframe 삽입.
         우선 '키 없는' 임베드로 붙이고, 키가 허용되면 Embed API로 자동 대체.
         """
-        import re, os, html as _html
+        import re as _re, os, html as _html
         from urllib.parse import quote_plus as _qp
-
-        s = _as_str(html_in)
+        s = _as_str(html_in or "")
         keyw = " ".join([str(x) for x in (kws or [])]).lower()
         cond = any(w in (category or "").lower() for w in ["cafe","카페","restaurant","맛집","travel","여행","map","지도"]) \
                or any(w in (title or "").lower()    for w in ["cafe","카페","restaurant","맛집","travel","여행","map","지도"]) \
@@ -5166,27 +5181,24 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
             return s
 
         place_q = (next((k for k in (kws or []) if isinstance(k,str) and len(k) > 2), None) or title or category or "카페")
-        # 1) 키 없이도 100% 뜨는 임베드 (권장)
+        # 키 없어도 100% 표시
         iframe_keyless = (
             f'<div class="map-wrap" style="margin:12px 0;border-radius:12px;overflow:hidden">'
             f'<iframe width="100%" height="360" style="border:0" loading="lazy" allowfullscreen '
             f'src="https://www.google.com/maps?q={_qp(place_q)}&output=embed"></iframe></div>'
         )
-
-        # 2) 키가 허용될 때만 대체(허용 안 되면 그대로 keyless가 보임)
+        # 키가 허용되면 이걸로 대체 (허용 안 되면 keyless만 보임)
         api_key = (cfg.get("google") or {}).get("maps_api_key") or os.getenv("GOOGLE_MAPS_API_KEY") or ""
-        iframe_keyed = ""
-        if api_key:
-            iframe_keyed = (
-                f'<div class="map-wrap" style="margin:12px 0;border-radius:12px;overflow:hidden">'
-                f'<iframe width="100%" height="360" style="border:0" loading="lazy" allowfullscreen '
-                f'src="https://www.google.com/maps/embed/v1/place?key={_html.escape(api_key)}&q={_qp(place_q)}"></iframe></div>'
-            )
+        iframe_keyed = (
+            f'<div class="map-wrap" style="margin:12px 0;border-radius:12px;overflow:hidden">'
+            f'<iframe width="100%" height="360" style="border:0" loading="lazy" allowfullscreen '
+            f'src="https://www.google.com/maps/embed/v1/place?key={_html.escape(api_key)}&q={_qp(place_q)}"></iframe></div>'
+        ) if api_key else ""
 
         block = iframe_keyed or iframe_keyless
         if "{HERO_BANNER}" in s:
             return s.replace("{HERO_BANNER}", "{HERO_BANNER}\n"+block, 1)
-        m = re.search(r'(<h2[^>]*>)', s, flags=re.I)
+        m = _re.search(r'(<h2[^>]*>)', s, flags=_re.I)
         return (s[:m.start()] + block + s[m.start():]) if m else (block + s)
         
         if not api_key: return html_in
