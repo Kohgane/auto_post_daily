@@ -5062,13 +5062,13 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         s = _as_str(s) or ""
         css = (
             '<style>'
-            /* 손가락 커서 + 오버레이 차단 */
+            '/* 손가락 커서 + 오버레이 차단 */'
             '.post-body a img{pointer-events:auto!important;cursor:pointer!important}'
             '.post-body a{cursor:pointer!important;display:inline-block!important;position:relative;z-index:3}'
             '.separator, .post-body img{position:relative;z-index:2}'
-            /* 모바일 템플릿 오버레이/가짜 링크 제거 */
+            '/* 모바일 템플릿 오버레이/가짜 링크 제거 */'
             '.post-body [style*="z-index:9999"], .post-body .overlay, .post-body .click-layer{pointer-events:none!important}'
-            /* 본문 앵커 여백 (상단 고정 헤더 대비) */
+            '/* 본문 앵커 여백 (상단 고정 헤더 대비) */'
             '#post-body{scroll-margin-top:80px}'
             '</style>'
         )
