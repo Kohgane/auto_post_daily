@@ -3006,7 +3006,7 @@ def _seed_products_for_category(category: str):
     }
     return mapping.get(cat, ["추천 제품", "베스트셀러", "스타터 키트"])
 
-def _find_affiliate_link(html_in, kw: str, coupang_links: dict, amazon_links: dict):
+def _find_affiliate_link(html_in, kw: str, coupang_links: dict, amazon_links: dict) -> str:
     """쿠팡/아마존 링크 우선. 없으면 검색 링크 폴백."""
     # 완전일치/부분일치 순서로 탐색
     html = _as_str(html_in)
@@ -5383,11 +5383,20 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     html = _linkify_affiliate_images(html, coupang_links or {}, amazon_links or {})
 
     # ---- 6) “이상한 체크리스트/Related reads” 제거 필터(절대 생성 금지) ----
-    def _strip_boilerplates(s: str) -> str:
-        import re
-    s = re.sub(r"(?is)<h2[^>]*>\s*(핵심\s*포인트|빠른\s*실행\s*체크|실전\s*체크리스트|자주\s*하는\s*실수|Related\s*reads|What actually helps|Further reading)\s*</h2>.*?(?=<h2|$)", "", s)
-    # 끝단에 의미 없는 짧은 <ul> 덩어리 제거
-    s = re.sub(r"(?is)(<ul>\s*(<li>.*?</li>\s*){1,6}\s*</ul>\s*)+$", "", s)
+    def _strip_boilerplates(s_in: str) -> str:
+    # 이상한 체크리스트/Related reads 블록 싹 제거 (KO/EN 둘 다)
+    import re as _re
+    s = _as_str(s_in or "")
+
+    # 헤딩으로 시작하는 블록 제거
+    s = _re.sub(
+        r"(?is)<h2[^>]*>\s*(핵심\s*포인트|빠른\s*실행\s*체크|실전\s*체크리스트|자주\s*하는\s*실수|Related\s*reads|What\s+actually\s+helps|Further\s+reading)\s*</h2>.*?(?=<h2|$)",
+        "",
+        s,
+    )
+    # 문서 끝 쪽의 짧은 <ul> 나열 제거(잔여물)
+    s = _re.sub(r"(?is)(<ul>\s*(<li>.*?</li>\s*){1,6}\s*</ul>\s*)+$", "", s)
+
     return s
 
     # 적용 위치 유지:
