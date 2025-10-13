@@ -38,6 +38,23 @@ _E_OK = (
     "www.ceicdata.com", "ourworldindata.org", "www.investopedia.com"
 )
 
+def _ddg(query, n=8):
+    from bs4 import BeautifulSoup
+    import requests
+    try:
+        r = requests.get("https://duckduckgo.com/html/", params={"q": query},
+                         headers={"User-Agent":"Mozilla/5.0"}, timeout=12)
+        r.raise_for_status()
+        soup = BeautifulSoup(r.text, "html.parser")
+        out = []
+        for a in soup.select("a.result__a")[:n]:
+            href = a.get("href") or ""
+            if href.startswith("http"): out.append(href)
+        return out
+    except Exception as e:
+        print("[_ddg] fail:", e)
+        return []
+
 def _e_http(url, timeout=12):
     return requests.get(url, headers={"User-Agent": _E_UA}, timeout=timeout)
 
@@ -5144,6 +5161,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
             if m: return m.group(0)
         m = re.search(r'href="(https?://[^"]+)"', s or "", flags=re.I)
         return m.group(1) if m else None
+    
     def _wrap_first_n_imgs_with_external_link(s: str, n:int=2) -> str:
         href = _pick_best_external_href(s); 
         if not href: return s
@@ -5183,6 +5201,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
             feed = f"https://news.google.com/rss/search?q={requests.utils.quote(q)}&hl=ko&gl=KR&ceid=KR:ko"
             return _rss(feed, limit=n)  # (title, link, desc)
         except Exception: return []
+            
     def try_crawl_review_or_article(category: str, title: str) -> str|None:
         from bs4 import BeautifulSoup
         items = _rss_search((title or "").strip()+" review", 4) or _rss_search(title or "", 4)
@@ -5284,7 +5303,17 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         html = _restore_links_and_imgs(prot, ph)
     except Exception as e:
         print("[WARN] quality/seo pipeline failed:", e)
+    
+    # ✅ 추천 제품 블록 삽입
+    block = build_affiliate_block_hard(category, coupang_links, amazon_links)
+    if "{AFFILIATE_ITEMS}" in html:
+        html = html.replace("{AFFILIATE_ITEMS}", block)
+    else:
+        html += "\n" + block
 
+    # ✅ 이미지/텍스트에 딥링크 강제
+    html = _attach_affiliate_links(html, coupang_links, amazon_links)
+    
     # ───────────────────── 제휴 카드 치환 ─────────────────────
     aff_block = render_affiliate_items_block(category, max_items=4, coupang_links=coupang_links, amazon_links=amazon_links)
     html = _as_text(html).replace("{AFFILIATE_ITEMS}", aff_block)
@@ -5294,6 +5323,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     ads_client = ads_cfg.get("client"); ads_slot = ads_cfg.get("slot")
 
     html = _as_text(html)
+    
     # 상단 배너(목록 썸네일/문단 클릭 유도) — 퍼블리시 전엔 __SELF_URL__ 유지
     def _inject_selflink_banner_top(h_in, self_url, hero):
         h = _as_str(h_in) or ""; self_url=_as_str(self_url); hero=_as_str(hero)
@@ -5406,6 +5436,8 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 post_id  = (bt_post or {}).get("id")
                 post_url = (bt_post or {}).get("url") or (bt_post or {}).get("selfLink") or ""
                 print("[DEBUG] blogger_id:", post_id, "blogger_url:", post_url)
+                # ✅ 발행 후 썸네일 → 본문 링크 강제
+                finalize_blogger_selflink(cfg["blogger"]["blog_id"], post_id, post_url, html_bt)
 
                 if post_id and post_url:
                     final_html = unprotect_affiliate_anchors(html_bt_safe2)
