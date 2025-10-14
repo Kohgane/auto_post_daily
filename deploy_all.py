@@ -5495,8 +5495,8 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                         # 대표 이미지
                         if idx == 0 and not featured_id:
                             featured_id = media.get("id")
-               for old, new in uploaded_map.items():
-                   html_wp = html_wp.replace(old, new)
+                for old, new in uploaded_map.items():
+                    html_wp = html_wp.replace(old, new)
 
                 # 2) 발행
                 html_wp_protected = protect_affiliate_anchors(html_wp)
