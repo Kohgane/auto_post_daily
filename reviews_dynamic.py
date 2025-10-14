@@ -30,25 +30,29 @@ def _h2(s): return f"<h2>{s}</h2>"
 def _ul(xs): return "<ul>" + "".join(f"<li>{x}</li>" for x in xs if x) + "</ul>"
 
 # ───────────────────────────── DDG HTML 검색 (단일 정의) ─────────────────────────────
+# ---- Safe DDG HTML search (no JS, no login) ----
 def _ddg(query: str, n: int = 8):
-    """
-    DuckDuckGo HTML 검색 (로그인/JS 불필요). 제목/URL/요약을 뽑아 외부 스니펫 소스로 사용.
-    """
+    from bs4 import BeautifulSoup
+    import requests, re
+    url = "https://duckduckgo.com/html/"
+    headers = {"User-Agent": "Mozilla/5.0"}
     out = []
     try:
-        r = _req("https://duckduckgo.com/html/", params={"q": query}, timeout=REQ_TIMEOUT)
+        r = requests.get(url, params={"q": query}, headers=headers, timeout=12)
+        r.raise_for_status()
         soup = BeautifulSoup(r.text, "html.parser")
         for res in soup.select("div.result__body"):
             a = res.select_one("a.result__a")
             s = res.select_one("a.result__snippet") or res.select_one("div.result__snippet")
-            if not a:
+            if not a: 
                 continue
             href = a.get("href")
-            title = _strip_html(a.get_text(" ", strip=True))
-            desc = _strip_html(s.get_text(" ", strip=True) if s else "")
-            if href and href.startswith("http"):
-                out.append({"title": title, "url": href, "desc": desc})
-            if len(out) >= n:
+            if not href or not href.startswith("http"):
+                continue
+            title = re.sub(r"(?is)<[^>]+>", " ", a.get_text(" ", strip=True)).strip()
+            desc  = re.sub(r"(?is)<[^>]+>", " ", s.get_text(" ", strip=True) if s else "").strip()
+            out.append({"title": title, "url": href, "desc": desc})
+            if len(out) >= n: 
                 break
     except Exception as e:
         print("[WARN] _ddg failed:", e)
