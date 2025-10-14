@@ -5083,24 +5083,24 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         return re.sub(rf'href="{_AFF_OPEN}([A-Za-z0-9_\-]+){_AFF_CLOSE}"', dec, s)
 
     def _tg(msg: str):
-    """Telegram 알림 (성공/실패 로그 간단 전송)"""
-    try:
-        import os, requests
-        token = os.getenv("TELEGRAM_BOT_TOKEN")
-        chat  = os.getenv("TELEGRAM_CHAT_ID")
-        if not token or not chat:
-            return
-        requests.post(
-            f"https://api.telegram.org/bot{token}/sendMessage",
-            json={
-                "chat_id": chat,
-                "text": msg,
-                "disable_web_page_preview": True
-            },
-            timeout=8
-        )
-    except Exception:
-        pass
+        """Telegram 알림 (성공/실패 로그 간단 전송)"""
+        try:
+            import os, requests
+            token = os.getenv("TELEGRAM_BOT_TOKEN")
+            chat  = os.getenv("TELEGRAM_CHAT_ID")
+            if not token or not chat:
+                return
+            requests.post(
+                f"https://api.telegram.org/bot{token}/sendMessage",
+                json={
+                    "chat_id": chat,
+                    "text": msg,
+                    "disable_web_page_preview": True
+                },
+                timeout=8
+            )
+        except Exception:
+            pass
 
     # (2) Blogger 클릭 보장 CSS/래핑
     def _enable_blogger_click_css(s: str) -> str:
