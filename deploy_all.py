@@ -5043,52 +5043,39 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     from urllib.parse import quote_plus as _qp
     from bs4 import BeautifulSoup
 
-    # ─────────────── 유틸 ───────────────
     def _as_str(x): return str(x) if x is not None else ""
     def _as_text(x): return _as_str(x) if not isinstance(x, (list, tuple)) else "\n".join(map(str, x))
 
+    # --- RSS Parser ---
     def _rss(feed, limit=5):
-        """간단 RSS 파서"""
         try:
             import xml.etree.ElementTree as ET
             r = requests.get(feed, timeout=10)
-            if r.status_code != 200:
-                return []
+            r.raise_for_status()
             root = ET.fromstring(r.content)
-            out = []
-            for item in root.findall(".//item")[:limit]:
-                t = item.findtext("title", "")
-                l = item.findtext("link", "")
-                d = item.findtext("description", "")
-                out.append((t, l, d))
-            return out
+            return [(i.findtext("title",""), i.findtext("link",""), i.findtext("description","")) for i in root.findall(".//item")[:limit]]
         except Exception as e:
             print("[WARN] RSS parse failed:", e)
             return []
 
-    # ─────────────── 기본 세팅 ───────────────
-    title     = title or f"{category} post"
-    body      = body or ""
-    seed_kw   = seed_kw or []
-    img_query = img_query or f"{title} {category}"
-    slug      = slugify(title)
-    cat       = (category or "").lower().strip()
-    UA        = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/123 Safari/537.36"
+    # --- Basic ---
+    title = title or f"{category} post"
+    body = body or ""
+    cat = (category or "").lower().strip()
+    slug = slugify(title)
+    UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/123 Safari/537.36"
 
-    # ─────────────── 제휴 링크 함수 (복원) ───────────────
-    def _find_affiliate_link(name: str, coupang_links: dict, amazon_links: dict):
-        if not name:
-            return None
+    # --- Affiliate helpers ---
+    def _find_affiliate_link(name, coupang_links, amazon_links):
+        if not name: return None
         key = name.strip().lower()
-        for k, v in (coupang_links or {}).items():
-            if k.lower() == key:
-                return v
-        for k, v in (amazon_links or {}).items():
-            if k.lower() == key:
-                return v
+        for k,v in (coupang_links or {}).items():
+            if k.lower()==key: return v
+        for k,v in (amazon_links or {}).items():
+            if k.lower()==key: return v
         return None
 
-    def _attach_affiliate_links(s: str, coupang_links: dict, amazon_links: dict):
+    def _attach_affiliate_links(s, coupang_links, amazon_links):
         out = s
         for m in re.finditer(r'data-aff="([^:]+):([^"]+)"', s):
             vendor, key = m.group(1).lower(), m.group(2).strip()
@@ -5100,106 +5087,101 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                     out, 1, flags=re.I)
         return out
 
-    # ─────────────── 크롤링 보강 ───────────────
-    def _rss_search(q: str, n=4):
+    # --- DDG fallback ---
+    def _ddg(q: str, n=6):
+        url = "https://duckduckgo.com/html/"
+        out=[]
+        try:
+            r = requests.get(url, params={"q": q}, headers={"User-Agent": UA}, timeout=10)
+            soup = BeautifulSoup(r.text,"html.parser")
+            for res in soup.select("div.result__body"):
+                a = res.select_one("a.result__a")
+                s = res.select_one("div.result__snippet")
+                if not a: continue
+                out.append({"title": a.get_text(strip=True), "url": a.get("href"), "desc": s.get_text(strip=True) if s else ""})
+                if len(out)>=n: break
+        except Exception as e:
+            print("[WARN] _ddg fail:", e)
+        return out
+
+    # --- RSS search ---
+    def _rss_search(q, n=5):
         try:
             feed = f"https://news.google.com/rss/search?q={requests.utils.quote(q)}&hl=ko&gl=KR&ceid=KR:ko"
-            return _rss(feed, limit=n)
-        except Exception as e:
-            print("[WARN] RSS search failed:", e)
+            return _rss(feed, n)
+        except Exception:
             return []
 
-    def try_crawl_review_or_article(category: str, title: str) -> str | None:
-        items = _rss_search(title, 4) or _rss_search(f"{title} review", 4)
-        for t, url, _ in items:
+    def try_crawl_review_or_article(title):
+        for t, url, _ in (_rss_search(title,3)+_rss_search(title+" review",3)):
             if not url.startswith("http"): continue
             try:
                 r = requests.get(url, headers={"User-Agent": UA}, timeout=10)
-                if r.status_code != 200: continue
-                soup = BeautifulSoup(r.text, "html.parser")
-                article = None
-                for sel in ("article", "div#content", "div.entry-content", "div.post-body", "main"):
-                    article = soup.select_one(sel)
-                    if article: break
-                if not article:
-                    ps = soup.find_all("p")
-                    if ps: article = BeautifulSoup("<br/>".join(p.get_text() for p in ps[:10]), "html.parser")
-                if article:
-                    for a in article.find_all("a", href=True):
-                        if a["href"].startswith("/"):
-                            a["href"] = requests.compat.urljoin(url, a["href"])
-                    return str(article)
-            except Exception:
-                continue
+                if r.status_code!=200: continue
+                soup = BeautifulSoup(r.text,"html.parser")
+                for sel in ("article","div.post-body","main"):
+                    art = soup.select_one(sel)
+                    if art and len(art.get_text(strip=True))>300:
+                        return str(art)
+            except Exception: continue
         return None
 
-    ext = try_crawl_review_or_article(cat, title)
+    # --- crawl body ---
+    ext = try_crawl_review_or_article(title)
     if ext:
         body = ext
-        print("[CRAWL SUCCESS] external article used")
+        print("[CRAWL SUCCESS] used external")
     else:
-        print("[CRAWL FAIL] use local body")
+        print("[CRAWL FAIL] local only")
 
-    # ─────────────── 이미지 폴백 ───────────────
-    def _ensure_one_img(s: str, title: str):
-        if "<img" in s:
-            return s, get_first_image_src(s)
-        src = f"https://source.unsplash.com/1600x900/?{_qp(title)}"
-        block = f'<p><img src="{src}" alt="{title}" style="max-width:100%;border-radius:12px"/></p>'
-        return block + s, src
-
+    # --- ensure one image ---
+    def _ensure_one_img(s, q):
+        if "<img" in s: return s, get_first_image_src(s)
+        src=f"https://source.unsplash.com/1600x900/?{_qp(q)}"
+        block=f'<p><img src="{src}" alt="{_html.escape(title)}" style="max-width:100%;border-radius:12px"/></p>'
+        return block+s, src
     body, hero_url = _ensure_one_img(body, title)
 
-    # ─────────────── 본문 보강 ───────────────
-    def _ensure_min_body(body_html: str, title: str, category: str, target=1000):
-        plain = re.sub(r"(?is)<[^>]+>", "", body_html or "")
-        if len(plain) >= target:
-            return body_html
-        try:
-            from reviews_dynamic import _ddg
-        except Exception:
-            def _ddg(q, n=3): return []
-        snips = _ddg(f"{title} {category}", 3)
-        for s in snips:
-            body_html += f'<p><a href="{_html.escape(s.get("url",""))}" target="_blank">{_html.escape(s.get("title",""))}</a></p>'
-        return body_html
+    # --- extend body ---
+    plain=re.sub(r"(?is)<[^>]+>","",body)
+    if len(plain)<900:
+        for s in _ddg(f"{title} {category}",3):
+            body+=f'<p><a href="{_html.escape(s["url"])}" target="_blank">{_html.escape(s["title"])}</a></p>'
 
-    body = _ensure_min_body(body, title, category)
-
-    # ─────────────── SEO / 품질 보강 ───────────────
+    # --- SEO pipeline ---
     try:
-        prot, ph = re.sub(r"<a.*?>.*?</a>", "", body), {}
-        prot = inject_seo_meta(title, prot, hero_url, keywords=seed_kw)
+        prot = inject_seo_meta(title, body, hero_url, keywords=seed_kw)
         prot = inject_cta_box(prot, category, title)
         prot = strengthen_body_for_quality(prot, category, title)
         body = prot
     except Exception as e:
-        print("[WARN] SEO pipeline failed:", e)
+        print("[WARN] SEO failed:", e)
 
-    # ─────────────── 제휴 블록 / 딥링크 ───────────────
-    block = build_affiliate_block_hard(category, coupang_links, amazon_links)
-    body += "\n" + block
+    # --- affiliate block ---
+    body += "\n" + build_affiliate_block_hard(category, coupang_links, amazon_links)
     body = _attach_affiliate_links(body, coupang_links, amazon_links)
 
-    # ─────────────── 썸네일 클릭 배너 ───────────────
-    def _inject_selflink_banner_top(h_in, self_url, hero):
-        banner = (f'<p><a href="{self_url}#post-body">'
-                  f'<img src="{_html.escape(hero)}" alt="hero" style="max-width:100%;border-radius:12px"/></a></p>')
-        return banner + h_in
-
+    # --- selflink banner ---
+    def _inject_selflink_banner_top(h, self_url, hero):
+        return f'<p><a href="{self_url}#post-body"><img src="{_html.escape(hero)}" alt="hero" style="max-width:100%;border-radius:12px"/></a></p>'+h
     html = _inject_selflink_banner_top(body, "__SELF_URL__", hero_url)
 
-    # ─────────────── 퍼블리시 (WP + Blogger) ───────────────
-    html_wp = _prepare_platform_html(html, "wp")
-    html_bt = _prepare_platform_html(html, "blogger")
+    # --- Blogger click fix ---
+    def _inject_click_enable_css_for_blogger(s):
+        css=('<style>.post-body a img{pointer-events:auto!important;cursor:pointer!important}'
+             '.post-body a{cursor:pointer!important;position:relative;z-index:3}'
+             '.separator img{position:relative;z-index:2}</style>')
+        return css+s
 
-    # 발행 후 링크 치환
-    print("=== DEBUG PREBUILT ===")
+    html_bt=_inject_click_enable_css_for_blogger(html)
+    html_wp=html
+
+    print("=== DEBUG ===")
     print("TITLE:", title)
-    print("HERO_URL:", hero_url)
-    print("HTML_PREVIEW:", _first_text(html, 300))
+    print("HERO:", hero_url)
+    print("LEN:", len(re.sub(r'(?is)<[^>]+>','',body)))
 
-    return {"category": category, "title": title, "slug": slug, "html": html}
+    return {"category":category,"title":title,"slug":slug,"html":html_wp,"blogger_html":html_bt}
     
 def inject_ads_and_affiliates(
     html, adsense_code=None, notice_html="", category="",
