@@ -104,6 +104,8 @@ def _safe_img_query(q: str) -> str:
 
 # --- 썸네일(목록→본문)용 배너 삽입 ---
 def _inject_selflink_banner_top(s: str, url_placeholder: str, hero: str | None) -> str:
+    if 'class="post-hero-self"' in (s or ""):   # ← 이미 있으면 재삽입 금지
+        return s
     hero_src = hero or get_first_image_src(s)
     if not hero_src:
         return s
@@ -153,18 +155,18 @@ def _find_affiliate_link(key: str, coupang_links: dict, amazon_links: dict) -> s
     return None
 
 def _linkify_affiliate_images(s: str, coupang_links: dict, amazon_links: dict) -> str:
+    """
+    <img data-aff="coupang:키"> / <img data-aff="amazon:키"> 만 링크로 감싼다.
+    -> 매핑을 못 찾으면 '절대 감싸지 않는다' (깨진 앵커 방지).
+    """
     out = s
-    # data-aff="coupang:키" 또는 "amazon:키"
     for m in re.finditer(r'(<img[^>]+data-aff="([^":]+):([^"]+)"[^>]*>)', out, flags=re.I):
         full, vendor, key = m.group(1), m.group(2).lower(), m.group(3).strip()
-        href = None
-        if vendor == "coupang":
-            href = _find_affiliate_link(key, coupang_links, amazon_links)
-        elif vendor == "amazon":
-            href = _find_affiliate_link(key, coupang_links, amazon_links)
+        href = _find_affiliate_link(key, coupang_links, amazon_links) if vendor in ("coupang","amazon") else None
         if href:
             wrap = f'<a href="{html.escape(href)}" target="_blank" rel="noopener nofollow sponsored ugc">{full}</a>'
             out = out.replace(full, wrap, 1)
+        # else: 매핑 없으면 건드리지 않음
     return out
 
 # --- 간단 병치 페이지(EN/KO) ---
@@ -207,7 +209,64 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     img_query = img_query or f"{title} {category}"
     slug = slugify(title)
     cat = (category or "").lower().strip()
+    
+    def _crawl_snippets_for_topic(title: str, category: str, limit: int = 4) -> str:
+    """DDG로 무난히 긁어서 인용 블록으로 묶는다 (JS/로그인 불필요)."""
+    html_out = []
+    try:
+        q = f"{title} {category} guide tips review"
+        hits = _ddg(q, limit + 2)
+        took = 0
+        for it in hits:
+            ex = _fetch_excerpt(it["url"])
+            if not ex: 
+                continue
+            html_out.append(
+                f'<blockquote>{html.escape(ex)}'
+                f'<br><a href="{html.escape(it["url"])}" target="_blank" rel="noopener" '
+                f'style="font-size:0.9em;color:#666">{html.escape(it["title"])}</a></blockquote>'
+            )
+            took += 1
+            if took >= limit:
+                break
+    except Exception as e:
+        print("[CRAWL] topic snippets fail:", e)
+    return "\n".join(html_out)
 
+    def _build_topic_body_nonreview(title: str, category: str) -> tuple[str, str]:
+        """패션/테크/건강/경제 등: EN/KO 본문을 기본 골격 + 크롤 스니펫으로 만든다."""
+        # EN
+        en_parts = []
+        en_parts.append(_p(f"This is a practical take on <b>{html.escape(title)}</b>. Fast checklist first, details after."))
+        en_parts.append(_h2("Quick structure"))
+        en_parts.append(_ul([
+            "Start with what you already wear/use",
+            "Add one upgrade at a time",
+            "Keep ≤7 tags / categories",
+            "Weekly 15-minute reset"
+        ]))
+        snips = _crawl_snippets_for_topic(title, category, limit=4)
+        if snips:
+            en_parts.append(_h2("From the web"))
+            en_parts.append(snips)
+        en_body = _ensure_min_length("\n".join(en_parts), min_plain=1000)
+
+        # KO (안 비게 틀 제공)
+        ko_parts = []
+        ko_parts.append(_p(f"<b>{html.escape(title)}</b>를 ‘빨리 적용 가능한 순서’로 정리합니다."))
+        ko_parts.append(_h2("빠른 구조"))
+        ko_parts.append(_ul([
+            "지금 입는/쓰는 것부터 정리",
+            "업그레이드는 한 번에 하나",
+            "태그/범주 7개 이하 유지",
+            "주 15분 리셋"
+        ]))
+        if snips:
+            ko_parts.append(_h2("웹에서 발췌"))
+            ko_parts.append(snips)  # 인용은 원문(영문) 유지, 헤더만 한글
+        ko_body = _ensure_min_length("\n".join(ko_parts), min_plain=800)
+        return en_body, ko_body
+    
     # ── 1) 바디 + 크롤링 스니펫 합치기 ──────────────────────────
     #    (리뷰면 제목/채널/작품명으로 DDG 스니펫 붙임)
     merged = body
@@ -222,13 +281,43 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                     merged += f'\n<blockquote>{html.escape(ex)}<br><a href="{html.escape(it["url"])}" target="_blank" rel="noopener" style="font-size:0.9em;color:#666">{html.escape(it["title"])}</a></blockquote>'
     except Exception as e:
         print("[CRAWL FAIL] use local generated body")
-
+    
+    # ── 1) 바디 + 크롤링 스니펫 합치기 ──────────────────────────
+    merged = body or ""
+    try:
+        is_review = cat in ("movies","movie","film","music","track","tracks")
+        if is_review:
+            q = f"{title} {category} review analysis"
+            ddg = _ddg(q, 5)
+            if ddg:
+                merged += _h2("From the web")
+                for it in ddg[:3]:
+                    ex = _fetch_excerpt(it["url"])
+                    if ex:
+                        merged += (f'\n<blockquote>{html.escape(ex)}<br>'
+                                   f'<a href="{html.escape(it["url"])}" target="_blank" rel="noopener" '
+                                   f'style="font-size:0.9em;color:#666">{html.escape(it["title"])}</a></blockquote>')
+        else:
+            # ★★★ 비-리뷰(패션 등)일 때는 안전한 본문을 '반드시' 만든다
+            if len(_strip_html(merged)) < 300:
+                en_fallback, ko_fallback = _build_topic_body_nonreview(title, category)
+                merged = en_fallback
+                # KO 오버라이드가 없으면 여기서도 KO 확보
+                ko_default_title = f"{display_name(category)}"
+                ko_default_body  = ko_fallback
+    except Exception as e:
+        print("[CRAWL FAIL] use local generated body")
+    
     # ── 2) 이미지 확보 + 히어로 ──────────────────────────────────
     hero_url = get_first_image_src(merged) or get_first_image_src(body)
 
     # ── 3) KO 본문 (오버라이드 우선) ────────────────────────────
-    ko_title = (cfg.get("auto") or {}).get("__ko_override", {}).get("title") or f"{display_name(category)}"
-    ko_body  = (cfg.get("auto") or {}).get("__ko_override", {}).get("body")  or "<p>핵심만 간단히 정리해 드립니다.</p>"
+    ko_title = (cfg.get("auto") or {}).get("__ko_override", {}).get("title")
+    ko_body  = (cfg.get("auto") or {}).get("__ko_override", {}).get("body")
+    if not ko_title:
+        ko_title = f"{display_name(category)}"
+    if not ko_body:
+        ko_body = locals().get("ko_default_body") or "<p>핵심만 간단히 정리해 드립니다.</p>"
 
     # ── 4) EN/KO 병치 ───────────────────────────────────────────
     page_title, html_all = build_bilingual_page(title, merged, ko_title, ko_body, cfg, None)
