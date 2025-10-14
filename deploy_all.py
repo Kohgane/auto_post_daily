@@ -5082,6 +5082,26 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
             return f'href="{_html.escape(url)}"'
         return re.sub(rf'href="{_AFF_OPEN}([A-Za-z0-9_\-]+){_AFF_CLOSE}"', dec, s)
 
+    def _tg(msg: str):
+    """Telegram 알림 (성공/실패 로그 간단 전송)"""
+    try:
+        import os, requests
+        token = os.getenv("TELEGRAM_BOT_TOKEN")
+        chat  = os.getenv("TELEGRAM_CHAT_ID")
+        if not token or not chat:
+            return
+        requests.post(
+            f"https://api.telegram.org/bot{token}/sendMessage",
+            json={
+                "chat_id": chat,
+                "text": msg,
+                "disable_web_page_preview": True
+            },
+            timeout=8
+        )
+    except Exception:
+        pass
+
     # (2) Blogger 클릭 보장 CSS/래핑
     def _enable_blogger_click_css(s: str) -> str:
         css = (
@@ -5299,6 +5319,20 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     except Exception: pass
     if not ko_title: ko_title = f"{display_name(category)}"
     if not ko_body:  ko_body  = ""
+            
+    # KO 본문 구성 이후 하단에 추가
+    if not re.search(r"[가-힣]", ko_body or "") or len(re.sub(r"(?is)<[^>]+>","", ko_body or "").strip()) < 300:
+        # 영어 본문에서 텍스트만 추출해 KO 골격으로 감싼다
+        _plain_en = re.sub(r"(?is)<[^>]+>", " ", (html_en or "")).strip()
+        if _plain_en:
+            ko_body = (
+                "<h2>요약</h2><p>여행 순서와 동선 중심으로 정리했습니다.</p>"
+                "<h2>핵심 포인트</h2><ul>"
+                "<li>동선: 아침·점심·저녁 기준 3구간으로 자르기</li>"
+                "<li>예약: 이동(교통) → 입장권 → 식사 순</li>"
+                "<li>리스크: 비·휴무·지연 대비 대체 플랜 1개씩</li></ul>"
+                "<h2>본문(요약 발췌)</h2><p>" + _html.escape(_plain_en[:1200]) + "</p>"
+            )
 
     # ───────────────────── 병치 + 보강 ─────────────────────
     page_title, html = build_bilingual_page(title, html_en, ko_title, ko_body, cfg, None)
@@ -5312,9 +5346,9 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     def _maybe_embed_map(html_in: str, category: str, title: str, kws: list, cfg: dict) -> str:
         s = _as_str(html_in) or ""
         keyw = " ".join([str(x) for x in (kws or [])]).lower()
-        cond = any(w in (category or "").lower() for w in ["cafe","카페","restaurant","맛집","travel","여행","map","지도"]) \
-            or any(w in (title or "").lower() for w in ["cafe","카페","restaurant","맛집","travel","여행","map","지도"]) \
-            or any(w in keyw for w in ["cafe","카페","restaurant","맛집","travel","여행","map","지도"])
+        cond = any(w in (category or "").lower() for w in ["cafe","카페","restaurant","맛집","travel","trip","itinerary","여행","map","지도"]) \
+            or any(w in (title or "").lower() for w in ["cafe","카페","restaurant","맛집","travel","trip","itinerary","여행","map","지도"]) \
+            or any(w in (" ".join([str(x) for x in (kws or [])]).lower()) for w in ["cafe","카페","restaurant","맛집","travel","trip","itinerary","여행","map","지도"])
         if not cond: return s
         place_q = (next((k for k in (kws or []) if isinstance(k,str) and len(k)>2), None) or title or category or "카페")
         api_key = (cfg.get("google") or {}).get("maps_api_key") or os.getenv("GOOGLE_MAPS_API_KEY") or ""
@@ -5380,6 +5414,16 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     ads_cfg    = (cfg.get("ads") or {}).get("adsense") or {}
     ads_client = ads_cfg.get("client"); ads_slot = ads_cfg.get("slot")
 
+    wp_img_css = (
+        "<style>"
+        ".entry-content img, .post-content img, .wp-block-image img {"
+        "max-width: 900px; width: 100%; height: auto; display: block;"
+        "margin: 0 auto 16px auto; border-radius: 12px;"
+        "}"
+        ".wp-block-image {text-align:center;}"
+        "</style>"
+    )
+    html_wp = wp_img_css + html_wp
     # WP 사본
     html_wp = _prepare_platform_html(html_safe, "wp")
     html_wp = inject_ads_and_affiliates(
@@ -5435,14 +5479,27 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                         url, filename_hint=f"{title}-{idx+1}"
                     )
                     if media:
-                        wp_media_url = media.get("source_url") or url
+                        # ✅ 사이즈 선택 로직
+                        sized_url = None
+                        try:
+                            sizes = (media.get("media_details") or {}).get("sizes") or {}
+                            for key in ("medium_large", "large", "medium"):
+                                if sizes.get(key) and sizes[key].get("source_url"):
+                                    sized_url = sizes[key]["source_url"]
+                                    break
+                        except Exception:
+                            pass
+                        wp_media_url = sized_url or media.get("source_url") or url
                         uploaded_map[url] = wp_media_url
+
+                        # 대표 이미지
                         if idx == 0 and not featured_id:
                             featured_id = media.get("id")
-                for old, new in uploaded_map.items():
-                    html_wp = html_wp.replace(old, new)
+               for old, new in uploaded_map.items():
+                   html_wp = html_wp.replace(old, new)
 
                 # 2) 발행
+                html_wp_protected = protect_affiliate_anchors(html_wp)
                 res = publish_wordpress_rest(
                     cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
                     cfg["wordpress"]["username"], cfg["wordpress"]["app_password"],
@@ -5450,7 +5507,11 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                     slug=slug, featured_media=featured_id, strip_scripts=True,
                 )
                 wp_id = res.get("id"); wp_url = res.get("link")
+                # 최종 업데이트 직전(= wp_url/post_url 확정 후), 본문/도입부 래핑 보강
+                updated_html = _wrap_first_visual_block_with_link(updated_html, (wp_url or "#") + "#post-body")
+                updated_html = _wrap_intro_paragraph_with_link(updated_html, (wp_url or "#") + "#post-body")
                 print("WP(REST) OK:", wp_url)
+                _tg(f"✅ WP OK: {title}\n{wp_url}")
 
                 # 3) 발행 후: self URL 치환(배너), 외부 링크 보호 해제
                 if wp_id and wp_url:
@@ -5467,6 +5528,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 import traceback
                 print("[WARN] WP publish flow failed:", e)
                 traceback.print_exc()
+                _tg(f"❌ WP FAIL: {title}\n{e}")
 
     # ---- Blogger ----
     if cfg["blogger"]["enabled"]:
@@ -5480,14 +5542,19 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 service = build("blogger", "v3", credentials=creds, cache_discovery=False)
 
                 # 1) 게시
+                html_bt_safe2 = protect_affiliate_anchors(html_bt)  # ← 보호본
                 bt_post = service.posts().insert(
                     blogId=cfg["blogger"]["blog_id"],
-                    body={"kind":"blogger#post","title":title,"content":html_bt},
+                    body={"kind":"blogger#post","title":title,"content":html_bt_safe2},
                     isDraft=not cfg["blogger"]["publish"], fetchImages=True
                 ).execute()
                 post_id  = (bt_post or {}).get("id")
                 post_url = (bt_post or {}).get("url") or (bt_post or {}).get("selfLink") or ""
+                updated_html = _wrap_first_visual_block_with_link(updated_html, (wp_url or "#") + "#post-body")
+                updated_html = _wrap_intro_paragraph_with_link(updated_html, (wp_url or "#") + "#post-body")
                 print("[DEBUG] blogger_id:", post_id, "blogger_url:", post_url)
+                print("Blogger OK:", post_url)
+                _tg(f"✅ Blogger OK: {title}\n{post_url}")
 
                 # 2) 발행 후: self URL 치환 + 첫 비주얼/문단 래핑 + CSS 재주입
                 if post_id and post_url:
@@ -5519,10 +5586,11 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                     print("Blogger OK:", post_url)
                 else:
                     print("[WARN] Blogger response missing id/url; skip finalize")
-            except Exception as e:
+            except Exception as e:  
                 import traceback
                 print("[WARN] Blogger publish failed:", e)
                 traceback.print_exc()
+                _tg(f"❌ Blogger FAIL: {title}\n{e}")
 
     # ---- Tistory pack (백업) ----
     html_tis = wrap_first_media_block_with_link(html, "__SELF_URL__")
