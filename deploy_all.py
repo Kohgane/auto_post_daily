@@ -5041,8 +5041,32 @@ def build_affiliate_link_maps(category, title, cfg):
 def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupang_links, amazon_links, dry_run=True):
     import os, re, base64, html as _html, requests
     from urllib.parse import quote_plus as _qp
+    from bs4 import BeautifulSoup
 
-    # ───────────────────── 공통 가드 ─────────────────────
+    # ─────────────── 유틸 ───────────────
+    def _as_str(x): return str(x) if x is not None else ""
+    def _as_text(x): return _as_str(x) if not isinstance(x, (list, tuple)) else "\n".join(map(str, x))
+
+    def _rss(feed, limit=5):
+        """간단 RSS 파서"""
+        try:
+            import xml.etree.ElementTree as ET
+            r = requests.get(feed, timeout=10)
+            if r.status_code != 200:
+                return []
+            root = ET.fromstring(r.content)
+            out = []
+            for item in root.findall(".//item")[:limit]:
+                t = item.findtext("title", "")
+                l = item.findtext("link", "")
+                d = item.findtext("description", "")
+                out.append((t, l, d))
+            return out
+        except Exception as e:
+            print("[WARN] RSS parse failed:", e)
+            return []
+
+    # ─────────────── 기본 세팅 ───────────────
     title     = title or f"{category} post"
     body      = body or ""
     seed_kw   = seed_kw or []
@@ -5051,169 +5075,50 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     cat       = (category or "").lower().strip()
     UA        = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/123 Safari/537.36"
 
-    html_bt = html_wp = html_tis = html = ""
+    # ─────────────── 제휴 링크 함수 (복원) ───────────────
+    def _find_affiliate_link(name: str, coupang_links: dict, amazon_links: dict):
+        if not name:
+            return None
+        key = name.strip().lower()
+        for k, v in (coupang_links or {}).items():
+            if k.lower() == key:
+                return v
+        for k, v in (amazon_links or {}).items():
+            if k.lower() == key:
+                return v
+        return None
 
-    # ───────────────────── 유틸 ─────────────────────
-    def _as_text(x): return _as_str(x) if not isinstance(x, (list, tuple)) else "\n".join(map(str, x))
-
-    # (1) 외부/제휴 링크 보호/복원 (발행 중 깨짐 방지)
-    _AFF_OPEN, _AFF_CLOSE = "__AFF_HREF_OPEN__", "__AFF_HREF_CLOSE__"
-    def protect_affiliate_anchors(s: str) -> str:
-        s = _as_text(s)
-        s = re.sub(r'<a([^>]*?)href="(__SELF_URL__[^"]*|#post-body)"([^>]*)>(.*?)</a>',
-                   r'<a\1href="\2"\3>\4</a>', s, flags=re.I|re.S)
-        def enc(m):
-            b64 = base64.urlsafe_b64encode(m.group(1).encode("utf-8")).decode("ascii")
-            return f'href="{_AFF_OPEN}{b64}{_AFF_CLOSE}"'
-        return re.sub(r'href="(https?://[^"]+)"', enc, s, flags=re.I)
-
-    def unprotect_affiliate_anchors(s: str) -> str:
-        s = _as_text(s)
-        def dec(m):
-            try: url = base64.urlsafe_b64decode(m.group(1).encode("ascii")).decode("utf-8")
-            except Exception: url = "#"
-            return f'href="{_html.escape(url)}"'
-        return re.sub(rf'href="{_AFF_OPEN}([A-Za-z0-9_\-]+){_AFF_CLOSE}"', dec, s)
-
-    # (2) 블로거 클릭 보장 CSS/래핑 (모바일 오버레이까지 차단)
-    def _inject_click_enable_css_for_blogger(s: str) -> str:
-        s = _as_str(s) or ""
-        css = (
-            '<style>'
-            '/* 손가락 커서 + 오버레이 차단 */'
-            '.post-body a img{pointer-events:auto!important;cursor:pointer!important}'
-            '.post-body a{cursor:pointer!important;display:inline-block!important;position:relative;z-index:3}'
-            '.separator, .post-body img{position:relative;z-index:2}'
-            '/* 모바일 템플릿 오버레이/가짜 링크 제거 */'
-            '.post-body [style*="z-index:9999"], .post-body .overlay, .post-body .click-layer{pointer-events:none!important}'
-            '/* 본문 앵커 여백 (상단 고정 헤더 대비) */'
-            '#post-body{scroll-margin-top:80px}'
-            '</style>'
-        )
-        return css + s
-
-    def _wrap_first_visual_block_with_link(s: str, href: str) -> str:
-        s = _as_str(s) or ""; href = _as_str(href)
-        m = re.search(r'(<div[^>]*class=["\']separator["\'][^>]*>.*?</div>)', s, flags=re.I|re.S)
-        if m and not re.search(r'<a\b[^>]*>\s*<img\b', m.group(1), flags=re.I|re.S):
-            return s.replace(m.group(1), f'<a href="{href}" rel="noopener nofollow">{m.group(1)}</a>', 1)
-        m = re.search(r'(<figure[^>]*>.*?</figure>)', s, flags=re.I|re.S)
-        if m and not re.search(r'<a\b[^>]*>\s*<img\b', m.group(1), flags=re.I|re.S):
-            return s.replace(m.group(1), f'<a href="{href}" rel="noopener nofollow">{m.group(1)}</a>', 1)
-        m = re.search(r'(<img\b[^>]*>)', s, flags=re.I|re.S)
-        if m and not re.search(r'<a\b[^>]*>\s*<img\b', s, flags=re.I|re.S):
-            return s.replace(m.group(1), f'<a href="{href}" rel="noopener nofollow">{m.group(1)}</a>', 1)
-        return s
-
-    def _wrap_intro_paragraph_with_link(s: str, href: str) -> str:
-        s = _as_str(s) or ""; href = _as_str(href)
-        m = re.search(r'(<p[^>]*>.*?</p>)', s, flags=re.I|re.S)
-        if m and not re.search(r'<a\b[^>]*href=', m.group(1), flags=re.I|re.S):
-            return s.replace(m.group(1), f'<a href="{href}" rel="noopener nofollow" style="text-decoration:none">{m.group(1)}</a>', 1)
-        return s
-
-    # (3) 지도: 키 없이 임베드, 키 있으면 자동 대체
-    def _maybe_embed_map(html_in: str, category: str, title: str, kws: list, cfg: dict) -> str:
-        s = _as_str(html_in) or ""
-        keyw = " ".join([str(x) for x in (kws or [])]).lower()
-        cond = any(w in (category or "").lower() for w in ["cafe","카페","restaurant","맛집","travel","여행","map","지도"]) \
-            or any(w in (title or "").lower() for w in ["cafe","카페","restaurant","맛집","travel","여행","map","지도"]) \
-            or any(w in keyw for w in ["cafe","카페","restaurant","맛집","travel","여행","map","지도"])
-        if not cond: return s
-        place_q = (next((k for k in (kws or []) if isinstance(k,str) and len(k)>2), None) or title or category or "카페")
-        iframe_keyless = (
-            f'<div class="map-wrap" style="margin:12px 0;border-radius:12px;overflow:hidden">'
-            f'<iframe width="100%" height="360" style="border:0" loading="lazy" allowfullscreen '
-            f'src="https://www.google.com/maps?q={_qp(place_q)}&output=embed"></iframe></div>'
-        )
-        api_key = (cfg.get("google") or {}).get("maps_api_key") or os.getenv("GOOGLE_MAPS_API_KEY") or ""
-        iframe_keyed = (
-            f'<div class="map-wrap" style="margin:12px 0;border-radius:12px;overflow:hidden">'
-            f'<iframe width="100%" height="360" style="border:0" loading="lazy" allowfullscreen '
-            f'src="https://www.google.com/maps/embed/v1/place?key={_html.escape(api_key)}&q={_qp(place_q)}"></iframe></div>'
-        ) if api_key else ""
-        block = (iframe_keyed or iframe_keyless)
-        h2 = re.search(r'(<h2[^>]*>)', s, flags=re.I)
-        return (s[:h2.start()] + block + s[h2.start():]) if h2 else (block + s)
-
-    # (4) 이상한 체크리스트/Related reads 제거
-    def _strip_boilerplates(s_in: str) -> str:
-        s = _as_str(s_in or "")
-        s = re.sub(
-            r"(?is)<h2[^>]*>\s*(핵심\s*포인트|빠른\s*실행\s*체크|실전\s*체크리스트|자주\s*하는\s*실수|Related\s*reads|What\s+actually\s+helps|Further\s+reading)\s*</h2>.*?(?=<h2|$)",
-            "", s)
-        s = re.sub(r"(?is)(<ul>\s*(<li>.*?</li>\s*){1,6}\s*</ul>\s*)+$", "", s)
-        return s
-
-    # (5) 이미지 폴백(항상 1장 보장)
-    def _fallback_img(q: str, title: str) -> str: return "https://picsum.photos/1600/900.jpg?random=1"
-    def _ensure_one_img(s: str, q: str, title: str) -> tuple[str,str]:
-        if re.search(r"<img\b", s or "", flags=re.I|re.S):
-            return s, (get_first_image_src(s) or "")
-        src = _fallback_img(q, title)
-        block = f'<p><img src="{_html.escape(src)}" alt="{_html.escape(title)}" style="max-width:100%;height:auto;border-radius:12px"/></p>'
-        return block + (s or ""), src
-
-    # (6) 리뷰 외부 링크 감싸기(있을 때만)
-    def _pick_best_external_href(s: str) -> str|None:
-        for pat in (r'https?://(www\.)?youtube\.com/[^"\']+', r'https?://open\.spotify\.com/[^"\']+',
-                    r'https?://(www\.)?imdb\.com/[^"\']+', r'https?://www\.themoviedb\.org/[^"\']+'):
-            m = re.search(pat, s or "", flags=re.I)
-            if m: return m.group(0)
-        m = re.search(r'href="(https?://[^"]+)"', s or "", flags=re.I)
-        return m.group(1) if m else None
-    
-    def _wrap_first_n_imgs_with_external_link(s: str, n:int=2) -> str:
-        href = _pick_best_external_href(s); 
-        if not href: return s
-        out, cnt = s, 0
-        for m in re.finditer(r'(<img[^>]+src="[^"]+"[^>]*>)', out, flags=re.I|re.S):
-            if cnt>=n: break
-            tag = m.group(1)
-            if re.search(r'<a\s+[^>]*>\s*<img[^>]+>\s*</a>', out[max(0,m.start()-120):m.end()+120], flags=re.I|re.S): 
-                continue
-            out = out.replace(tag, f'<a href="{_html.escape(href)}" target="_blank" rel="noopener nofollow sponsored ugc">{tag}</a>', 1)
-            cnt += 1
+    def _attach_affiliate_links(s: str, coupang_links: dict, amazon_links: dict):
+        out = s
+        for m in re.finditer(r'data-aff="([^:]+):([^"]+)"', s):
+            vendor, key = m.group(1).lower(), m.group(2).strip()
+            href = _find_affiliate_link(key, coupang_links, amazon_links)
+            if href:
+                img_pat = rf'<img[^>]+data-aff="{vendor}:{re.escape(key)}"[^>]*>'
+                out = re.sub(img_pat,
+                    lambda mm: f'<a href="{_html.escape(href)}" target="_blank" rel="noopener nofollow sponsored ugc">{mm.group(0)}</a>',
+                    out, 1, flags=re.I)
         return out
 
-    # ───────────────────── 입력 정리 ─────────────────────
-    title  = re.sub(r"\s*[—-]\s*Practical\s+Starter\s*\(\d{4}\)\s*$", "", title, flags=re.I)
-    raw_q  = img_query if isinstance(img_query,str) else " ".join(str(x) for x in (img_query or []))
-    safe_q = _safe_img_query(raw_q)
-
-    # ───────────────────── EN 본문/이미지 ─────────────────────
-    hero_url = get_first_image_src(body) or None
-    html_en  = body
-    try:
-        if not re.search(r"<img", html_en or ""):
-            try:
-                from unsplash_search import get_unsplash_urls
-                for u in (get_unsplash_urls(f"{title} {category}", n=2) or []):
-                    html_en = f'<p><img src="{u}" alt="{title}" style="max-width:100%"/></p>' + html_en
-            except Exception as e:
-                print("[WARN] Unsplash fail:", e)
-    except Exception as e:
-        print("[WARN] enrich_with_images failed:", e)
-    hero_url = hero_url or get_first_image_src(html_en)
-
-    # ───────────────────── 강제 크롤링(간단) ─────────────────────
-    def _rss_search(q: str, n:int=5):
+    # ─────────────── 크롤링 보강 ───────────────
+    def _rss_search(q: str, n=4):
         try:
             feed = f"https://news.google.com/rss/search?q={requests.utils.quote(q)}&hl=ko&gl=KR&ceid=KR:ko"
-            return _rss(feed, limit=n)  # (title, link, desc)
-        except Exception: return []
-            
-    def try_crawl_review_or_article(category: str, title: str) -> str|None:
-        from bs4 import BeautifulSoup
-        items = _rss_search((title or "").strip()+" review", 4) or _rss_search(title or "", 4)
+            return _rss(feed, limit=n)
+        except Exception as e:
+            print("[WARN] RSS search failed:", e)
+            return []
+
+    def try_crawl_review_or_article(category: str, title: str) -> str | None:
+        items = _rss_search(title, 4) or _rss_search(f"{title} review", 4)
         for t, url, _ in items:
             if not url.startswith("http"): continue
             try:
                 r = requests.get(url, headers={"User-Agent": UA}, timeout=10)
-                if r.status_code!=200: continue
+                if r.status_code != 200: continue
                 soup = BeautifulSoup(r.text, "html.parser")
                 article = None
-                for sel in ("article","div#content","div.entry-content","div.post-body","main"):
+                for sel in ("article", "div#content", "div.entry-content", "div.post-body", "main"):
                     article = soup.select_one(sel)
                     if article: break
                 if not article:
@@ -5224,261 +5129,77 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                         if a["href"].startswith("/"):
                             a["href"] = requests.compat.urljoin(url, a["href"])
                     return str(article)
-            except Exception: 
+            except Exception:
                 continue
         return None
 
-    ext = try_crawl_review_or_article(cat, title) or try_crawl_body_by_title(title, cat)
+    ext = try_crawl_review_or_article(cat, title)
     if ext:
-        html_en = ext; hero_url = get_first_image_src(html_en) or hero_url
-        print("[CRAWL SUCCESS] body replaced by external article")
+        body = ext
+        print("[CRAWL SUCCESS] external article used")
     else:
-        print("[CRAWL FAIL] use local generated body")
+        print("[CRAWL FAIL] use local body")
 
-    # ───────────────────── KO 본문 ─────────────────────
-    ko_title = ko_body = ""
-    try:
-        ov = (cfg.get("auto") or {}).get("__ko_override") or {}
-        ko_title, ko_body = (ov.get("title") or "").strip(), (ov.get("body") or "").strip()
-    except Exception: pass
-    if not ko_title: ko_title = f"{display_name(category)}"
-    if not ko_body:  ko_body  = ""
+    # ─────────────── 이미지 폴백 ───────────────
+    def _ensure_one_img(s: str, title: str):
+        if "<img" in s:
+            return s, get_first_image_src(s)
+        src = f"https://source.unsplash.com/1600x900/?{_qp(title)}"
+        block = f'<p><img src="{src}" alt="{title}" style="max-width:100%;border-radius:12px"/></p>'
+        return block + s, src
 
+    body, hero_url = _ensure_one_img(body, title)
+
+    # ─────────────── 본문 보강 ───────────────
+    def _ensure_min_body(body_html: str, title: str, category: str, target=1000):
+        plain = re.sub(r"(?is)<[^>]+>", "", body_html or "")
+        if len(plain) >= target:
+            return body_html
+        try:
+            from reviews_dynamic import _ddg
+        except Exception:
+            def _ddg(q, n=3): return []
+        snips = _ddg(f"{title} {category}", 3)
+        for s in snips:
+            body_html += f'<p><a href="{_html.escape(s.get("url",""))}" target="_blank">{_html.escape(s.get("title",""))}</a></p>'
+        return body_html
+
+    body = _ensure_min_body(body, title, category)
+
+    # ─────────────── SEO / 품질 보강 ───────────────
     try:
-        needs_ko = (not re.search(r"[가-힣]", ko_body or "")) or (len(re.sub(r"(?is)<[^>]+>","",ko_body or "").strip())<200)
-        if needs_ko:
-            if cat in ("movies","movie","film","music","track","tracks"):
-                from reviews_dynamic import build_movie_review_post_bilingual, build_music_review_post_bilingual
-                if cat in ("movies","movie","film"):
-                    _ten,_ben,_tko,_bko,_,_ = build_movie_review_post_bilingual(); ko_title, ko_body = _tko,_bko
-                else:
-                    _ten,_ben,_tko,_bko,_,_ = build_music_review_post_bilingual(); ko_title, ko_body = _tko,_bko
-            else:
-                from content_dynamic import build_dynamic_body
-                _tko,_bko,_,_ = build_dynamic_body(category, lang="ko")
-                ko_title, ko_body = (_tko or ko_title), (_bko or ko_body)
+        prot, ph = re.sub(r"<a.*?>.*?</a>", "", body), {}
+        prot = inject_seo_meta(title, prot, hero_url, keywords=seed_kw)
+        prot = inject_cta_box(prot, category, title)
+        prot = strengthen_body_for_quality(prot, category, title)
+        body = prot
     except Exception as e:
-        print("[WARN] KO auto-build failed:", e)
+        print("[WARN] SEO pipeline failed:", e)
 
-    # ───────────────────── 병치 + 전문가 보강 ─────────────────────
-    page_title, html = build_bilingual_page(title, html_en, ko_title, ko_body, cfg, None)
-    html = ensure_post_body_anchor(html)
-    if cat in ("economy","economics","tech","crypto"):
-        html = build_expert_body(category, title, html, min_words=2200)
-
-    # 지도 삽입
-    html = _maybe_embed_map(html, category, title, seed_kw, cfg)
-
-    # 이미지 보장 / 리뷰 링크 래핑
-    html_en, hero_url = _ensure_one_img(html_en, safe_q, title)
-    if not re.search(r"<img\b", html or "", flags=re.I|re.S):
-        html, _ = _ensure_one_img(html, safe_q, title)
-    if cat in ("movies","movie","film","music","track","tracks"):
-        html = _wrap_first_n_imgs_with_external_link(html, n=2)
-
-    # 이상한 상자 제거
-    html    = _strip_boilerplates(html)
-    html_en = _strip_boilerplates(html_en)
-
-    # ───────────────────── 품질/SEO 파이프라인 ─────────────────────
-    def _protect_links_and_imgs(s: str):
-        ph, i = {}, 0
-        def store(m):
-            nonlocal i
-            k=f"[[PH{i}]]"; ph[k]=m.group(0); i+=1; return k
-        s = re.sub(r"<a\b[^>]*?>.*?</a>", store, s, flags=re.I|re.S)
-        s = re.sub(r"<img\b[^>]*?>",       store, s, flags=re.I|re.S)
-        return s, ph
-    def _restore_links_and_imgs(s: str, ph: dict):
-        for k,v in ph.items(): s = s.replace(k, v)
-        return s
-
-    hero_final = hero_url or get_first_image_src(html)
-    try:
-        prot, ph = _protect_links_and_imgs(html)
-        prot = inject_seo_meta(title, prot, hero_final, keywords=seed_kw)
-        prot = inject_cta_box(prot, category, title, after_n=-1)
-        prot = strengthen_body_for_quality(prot, category, title)   # ← title 인자 필수
-        prot = humanize_text(prot)
-        prot = attach_sources_if_needed(category, prot)
-        html = _restore_links_and_imgs(prot, ph)
-    except Exception as e:
-        print("[WARN] quality/seo pipeline failed:", e)
-    
-    # ✅ 추천 제품 블록 삽입
+    # ─────────────── 제휴 블록 / 딥링크 ───────────────
     block = build_affiliate_block_hard(category, coupang_links, amazon_links)
-    if "{AFFILIATE_ITEMS}" in html:
-        html = html.replace("{AFFILIATE_ITEMS}", block)
-    else:
-        html += "\n" + block
+    body += "\n" + block
+    body = _attach_affiliate_links(body, coupang_links, amazon_links)
 
-    # ✅ 이미지/텍스트에 딥링크 강제
-    html = _attach_affiliate_links(html, coupang_links, amazon_links)
-    
-    # ───────────────────── 제휴 카드 치환 ─────────────────────
-    aff_block = render_affiliate_items_block(category, max_items=4, coupang_links=coupang_links, amazon_links=amazon_links)
-    html = _as_text(html).replace("{AFFILIATE_ITEMS}", aff_block)
-
-    # ───────────────────── 플랫폼 사본 (보호 → 템플릿 주입) ─────────────────────
-    ads_cfg    = (cfg.get("ads") or {}).get("adsense") or {}
-    ads_client = ads_cfg.get("client"); ads_slot = ads_cfg.get("slot")
-
-    html = _as_text(html)
-    
-    # 상단 배너(목록 썸네일/문단 클릭 유도) — 퍼블리시 전엔 __SELF_URL__ 유지
+    # ─────────────── 썸네일 클릭 배너 ───────────────
     def _inject_selflink_banner_top(h_in, self_url, hero):
-        h = _as_str(h_in) or ""; self_url=_as_str(self_url); hero=_as_str(hero)
-        m = re.search(r'(<h[12][^>]*>)', h, flags=re.I)
-        insert_at = m.end() if m else 0
-        banner = (f'<div class="post-hero" style="margin:12px 0">'
-                  f'<a href="{self_url}#post-body" rel="noopener nofollow" style="cursor:pointer">'
-                  f'<img src="{_html.escape(hero)}" alt="hero" style="max-width:100%;height:auto"/></a>'
-                  f'<p style="margin:6px 0 0"><a href="{self_url}#post-body" style="cursor:pointer;text-decoration:underline">본문으로 바로가기</a></p>'
-                  f'</div>') if hero else ""
-        linkbar = f'<p style="margin:8px 0 16px"><a href="{self_url}#post-body" rel="noopener" style="cursor:pointer">본문으로 바로가기</a></p>'
-        block = banner + linkbar
-        return (h[:insert_at] + block + h[insert_at:]) if insert_at else (block + h)
-    html = _inject_selflink_banner_top(html, "__SELF_URL__", hero_url)
+        banner = (f'<p><a href="{self_url}#post-body">'
+                  f'<img src="{_html.escape(hero)}" alt="hero" style="max-width:100%;border-radius:12px"/></a></p>')
+        return banner + h_in
 
-    html_safe = protect_affiliate_anchors(html)
+    html = _inject_selflink_banner_top(body, "__SELF_URL__", hero_url)
 
-    # WP 사본
-    html_wp = _prepare_platform_html(html_safe, "wp")
-    html_wp = inject_ads_and_affiliates(
-        html=html_wp, adsense_code=None,
-        notice_html=cfg["coupang_notice"]["notice_html"], category=category,
-        affiliates_cfg=cfg["affiliates"], coupang_links=coupang_links, amazon_links=amazon_links,
-        adsense_insert_after=ads_cfg.get("insert_after_paragraph", 4),
-        affiliates_insert_at="end", adsense_marker=ads_cfg.get("marker"),
-        notice_marker=cfg["coupang_notice"].get("marker"),
-    )
-    html_wp = _as_text(html_wp).replace("{AFFILIATE_ITEMS}", aff_block)
+    # ─────────────── 퍼블리시 (WP + Blogger) ───────────────
+    html_wp = _prepare_platform_html(html, "wp")
+    html_bt = _prepare_platform_html(html, "blogger")
 
-    # Blogger 사본
-    html_bt = _prepare_platform_html(html_safe, "blogger")
-    html_bt = normalize_images_for_blogger(html_bt)
-    html_bt = inject_ads_and_affiliates(
-        html=html_bt, adsense_code=None,
-        notice_html=cfg["coupang_notice"]["notice_html"], category=category,
-        affiliates_cfg=cfg["affiliates"], coupang_links=coupang_links, amazon_links=amazon_links,
-        adsense_insert_after=ads_cfg.get("insert_after_paragraph", 4),
-        affiliates_insert_at="end", adsense_marker=ads_cfg.get("marker"),
-        notice_marker=cfg["coupang_notice"].get("marker"),
-    )
-    html_bt = inject_adsense_balanced(html_bt, ads_client, ads_slot, max_ads=2)
-    html_bt = _as_text(html_bt).replace("{AFFILIATE_ITEMS}", aff_block)
-
-    # KO 폴리싱 + 클릭 유도 전처리
-    def _polish_ko_only(s): return _apply_to_ko_segment(s, polish_korean_text_block)
-    html    = _polish_ko_only(html)
-    html_wp = _polish_ko_only(html_wp)
-    html_bt = _polish_ko_only(html_bt)
-    html_bt = ensure_post_body_anchor(html_bt)
-    html_bt = _inject_click_enable_css_for_blogger(html_bt)
-    html_bt = _wrap_first_visual_block_with_link(html_bt, "__SELF_URL__#post-body")
-    html_bt = _wrap_intro_paragraph_with_link(html_bt, "__SELF_URL__#post-body")
-
-    # ───────────────────── 퍼블리시 ─────────────────────
-    featured_id = None
-
-    # WP
-    if cfg["wordpress"]["enabled"]:
-        if dry_run: print("[DRYRUN] WP:", title)
-        else:
-            try:
-                base = (cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url") or "").rstrip("/")
-                uploaded_map = {}
-                for idx, url in enumerate(extract_img_srcs(html_wp, limit=2)):
-                    media = upload_media_to_wp(base, cfg["wordpress"]["username"], cfg["wordpress"]["app_password"],
-                                               url, filename_hint=f"{title}-{idx+1}")
-                    if media:
-                        new = media.get("source_url") or url
-                        uploaded_map[url] = new
-                        if idx==0 and not featured_id: featured_id = media.get("id")
-                for old,new in uploaded_map.items(): html_wp = html_wp.replace(old, new)
-
-                html_wp_safe2 = protect_affiliate_anchors(html_wp)  # 발행 전 보호 사본
-                res = publish_wordpress_rest(cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
-                                             cfg["wordpress"]["username"], cfg["wordpress"]["app_password"],
-                                             title, html_wp, status=cfg["wordpress"]["default_status"],
-                                             slug=slug, featured_media=featured_id, strip_scripts=True)
-                wp_id, wp_url = res.get("id"), res.get("link")
-                print("WP(REST) OK:", wp_url)
-                if wp_id and wp_url:
-                    final_html = unprotect_affiliate_anchors(html_wp_safe2)
-                    # 두 형태 모두 치환
-                    final_html = final_html.replace("__SELF_URL__#post-body", (wp_url or "#") + "#post-body")
-                    final_html = final_html.replace("__SELF_URL__", (wp_url or "#"))
-                    updated_html = _fix_en_ko_josa(fix_korean_particles(final_html))
-                    if updated_html != html_wp:
-                        update_wordpress_post_content(cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
-                                                      cfg["wordpress"]["username"], cfg["wordpress"]["app_password"],
-                                                      wp_id, updated_html)
-                        print("WP updated(html placeholder → post URL + anchor unprotect)")
-            except Exception as e:
-                import traceback; print("[WARN] WP publish flow failed:", e); traceback.print_exc()
-
-    # Blogger
-    if cfg["blogger"]["enabled"]:
-        if dry_run: print("[DRYRUN] Blogger:", title)
-        else:
-            try:
-                from google.oauth2.credentials import Credentials
-                from googleapiclient.discovery import build
-                creds = Credentials.from_authorized_user_file("token.json", scopes=["https://www.googleapis.com/auth/blogger"])
-                service = build("blogger", "v3", credentials=creds, cache_discovery=False)
-
-                html_bt_safe2 = protect_affiliate_anchors(html_bt)  # 발행 전 보호 사본
-                bt_post = service.posts().insert(
-                    blogId=cfg["blogger"]["blog_id"],
-                    body={"kind":"blogger#post","title":title,"content":html_bt},
-                    isDraft=not cfg["blogger"]["publish"], fetchImages=True
-                ).execute()
-                post_id  = (bt_post or {}).get("id")
-                post_url = (bt_post or {}).get("url") or (bt_post or {}).get("selfLink") or ""
-                print("[DEBUG] blogger_id:", post_id, "blogger_url:", post_url)
-                # ✅ 발행 후 썸네일 → 본문 링크 강제
-                finalize_blogger_selflink(cfg["blogger"]["blog_id"], post_id, post_url, html_bt)
-
-                if post_id and post_url:
-                    final_html = unprotect_affiliate_anchors(html_bt_safe2)
-                    # 두 형태 모두 치환 (모바일 ?m=1 포함)
-                    final_html = final_html.replace("__SELF_URL__#post-body", (post_url or "#") + "#post-body")
-                    final_html = final_html.replace("__SELF_URL__", (post_url or "#"))
-                    # 첫 비주얼/첫 문단 2중 래핑 + CSS 재주입
-                    final_html = _wrap_first_visual_block_with_link(final_html, (post_url or "#") + "#post-body")
-                    final_html = _wrap_intro_paragraph_with_link(final_html, (post_url or "#") + "#post-body")
-                    final_html = _inject_click_enable_css_for_blogger(final_html)
-                    # (모바일 오버레이 강제 무력화용 아주 짧은 안전 스크립트)
-                    final_html += (
-                        '<script>(function(){try{var a=document.querySelector(".post-body");'
-                        'if(!a)return;var b=a.querySelector("a[href*=\'#post-body\']");'
-                        'if(!b){var img=a.querySelector("img");if(img){img.style.cursor="pointer";'
-                        'img.addEventListener("click",function(){location.href="#post-body";});}}}catch(e){}})();</script>'
-                    )
-                    service.posts().update(
-                        blogId=cfg["blogger"]["blog_id"], postId=post_id,
-                        body={"kind":"blogger#post","id":post_id,"title":title,"content":final_html},
-                        publish=cfg["blogger"]["publish"],
-                    ).execute()
-                    print("Blogger OK:", post_url)
-                else:
-                    print("[WARN] Blogger response missing id/url; skip finalize")
-            except Exception as e:
-                import traceback; print("[WARN] Blogger publish failed:", e); traceback.print_exc()
-
-    # Tistory pack
-    html_tis = wrap_first_media_block_with_link(html, "__SELF_URL__")
-    pack_path = build_tistory_pack(title, html_tis)
-    print("Tistory pack:", pack_path)
-
+    # 발행 후 링크 치환
     print("=== DEBUG PREBUILT ===")
     print("TITLE:", title)
-    print("IMG_QUERY_SAFE:", safe_q)
-    print("HERO_URL:", hero_url or get_first_image_src(html))
-    print("BODY_EN_PREVIEW:", _first_text(html_en))
+    print("HERO_URL:", hero_url)
     print("HTML_PREVIEW:", _first_text(html, 300))
-    return {"category": category, "title": title, "slug": slug, "tistory_pack": pack_path}
+
+    return {"category": category, "title": title, "slug": slug, "html": html}
     
 def inject_ads_and_affiliates(
     html, adsense_code=None, notice_html="", category="",
