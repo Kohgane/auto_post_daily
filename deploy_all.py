@@ -211,7 +211,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     cat = (category or "").lower().strip()
     
     def _crawl_snippets_for_topic(title: str, category: str, limit: int = 4) -> str:
-    """DDG로 무난히 긁어서 인용 블록으로 묶는다 (JS/로그인 불필요)."""
+        """ DDG로 무난히 긁어서 인용 블록으로 묶는다 (JS/로그인 불필요)."""
     html_out = []
     try:
         q = f"{title} {category} guide tips review"
