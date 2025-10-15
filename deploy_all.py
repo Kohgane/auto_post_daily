@@ -5809,3 +5809,110 @@ def resolve_hero_image_url(topic: str, seed: str = "") -> str:
         except Exception:
             continue
     return "https://picsum.photos/1600/900"
+
+# --- deploy_tail_hotfix.py ---
+# Paste at the END of deploy_all.py
+
+from typing import Tuple
+
+def _hf_log(msg: str): print("[HOTFIX]", msg)
+
+try:
+    _hf_orig_strengthen = strengthen_body_for_quality  # type: ignore
+except Exception:
+    _hf_orig_strengthen = None
+
+def _hf_strengthen_dispatch(*args, **kwargs):
+    html = ""
+    category = kwargs.get("category", "")
+    title = kwargs.get("title", "")
+    if len(args) >= 1: html = args[0] or ""
+    if len(args) >= 2: category = args[1] or category
+    if len(args) >= 3: title = args[2] or title
+    if len(args) >= 4 and not title: title = args[3] or title
+    if _hf_orig_strengthen:
+        try: return _hf_orig_strengthen(html, category, title)
+        except Exception: return html
+    return html
+
+try:
+    strengthen_body_for_quality  # type: ignore
+    strengthen_body_for_quality = _hf_strengthen_dispatch  # type: ignore
+    _hf_log("strengthen_body_for_quality wrapper installed")
+except Exception: pass
+
+def _hf_resolve_hero(topic: str, seed: str = "") -> str:
+    q = (topic or seed or "topic").strip().replace(" ", "+")
+    for u in (f"https://loremflickr.com/1600/900/{q}",
+              f"https://picsum.photos/seed/{q}/1600/900",
+              f"https://source.unsplash.com/1600x900/?{q}"):
+        return u
+    return "https://picsum.photos/1600/900"
+
+def _hf_inject_inline_hero(html: str, hero_url: str) -> str:
+    import re
+    if not hero_url: return html
+    if re.search(r"<img\\b", html or "", flags=re.IGNORECASE): return html
+    return f'<p><img src="{hero_url}" alt="hero"></p>' + (html or "")
+
+def _hf_wrap_first_img(html: str, href: str) -> str:
+    import re
+    m = re.search(r"(<img\\b[^>]*>)", html or "", flags=re.IGNORECASE|re.DOTALL)
+    if not m: return html or ""
+    img = m.group(1)
+    before, after = (html or "")[:m.start()], (html or "")[m.end():]
+    left = before.rsplit("<", 1)[-1].lower()
+    if left.startswith("a ") or left.startswith("a>"): return html or ""
+    return before + f'<a href="{href}" rel="noopener">{img}</a>' + after
+
+def _hf_wrap_first_p(html: str, href: str) -> str:
+    import re
+    m = re.search(r"(<p\\b[^>]*>)(.*?)(</p>)", html or "", flags=re.IGNORECASE|re.DOTALL)
+    if not m: return html or ""
+    p1, inner, p2 = m.groups()
+    if "<a " in inner.lower(): return html or ""
+    return (html or "")[:m.start()] + p1 + f'<a href="{href}" rel="noopener">{inner}</a>' + p2 + (html or "")[m.end():]
+
+def _hf_ensure_anchor(html: str) -> str:
+    if 'id="post-body"' in (html or ""): return html or ""
+    return '<div id="post-body"></div>\\n' + (html or "")
+
+def hotfix_finalize_wordpress(site_url: str, username: str, app_password: str, post_id: int, post_url: str, html_bt: str) -> None:
+    try:
+        target = f"{post_url}#post-body"
+        fixed = _hf_ensure_anchor(html_bt or "")
+        fixed = _hf_wrap_first_img(fixed, target)
+        fixed = _hf_wrap_first_p(fixed, target)
+        update_wordpress_post_content(site_url, username, app_password, post_id, fixed)  # type: ignore
+        _hf_log("WP finalize ok")
+    except Exception as e:
+        _hf_log(f"WP finalize failed: {e}")
+
+def hotfix_finalize_blogger(blog_id: str, post_id: str, post_url: str, html_bt: str) -> None:
+    try:
+        try:
+            finalize_blogger_post(blog_id, post_id, post_url, html_bt)  # type: ignore
+            _hf_log("Blogger finalize (existing) ok")
+            return
+        except Exception:
+            pass
+        from google.oauth2.credentials import Credentials
+        from googleapiclient.discovery import build
+        target = f"{post_url}#post-body"
+        fixed = _hf_ensure_anchor(html_bt or "")
+        fixed = _hf_wrap_first_img(fixed, target)
+        fixed = _hf_wrap_first_p(fixed, target)
+        creds = Credentials.from_authorized_user_file("token.json", scopes=['https://www.googleapis.com/auth/blogger'])
+        service = build('blogger', 'v3', credentials=creds, cache_discovery=False)
+        upd = {'kind': 'blogger#post', 'id': post_id, 'content': fixed}
+        service.posts().update(blogId=blog_id, postId=post_id, body=upd, publish=True).execute()
+        _hf_log("Blogger finalize ok")
+    except Exception as e:
+        _hf_log(f"Blogger finalize failed: {e}")
+
+def hotfix_choose_or_inject_hero(html_bt: str, topic: str, uploaded_media_ok: bool) -> Tuple[str, str]:
+    hero = _hf_resolve_hero(topic, topic)
+    if not uploaded_media_ok:
+        html_bt = _hf_inject_inline_hero(html_bt, hero)
+    return html_bt, hero
+
