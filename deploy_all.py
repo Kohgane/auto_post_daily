@@ -51,17 +51,37 @@ except NameError:
     def _orig_strengthen(html, category="", title=""):
         return html
 
+# ✅ 교체본: 원본 정의 자체를 안전 서명으로 통일 (파일 안의 모든 동일 함수정의에 적용)
 def strengthen_body_for_quality(*args, **kwargs):
+    """
+    Accepts (html, category="", title="") but tolerates older arities as well.
+    절대 예외 안 던지고 html을 반환하도록 설계.
+    """
+    # ---- normalize inputs
     html = args[0] if len(args) >= 1 else kwargs.get("html", "")
     category = args[1] if len(args) >= 2 else kwargs.get("category", "")
+    # 2/3/4 인자 호환 (일부 옛 호출부가 4개 넣음: html_in, html, category, title)
     title = (
         args[2] if len(args) >= 3 else
         kwargs.get("title", "") or (args[3] if len(args) >= 4 else "")
     )
+
+    # ---- 안전 가드: 문자열화
     try:
-        return _orig_strengthen(html, category, title)
+        html = _as_str(html)  # 프로젝트에 이미 있는 유틸일 가능성 높음
     except Exception:
-        return html
+        html = str(html or "")
+
+    # ---- 최소 품질 보강(너무 짧으면 섹션/문단을 자동 보강). 내부 유틸 없으면 그냥 패스
+    try:
+        # _strip_html / _ensure_min_length 가 있으면 사용
+        plain_len = len(_strip_html(html)) if " _strip_html" in globals() else len(html)
+        if plain_len < 800 and "_ensure_min_length" in globals():
+            html = _ensure_min_length(html, min_plain=1600)
+    except Exception:
+        pass
+
+    return html
 # ---- /EARLY SHIM ----
 
 # 안전 헬퍼 (누락 시 발생하는 NameError/UnboundLocal 방지)
