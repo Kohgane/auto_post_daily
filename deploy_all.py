@@ -5155,6 +5155,17 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         s = s.replace("__SELFURL__", post_url)
         return s
 
+        # ───────────────────── 자동 번역 유틸 ─────────────────────
+    def _auto_translate_text(text: str, target_lang: str = "ko") -> str:
+        try:
+            from googletrans import Translator
+            tr = Translator()
+            result = tr.translate(text, dest=target_lang)
+            return result.text
+        except Exception as e:
+            print("[WARN] auto-translate failed:", e)
+            return text
+
     # (3) SEO shim: strengthen_body_for_quality 인자 호환
     def _strengthen_html(html_in, category, title):
         try:
@@ -5304,6 +5315,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     # ───────────────────── EN 본문/이미지 ─────────────────────
     hero_url = get_first_image_src(body) or None
     html_en  = body
+    html_ko_translated = _auto_translate_text(re.sub(r"<[^>]+>", " ", html_en))
     try:
         if not re.search(r"<img", html_en or ""):
             try:
@@ -5346,6 +5358,8 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 "<li>리스크: 비·휴무·지연 대비 대체 플랜 1개씩</li></ul>"
                 "<h2>본문(요약 발췌)</h2><p>" + _html.escape(_plain_en[:1200]) + "</p>"
             )
+            if not ko_body or len(re.sub(r"<[^>]+>","",ko_body).strip()) < 300:
+                 ko_body = f"<p>{html_ko_translated}</p>"
 
     # ───────────────────── 병치 + 보강 ─────────────────────
     page_title, html = build_bilingual_page(title, html_en, ko_title, ko_body, cfg, None)
@@ -5573,32 +5587,34 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 _tg(f"✅ Blogger OK: {title}\n{post_url}")
 
                 # 2) 발행 후: self URL 치환 + 첫 비주얼/문단 래핑 + CSS 재주입
-                final_html = unprotect_affiliate_anchors(html_bt_safe2)
+                if post_id and post_url:
+                    final_html = unprotect_affiliate_anchors(html_bt_safe2)
 
-                 # 두 형태 모두 치환 (데스크탑/모바일)
-                 post_url_clean = post_url.split("?")[0]  # ?m=1 섞여도 안전하게
-                 final_html = final_html.replace("__SELF_URL__#post-body", post_url_clean + "#post-body")
-                 final_html = final_html.replace("__SELF_URL__", post_url_clean)
+                    # 두 형태 모두 치환 (데스크탑/모바일)
+                    post_url_clean = post_url.split("?")[0]  # ?m=1 섞여도 안전하게
+                    final_html = final_html.replace("__SELF_URL__#post-body", post_url_clean + "#post-body")
+                    final_html = final_html.replace("__SELF_URL__", post_url_clean)
 
-                 # 첫 비주얼/첫 문단도 본문앵커로 래핑 + 클릭 CSS 주입
-                 final_html = _wrap_first_visual_block_with_link(final_html, post_url_clean + "#post-body")
-                 final_html = _wrap_intro_paragraph_with_link(final_html, post_url_clean + "#post-body")
-                 final_html = _inject_click_enable_css_for_blogger(final_html)
+                    # 첫 비주얼/첫 문단도 본문앵커로 래핑 + 클릭 CSS 주입
+                    final_html = _wrap_first_visual_block_with_link(final_html, post_url_clean + "#post-body")
+                    final_html = _wrap_intro_paragraph_with_link(final_html, post_url_clean + "#post-body")
+                    final_html = _inject_click_enable_css_for_blogger(final_html)
 
-                 # 모바일 오버레이 무력화(클릭 안먹는 테마 대응)
-                 final_html += (
-                     '<script>(function(){try{var a=document.querySelector(".post-body");'
-                     'if(!a)return;var b=a.querySelector("a[href*=\'#post-body\']");'
-                     'if(!b){var img=a.querySelector("img");if(img){img.style.cursor="pointer";'
-                     'img.addEventListener("click",function(){location.href="#post-body";});}}}catch(e){}})();</script>'
-                 )
+                    # 모바일 오버레이 무력화(클릭 안먹는 테마 대응)
+                    final_html += (
+                        '<script>(function(){try{var a=document.querySelector(".post-body");'
+                        'if(!a)return;var b=a.querySelector("a[href*=\'#post-body\']");'
+                        'if(!b){var img=a.querySelector("img");if(img){img.style.cursor="pointer";'
+                        'img.addEventListener("click",function(){location.href="#post-body";});}}}catch(e){}})();</script>'
+                    )
 
                     service.posts().update(
-                        blogId=cfg["blogger"]["blog_id"],
-                        postId=post_id,
+                        blogId=cfg["blogger"]["blog_id"], postId=post_id,
                         body={"kind":"blogger#post","id":post_id,"title":title,"content":final_html},
                         publish=cfg["blogger"]["publish"],
                     ).execute()
+                    print("Blogger OK:", post_url)
+                    _notify_tg(f"✅ Blogger OK: {title}\n{post_url}")
 
                     # 썸네일→본문 강제 (네가 쓰던 강제 함수 있으면 그대로 호출)
                     try:
