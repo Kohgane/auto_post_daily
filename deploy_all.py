@@ -3012,6 +3012,21 @@ def _find_affiliate_link(html_in, kw: str, coupang_links: dict, amazon_links: di
     # 완전일치/부분일치 순서로 탐색
     # ▼ 헬퍼(없다면 추가). 있으면 시그니처를 coupang_links, amazon_links 모두 받게.
     import os, requests
+    # 덮어쓰기 안전 래퍼 — 모듈 내 아무 유틸 위치에 추가
+    try:
+        _find_affiliate_link
+    except NameError:
+        def _find_affiliate_link(key, coupang_links=None, amazon_links=None):
+            k = (key or "").strip().lower()
+            href = ""
+            for name, url in (coupang_links or {}).items():
+                if (name or "").strip().lower() == k:
+                    href = url; break
+            if not href:
+                for name, url in (amazon_links or {}).items():
+                    if (name or "").strip().lower() == k:
+                        href = url; break
+            return href
     kwl = (kw or "").strip().lower()
     if coupang_links:
         for k,v in coupang_links.items():
@@ -3070,7 +3085,7 @@ def render_affiliate_items_block(category: str, max_items: int = 3, coupang_link
     for kw in seeds:
         try:
             # 2-1) 제휴/검색 링크 우선순위
-            aff = _find_affiliate_link(kw, coupang_links, amazon_links) or {}
+            aff = _find_affiliate_link(kw, prod_key, coupang_links, amazon_links) or {}
             href = (aff.get("deeplink") or aff.get("url") or aff.get("amazon") or aff.get("coupang") or "").strip()
             if not href:
                 assoc = (os.getenv("AMAZON_ASSOC_TAG") or "").strip()
@@ -4575,25 +4590,39 @@ def replace_placeholder_self_url(html: str, real_url: str) -> str:
     """__SELF_URL__ → 실제 글 URL 치환"""
     return html.replace("__SELF_URL__", ((real_url or "#") + "#post-body"))
 
-def protect_affiliate_anchors(html: str) -> str:
-    """
-    제휴 앵커( rel="nofollow noopener" )는 normalize/unwrap 단계에서 제거되지 않도록 보호.
-    """
-    # 아주 강한 보수: rel 이 붙은 <a>는 건드리지 않도록 마커를 심고 normalize 후 원복
-    s = _as_str(s)
-    # 내부 selflink는 제외
-    s = re.sub(r'<a([^>]*?)href="(__SELF_URL__[^"]*|#post-body)"([^>]*)>(.*?)</a>', r'<a\1href="\2"\3>\4</a>', s, flags=re.I|re.S)
-    # 외부 http(s)만 보호
-    return re.sub(r'<a\s+[^>]*href="https?://[^"\']+"[^>]*>.*?</a>', repl, s, flags=re.I|re.S)
-    marker = "data-keep-aff=1"
-    html = re.sub(r'(<a\s+[^>]*rel="[^"]*nofollow[^"]*"[^>]*)(>)', r'\1 ' + marker + r'\2', html, flags=re.I)
-    return html, marker
+# (helpers) 문자열 가드 — 파일 상단 util 위치에 추가
+def _as_str(x):
+    return "" if x is None else (x if isinstance(x, str) else str(x))
 
-def unprotect_affiliate_anchors(html: str, marker: str) -> str:
-    s = _as_str(s)
-    if marker:
-        html = html.replace(" " + marker, "")
-    return html
+# (링크 보호) 기존 protect_affiliate_anchors / unprotect_affiliate_anchors를 이걸로 교체
+_AFF_OPEN, _AFF_CLOSE = "__AFF_HREF_OPEN__", "__AFF_HREF_CLOSE__"
+
+def protect_affiliate_anchors(s_in: str) -> str:
+    s = _as_str(s_in)
+    # __SELF_URL__ 또는 #post-body 는 보호하지 않음
+    s = re.sub(
+        r'<a([^>]*?)href="(__SELF_URL__[^"]*|#post-body)"([^>]*)>(.*?)</a>',
+        r'<a\1href="\2"\3>\4</a>',
+        s,
+        flags=re.I|re.S
+    )
+
+    # 일반 외부 링크는 href를 base64로 보호
+    def _enc(m):
+        url = m.group(1)
+        b64 = base64.urlsafe_b64encode(url.encode("utf-8")).decode("ascii")
+        return f'href="{_AFF_OPEN}{b64}{_AFF_CLOSE}"'
+    return re.sub(r'href="(https?://[^"]+)"', _enc, s, flags=re.I)
+
+def unprotect_affiliate_anchors(s_in: str) -> str:
+    s = _as_str(s_in)
+    def _dec(m):
+        try:
+            url = base64.urlsafe_b64decode(m.group(1).encode("ascii")).decode("utf-8")
+        except Exception:
+            url = "#"
+        return f'href="{_html.escape(url)}"'
+    return re.sub(rf'href="{_AFF_OPEN}([A-Za-z0-9_\-]+){_AFF_CLOSE}"', _dec, s)
 
 
 # ───────────────────────────────────────────────────────────────────────────────
@@ -5030,6 +5059,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     img_query = img_query or f"{title} {category}"
     cat       = (category or "").lower().strip()
     slug      = slugify(title)
+    html_bt = html_wp = html_tis = html = ""
 
     # remove "Practical Starter (YYYY)" suffix from visible title
     title = re.sub(r"\s*[—-]\s*Practical\s+Starter\s*\(\d{4}\)\s*$", "", title, flags=re.I)
@@ -5131,6 +5161,10 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     html_bt = _wrap_first_visual_block_with_link(html_bt, "__SELF_URL__#post-body")
     html_bt = _wrap_intro_paragraph_with_link(html_bt, "__SELF_URL__#post-body")
 
+    html = _as_str(html)
+    html_wp = _as_str(html_wp)
+    html_bt = _as_str(html_bt)
+
     # 8) Publish
     featured_id = None
 
@@ -5164,7 +5198,8 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 _notify_tg(f"✅ WP: {title}\n{wp_url}")
                 if wp_id and wp_url:
                     final_html = unprotect_affiliate_anchors(html_wp_safe2)
-                    final_html = final_html.replace("__SELF_URL__#post-body", (wp_url or "#") + "#post-body").replace("__SELF_URL__", (wp_url or "#"))
+                    final_html = final_html.replace("__SELF_URL__#post-body", (wp_url or "#") + "#post-body")
+                    final_html = final_html.replace("__SELF_URL__", (wp_url or "#"))
                     updated_html = _fix_en_ko_josa(fix_korean_particles(final_html))
                     if updated_html != html_wp:
                         update_wordpress_post_content(
@@ -5202,7 +5237,8 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 if post_id and post_url:
                     post_url_clean = (post_url or "").split("?")[0]  # handle ?m=1
                     final_html = unprotect_affiliate_anchors(html_bt_safe2)
-                    final_html = final_html.replace("__SELF_URL__#post-body", post_url_clean + "#post-body").replace("__SELF_URL__", post_url_clean)
+                    final_html = final_html.replace("__SELF_URL__#post-body", (post_url or "#") + "#post-body")
+                    final_html = final_html.replace("__SELF_URL__", (post_url or "#"))
                     final_html = _wrap_first_visual_block_with_link(final_html, post_url_clean + "#post-body")
                     final_html = _wrap_intro_paragraph_with_link(final_html, post_url_clean + "#post-body")
                     final_html = _inject_click_enable_css_for_blogger(final_html)
