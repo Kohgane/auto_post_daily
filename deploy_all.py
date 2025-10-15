@@ -5190,10 +5190,10 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         print("[WARN] SEO/quality failed:", e)
 
     block = build_affiliate_block_hard(category, coupang_links, amazon_links)
-        if "{AFFILIATE_ITEMS}" in html_en:
-            html_en = html_en.replace("{AFFILIATE_ITEMS}", block)
-        else:
-            html_en += "\n" + block
+    if "{AFFILIATE_ITEMS}" in html_en:
+        html_en = html_en.replace("{AFFILIATE_ITEMS}", block)
+    else:
+        html_en += "\n" + block
 
     html_en = _attach_affiliate_links(html_en, coupang_links, amazon_links)
 
