@@ -44,6 +44,26 @@ _E_OK = (
 import re, base64, html as _html, requests
 from urllib.parse import quote_plus as _qp
 
+# ---- EARLY SHIM (place right after imports) ----
+try:
+    _orig_strengthen = strengthen_body_for_quality  # may exist already
+except NameError:
+    def _orig_strengthen(html, category="", title=""):
+        return html
+
+def strengthen_body_for_quality(*args, **kwargs):
+    html = args[0] if len(args) >= 1 else kwargs.get("html", "")
+    category = args[1] if len(args) >= 2 else kwargs.get("category", "")
+    title = (
+        args[2] if len(args) >= 3 else
+        kwargs.get("title", "") or (args[3] if len(args) >= 4 else "")
+    )
+    try:
+        return _orig_strengthen(html, category, title)
+    except Exception:
+        return html
+# ---- /EARLY SHIM ----
+
 # 안전 헬퍼 (누락 시 발생하는 NameError/UnboundLocal 방지)
 def _as_str(x):
     if isinstance(x, str): 
@@ -163,20 +183,15 @@ def _wrap_intro_paragraph_with_link(s: str, href: str) -> str:
         return s.replace(m.group(1), f'<a href="{href}" rel="noopener" style="text-decoration:none">{m.group(1)}</a>', 1)
     return s
 
-def _inject_click_enable_css_for_blogger(s: str) -> str:
-    """Blogger 모바일 오버레이/가짜 링크 차단 & 앵커 상단여백"""
-    s = _as_str(s)
+def _inject_click_enable_css_for_blogger(html: str) -> str:
     css = (
-        '<style>'
-        '.post-body a img{pointer-events:auto!important;cursor:pointer!important}'
-        '.post-body a{cursor:pointer!important;display:inline-block!important;position:relative;z-index:3}'
-        '.separator, .post-body img{position:relative;z-index:2}'
-        '.post-body [style*="z-index:9999"], .post-body .overlay, .post-body .click-layer{pointer-events:none!important}'
-        '#post-body{scroll-margin-top:80px}'
-        'img{max-width:100%!important;height:auto!important}'
-        '</style>'
+        "<style>"
+        ".post-outer a{pointer-events:auto!important;}"
+        ".post-outer{z-index:auto!important;}"
+        "img{cursor:pointer;}"
+        "</style>"
     )
-    return css + s
+    return css + (html or "")
 
 def _ddg(query, n=8):
     from bs4 import BeautifulSoup
@@ -1177,18 +1192,15 @@ def _inject_selflink_banner_top(html_in, self_url, hero_url=None):
     import re as _re
 
     # ===== CLICK ENABLE + WRAPS =====
-    def _inject_click_enable_css_for_blogger(s: str) -> str:
-        s = _as_str(s)
+    def _inject_click_enable_css_for_blogger(html: str) -> str:
         css = (
-            '<style>'
-            '.post-body a img{pointer-events:auto!important;cursor:pointer!important}'
-            '.post-body a{cursor:pointer!important;display:inline-block!important;position:relative;z-index:3}'
-            '.separator, .post-body img{position:relative;z-index:2}'
-            '.post-body [style*="z-index:9999"], .post-body .overlay, .post-body .click-layer{pointer-events:none!important}'
-            '#post-body{scroll-margin-top:80px}'
-            '</style>'
+            "<style>"
+            ".post-outer a{pointer-events:auto!important;}"
+            ".post-outer{z-index:auto!important;}"
+            "img{cursor:pointer;}"
+            "</style>"
         )
-        return css + s
+        return css + (html or "")
 
     def _wrap_first_visual_block_with_link(s: str, href: str) -> str:
         s = _as_str(s); href = _as_str(href)
@@ -4430,6 +4442,21 @@ def _guess_mime_from_url(url: str, fallback="image/jpeg") -> str:
     mt, _ = mimetypes.guess_type(url)
     return (mt or fallback)
 
+def upload_media_to_wp_with_fallback(site_url, username, app_password, url_or_path, title_for_media):
+    try:
+        return upload_media_to_wp(site_url, username, app_password, url_or_path, title_for_media)
+    except Exception as e:
+        # Unsplash 503 같은 케이스엔 바로 폴백 URL로 재시도
+        if isinstance(url_or_path, str) and "source.unsplash.com" in url_or_path:
+            alt = _pick_hero_url(title_for_media or "")
+            return upload_media_to_wp(site_url, username, app_password, alt, title_for_media)
+        # 일반 실패도 한번 더 폴백으로 재시도
+        try:
+            alt = _pick_hero_url(title_for_media or "")
+            return upload_media_to_wp(site_url, username, app_password, alt, title_for_media)
+        except Exception:
+            raise e
+
 def upload_media_to_wp(base_or_xmlrpc_url: str, username: str, app_password: str, image_url: str, filename_hint="hero") -> dict | None:
     try:
         base = base_or_xmlrpc_url or ""
@@ -4538,7 +4565,12 @@ def finalize_blogger_post(blog_id: str, post_id: str, post_url: str, html_bt: st
     if not (blog_id and post_id and post_url):
         return
     try:
+        html_fixed = ensure_post_body_anchor(html_bt or "")
         target = f"{post_url}#post-body"
+        html_fixed = _inject_click_enable_css_for_blogger(html_fixed)
+        html_fixed = _wrap_first_visual_block_with_link(html_fixed, target)
+        html_fixed = _wrap_intro_paragraph_with_link(html_fixed, target)
+        # ... (Blogger update 호출은 기존대로)
         html_fixed = html_bt or ""
         # 첫 이미지 래핑 (이미 a로 감싸져 있으면 그대로 둠)
         if not re.search(r'<a[^>]+>\s*<img[^>]+>\s*</a>', html_fixed, flags=re.I|re.S):
@@ -4622,6 +4654,16 @@ def build_naver_html(ko_body: str, category: str, hero_url: str | None, coupang_
 # ───────────────────────────────────────────────────────────────────────────────
 # 대표이미지 래핑/치환 유틸 (ADD / REPLACE)
 # ───────────────────────────────────────────────────────────────────────────────
+
+import re as _re
+
+def _pick_hero_url(topic: str) -> str:
+    q = _re.sub(r"\s+", "+", (topic or "topic").strip())
+    # unsplash보다 안정적인 순서로 시도
+    return f"https://loremflickr.com/1600/900/{q}"  # 1st
+    # 필요시 아래 두 줄로 바꿔도 됨:
+    # return f"https://picsum.photos/seed/{q}/1600/900"
+    # return f"https://source.unsplash.com/1600x900/?{q}"
 
 # --- Blogger 클릭 보장 헬퍼 -------------------------------
 import re as _re
@@ -5683,10 +5725,11 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
         else:
             featured_id = None
             if hero_url:
-                media = upload_media_to_wp(
+                media = upload_media_to_wp_with_fallback(
                     cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
                     cfg["wordpress"]["username"], cfg["wordpress"]["app_password"],
-                    hero_url, filename_hint=title
+                    hero_url or _pick_hero_url(title),
+                     title
                 )
                 if media: featured_id = media.get("id")
             try:
