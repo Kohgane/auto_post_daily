@@ -5136,7 +5136,9 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     cat       = (category or "").lower().strip()
     slug      = slugify(title)
     html_bt = html_wp = html_tis = html = ""
-
+    html = body or ""   # ← 최소 보장
+    if not html.strip():
+        html = "<p>본문이 자동 생성 중입니다. 잠시 후 다시 확인해주세요.</p>"
     # remove "Practical Starter (YYYY)" suffix from visible title
     title = re.sub(r"\s*[—-]\s*Practical\s+Starter\s*\(\d{4}\)\s*$", "", title, flags=re.I)
 
@@ -5146,16 +5148,19 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     ext = try_crawl_review_or_article(cat, title)
     if ext:
         html_en = ext
-        hero_url = _first_image_src(html_en) or hero_url
+        hero_url = get_first_image_src(html_en) or hero_url
         print("[CRAWL SUCCESS] body replaced by external article")
     else:
-        print("[CRAWL FAIL] local/generated body keep")
-
+        print("[CRAWL FAIL] use local generated body")
+        # 🔧 fallback: 빈 html_en이면 body라도 강제로 채움
+        if not html_en.strip():
+            html_en = f"<p>{_html.escape(title)} 관련 정보가 현재 자동 생성 중입니다.</p>"
+    
     html_en, hero_url = _ensure_one_img(html_en, img_query, title)
     if not hero_url:
-        # minimal fallback image
-        html_en = f'<p><img src="https://picsum.photos/1600/900.jpg?random=1" alt="{_html.escape(title)}" style="max-width:100%;height:auto;border-radius:12px"/></p>' + (html_en or "")
-        hero_url = get_first_image_src(html_en)
+        hero_url = f"https://source.unsplash.com/1600x900/?{quote_plus(title)}"
+    if not re.search(r"<img\b", html or "", flags=re.I):
+        html, _ = _ensure_one_img(html, img_query, title)
 
     # 2) KO body — prefer override, else keep empty (no machine Korean duplicates)
     ov = (cfg.get("auto") or {}).get("__ko_override") or {}
