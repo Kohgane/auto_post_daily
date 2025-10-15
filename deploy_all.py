@@ -5515,17 +5515,17 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                     html_wp = html_wp.replace(old, new)
 
                 # === ADD: after you create the WP post ===
-                 wp_post = publish_wordpress_rest(  # 기존 게시 로직 그대로
-                     base_or_xmlrpc_url=cfg["wordpress"]["site_url"],
-                     username=cfg["wordpress"]["username"],
-                     app_password=cfg["wordpress"]["app_password"],
-                     title=title,
-                     content_html=html_wp,  # 최초 게시용
-                     status=cfg["wordpress"].get("default_status","publish"),
-                     slug=None,
-                     featured_media=featured_id,  # 대표 이미지 media id
-                     strip_scripts=True
-                 )
+                wp_post = publish_wordpress_rest(  # 기존 게시 로직 그대로
+                    base_or_xmlrpc_url=cfg["wordpress"]["site_url"],
+                    username=cfg["wordpress"]["username"],
+                    app_password=cfg["wordpress"]["app_password"],
+                    title=title,
+                    content_html=html_wp,  # 최초 게시용
+                    status=cfg["wordpress"].get("default_status","publish"),
+                    slug=None,
+                    featured_media=featured_id,  # 대표 이미지 media id
+                    strip_scripts=True
+                )
 
                 wp_id = wp_post.get("id")
                 wp_url = wp_post.get("link")
