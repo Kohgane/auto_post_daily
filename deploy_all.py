@@ -2361,7 +2361,7 @@ def _build_music_review_ko(track: dict) -> tuple[str, str]:
 
 def generate_post_text(category, cfg_auto):
     # 1) 레거시 먼저 실행
-    legacy_title, legacy_body, legacy_img_query, legacy_seed_kw = __legacy_generate_post_text(category, cfg_auto)
+    legacy_title, legacy_body, legacy_img_query, legacy_seed_kw = _call_legacy_generate(category, cfg_auto)
     
     run_no = _load_run_count()
 
@@ -2382,7 +2382,7 @@ def generate_post_text(category, cfg_auto):
 
     else:
         # 레거시 EN 본문을 '추가 메모'로만 쓰는 스켈레톤 경로
-        legacy_title, legacy_body, legacy_img_query, legacy_seed_kw = __legacy_generate_post_text(category, cfg_auto)
+        legacy_title, legacy_body, legacy_img_query, legacy_seed_kw = _call_legacy_generate(category, cfg_auto)
         title, body, img_query, seed_kw = _build_en_from_skeleton((category or "").lower(), legacy_body, legacy_seed_kw or [])
     _save_run_count(run_no + 1)
             
@@ -3544,6 +3544,22 @@ def strengthen_body_for_quality(html_in, html: str, category: str, title: str) -
     html = _dedup_paragraphs(html, max_repeats=1)
     return _as_str(html)
 
+# Backward-compat wrapper (accepts 4 args from older call sites)
+def _strengthen_body_for_quality_compat(*args):
+    try:
+        if len(args) == 4:
+            # old form: (html_in, html: str, category: str, title: str)
+            return strengthen_body_for_quality(args[0], args[2], args[3])
+        elif len(args) == 3:
+            return strengthen_body_for_quality(args[0], args[1], args[2])
+        elif len(args) == 2:
+            return strengthen_body_for_quality(args[0], args[1], "")
+        else:
+            return strengthen_body_for_quality(args[0] if args else "", "", "")
+    except Exception as e:
+        return strenghten_body_for_quality(args[0] if args else "", "", "")  # graceful fallback
+
+
 # ─────────────────────────────────────────────────────────
 # 1) 텍스트 노드만 안전하게 치환하는 헬퍼 (ADD)
 # ─────────────────────────────────────────────────────────
@@ -4529,35 +4545,38 @@ def publish_blogger_with_image(blog_id, title, content, is_draft=False, hero_url
     body = {'kind': 'blogger#post', 'title': title, 'content': content}
     return service.posts().insert(blogId=blog_id, body=body, isDraft=is_draft, fetchImages=True).execute()
 
-# === REPLACE: finalize_blogger_post ===
 def finalize_blogger_post(blog_id: str, post_id: str, post_url: str, html_bt: str) -> None:
     """
     1) __SELF_URL__ → 실제 post_url + '#post-body'로 치환
-    2) 첫 IMG 및 첫 문단을 post_url#post-body 로 래핑 (목록 썸네일/문단 클릭 보장)
-    3) Blogger는 update 시 fetchImages 옵션 없이 update 해야 함
+    2) 첫 이미지가 <a>로 안 감싸져 있으면 감싸기 (post_url#post-body)
+    3) 내용 업데이트 (posts.update)
     """
     if not (blog_id and post_id and post_url):
         return
-    from google.oauth2.credentials import Credentials
-    from googleapiclient.discovery import build
-    import re
+    try:
+        target = f"{post_url}#post-body"
+        html_fixed = html_bt or ""
+        # 첫 이미지 래핑 (이미 a로 감싸져 있으면 그대로 둠)
+        if not re.search(r'<a[^>]+>\s*<img[^>]+>\s*</a>', html_fixed, flags=re.I|re.S):
+            html_fixed = re.sub(
+                r'(<img[^>]+src=["\'])([^"\']+)(["\'][^>]*>)',
+                lambda m: f'{m.group(1)}{m.group(2)}{m.group(3)}', 
+                html_fixed, count=1, flags=re.I
+            )
+            html_fixed = re.sub(
+                r'(<img[^>]+src=["\'][^"\']+["\'][^>]*>)',
+                lambda m: f'<a href="{target}" rel="noopener">{m.group(1)}</a>',
+                html_fixed, count=1, flags=re.I
+            )
+        # __SELF_URL__ 치환
+        html_fixed = html_fixed.replace("__SELF_URL__", target)
 
-    target = f"{post_url}#post-body"
-    html_fixed = ensure_post_body_anchor(html_bt or "")
-    html_fixed = html_fixed.replace("__SELF_URL__", post_url)
-
-    # 첫 비주얼/문단을 self 링크로 래핑
-    html_fixed = _wrap_first_visual_block_with_link(html_fixed, target)
-    html_fixed = _wrap_intro_paragraph_with_link(html_fixed, target)
-    # Blogger 모바일 오버레이 무력화(CSS)
-    html_fixed = _inject_click_enable_css_for_blogger(html_fixed)
-
-    creds = Credentials.from_authorized_user_file(
-        "token.json", scopes=['https://www.googleapis.com/auth/blogger']
-    )
-    service = build('blogger', 'v3', credentials=creds, cache_discovery=False)
-    upd_body = {'kind': 'blogger#post', 'id': post_id, 'content': html_fixed}
-    service.posts().update(blogId=blog_id, postId=post_id, body=upd_body, publish=True).execute()
+        svc = _blogger_service()
+        body = {"content": html_fixed}
+        svc.posts().update(blogId=blog_id, postId=post_id, body=body, publish=True).execute()
+        print("[Blogger] post finalized with self link + anchor")
+    except Exception as e:
+        print("[WARN] finalize_blogger_post failed:", e)
 
 # NEW: Blogger 발행 후 URL을 받아 __SELF_URL__ 치환 뒤 즉시 업데이트
 def publish_blogger_with_update(blog_id, title, content, is_draft=False):
@@ -5192,13 +5211,6 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         )
         return css + s
 
-    # === SAFE ADS/EMBED TAIL (blogger only) ===
-    def _safe_tail_ads_or_map(embed_html: str) -> str:
-        try:
-            return f'<hr/>\n<div class="tail-embed">{embed_html}</div>'
-        except Exception:
-            return "<!-- tail embed skipped -->"
-    
     def _wrap_first_visual_block_with_link(s: str, href: str) -> str:
         s = _as_str(s); href = _as_str(href)
         m = re.search(r'(<div[^>]*class=["\']separator["\'][^>]*>.*?</div>)', s, flags=re.I|re.S)
@@ -5410,12 +5422,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         html = _attach_affiliate_links(html, coupang_links, amazon_links)
     except Exception as e:
         print("[WARN] affiliate link attach failed:", e)
-    # === AFTER building affiliate block ===
-    html_body = html_body.replace("{AFFILIATE_ITEMS}",
-                                  build_affiliate_block_hard(category, coupang_links, amazon_links))
 
-    # 이미지/텍스트에 제휴 링크 부여
-    html_body = _attach_affiliate_links(html_body, coupang_links, amazon_links)
     # ───────────────────── 상단 배너(목록/문단 클릭 유도) ─────────────────────
     def _inject_selflink_banner_top(h_in, self_url, hero):
         h = _as_str(h_in)
@@ -5482,11 +5489,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     html_bt = _inject_click_enable_css_for_blogger(html_bt)
     html_bt = _wrap_first_visual_block_with_link(html_bt, "__SELF_URL__#post-body")
     html_bt = _wrap_intro_paragraph_with_link(html_bt, "__SELF_URL__#post-body")
-    # === MINIMAL PATCH: right before publishing (common path) ===
-    html_body = _ensure_min_length(html_body, min_plain=1600)  # 짧아도 섹션 자동 보강
-    html_body, hero_url = _ensure_one_img(html_body, q=title, title=title)  # 이미지 1장 보장
-    # === ONE-LINE HOOK after html_body built ===
-    html_body = replace_imgs_to_cloudinary(html_body, cfg["cloudinary"])
+
     # ───────────────────── 퍼블리시 ─────────────────────
     featured_id = None
     wp_url = None
@@ -5514,38 +5517,27 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 for old, new in uploaded_map.items():
                     html_wp = html_wp.replace(old, new)
 
-                # === ADD: after you create the WP post ===
-                wp_post = publish_wordpress_rest(  # 기존 게시 로직 그대로
-                    base_or_xmlrpc_url=cfg["wordpress"]["site_url"],
-                    username=cfg["wordpress"]["username"],
-                    app_password=cfg["wordpress"]["app_password"],
-                    title=title,
-                    content_html=html_wp,  # 최초 게시용
-                    status=cfg["wordpress"].get("default_status","publish"),
-                    slug=None,
-                    featured_media=featured_id,  # 대표 이미지 media id
-                    strip_scripts=True
-                )
-
-                wp_id = wp_post.get("id")
-                wp_url = wp_post.get("link")
+                # 발행
+                res = publish_wordpress_rest(cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
+                                             cfg["wordpress"]["username"], cfg["wordpress"]["app_password"],
+                                             title, html_wp, status=cfg["wordpress"]["default_status"],
+                                             slug=slug, featured_media=featured_id, strip_scripts=True)
+                wp_id = res.get("id")
+                wp_url = res.get("link")
                 print("WP(REST) OK:", wp_url)
 
-                # self URL 치환 & 본문 첫 이미지/문단 래핑 후 업데이트
-                post_url = wp_post.get("link") or ""
-                if post_url:
-                    fixed = ensure_post_body_anchor(html_wp)
-                    fixed = fixed.replace("__SELF_URL__", post_url)
-                    fixed = _wrap_first_n_imgs_with_href(fixed, post_url + "#post-body", n=1)
-                    fixed = _wrap_intro_paragraph_with_link(fixed, post_url + "#post-body")
-                    update_wordpress_post_content(
-                        cfg["wordpress"]["site_url"],
-                        cfg["wordpress"]["username"],
-                        cfg["wordpress"]["app_password"],
-                        wp_post["id"],
-                        fixed,
-                    )
-                    print("WP updated(html placeholder → post URL + anchor unprotect)")
+                # 발행 후: 보호 해제 + self 링크 치환
+                if wp_id and wp_url:
+                    html_wp_safe2 = protect_affiliate_anchors(html_wp)
+                    final_html = unprotect_affiliate_anchors(html_wp_safe2)
+                    final_html = final_html.replace("__SELF_URL__#post-body", (wp_url or "#") + "#post-body")
+                    final_html = final_html.replace("__SELF_URL__", (wp_url or "#"))
+                    updated_html = _fix_en_ko_josa(fix_korean_particles(final_html))
+                    if updated_html != html_wp:
+                        update_wordpress_post_content(cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
+                                                      cfg["wordpress"]["username"], cfg["wordpress"]["app_password"],
+                                                      wp_id, updated_html)
+                        print("WP updated(html placeholder → post URL + anchor unprotect)")
             except Exception as e:
                 print("[WARN] WP publish flow failed:", e)
                 traceback.print_exc()
