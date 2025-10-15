@@ -913,7 +913,20 @@ def _attach_affiliate_links(html_text: str, coupang_links: dict | None, amazon_l
 
     return out
 # === [/PATCH] ================================================================
-
+# ───────────────── Telegram notify (success/fail) ─────────────────
+def _notify_tg(msg: str):
+    try:
+        import os, requests
+        bot = os.getenv("TELEGRAM_BOT_TOKEN") or (cfg.get("telegram") or {}).get("bot_token")
+        chat= os.getenv("TELEGRAM_CHAT_ID")  or (cfg.get("telegram") or {}).get("chat_id")
+        if not bot or not chat: 
+            print("[TG] skip: token/chat_id missing")
+            return
+        url = f"https://api.telegram.org/bot{bot}/sendMessage"
+        data = {"chat_id": chat, "text": msg[:4000], "disable_web_page_preview": True}
+        requests.post(url, data=data, timeout=8)
+    except Exception as e:
+        print("[TG] fail:", e)
 # ====== CRAWL UTILS (drop-in) ======
 import re, requests
 from bs4 import BeautifulSoup
@@ -5393,6 +5406,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         html = html.replace("{AFFILIATE_ITEMS}", aff_block) if "{AFFILIATE_ITEMS}" in html else html + "\n" + aff_block
     except Exception:
         pass
+    html = _attach_affiliate_links(html, coupang_links, amazon_links)  # ← 카드/이미지 모두 딥링크
     html = _linkify_affiliate_images(html, coupang_links or {}, amazon_links or {})
 
     # 상단 배너(썸네일/문단 클릭 유도) — 퍼블리시 전엔 __SELF_URL__ 유지
@@ -5512,6 +5526,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 updated_html = _wrap_intro_paragraph_with_link(updated_html, (wp_url or "#") + "#post-body")
                 print("WP(REST) OK:", wp_url)
                 _tg(f"✅ WP OK: {title}\n{wp_url}")
+                _notify_tg(f"WP OK: {title}\n{wp_url}")
 
                 # 3) 발행 후: self URL 치환(배너), 외부 링크 보호 해제
                 if wp_id and wp_url:
@@ -5527,6 +5542,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
             except Exception as e:
                 import traceback
                 print("[WARN] WP publish flow failed:", e)
+                _notify_tg(f"WP FAIL: {title}\n{e}")
                 traceback.print_exc()
                 _tg(f"❌ WP FAIL: {title}\n{e}")
 
@@ -5557,19 +5573,25 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 _tg(f"✅ Blogger OK: {title}\n{post_url}")
 
                 # 2) 발행 후: self URL 치환 + 첫 비주얼/문단 래핑 + CSS 재주입
-                if post_id and post_url:
-                    final_html = unprotect_affiliate_anchors(_finalize_self_links(html_bt, post_url))
-                    final_html = _wrap_first_visual_with_self(final_html, post_url)
-                    final_html = _wrap_intro_paragraph_with_link(final_html, post_url + "#post-body")
-                    final_html = _enable_blogger_click_css(final_html)
+                final_html = unprotect_affiliate_anchors(html_bt_safe2)
 
-                    # (모바일 오버레이 대비 초경량 보정 스크립트)
-                    final_html += (
-                        '<script>(function(){try{var a=document.querySelector(".post-body");'
-                        'if(!a)return;var b=a.querySelector("a[href*=\'#post-body\']");'
-                        'if(!b){var img=a.querySelector("img");if(img){img.style.cursor="pointer";'
-                        'img.addEventListener("click",function(){location.href="#post-body";});}}}catch(e){}})();</script>'
-                    )
+                 # 두 형태 모두 치환 (데스크탑/모바일)
+                 post_url_clean = post_url.split("?")[0]  # ?m=1 섞여도 안전하게
+                 final_html = final_html.replace("__SELF_URL__#post-body", post_url_clean + "#post-body")
+                 final_html = final_html.replace("__SELF_URL__", post_url_clean)
+
+                 # 첫 비주얼/첫 문단도 본문앵커로 래핑 + 클릭 CSS 주입
+                 final_html = _wrap_first_visual_block_with_link(final_html, post_url_clean + "#post-body")
+                 final_html = _wrap_intro_paragraph_with_link(final_html, post_url_clean + "#post-body")
+                 final_html = _inject_click_enable_css_for_blogger(final_html)
+
+                 # 모바일 오버레이 무력화(클릭 안먹는 테마 대응)
+                 final_html += (
+                     '<script>(function(){try{var a=document.querySelector(".post-body");'
+                     'if(!a)return;var b=a.querySelector("a[href*=\'#post-body\']");'
+                     'if(!b){var img=a.querySelector("img");if(img){img.style.cursor="pointer";'
+                     'img.addEventListener("click",function(){location.href="#post-body";});}}}catch(e){}})();</script>'
+                 )
 
                     service.posts().update(
                         blogId=cfg["blogger"]["blog_id"],
@@ -5584,11 +5606,13 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                     except Exception:
                         pass
                     print("Blogger OK:", post_url)
+                    _notify_tg(f"Blogger OK: {title}\n{post_url}")
                 else:
                     print("[WARN] Blogger response missing id/url; skip finalize")
             except Exception as e:  
                 import traceback
                 print("[WARN] Blogger publish failed:", e)
+                _notify_tg(f"Blogger FAIL: {title}\n{e}")
                 traceback.print_exc()
                 _tg(f"❌ Blogger FAIL: {title}\n{e}")
 
@@ -5607,6 +5631,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     print("BODY_EN_PREVIEW:", _first_text(html_en))
     print("HTML_PREVIEW:", _first_text(html, 300))
 
+    _notify_tg(f"Done: {title}\nslug={slug}")
     return {"category": category, "title": title, "slug": slug, "tistory_pack": pack_path}
     
 def inject_ads_and_affiliates(
