@@ -1101,12 +1101,12 @@ def _inject_selflink_banner_top(html_in, self_url, hero_url=None):
         return s
 
     def _wrap_intro_paragraph_with_link(s: str, href: str) -> str:
-    import re, html as _html
-    s = s or ""; href = href or "#post-body"
-    m = re.search(r'(<p[^>]*>.*?</p>)', s, flags=re.I|re.S)
-    if m and not re.search(r'<a\b[^>]*href=', m.group(1), flags=re.I|re.S):
-        return s.replace(m.group(1), f'<a href="{_html.escape(href)}" rel="noopener" style="text-decoration:none">{m.group(1)}</a>', 1)
-    return s
+        import re, html as _html
+        s = s or ""; href = href or "#post-body"
+        m = re.search(r'(<p[^>]*>.*?</p>)', s, flags=re.I|re.S)
+        if m and not re.search(r'<a\b[^>]*href=', m.group(1), flags=re.I|re.S):
+            return s.replace(m.group(1), f'<a href="{_html.escape(href)}" rel="noopener" style="text-decoration:none">{m.group(1)}</a>', 1)
+        return s
 
     """
     - html_in: 최종 HTML (list/tuple 허용)
