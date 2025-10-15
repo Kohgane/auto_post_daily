@@ -5916,3 +5916,147 @@ def hotfix_choose_or_inject_hero(html_bt: str, topic: str, uploaded_media_ok: bo
         html_bt = _hf_inject_inline_hero(html_bt, hero)
     return html_bt, hero
 
+
+# =============================
+# === TAIL HOTFIX v2 (DROP) ===
+# Paste at the VERY END of deploy_all.py
+# =============================
+
+import re
+
+def _hf_log(msg: str):
+    print("[HOTFIXv2]", msg)
+
+# (0) Ultra-early define/patch strengthen_body_for_quality so calls before imports won't break
+try:
+    _hf_old_strengthen = strengthen_body_for_quality  # type: ignore
+except Exception:
+    _hf_old_strengthen = None
+
+def strengthen_body_for_quality(*args, **kwargs):  # override/define
+    html = ""
+    category = kwargs.get("category", "")
+    title = kwargs.get("title", "")
+    if len(args) >= 1: html = args[0] or ""
+    if len(args) >= 2: category = args[1] or category
+    if len(args) >= 3: title = args[2] or title
+    if len(args) >= 4 and not title: title = args[3] or title
+    try:
+        if _hf_old_strengthen:
+            return _hf_old_strengthen(html, category, title)
+    except Exception:
+        pass
+    return html
+
+_hf_log("strengthen_body_for_quality: early shim active")
+
+# (1) Legacy generator safe wrapper with guaranteed 4-tuple
+try:
+    _hf_old_legacy_gen = __legacy_generate_post_text  # type: ignore
+except Exception:
+    _hf_old_legacy_gen = None
+
+def __legacy_generate_post_text(*args, **kwargs):  # override
+    title = kwargs.get("title", "")
+    body = ""
+    img_query = ""
+    seed_kw = []
+    try:
+        if _hf_old_legacy_gen:
+            res = _hf_old_legacy_gen(*args, **kwargs)
+            if isinstance(res, tuple):
+                if len(res) == 4:
+                    return res
+                if len(res) == 3:
+                    return res[0], res[1], res[2], []
+                if len(res) == 2:
+                    return res[0], res[1], "", []
+            # Unknown shape -> fall through
+    except Exception as e:
+        _hf_log(f"legacy gen failed: {e}")
+    # safe default
+    if not title and args:
+        title = str(args[0]) or "Auto Post"
+    return (title or "Auto Post"), (body or "<p></p>"), (img_query or ""), (seed_kw or [])
+
+_hf_log("__legacy_generate_post_text: safe wrapper active")
+
+# (2) Hero fallback + inline injection + unsplash URL rewrite
+def _hf_resolve_hero(topic: str) -> str:
+    q = (topic or "topic").strip().replace(" ", "+")
+    return f"https://loremflickr.com/1600/900/{q}"  # robust default
+
+def _hf_rewrite_unsplash_to_fallback(html: str, topic: str) -> str:
+    fallback = _hf_resolve_hero(topic)
+    return re.sub(r'https://source\\.unsplash\\.com/[^"\']+', fallback, html or "", flags=re.IGNORECASE)
+
+def _hf_inject_inline_hero(html: str, hero_url: str) -> str:
+    if not hero_url:
+        return html or ""
+    if re.search(r"<img\\b", html or "", flags=re.IGNORECASE):
+        return html or ""
+    return f'<p><img src="{hero_url}" alt="hero"></p>' + (html or "")
+
+def hotfix_choose_or_inject_hero(html_bt: str, topic: str, uploaded_media_ok: bool):
+    hero = _hf_resolve_hero(topic)
+    html_bt = _hf_rewrite_unsplash_to_fallback(html_bt, topic)
+    if not uploaded_media_ok:
+        html_bt = _hf_inject_inline_hero(html_bt, hero)
+    return html_bt, hero
+
+# (3) First image + first paragraph self-link wrap + anchor ensure (same as v1, kept here)
+def _hf_ensure_anchor(html: str) -> str:
+    if 'id="post-body"' in (html or ""): return html or ""
+    return '<div id="post-body"></div>\\n' + (html or "")
+
+def _hf_wrap_first_img(html: str, href: str) -> str:
+    m = re.search(r"(<img\\b[^>]*>)", html or "", flags=re.IGNORECASE|re.DOTALL)
+    if not m: return html or ""
+    img = m.group(1)
+    before, after = (html or "")[:m.start()], (html or "")[m.end():]
+    if re.search(r"<a\\b[^>]*>$", before[-20:].lower()): return html or ""
+    return before + f'<a href="{href}" rel="noopener">{img}</a>' + after
+
+def _hf_wrap_first_p(html: str, href: str) -> str:
+    m = re.search(r"(<p\\b[^>]*>)(.*?)(</p>)", html or "", flags=re.IGNORECASE|re.DOTALL)
+    if not m: return html or ""
+    p1, inner, p2 = m.groups()
+    if "<a " in inner.lower(): return html or ""
+    return (html or "")[:m.start()] + p1 + f'<a href="{href}" rel="noopener">{inner}</a>' + p2 + (html or "")[m.end():]
+
+def hotfix_finalize_wordpress(site_url: str, username: str, app_password: str, post_id: int, post_url: str, html_bt: str) -> None:
+    try:
+        target = f"{post_url}#post-body"
+        fixed = _hf_ensure_anchor(html_bt or "")
+        fixed, _ = hotfix_choose_or_inject_hero(fixed, post_url.split('/')[-2].replace('-', ' '), uploaded_media_ok=True)  # conservative
+        fixed = _hf_wrap_first_img(fixed, target)
+        fixed = _hf_wrap_first_p(fixed, target)
+        update_wordpress_post_content(site_url, username, app_password, post_id, fixed)  # type: ignore
+        _hf_log("WP finalize ok")
+    except Exception as e:
+        _hf_log(f"WP finalize failed: {e}")
+
+def hotfix_finalize_blogger(blog_id: str, post_id: str, post_url: str, html_bt: str) -> None:
+    try:
+        try:
+            finalize_blogger_post(blog_id, post_id, post_url, html_bt)  # type: ignore
+            _hf_log("Blogger finalize (existing) ok")
+            return
+        except Exception:
+            pass
+        from google.oauth2.credentials import Credentials
+        from googleapiclient.discovery import build
+        target = f"{post_url}#post-body"
+        fixed = _hf_ensure_anchor(html_bt or "")
+        fixed, _ = hotfix_choose_or_inject_hero(fixed, post_url.split('/')[-1].replace('-', ' '), uploaded_media_ok=True)
+        fixed = _hf_wrap_first_img(fixed, target)
+        fixed = _hf_wrap_first_p(fixed, target)
+        creds = Credentials.from_authorized_user_file("token.json", scopes=['https://www.googleapis.com/auth/blogger'])
+        service = build('blogger', 'v3', credentials=creds, cache_discovery=False)
+        upd = {'kind': 'blogger#post', 'id': post_id, 'content': fixed}
+        service.posts().update(blogId=blog_id, postId=post_id, body=upd, publish=True).execute()
+        _hf_log("Blogger finalize ok")
+    except Exception as e:
+        _hf_log(f"Blogger finalize failed: {e}")
+
+
