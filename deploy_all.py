@@ -809,6 +809,20 @@ def _inject_click_enable_css(html: str) -> str:
     )
     return (css + (html or ""))
 
+def _wrap_intro_paragraph_with_link(s: str, href: str) -> str:
+    import re, html as _html
+    s = s or ""
+    href = href or "#post-body"
+    m = re.search(r'(<p[^>]*>.*?</p>)', s, flags=re.I | re.S)
+    if m and not re.search(r'<a\b[^>]*href=', m.group(1), flags=re.I | re.S):
+        return s.replace(
+            m.group(1),
+            f'<a href="{_html.escape(href)}" rel="noopener" style="text-decoration:none">{m.group(1)}</a>',
+            1
+        )
+    return s
+
+
 def _wrap_first_n_imgs_with_external_link(s: str, n:int=2) -> str:
     import re, html as _html
     """
@@ -3085,7 +3099,7 @@ def render_affiliate_items_block(category: str, max_items: int = 3, coupang_link
     for kw in seeds:
         try:
             # 2-1) 제휴/검색 링크 우선순위
-            aff = _find_affiliate_link(kw, prod_key, coupang_links, amazon_links) or {}
+            aff = _find_affiliate_link(kw, coupang_links, amazon_links) or {}
             href = (aff.get("deeplink") or aff.get("url") or aff.get("amazon") or aff.get("coupang") or "").strip()
             if not href:
                 assoc = (os.getenv("AMAZON_ASSOC_TAG") or "").strip()
