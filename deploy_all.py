@@ -5545,7 +5545,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                         wp_post["id"],
                         fixed,
                     )
-                        print("WP updated(html placeholder → post URL + anchor unprotect)")
+                    print("WP updated(html placeholder → post URL + anchor unprotect)")
             except Exception as e:
                 print("[WARN] WP publish flow failed:", e)
                 traceback.print_exc()
