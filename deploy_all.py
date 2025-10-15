@@ -44,10 +44,23 @@ _E_OK = (
 import re, base64, html as _html, requests
 from urllib.parse import quote_plus as _qp
 
+# 안전 헬퍼 (누락 시 발생하는 NameError/UnboundLocal 방지)
 def _as_str(x):
-    if isinstance(x, str): return x
-    if x is None: return ""
+    if isinstance(x, str): 
+        return x
+    if x is None:
+        return ""
     return str(x)
+
+def _as_text(x):
+    return _as_str(x) if not isinstance(x, (list, tuple)) else "\n".join(map(_as_str, x))
+
+# 모든 분기에서 참조 가능한 초기값 보장
+html_bt: str = ""
+html_wp: str = ""
+html_tis: str = ""
+html:    str = ""   # ← 꼭 초기화 (레거시/크롤링 실패해도 안전)
+html_en: str = body or ""  # 본문이 비어도 최소 문자열 보장
 
 def _first_image_src(s: str) -> str | None:
     s = _as_str(s)
@@ -5189,16 +5202,25 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     except Exception as e:
         print("[WARN] SEO/quality failed:", e)
 
+    coupang_links = coupang_links or {}
+    amazon_links  = amazon_links  or {}
+
     block = build_affiliate_block_hard(category, coupang_links, amazon_links)
     if "{AFFILIATE_ITEMS}" in html_en:
         html_en = html_en.replace("{AFFILIATE_ITEMS}", block)
+    elif "{AFFILIATE_ITEMS}" in html:
+        html = html.replace("{AFFILIATE_ITEMS}", block)
     else:
-        html_en += "\n" + block
+        html += "\n" + block
 
-    html_en = _attach_affiliate_links(html_en, coupang_links, amazon_links)
+    html = _attach_affiliate_links(html, coupang_links, amazon_links)
 
     # 7) Platform copies
     # cfg["ads"]["adsense"] 구조 안에 client/slot 세팅 있는지 확인 (없으면 env로 채움)
+    ads_cfg    = (cfg.get("ads") or {}).get("adsense") or {}
+    # 환경변수 백업까지 포함(없으면 빈 문자열)
+    ads_client = ads_cfg.get("client") or os.getenv("ADSENSE_CLIENT", "") 
+    ads_slot   = ads_cfg.get("slot")   or os.getenv("ADSENSE_SLOT", "")
     ads_cfg = (cfg.get("ads") or {}).setdefault("adsense", {})
     ads_cfg.setdefault("client", os.getenv("ADSENSE_CLIENT", "").strip())
     ads_cfg.setdefault("slot", os.getenv("ADSENSE_SLOT", "").strip())
