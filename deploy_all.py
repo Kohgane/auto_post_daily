@@ -60,6 +60,7 @@ html_bt: str = ""
 html_wp: str = ""
 html_tis: str = ""
 html:    str = ""   # ← 꼭 초기화 (레거시/크롤링 실패해도 안전)
+body = []
 html_en: str = body or ""  # 본문이 비어도 최소 문자열 보장
 
 def _first_image_src(s: str) -> str | None:
