@@ -5198,9 +5198,11 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     html_en = _attach_affiliate_links(html_en, coupang_links, amazon_links)
 
     # 7) Platform copies
-    ads_cfg = (cfg.get("ads") or {}).get("adsense") or {}
-    ads_client, ads_slot = ads_cfg.get("client"), ads_cfg.get("slot")
-
+    # cfg["ads"]["adsense"] 구조 안에 client/slot 세팅 있는지 확인 (없으면 env로 채움)
+    ads_cfg = (cfg.get("ads") or {}).setdefault("adsense", {})
+    ads_cfg.setdefault("client", os.getenv("ADSENSE_CLIENT", "").strip())
+    ads_cfg.setdefault("slot", os.getenv("ADSENSE_SLOT", "").strip())
+    ads_cfg.setdefault("insert_after_paragraph", 4)  # 원하는 단락 위치
     # Insert “go to body” banner (uses placeholder; replaced post-publish)
     def _banner(h, hero):
         if not hero: return h
@@ -5215,7 +5217,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     html = ensure_post_body_anchor(html)
     html = _wrap_first_visual_block_with_link(html, "__SELF_URL__#post-body")
     html = _wrap_intro_paragraph_with_link(html, "__SELF_URL__#post-body")
-
+    
     # WordPress copy
     html_wp = _prepare_platform_html(html_en, "wp")
     html_wp = re.sub(r'<img\b(?![^>]*style=)', '<img style="max-width:100%;height:auto"', html_wp, flags=re.I)
@@ -5291,7 +5293,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                     cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
                     cfg["wordpress"]["username"], cfg["wordpress"]["app_password"],
                     title, html_wp, status=cfg["wordpress"]["default_status"],
-                    slug=slug, featured_media=featured_id, strip_scripts=True
+                    slug=slug, featured_media=featured_id, strip_scripts=False,
                 )
                 wp_id = res.get("id"); wp_url = res.get("link")
                 print("WP(REST) OK:", wp_url)
