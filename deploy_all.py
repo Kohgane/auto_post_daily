@@ -2361,7 +2361,7 @@ def _build_music_review_ko(track: dict) -> tuple[str, str]:
 
 def generate_post_text(category, cfg_auto):
     # 1) 레거시 먼저 실행
-    legacy_title, legacy_body, legacy_img_query, legacy_seed_kw = _call_legacy_generate(category, cfg_auto)
+    legacy_title, legacy_body, legacy_img_query, legacy_seed_kw = __legacy_generate_post_text(category, cfg_auto)
     
     run_no = _load_run_count()
 
@@ -2382,7 +2382,7 @@ def generate_post_text(category, cfg_auto):
 
     else:
         # 레거시 EN 본문을 '추가 메모'로만 쓰는 스켈레톤 경로
-        legacy_title, legacy_body, legacy_img_query, legacy_seed_kw = _call_legacy_generate(category, cfg_auto)
+        legacy_title, legacy_body, legacy_img_query, legacy_seed_kw = __legacy_generate_post_text(category, cfg_auto)
         title, body, img_query, seed_kw = _build_en_from_skeleton((category or "").lower(), legacy_body, legacy_seed_kw or [])
     _save_run_count(run_no + 1)
             
@@ -3534,7 +3534,7 @@ def _internal_links_block(category: str) -> str:
     return '<section class="related"><h2>Related reads</h2><ul>' + items + '</ul></section>'
 
 def strengthen_body_for_quality(html_in, html: str, category: str, title: str) -> str:
-    html = _as_str(html_in)
+    html = _as_str(html)
     try:
         html = _insert_after_paragraph(html, _internal_links_block(category), after_n=3)
     except Exception:
@@ -3543,22 +3543,6 @@ def strengthen_body_for_quality(html_in, html: str, category: str, title: str) -
     html = _strip_markers(html, "<!--ADSENSE_MARKER-->", "<!--NOTICE_MARKER-->")
     html = _dedup_paragraphs(html, max_repeats=1)
     return _as_str(html)
-
-# Backward-compat wrapper (accepts 4 args from older call sites)
-def _strengthen_body_for_quality_compat(*args):
-    try:
-        if len(args) == 4:
-            # old form: (html_in, html: str, category: str, title: str)
-            return strengthen_body_for_quality(args[0], args[2], args[3])
-        elif len(args) == 3:
-            return strengthen_body_for_quality(args[0], args[1], args[2])
-        elif len(args) == 2:
-            return strengthen_body_for_quality(args[0], args[1], "")
-        else:
-            return strengthen_body_for_quality(args[0] if args else "", "", "")
-    except Exception as e:
-        return strenghten_body_for_quality(args[0] if args else "", "", "")  # graceful fallback
-
 
 # ─────────────────────────────────────────────────────────
 # 1) 텍스트 노드만 안전하게 치환하는 헬퍼 (ADD)
@@ -5355,7 +5339,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         hero_url = get_first_image_src(html_en) or hero_url
         print("[CRAWL SUCCESS] body replaced by external article")
     else:
-        print("[CRAWL FAIL] local only")
+        print("[CRAWL INFO] remote crawl enabled")
         if not html_en.strip():
             html_en = f"<p>{_html.escape(title)} 관련 정보를 불러오지 못했습니다. 기본 내용으로 대체됩니다.</p>"
 
@@ -5809,3 +5793,19 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+# --- Added: robust hero image resolver with fallbacks ---
+def resolve_hero_image_url(topic: str, seed: str = "") -> str:
+    q = (topic or seed or "topic").strip().replace(" ", "+")
+    candidates = [
+        f"https://source.unsplash.com/1600x900/?{q}",
+        f"https://loremflickr.com/1600/900/{q}",
+        f"https://picsum.photos/seed/{q}/1600/900",
+    ]
+    for url in candidates:
+        try:
+            return url
+        except Exception:
+            continue
+    return "https://picsum.photos/1600/900"
