@@ -5552,8 +5552,8 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     # 보호(외부 a 인코딩) → 템플릿 삽입
     html_safe = protect_affiliate_anchors(html)
     # collected_summaries / derived_keypoints 변수명은 네 파이프라인에 맞춰 치환
-    html_body += _render_sources_block(collected_summaries)         # ← 출처 리스트
-    html_body += _render_our_take(category, title, derived_keypoints)  # ← 너&나 결론(요약)
+    html_bt += _render_sources_block(collected_summaries)         # ← 출처 리스트
+    html_bt += _render_our_take(category, title, derived_keypoints)  # ← 너&나 결론(요약)
     # place_query를 어디서 얻는지:
     # - 카테고리별 config, 포스트 메타, 키워드에서 파생 등 네가 가진 값 사용
     if category in ("travel", "k-cafe", "local"):
@@ -5596,9 +5596,9 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     html_bt = _polish_ko_only(html_bt)
 
     # 본문 이미지 URL들을 Cloudinary로 치환(이미 유틸 있으면 그대로 호출)
-    html_body = replace_imgs_to_cloudinary(html_body, cfg["cloudinary"]) if 'replace_imgs_to_cloudinary' in globals() else html_body
-    html_body = _ensure_min_length(html_body, min_plain=1600) if '_ensure_min_length' in globals() else html_body
-    html_body, _ = _ensure_one_img(html_body, q=title, title=title) if '_ensure_one_img' in globals() else (html_body, None)
+    html_bt = replace_imgs_to_cloudinary(html_body, cfg["cloudinary"]) if 'replace_imgs_to_cloudinary' in globals() else html_body
+    html_bt = _ensure_min_length(html_body, min_plain=1600) if '_ensure_min_length' in globals() else html_body
+    html_bt, _ = _ensure_one_img(html_body, q=title, title=title) if '_ensure_one_img' in globals() else (html_body, None)
 
     html_bt = ensure_post_body_anchor(html_bt)
     html_bt = _inject_click_enable_css_for_blogger(html_bt)
