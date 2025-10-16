@@ -5586,7 +5586,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     )
     html_bt = inject_adsense_balanced(html_bt, ads_client, ads_slot, max_ads=2)
     ads_client = cfg.get("adsense", {}).get("client", "")
-    html_body = inject_adsense_safe(html_body, ads_client, platform="blogger")
+    html_bt = inject_adsense_safe(html_body, ads_client, platform="blogger")
     # KO 폴리싱 + 클릭 전처리
     def _polish_ko_only(s): 
         return _apply_to_ko_segment(s, polish_korean_text_block)
