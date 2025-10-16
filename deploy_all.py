@@ -5655,7 +5655,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                     # 업로드 실패시 본문 상단에 히어로 인라인
                      updated_html = f'<p><img src="{_pick_hero_url(title)}" alt="hero"></p>' + updated_html
                      update_wordpress_post_content(cfg["wordpress"]["site_url"], cfg["wordpress"]["username"], cfg["wordpress"]["app_password"], wp_post["id"], updated_html)
-                        print("WP updated(html placeholder → post URL + anchor unprotect)")
+                print("WP updated(html placeholder → post URL + anchor unprotect)")
             except Exception as e:
                 print("[WARN] WP publish flow failed:", e)
                 traceback.print_exc()
