@@ -63,6 +63,96 @@ try:
 except NameError:
     _old_legacy_gen = None
 
+# ===== WP helpers (paste once below imports) =====
+import re as _re
+
+# 1) 대표(썸네일) 이미지 고정: Unsplash 503이면 폴백 URL
+def _pick_hero_url(topic: str) -> str:
+    q = _re.sub(r"\s+", "+", (topic or "topic").strip())
+    return f"https://loremflickr.com/1600/900/{q}"  # 안정적
+
+# 2) 본문 첫 이미지/첫 문단을 본문으로 점프시키는 래퍼 + 앵커
+def ensure_post_body_anchor(html: str) -> str:
+    return html if 'id="post-body"' in (html or "") else '<div id="post-body"></div>\n' + (html or "")
+
+def _wrap_first_img_with_link(html: str, href: str) -> str:
+    import re
+    m = re.search(r'(<img\b[^>]*>)', html or "", flags=re.IGNORECASE|re.DOTALL)
+    if not m: return html or ""
+    img = m.group(1); before, after = (html or "")[:m.start()], (html or "")[m.end():]
+    if before.rsplit("<",1)[-1].lower().startswith(("a ","a>")): return html or ""
+    return before + f'<a href="{href}" rel="noopener">{img}</a>' + after
+
+def _wrap_first_p_with_link(html: str, href: str) -> str:
+    import re
+    m = re.search(r'(<p\b[^>]*>)(.*?)(</p>)', html or "", flags=re.IGNORECASE|re.DOTALL)
+    if not m: return html or ""
+    p1, inner, p2 = m.groups()
+    if "<a " in inner.lower(): return html or ""
+    return (html or "")[:m.start()] + p1 + f'<a href="{href}" rel="noopener">{inner}</a>' + p2 + (html or "")[m.end():]
+
+# 3) 추천제품 이미지/텍스트에 외부 링크 강제
+def attach_affiliate_links(html: str, coupang_links: dict, amazon_links: dict) -> str:
+    import re
+    def repl_img(m):
+        tag = m.group(0)
+        alt = re.search(r'alt="([^"]+)"', tag)
+        data_aff = re.search(r'data-aff="([^"]+)"', tag)
+        key = (data_aff.group(1) if data_aff else (alt.group(1) if alt else "")).lower()
+        url = (coupang_links or {}).get(key) or (amazon_links or {}).get(key) or ""
+        return (f'<a href="{url}" target="_blank" rel="sponsored nofollow">{tag}</a>' if url else tag)
+    html = re.sub(r"<img\b[^>]*>", repl_img, html or "", flags=re.IGNORECASE)
+    # 선택: [[제품키]] 텍스트에도 링크 걸고 싶으면 아래 주석 해제
+    # def repl_txt(m):
+    #     key = m.group(1).strip().lower()
+    #     url = (coupang_links or {}).get(key) or (amazon_links or {}).get(key) or ""
+    #     return f'<a href="{url}" target="_blank" rel="sponsored nofollow">{m.group(1)}</a>' if url else m.group(1)
+    # html = re.sub(r"\[\[(.+?)\]\]", repl_txt, html)
+    return html
+
+# 4) 출처 블록 + 한글 요약 섹션
+def render_sources_block(summaries: list) -> str:
+    if not summaries:
+        return '<h3>Further reading</h3><ul><li>—</li></ul>'
+    lis = []
+    for s in summaries[:6]:
+        t = (s.get('title') or s.get('url') or '').strip()
+        u = (s.get('url') or '').strip()
+        if not u: continue
+        lis.append(f'<li><a href="{u}" rel="nofollow noopener" target="_blank">{t}</a></li>')
+    return '<h3>Sources</h3><ul>' + ''.join(lis) + '</ul>'
+
+def translate_ko(text: str) -> str:
+    # 번역기 붙이면 여기서 호출; 당장은 원문 유지
+    try:
+        # return your_google_or_deepl_translate(text, target="ko")
+        return text
+    except Exception:
+        return text
+
+def append_korean_sections(html: str, title: str, points: list) -> str:
+    try:
+        ko_title = translate_ko(title)
+        ko_points = [translate_ko(p) for p in (points or [])[:6]]
+        bullets = ''.join(f'<li>{p}</li>' for p in ko_points if p)
+        block = (
+            '<h3>요약(한글)</h3>'
+            f'<p><b>{ko_title}</b></p>'
+            f'<ul>{bullets or "<li>핵심 정리 내용이 준비됩니다.</li>"}</ul>'
+        )
+        return (html or "") + block
+    except Exception:
+        return html
+
+# 5) 대표 이미지 업로드 실패 시 폴백/인라인
+def upload_media_to_wp_with_fallback(site_url, username, app_password, url_or_path, title_for_media):
+    try:
+        return upload_media_to_wp(site_url, username, app_password, url_or_path, title_for_media)
+    except Exception:
+        alt = _pick_hero_url(title_for_media or "")
+        return upload_media_to_wp(site_url, username, app_password, alt, title_for_media)
+# ===== /WP helpers =====
+
 def __legacy_generate_post_text(*args, **kwargs):
     """항상 (title, body, img_query, seed_kw) 4-튜플을 반환."""
     title = kwargs.get("title", "")
@@ -5752,7 +5842,43 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 html_body = attach_affiliate_links(html_body, coupang_links, amazon_links)
                 # === [게시 전 추가 블록 끝] ===
           
-                 # 발행
+                # === [WP 게시 직전] 본문 강화 ===
+                # 1) 본문이 너무 짧으면(있으면) 길이 보강
+                html_body = _ensure_min_length(html_body, min_plain=1600) if '_ensure_min_length' in globals() else html_body
+                # 2) 이미지 1장 이상 보장
+                html_body, _ = _ensure_one_img(html_body, q=title, title=title) if '_ensure_one_img' in globals() else (html_body, None)
+
+                # 3) 추천제품 카드 토큰 → 실제 카드, 그 뒤 이미지/텍스트 외부링크 강제
+                if 'build_affiliate_block_hard' in globals():
+                    html_body = html_body.replace("{AFFILIATE_ITEMS}", build_affiliate_block_hard(category, coupang_links, amazon_links))
+                html_body = attach_affiliate_links(html_body, coupang_links, amazon_links)
+
+                # 4) 멀티소스 수집 결과가 있으면 출처 블록 추가
+                #    (네 파이프라인 변수명으로 바꾸세요: 아래처럼 기본값 처리해놨음)
+                sources = locals().get('collected_summaries', [])
+                html_body += render_sources_block(sources)
+
+                # 5) 한글 요약 섹션 추가(derived_keypoints 있으면 사용)
+                points = locals().get('derived_keypoints', [])
+                html_body = append_korean_sections(html_body, title, points)
+
+                # 6) 대표(썸네일) 이미지 업로드: unsplash면 폴백으로 교체해 업로드
+                hero_url = locals().get('hero_url', '') or ''
+                if (not hero_url) or ('source.unsplash.com' in hero_url):
+                    hero_url = _pick_hero_url(title)
+                try:
+                    featured_id = upload_media_to_wp_with_fallback(
+                        cfg["wordpress"]["site_url"],
+                        cfg["wordpress"]["username"],
+                        cfg["wordpress"]["app_password"],
+                        hero_url,
+                        title
+                )
+                except Exception:
+                    featured_id = None
+                # === [WP 게시 직전 끝] ===
+
+                # 발행
                 res = publish_wordpress_rest(cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
                                              cfg["wordpress"]["username"], cfg["wordpress"]["app_password"],
                                              title, html_wp, status=cfg["wordpress"]["default_status"],
@@ -5761,21 +5887,26 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 wp_url = res.get("link") or ""
                 print("WP(REST) OK:", wp_url)
 
-                # 발행 후: 보호 해제 + self 링크 치환
-                if wp_id and wp_url:
-                    html_wp_safe2 = protect_affiliate_anchors(html_wp)
-                    final_html = unprotect_affiliate_anchors(html_wp_safe2)
-                    updated_html = ensure_post_body_anchor(html_wp)
-                    updated_html = _wrap_first_img_with_link(updated_html, wp_url + "#post-body")
-                    updated_html = _wrap_first_p_with_link(updated_html,   wp_url + "#post-body")
-                    final_html = final_html.replace("__SELF_URL__#post-body", (wp_url or "#") + "#post-body")
-                    final_html = final_html.replace("__SELF_URL__", (wp_url or "#"))
-                    updated_html = _fix_en_ko_josa(fix_korean_particles(final_html))
-                    if updated_html != html_wp:
-                    # 업로드 실패시 본문 상단에 히어로 인라인
-                         updated_html = f'<p><img src="{_pick_hero_url(title)}" alt="hero"></p>' + updated_html
-                    update_wordpress_post_content(cfg["wordpress"]["site_url"], cfg["wordpress"]["username"], cfg["wordpress"]["app_password"], wp_post["id"], updated_html)
-                print("WP updated(html placeholder → post URL + anchor unprotect)")
+                 # 발행 후: 보호 해제 + self 링크 치환
+                 if wp_id and wp_url:
+                    wp_url = (res.get("link") if isinstance(res, dict) else "") or ""
+                    if wp_url:
+                        try:
+                            html_wp_safe2 = protect_affiliate_anchors(html_wp)
+                            final_html = unprotect_affiliate_anchors(html_wp_safe2)
+                            updated_html = ensure_post_body_anchor(html_wp)
+                            updated_html = _wrap_first_img_with_link(updated_html, wp_url + "#post-body")
+                            updated_html = _wrap_first_p_with_link(updated_html,   wp_url + "#post-body")
+                            final_html = final_html.replace("__SELF_URL__#post-body", (wp_url or "#") + "#post-body")
+                            final_html = final_html.replace("__SELF_URL__", (wp_url or "#"))
+                            updated_html = _fix_en_ko_josa(fix_korean_particles(final_html))
+                            if updated_html != html_wp:
+                            # 업로드 실패시 본문 상단에 히어로 인라인
+                                updated_html = f'<p><img src="{_pick_hero_url(title)}" alt="hero"></p>' + updated_html
+                            update_wordpress_post_content(cfg["wordpress"]["site_url"], cfg["wordpress"]["username"], cfg["wordpress"]["app_password"], (wp_post["id"] if isinstance(wp_post, dict) else wp_post), updated_html)
+                        except Exception as e:
+                             print("[WARN] WP finalize failed:", e)
+                         # === [WP 게시 직후 끝] ===
             except Exception as e:
                 print("[WARN] WP publish flow failed:", e)
                 traceback.print_exc()
