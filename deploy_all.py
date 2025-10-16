@@ -353,15 +353,33 @@ def strengthen_body_for_quality(*args, **kwargs):
         return html
 
 # 2) html_body/html_bt 변수 미정의로 터지는 걸 예방 (기본값)
-if "html_body" not in globals():
-    html_body = ""
-if "html_bt" not in globals():
-    html_bt = ""
+# (A-2) 파이프라인 변수가 비어도 안 터지게 기본값
+if "html_body" not in globals(): html_body = ""
+if "html_bt"   not in globals(): html_bt   = ""
+if "title"     not in globals(): title     = "Auto Post"
+if "category"  not in globals(): category  = ""
 
 # 3) 대표이미지(히어로) 폴백: Unsplash 503이면 picsum으로
 def _pick_hero_url(topic: str) -> str:
     q = _re.sub(r"\s+", "+", (topic or "topic").strip())
     return f"https://picsum.photos/seed/{q}/1600/900.jpg"
+# (A-4) 텔레그램 알림(성공/실패). 환경변수 설정 필요:
+# TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
+def tg_send(msg: str):
+    token = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+    chat  = os.environ.get("TELEGRAM_CHAT_ID", "")
+    if not token or not chat:
+        print("[TG] skip: token/chat missing")
+        return
+    url = f"https://api.telegram.org/bot{token}/sendMessage"
+    data = {"chat_id": chat, "text": msg, "disable_web_page_preview": True}
+    req = urllib.request.Request(url, data=json.dumps(data).encode("utf-8"),
+                                 headers={"Content-Type":"application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            print("[TG] ok", r.status)
+    except Exception as e:
+        print("[TG] fail:", e)
 # ===== /PATCH A =====
 # ---- /EARLY SHIM ----
 
@@ -5849,11 +5867,6 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 # 2) 이미지 1장 이상 보장
                 html_body, _ = _ensure_one_img(html_body, q=title, title=title) if '_ensure_one_img' in globals() else (html_body, None)
 
-                # 3) 추천제품 카드 토큰 → 실제 카드, 그 뒤 이미지/텍스트 외부링크 강제
-                if 'build_affiliate_block_hard' in globals():
-                    html_body = html_body.replace("{AFFILIATE_ITEMS}", build_affiliate_block_hard(category, coupang_links, amazon_links))
-                html_body = attach_affiliate_links(html_body, coupang_links, amazon_links)
-
                 # 4) 멀티소스 수집 결과가 있으면 출처 블록 추가
                 #    (네 파이프라인 변수명으로 바꾸세요: 아래처럼 기본값 처리해놨음)
                 sources = locals().get('collected_summaries', [])
@@ -5985,9 +5998,10 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                             (wp_post["id"] if isinstance(wp_post, dict) else wp_post),
                             fixed
                         )
-                        print("[FIX] WP click-to-body finalized")
+                        tg_send(f"WP OK: {post_url}")
                 except Exception as e:
                     print("[WARN] WP finalize failed:", e)
+                    tg_send(f"WP FAIL: {e}")
                 # === [/WP 게시 후] ===
                 wp_id = res.get("id")
                 wp_url = res.get("link") or ""
@@ -6063,13 +6077,31 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 try:
                     post_url = bt_post  # 네 코드에서 게시 후 URL 변수명 (다르면 맞게 바꿔)
                     target = f"{post_url}#post-body"
+                    def _ensure_post_body_anchor(html: str) -> str:
+                         return html if 'id="post-body"' in (html or "") else '<div id="post-body"></div>\n' + (html or "")
+                    def _wrap_first_img_with_link(html: str, href: str) -> str:
+                        import re
+                        m = re.search(r'(<img\b[^>]*>)', html or "", flags=re.IGNORECASE|re.DOTALL)
+                        if not m: return html or ""
+                        img = m.group(1); before, after = (html or "")[:m.start()], (html or "")[m.end():]
+                        if before.rsplit("<",1)[-1].lower().startswith(("a ","a>")): return html or ""
+                        return before + f'<a href="{href}" rel="noopener">{img}</a>' + after
+                    def _wrap_first_p_with_link(html: str, href: str) -> str:
+                        import re
+                        m = re.search(r'(<p\b[^>]*>)(.*?)(</p>)', html or "", flags=re.IGNORECASE|re.DOTALL)
+                        if not m: return html or ""
+                        p1, inner, p2 = m.groups()
+                        if "<a " in inner.lower(): return html or ""
+                        return (html or "")[:m.start()] + p1 + f'<a href="{href}" rel="noopener">{inner}</a>' + p2 + (html or "")[m.end():]
                     fixed = _ensure_post_body_anchor(html_bt)
                     fixed = _inject_blogger_click_css(fixed)
                     fixed = _wrap_first_img_with_link(fixed, target)
                     fixed = _wrap_first_p_with_link(fixed,   target)
 
                 except Exception as e:
-                     print("[WARN] Blogger finalize failed:", e)
+                     tg_send(f"Blogger FAIL: {e}")
+                    print("[WARN] Blogger finalize failed:", e)
+                    # === /Blogger finalize ===
                 
                 post_id = (bt_post or {}).get("id")
                 post_url = (bt_post or {}).get("url") or (bt_post or {}).get("selfLink") or ""
@@ -6117,6 +6149,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                          upd = {'kind': 'blogger#post', 'id': blogger_post_id, 'content': fixed}  # post_id 변수명 맞추세요
                          service.posts().update(blogId=blogger_blog_id, postId=blogger_post_id, body=upd, publish=True).execute()
                          print("[FIX] Blogger click-to-body finalized")
+                         tg_send(f"Blogger OK: {post_url}")
                 else:
                     print("[WARN] Blogger response missing id/url; skip finalize")
             except Exception as e:
