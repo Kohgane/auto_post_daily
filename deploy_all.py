@@ -51,13 +51,20 @@ except NameError:
     def _orig_strengthen(html, category="", title=""):
         return html
 
-# __legacy_generate_post_text가 종종 2~3개만 반환 → 여기서 항상 4-튜플로 보정
+# ===== Blogger GHIJ integrated block (safe) =====
+
+import re as _re
+
+# -----------------------------
+# J) 레거시 시드 4-튜플 보장 래퍼 (가장 먼저 배치 권장)
+# -----------------------------
 try:
     _old_legacy_gen = __legacy_generate_post_text
 except NameError:
     _old_legacy_gen = None
 
 def __legacy_generate_post_text(*args, **kwargs):
+    """항상 (title, body, img_query, seed_kw) 4-튜플을 반환."""
     title = kwargs.get("title", "")
     body = ""; img_query = ""; seed_kw = []
     try:
@@ -72,6 +79,146 @@ def __legacy_generate_post_text(*args, **kwargs):
     if not title and args:
         title = str(args[0]) or "Auto Post"
     return (title or "Auto Post"), (body or "<p></p>"), (img_query or ""), (seed_kw or [])
+
+
+# -----------------------------
+# G) 출처 블록 + Our take(요약/결론)
+# -----------------------------
+def _render_sources_block(summaries: list) -> str:
+    # summaries: [{'title':..., 'url':..., 'keypoints':[...]}]
+    if not summaries:
+        return '<h3>Further reading</h3><ul><li>—</li></ul>'
+    lis = []
+    for s in summaries[:6]:
+        t = (s.get('title') or s.get('url') or '').strip()
+        u = (s.get('url') or '').strip()
+        if not u:
+            continue
+        lis.append(f'<li><a href="{u}" rel="nofollow noopener" target="_blank">{t}</a></li>')
+    return '<h3>Sources</h3><ul>' + ''.join(lis) + '</ul>'
+
+def _render_our_take(category: str, title: str, keypoints: list) -> str:
+    bullets = ''.join(f'<li>{p}</li>' for p in (keypoints or [])[:6])
+    return (
+        '<h3>Our take</h3>'
+        '<p>Below is a distilled summary tailored to action.</p>'
+        f'<ul>{bullets}</ul>'
+        '<p><i>Editor’s note:</i> We combined multiple reputable sources and focused on what’s usable now.</p>'
+    )
+
+
+# -----------------------------
+# H) 지도 위젯 (에러 시 링크 폴백)
+# -----------------------------
+def render_map_embed(place_query: str) -> str:
+    q = _re.sub(r"\s+", "+", (place_query or "").strip())
+    if not q:
+        return ""
+    iframe = (
+        f'<iframe src="https://www.google.com/maps?q={q}&output=embed" '
+        f'width="100%" height="360" style="border:0" loading="lazy" '
+        f'referrerpolicy="no-referrer-when-downgrade"></iframe>'
+    )
+    link = f'<p><a href="https://www.google.com/maps?q={q}" target="_blank" rel="noopener">Open map</a></p>'
+    return f'<div class="map-embed">{iframe}</div>{link}'
+
+
+# -----------------------------
+# I) 애드센스 안전 삽입 (Blogger 전용 / WP는 본문 스크립트 비권장)
+# -----------------------------
+def inject_adsense_safe(html: str, adsense_client: str, platform: str) -> str:
+    try:
+        if not adsense_client:
+            return html
+        if platform == "wp":
+            # WP는 REST 게시에서 strip_scripts=True이면 스크립트가 제거되므로 본문 삽입 비권장
+            return html
+        block = (
+            '<div class="adsense-block" style="margin:24px 0;">'
+            '<ins class="adsbygoogle" '
+            f'     data-ad-client="{adsense_client}" '
+            '     data-ad-slot="auto" style="display:block" data-ad-format="auto"></ins>'
+            '<script>(adsbygoogle=window.adsbygoogle||[]).push({});</script>'
+            '</div>'
+        )
+        return (html or "") + block
+    except Exception:
+        return html
+
+
+# -----------------------------
+# F 보완) 추천제품 이미지 → 외부링크 강제 (쿠팡/아마존)
+# -----------------------------
+def _attach_affiliate_links(html: str, coupang_links: dict, amazon_links: dict) -> str:
+    import re
+    def repl(m):
+        tag = m.group(0)
+        alt = re.search(r'alt="([^"]+)"', tag)
+        data_aff = re.search(r'data-aff="([^"]+)"', tag)
+        key = (data_aff.group(1) if data_aff else (alt.group(1) if alt else "")).lower()
+        url = (coupang_links or {}).get(key) or (amazon_links or {}).get(key) or ""
+        return (f'<a href="{url}" target="_blank" rel="sponsored nofollow">{tag}</a>' if url else tag)
+    return re.sub(r"<img\b[^>]*>", repl, html or "", flags=re.IGNORECASE)
+
+
+# -----------------------------
+# Blogger용 G·H·I·J 한 방에 적용하는 함수
+#  - html_bt: 블로거 본문
+#  - category/title: 없으면 자동 보정
+#  - collected_summaries / derived_keypoints: 없으면 빈값으로 안전 처리
+#  - place_query: 지도 넣을 키워드(없으면 미삽입)
+#  - cfg: adsense client 가져올 때 사용(없으면 무시)
+#  - coupang_links/amazon_links: 추천제품 링크 dict(없으면 무시)
+# -----------------------------
+def blogger_apply_GHIJ(html_bt: str,
+                       category: str = "",
+                       title: str = "",
+                       place_query: str = "",
+                       cfg: dict = None,
+                       collected_summaries: list = None,
+                       derived_keypoints: list = None,
+                       coupang_links: dict = None,
+                       amazon_links: dict = None) -> str:
+    _cat = category or (locals().get("category", "") or globals().get("category", "") or "")
+    _title = title or (locals().get("title", "") or globals().get("title", "") or "")
+    _summ = collected_summaries or []
+    _keys = derived_keypoints or []
+
+    # F) 추천제품 카드 토큰 치환(있을 때만) + 이미지 앵커화
+    try:
+        if 'build_affiliate_block_hard' in globals():  # 프로젝트 내 함수 사용
+            html_bt = (html_bt or "").replace(
+                "{AFFILIATE_ITEMS}",
+                build_affiliate_block_hard(_cat, coupang_links or {}, amazon_links or {})
+            )
+        html_bt = _attach_affiliate_links(html_bt, coupang_links or {}, amazon_links or {})
+    except Exception as e:
+        print(f"[WARN] affiliate_block skipped: {e}")
+
+    # G) 출처 + Our take 섹션
+    try:
+        html_bt += _render_sources_block(_summ)
+        html_bt += _render_our_take(_cat, _title, _keys)
+    except Exception as e:
+        print(f"[WARN] sources/our_take skipped: {e}")
+
+    # H) 지도 (카테고리별 조건 — 필요시 수정)
+    try:
+        if _cat in ("travel", "k-cafe", "local") and place_query:
+            html_bt += render_map_embed(place_query)
+    except Exception as e:
+        print(f"[WARN] map embed skipped: {e}")
+
+    # I) 애드센스(Blogger 전용)
+    try:
+        ads_client = (cfg or {}).get("adsense", {}).get("client", "")
+        html_bt = inject_adsense_safe(html_bt, ads_client, platform="blogger")
+    except Exception as e:
+        print(f"[WARN] adsense skipped: {e}")
+
+    return html_bt
+
+# ===== /Blogger GHIJ block =====
 
 # ✅ 교체본: 원본 정의 자체를 안전 서명으로 통일 (파일 안의 모든 동일 함수정의에 적용)
 # ---- A) EARLY, place after imports ----
@@ -2716,42 +2863,6 @@ def build_hero_figure_html(src: str, alt: str) -> str:
         '</figure>'
     )
 
-def _render_sources_block(summaries: list) -> str:
-    # summaries: [{'title':..., 'url':..., 'keypoints':[...]}]
-    if not summaries:
-        return '<h3>Further reading</h3><ul><li>—</li></ul>'
-    lis = []
-    for s in summaries[:6]:
-        t = (s.get('title') or s.get('url') or '').strip()
-        u = (s.get('url') or '').strip()
-        if not u: 
-            continue
-        lis.append(f'<li><a href="{u}" rel="nofollow noopener" target="_blank">{t}</a></li>')
-    return '<h3>Sources</h3><ul>' + ''.join(lis) + '</ul>'
-
-def _render_our_take(category: str, title: str, keypoints: list) -> str:
-    bullets = ''.join(f'<li>{p}</li>' for p in (keypoints or [])[:6])
-    return (
-        '<h3>Our take</h3>'
-        '<p>Below is a distilled summary tailored to action.</p>'
-        f'<ul>{bullets}</ul>'
-        '<p><i>Editor’s note:</i> We combined multiple reputable sources and focused on what’s usable now.</p>'
-    )
-
-import re as _re
-
-def render_map_embed(place_query: str) -> str:
-    q = _re.sub(r"\s+", "+", (place_query or "").strip())
-    if not q:
-        return ""
-    iframe = (
-        f'<iframe src="https://www.google.com/maps?q={q}&output=embed" '
-        f'width="100%" height="360" style="border:0" loading="lazy" '
-        f'referrerpolicy="no-referrer-when-downgrade"></iframe>'
-    )
-    link = f'<p><a href="https://www.google.com/maps?q={q}" target="_blank" rel="noopener">Open map</a></p>'
-    return f'<div class="map-embed">{iframe}</div>{link}'
-
 # --- ADD: payload builders for travel/kcafes ---
 def pick_travel_payload() -> dict:
     """
@@ -3212,17 +3323,6 @@ def build_affiliate_block_hard(category: str, coupang_links: dict, amazon_links:
         return ""
     return '<h2>추천 제품</h2>' + "\n".join(cards)
 
-def _attach_affiliate_links(html: str, coupang_links: dict, amazon_links: dict) -> str:
-    import re
-    def repl(m):
-        tag = m.group(0)
-        alt = re.search(r'alt="([^"]+)"', tag)
-        data_aff = re.search(r'data-aff="([^"]+)"', tag)
-        key = (data_aff.group(1) if data_aff else (alt.group(1) if alt else "")).lower()
-        url = (coupang_links or {}).get(key) or (amazon_links or {}).get(key) or ""
-        return (f'<a href="{url}" target="_blank" rel="sponsored nofollow">{tag}</a>' if url else tag)
-    return re.sub(r"<img\b[^>]*>", repl, html or "", flags=re.IGNORECASE)
-
 # 카드 출력 후 강제 링크 부여(2줄)
 html_bt = html_bt.replace("{AFFILIATE_ITEMS}", build_affiliate_block_hard(category, coupang_links, amazon_links)) if 'build_affiliate_block_hard' in globals() else html_bt
 html_bt = _attach_affiliate_links(html_bt, coupang_links, amazon_links)
@@ -3346,27 +3446,6 @@ def _insert_after_paragraph(html: str, snippet: str, after_n: int = 2) -> str:
         return "".join(out)
     except Exception:
         return html + snippet
-
-def inject_adsense_safe(html: str, adsense_client: str, platform: str) -> str:
-    # platform: "blogger" | "wp"
-    try:
-        if not adsense_client:
-            return html
-        if platform == "wp":
-            # WP는 REST에서 strip_scripts=True면 스크립트 날아감 → 본문 삽입 생략 권장
-            return html
-        # Blogger 기본 안전 블록
-        block = (
-            '<div class="adsense-block" style="margin:24px 0;">'
-            '<ins class="adsbygoogle" '
-            f'     data-ad-client="{adsense_client}" '
-            '     data-ad-slot="auto" style="display:block" data-ad-format="auto"></ins>'
-            '<script>(adsbygoogle=window.adsbygoogle||[]).push({});</script>'
-            '</div>'
-        )
-        return (html or "") + block
-    except Exception:
-        return html
 
 def _fill_placeholders(text: str, mapping: dict) -> str:
     if not isinstance(text, str):
@@ -5671,6 +5750,19 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 creds = Credentials.from_authorized_user_file("token.json", scopes=["https://www.googleapis.com/auth/blogger"])
                 service = build("blogger", "v3", credentials=creds, cache_discovery=False)
 
+                # (예) Blogger 게시 직전
+                html_bt = blogger_apply_GHIJ(
+                    html_bt=html_bt,
+                    category=category if 'category' in locals() else "",
+                    title=title if 'title' in locals() else "",
+                    place_query=place_query if 'place_query' in locals() else "",
+                    cfg=cfg if 'cfg' in globals() else {},
+                    collected_summaries=collected_summaries if 'collected_summaries' in locals() else [],
+                    derived_keypoints=derived_keypoints if 'derived_keypoints' in locals() else [],
+                    coupang_links=coupang_links if 'coupang_links' in locals() else {},
+                    amazon_links=amazon_links if 'amazon_links' in locals() else {},
+                )
+
                 bt_post = service.posts().insert(
                     blogId=cfg["blogger"]["blog_id"],
                     body={"kind": "blogger#post", "title": title, "content": html_bt},
@@ -5702,6 +5794,18 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                          from google.oauth2.credentials import Credentials
                          from googleapiclient.discovery import build
                          target = f"{post_url}#post-body"
+                         fixed = blogger_apply_GHIJ(
+                              html_bt=fixed,  # finalize 내부에서 가공중인 HTML 변수명에 맞춤
+                              category=category if 'category' in locals() else "",
+                              title=title if 'title' in locals() else "",
+                              place_query=place_query if 'place_query' in locals() else "",
+                              cfg=cfg if 'cfg' in globals() else {},
+                              collected_summaries=collected_summaries if 'collected_summaries' in locals() else [],
+                              derived_keypoints=derived_keypoints if 'derived_keypoints' in locals() else [],
+                              coupang_links=coupang_links if 'coupang_links' in locals() else {},
+                              amazon_links=amazon_links if 'amazon_links' in locals() else {},
+                          )
+                          # 이어서 Blogger update 호출
                          fixed = ensure_post_body_anchor(html_bt or "")
                          fixed = _inject_click_enable_css_for_blogger(fixed)
                          fixed = _wrap_first_visual_block_with_link(fixed, target)
