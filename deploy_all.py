@@ -6099,7 +6099,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                     fixed = _wrap_first_p_with_link(fixed,   target)
 
                 except Exception as e:
-                     tg_send(f"Blogger FAIL: {e}")
+                    tg_send(f"Blogger FAIL: {e}")
                     print("[WARN] Blogger finalize failed:", e)
                     # === /Blogger finalize ===
                 
