@@ -44,6 +44,8 @@ _E_OK = (
 import re, base64, html as _html, requests
 from urllib.parse import quote_plus as _qp
 
+import re as _re
+
 # ---- EARLY SHIM (place right after imports) ----
 try:
     _orig_strengthen = strengthen_body_for_quality  # may exist already
@@ -52,8 +54,6 @@ except NameError:
         return html
 
 # ===== Blogger GHIJ integrated block (safe) =====
-
-import re as _re
 
 # -----------------------------
 # J) 레거시 시드 4-튜플 보장 래퍼 (가장 먼저 배치 권장)
@@ -344,26 +344,25 @@ def render_sources_block(summaries: list) -> str:
 # ✅ 교체본: 원본 정의 자체를 안전 서명으로 통일 (파일 안의 모든 동일 함수정의에 적용)
 # ---- A) EARLY, place after imports ----
 def strengthen_body_for_quality(*args, **kwargs):
-    """
-    Accepts (html, category="", title="") but tolerates older arities as well.
-    절대 예외 안 던지고 html 문자열 반환.
-    """
     html = args[0] if len(args) >= 1 else kwargs.get("html", "")
     category = args[1] if len(args) >= 2 else kwargs.get("category", "")
     title = (args[2] if len(args) >= 3 else (kwargs.get("title", "") or (args[3] if len(args) >= 4 else "")))
     try:
-        html = _as_str(html)  # 있으면 사용
+        return _orig_strengthen(html, category, title)
     except Exception:
-        html = str(html or "")
-    try:
-        # 내부 유틸이 있으면 “짧을 때 보강”
-        plain_len = len(_strip_html(html)) if " _strip_html" in globals() else len(html)
-        if plain_len < 800 and "_ensure_min_length" in globals():
-            html = _ensure_min_length(html, min_plain=1600)
-    except Exception:
-        pass
-    return html
-# ---- /A ----
+        return html
+
+# 2) html_body/html_bt 변수 미정의로 터지는 걸 예방 (기본값)
+if "html_body" not in globals():
+    html_body = ""
+if "html_bt" not in globals():
+    html_bt = ""
+
+# 3) 대표이미지(히어로) 폴백: Unsplash 503이면 picsum으로
+def _pick_hero_url(topic: str) -> str:
+    q = _re.sub(r"\s+", "+", (topic or "topic").strip())
+    return f"https://picsum.photos/seed/{q}/1600/900.jpg"
+# ===== /PATCH A =====
 # ---- /EARLY SHIM ----
 
 # 안전 헬퍼 (누락 시 발생하는 NameError/UnboundLocal 방지)
@@ -1288,7 +1287,8 @@ def _notify_tg(msg: str):
     except Exception:
         pass
 
-def ensure_post_body_anchor(html: str) -> str:
+# ===== PATCH B: blogger click fix helpers =====
+def _ensure_post_body_anchor(html: str) -> str:
     return html if 'id="post-body"' in (html or "") else '<div id="post-body"></div>\n' + (html or "")
 
 def _wrap_first_img_with_link(html: str, href: str) -> str:
@@ -1310,6 +1310,7 @@ def _wrap_first_p_with_link(html: str, href: str) -> str:
 def _inject_blogger_click_css(html: str) -> str:
     css = "<style>.post-outer a{pointer-events:auto!important;} .post-outer{z-index:auto!important;} img{cursor:pointer;}</style>"
     return css + (html or "")
+# ===== /PATCH B =====
                 
 # ====== CRAWL UTILS (drop-in) ======
 import re, requests
@@ -5877,12 +5878,117 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 except Exception:
                     featured_id = None
                 # === [WP 게시 직전 끝] ===
+            
+                # === [WP 게시 전] 본문 강화 & 대표이미지 준비 ===
+                # 0) 본문이 비었으면 빈 문자열로라도
+                html_body = html_body if isinstance(html_body, str) else (str(html_body) if html_body is not None else "")
+
+                # 1) 길이/이미지 최소 보장(있으면 사용)
+                html_body = _ensure_min_length(html_body, min_plain=1600) if '_ensure_min_length' in globals() else html_body
+                html_body, _ = _ensure_one_img(html_body, q=title, title=title) if '_ensure_one_img' in globals() else (html_body, None)
+
+                # 2) 추천제품 카드 → 실제 카드 & 이미지에 외부링크
+                if 'build_affiliate_block_hard' in globals():
+                    html_body = html_body.replace("{AFFILIATE_ITEMS}", build_affiliate_block_hard(category, coupang_links, amazon_links))
+                def _attach_affiliate_links(html: str, coupang_links: dict, amazon_links: dict) -> str:
+                    import re
+                    def repl(m):
+                        tag = m.group(0)
+                        alt = re.search(r'alt="([^"]+)"', tag)
+                        data_aff = re.search(r'data-aff="([^"]+)"', tag)
+                        key = (data_aff.group(1) if data_aff else (alt.group(1) if alt else "")).lower()
+                        url = (coupang_links or {}).get(key) or (amazon_links or {}).get(key) or ""
+                        return (f'<a href="{url}" target="_blank" rel="sponsored nofollow">{tag}</a>' if url else tag)
+                    return re.sub(r"<img\b[^>]*>", repl, html or "", flags=re.IGNORECASE)
+                html_body = _attach_affiliate_links(html_body, coupang_links, amazon_links)
+
+                # 3) 출처/한글요약 (네 파이프라인 변수명 있으면 사용, 없으면 안전통과)
+                def _render_sources_block(summaries: list) -> str:
+                    if not summaries: return '<h3>Further reading</h3><ul><li>—</li></ul>'
+                    lis = []
+                    for s in summaries[:6]:
+                        t = (s.get('title') or s.get('url') or '').strip()
+                        u = (s.get('url') or '').strip()
+                        if not u: continue
+                        lis.append(f'<li><a href="{u}" rel="nofollow noopener" target="_blank">{t}</a></li>')
+                    return '<h3>Sources</h3><ul>' + ''.join(lis) + '</ul>'
+                def _append_korean_sections(html: str, title: str, points: list) -> str:
+                    try:
+                        bullets = ''.join(f'<li>{p}</li>' for p in (points or [])[:6])
+                        block = '<h3>요약(한글)</h3>' + f'<p><b>{title}</b></p>' + f'<ul>{bullets or "<li>핵심 정리 준비중</li>"}></ul>'
+                        return (html or "") + block
+                    except Exception:
+                        return html
+                html_body += _render_sources_block(locals().get('collected_summaries', []))
+                html_body = _append_korean_sections(html_body, title, locals().get('derived_keypoints', []))
+
+                # 4) 대표이미지 URL: unsplash면 폴백으로 교체
+                hero_url = locals().get('hero_url', '') or ''
+                if (not hero_url) or ('source.unsplash.com' in hero_url):
+                    hero_url = _pick_hero_url(title)
+
+                # 5) 미디어 업로드(폴백 리트라이)
+                def upload_media_to_wp_with_fallback(site_url, username, app_password, url_or_path, title_for_media):
+                    try:
+                        return upload_media_to_wp(site_url, username, app_password, url_or_path, title_for_media)
+                    except Exception:
+                        alt = _pick_hero_url(title_for_media or "")
+                        return upload_media_to_wp(site_url, username, app_password, alt, title_for_media)
+                try:
+                    featured_id = upload_media_to_wp_with_fallback(
+                        cfg["wordpress"]["site_url"],
+                        cfg["wordpress"]["username"],
+                        cfg["wordpress"]["app_password"],
+                        hero_url,
+                        title
+                )
+                except Exception:
+                    featured_id = None
+                # === [/WP 게시 전] ===
 
                 # 발행
                 res = publish_wordpress_rest(cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
                                              cfg["wordpress"]["username"], cfg["wordpress"]["app_password"],
                                              title, html_wp, status=cfg["wordpress"]["default_status"],
                                              slug=slug, featured_media=featured_id, strip_scripts=True)
+                                    # === [WP 게시 후] 썸네일/첫 문단 클릭 → 본문(#post-body) ===
+                try:
+                    post_url = (wp_post.get("link") if isinstance(wp_post, dict) else "") or ""
+                    if post_url:
+                        def _ensure_post_body_anchor(html: str) -> str:
+                            return html if 'id="post-body"' in (html or "") else '<div id="post-body"></div>\n' + (html or "")
+                        def _wrap_first_img_with_link(html: str, href: str) -> str:
+                            import re
+                            m = re.search(r'(<img\b[^>]*>)', html or "", flags=re.IGNORECASE|re.DOTALL)
+                            if not m: return html or ""
+                            img = m.group(1); before, after = (html or "")[:m.start()], (html or "")[m.end():]
+                            if before.rsplit("<",1)[-1].lower().startswith(("a ","a>")): return html or ""
+                            return before + f'<a href="{href}" rel="noopener">{img}</a>' + after
+                        def _wrap_first_p_with_link(html: str, href: str) -> str:
+                            import re
+                            m = re.search(r'(<p\b[^>]*>)(.*?)(</p>)', html or "", flags=re.IGNORECASE|re.DOTALL)
+                            if not m: return html or ""
+                            p1, inner, p2 = m.groups()
+                            if "<a " in inner.lower(): return html or ""
+                            return (html or "")[:m.start()] + p1 + f'<a href="{href}" rel="noopener">{inner}</a>' + p2 + (html or "")[m.end():]
+
+                        fixed = _ensure_post_body_anchor(html_body)
+                        fixed = _wrap_first_img_with_link(fixed, post_url + "#post-body")
+                        fixed = _wrap_first_p_with_link(fixed,   post_url + "#post-body")
+                        if not featured_id:
+                            fixed = f'<p><img src="{_pick_hero_url(title)}" alt="hero"></p>' + fixed
+
+                        update_wordpress_post_content(
+                            cfg["wordpress"]["site_url"],
+                            cfg["wordpress"]["username"],
+                            cfg["wordpress"]["app_password"],
+                            (wp_post["id"] if isinstance(wp_post, dict) else wp_post),
+                            fixed
+                        )
+                        print("[FIX] WP click-to-body finalized")
+                except Exception as e:
+                    print("[WARN] WP finalize failed:", e)
+                # === [/WP 게시 후] ===
                 wp_id = res.get("id")
                 wp_url = res.get("link") or ""
                 print("WP(REST) OK:", wp_url)
@@ -5952,7 +6058,19 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                     body={"kind": "blogger#post", "title": title, "content": html_bt},
                     isDraft=not cfg["blogger"]["publish"], fetchImages=True
                 ).execute()
+            
+                # === Blogger: finalize for click-to-body ===
+                try:
+                    post_url = bt_post  # 네 코드에서 게시 후 URL 변수명 (다르면 맞게 바꿔)
+                    target = f"{post_url}#post-body"
+                    fixed = _ensure_post_body_anchor(html_bt)
+                    fixed = _inject_blogger_click_css(fixed)
+                    fixed = _wrap_first_img_with_link(fixed, target)
+                    fixed = _wrap_first_p_with_link(fixed,   target)
 
+                except Exception as e:
+                     print("[WARN] Blogger finalize failed:", e)
+                
                 post_id = (bt_post or {}).get("id")
                 post_url = (bt_post or {}).get("url") or (bt_post or {}).get("selfLink") or ""
                 bt_url = post_url
@@ -5996,9 +6114,9 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                          fixed = _wrap_first_p_with_link(fixed,   target)
                          creds = Credentials.from_authorized_user_file("token.json", scopes=['https://www.googleapis.com/auth/blogger'])
                          service = build('blogger', 'v3', credentials=creds, cache_discovery=False)
-                         upd = {'kind': 'blogger#post', 'id': post_id, 'content': fixed}
-                         service.posts().update(blogId=blog_id, postId=post_id, body=upd, publish=True).execute()
-                    print("Blogger OK:", post_url)
+                          upd = {'kind': 'blogger#post', 'id': blogger_post_id, 'content': fixed}  # post_id 변수명 맞추세요
+                          service.posts().update(blogId=blogger_blog_id, postId=blogger_post_id, body=upd, publish=True).execute()
+                          print("[FIX] Blogger click-to-body finalized")
                 else:
                     print("[WARN] Blogger response missing id/url; skip finalize")
             except Exception as e:
