@@ -6114,9 +6114,9 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                          fixed = _wrap_first_p_with_link(fixed,   target)
                          creds = Credentials.from_authorized_user_file("token.json", scopes=['https://www.googleapis.com/auth/blogger'])
                          service = build('blogger', 'v3', credentials=creds, cache_discovery=False)
-                          upd = {'kind': 'blogger#post', 'id': blogger_post_id, 'content': fixed}  # post_id 변수명 맞추세요
-                          service.posts().update(blogId=blogger_blog_id, postId=blogger_post_id, body=upd, publish=True).execute()
-                          print("[FIX] Blogger click-to-body finalized")
+                         upd = {'kind': 'blogger#post', 'id': blogger_post_id, 'content': fixed}  # post_id 변수명 맞추세요
+                         service.posts().update(blogId=blogger_blog_id, postId=blogger_post_id, body=upd, publish=True).execute()
+                         print("[FIX] Blogger click-to-body finalized")
                 else:
                     print("[WARN] Blogger response missing id/url; skip finalize")
             except Exception as e:
