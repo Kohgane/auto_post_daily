@@ -4644,7 +4644,7 @@ def publish_blogger_with_image(blog_id, title, content, is_draft=False, hero_url
     body = {'kind': 'blogger#post', 'title': title, 'content': content}
     return service.posts().insert(blogId=blog_id, body=body, isDraft=is_draft, fetchImages=True).execute()
 
-def finalize_blogger_post(blog_id: str, post_id: str, post_url: str, html_bt: str) -> None:
+def finalize_blogger_post(blog_id: str, post_id: str, post_url: str, html_bt: str, category: str = "", title: str = "") -> None:
     """
     1) __SELF_URL__ → 실제 post_url + '#post-body'로 치환
     2) 첫 이미지가 <a>로 안 감싸져 있으면 감싸기 (post_url#post-body)
@@ -5698,7 +5698,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                         'if(!b){var img=a.querySelector("img");if(img){img.style.cursor="pointer";'
                         'img.addEventListener("click",function(){location.href="#post-body";});}}}catch(e){}})();</script>'
                     )
-                    def finalize_blogger_post(blog_id: str, post_id: str, post_url: str, html_bt: str) -> None:
+                    def finalize_blogger_post(blog_id: str, post_id: str, post_url: str, html_bt: str, category: str = "", title: str = "") -> None:
                          from google.oauth2.credentials import Credentials
                          from googleapiclient.discovery import build
                          target = f"{post_url}#post-body"
@@ -6034,7 +6034,7 @@ def hotfix_finalize_wordpress(site_url: str, username: str, app_password: str, p
 def hotfix_finalize_blogger(blog_id: str, post_id: str, post_url: str, html_bt: str) -> None:
     try:
         try:
-            finalize_blogger_post(blog_id, post_id, post_url, html_bt)  # type: ignore
+            finalize_blogger_post(blog_id, post_id, post_url, html_bt, category, title)  # type: ignore
             _hf_log("Blogger finalize (existing) ok")
             return
         except Exception:
@@ -6182,7 +6182,7 @@ def hotfix_finalize_wordpress(site_url: str, username: str, app_password: str, p
 def hotfix_finalize_blogger(blog_id: str, post_id: str, post_url: str, html_bt: str) -> None:
     try:
         try:
-            finalize_blogger_post(blog_id, post_id, post_url, html_bt)  # type: ignore
+            finalize_blogger_post(blog_id, post_id, post_url, html_bt, category, title)  # type: ignore
             _hf_log("Blogger finalize (existing) ok")
             return
         except Exception:
