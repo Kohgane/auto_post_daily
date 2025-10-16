@@ -5942,30 +5942,30 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
 
                 # === [게시 전 추가 블록: 워드프레스용] ===
                 sources = collect_multi_sources(title, kw=category, limit=6)
-                html_body += render_sources_block(sources)
+                body += render_sources_block(sources)
 
                 derived_keypoints = derived_keypoints if 'derived_keypoints' in locals() else []
-                html_body = append_korean_sections(html_body, title, derived_keypoints)
+                body = append_korean_sections(body, title, derived_keypoints)
 
                 if 'build_affiliate_block_hard' in globals():
-                    html_body = html_body.replace("{AFFILIATE_ITEMS}", build_affiliate_block_hard(category, coupang_links, amazon_links))
-                html_body = attach_affiliate_links(html_body, coupang_links, amazon_links)
+                    body = body.replace("{AFFILIATE_ITEMS}", build_affiliate_block_hard(category, coupang_links, amazon_links))
+                body = attach_affiliate_links(body, coupang_links, amazon_links)
                 # === [게시 전 추가 블록 끝] ===
           
                 # === [WP 게시 직전] 본문 강화 ===
                 # 1) 본문이 너무 짧으면(있으면) 길이 보강
-                html_body = _ensure_min_length(html_body, min_plain=1600) if '_ensure_min_length' in globals() else html_body
+                body = _ensure_min_length(body, min_plain=1600) if '_ensure_min_length' in globals() else body
                 # 2) 이미지 1장 이상 보장
-                html_body, _ = _ensure_one_img(html_body, q=title, title=title) if '_ensure_one_img' in globals() else (html_body, None)
+                body, _ = _ensure_one_img(body, q=title, title=title) if '_ensure_one_img' in globals() else (body, None)
 
                 # 4) 멀티소스 수집 결과가 있으면 출처 블록 추가
                 #    (네 파이프라인 변수명으로 바꾸세요: 아래처럼 기본값 처리해놨음)
                 sources = locals().get('collected_summaries', [])
-                html_body += render_sources_block(sources)
+                body += render_sources_block(sources)
 
                 # 5) 한글 요약 섹션 추가(derived_keypoints 있으면 사용)
                 points = locals().get('derived_keypoints', [])
-                html_body = append_korean_sections(html_body, title, points)
+                body = append_korean_sections(body, title, points)
 
                 # 6) 대표(썸네일) 이미지 업로드: unsplash면 폴백으로 교체해 업로드
                 hero_url = locals().get('hero_url', '') or ''
@@ -5985,15 +5985,15 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
             
                 # === [WP 게시 전] 본문 강화 & 대표이미지 준비 ===
                 # 0) 본문이 비었으면 빈 문자열로라도
-                html_body = html_body if isinstance(html_body, str) else (str(html_body) if html_body is not None else "")
+                body = body if isinstance(body, str) else (str(body) if body is not None else "")
 
                 # 1) 길이/이미지 최소 보장(있으면 사용)
-                html_body = _ensure_min_length(html_body, min_plain=1600) if '_ensure_min_length' in globals() else html_body
-                html_body, _ = _ensure_one_img(html_body, q=title, title=title) if '_ensure_one_img' in globals() else (html_body, None)
+                body = _ensure_min_length(body, min_plain=1600) if '_ensure_min_length' in globals() else body
+                body, _ = _ensure_one_img(body, q=title, title=title) if '_ensure_one_img' in globals() else (body, None)
 
                 # 2) 추천제품 카드 → 실제 카드 & 이미지에 외부링크
                 if 'build_affiliate_block_hard' in globals():
-                    html_body = html_body.replace("{AFFILIATE_ITEMS}", build_affiliate_block_hard(category, coupang_links, amazon_links))
+                    body = body.replace("{AFFILIATE_ITEMS}", build_affiliate_block_hard(category, coupang_links, amazon_links))
                 
                 # 3) 출처/한글요약 (네 파이프라인 변수명 있으면 사용, 없으면 안전통과)
                 def _render_sources_block(summaries: list) -> str:
@@ -6012,8 +6012,8 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                         return (html or "") + block
                     except Exception:
                         return html
-                html_body += _render_sources_block(locals().get('collected_summaries', []))
-                html_body = _append_korean_sections(html_body, title, locals().get('derived_keypoints', []))
+                body += _render_sources_block(locals().get('collected_summaries', []))
+                body = _append_korean_sections(body, title, locals().get('derived_keypoints', []))
 
                 # 4) 대표이미지 URL: unsplash면 폴백으로 교체
                 hero_url = locals().get('hero_url', '') or ''
@@ -6042,28 +6042,42 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 # === [WP pre-publish] body enrich & hero prepare ===
                 # 안전 문자열화
                 if not isinstance(html_body, str):
-                    html_body = "" if html_body is None else str(html_body)
+                    body = "" if body is None else str(body)
 
                 # 길이/이미지 최소 보장(있으면 사용)
                 if '_ensure_min_length' in globals():
-                    html_body = _ensure_min_length(html_body, min_plain=1600)
+                    body = _ensure_min_length(body, min_plain=1600)
                 if '_ensure_one_img' in globals():
                     html_body, _ = _ensure_one_img(html_body, q=title, title=title)
 
                 # 추천제품 카드 치환 + 이미지에 외부링크
                 if 'build_affiliate_block_hard' in globals():
-                    html_body = html_body.replace("{AFFILIATE_ITEMS}",
-                                                  build_affiliate_block_hard(category,
-                                                                             coupang_links if 'coupang_links' in locals() else {},
-                                                                             amazon_links if 'amazon_links' in locals() else {}))
-                html_body = attach_affiliate_links(html_body,
-                                                   coupang_links if 'coupang_links' in locals() else {},
-                                                   amazon_links if 'amazon_links' in locals() else {})
+                    body = body.replace("{AFFILIATE_ITEMS}",build_affiliate_block_hard(category,coupang_links if 'coupang_links' in locals() else {},amazon_links if 'amazon_links' in locals() else {}))
+                body = attach_affiliate_links(body,
+                                              coupang_links if 'coupang_links' in locals() else {},
+                                              amazon_links if 'amazon_links' in locals() else {})
 
                 # 대표 이미지 URL: Unsplash면 즉시 폴백
                 hero_url = (locals().get('hero_url', '') or '')
                 if (not hero_url) or ('source.unsplash.com' in hero_url):
                     hero_url = pick_hero_url(title)
+            
+                # 대표 이미지 URL 결정
+                hero_url = locals().get('hero_url', '') or ''
+                if (not hero_url) or ('source.unsplash.com' in hero_url.lower()):
+                # Unsplash 503 방지 — 폴백
+                    from re import sub as _rsub
+                    q = _rsub(r"\s+", "+", (title or "topic").strip())
+                    hero_url = f"https://picsum.photos/seed/{q}/1600/900.jpg"
+
+                # 업로드 (실패해도 계속 진행)
+                try:
+                    featured_id = upload_media_to_wp(cfg["wordpress"]["site_url"],
+                                                     cfg["wordpress"]["username"],
+                                                     cfg["wordpress"]["app_password"],
+                                                     hero_url, title)
+                except Exception:
+                    featured_id = None
 
                 # 미디어 업로드(폴백 리트라이)
                 try:
@@ -6081,11 +6095,120 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                     except Exception:
                         featured_id = None
                 # === [/WP pre-publish] ===
+                # 함수 맨 위 (WP 게시 함수/블록 안)
+                body = (html_body if 'html_body' in globals() else "")
                 # 발행
-                res = publish_wordpress_rest(cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
-                                             cfg["wordpress"]["username"], cfg["wordpress"]["app_password"],
-                                             title, html_wp, status=cfg["wordpress"]["default_status"],
-                                             slug=slug, featured_media=featured_id, strip_scripts=True)
+                # === WP PUBLISH (DROP-IN, replace your existing publish block) ===
+                # 0) 원본은 건드리지 않고 로컬 복사본으로 가공
+                body_wp = str(html_wp or "")
+
+                # 1) 품질 보강(함수 있으면 사용)
+                try:
+                    body_wp = strengthen_body_for_quality(body_wp, category, title)
+                except Exception:
+                    pass
+                if '_ensure_min_length' in globals():
+                    body_wp = _ensure_min_length(body_wp, min_plain=1600)
+                if '_ensure_one_img' in globals():
+                    body_wp, _ = _ensure_one_img(body_wp, q=title, title=title)
+
+                # 2) 추천제품 카드 → 실제 카드, 이후 이미지에 외부링크 강제
+                try:
+                    if 'build_affiliate_block_hard' in globals():
+                        body_wp = body_wp.replace(
+                            "{AFFILIATE_ITEMS}",
+                            build_affiliate_block_hard(
+                                category if 'category' in locals() else "",
+                                coupang_links if 'coupang_links' in locals() else {},
+                                amazon_links if 'amazon_links' in locals() else {}
+                            )
+                        )
+                    if 'attach_affiliate_links' in globals():
+                        body_wp = attach_affiliate_links(
+                            body_wp,
+                            coupang_links if 'coupang_links' in locals() else {},
+                            amazon_links if 'amazon_links' in locals() else {}
+                        )
+                except Exception as e:
+                    print("[WARN] affiliate enrich skipped:", e)
+
+                # 3) 출처/요약(있으면) 추가
+                try:
+                    if 'render_sources_block' in globals():
+                        body_wp += render_sources_block(locals().get('collected_summaries', []))
+                    if 'append_korean_sections' in globals():
+                        body_wp = append_korean_sections(body_wp, title, locals().get('derived_keypoints', []))
+                except Exception as e:
+                    print("[WARN] sources/summary skipped:", e)
+
+                # 4) 대표 이미지 URL 확정: Unsplash면 업로드 전에 폴백으로 교체
+                hero_url_fixed = (locals().get('hero_url', '') or '')
+                if (not hero_url_fixed) or ('source.unsplash.com' in hero_url_fixed.lower()):
+                    # 안전 폴백 (네가 만든 pick_hero_url이 있다면 그걸 써도 됨)
+                    import re as _re
+                    _seed = _re.sub(r"\s+", "+", (title or "topic").strip())
+                    hero_url_fixed = f"https://picsum.photos/seed/{_seed}/1600/900.jpg"
+
+                # 5) 대표이미지 업로드(실패해도 계속 진행)
+                featured_id = None
+                try:
+                    featured_id = upload_media_to_wp(
+                        cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
+                        cfg["wordpress"]["username"],
+                        cfg["wordpress"]["app_password"],
+                        hero_url_fixed,
+                        title
+                    )
+                except Exception as e:
+                    print("[WARN] upload media failed:", e)
+
+                # 6) 실제 발행: ✨ 여기에서 반드시 body_wp를 넣는다 (html_wp 아님!)
+                res = publish_wordpress_rest(
+                    cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
+                    cfg["wordpress"]["username"], cfg["wordpress"]["app_password"],
+                    title, body_wp,
+                    status=cfg["wordpress"]["default_status"],
+                    slug=slug, featured_media=featured_id, strip_scripts=True
+                )
+
+                # 7) 게시 직후: 썸네일/첫 문단 클릭 → 본문(#post-body) 점프 보장
+                try:
+                    post_url = (res.get("link") if isinstance(res, dict) else "") or ""
+                    if post_url:
+                        # 앵커 보장 + 첫 이미지/첫 문단 래핑
+                        def _ensure_post_body_anchor(h: str) -> str:
+                            return h if 'id="post-body"' in (h or "") else '<div id="post-body"></div>\n' + (h or "")
+                        def _wrap_first_img(h: str, href: str) -> str:
+                            import re
+                            m = re.search(r'(<img\b[^>]*>)', h or "", flags=re.I|re.S)
+                            if not m: return h or ""
+                            img = m.group(1); before, after = (h or "")[:m.start()], (h or "")[m.end():]
+                            if before.rsplit("<",1)[-1].lower().startswith(("a ","a>")): return h or ""
+                            return before + f'<a href="{href}" rel="noopener">{img}</a>' + after
+                        def _wrap_first_p(h: str, href: str) -> str:
+                            import re
+                            m = re.search(r'(<p\b[^>]*>)(.*?)(</p>)', h or "", flags=re.I|re.S)
+                            if not m: return h or ""
+                            p1, inner, p2 = m.groups()
+                            if "<a " in inner.lower(): return h or ""
+                            return (h or "")[:m.start()] + p1 + f'<a href="{href}" rel="noopener">{inner}</a>' + p2 + (h or "")[m.end():]
+
+                        fixed = _ensure_post_body_anchor(body_wp)
+                        fixed = _wrap_first_img(fixed, post_url + "#post-body")
+                        fixed = _wrap_first_p(fixed,   post_url + "#post-body")
+        # 대표 업로드 실패 시 본문 맨 위에 폴백 이미지 1장 보강
+                        if not featured_id:
+                            fixed = f'<p><img src="{hero_url_fixed}" alt="hero" style="max-width:100%;height:auto;border-radius:12px"/></p>' + fixed
+
+                        update_wordpress_post_content(
+                            cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
+                            cfg["wordpress"]["username"], cfg["wordpress"]["app_password"],
+                            (res["id"] if isinstance(res, dict) else res),
+                            fixed
+                        )
+                except Exception as e:
+                    print("[WARN] WP finalize failed:", e)
+                # === /WP PUBLISH (DROP-IN) ===
                 # === [WP post-publish] thumbnail/intro click -> #post-body ===
                 try:
                    post_url = (wp_post.get("link") if isinstance(wp_post, dict) else "") or ""
@@ -6111,8 +6234,10 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                        fixed = _wrap_first_img(fixed, post_url + "#post-body")
                        fixed = _wrap_first_p(fixed,   post_url + "#post-body")
                        if not featured_id:
-                           fixed = f'<p><img src="{pick_hero_url(title)}" alt="hero" style="max-width:100%;height:auto;border-radius:12px"/></p>' + fixed
-
+                           # 대표 업로드 실패 시 인라인 보강
+                            from re import sub as _rsub
+                            q = _rsub(r"\s+", "+", (title or "topic").strip())
+                            fixed = f'<p><img src="https://picsum.photos/seed/{q}/1600/900.jpg" alt="hero"/></p>' + fixed
                        update_wordpress_post_content(cfg["wordpress"]["site_url"],
                                                      cfg["wordpress"]["username"],
                                                      cfg["wordpress"]["app_password"],
@@ -6234,8 +6359,15 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 try:
                     post_url = bt_post  # 네 코드에서 게시 후 URL 변수명 (다르면 맞게 바꿔)
                     target = f"{post_url}#post-body"
+                    html_bt = ('' if html_bt is None else str(html_bt))
+                    if 'id="post-body"' not in html_bt:
+                        html_bt = '<div id="post-body"></div>\n' + html_bt
+                    # 이미지/첫 문단 래핑 (위 WP용 래퍼 함수 그대로 재사용)
+                    html_bt = _wrap_first_img_with_link(html_bt, target)
+                    html_bt = _wrap_first_p_with_link(html_bt,   target)
+                     
                     def _ensure_post_body_anchor(html: str) -> str:
-                         return html if 'id="post-body"' in (html or "") else '<div id="post-body"></div>\n' + (html or "")
+                        return html if 'id="post-body"' in (html or "") else '<div id="post-body"></div>\n' + (html or "")
                     def _wrap_first_img_with_link(html: str, href: str) -> str:
                         import re
                         m = re.search(r'(<img\b[^>]*>)', html or "", flags=re.IGNORECASE|re.DOTALL)
