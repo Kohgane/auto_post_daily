@@ -5888,7 +5888,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 print("WP(REST) OK:", wp_url)
 
                  # 발행 후: 보호 해제 + self 링크 치환
-                 if wp_id and wp_url:
+                if wp_id and wp_url:
                     wp_url = (res.get("link") if isinstance(res, dict) else "") or ""
                     if wp_url:
                         try:
