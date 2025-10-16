@@ -5626,13 +5626,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
 
     # 보호(외부 a 인코딩) → 템플릿 삽입
     html_safe = protect_affiliate_anchors(html)
-    # collected_summaries / derived_keypoints 변수명은 네 파이프라인에 맞춰 치환
-    html_bt += _render_sources_block(collected_summaries)         # ← 출처 리스트
-    html_bt += _render_our_take(category, title, derived_keypoints)  # ← 너&나 결론(요약)
-    # place_query를 어디서 얻는지:
-    # - 카테고리별 config, 포스트 메타, 키워드에서 파생 등 네가 가진 값 사용
-    if category in ("travel", "k-cafe", "local"):
-        html_bt += render_map_embed(place_query)  # place_query 변수명 맞춰서 넣기
+    
     # WordPress 사본
     html_wp = _prepare_platform_html(html_safe, "wp")
     html_wp = inject_ads_and_affiliates(
