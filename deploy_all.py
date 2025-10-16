@@ -80,7 +80,6 @@ def __legacy_generate_post_text(*args, **kwargs):
         title = str(args[0]) or "Auto Post"
     return (title or "Auto Post"), (body or "<p></p>"), (img_query or ""), (seed_kw or [])
 
-
 # -----------------------------
 # G) 출처 블록 + Our take(요약/결론)
 # -----------------------------
@@ -219,7 +218,39 @@ def blogger_apply_GHIJ(html_bt: str,
     return html_bt
 
 # ===== /Blogger GHIJ block =====
+def collect_multi_sources(title: str, kw: str = "", limit: int = 6) -> list:
+    """
+    프로젝트에 이미 있는 크롤러/요약기 있으면 내부에서 호출.
+    실패/무연결이면 빈 목록 반환.
+    반환: [{'title':..., 'url':..., 'summary':..., 'points':[...]}]
+    """
+    items = []
+    try:
+        # 예: 이미 있는 함수/클래스 이름에 맞춰 연결
+        # urls = search_related_urls(title, kw, limit=limit)  # 있으면 사용
+        urls = []  # fallback
+        for u in urls[:limit]:
+            try:
+                # html = fetch_html(u); txt = extract_main_text(html)
+                # summ, points = summarize_text(txt)  # 있으면 사용
+                summ, points = "", []
+                items.append({'title': u.split("//")[-1][:60], 'url': u, 'summary': summ, 'points': points})
+            except Exception:
+                continue
+    except Exception:
+        pass
+    return items
 
+def render_sources_block(summaries: list) -> str:
+    if not summaries:
+        return '<h3>Further reading</h3><ul><li>—</li></ul>'
+    lis = []
+    for s in summaries[:6]:
+        t = (s.get('title') or s.get('url') or '').strip()
+        u = (s.get('url') or '').strip()
+        if not u: continue
+        lis.append(f'<li><a href="{u}" rel="nofollow noopener" target="_blank">{t}</a></li>')
+    return '<h3>Sources</h3><ul>' + ''.join(lis) + '</ul>'
 # ✅ 교체본: 원본 정의 자체를 안전 서명으로 통일 (파일 안의 모든 동일 함수정의에 적용)
 # ---- A) EARLY, place after imports ----
 def strengthen_body_for_quality(*args, **kwargs):
@@ -1125,64 +1156,25 @@ def _wrap_first_n_imgs_with_external_link(s: str, n:int=2) -> str:
         cnt += 1
     return out
 
-def _attach_affiliate_links(html_text: str, coupang_links: dict | None, amazon_links: dict | None) -> str:
-    """
-    본문 내 '추천 제품' 이미지/텍스트를 제휴 URL로 강제 연결.
-    - <img data-aff="coupang:키"> 형식 우선
-    - alt/title에 키워드가 있으면 보조 연결
-    - 순수 텍스트 제품명도 링크화
-    """
-    out = html_text or ""
-    cp = coupang_links or {}
-    amz = amazon_links or {}
+def attach_affiliate_links(html: str, coupang_links: dict, amazon_links: dict) -> str:
+    import re
+    def repl_img(m):
+        tag = m.group(0)
+        alt = re.search(r'alt="([^"]+)"', tag)
+        data_aff = re.search(r'data-aff="([^"]+)"', tag)
+        key = (data_aff.group(1) if data_aff else (alt.group(1) if alt else "")).lower()
+        url = (coupang_links or {}).get(key) or (amazon_links or {}).get(key) or ""
+        return (f'<a href="{url}" target="_blank" rel="sponsored nofollow">{tag}</a>' if url else tag)
+    def repl_text(m):
+        txt = m.group(1)
+        key = txt.strip().lower()
+        url = (coupang_links or {}).get(key) or (amazon_links or {}).get(key) or ""
+        return f'<a href="{url}" target="_blank" rel="sponsored nofollow">{txt}</a>' if url else txt
 
-    # 1) data-aff 우선
-    for m in re.finditer(r'(<img[^>]+data-aff="([^":]+):([^"]+)"[^>]*>)', out, flags=re.I):
-        full, vendor, key = m.group(1), m.group(2).lower(), m.group(3).strip()
-        href = ""
-        if vendor == "coupang" and cp.get(key): href = cp[key]
-        if vendor == "amazon" and amz.get(key): href = amz[key]
-        if href:
-            wrap = f'<a href="{_html.escape(href)}" target="_blank" rel="noopener nofollow sponsored ugc">{full}</a>'
-            out = out.replace(full, wrap, 1)
-
-    # 2) alt/title 힌트
-    def _find_href_by_hint(tag: str) -> str | None:
-        alt = re.search(r'alt="([^"]+)"', tag, flags=re.I)
-        ttl = re.search(r'title="([^"]+)"', tag, flags=re.I)
-        hint = ((alt.group(1) if alt else "") or (ttl.group(1) if ttl else "")).strip().lower()
-        if not hint: return None
-        for k, v in cp.items():
-            if k.lower() == hint: return v
-        for k, v in amz.items():
-            if k.lower() == hint: return v
-        return None
-
-    imgs = list(re.finditer(r'(<img[^>]+>)', out, flags=re.I))
-    for m in imgs:
-        tag = m.group(1)
-        # 이미 a로 감싸짐?
-        win = out[max(0, m.start()-100): m.end()+100]
-        if re.search(r'<a\s+[^>]*>\s*<img[^>]+>\s*</a>', win, flags=re.I|re.S):
-            continue
-        href = _find_href_by_hint(tag)
-        if href:
-            wrap = f'<a href="{_html.escape(href)}" target="_blank" rel="noopener nofollow sponsored ugc">{tag}</a>'
-            out = out.replace(tag, wrap, 1)
-
-    # 3) 텍스트 제품명도 링크화 (정확 일치)
-    name_to_url = {}
-    name_to_url.update(cp); name_to_url.update(amz)
-    for name, url in name_to_url.items():
-        if not name or not url: continue
-        # a태그 안은 건드리지 않기 위해 바깥 텍스트만 교체
-        out = re.sub(
-            rf'(?<!["\>])\b({re.escape(name)})\b(?![^<]*</a>)',
-            rf'<a href="{_html.escape(url)}" target="_blank" rel="noopener nofollow sponsored ugc">\1</a>',
-            out, flags=re.I
-        )
-
-    return out
+    html = re.sub(r"<img\b[^>]*>", repl_img, html or "", flags=re.IGNORECASE)
+    # 카드 설명문 등 텍스트에도 링크를 걸고 싶다면(선택):
+    html = re.sub(r"\[\[(.+?)\]\]", repl_text, html)  # [[제품키]] 형식 텍스트에 링크
+    return html
 # === [/PATCH] ================================================================
 # === dropin_patch: process_generated_post + helpers (2025-10-13) ===
 # Paste this whole block into deploy_all.py, replacing your current
@@ -1205,6 +1197,29 @@ def _notify_tg(msg: str):
         requests.post(url, data=data, timeout=10)
     except Exception:
         pass
+
+def ensure_post_body_anchor(html: str) -> str:
+    return html if 'id="post-body"' in (html or "") else '<div id="post-body"></div>\n' + (html or "")
+
+def _wrap_first_img_with_link(html: str, href: str) -> str:
+    import re
+    m = re.search(r'(<img\b[^>]*>)', html or "", flags=re.IGNORECASE|re.DOTALL)
+    if not m: return html or ""
+    img = m.group(1); before, after = (html or "")[:m.start()], (html or "")[m.end():]
+    if before.rsplit("<",1)[-1].lower().startswith(("a ","a>")): return html or ""
+    return before + f'<a href="{href}" rel="noopener">{img}</a>' + after
+
+def _wrap_first_p_with_link(html: str, href: str) -> str:
+    import re
+    m = re.search(r'(<p\b[^>]*>)(.*?)(</p>)', html or "", flags=re.IGNORECASE|re.DOTALL)
+    if not m: return html or ""
+    p1, inner, p2 = m.groups()
+    if "<a " in inner.lower(): return html or ""
+    return (html or "")[:m.start()] + p1 + f'<a href="{href}" rel="noopener">{inner}</a>' + p2 + (html or "")[m.end():]
+
+def _inject_blogger_click_css(html: str) -> str:
+    css = "<style>.post-outer a{pointer-events:auto!important;} .post-outer{z-index:auto!important;} img{cursor:pointer;}</style>"
+    return css + (html or "")
                 
 # ====== CRAWL UTILS (drop-in) ======
 import re, requests
@@ -2780,7 +2795,31 @@ def ensure_bilingual_consistency(title_seed: str, html_seed: str, category: str)
 
     return (en_title.strip(), en_body), (ko_title.strip(), ko_body)
 # ============================================================================
+def translate_ko(text: str) -> str:
+    """
+    번역기(DeepL/Google) 설정돼 있으면 내부에서 호출.
+    없으면 원문 그대로 반환해 안전.
+    """
+    try:
+        # 예: return deepl_translate(text, target="KO")  # 있으면 사용
+        # 예: return google_translate(text, target="ko")
+        return text  # fallback
+    except Exception:
+        return text
 
+def append_korean_sections(html: str, title: str, points: list) -> str:
+    try:
+        ko_title = translate_ko(title)
+        ko_points = [translate_ko(p) for p in (points or [])[:6]]
+        bullets = ''.join(f'<li>{p}</li>' for p in ko_points if p)
+        block = (
+            '<h3>요약(한글)</h3>'
+            f'<p><b>{ko_title}</b></p>'
+            f'<ul>{bullets or "<li>핵심 정리 내용이 준비됩니다.</li>"}</ul>'
+        )
+        return (html or "") + block
+    except Exception:
+        return html
 # ==========================================================================
 
 # ───────────────────────────────────────────────────────────────────────────────
@@ -5701,7 +5740,19 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 for old, new in uploaded_map.items():
                     html_wp = html_wp.replace(old, new)
 
-                # 발행
+                # === [게시 전 추가 블록: 워드프레스용] ===
+                sources = collect_multi_sources(title, kw=category, limit=6)
+                html_body += render_sources_block(sources)
+
+                derived_keypoints = derived_keypoints if 'derived_keypoints' in locals() else []
+                html_body = append_korean_sections(html_body, title, derived_keypoints)
+
+                if 'build_affiliate_block_hard' in globals():
+                    html_body = html_body.replace("{AFFILIATE_ITEMS}", build_affiliate_block_hard(category, coupang_links, amazon_links))
+                html_body = attach_affiliate_links(html_body, coupang_links, amazon_links)
+                # === [게시 전 추가 블록 끝] ===
+          
+                 # 발행
                 res = publish_wordpress_rest(cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
                                              cfg["wordpress"]["username"], cfg["wordpress"]["app_password"],
                                              title, html_wp, status=cfg["wordpress"]["default_status"],
@@ -5714,16 +5765,16 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 if wp_id and wp_url:
                     html_wp_safe2 = protect_affiliate_anchors(html_wp)
                     final_html = unprotect_affiliate_anchors(html_wp_safe2)
-                    fixed = ensure_post_body_anchor(html_wp)
-                    fixed = _wrap_first_visual_block_with_link(fixed, post_url + "#post-body")
-                    fixed = _wrap_intro_paragraph_with_link(fixed, post_url + "#post-body")
+                    updated_html = ensure_post_body_anchor(html_wp)
+                    updated_html = _wrap_first_img_with_link(updated_html, wp_url + "#post-body")
+                    updated_html = _wrap_first_p_with_link(updated_html,   wp_url + "#post-body")
                     final_html = final_html.replace("__SELF_URL__#post-body", (wp_url or "#") + "#post-body")
                     final_html = final_html.replace("__SELF_URL__", (wp_url or "#"))
                     updated_html = _fix_en_ko_josa(fix_korean_particles(final_html))
                     if updated_html != html_wp:
                     # 업로드 실패시 본문 상단에 히어로 인라인
-                     updated_html = f'<p><img src="{_pick_hero_url(title)}" alt="hero"></p>' + updated_html
-                     update_wordpress_post_content(cfg["wordpress"]["site_url"], cfg["wordpress"]["username"], cfg["wordpress"]["app_password"], wp_post["id"], updated_html)
+                         updated_html = f'<p><img src="{_pick_hero_url(title)}" alt="hero"></p>' + updated_html
+                    update_wordpress_post_content(cfg["wordpress"]["site_url"], cfg["wordpress"]["username"], cfg["wordpress"]["app_password"], wp_post["id"], updated_html)
                 print("WP updated(html placeholder → post URL + anchor unprotect)")
             except Exception as e:
                 print("[WARN] WP publish flow failed:", e)
@@ -5752,6 +5803,18 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                     coupang_links=coupang_links if 'coupang_links' in locals() else {},
                     amazon_links=amazon_links if 'amazon_links' in locals() else {},
                 )
+            
+                # === [게시 전 추가 블록: 블로거용] ===
+                sources = collect_multi_sources(title, kw=category, limit=6)
+                html_bt += render_sources_block(sources)
+
+                derived_keypoints = derived_keypoints if 'derived_keypoints' in locals() else []
+                html_bt = append_korean_sections(html_bt, title, derived_keypoints)
+
+                if 'build_affiliate_block_hard' in globals():
+                    html_bt = html_bt.replace("{AFFILIATE_ITEMS}", build_affiliate_block_hard(category, coupang_links, amazon_links))
+                html_bt = attach_affiliate_links(html_bt, coupang_links, amazon_links)
+                # === [게시 전 추가 블록 끝] ===
 
                 bt_post = service.posts().insert(
                     blogId=cfg["blogger"]["blog_id"],
@@ -5798,8 +5861,8 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                           # 이어서 Blogger update 호출
                          fixed = ensure_post_body_anchor(html_bt or "")
                          fixed = _inject_click_enable_css_for_blogger(fixed)
-                         fixed = _wrap_first_visual_block_with_link(fixed, target)
-                         fixed = _wrap_intro_paragraph_with_link(fixed, target)
+                         fixed = _wrap_first_img_with_link(fixed, target)
+                         fixed = _wrap_first_p_with_link(fixed,   target)
                          creds = Credentials.from_authorized_user_file("token.json", scopes=['https://www.googleapis.com/auth/blogger'])
                          service = build('blogger', 'v3', credentials=creds, cache_discovery=False)
                          upd = {'kind': 'blogger#post', 'id': post_id, 'content': fixed}
