@@ -3323,9 +3323,6 @@ def build_affiliate_block_hard(category: str, coupang_links: dict, amazon_links:
         return ""
     return '<h2>추천 제품</h2>' + "\n".join(cards)
 
-# 카드 출력 후 강제 링크 부여(2줄)
-html_bt = _attach_affiliate_links(html_bt, coupang_links, amazon_links)
-
 def _pick_image_for_product(keyword: str):
     """간단 이미지 소스(오픈 API 실패 대비)."""
     # Openverse/Unsplash를 직접 쓰면 400/503가 뜨는 환경이 있으므로 안전 폴백
