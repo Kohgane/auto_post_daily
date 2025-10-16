@@ -3224,8 +3224,8 @@ def _attach_affiliate_links(html: str, coupang_links: dict, amazon_links: dict) 
     return re.sub(r"<img\b[^>]*>", repl, html or "", flags=re.IGNORECASE)
 
 # 카드 출력 후 강제 링크 부여(2줄)
-html_body = html_body.replace("{AFFILIATE_ITEMS}", build_affiliate_block_hard(category, coupang_links, amazon_links)) if 'build_affiliate_block_hard' in globals() else html_body
-html_body = _attach_affiliate_links(html_body, coupang_links, amazon_links)
+html_bt = html_bt.replace("{AFFILIATE_ITEMS}", build_affiliate_block_hard(category, coupang_links, amazon_links)) if 'build_affiliate_block_hard' in globals() else html_bt
+html_bt = _attach_affiliate_links(html_bt, coupang_links, amazon_links)
 
 def _pick_image_for_product(keyword: str):
     """간단 이미지 소스(오픈 API 실패 대비)."""
@@ -5557,7 +5557,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     # place_query를 어디서 얻는지:
     # - 카테고리별 config, 포스트 메타, 키워드에서 파생 등 네가 가진 값 사용
     if category in ("travel", "k-cafe", "local"):
-        html_body += render_map_embed(place_query)  # place_query 변수명 맞춰서 넣기
+        html_bt += render_map_embed(place_query)  # place_query 변수명 맞춰서 넣기
     # WordPress 사본
     html_wp = _prepare_platform_html(html_safe, "wp")
     html_wp = inject_ads_and_affiliates(
@@ -5586,7 +5586,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     )
     html_bt = inject_adsense_balanced(html_bt, ads_client, ads_slot, max_ads=2)
     ads_client = cfg.get("adsense", {}).get("client", "")
-    html_bt = inject_adsense_safe(html_body, ads_client, platform="blogger")
+    html_bt = inject_adsense_safe(html_bt, ads_client, platform="blogger")
     # KO 폴리싱 + 클릭 전처리
     def _polish_ko_only(s): 
         return _apply_to_ko_segment(s, polish_korean_text_block)
@@ -5596,9 +5596,9 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     html_bt = _polish_ko_only(html_bt)
 
     # 본문 이미지 URL들을 Cloudinary로 치환(이미 유틸 있으면 그대로 호출)
-    html_bt = replace_imgs_to_cloudinary(html_body, cfg["cloudinary"]) if 'replace_imgs_to_cloudinary' in globals() else html_body
-    html_bt = _ensure_min_length(html_body, min_plain=1600) if '_ensure_min_length' in globals() else html_body
-    html_bt, _ = _ensure_one_img(html_body, q=title, title=title) if '_ensure_one_img' in globals() else (html_body, None)
+    html_bt = replace_imgs_to_cloudinary(html_bt, cfg["cloudinary"]) if 'replace_imgs_to_cloudinary' in globals() else html_bt
+    html_bt = _ensure_min_length(html_bt, min_plain=1600) if '_ensure_min_length' in globals() else html_bt
+    html_bt, _ = _ensure_one_img(html_bt, q=title, title=title) if '_ensure_one_img' in globals() else (html_by, None)
 
     html_bt = ensure_post_body_anchor(html_bt)
     html_bt = _inject_click_enable_css_for_blogger(html_bt)
