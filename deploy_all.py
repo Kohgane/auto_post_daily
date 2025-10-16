@@ -53,7 +53,14 @@ html_bt   = globals().get("html_bt", "")
 title     = globals().get("title", "Auto Post")
 category  = globals().get("category", "")
 
-# strengthen_body_for_quality 래퍼 (인자 꼬여도 안전)
+# ===== SAFE CORE (paste once below imports) =====
+import re as _re
+
+# (1) 미정의/None이라도 절대 터지지 않는 HTML 보장자
+def safe_html(s) -> str:
+    return s if isinstance(s, str) else ("" if s is None else str(s))
+
+# (2) strengthen_body_for_quality 어떤 인자여도 안전
 try:
     _orig_strengthen = strengthen_body_for_quality
 except NameError:
@@ -66,14 +73,13 @@ def strengthen_body_for_quality(*args, **kwargs):
     try:
         return _orig_strengthen(h, c, t)
     except Exception:
-        return h
+        return safe_html(h)
 
-# 대표 이미지 폴백 (Unsplash 503 회피)
-import re as _re
+# (3) 대표 이미지 폴백: Unsplash 금지 → 안정 소스
 def pick_hero_url(topic: str) -> str:
     q = _re.sub(r"\s+", "+", (topic or "topic").strip())
     return f"https://picsum.photos/seed/{q}/1600/900.jpg"
-# ===== /PATCH A =====
+# ===== /SAFE CORE =====
 
 # ===== Blogger GHIJ integrated block (safe) =====
 
@@ -193,7 +199,6 @@ def _render_our_take(category: str, title: str, keypoints: list) -> str:
         '<p><i>Editor’s note:</i> We combined multiple reputable sources and focused on what’s usable now.</p>'
     )
 
-
 # -----------------------------
 # H) 지도 위젯 (에러 시 링크 폴백)
 # -----------------------------
@@ -231,7 +236,6 @@ def inject_adsense_safe(html: str, adsense_client: str, platform: str) -> str:
         return (html or "") + block
     except Exception:
         return html
-
 
 # -----------------------------
 # F 보완) 추천제품 이미지 → 외부링크 강제 (쿠팡/아마존)
@@ -419,6 +423,104 @@ def _rss(url: str, limit: int = 6):
     except Exception as e:
         print("[WARN] _rss fail:", e)
     return out
+
+# ===== WP SAFE PUBLISH (drop-in) =====
+def _wp_attach_affiliate_links(html: str, coupang_links: dict, amazon_links: dict) -> str:
+    import re
+    def repl(m):
+        tag = m.group(0)
+        alt = re.search(r'alt="([^"]+)"', tag)
+        data_aff = re.search(r'data-aff="([^"]+)"', tag)
+        key = (data_aff.group(1) if data_aff else (alt.group(1) if alt else "")).lower()
+        url = (coupang_links or {}).get(key) or (amazon_links or {}).get(key) or ""
+        return (f'<a href="{url}" target="_blank" rel="sponsored nofollow">{tag}</a>' if url else tag)
+    return re.sub(r"<img\b[^>]*>", repl, safe_html(html), flags=re.IGNORECASE)
+
+def _ensure_post_body_anchor(html: str) -> str:
+    h = safe_html(html)
+    return h if 'id="post-body"' in h else '<div id="post-body"></div>\n' + h
+
+def _wrap_first_img_with_link(html: str, href: str) -> str:
+    import re
+    h = safe_html(html)
+    m = re.search(r'(<img\b[^>]*>)', h, flags=re.I|re.S)
+    if not m: return h
+    img = m.group(1); before, after = h[:m.start()], h[m.end():]
+    if before.rsplit("<",1)[-1].lower().startswith(("a ","a>")): return h
+    return before + f'<a href="{href}" rel="noopener">{img}</a>' + after
+
+def _wrap_first_p_with_link(html: str, href: str) -> str:
+    import re
+    h = safe_html(html)
+    m = re.search(r'(<p\b[^>]*>)(.*?)(</p>)', h, flags=re.I|re.S)
+    if not m: return h
+    p1, inner, p2 = m.groups()
+    if "<a " in inner.lower(): return h
+    return h[:m.start()] + p1 + f'<a href="{href}" rel="noopener">{inner}</a>' + p2 + h[m.end():]
+
+def publish_wordpress_rest_safe(cfg, title, html_body_in, hero_url_in="", category="", coupang_links=None, amazon_links=None):
+    # 0) 안전 문자열화 + 품질 보강(있으면)
+    body = safe_html(html_body_in)
+    if '_ensure_min_length' in globals():
+        body = _ensure_min_length(body, min_plain=1600)
+    if '_ensure_one_img' in globals():
+        body, _ = _ensure_one_img(body, q=title, title=title)
+
+    # 1) 추천제품 카드 치환 + 이미지 외부링크
+    if 'build_affiliate_block_hard' in globals():
+        body = body.replace("{AFFILIATE_ITEMS}", build_affiliate_block_hard(category, coupang_links or {}, amazon_links or {}))
+    body = _wp_attach_affiliate_links(body, coupang_links or {}, amazon_links or {})
+
+    # 2) 대표 이미지 URL 확정 (Unsplash면 즉시 교체)
+    hero_url = safe_html(hero_url_in)
+    if (not hero_url) or ('source.unsplash.com' in hero_url.lower()):
+        hero_url = pick_hero_url(title)
+
+    # 3) 미디어 업로드 시도(실패해도 계속 진행)
+    try:
+        featured_id = upload_media_to_wp(cfg["wordpress"]["site_url"],
+                                         cfg["wordpress"]["username"],
+                                         cfg["wordpress"]["app_password"],
+                                         hero_url, title)
+    except Exception:
+        try:
+            featured_id = upload_media_to_wp(cfg["wordpress"]["site_url"],
+                                             cfg["wordpress"]["username"],
+                                             cfg["wordpress"]["app_password"],
+                                             pick_hero_url(title), title)
+        except Exception:
+            featured_id = None
+
+    # 4) 실제 게시 (원래 함수 재사용)
+    wp_post = publish_wordpress_rest_safe(
+        cfg=cfg,
+        title=title,
+        html_body_in=html_body if 'html_body' in locals() else (html_wp if 'html_wp' in locals() else ""),
+        hero_url_in=hero_url if 'hero_url' in locals() else "",
+        category=category if 'category' in locals() else "",
+        coupang_links=coupang_links if 'coupang_links' in locals() else {},
+        amazon_links=amazon_links if 'amazon_links' in locals() else {}
+    )
+
+    # 5) 게시 직후: 썸네일/첫 문단 클릭 → #post-body 점프 강제
+    try:
+        post_url = (wp_post.get("link") if isinstance(wp_post, dict) else "") or ""
+        if post_url:
+            fixed = _ensure_post_body_anchor(body)
+            fixed = _wrap_first_img_with_link(fixed, post_url + "#post-body")
+            fixed = _wrap_first_p_with_link(fixed,   post_url + "#post-body")
+            if not featured_id:
+                fixed = f'<p><img src="{pick_hero_url(title)}" alt="hero"/></p>' + fixed
+            update_wordpress_post_content(cfg["wordpress"]["site_url"],
+                                          cfg["wordpress"]["username"],
+                                          cfg["wordpress"]["app_password"],
+                                          (wp_post["id"] if isinstance(wp_post, dict) else wp_post),
+                                          fixed)
+    except Exception as e:
+        print("[WARN] WP finalize failed:", e)
+
+    return wp_post
+# ===== /WP SAFE PUBLISH =====
 
 # ==== DROP-IN: simple crawler via Google News RSS ====
 def _rss_search(q: str, n: int = 6):
