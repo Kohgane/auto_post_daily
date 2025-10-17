@@ -6534,16 +6534,16 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
 
                 # === Blogger finalize: click-to-body & telegram (DROP-IN) ===
                 try:
-                     C=GET_CFG()
-                     bt_post_id=bt_post.get("id"); blogger_url=bt_post.get("url") or ""
-                     html_bt_fixed=ensure_post_body_anchor(safe_html(html_bt))
-                     target=blogger_url.rstrip('/')+'#post-body'
-                     html_bt_fixed=wrap_first_img_with_link(html_bt_fixed,target)
-                     html_bt_fixed=wrap_first_p_with_link(html_bt_fixed,target)
-                     service.posts().update(blogId=C["blogger"]["blog_id"],postId=bt_post_id,
-                         body={"content":html_bt_fixed},publish=True).execute()
-                     tg_send(f"✅ Blogger OK: {target}")
-                 except Exception as e: print("[Blogger finalize fail]",e)
+                    C=GET_CFG()
+                    bt_post_id=bt_post.get("id"); blogger_url=bt_post.get("url") or ""
+                    html_bt_fixed=ensure_post_body_anchor(safe_html(html_bt))
+                    target=blogger_url.rstrip('/')+'#post-body'
+                    html_bt_fixed=wrap_first_img_with_link(html_bt_fixed,target)
+                    html_bt_fixed=wrap_first_p_with_link(html_bt_fixed,target)
+                    service.posts().update(blogId=C["blogger"]["blog_id"],postId=bt_post_id,
+                        body={"content":html_bt_fixed},publish=True).execute()
+                    tg_send(f"✅ Blogger OK: {target}")
+                except Exception as e: print("[Blogger finalize fail]",e)
                 # === /Blogger finalize ===
                 # === Blogger finalize: click-to-body & telegram (DROP-IN) ===
                 try:
