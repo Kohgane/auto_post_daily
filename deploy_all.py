@@ -6379,10 +6379,10 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                                     coupang_links if 'coupang_links' in locals() else {},
                                     amazon_links if 'amazon_links' in locals() else {})
                                     # 번역/요약이 있어도 어색함 줄이기
-                         body_wp = body_wp.replace("  ", " ").replace("\n\n\n", "\n\n")
-                         if 'derived_keypoints' in locals() and derived_keypoints:
-                             bullets = ''.join(f'<li>{p}</li>' for p in derived_keypoints[:6])
-                             body_wp += '<h3>요약(한글)</h3>' + f'<ul>{bullets}</ul>'
+                        body_wp = body_wp.replace("  ", " ").replace("\n\n\n", "\n\n")
+                        if 'derived_keypoints' in locals() and derived_keypoints:
+                            bullets = ''.join(f'<li>{p}</li>' for p in derived_keypoints[:6])
+                            body_wp += '<h3>요약(한글)</h3>' + f'<ul>{bullets}</ul>'
                     except Exception as e:
                         print("[WARN] affiliate enrich skipped:", e)
 
