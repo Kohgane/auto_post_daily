@@ -6558,19 +6558,19 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 ).execute()
             
                 # ===== BLOGGER finalize (after insert) =====
-                    try:
-                        post_url = globals().get("post_url","")
-                        if post_url:
-                            target = post_url + "#post-body"
-                            fixed  = ensure_post_body_anchor(globals().get("html_bt","") or "")
-                            fixed  = wrap_first_img_with_link(fixed, target)
-                            fixed  = wrap_first_p_with_link(fixed,   target)
+                try:
+                    post_url = globals().get("post_url","")
+                    if post_url:
+                        target = post_url + "#post-body"
+                        fixed  = ensure_post_body_anchor(globals().get("html_bt","") or "")
+                        fixed  = wrap_first_img_with_link(fixed, target)
+                        fixed  = wrap_first_p_with_link(fixed,   target)
                         # 여기서 posts().update(...) 호출부에 맞춰 content=html_bt_fixed 로 업데이트
-                        service.posts().update(blogId=CFG["blogger"]["blog_id"], postId=<ID>, body={'content': fixed}, publish=True).execute()
-                            if CFG["notifiers"]["telegram"]["enabled"]:
-                                tg_send(f"Blogger OK: {target}")
-                    except Exception as e:
-                        print("[WARN] Blogger finalize failed:", e)
+                    service.posts().update(blogId=CFG["blogger"]["blog_id"], postId=<ID>, body={'content': fixed}, publish=True).execute()
+                        if CFG["notifiers"]["telegram"]["enabled"]:
+                            tg_send(f"Blogger OK: {target}")
+                except Exception as e:
+                    print("[WARN] Blogger finalize failed:", e)
 # ===========================================
                     post_url = bt_post  # 네 코드에서 게시 후 URL 변수명 (다르면 맞게 바꿔)
                     target = f"{post_url}#post-body"
