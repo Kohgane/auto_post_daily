@@ -458,9 +458,9 @@ def _wrap_first_p_with_link(html: str, href: str) -> str:
     if "<a " in inner.lower(): return h
     return h[:m.start()] + p1 + f'<a href="{href}" rel="noopener">{inner}</a>' + p2 + h[m.end():]
 
-def publish_wordpress_rest_safe(cfg, title, html_body_in, hero_url_in="", category="", coupang_links=None, amazon_links=None):
+def publish_wordpress_rest_safe(cfg, title, body_in, hero_url_in="", category="", coupang_links=None, amazon_links=None):
     # 0) 안전 문자열화 + 품질 보강(있으면)
-    body = safe_html(html_body_in)
+    body = safe_html(body_in)
     if '_ensure_min_length' in globals():
         body = _ensure_min_length(body, min_plain=1600)
     if '_ensure_one_img' in globals():
@@ -495,7 +495,7 @@ def publish_wordpress_rest_safe(cfg, title, html_body_in, hero_url_in="", catego
     wp_post = publish_wordpress_rest_safe(
         cfg=cfg,
         title=title,
-        html_body_in=html_body if 'html_body' in locals() else (html_wp if 'html_wp' in locals() else ""),
+        body_in=body if 'body' in locals() else (html_wp if 'html_wp' in locals() else ""),
         hero_url_in=hero_url if 'hero_url' in locals() else "",
         category=category if 'category' in locals() else "",
         coupang_links=coupang_links if 'coupang_links' in locals() else {},
@@ -6041,14 +6041,14 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
 
                 # === [WP pre-publish] body enrich & hero prepare ===
                 # 안전 문자열화
-                if not isinstance(html_body, str):
+                if not isinstance(body, str):
                     body = "" if body is None else str(body)
 
                 # 길이/이미지 최소 보장(있으면 사용)
                 if '_ensure_min_length' in globals():
                     body = _ensure_min_length(body, min_plain=1600)
                 if '_ensure_one_img' in globals():
-                    html_body, _ = _ensure_one_img(html_body, q=title, title=title)
+                    body, _ = _ensure_one_img(body, q=title, title=title)
 
                 # 추천제품 카드 치환 + 이미지에 외부링크
                 if 'build_affiliate_block_hard' in globals():
@@ -6163,6 +6163,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                     print("[WARN] upload media failed:", e)
 
                 # 6) 실제 발행: ✨ 여기에서 반드시 body_wp를 넣는다 (html_wp 아님!)
+                body_wp = str(html_wp or "")
                 res = publish_wordpress_rest(
                     cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
                     cfg["wordpress"]["username"], cfg["wordpress"]["app_password"],
@@ -6230,7 +6231,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                            if "<a " in inner.lower(): return s or ""
                            return (s or "")[:m.start()] + p1 + f'<a href="{href}" rel="noopener">{inner}</a>' + p2 + (s or "")[m.end():]
 
-                       fixed = _ensure_post_body_anchor(html_body if html_body else "")
+                       fixed = _ensure_post_body_anchor(body if body else "")
                        fixed = _wrap_first_img(fixed, post_url + "#post-body")
                        fixed = _wrap_first_p(fixed,   post_url + "#post-body")
                        if not featured_id:
@@ -6267,7 +6268,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                             if "<a " in inner.lower(): return html or ""
                             return (html or "")[:m.start()] + p1 + f'<a href="{href}" rel="noopener">{inner}</a>' + p2 + (html or "")[m.end():]
 
-                        fixed = _ensure_post_body_anchor(html_body)
+                        fixed = _ensure_post_body_anchor(html_bt)
                         fixed = _wrap_first_img_with_link(fixed, post_url + "#post-body")
                         fixed = _wrap_first_p_with_link(fixed,   post_url + "#post-body")
                         if not featured_id:
