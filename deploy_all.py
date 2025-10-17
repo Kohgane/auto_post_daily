@@ -6586,7 +6586,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 # 4) 텔레그램 알림 (있을 때만)
                     try:
                 # cfg 또는 CFG 어느 쪽이든 있는 쪽을 사용
-                    _tg_enabled = False
+                        _tg_enabled = False
                         if "notifiers" in cfg and "telegram" in cfg["notifiers"]:
                             _tg_enabled = bool(cfg["notifiers"]["telegram"].get("token") and cfg["notifiers"]["telegram"].get("chat"))
                         elif "CFG" in globals() and CFG.get("notifiers", {}).get("telegram", {}):
