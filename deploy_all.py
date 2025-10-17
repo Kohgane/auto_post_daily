@@ -6662,9 +6662,9 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
                  else:
                      print("[WP] disabled: missing creds/url")
 # ===== /WP publish =====
-                print("WP(REST) OK:", res.get("link") or res.get("id"))
+                 print("WP(REST) OK:", res.get("link") or res.get("id"))
             except Exception as e:
-                print("[WARN] WP(REST) failed:", e)
+                 print("[WARN] WP(REST) failed:", e)
 
     # Blogger
     if cfg["blogger"]["enabled"]:
