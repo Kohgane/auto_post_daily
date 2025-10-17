@@ -6504,168 +6504,147 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
             try:
                 from google.oauth2.credentials import Credentials
                 from googleapiclient.discovery import build
-                creds = Credentials.from_authorized_user_file("token.json", scopes=["https://www.googleapis.com/auth/blogger"])
+
+                creds = Credentials.from_authorized_user_file(
+                    "token.json",
+                    scopes=["https://www.googleapis.com/auth/blogger"]
+                )
                 service = build("blogger", "v3", credentials=creds, cache_discovery=False)
 
-                # (예) Blogger 게시 직전
+                # ---------------- [게시 전 가공] ----------------
+                # GHIJ 적용 (있으면)
                 html_bt = blogger_apply_GHIJ(
                     html_bt=html_bt,
                     category=category if 'category' in locals() else "",
                     title=title if 'title' in locals() else "",
                     place_query=place_query if 'place_query' in locals() else "",
-                    cfg=cfg if 'cfg' in globals() else {},
+                    cfg=cfg,
                     collected_summaries=collected_summaries if 'collected_summaries' in locals() else [],
                     derived_keypoints=derived_keypoints if 'derived_keypoints' in locals() else [],
                     coupang_links=coupang_links if 'coupang_links' in locals() else {},
                     amazon_links=amazon_links if 'amazon_links' in locals() else {},
                 )
-            
-                # === [게시 전 추가 블록: 블로거용] ===
-                sources = collect_multi_sources(title, kw=category, limit=6)
-                html_bt += render_sources_block(sources)
 
-                derived_keypoints = derived_keypoints if 'derived_keypoints' in locals() else []
-                html_bt = append_korean_sections(html_bt, title, derived_keypoints)
-
-                if 'build_affiliate_block_hard' in globals():
-                    html_bt = html_bt.replace("{AFFILIATE_ITEMS}", build_affiliate_block_hard(category, coupang_links, amazon_links))
-                html_bt = attach_affiliate_links(html_bt, coupang_links, amazon_links)
-                # === [게시 전 추가 블록 끝] ===
-
-                # === Blogger finalize: click-to-body & telegram (DROP-IN) ===
+                # 추가 크롤링 → 출처 블록
                 try:
-                    C=GET_CFG()
-                    bt_post_id=bt_post.get("id"); blogger_url=bt_post.get("url") or ""
-                    html_bt_fixed=ensure_post_body_anchor(safe_html(html_bt))
-                    target=blogger_url.rstrip('/')+'#post-body'
-                    html_bt_fixed=wrap_first_img_with_link(html_bt_fixed,target)
-                    html_bt_fixed=wrap_first_p_with_link(html_bt_fixed,target)
-                    service.posts().update(blogId=C["blogger"]["blog_id"],postId=bt_post_id,
-                        body={"content":html_bt_fixed},publish=True).execute()
-                    tg_send(f"✅ Blogger OK: {target}")
-                except Exception as e: print("[Blogger finalize fail]",e)
-                # === /Blogger finalize ===
-                # === Blogger finalize: click-to-body & telegram (DROP-IN) ===
+                    sources = collect_multi_sources(title, kw=category, limit=6)
+                    html_bt += render_sources_block(sources)
+                except Exception as e:
+                    print("[WARN] sources collect skipped:", e)
+
+                # 한국어 요약 섹션
                 try:
-                    C = GET_CFG()
-
-                # 1) insert() 결과 확인
-                    if not isinstance(bt_post, dict):
-                        raise ValueError(f"bt_post not dict: {type(bt_post)}")
-
-                    bt_post_id = bt_post.get("id")
-                    blogger_url = bt_post.get("url") or ""
-                    if not bt_post_id:
-                        raise ValueError("No blogger post id from insert() response")
-
-                # 2) 본문 앵커 + 썸네일/첫 문단 클릭 → #post-body
-                    html_bt_fixed = ensure_post_body_anchor(safe_html(html_bt))
-                    target = (blogger_url.rstrip("/") if blogger_url else "") + "#post-body"
-                    html_bt_fixed = wrap_first_img_with_link(html_bt_fixed, target)
-                    html_bt_fixed = wrap_first_p_with_link(html_bt_fixed,   target)
-
-                # 3) update (게시 후 본문 교체)
-                    service.posts().update(
-                        blogId=C["blogger"]["blog_id"],     # ← cfg/CFG 혼용 방지
-                        postId=bt_post_id,
-                        body={"content": html_bt_fixed},
-                        publish=C["blogger"]["publish"]
-                    ).execute()
-
-                # 4) 텔레그램
-                    if TELEGRAM_ENABLED():
-                        tg_send(f"Blogger OK: {target}")
-
+                    _dk = derived_keypoints if 'derived_keypoints' in locals() else []
+                    html_bt = append_korean_sections(html_bt, title, _dk)
                 except Exception as e:
-                    print("[WARN] Blogger finalize failed:", e)
-                # === /Blogger finalize ===
-                    post_url = bt_post  # 네 코드에서 게시 후 URL 변수명 (다르면 맞게 바꿔)
-                    target = f"{post_url}#post-body"
-                    html_bt = ('' if html_bt is None else str(html_bt))
-                    if 'id="post-body"' not in html_bt:
-                        html_bt = '<div id="post-body"></div>\n' + html_bt
-                    # 이미지/첫 문단 래핑 (위 WP용 래퍼 함수 그대로 재사용)
-                    html_bt = _wrap_first_img_with_link(html_bt, target)
-                    html_bt = _wrap_first_p_with_link(html_bt,   target)
-                     
-                    def _ensure_post_body_anchor(html: str) -> str:
-                        return html if 'id="post-body"' in (html or "") else '<div id="post-body"></div>\n' + (html or "")
-                    def _wrap_first_img_with_link(html: str, href: str) -> str:
-                        import re
-                        m = re.search(r'(<img\b[^>]*>)', html or "", flags=re.IGNORECASE|re.DOTALL)
-                        if not m: return html or ""
-                        img = m.group(1); before, after = (html or "")[:m.start()], (html or "")[m.end():]
-                        if before.rsplit("<",1)[-1].lower().startswith(("a ","a>")): return html or ""
-                        return before + f'<a href="{href}" rel="noopener">{img}</a>' + after
-                    def _wrap_first_p_with_link(html: str, href: str) -> str:
-                        import re
-                        m = re.search(r'(<p\b[^>]*>)(.*?)(</p>)', html or "", flags=re.IGNORECASE|re.DOTALL)
-                        if not m: return html or ""
-                        p1, inner, p2 = m.groups()
-                        if "<a " in inner.lower(): return html or ""
-                        return (html or "")[:m.start()] + p1 + f'<a href="{href}" rel="noopener">{inner}</a>' + p2 + (html or "")[m.end():]
-                    fixed = _ensure_post_body_anchor(html_bt)
-                    fixed = _inject_blogger_click_css(fixed)
-                    fixed = _wrap_first_img_with_link(fixed, target)
-                    fixed = _wrap_first_p_with_link(fixed,   target)
+                    print("[WARN] ko summary skipped:", e)
 
-                except Exception as e:
-                    tg_send(f"Blogger FAIL: {e}")
-                    print("[WARN] Blogger finalize failed:", e)
-                    # === /Blogger finalize ===
-                
-                post_id = (bt_post or {}).get("id")
-                post_url = (bt_post or {}).get("url") or (bt_post or {}).get("selfLink") or ""
-                bt_url = post_url
-                print("[DEBUG] blogger_id:", post_id, "blogger_url:", post_url)
-
-                if post_id and post_url:
-                    # 모바일 파라미터 제거한 정규 URL로 치환
-                    post_url_clean = post_url.split("?")[0]
-                    final_html = unprotect_affiliate_anchors(html_bt)
-                    final_html = final_html.replace("__SELF_URL__#post-body", (post_url_clean or "#") + "#post-body")
-                    final_html = final_html.replace("__SELF_URL__", (post_url_clean or "#"))
-                    final_html = _wrap_first_visual_block_with_link(final_html, (post_url_clean or "#") + "#post-body")
-                    final_html = _wrap_intro_paragraph_with_link(final_html, (post_url_clean or "#") + "#post-body")
-                    final_html = _inject_click_enable_css_for_blogger(final_html)
-                    # 이미지 클릭으로도 본문 이동(템플릿 방해 대비)
-                    final_html += (
-                        '<script>(function(){try{var a=document.querySelector(".post-body");'
-                        'if(!a)return;var b=a.querySelector("a[href*=\'#post-body\']");'
-                        'if(!b){var img=a.querySelector("img");if(img){img.style.cursor="pointer";'
-                        'img.addEventListener("click",function(){location.href="#post-body";});}}}catch(e){}})();</script>'
+                # 추천제품 카드 + 이미지에 외부링크 (있으면)
+                try:
+                    if 'build_affiliate_block_hard' in globals():
+                        html_bt = html_bt.replace(
+                            "{AFFILIATE_ITEMS}",
+                            build_affiliate_block_hard(
+                                category if 'category' in locals() else "",
+                                coupang_links if 'coupang_links' in locals() else {},
+                                amazon_links if 'amazon_links' in locals() else {}
+                            )
+                        )
+                    html_bt = attach_affiliate_links(
+                        html_bt,
+                        coupang_links if 'coupang_links' in locals() else {},
+                        amazon_links if 'amazon_links' in locals() else {}
                     )
-                    def finalize_blogger_post(blog_id: str, post_id: str, post_url: str, html_bt: str, category: str = "", title: str = "") -> None:
-                         from google.oauth2.credentials import Credentials
-                         from googleapiclient.discovery import build
-                         target = f"{post_url}#post-body"
-                         fixed = blogger_apply_GHIJ(
-                              html_bt=fixed,  # finalize 내부에서 가공중인 HTML 변수명에 맞춤
-                              category=category if 'category' in locals() else "",
-                              title=title if 'title' in locals() else "",
-                              place_query=place_query if 'place_query' in locals() else "",
-                              cfg=cfg if 'cfg' in globals() else {},
-                              collected_summaries=collected_summaries if 'collected_summaries' in locals() else [],
-                              derived_keypoints=derived_keypoints if 'derived_keypoints' in locals() else [],
-                              coupang_links=coupang_links if 'coupang_links' in locals() else {},
-                              amazon_links=amazon_links if 'amazon_links' in locals() else {},
-                          )
-                          # 이어서 Blogger update 호출
-                         fixed = ensure_post_body_anchor(html_bt or "")
-                         fixed = _inject_click_enable_css_for_blogger(fixed)
-                         fixed = _wrap_first_img_with_link(fixed, target)
-                         fixed = _wrap_first_p_with_link(fixed,   target)
-                         creds = Credentials.from_authorized_user_file("token.json", scopes=['https://www.googleapis.com/auth/blogger'])
-                         service = build('blogger', 'v3', credentials=creds, cache_discovery=False)
-                         upd = {'kind': 'blogger#post', 'id': blogger_post_id, 'content': fixed}  # post_id 변수명 맞추세요
-                         service.posts().update(blogId=blogger_blog_id, postId=blogger_post_id, body=upd, publish=True).execute()
-                         print("[FIX] Blogger click-to-body finalized")
-                         tg_send(f"Blogger OK: {post_url}")
+                except Exception as e:
+                    print("[WARN] affiliate enrich skipped:", e)
+                # ---------------- [게시 전 가공 끝] ----------------
+
+                # 1) INSERT (반드시 결과를 변수에 담는다)
+                bt_post = service.posts().insert(
+                    blogId=cfg["blogger"]["blog_id"],
+                    body={"kind": "blogger#post", "title": title, "content": html_bt},
+                    isDraft=not cfg["blogger"]["publish"],
+                    fetchImages=True
+                ).execute()
+
+                # 2) insert 결과에서 id/url 확보
+                if not isinstance(bt_post, dict):
+                    raise ValueError(f"insert() returned non-dict: {type(bt_post)}")
+
+                bt_post_id = bt_post.get("id")
+                blogger_url = bt_post.get("url") or bt_post.get("selfLink") or ""
+                if not bt_post_id:
+                    raise ValueError("No blogger post id from insert() response")
+
+                # 3) 클릭 점프 보장(#post-body): 앵커 + 첫 이미지/첫 문단에 링크 래핑
+                def _ensure_anchor(h: str) -> str:
+                    h = h or ""
+                    return h if 'id="post-body"' in h else '<div id="post-body"></div>\n' + h
+
+                def _wrap_first_img(h: str, href: str) -> str:
+                    import re
+                    m = re.search(r'(<img\b[^>]*>)', h or "", flags=re.I | re.S)
+                    if not m:
+                        return h or ""
+                    before, img, after = (h or "")[:m.start()], m.group(1), (h or "")[m.end():]
+                    if before.rsplit("<", 1)[-1].lower().startswith(("a ", "a>")):
+                        return h or ""
+                    return before + f'<a href="{href}" rel="noopener">{img}</a>' + after
+
+                def _wrap_first_p(h: str, href: str) -> str:
+                    import re
+                    m = re.search(r'(<p\b[^>]*>)(.*?)(</p>)', h or "", flags=re.I | re.S)
+                    if not m:
+                        return h or ""
+                    p1, inner, p2 = m.groups()
+                    if "<a " in (inner or "").lower():
+                        return h or ""
+                    return (h or "")[:m.start()] + p1 + f'<a href="{href}" rel="noopener">{inner}</a>' + p2 + (h or "")[m.end():]
+
+                target = (blogger_url.rstrip("/") if blogger_url else "") + "#post-body"
+                fixed = _ensure_anchor(str(html_bt or ""))
+                fixed = _wrap_first_img(fixed, target)
+                fixed = _wrap_first_p(fixed, target)
+
+                # 4) UPDATE (본문 교체: 클릭 점프 적용)
+                service.posts().update(
+                    blogId=cfg["blogger"]["blog_id"],
+                    postId=bt_post_id,
+                    body={"content": fixed},
+                    publish=cfg["blogger"]["publish"]
+                ).execute()
+
+                # 5) 텔레그램 알림
+                if 'TELEGRAM_ENABLED' in globals() and TELEGRAM_ENABLED():
+                    tg_send(f"✅ Blogger OK: {target}")
                 else:
-                    print("[WARN] Blogger response missing id/url; skip finalize")
+                    # 유틸이 없을 때를 대비한 최소 송신 (선택)
+                    try:
+                        tok = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+                        chat = os.environ.get("TELEGRAM_CHAT_ID", "")
+                        if tok and chat:
+                            req = urllib.request.Request(
+                                f"https://api.telegram.org/bot{tok}/sendMessage",
+                                data=json.dumps({"chat_id": chat, "text": f"✅ Blogger OK: {target}", "disable_web_page_preview": True}).encode(),
+                                headers={"Content-Type": "application/json"}
+                            )
+                            urllib.request.urlopen(req, timeout=8)
+                            print("[TG] sent: Blogger OK")
+                        else:
+                            print("[TG skip] token/chat missing")
+                    except Exception as te:
+                        print("[TG fail]", te)
+
+                # 6) 디버그 로그
+                print("[DEBUG] blogger_id:", bt_post_id, "blogger_url:", blogger_url)
+
             except Exception as e:
-                print("[WARN] Blogger publish failed:", e)
-                traceback.print_exc()
+                print("[WARN] Blogger publish/finalize failed:", e)
+                try:
+                    import traceback
+                    traceback.print_exc()
+                except Exception:
+                    pass
 
     # Tistory pack
     html_tis = wrap_first_media_block_with_link(html, "__SELF_URL__")
