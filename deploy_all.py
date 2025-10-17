@@ -6516,67 +6516,91 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 traceback.print_exc()
 
     # Blogger
-    # === Blogger finalize: click-to-body & telegram (DROP-IN) ===
-    try:
-        # 1) insert() 결과에서 postId / URL 확보
-        #    (위에서 이미 bt_post = service.posts().insert(...).execute() 로 받아왔음)
-        if not isinstance(bt_post, dict):
-            raise ValueError("bt_post is not a dict; got: %r" % type(bt_post))
+    if cfg["blogger"]["enabled"]:
+        if dry_run:
+            print("[DRYRUN] Blogger:", title)
+        else:
+            try:
+                from google.oauth2.credentials import Credentials
+                from googleapiclient.discovery import build
+                creds = Credentials.from_authorized_user_file("token.json", scopes=["https://www.googleapis.com/auth/blogger"])
+                service = build("blogger", "v3", credentials=creds, cache_discovery=False)
 
-        bt_post_id = bt_post.get("id")
-        blogger_url = bt_post.get("url") or ""
-
-        if not bt_post_id:
-            raise ValueError("No blogger post id from insert()")
-
-        # 2) 본문 고정 + 클릭 점프 보장 (#post-body)
-        html_bt_fixed = ensure_post_body_anchor(safe_html(html_bt))
-        target = (blogger_url.rstrip("/") if blogger_url else "") + "#post-body"
-        html_bt_fixed = wrap_first_img_with_link(html_bt_fixed, target)
-        html_bt_fixed = wrap_first_p_with_link(html_bt_fixed,   target)
-
-        # 3) 업데이트(게시 후 본문 교체) — 반드시 변수(postId=bt_post_id) 사용
-        service.posts().update(
-            blogId=cfg["blogger"]["blog_id"],   # cfg 사용 (위에서 cfg 쓰고 있음)
-            postId=bt_post_id,
-            body={"content": html_bt_fixed},
-            publish=cfg["blogger"]["publish"]   # True면 발행, False면 초안 업데이트
-        ).execute()
-
-        # 4) 텔레그램 알림 (있을 때만)
-        try:
-            # cfg 또는 CFG 어느 쪽이든 있는 쪽을 사용
-            _tg_enabled = False
-            if "notifiers" in cfg and "telegram" in cfg["notifiers"]:
-                _tg_enabled = bool(cfg["notifiers"]["telegram"].get("token") and cfg["notifiers"]["telegram"].get("chat"))
-            elif "CFG" in globals() and CFG.get("notifiers", {}).get("telegram", {}):
-                tgc = CFG["notifiers"]["telegram"]
-                _tg_enabled = bool(tgc.get("token") and tgc.get("chat"))
-
-            if _tg_enabled and target:
-                tg_send(f"Blogger OK: {target}")
-        except Exception as te:
-            print("[WARN] Telegram notify skipped:", te)
-
-    except Exception as e:
-        print("[WARN] Blogger finalize failed:", e)
-    # === /Blogger finalize ===
+                # (예) Blogger 게시 직전
+                html_bt = blogger_apply_GHIJ(
+                    html_bt=html_bt,
+                    category=category if 'category' in locals() else "",
+                    title=title if 'title' in locals() else "",
+                    place_query=place_query if 'place_query' in locals() else "",
+                    cfg=cfg if 'cfg' in globals() else {},
+                    collected_summaries=collected_summaries if 'collected_summaries' in locals() else [],
+                    derived_keypoints=derived_keypoints if 'derived_keypoints' in locals() else [],
+                    coupang_links=coupang_links if 'coupang_links' in locals() else {},
+                    amazon_links=amazon_links if 'amazon_links' in locals() else {},
+                )
             
-                # ===== BLOGGER finalize (after insert) =====
+                # === [게시 전 추가 블록: 블로거용] ===
+                sources = collect_multi_sources(title, kw=category, limit=6)
+                html_bt += render_sources_block(sources)
+
+                derived_keypoints = derived_keypoints if 'derived_keypoints' in locals() else []
+                html_bt = append_korean_sections(html_bt, title, derived_keypoints)
+
+                if 'build_affiliate_block_hard' in globals():
+                    html_bt = html_bt.replace("{AFFILIATE_ITEMS}", build_affiliate_block_hard(category, coupang_links, amazon_links))
+                html_bt = attach_affiliate_links(html_bt, coupang_links, amazon_links)
+                # === [게시 전 추가 블록 끝] ===
+
+                bt_post = service.posts().insert(
+                    blogId=cfg["blogger"]["blog_id"],
+                    body={"kind": "blogger#post", "title": title, "content": html_bt},
+                    isDraft=not cfg["blogger"]["publish"], fetchImages=True
+                ).execute()
+                # === Blogger finalize: click-to-body & telegram (DROP-IN) ===
                 try:
-                    post_url = globals().get("post_url","")
-                    if post_url:
-                        target = post_url + "#post-body"
-                        fixed  = ensure_post_body_anchor(globals().get("html_bt","") or "")
-                        fixed  = wrap_first_img_with_link(fixed, target)
-                        fixed  = wrap_first_p_with_link(fixed,   target)
-                        # 여기서 posts().update(...) 호출부에 맞춰 content=html_bt_fixed 로 업데이트
-                    service.posts().update(blogId=CFG["blogger"]["blog_id"], postId=<blogger_post_id>, body={'content': fixed}, publish=True).execute()
-                        if CFG["notifiers"]["telegram"]["enabled"]:
+                # 1) insert() 결과에서 postId / URL 확보
+                #    (위에서 이미 bt_post = service.posts().insert(...).execute() 로 받아왔음)
+                    if not isinstance(bt_post, dict):
+                        raise ValueError("bt_post is not a dict; got: %r" % type(bt_post))
+
+                    bt_post_id = bt_post.get("id")
+                    blogger_url = bt_post.get("url") or ""
+
+                    if not bt_post_id:
+                        raise ValueError("No blogger post id from insert()")
+
+                # 2) 본문 고정 + 클릭 점프 보장 (#post-body)
+                    html_bt_fixed = ensure_post_body_anchor(safe_html(html_bt))
+                    target = (blogger_url.rstrip("/") if blogger_url else "") + "#post-body"
+                    html_bt_fixed = wrap_first_img_with_link(html_bt_fixed, target)
+                    html_bt_fixed = wrap_first_p_with_link(html_bt_fixed,   target)
+
+                # 3) 업데이트(게시 후 본문 교체) — 반드시 변수(postId=bt_post_id) 사용
+                    service.posts().update(
+                        blogId=cfg["blogger"]["blog_id"],   # cfg 사용 (위에서 cfg 쓰고 있음)
+                        postId=bt_post_id,
+                        body={"content": html_bt_fixed},
+                        publish=cfg["blogger"]["publish"]   # True면 발행, False면 초안 업데이트
+                   ).execute()
+
+                # 4) 텔레그램 알림 (있을 때만)
+                    try:
+                # cfg 또는 CFG 어느 쪽이든 있는 쪽을 사용
+                    _tg_enabled = False
+                        if "notifiers" in cfg and "telegram" in cfg["notifiers"]:
+                            _tg_enabled = bool(cfg["notifiers"]["telegram"].get("token") and cfg["notifiers"]["telegram"].get("chat"))
+                        elif "CFG" in globals() and CFG.get("notifiers", {}).get("telegram", {}):
+                            tgc = CFG["notifiers"]["telegram"]
+                            _tg_enabled = bool(tgc.get("token") and tgc.get("chat"))
+
+                        if _tg_enabled and target:
                             tg_send(f"Blogger OK: {target}")
+                    except Exception as te:
+                        print("[WARN] Telegram notify skipped:", te)
+
                 except Exception as e:
                     print("[WARN] Blogger finalize failed:", e)
-# ===========================================
+                # === /Blogger finalize ===
                     post_url = bt_post  # 네 코드에서 게시 후 URL 변수명 (다르면 맞게 바꿔)
                     target = f"{post_url}#post-body"
                     html_bt = ('' if html_bt is None else str(html_bt))
