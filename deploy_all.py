@@ -6286,6 +6286,18 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                     print("[WARN] WP finalize failed:", e)
                     tg_send(f"WP FAIL: {e}")
                 # === [/WP 게시 후] ===
+                def tg_send(msg):
+                    import os, json, urllib.request
+                    token=os.environ.get("TELEGRAM_BOT_TOKEN"); chat=os.environ.get("TELEGRAM_CHAT_ID")
+                    if not token or not chat: print("[TG] skip: token/chat missing"); return
+                    url=f"https://api.telegram.org/bot{token}/sendMessage"
+                    data={"chat_id":chat,"text":msg,"disable_web_page_preview":True}
+                    req=urllib.request.Request(url,data=json.dumps(data).encode(),headers={"Content-Type":"application/json"})
+                    try: urllib.request.urlopen(req, timeout=10)
+                    except Exception as e: print("[TG] fail:",e)
+
+                # 성공 후
+                tg_send(f"WP OK: {post_url}")
                 wp_id = res.get("id")
                 wp_url = res.get("link") or ""
                 print("WP(REST) OK:", wp_url)
