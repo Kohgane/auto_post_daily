@@ -40,6 +40,7 @@ _E_OK = (
 )
 
 # ===== SAFETY (must exist) =====
+
 # ==== DROP-IN: safe utils ====
 import re, base64, html as _html, requests
 from urllib.parse import quote_plus as _qp
@@ -162,6 +163,134 @@ def wrap_first_p_with_link(h,href):
     if not m: return h
     return re.sub(r'(<p[^>]*>)(.*?)(</p>)',f'\\1<a href="{href}">\\2</a>\\3',h,1,re.I|re.S)
 # === /CFG / Telegram normalizer ===
+# ===== Common: HTTP, parse, summarize, translate, images =====
+import os, re, json, html, time, urllib.parse, urllib.request
+from html import escape as _esc
+
+UA_HDR = {"User-Agent":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/121 Safari/537.36"}
+
+def http_get(url, timeout=10):
+    req = urllib.request.Request(url, headers=UA_HDR)
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read().decode(r.headers.get_content_charset() or "utf-8", "ignore")
+
+def clean_text(t):
+    t = re.sub(r"\s+", " ", t or "").strip()
+    t = t.replace("\u00ad","")
+    return t
+
+def pick_hero_url(seed):
+    q = re.sub(r"\s+", "+", (seed or "topic").strip())
+    return f"https://picsum.photos/seed/{q}/1600/900.jpg"  # Unsplash 503 회피
+
+# --- very light sentence split & extractive summary ---
+def sent_split(text):
+    text = clean_text(text)
+    sents = re.split(r"(?<=[.!?])\s+", text)
+    return [s for s in sents if 40 <= len(s) <= 300][:50]
+
+def summarize(text, max_sents=6):
+    sents = sent_split(text)
+    if not sents: return ""
+    # tf scoring
+    from collections import Counter
+    words = [w.lower() for s in sents for w in re.findall(r"[a-zA-Z가-힣0-9]{2,}", s)]
+    df = Counter(words)
+    scores = []
+    for i,s in enumerate(sents):
+        ws = re.findall(r"[a-zA-Z가-힣0-9]{2,}", s.lower())
+        score = sum(df[w] for w in ws) / (len(ws) or 1)
+        # 앞문장 가중치
+        score *= (1.2 if i < 5 else 1.0)
+        scores.append((score,i,s))
+    tops = [s for _,_,s in sorted(scores, reverse=True)[:max_sents]]
+    return " ".join(tops)
+
+# --- simple KO translator (no key; best-effort via MyMemory) ---
+def translate_en_to_ko(text, hard_limit=9000):
+    t = clean_text(text)[:hard_limit]
+    if not t: return ""
+    try:
+        q = urllib.parse.quote(t)
+        url = f"https://api.mymemory.translated.net/get?q={q}&langpair=en|ko"
+        data = json.loads(http_get(url, timeout=8))
+        tr = data.get("responseData",{}).get("translatedText","")
+        return clean_text(tr or "")
+    except Exception:
+        return ""
+
+# --- source collectors (위키 + 뉴스RSS + 메디엄 태그) ---
+def collect_multi_sources_rich(title, kw="", limit=8):
+    out = []
+    # 1) Wikipedia summary
+    try:
+        qs = urllib.parse.quote(title)
+        js = json.loads(http_get(f"https://en.wikipedia.org/api/rest_v1/page/summary/{qs}", timeout=6))
+        if js.get("extract"):
+            out.append({"title": js.get("title") or title, "url": js.get("content_urls",{}).get("desktop",{}).get("page",""), "text": js["extract"]})
+    except Exception: pass
+    # 2) Google News RSS
+    try:
+        q = urllib.parse.quote(title if title else kw)
+        rss = http_get(f"https://news.google.com/rss/search?q={q}&hl=en-US&gl=US&ceid=US:en", timeout=6)
+        items = re.findall(r"<item>.*?<title>(.*?)</title>.*?<link>(.*?)</link>.*?</item>", rss, re.S)[:limit]
+        for ti, lk in items:
+            ti = html.unescape(re.sub("<.*?>","", ti))
+            out.append({"title": clean_text(ti), "url": clean_text(lk), "text": ""})
+    except Exception: pass
+    # 3) Medium tag archive (meta only)
+    try:
+        tag = urllib.parse.quote((kw or title).lower().split()[0])
+        arc = http_get(f"https://medium.com/tag/{tag}/archive", timeout=6)
+        links = re.findall(r'href="(https://medium\.com/[^"]+)"', arc)[:limit//2]
+        for lk in links:
+            out.append({"title":"Medium - "+(kw or title), "url": lk, "text": ""})
+    except Exception: pass
+    # de-dup
+    seen=set(); dedup=[]
+    for s in out:
+        k = s.get("url","")
+        if k and k in seen: continue
+        seen.add(k); dedup.append(s)
+        if len(dedup) >= limit: break
+    return dedup
+
+def render_sources_block(sources):
+    if not sources: return ""
+    lis=[]
+    for s in sources[:8]:
+        t = _esc(s.get("title") or s.get("url") or "")
+        u = _esc(s.get("url") or "")
+        if not u: continue
+        lis.append(f'<li><a href="{u}" target="_blank" rel="nofollow noopener">{t}</a></li>')
+    return "<h3>Further Reading · Sources</h3><ul>"+ "".join(lis) + "</ul>"
+
+# --- product block (이미지에 외부링크; 이미지=안전 폴백) ---
+def build_affiliate_block_auto(category, title, amazon_tag="", coupang_aff=None):
+    # 심플 추천 4개 생성 (주제어 기반)
+    base = [f"{title} starter kit", f"{title} best picks", f"{category} essentials", f"{category} tools"]
+    cards=[]
+    for name in base[:4]:
+        name2 = re.sub(r"[^a-zA-Z0-9가-힣 ]+","", name).strip() or "recommend"
+        seed = urllib.parse.quote(name2.replace(" ","+"))
+        img  = f"https://picsum.photos/seed/{seed}/512/320.jpg"
+        # 외부 링크 (태그/파트너 파라미터 자동 부착)
+        amz = f"https://www.amazon.com/s?k={urllib.parse.quote(name2)}" + (f"&tag={amazon_tag}" if amazon_tag else "")
+        cp  = ""
+        if coupang_aff and coupang_aff.get("access") and coupang_aff.get("secret"):
+            # 쿠팡 파트너 링크는 보안상 여기서 서명생성 대신 검색 링크로 최소화 (API 있으면 교체)
+            cp = "https://www.coupang.com/np/search?q=" + urllib.parse.quote(name2)
+        ext = cp or amz
+        cards.append(f'''
+        <a href="{ext}" target="_blank" rel="sponsored nofollow" style="text-decoration:none">
+          <figure style="margin:0 0 12px 0">
+            <img src="{img}" alt="{_esc(name2)}" style="width:100%;height:auto;border-radius:12px"/>
+            <figcaption style="font-size:14px;color:#444;margin-top:6px">{_esc(name2)}</figcaption>
+          </figure>
+        </a>
+        ''')
+    return '<h3>추천 제품</h3><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px">' + "".join(cards) + "</div>"
+# ===== /Common =====
 
 def strengthen_body_for_quality(*args, **kwargs):
     # 원 함수가 있으면 래핑, 없으면 통과
@@ -214,7 +343,58 @@ def append_korean_sections(html: str, title: str, points: list) -> str:
     return safe_html(html) + block
 
 # ====== /COMMON UTILS ======
+def build_rich_body_for(title, category, html_in="", derived_keypoints=None, cfg=None):
+    title = title or ""
+    category = category or ""
+    derived_keypoints = derived_keypoints or []
+    cfg = cfg or {}
 
+    # A) 다출처 수집 + 요약
+    srcs = collect_multi_sources_rich(title, kw=category, limit=8)
+    en_texts = []
+    for s in srcs:
+        if s.get("text"): 
+            en_texts.append(s["text"])
+            continue
+        # 기사 본문까지 시도(가벼운 패턴)
+        try:
+            raw = http_get(s["url"], timeout=6)
+            main = re.sub(r"<script.*?</script>|<style.*?</style>", " ", raw, flags=re.S|re.I)
+            main = re.sub(r"<[^>]+>", " ", main)
+            main = clean_text(main)
+            if len(main) > 800: en_texts.append(main[:5000])
+        except Exception:
+            pass
+    combined_en = clean_text(" ".join(en_texts))[:12000]
+    en_summary = summarize(combined_en, max_sents=8) if combined_en else ""
+    ko_summary = translate_en_to_ko(en_summary) if en_summary else ""
+
+    # B) 본문 조립
+    body = []
+    body.append(html_in or "")
+    # 히어로(본문 내부 폴백)
+    body.append(f'<p><img src="{pick_hero_url(title)}" alt="{_esc(title)}" style="max-width:100%;height:auto;border-radius:12px"/></p>')
+    # 핵심 요약(EN)
+    if en_summary:
+        body.append("<h3>Key Takeaways (EN)</h3><p>"+ _esc(en_summary) +"</p>")
+    # 한글 요약
+    if ko_summary:
+        body.append("<h3>핵심 요약 (KO)</h3><p>"+ _esc(ko_summary) +"</p>")
+    # 한글 포인트(있으면)
+    if derived_keypoints:
+        body.append("<h3>요약 포인트</h3><ul>" + "".join(f"<li>{_esc(p)}</li>" for p in derived_keypoints[:8]) + "</ul>")
+    # 소스 리스트
+    body.append(render_sources_block(srcs))
+    # 추천 제품
+    aff = cfg.get("affiliates", {})
+    body.append(build_affiliate_block_auto(
+        category, title,
+        amazon_tag=aff.get("amazon_tag",""),
+        coupang_aff=aff.get("coupang",{})
+    ))
+    # 최종
+    html_out = "\n".join([s for s in body if s])
+    return html_out
 # ===== SAFE CORE (paste once below imports) =====
 import re as _re
 
@@ -6101,17 +6281,29 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     bt_url = None
 
     # WordPress
+    # ===== WordPress (DROP-IN: replace your whole WP post-publish block) =====
     if cfg["wordpress"]["enabled"]:
         if dry_run:
             print("[DRYRUN] WP:", title)
         else:
             try:
-                base = (cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url") or "").rstrip("/")
+                import re, os, json, urllib.request
+                site_url = (cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url") or "").rstrip("/")
+                wp_user  = cfg["wordpress"]["username"]
+                wp_pass  = cfg["wordpress"]["app_password"]
+
+                # 0) 시작: 원본 html_wp 복사
+                body_wp = str(html_wp or "")
+                featured_id = None
+
+            # 1) 본문 내 이미지들 WP에 업로드(앞쪽 몇 장) → src 치환
                 uploaded_map = {}
-                for idx, url in enumerate(extract_img_srcs(html_wp, limit=2)):
+                for idx, url in enumerate(extract_img_srcs(body_wp, limit=4)):
                     try:
-                        media = upload_media_to_wp(base, cfg["wordpress"]["username"], cfg["wordpress"]["app_password"],
-                                                   url, filename_hint=f"{title}-{idx+1}")
+                        media = upload_media_to_wp(
+                            site_url, wp_user, wp_pass,
+                            url, filename_hint=f"{(slug or title).strip()}-{idx+1}"
+                        )
                         if media:
                             new = media.get("source_url") or url
                             uploaded_map[url] = new
@@ -6120,383 +6312,100 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                     except Exception as e:
                         print("[WARN] upload_media_to_wp:", e)
                 for old, new in uploaded_map.items():
-                    html_wp = html_wp.replace(old, new)
+                    body_wp = body_wp.replace(old, new)
 
-                # === [게시 전 추가 블록: 워드프레스용] ===
-                sources = collect_multi_sources(title, kw=category, limit=6)
-                body += render_sources_block(sources)
-
-                derived_keypoints = derived_keypoints if 'derived_keypoints' in locals() else []
-                body = append_korean_sections(body, title, derived_keypoints)
-
-                if 'build_affiliate_block_hard' in globals():
-                    body = body.replace("{AFFILIATE_ITEMS}", build_affiliate_block_hard(category, coupang_links, amazon_links))
-                body = attach_affiliate_links(body, coupang_links, amazon_links)
-                # === [게시 전 추가 블록 끝] ===
-          
-                # === [WP 게시 직전] 본문 강화 ===
-                # 1) 본문이 너무 짧으면(있으면) 길이 보강
-                body = _ensure_min_length(body, min_plain=1600) if '_ensure_min_length' in globals() else body
-                # 2) 이미지 1장 이상 보장
-                body, _ = _ensure_one_img(body, q=title, title=title) if '_ensure_one_img' in globals() else (body, None)
-
-                # 4) 멀티소스 수집 결과가 있으면 출처 블록 추가
-                #    (네 파이프라인 변수명으로 바꾸세요: 아래처럼 기본값 처리해놨음)
-                sources = locals().get('collected_summaries', [])
-                body += render_sources_block(sources)
-
-                # 5) 한글 요약 섹션 추가(derived_keypoints 있으면 사용)
-                points = locals().get('derived_keypoints', [])
-                body = append_korean_sections(body, title, points)
-
-                # 6) 대표(썸네일) 이미지 업로드: unsplash면 폴백으로 교체해 업로드
-                hero_url = locals().get('hero_url', '') or ''
-                if (not hero_url) or ('source.unsplash.com' in hero_url):
-                    hero_url = _pick_hero_url(title)
-                try:
-                    featured_id = upload_media_to_wp_with_fallback(
-                        cfg["wordpress"]["site_url"],
-                        cfg["wordpress"]["username"],
-                        cfg["wordpress"]["app_password"],
-                        hero_url,
-                        title
-                )
-                except Exception:
-                    featured_id = None
-                # === [WP 게시 직전 끝] ===
-            
-                # === [WP 게시 전] 본문 강화 & 대표이미지 준비 ===
-                # 0) 본문이 비었으면 빈 문자열로라도
-                body = body if isinstance(body, str) else (str(body) if body is not None else "")
-
-                # 1) 길이/이미지 최소 보장(있으면 사용)
-                body = _ensure_min_length(body, min_plain=1600) if '_ensure_min_length' in globals() else body
-                body, _ = _ensure_one_img(body, q=title, title=title) if '_ensure_one_img' in globals() else (body, None)
-
-                # 2) 추천제품 카드 → 실제 카드 & 이미지에 외부링크
-                if 'build_affiliate_block_hard' in globals():
-                    body = body.replace("{AFFILIATE_ITEMS}", build_affiliate_block_hard(category, coupang_links, amazon_links))
-                
-                # 3) 출처/한글요약 (네 파이프라인 변수명 있으면 사용, 없으면 안전통과)
-                def _render_sources_block(summaries: list) -> str:
-                    if not summaries: return '<h3>Further reading</h3><ul><li>—</li></ul>'
-                    lis = []
-                    for s in summaries[:6]:
-                        t = (s.get('title') or s.get('url') or '').strip()
-                        u = (s.get('url') or '').strip()
-                        if not u: continue
-                        lis.append(f'<li><a href="{u}" rel="nofollow noopener" target="_blank">{t}</a></li>')
-                    return '<h3>Sources</h3><ul>' + ''.join(lis) + '</ul>'
-                def _append_korean_sections(html: str, title: str, points: list) -> str:
-                    try:
-                        bullets = ''.join(f'<li>{p}</li>' for p in (points or [])[:6])
-                        block = '<h3>요약(한글)</h3>' + f'<p><b>{title}</b></p>' + f'<ul>{bullets or "<li>핵심 정리 준비중</li>"}></ul>'
-                        return (html or "") + block
-                    except Exception:
-                        return html
-                body += _render_sources_block(locals().get('collected_summaries', []))
-                body = _append_korean_sections(body, title, locals().get('derived_keypoints', []))
-
-                # 4) 대표이미지 URL: unsplash면 폴백으로 교체
-                hero_url = locals().get('hero_url', '') or ''
-                if (not hero_url) or ('source.unsplash.com' in hero_url):
-                    hero_url = _pick_hero_url(title)
-
-                # 5) 미디어 업로드(폴백 리트라이)
-                def upload_media_to_wp_with_fallback(site_url, username, app_password, url_or_path, title_for_media):
-                    try:
-                        return upload_media_to_wp(site_url, username, app_password, url_or_path, title_for_media)
-                    except Exception:
-                        alt = _pick_hero_url(title_for_media or "")
-                        return upload_media_to_wp(site_url, username, app_password, alt, title_for_media)
-                try:
-                    featured_id = upload_media_to_wp_with_fallback(
-                        cfg["wordpress"]["site_url"],
-                        cfg["wordpress"]["username"],
-                        cfg["wordpress"]["app_password"],
-                        hero_url,
-                        title
-                )
-                except Exception:
-                    featured_id = None
-                # === [/WP 게시 전] ===
-
-                # === [WP pre-publish] body enrich & hero prepare ===
-                # 안전 문자열화
-                if not isinstance(body, str):
-                    body = "" if body is None else str(body)
-
-                # 길이/이미지 최소 보장(있으면 사용)
-                if '_ensure_min_length' in globals():
-                    body = _ensure_min_length(body, min_plain=1600)
-                if '_ensure_one_img' in globals():
-                    body, _ = _ensure_one_img(body, q=title, title=title)
-
-                # 추천제품 카드 치환 + 이미지에 외부링크
-                if 'build_affiliate_block_hard' in globals():
-                    body = body.replace("{AFFILIATE_ITEMS}",build_affiliate_block_hard(category,coupang_links if 'coupang_links' in locals() else {},amazon_links if 'amazon_links' in locals() else {}))
-                body = attach_affiliate_links(body,
-                                              coupang_links if 'coupang_links' in locals() else {},
-                                              amazon_links if 'amazon_links' in locals() else {})
-
-                # 대표 이미지 URL: Unsplash면 즉시 폴백
-                hero_url = (locals().get('hero_url', '') or '')
-                if (not hero_url) or ('source.unsplash.com' in hero_url):
-                    hero_url = pick_hero_url(title)
-            
-                # 대표 이미지 URL 결정
-                hero_url = locals().get('hero_url', '') or ''
-                if (not hero_url) or ('source.unsplash.com' in hero_url.lower()):
-                # Unsplash 503 방지 — 폴백
-                    from re import sub as _rsub
-                    q = _rsub(r"\s+", "+", (title or "topic").strip())
-                    hero_url = f"https://picsum.photos/seed/{q}/1600/900.jpg"
-
-                # 업로드 (실패해도 계속 진행)
-                try:
-                    featured_id = upload_media_to_wp(cfg["wordpress"]["site_url"],
-                                                     cfg["wordpress"]["username"],
-                                                     cfg["wordpress"]["app_password"],
-                                                     hero_url, title)
-                except Exception:
-                    featured_id = None
-
-                # 미디어 업로드(폴백 리트라이)
-                try:
-                    featured_id = upload_media_to_wp(cfg["wordpress"]["site_url"],
-                                                     cfg["wordpress"]["username"],
-                                                     cfg["wordpress"]["app_password"],
-                                                     hero_url, title)
-                except Exception:
-                # 마지막 폴백(네트워크 막혀도 픽섬으로 재시도)
-                    try:
-                        featured_id = upload_media_to_wp(cfg["wordpress"]["site_url"],
-                                                         cfg["wordpress"]["username"],
-                                                         cfg["wordpress"]["app_password"],
-                                                         pick_hero_url(title), title)
-                    except Exception:
-                        featured_id = None
-                # === [/WP pre-publish] ===
-                # 함수 맨 위 (WP 게시 함수/블록 안)
-                body = (html_body if 'html_body' in globals() else "")
-                # 발행
-                # === WP PUBLISH (DROP-IN, replace your existing publish block) ===
-                # 0) 원본은 건드리지 않고 로컬 복사본으로 가공
-                body_wp = str(html_wp or "")
-
-                # 1) 품질 보강(함수 있으면 사용)
+                # 2) 본문 풍성화 (영/한 요약 + 출처 + 추천제품)
                 try:
                     body_wp = strengthen_body_for_quality(body_wp, category, title)
                 except Exception:
                     pass
-                if '_ensure_min_length' in globals():
-                    body_wp = _ensure_min_length(body_wp, min_plain=1600)
-                if '_ensure_one_img' in globals():
-                    body_wp, _ = _ensure_one_img(body_wp, q=title, title=title)
-
-                # 2) 추천제품 카드 → 실제 카드, 이후 이미지에 외부링크 강제
                 try:
-                    if 'build_affiliate_block_hard' in globals():
-                        body_wp = body_wp.replace(
-                            "{AFFILIATE_ITEMS}",
-                            build_affiliate_block_hard(
-                                category if 'category' in locals() else "",
-                                coupang_links if 'coupang_links' in locals() else {},
-                                amazon_links if 'amazon_links' in locals() else {}
-                            )
-                        )
-                    if 'attach_affiliate_links' in globals():
-                        body_wp = attach_affiliate_links(
-                            body_wp,
-                            coupang_links if 'coupang_links' in locals() else {},
-                            amazon_links if 'amazon_links' in locals() else {}
-                        )
-                except Exception as e:
-                    print("[WARN] affiliate enrich skipped:", e)
-
-                # 3) 출처/요약(있으면) 추가
-                try:
-                    if 'render_sources_block' in globals():
-                        body_wp += render_sources_block(locals().get('collected_summaries', []))
-                    if 'append_korean_sections' in globals():
-                        body_wp = append_korean_sections(body_wp, title, locals().get('derived_keypoints', []))
-                except Exception as e:
-                    print("[WARN] sources/summary skipped:", e)
-
-                # 4) 대표 이미지 URL 확정: Unsplash면 업로드 전에 폴백으로 교체
-                hero_url_fixed = (locals().get('hero_url', '') or '')
-                if (not hero_url_fixed) or ('source.unsplash.com' in hero_url_fixed.lower()):
-                    # 안전 폴백 (네가 만든 pick_hero_url이 있다면 그걸 써도 됨)
-                    import re as _re
-                    _seed = _re.sub(r"\s+", "+", (title or "topic").strip())
-                    hero_url_fixed = f"https://picsum.photos/seed/{_seed}/1600/900.jpg"
-
-                # 5) 대표이미지 업로드(실패해도 계속 진행)
-                featured_id = None
-                try:
-                    featured_id = upload_media_to_wp(
-                        cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
-                        cfg["wordpress"]["username"],
-                        cfg["wordpress"]["app_password"],
-                        hero_url_fixed,
-                        title
+                    # build_rich_body_for(title, category, html_in, derived_keypoints, cfg)
+                    body_wp = build_rich_body_for(
+                        title, category, body_wp,
+                        locals().get("derived_keypoints", []), cfg
                     )
                 except Exception as e:
-                    print("[WARN] upload media failed:", e)
+                    print("[WARN] build_rich_body_for skipped:", e)
 
-                # 6) 실제 발행: ✨ 여기에서 반드시 body_wp를 넣는다 (html_wp 아님!)
-                body_wp = str(html_wp or "")
-                # === WP PUBLISH (DROP-IN) ===
-                C=GET_CFG()
-                site,usr,pwd=C["wordpress"]["site_url"],C["wordpress"]["username"],C["wordpress"]["app_password"]
-                body_wp=str(globals().get("html_wp","") or "")
-                title=globals().get("title","")
-                try: body_wp=strengthen_body_for_quality(body_wp,globals().get("category",""),title)
-                except Exception: pass
+                # 3) 대표(썸네일) 이미지 보장 (Unsplash 503 회피 → picsum)
+                hero = (globals().get("hero_url", "") or "").strip() or pick_hero_url(title)
+                if "source.unsplash.com" in hero.lower():
+                    hero = pick_hero_url(title)
+                if not featured_id:
+                    try:
+                        m = upload_media_to_wp(site_url, wp_user, wp_pass, hero, title)
+                        featured_id = (m or {}).get("id")
+                    except Exception as e:
+                        print("[WARN] hero upload failed:", e)
+                        featured_id = None
 
-                # 🔸 본문 풍성화 — 실제 즉시체감 (요약+출처+추천제품)
+                # 4) 발행(본문은 반드시 body_wp 사용!)
+                res = publish_wordpress_rest(
+                    site_url, wp_user, wp_pass,
+                    title, body_wp,
+                    status=cfg["wordpress"]["default_status"],
+                    slug=slug, featured_media=featured_id, strip_scripts=True
+                )
+
+                # 5) 게시 직후 본문 교체: #post-body 앵커 + 첫 이미지/첫 문단 클릭 → 본문
+                def _ensure_anchor(h: str) -> str:
+                    return h if 'id="post-body"' in (h or "") else '<div id="post-body"></div>\n' + (h or "")
+                def _wrap_first_img(h: str, href: str) -> str:
+                    m = re.search(r'(<img\b[^>]*>)', h or "", flags=re.I|re.S)
+                    if not m: return h or ""
+                    b, img, a = h[:m.start()], m.group(1), h[m.end():]
+                    if b.rsplit("<",1)[-1].lower().startswith(("a ","a>")): return h or ""
+                    return b + f'<a href="{href}" rel="noopener">{img}</a>' + a
+                def _wrap_first_p(h: str, href: str) -> str:
+                    m = re.search(r'(<p\b[^>]*>)(.*?)(</p>)', h or "", flags=re.I|re.S)
+                    if not m: return h or ""
+                    p1, inner, p2 = m.groups()
+                    if "<a " in (inner or "").lower(): return h or ""
+                    return h[:m.start()] + p1 + f'<a href="{href}" rel="noopener">{inner}</a>' + p2 + h[m.end():]
+
+                post_id  = res["id"] if isinstance(res, dict) else res
+                post_url = (res.get("link") if isinstance(res, dict) else "") or ""
+
+                fixed = _ensure_anchor(body_wp)
+                fixed = _wrap_first_img(fixed, post_url + "#post-body")
+                fixed = _wrap_first_p(fixed,   post_url + "#post-body")
+                if not featured_id:
+                    fixed = f'<p><img src="{hero}" alt="hero" style="max-width:100%;height:auto;border-radius:12px"/></p>' + fixed
+
+                update_wordpress_post_content(site_url, wp_user, wp_pass, post_id, fixed)
+
+                # 6) 텔레그램 성공 알림 (tg_send 있으면 사용, 없으면 폴백)
                 try:
-                    srcs=collect_multi_sources(title,kw=globals().get("category",""),limit=6)
-                    body_wp+='<h3>Related Sources</h3><ul>'+''.join(f'<li>{s}</li>' for s in srcs)+ '</ul>'
-                except Exception: pass
-                if 'derived_keypoints' in locals():
-                    body_wp+='<h3>요약</h3><ul>'+''.join(f'<li>{p}</li>' for p in derived_keypoints[:8])+'</ul>'
-                if 'build_affiliate_block_hard' in globals():
-                    body_wp+=build_affiliate_block_hard(globals().get("category",""),globals().get("coupang_links",{}),globals().get("amazon_links",{}))
+                    if 'TELEGRAM_ENABLED' in globals() and TELEGRAM_ENABLED():
+                        tg_send(f"✅ WP OK: {post_url}")
+                    else:
+                        tok = os.environ.get("TELEGRAM_BOT_TOKEN","")
+                        chat = os.environ.get("TELEGRAM_CHAT_ID","")
+                        if tok and chat:
+                            req = urllib.request.Request(
+                                f"https://api.telegram.org/bot{tok}/sendMessage",
+                                data=json.dumps({"chat_id": chat, "text": f"✅ WP OK: {post_url}", "disable_web_page_preview": True}).encode(),
+                                headers={"Content-Type": "application/json"}
+                            )
+                            urllib.request.urlopen(req, timeout=8)
+                            print("[TG] sent: WP OK")
+                        else:
+                            print("[TG skip] token/chat missing")
+                except Exception as te:
+                    print("[TG fail]", te)
 
-                # 🔸 대표 이미지
-                hero=globals().get("hero_url","") or "https://picsum.photos/1600/900"
-                try: fid=upload_media_to_wp(site,usr,pwd,hero,title)
-                except Exception as e: fid=None; print("[IMG fail]",e)
+                print("WP(REST) OK:", post_url)
 
-                # 🔸 발행
-                res=publish_wordpress_rest(site,usr,pwd,title,body_wp,status="publish",slug=globals().get("slug",""),featured_media=fid,strip_scripts=True)
-                try:
-                    link=res.get("link") if isinstance(res,dict) else ""
-                    fixed=ensure_post_body_anchor(body_wp)
-                    fixed=wrap_first_img_with_link(fixed,link+"#post-body")
-                    fixed=wrap_first_p_with_link(fixed,link+"#post-body")
-                    update_wordpress_post_content(site,usr,pwd,res["id"],fixed)
-                    tg_send(f"✅ WP OK: {link}")
-                except Exception as e: print("[WP finalize fail]",e)
-                # === /WP PUBLISH ===
-                # === [WP post-publish] thumbnail/intro click -> #post-body ===
-                try:
-                   post_url = (wp_post.get("link") if isinstance(wp_post, dict) else "") or ""
-                   if post_url:
-                       def _ensure_post_body_anchor(s: str) -> str:
-                           return s if 'id="post-body"' in (s or "") else '<div id="post-body"></div>\n' + (s or "")
-                       def _wrap_first_img(s: str, href: str) -> str:
-                           import re
-                           m = re.search(r'(<img\b[^>]*>)', s or "", flags=re.I|re.S)
-                           if not m: return s or ""
-                           img = m.group(1); before, after = (s or "")[:m.start()], (s or "")[m.end():]
-                           if before.rsplit("<",1)[-1].lower().startswith(("a ","a>")): return s or ""
-                           return before + f'<a href="{href}" rel="noopener">{img}</a>' + after
-                       def _wrap_first_p(s: str, href: str) -> str:
-                           import re
-                           m = re.search(r'(<p\b[^>]*>)(.*?)(</p>)', s or "", flags=re.I|re.S)
-                           if not m: return s or ""
-                           p1, inner, p2 = m.groups()
-                           if "<a " in inner.lower(): return s or ""
-                           return (s or "")[:m.start()] + p1 + f'<a href="{href}" rel="noopener">{inner}</a>' + p2 + (s or "")[m.end():]
-
-                       fixed = _ensure_post_body_anchor(body if body else "")
-                       fixed = _wrap_first_img(fixed, post_url + "#post-body")
-                       fixed = _wrap_first_p(fixed,   post_url + "#post-body")
-                       if not featured_id:
-                           # 대표 업로드 실패 시 인라인 보강
-                            from re import sub as _rsub
-                            q = _rsub(r"\s+", "+", (title or "topic").strip())
-                            fixed = f'<p><img src="https://picsum.photos/seed/{q}/1600/900.jpg" alt="hero"/></p>' + fixed
-                       update_wordpress_post_content(cfg["wordpress"]["site_url"],
-                                                     cfg["wordpress"]["username"],
-                                                     cfg["wordpress"]["app_password"],
-                                                     (wp_post["id"] if isinstance(wp_post, dict) else wp_post),
-                                                     fixed)
-                except Exception as e:
-                    print("[WARN] WP finalize failed:", e)
-                # === [/WP post-publish] ===
-                # === [WP 게시 후] 썸네일/첫 문단 클릭 → 본문(#post-body) ===
-                try:
-                    post_url = (wp_post.get("link") if isinstance(wp_post, dict) else "") or ""
-                    if post_url:
-                        def _ensure_post_body_anchor(html: str) -> str:
-                            return html if 'id="post-body"' in (html or "") else '<div id="post-body"></div>\n' + (html or "")
-                        def _wrap_first_img_with_link(html: str, href: str) -> str:
-                            import re
-                            m = re.search(r'(<img\b[^>]*>)', html or "", flags=re.IGNORECASE|re.DOTALL)
-                            if not m: return html or ""
-                            img = m.group(1); before, after = (html or "")[:m.start()], (html or "")[m.end():]
-                            if before.rsplit("<",1)[-1].lower().startswith(("a ","a>")): return html or ""
-                            return before + f'<a href="{href}" rel="noopener">{img}</a>' + after
-                        def _wrap_first_p_with_link(html: str, href: str) -> str:
-                            import re
-                            m = re.search(r'(<p\b[^>]*>)(.*?)(</p>)', html or "", flags=re.IGNORECASE|re.DOTALL)
-                            if not m: return html or ""
-                            p1, inner, p2 = m.groups()
-                            if "<a " in inner.lower(): return html or ""
-                            return (html or "")[:m.start()] + p1 + f'<a href="{href}" rel="noopener">{inner}</a>' + p2 + (html or "")[m.end():]
-
-                        fixed = _ensure_post_body_anchor(html_bt)
-                        fixed = _wrap_first_img_with_link(fixed, post_url + "#post-body")
-                        fixed = _wrap_first_p_with_link(fixed,   post_url + "#post-body")
-                        if not featured_id:
-                            fixed = f'<p><img src="{_pick_hero_url(title)}" alt="hero"></p>' + fixed
-
-                        update_wordpress_post_content(
-                            cfg["wordpress"]["site_url"],
-                            cfg["wordpress"]["username"],
-                            cfg["wordpress"]["app_password"],
-                            (wp_post["id"] if isinstance(wp_post, dict) else wp_post),
-                            fixed
-                        )
-                        tg_send(f"WP OK: {post_url}")
-                except Exception as e:
-                    print("[WARN] WP finalize failed:", e)
-                    tg_send(f"WP FAIL: {e}")
-                # === [/WP 게시 후] ===
-                def tg_send(msg):
-                    import os, json, urllib.request
-                    token=os.environ.get("TELEGRAM_BOT_TOKEN"); chat=os.environ.get("TELEGRAM_CHAT_ID")
-                    if not token or not chat: print("[TG] skip: token/chat missing"); return
-                    url=f"https://api.telegram.org/bot{token}/sendMessage"
-                    data={"chat_id":chat,"text":msg,"disable_web_page_preview":True}
-                    req=urllib.request.Request(url,data=json.dumps(data).encode(),headers={"Content-Type":"application/json"})
-                    try: urllib.request.urlopen(req, timeout=10)
-                    except Exception as e: print("[TG] fail:",e)
-
-                # 성공 후
-                tg_send(f"WP OK: {post_url}")
-                wp_id = res.get("id")
-                wp_url = res.get("link") or ""
-                print("WP(REST) OK:", wp_url)
-
-                 # 발행 후: 보호 해제 + self 링크 치환
-                if wp_id and wp_url:
-                    wp_url = (res.get("link") if isinstance(res, dict) else "") or ""
-                    if wp_url:
-                        try:
-                            html_wp_safe2 = protect_affiliate_anchors(html_wp)
-                            final_html = unprotect_affiliate_anchors(html_wp_safe2)
-                            updated_html = ensure_post_body_anchor(html_wp)
-                            updated_html = _wrap_first_img_with_link(updated_html, wp_url + "#post-body")
-                            updated_html = _wrap_first_p_with_link(updated_html,   wp_url + "#post-body")
-                            final_html = final_html.replace("__SELF_URL__#post-body", (wp_url or "#") + "#post-body")
-                            final_html = final_html.replace("__SELF_URL__", (wp_url or "#"))
-                            updated_html = _fix_en_ko_josa(fix_korean_particles(final_html))
-                            if updated_html != html_wp:
-                            # 업로드 실패시 본문 상단에 히어로 인라인
-                                updated_html = f'<p><img src="{_pick_hero_url(title)}" alt="hero"></p>' + updated_html
-                            update_wordpress_post_content(cfg["wordpress"]["site_url"], cfg["wordpress"]["username"], cfg["wordpress"]["app_password"], (wp_post["id"] if isinstance(wp_post, dict) else wp_post), updated_html)
-                        except Exception as e:
-                             print("[WARN] WP finalize failed:", e)
-                         # === [WP 게시 직후 끝] ===
             except Exception as e:
                 print("[WARN] WP publish flow failed:", e)
-                traceback.print_exc()
+                try:
+                    import traceback; traceback.print_exc()
+                except Exception:
+                    pass
+            # ===== /WordPress =====
 
-    # Blogger
+    # ===== Blogger (DROP-IN) =====
     if cfg["blogger"]["enabled"]:
         if dry_run:
             print("[DRYRUN] Blogger:", title)
@@ -6504,62 +6413,13 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
             try:
                 from google.oauth2.credentials import Credentials
                 from googleapiclient.discovery import build
-
-                creds = Credentials.from_authorized_user_file(
-                    "token.json",
-                    scopes=["https://www.googleapis.com/auth/blogger"]
-                )
+                creds = Credentials.from_authorized_user_file("token.json", scopes=["https://www.googleapis.com/auth/blogger"])
                 service = build("blogger", "v3", credentials=creds, cache_discovery=False)
 
-                # ---------------- [게시 전 가공] ----------------
-                # GHIJ 적용 (있으면)
-                html_bt = blogger_apply_GHIJ(
-                    html_bt=html_bt,
-                    category=category if 'category' in locals() else "",
-                    title=title if 'title' in locals() else "",
-                    place_query=place_query if 'place_query' in locals() else "",
-                    cfg=cfg,
-                    collected_summaries=collected_summaries if 'collected_summaries' in locals() else [],
-                    derived_keypoints=derived_keypoints if 'derived_keypoints' in locals() else [],
-                    coupang_links=coupang_links if 'coupang_links' in locals() else {},
-                    amazon_links=amazon_links if 'amazon_links' in locals() else {},
-                )
+                # 0) 풍성 본문 생성 (영/한 요약 + 출처 + 추천제품)
+                html_bt = build_rich_body_for(title, category, html_bt, derived_keypoints, cfg)
 
-                # 추가 크롤링 → 출처 블록
-                try:
-                    sources = collect_multi_sources(title, kw=category, limit=6)
-                    html_bt += render_sources_block(sources)
-                except Exception as e:
-                    print("[WARN] sources collect skipped:", e)
-
-                # 한국어 요약 섹션
-                try:
-                    _dk = derived_keypoints if 'derived_keypoints' in locals() else []
-                    html_bt = append_korean_sections(html_bt, title, _dk)
-                except Exception as e:
-                    print("[WARN] ko summary skipped:", e)
-
-                # 추천제품 카드 + 이미지에 외부링크 (있으면)
-                try:
-                    if 'build_affiliate_block_hard' in globals():
-                        html_bt = html_bt.replace(
-                            "{AFFILIATE_ITEMS}",
-                            build_affiliate_block_hard(
-                                category if 'category' in locals() else "",
-                                coupang_links if 'coupang_links' in locals() else {},
-                                amazon_links if 'amazon_links' in locals() else {}
-                            )
-                        )
-                    html_bt = attach_affiliate_links(
-                        html_bt,
-                        coupang_links if 'coupang_links' in locals() else {},
-                        amazon_links if 'amazon_links' in locals() else {}
-                    )
-                except Exception as e:
-                    print("[WARN] affiliate enrich skipped:", e)
-                # ---------------- [게시 전 가공 끝] ----------------
-
-                # 1) INSERT (반드시 결과를 변수에 담는다)
+                # 1) INSERT
                 bt_post = service.posts().insert(
                     blogId=cfg["blogger"]["blog_id"],
                     body={"kind": "blogger#post", "title": title, "content": html_bt},
@@ -6567,46 +6427,35 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                     fetchImages=True
                 ).execute()
 
-                # 2) insert 결과에서 id/url 확보
                 if not isinstance(bt_post, dict):
                     raise ValueError(f"insert() returned non-dict: {type(bt_post)}")
-
                 bt_post_id = bt_post.get("id")
                 blogger_url = bt_post.get("url") or bt_post.get("selfLink") or ""
                 if not bt_post_id:
-                    raise ValueError("No blogger post id from insert() response")
+                    raise ValueError("No blogger post id from insert()")
 
-                # 3) 클릭 점프 보장(#post-body): 앵커 + 첫 이미지/첫 문단에 링크 래핑
+                # 2) 클릭 점프 보장 (#post-body)
                 def _ensure_anchor(h: str) -> str:
-                    h = h or ""
-                    return h if 'id="post-body"' in h else '<div id="post-body"></div>\n' + h
-
+                    return h if 'id="post-body"' in (h or "") else '<div id="post-body"></div>\n' + (h or "")
                 def _wrap_first_img(h: str, href: str) -> str:
-                    import re
-                    m = re.search(r'(<img\b[^>]*>)', h or "", flags=re.I | re.S)
-                    if not m:
-                        return h or ""
-                    before, img, after = (h or "")[:m.start()], m.group(1), (h or "")[m.end():]
-                    if before.rsplit("<", 1)[-1].lower().startswith(("a ", "a>")):
-                        return h or ""
-                    return before + f'<a href="{href}" rel="noopener">{img}</a>' + after
-
+                    m = re.search(r'(<img\b[^>]*>)', h or "", flags=re.I|re.S)
+                    if not m: return h or ""
+                    b, img, a = (h or "")[:m.start()], m.group(1), (h or "")[m.end():]
+                    if b.rsplit("<",1)[-1].lower().startswith(("a ","a>")): return h or ""
+                    return b + f'<a href="{href}" rel="noopener">{img}</a>' + a
                 def _wrap_first_p(h: str, href: str) -> str:
-                    import re
-                    m = re.search(r'(<p\b[^>]*>)(.*?)(</p>)', h or "", flags=re.I | re.S)
-                    if not m:
-                        return h or ""
+                    m = re.search(r'(<p\b[^>]*>)(.*?)(</p>)', h or "", flags=re.I|re.S)
+                    if not m: return h or ""
                     p1, inner, p2 = m.groups()
-                    if "<a " in (inner or "").lower():
-                        return h or ""
+                    if "<a " in (inner or "").lower(): return h or ""
                     return (h or "")[:m.start()] + p1 + f'<a href="{href}" rel="noopener">{inner}</a>' + p2 + (h or "")[m.end():]
 
                 target = (blogger_url.rstrip("/") if blogger_url else "") + "#post-body"
-                fixed = _ensure_anchor(str(html_bt or ""))
+                fixed = _ensure_anchor(html_bt)
                 fixed = _wrap_first_img(fixed, target)
                 fixed = _wrap_first_p(fixed, target)
 
-                # 4) UPDATE (본문 교체: 클릭 점프 적용)
+                # 3) UPDATE
                 service.posts().update(
                     blogId=cfg["blogger"]["blog_id"],
                     postId=bt_post_id,
@@ -6614,38 +6463,30 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                     publish=cfg["blogger"]["publish"]
                 ).execute()
 
-                # 5) 텔레그램 알림
-                if 'TELEGRAM_ENABLED' in globals() and TELEGRAM_ENABLED():
-                    tg_send(f"✅ Blogger OK: {target}")
-                else:
-                    # 유틸이 없을 때를 대비한 최소 송신 (선택)
-                    try:
-                        tok = os.environ.get("TELEGRAM_BOT_TOKEN", "")
-                        chat = os.environ.get("TELEGRAM_CHAT_ID", "")
-                        if tok and chat:
-                            req = urllib.request.Request(
-                                f"https://api.telegram.org/bot{tok}/sendMessage",
-                                data=json.dumps({"chat_id": chat, "text": f"✅ Blogger OK: {target}", "disable_web_page_preview": True}).encode(),
-                                headers={"Content-Type": "application/json"}
-                            )
-                            urllib.request.urlopen(req, timeout=8)
-                            print("[TG] sent: Blogger OK")
-                        else:
-                            print("[TG skip] token/chat missing")
-                    except Exception as te:
-                        print("[TG fail]", te)
+                # 4) 텔레그램
+                try:
+                    tok = os.environ.get("TELEGRAM_BOT_TOKEN",""); chat = os.environ.get("TELEGRAM_CHAT_ID","")
+                    if tok and chat:
+                        req = urllib.request.Request(
+                            f"https://api.telegram.org/bot{tok}/sendMessage",
+                            data=json.dumps({"chat_id": chat, "text": f"✅ Blogger OK: {target}", "disable_web_page_preview": True}).encode(),
+                            headers={"Content-Type":"application/json"}
+                        )
+                        urllib.request.urlopen(req, timeout=8)
+                        print("[TG] sent: Blogger OK")
+                    else:
+                        print("[TG skip] token/chat missing")
+                except Exception as te:
+                    print("[TG fail]", te)
 
-                # 6) 디버그 로그
                 print("[DEBUG] blogger_id:", bt_post_id, "blogger_url:", blogger_url)
 
             except Exception as e:
                 print("[WARN] Blogger publish/finalize failed:", e)
                 try:
-                    import traceback
-                    traceback.print_exc()
-                except Exception:
-                    pass
-
+                    import traceback; traceback.print_exc()
+                except Exception: pass
+# ===== /Blogger =====
     # Tistory pack
     html_tis = wrap_first_media_block_with_link(html, "__SELF_URL__")
     pack_path = build_tistory_pack(title, html_tis)
@@ -6762,12 +6603,65 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
                  )
                 if media: featured_id = media.get("id")
             try:
-                res = publish_wordpress_rest(
-                    cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url"),
-                    cfg["wordpress"]["username"], cfg["wordpress"]["app_password"],
-                    title, html_wp, status=cfg["wordpress"]["default_status"], slug=slug,
-                    featured_media=featured_id, strip_scripts=True,
-                )
+                # ===== WP publish (enrich + click-jump + telegram) =====
+                 C = cfg if 'cfg' in globals() else CFG
+                 if C["wordpress"]["enabled"]:
+                     site_url = C["wordpress"]["site_url"]; wp_user=C["wordpress"]["username"]; wp_pass=C["wordpress"]["app_password"]
+
+                 # 0) 풍성 본문 생성 (html_wp → body_wp)
+                     body_wp = build_rich_body_for(title, category, html_wp, derived_keypoints, C)
+
+                 # 1) 대표 이미지 (Unsplash 회피)
+                     hero = globals().get("hero_url","") or pick_hero_url(title)
+                     featured_id = None
+                     try:
+                         featured_id = upload_media_to_wp(site_url, wp_user, wp_pass, hero, title)
+                     except Exception as e:
+                         print("[WARN] media upload failed:", e)
+
+                 # 2) 발행 (본문은 반드시 body_wp)
+                     res = publish_wordpress_rest(
+                         site_url, wp_user, wp_pass,
+                         title, body_wp,
+                         status=C["wordpress"]["default_status"],
+                         slug=slug, featured_media=featured_id, strip_scripts=True
+                     )
+
+                 # 3) 게시 직후 본문 교체(클릭 점프)
+                     try:
+                         post_url = (res.get("link") if isinstance(res,dict) else "") or ""
+                         fixed = (body_wp if 'id="post-body"' in body_wp else '<div id="post-body"></div>\n'+body_wp)
+                 # 첫 이미지/첫 문단 클릭 → 본문
+                         m = re.search(r'(<img\b[^>]*>)', fixed or "", flags=re.I|re.S)
+                         if m:
+                             b,img,a = fixed[:m.start()], m.group(1), fixed[m.end():]
+                             if not b.rsplit("<",1)[-1].lower().startswith(("a ","a>")):
+                                 fixed = b + f'<a href="{post_url}#post-body" rel="noopener">{img}</a>' + a
+                         m = re.search(r'(<p\b[^>]*>)(.*?)(</p>)', fixed or "", flags=re.I|re.S)
+                         if m and "<a " not in m.group(2).lower():
+                             fixed = fixed[:m.start()] + m.group(1) + f'<a href="{post_url}#post-body" rel="noopener">' + m.group(2) + "</a>" + m.group(3) + fixed[m.end():]
+
+                         update_wordpress_post_content(site_url, wp_user, wp_pass, (res["id"] if isinstance(res,dict) else res), fixed)
+
+                     # 4) 텔레그램
+                         try:
+                             tok=os.environ.get("TELEGRAM_BOT_TOKEN",""); chat=os.environ.get("TELEGRAM_CHAT_ID","")
+                             if tok and chat:
+                                 req=urllib.request.Request(f"https://api.telegram.org/bot{tok}/sendMessage",
+                                     data=json.dumps({"chat_id":chat,"text":f"✅ WP OK: {post_url}","disable_web_page_preview":True}).encode(),
+                                     headers={"Content-Type":"application/json"})
+                                 urllib.request.urlopen(req, timeout=8)
+                                 print("[TG] sent: WP OK")
+                             else:
+                                 print("[TG skip] token/chat missing")
+                         except Exception as te:
+                             print("[TG fail]", te)
+
+                     except Exception as e:
+                         print("[WARN] WP finalize failed:", e)
+                 else:
+                     print("[WP] disabled: missing creds/url")
+# ===== /WP publish =====
                 print("WP(REST) OK:", res.get("link") or res.get("id"))
             except Exception as e:
                 print("[WARN] WP(REST) failed:", e)
