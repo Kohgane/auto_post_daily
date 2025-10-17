@@ -6566,7 +6566,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                         fixed  = wrap_first_img_with_link(fixed, target)
                         fixed  = wrap_first_p_with_link(fixed,   target)
                         # 여기서 posts().update(...) 호출부에 맞춰 content=html_bt_fixed 로 업데이트
-                    service.posts().update(blogId=CFG["blogger"]["blog_id"], postId=<id>, body={'content': fixed}, publish=True).execute()
+                    service.posts().update(blogId=CFG["blogger"]["blog_id"], postId=<blogger_post_id>, body={'content': fixed}, publish=True).execute()
                         if CFG["notifiers"]["telegram"]["enabled"]:
                             tg_send(f"Blogger OK: {target}")
                 except Exception as e:
