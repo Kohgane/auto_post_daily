@@ -6787,12 +6787,9 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 except Exception as e:
                     print("[WARN] sources skipped:", e)
                 try:
-                    dk = locals().get("derived_keypoints") or []
-                    try:
-                        body_wp = append_korean_sections(body_wp, title, derived_keypoints)
-                    except Exception as e:
-                        print("[WARN] ko summary skipped:", e)
+                    body_wp = append_korean_sections(body_wp, title, derived_keypoints)
                 except Exception as e:
+                    print("[WARN] ko summary skipped:", e)
                 try:
                     # 있으면 하드카드, 없으면 pass
                     if 'build_affiliate_block_hard' in globals():
