@@ -6673,7 +6673,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 except Exception as e:
                     print("[WARN] affiliate skipped:", e)
 
-                body_wp = inject_topic_hero_if_missing(body_wp, topic
+                body_wp = inject_topic_hero_if_missing(body_wp, topic)
                 # --- [추천제품/애드센스 자동 분기] ---
                 if topic_is_productable(topic, category):
                     prods = crawl_products_for_topic(topic, limit=6)
