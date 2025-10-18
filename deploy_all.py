@@ -6401,7 +6401,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         place_query=place_query if 'place_query' in locals() else "",
         cfg=cfg,
         collected_summaries = (locals().get("collected_summaries") or []),   # ★ 이미 ensure 됨
-        derived_keypoints = locals().get("derived_keypoints", [])
+        derived_keypoints = locals().get("derived_keypoints", []),
         coupang_links=coupang_links,
         amazon_links=amazon_links,
     )
