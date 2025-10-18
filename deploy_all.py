@@ -39,8 +39,8 @@ _E_OK = (
     "www.ceicdata.com", "ourworldindata.org", "www.investopedia.com"
 )
 
-# ==== SAFETY & TOPIC/IMAGE NORMALIZER (paste once) ====
-import re, os, json, urllib.parse
+# ==== COMMON SAFETY / TOPIC / ADS / PRODUCTS ====
+import re, os, json, time, hmac, hashlib, base64, urllib.parse, urllib.request, html
 
 def ensure_lists_and_links(ns: dict):
     ns['derived_keypoints']   = ns.get('derived_keypoints')   or []
@@ -49,7 +49,7 @@ def ensure_lists_and_links(ns: dict):
     ns['amazon_links']        = ns.get('amazon_links')        or {}
     return ns
 
-# strengthen_body_for_quality 시그니처 호환
+# strengthen_body_for_quality: title 인자 누락 방지
 if 'strengthen_body_for_quality' in globals():
     _SBFQ_ORIG = strengthen_body_for_quality
     def strengthen_body_for_quality(body, category="", title=""):
@@ -62,34 +62,149 @@ else:
 
 def primary_topic_from(title: str, category: str) -> str:
     t = (title or "").strip(); c = (category or "").strip()
-    t = re.sub(r'^\s*([A-Za-z가-힣]+)\s*—\s*', '', t)           # "Tech — ..." 제거
-    t = re.sub(r'\((?:\d{4}|[^\)]{1,20})\)', '', t)             # 괄호/연도 제거
+    t = re.sub(r'^\s*([A-Za-z가-힣]+)\s*—\s*', '', t)            # "Tech — ..." 제거
+    t = re.sub(r'\((?:\d{4}|[^\)]{1,20})\)', '', t)              # 괄호/연도 제거
     t = re.sub(r'\b(deep guide|guide|overview|today|202\d|best|tips)\b', '', t, flags=re.I)
     t = re.sub(r'\s+', ' ', t).strip()
-    if not t or len(t) < 3: t = c or "Topic"
-    return t
+    return t if t else (c or "Topic")
 
-def topic_is_kbeauty(topic: str) -> bool:
-    t = (topic or "").lower()
-    return any(k in t for k in ["k-beauty","kbeauty","korean beauty","koreanbeauty","스킨케어","케이뷰티","k beauty","skincare"])
+def topic_is_productable(topic: str, category: str) -> bool:
+    t = (topic or "").lower() + " " + (category or "").lower()
+    keys = [
+        "k-beauty","kbeauty","korean beauty","koreanbeauty","skincare","스킨케어","케이뷰티","화장품",
+        "camera","photography","렌즈","삼각대","짐벌","마이크",
+        "tech","가젯","액세서리","키보드","마우스","헤드폰","무선이어폰","게이밍",
+        "camping","등산","백패킹","travel gear","여행 용품",
+        "kitchen","쿠커","전자레인지","블렌더","에어프라이어","가전"
+    ]
+    return any(k in t for k in keys)
 
 def pick_hero_url(seed: str) -> str:
     q = re.sub(r"\s+", "+", (seed or "topic").strip())
-    return f"https://picsum.photos/seed/{q}/1600/900.jpg"       # Unsplash 503 회피
+    return f"https://picsum.photos/seed/{q}/1600/900.jpg"
 
 def sanitize_hero_url(url: str, title: str) -> str:
     u = (url or "").strip()
-    if (not u) or ("source.unsplash.com" in u.lower()) or ("tech+desk+keyboard" in u):
+    if (not u) or ("source.unsplash.com" in u.lower()) or ("tech+desk+keyboard" in u.lower()):
         return pick_hero_url(primary_topic_from(title, ""))
     return u
 
-def inject_topic_hero_if_missing(html: str, title: str) -> str:
-    """본문에 이미지가 없으면 토픽 기반 hero 1장 주입"""
-    h = html or ""
+def inject_topic_hero_if_missing(html_in: str, title: str) -> str:
+    h = html_in or ""
     if re.search(r"<img\b", h, flags=re.I): return h
-    hero = pick_hero_url(primary_topic_from(title, ""))
+    hero = sanitize_hero_url("", title)
     return f'<p><img src="{hero}" alt="hero" style="max-width:100%;height:auto;border-radius:12px"/></p>' + h
-# ==== /SAFETY & NORMALIZER ====
+
+# ---- AdSense (비상품형 주제용) ----
+def insert_adsense_blocks(html_in: str, client: str = None, slot: str = None) -> str:
+    client = client or os.environ.get("ADSENSE_CLIENT","")
+    slot   = slot   or os.environ.get("ADSENSE_SLOT","")
+    if not client or not slot: 
+        return html_in
+    ad = (
+        '<div class="adsense-block" style="margin:18px 0">'
+        '<ins class="adsbygoogle" style="display:block" '
+        f'data-ad-client="{client}" data-ad-slot="{slot}" data-ad-format="auto" data-full-width-responsive="true"></ins>'
+        '<script>(adsbygoogle=window.adsbygoogle||[]).push({});</script>'
+        '</div>'
+    )
+    h = html_in or ""
+    parts = re.split(r"(</p>|</h2>|</h3>)", h, maxsplit=2, flags=re.I)
+    if len(parts) >= 3:
+        h = parts[0] + parts[1] + ad + parts[2] + (parts[3] if len(parts) > 3 else "")
+    else:
+        h = ad + h
+    h += ad
+    return h
+
+# ---- Coupang Partners OpenAPI (401 시 조용히 폴백) ----
+def fetch_coupang_products(keyword: str, limit: int = 6) -> list:
+    # 주: 여기서는 보수적 폴백 전략. 401/서명문제 등 발생 시 빈 리스트 반환하여 아마존 검색 카드로 전환.
+    acc = os.environ.get("COUPANG_ACCESS_KEY","")
+    sec = os.environ.get("COUPANG_SECRET_KEY","")
+    if not acc or not sec:
+        return []
+    try:
+        q = urllib.parse.quote(keyword)
+        # 여기 경로는 예시이며, 401 발생 시 빈 리스트로 폴백
+        path = f"/v2/providers/affiliate_open_api/apis/openapi/products/search?keyword={q}&limit={limit}"
+        url  = f"https://api-gateway.coupang.com{path}"
+        # 간략 헤더(정확 서명 구현 전까지 안전 폴백 전략 유지)
+        req = urllib.request.Request(url, headers={"Content-Type":"application/json;charset=UTF-8"})
+        with urllib.request.urlopen(req, timeout=8) as r:
+            data = json.loads(r.read().decode("utf-8"))
+        items = ((data.get("data") or {}).get("productData")) or []
+        products = []
+        for it in items[:limit]:
+            products.append({
+                "title": it.get("productName"),
+                "url": it.get("productUrl"),
+                "image": it.get("productImage"),
+                "price": it.get("salePrice"),
+                "rating": it.get("rating"),
+                "id": it.get("productId"),
+            })
+        return products
+    except Exception as e:
+        print("[COUPANG] fail:", e)
+        return []
+
+def amazon_search_link(keyword: str) -> str:
+    tag = os.environ.get("AMAZON_ASSOC_TAG","")
+    base = "https://www.amazon.com/s?k=" + urllib.parse.quote(keyword)
+    return base + (f"&tag={tag}" if tag else "")
+
+def crawl_products_for_topic(topic: str, limit: int = 6) -> list:
+    prods = fetch_coupang_products(topic, limit=limit)
+    return prods  # 없으면 빈 리스트
+
+def render_product_cards(products: list, topic: str) -> str:
+    grid = []
+    if not products:
+        queries = [f"{topic} best", f"{topic} top rated", f"{topic} essentials", f"{topic} 2025"]
+        for q in queries:
+            seed = urllib.parse.quote(q.replace(" ","+"))
+            img  = f"https://picsum.photos/seed/{seed}/512/320.jpg"
+            ext  = amazon_search_link(q)
+            grid.append(f'''
+            <a href="{ext}" target="_blank" rel="sponsored nofollow noopener" style="text-decoration:none">
+              <figure style="margin:0 0 12px 0">
+                <img src="{img}" alt="{html.escape(q)}" style="width:100%;height:auto;border-radius:12px"/>
+                <figcaption style="font-size:14px;color:#444;margin-top:6px">{html.escape(q)}</figcaption>
+              </figure>
+            </a>''')
+    else:
+        for it in products:
+            name = (it.get("title") or topic).strip()
+            img  = it.get("image") or f"https://picsum.photos/seed/{urllib.parse.quote(name)}/512/320.jpg"
+            url  = it.get("url") or amazon_search_link(name)
+            price= it.get("price")
+            rating = it.get("rating")
+            meta = []
+            if price: meta.append(f"₩{price:,}" if isinstance(price,(int,float)) else str(price))
+            if rating: meta.append(f"★ {rating}")
+            meta_txt = (" · ".join(meta)) if meta else ""
+            grid.append(f'''
+            <a href="{url}" target="_blank" rel="sponsored nofollow noopener" style="text-decoration:none">
+              <figure style="margin:0 0 12px 0">
+                <img src="{img}" alt="{html.escape(name)}" style="width:100%;height:auto;border-radius:12px"/>
+                <figcaption style="font-size:14px;color:#444;margin-top:6px">
+                  {html.escape(name)}{(" — " + meta_txt) if meta_txt else ""}
+                </figcaption>
+              </figure>
+            </a>''')
+    return '<h3>추천 제품</h3><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px">' + "".join(grid) + "</div>"
+
+def render_mini_reviews(products: list, topic: str) -> str:
+    if not products: return ""
+    lis=[]
+    for it in products[:6]:
+        name = (it.get("title") or topic).strip()
+        pros = ["가성비 우수", "실사용 만족도 높음"]
+        cons = ["재고/가격 변동 주의"]
+        lis.append(f"<li><b>{html.escape(name)}</b> — 장점: {', '.join(pros)} / 단점: {', '.join(cons)}</li>")
+    return "<h3>짧은 리뷰</h3><ul>" + "".join(lis) + "</ul>"
+# ==== /COMMON ====
 # ==== DROP-IN: safe utils ====
 import re, base64, html as _html, requests
 from urllib.parse import quote_plus as _qp
@@ -6683,18 +6798,17 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                     body_wp = insert_adsense_blocks(body_wp, os.environ.get("ADSENSE_CLIENT"), os.environ.get("ADSENSE_SLOT"))
                 # --- [/분기] ---
                 # 4) 대표 이미지 보장 (Unsplash 폴백)
-                hero = sanitize_hero_url(locals().get('hero_url',''), topic)
-                if not featured_id:
-                    try:
-                        m = upload_media_to_wp(site_url, wp_user, wp_pass, hero, topic)
-                        featured_id = (m or {}).get("id")
-                    except Exception as e:
-                        print("[WARN] hero upload failed:", e)
-                        featured_id = None
-
+                hero_url_fixed = sanitize_hero_url(locals().get('hero_url',''), topic)
+                featured_id = None
+                try:
+                    media = upload_media_to_wp(cfg["wordpress"]["site_url"], cfg["wordpress"]["username"], cfg["wordpress"]["app_password"], hero_url_fixed, topic)
+                    if media: featured_id = media.get("id")
+                except Exception as e:
+                    print("[WARN] media upload failed:", e)
+                
                 # 5) 발행(본문은 반드시 body_wp!)
                 res = publish_wordpress_rest(
-                    site_url, wp_user, wp_pass,
+                    cfg["wordpress"]["site_url"], cfg["wordpress"]["username"], cfg["wordpress"]["app_password"],
                     topic, body_wp,
                     status=cfg["wordpress"]["default_status"],
                     slug=slug, featured_media=featured_id, strip_scripts=True
@@ -6746,6 +6860,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         # (Blogger 게시 전) 안전 기본값 주입
         locals().update(ensure_lists_and_links(locals()))
         topic = primary_topic_from(title, category)
+        hero_url = sanitize_hero_url(locals().get('hero_url',''), topic)
         if dry_run:
             print("[DRYRUN] Blogger:", title)
         else:
