@@ -6791,7 +6791,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                     try:
                         body_wp = append_korean_sections(body_wp, title, derived_keypoints)
                     except Exception as e:
-                    print("[WARN] ko summary skipped:", e)
+                        print("[WARN] ko summary skipped:", e)
                 except Exception as e:
                 try:
                     # 있으면 하드카드, 없으면 pass
