@@ -49,16 +49,20 @@ def ensure_lists_and_links(ns: dict):
     ns['amazon_links']        = ns.get('amazon_links')        or {}
     return ns
 
-# ==== SAFE QUALITY CALL (paste once, near imports) ====
-def SBFQ(body: str, category: str = "", title: str = "") -> str:
-    """호출 시그니처가 뒤죽박죽이어도 항상 안전하게 반환."""
+# ==== SAFE QUALITY CALL (덮어쓰기) ====
+def SBFQ(body, category=None, title=None):
+    category = "" if category is None else category
+    title    = "" if title is None else title
     try:
-        return SBFQ(body, category, title)
+        return strengthen_body_for_quality(body, category, title)
     except TypeError:
         try:
-            return SBFQ(body, category)
-        except Exception:
-            return body
+            return strengthen_body_for_quality(body, category)
+        except TypeError:
+            try:
+                return strengthen_body_for_quality(body)
+            except Exception:
+                return body
 # ==== /SAFE QUALITY CALL ====
 
 # strengthen_body_for_quality: title 인자 누락 방지
@@ -6761,61 +6765,47 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 topic = primary_topic_from(title, category)
                 body_wp = str(html_wp or "")
 
-                # 1) 본문 이미지들 WP 업로드 → src 치환 (+대표 이미지 선점)
-                uploaded_map, featured_id = {}, None
-                for idx, url in enumerate(extract_img_srcs(body_wp, limit=4)):
-                    try:
-                        media = upload_media_to_wp(site_url, wp_user, wp_pass, url, filename_hint=f"{(slug or topic).strip()}-{idx+1}")
-                        if media:
-                            new = media.get("source_url") or url
-                            uploaded_map[url] = new
-                            if idx == 0 and not featured_id:
-                                featured_id = media.get("id")
-                    except Exception as e:
-                        print("[WARN] upload_media_to_wp:", e)
-                for old, new in uploaded_map.items():
-                    body_wp = body_wp.replace(old, new)
+                # === [WP 본문 풍성화 + 제품/애드센스 분기] 발행 직전 ===
+                locals().setdefault('category', globals().get('category', ''))
+                locals().setdefault('title',    globals().get('title',    ''))
+                body_wp = str(html_wp or "")
 
-                # 이미지 최소 1장
-                body_wp = inject_topic_hero_if_missing(body_wp, title)
-
-                # 품질/출처/요약
+                # 1) 품질보강 + 출처 + 요약
                 body_wp = SBFQ(body_wp, category, title)
                 try:
-                    sources = collect_multi_sources(title, kw=category, limit=6)
-                    body_wp += render_sources_block(sources)
+                    srcs = collect_multi_sources(title, kw=category, limit=6)
+                    if 'render_sources_block' in globals(): body_wp += render_sources_block(srcs)
                 except Exception as e:
                     print("[WARN] sources skipped:", e)
+
                 try:
-                    body_wp = append_korean_sections(body_wp, title, derived_keypoints)
+                    if 'append_korean_sections' in globals():
+                        body_wp = append_korean_sections(body_wp, title, locals().get('derived_keypoints', []))
                 except Exception as e:
                     print("[WARN] ko summary skipped:", e)
-                try:
-                    # 있으면 하드카드, 없으면 pass
-                    if 'build_affiliate_block_hard' in globals():
-                        body_wp = body_wp.replace("{AFFILIATE_ITEMS}", build_affiliate_block_hard(category, (locals().get('coupang_links') or {}), (locals().get('amazon_links') or {})))
-                    if 'attach_affiliate_links' in globals():
-                        body_wp = attach_affiliate_links(body_wp, (locals().get('coupang_links') or {}), (locals().get('amazon_links') or {}))
-                except Exception as e:
-                    print("[WARN] affiliate skipped:", e)
-            
-                # 추천제품/애드센스 분기  ➜  ★항상 render_product_cards를 호출 (쿠팡 실패시 아마존 폴백 카드)
+
+                # 2) 이미지 최소 1장 보장 + unsplash 503 강제 차단
+                if re.search(r'https?://source\.unsplash\.com/\S+', body_wp or "", flags=re.I):
+                    body_wp = re.sub(r'https?://source\.unsplash\.com/\S+', pick_hero_url(title), body_wp, flags=re.I)
+                body_wp = inject_topic_hero_if_missing(body_wp, title)
+
+                # 3) 추천제품/애드센스 분기 — ★항상 카드 렌더(쿠팡 401이어도 아마존 폴백 카드 나옴)
                 if topic_is_productable(title, category):
                     try:
                         prods = []
                         try:
-                            prods = crawl_products_for_topic(title, limit=6)  # 쿠팡 실패하면 []
+                            prods = crawl_products_for_topic(title, limit=6)  # 실패하면 []
                         except Exception:
                             prods = []
-                        body_wp += render_product_cards(prods, title)         # ★조건 없이 렌더 (폴백 카드 생성)
+                        # 조건 없이 카드 렌더 (빈 리스트면 폴백 카드 자동 생성)
+                        body_wp += render_product_cards(prods, title)
                         if 'render_mini_reviews' in globals() and prods:
                             body_wp += render_mini_reviews(prods, title)
                     except Exception as e:
                         print("[WARN] products skipped:", e)
                 else:
                     body_wp = insert_adsense_blocks(body_wp)
-
-                body_wp = inject_topic_hero_if_missing(body_wp, topic)
+                # === [/WP 본문 풍성화] ===
                 
                 # 4) 대표 이미지 보장 (Unsplash 폴백)
                 hero_url_fixed = sanitize_hero_url(locals().get('hero_url',''), topic)
@@ -6879,25 +6869,44 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     if cfg["blogger"]["enabled"]:
         # (Blogger 게시 전) 안전 기본값 주입
         locals().update(ensure_lists_and_links(locals()))
-        locals().setdefault('derived_keypoints', []); locals().setdefault('collected_summaries', [])
         topic = primary_topic_from(title, category)
         hero_url = sanitize_hero_url(locals().get('hero_url',''), topic)
         if dry_run:
             print("[DRYRUN] Blogger:", title)
         else:
             try:
+                locals().setdefault('derived_keypoints', [])
+                locals().setdefault('collected_summaries', [])
                 from google.oauth2.credentials import Credentials
                 from googleapiclient.discovery import build
                 creds = Credentials.from_authorized_user_file("token.json", scopes=["https://www.googleapis.com/auth/blogger"])
                 service = build("blogger", "v3", credentials=creds, cache_discovery=False)
 
-                # 0) 풍성 본문 생성 (영/한 요약 + 출처 + 추천제품)
-                html_bt = build_rich_body_for(title, category, html_bt, derived_keypoints, cfg)
+                # === [Blogger 본문 풍성화 + 제품/애드센스 분기] insert 직전 ===
+                locals().setdefault('category', globals().get('category',''))
+                locals().setdefault('title',    globals().get('title',''))
 
-                # 이미지 최소 1장
+                # 1) 품질보강 + 출처 + 요약
+                html_bt = str(html_bt or "")
+                html_bt = SBFQ(html_bt, category, title)
+                try:
+                    bt_srcs = collect_multi_sources(title, kw=category, limit=6)
+                    if 'render_sources_block' in globals(): html_bt += render_sources_block(bt_srcs)
+                except Exception as e:
+                    print("[WARN] sources skipped:", e)
+
+                try:
+                    if 'append_korean_sections' in globals():
+                        html_bt = append_korean_sections(html_bt, title, locals().get('derived_keypoints', []))
+                except Exception as e:
+                    print("[WARN] ko summary skipped:", e)
+
+                # 2) 이미지 최소 1장 보장 + unsplash 503 강제 차단
+                if re.search(r'https?://source\.unsplash\.com/\S+', html_bt or "", flags=re.I):
+                    html_bt = re.sub(r'https?://source\.unsplash\.com/\S+', pick_hero_url(title), html_bt, flags=re.I)
                 html_bt = inject_topic_hero_if_missing(html_bt, title)
 
-                # 추천제품/애드센스 분기  ➜  ★항상 render_product_cards 호출
+                # 3) 추천제품/애드센스 분기 — ★항상 카드 렌더
                 if topic_is_productable(title, category):
                     try:
                         prods = []
@@ -6905,13 +6914,14 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                             prods = crawl_products_for_topic(title, limit=6)
                         except Exception:
                             prods = []
-                        html_bt += render_product_cards(prods, title)         # ★조건 없이 렌더
+                        html_bt += render_product_cards(prods, title)          # 무조건 카드 렌더(폴백)
                         if 'render_mini_reviews' in globals() and prods:
                             html_bt += render_mini_reviews(prods, title)
                     except Exception as e:
                         print("[WARN] products skipped:", e)
                 else:
                     html_bt = insert_adsense_blocks(html_bt)
+                # === [/Blogger 본문 풍성화] ===
 
                 # 1) INSERT
                 bt_post = service.posts().insert(
