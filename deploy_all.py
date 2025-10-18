@@ -39,53 +39,57 @@ _E_OK = (
     "www.ceicdata.com", "ourworldindata.org", "www.investopedia.com"
 )
 
-# ===== SAFETY (must exist) =====
-# ==== SAFETY SHIMS & HELPERS ====
+# ==== SAFETY & TOPIC/IMAGE NORMALIZER (paste once) ====
 import re, os, json, urllib.parse
 
-# 0-1) strengthen_body_for_quality 시그니처 호환(로그에 'title' 빠짐 오류 방지)
+def ensure_lists_and_links(ns: dict):
+    ns['derived_keypoints']   = ns.get('derived_keypoints')   or []
+    ns['collected_summaries'] = ns.get('collected_summaries') or []
+    ns['coupang_links']       = ns.get('coupang_links')       or {}
+    ns['amazon_links']        = ns.get('amazon_links')        or {}
+    return ns
+
+# strengthen_body_for_quality 시그니처 호환
 if 'strengthen_body_for_quality' in globals():
     _SBFQ_ORIG = strengthen_body_for_quality
     def strengthen_body_for_quality(body, category="", title=""):
-        try:
-            return _SBFQ_ORIG(body, category, title)     # 신규 시그니처
+        try:    return _SBFQ_ORIG(body, category, title)
         except TypeError:
-            try:
-                return _SBFQ_ORIG(body, category)        # 구버전 시그니처
-            except Exception:
-                return body
+            try:    return _SBFQ_ORIG(body, category)
+            except Exception: return body
 else:
-    def strengthen_body_for_quality(body, category="", title=""):
-        return body
+    def strengthen_body_for_quality(body, category="", title=""): return body
 
-# 0-2) title/subject 꼬임 방지용 정규화
 def primary_topic_from(title: str, category: str) -> str:
-    t = (title or "").strip()
-    c = (category or "").strip()
-    t = re.sub(r'^\s*([A-Za-z가-힣]+)\s*—\s*', '', t)             # "Tech — ..." 제거
-    t = re.sub(r'\((?:\d{4}|[^\)]{1,20})\)', '', t)               # 괄호/연도 제거
+    t = (title or "").strip(); c = (category or "").strip()
+    t = re.sub(r'^\s*([A-Za-z가-힣]+)\s*—\s*', '', t)           # "Tech — ..." 제거
+    t = re.sub(r'\((?:\d{4}|[^\)]{1,20})\)', '', t)             # 괄호/연도 제거
     t = re.sub(r'\b(deep guide|guide|overview|today|202\d|best|tips)\b', '', t, flags=re.I)
     t = re.sub(r'\s+', ' ', t).strip()
     if not t or len(t) < 3: t = c or "Topic"
     return t
 
-# 0-3) Unsplash 503 회피(대표 이미지 폴백)
+def topic_is_kbeauty(topic: str) -> bool:
+    t = (topic or "").lower()
+    return any(k in t for k in ["k-beauty","kbeauty","korean beauty","koreanbeauty","스킨케어","케이뷰티","k beauty","skincare"])
+
 def pick_hero_url(seed: str) -> str:
     q = re.sub(r"\s+", "+", (seed or "topic").strip())
-    return f"https://picsum.photos/seed/{q}/1600/900.jpg"
-def sanitize_hero_url(url: str, title: str) -> str:
-    if (not url) or ("source.unsplash.com" in url.lower()):
-        return pick_hero_url(primary_topic_from(title, ""))
-    return url
+    return f"https://picsum.photos/seed/{q}/1600/900.jpg"       # Unsplash 503 회피
 
-# 0-4) 항상 존재하게 만드는 기본값(어디서든 호출 전 안전)
-def ensure_lists_and_links(ns: dict):
-    ns['derived_keypoints'] = ns.get('derived_keypoints') or []
-    ns['collected_summaries'] = ns.get('collected_summaries') or []
-    ns['coupang_links'] = ns.get('coupang_links') or {}
-    ns['amazon_links'] = ns.get('amazon_links') or {}
-    return ns
-# ==== /SAFETY SHIMS ====
+def sanitize_hero_url(url: str, title: str) -> str:
+    u = (url or "").strip()
+    if (not u) or ("source.unsplash.com" in u.lower()) or ("tech+desk+keyboard" in u):
+        return pick_hero_url(primary_topic_from(title, ""))
+    return u
+
+def inject_topic_hero_if_missing(html: str, title: str) -> str:
+    """본문에 이미지가 없으면 토픽 기반 hero 1장 주입"""
+    h = html or ""
+    if re.search(r"<img\b", h, flags=re.I): return h
+    hero = pick_hero_url(primary_topic_from(title, ""))
+    return f'<p><img src="{hero}" alt="hero" style="max-width:100%;height:auto;border-radius:12px"/></p>' + h
+# ==== /SAFETY & NORMALIZER ====
 # ==== DROP-IN: safe utils ====
 import re, base64, html as _html, requests
 from urllib.parse import quote_plus as _qp
@@ -363,21 +367,180 @@ def build_affiliate_block_auto(category, title, amazon_tag="", coupang_aff=None)
 # ===== /Common =====
 
 # ==== Topic/Title Normalizer + K-Beauty affiliates ====
-import re, urllib.parse, html
+# ==== COMMON: Topic normalize / Ads / Product crawl (paste once) ====
+import re, os, json, time, hmac, hashlib, base64, urllib.parse, urllib.request, html
 
 def primary_topic_from(title: str, category: str) -> str:
-    t = (title or "").strip()
-    c = (category or "").strip()
-    # "Tech — ..." 같은 프리픽스 제거
-    t = re.sub(r'^\s*([A-Za-z]+)\s*—\s*', '', t)
-    # 괄호/연도/불용어 제거
-    t = re.sub(r'\((?:\d{4}|[^\)]{1,20})\)', '', t)
+    t = (title or "").strip(); c = (category or "").strip()
+    t = re.sub(r'^\s*([A-Za-z가-힣]+)\s*—\s*', '', t)               # "Tech — ..." 제거
+    t = re.sub(r'\((?:\d{4}|[^\)]{1,20})\)', '', t)                 # 괄호/연도 제거
     t = re.sub(r'\b(deep guide|guide|overview|today|202\d|best|tips)\b', '', t, flags=re.I)
     t = re.sub(r'\s+', ' ', t).strip()
-    # 제목이 비거나 너무 일반적이면 카테고리 사용
-    if not t or len(t) < 4:
-        t = c or "Topic"
-    return t.strip()
+    return t if t else (c or "Topic")
+
+def topic_is_productable(topic: str, category: str) -> bool:
+    t = (topic or "").lower() + " " + (category or "").lower()
+    # “상품 추천이 자연스러운” 범주들: 뷰티/스킨케어, 사진 장비, 테크/액세서리, 게이밍, 캠핑/여행장비, 주방/가전 등
+    keys = [
+        "k-beauty","kbeauty","korean beauty","koreanbeauty","skincare","스킨케어","케이뷰티","화장품",
+        "camera","photography","렌즈","삼각대","짐벌","마이크",
+        "tech","가젯","액세서리","키보드","마우스","헤드폰","무선이어폰","게이밍",
+        "camping","등산","백패킹","travel gear","여행 용품",
+        "kitchen","쿠커","전자레인지","블렌더","에어프라이어","가전"
+    ]
+    return any(k in t for k in keys)
+
+def sanitize_hero_url(url: str, title: str) -> str:
+    u = (url or "").strip()
+    if (not u) or ("source.unsplash.com" in u.lower()) or ("tech+desk+keyboard" in u.lower()):
+        q = re.sub(r"\s+", "+", (title or "topic").strip())
+        return f"https://picsum.photos/seed/{q}/1600/900.jpg"
+    return u
+
+def inject_topic_hero_if_missing(html_in: str, title: str) -> str:
+    h = html_in or ""
+    if re.search(r"<img\b", h, flags=re.I): return h
+    hero = sanitize_hero_url("", title)
+    return f'<p><img src="{hero}" alt="hero" style="max-width:100%;height:auto;border-radius:12px"/></p>' + h
+
+# ---- AdSense ----
+def insert_adsense_blocks(html_in: str, client: str = None, slot: str = None) -> str:
+    client = client or os.environ.get("ADSENSE_CLIENT","")
+    slot   = slot   or os.environ.get("ADSENSE_SLOT","")
+    if not client or not slot: 
+        return html_in  # 환경변수 없으면 조용히 패스
+    ad = (
+        '<div class="adsense-block" style="margin:18px 0">'
+        '<ins class="adsbygoogle" style="display:block" '
+        f'data-ad-client="{client}" data-ad-slot="{slot}" data-ad-format="auto" data-full-width-responsive="true"></ins>'
+        '<script>(adsbygoogle=window.adsbygoogle||[]).push({});</script>'
+        '</div>'
+    )
+    h = html_in or ""
+    # 상/중/하 3군데 삽입(콘텐츠가 짧아도 1~2개만 들어가도록 안전)
+    parts = re.split(r"(</p>|</h2>|</h3>)", h, maxsplit=2, flags=re.I)
+    if len(parts) >= 3:
+        h = parts[0] + parts[1] + ad + parts[2] + (parts[3] if len(parts) > 3 else "")
+    else:
+        h = ad + h
+    h += ad  # 하단
+    return h
+
+# ---- Coupang Partners OpenAPI (동적 상품 수집) ----
+def _coupang_auth_headers(access_key: str, secret_key: str, method: str, path: str) -> dict:
+    # https://developers.coupangpartners.com/ (HMAC-SHA256)
+    now = str(int(time.time() * 1000))
+    msg = now + method + path
+    signature = base64.b64encode(hmac.new(secret_key.encode('utf-8'), msg.encode('utf-8'), hashlib.sha256).digest()).decode('utf-8')
+    return {
+        "Content-Type": "application/json;charset=UTF-8",
+        "Authorization": f"CEA algorithm=HmacSHA256, access-key={access_key}, signed-date={now}, signature={signature}"
+    }
+
+def fetch_coupang_products(keyword: str, limit: int = 6) -> list:
+    acc = os.environ.get("COUPANG_ACCESS_KEY","")
+    sec = os.environ.get("COUPANG_SECRET_KEY","")
+    if not acc or not sec:
+        return []
+    q = urllib.parse.quote(keyword)
+    path = f"/v2/providers/affiliate_open_api/apis/openapi/products/search?keyword={q}&limit={limit}"
+    url  = f"https://api-gateway.coupang.com{path}"
+    req = urllib.request.Request(url, headers=_coupang_auth_headers(acc, sec, "GET", path))
+    try:
+        with urllib.request.urlopen(req, timeout=8) as r:
+            data = json.loads(r.read().decode("utf-8"))
+        items = (data.get("data") or {}).get("productData") or []
+        products = []
+        for it in items[:limit]:
+            products.append({
+                "title": it.get("productName"),
+                "url": it.get("productUrl"),
+                "image": it.get("productImage"),
+                "price": it.get("salePrice"),
+                "rating": it.get("rating"),
+            })
+        return products
+    except Exception as e:
+        print("[COUPANG] fail:", e)
+        return []
+
+# ---- Amazon (폴백: 검색 결과 링크만) ----
+def amazon_search_link(keyword: str) -> str:
+    tag = os.environ.get("AMAZON_ASSOC_TAG","")
+    base = "https://www.amazon.com/s?k=" + urllib.parse.quote(keyword)
+    return base + (f"&tag={tag}" if tag else "")
+
+# ---- 동적 상품 수집 & 렌더링(리뷰 포함) ----
+def crawl_products_for_topic(topic: str, limit: int = 6) -> list:
+    """Coupang API 우선, 없으면 빈 리스트(→ Amazon 검색 링크만 카드로)."""
+    prods = fetch_coupang_products(topic, limit=limit)
+    return prods  # 없으면 빈 리스트
+
+def render_product_cards(products: list, topic: str) -> str:
+    """products가 비면 Amazon 검색 카드 4개 생성(이미지: picsum)."""
+    grid = []
+    if not products:
+        # 폴백 카드(검색 링크)
+        queries = [f"{topic} best", f"{topic} top rated", f"{topic} essentials", f"{topic} 2025"]
+        for q in queries:
+            seed = urllib.parse.quote(q.replace(" ","+"))
+            img  = f"https://picsum.photos/seed/{seed}/512/320.jpg"
+            ext  = amazon_search_link(q)
+            grid.append(f'''
+            <a href="{ext}" target="_blank" rel="sponsored nofollow noopener" style="text-decoration:none">
+              <figure style="margin:0 0 12px 0">
+                <img src="{img}" alt="{html.escape(q)}" style="width:100%;height:auto;border-radius:12px"/>
+                <figcaption style="font-size:14px;color:#444;margin-top:6px">{html.escape(q)}</figcaption>
+              </figure>
+            </a>''')
+    else:
+        for it in products:
+            name = it.get("title") or topic
+            img  = it.get("image") or f"https://picsum.photos/seed/{urllib.parse.quote(name)}/512/320.jpg"
+            url  = it.get("url") or amazon_search_link(name)
+            price= it.get("price")
+            rating = it.get("rating")
+            meta = []
+            if price: meta.append(f"₩{price:,}" if isinstance(price,(int,float)) else str(price))
+            if rating: meta.append(f"★ {rating}")
+            meta_txt = (" · ".join(meta)) if meta else ""
+            grid.append(f'''
+            <a href="{url}" target="_blank" rel="sponsored nofollow noopener" style="text-decoration:none">
+              <figure style="margin:0 0 12px 0">
+                <img src="{img}" alt="{html.escape(name)}" style="width:100%;height:auto;border-radius:12px"/>
+                <figcaption style="font-size:14px;color:#444;margin-top:6px">
+                  {html.escape(name)}{(" — " + meta_txt) if meta_txt else ""}
+                </figcaption>
+              </figure>
+            </a>''')
+    return '<h3>추천 제품</h3><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px">' + "".join(grid) + "</div>"
+
+def render_mini_reviews(products: list, topic: str) -> str:
+    """짧은 리뷰 자동 생성(요약형). products 없으면 빈 문자열."""
+    if not products: return ""
+    lis=[]
+    for it in products[:6]:
+        name = (it.get("title") or topic).strip()
+        pros = []; cons=[]
+        low = name.lower()
+        if any(k in low for k in ["serum","essence","ampoule","에센스","세럼","앰플"]): 
+            pros += ["흡수 빠름", "끈적임 적음"]; cons += ["유분 피부엔 가벼울 수 있음"]
+        if any(k in low for k in ["spf","sun","선크림","sunscreen"]):
+            pros += ["백탁 적음", "메이크업 호환 양호"]; cons += ["문지름에 뭉침 가능"]
+        if any(k in low for k in ["camera","lens","렌즈","마이크","gimbal","짐벌"]):
+            pros += ["가성비 좋음", "무게 밸런스 양호"]; cons += ["초보에겐 세팅 난이도"]
+        if not pros: pros = ["가성비 우수", "실사용 만족도 높음"]
+        if not cons: cons = ["재고/가격 변동 주의"]
+        lis.append(f"<li><b>{html.escape(name)}</b> — 장점: {', '.join(pros)} / 단점: {', '.join(cons)}</li>")
+    return "<h3>짧은 리뷰</h3><ul>" + "".join(lis) + "</ul>"
+
+def ensure_lists_and_links(ns: dict):
+    ns['derived_keypoints']   = ns.get('derived_keypoints')   or []
+    ns['collected_summaries'] = ns.get('collected_summaries') or []
+    ns['coupang_links']       = ns.get('coupang_links')       or {}
+    ns['amazon_links']        = ns.get('amazon_links')        or {}
+    return ns
+# ==== /COMMON ====
 
 def topic_keywords(topic: str):
     t = (topic or "").lower()
@@ -6409,6 +6572,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     try:
         sources = collect_multi_sources(topic, kw=category, limit=6)   # ★ topic으로 크롤링
         html_bt += render_sources_block(sources)
+        html_bt = inject_topic_hero_if_missing(html_bt, topic)
     except Exception as e:
         print("[WARN] sources skipped:", e)
 
@@ -6455,6 +6619,8 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     # ===== WP post-publish (DROP-IN) =====
     if cfg["wordpress"]["enabled"]:
         locals().update(ensure_lists_and_links(locals()))
+        topic = primary_topic_from(title, category)         # ★ 혼종제목 방지
+        body_wp = str(html_wp or "")
         if dry_run:
             print("[DRYRUN] WP:", title)
         else:
@@ -6507,6 +6673,15 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 except Exception as e:
                     print("[WARN] affiliate skipped:", e)
 
+                body_wp = inject_topic_hero_if_missing(body_wp, topic
+                # --- [추천제품/애드센스 자동 분기] ---
+                if topic_is_productable(topic, category):
+                    prods = crawl_products_for_topic(topic, limit=6)
+                    body_wp += render_product_cards(prods, topic)
+                    body_wp += render_mini_reviews(prods, topic)
+                else:
+                    body_wp = insert_adsense_blocks(body_wp, os.environ.get("ADSENSE_CLIENT"), os.environ.get("ADSENSE_SLOT"))
+                # --- [/분기] ---
                 # 4) 대표 이미지 보장 (Unsplash 폴백)
                 hero = sanitize_hero_url(locals().get('hero_url',''), topic)
                 if not featured_id:
@@ -6570,6 +6745,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     if cfg["blogger"]["enabled"]:
         # (Blogger 게시 전) 안전 기본값 주입
         locals().update(ensure_lists_and_links(locals()))
+        topic = primary_topic_from(title, category)
         if dry_run:
             print("[DRYRUN] Blogger:", title)
         else:
@@ -6581,6 +6757,15 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
 
                 # 0) 풍성 본문 생성 (영/한 요약 + 출처 + 추천제품)
                 html_bt = build_rich_body_for(title, category, html_bt, derived_keypoints, cfg)
+
+                # --- [추천제품/애드센스 자동 분기] ---
+                if topic_is_productable(topic, category):
+                    prods = crawl_products_for_topic(topic, limit=6)
+                    html_bt += render_product_cards(prods, topic)
+                    html_bt += render_mini_reviews(prods, topic)
+                else:
+                    html_bt = insert_adsense_blocks(html_bt, os.environ.get("ADSENSE_CLIENT"), os.environ.get("ADSENSE_SLOT"))
+                # --- [/분기] ---
 
                 # 1) INSERT
                 bt_post = service.posts().insert(
