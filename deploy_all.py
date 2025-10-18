@@ -6873,13 +6873,25 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 # 0) 풍성 본문 생성 (영/한 요약 + 출처 + 추천제품)
                 html_bt = build_rich_body_for(title, category, html_bt, derived_keypoints, cfg)
 
-                # --- [추천제품/애드센스 자동 분기] ---
+                # 이미지 최소 1장 보장
+                html_bt = inject_topic_hero_if_missing(html_bt, topic)
+
+                # 추천제품/애드센스 분기
                 if topic_is_productable(topic, category):
-                    prods = crawl_products_for_topic(topic, limit=6)
-                    html_bt += render_product_cards(prods, topic)
-                    html_bt += render_mini_reviews(prods, topic)
+                    try:
+                        prods = []
+                        try:
+                            prods = crawl_products_for_topic(topic, limit=6)
+                        except Exception:
+                            prods = []
+                        if prods:
+                            html_bt += render_product_cards(prods, topic)
+                            if 'render_mini_reviews' in globals():
+                                html_bt += render_mini_reviews(prods, topic)
+                    except Exception as e:
+                        print("[WARN] products skipped:", e)
                 else:
-                    html_bt = insert_adsense_blocks(html_bt, os.environ.get("ADSENSE_CLIENT"), os.environ.get("ADSENSE_SLOT"))
+                    html_bt = insert_adsense_blocks(html_bt)
                 # --- [/분기] ---
 
                 # 1) INSERT
