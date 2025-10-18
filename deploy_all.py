@@ -208,6 +208,31 @@ def wrap_first_p_with_link(h,href):
     if not m: return h
     return re.sub(r'(<p[^>]*>)(.*?)(</p>)',f'\\1<a href="{href}">\\2</a>\\3',h,1,re.I|re.S)
 # === /CFG / Telegram normalizer ===
+# ==== SAFETY SHIMS (paste once under imports) ====
+import re, os, json, urllib.parse
+
+def ensure_lists_and_links(ns: dict):
+    ns['derived_keypoints']   = ns.get('derived_keypoints')   or []
+    ns['collected_summaries'] = ns.get('collected_summaries') or []
+    ns['coupang_links']       = ns.get('coupang_links')       or {}
+    ns['amazon_links']        = ns.get('amazon_links')        or {}
+    return ns
+
+# strengthen_body_for_quality 시그니처 호환 (title 인자 누락 방지)
+if 'strengthen_body_for_quality' in globals():
+    _SBFQ_ORIG = strengthen_body_for_quality
+    def strengthen_body_for_quality(body, category="", title=""):
+        try:
+            return _SBFQ_ORIG(body, category, title)
+        except TypeError:
+            try:
+                return _SBFQ_ORIG(body, category)
+            except Exception:
+                return body
+else:
+    def strengthen_body_for_quality(body, category="", title=""):
+        return body
+# ==== /SAFETY SHIMS ====
 # ===== Common: HTTP, parse, summarize, translate, images =====
 import os, re, json, html, time, urllib.parse, urllib.request
 from html import escape as _esc
@@ -6375,12 +6400,11 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         title=topic,                           # ★ 정규화된 제목 사용
         place_query=place_query if 'place_query' in locals() else "",
         cfg=cfg,
-        collected_summaries=collected_summaries,   # ★ 이미 ensure 됨
+        collected_summaries = (locals().get("collected_summaries") or []),   # ★ 이미 ensure 됨
         derived_keypoints=derived_keypoints,       # ★ 이미 ensure 됨
         coupang_links=coupang_links,
         amazon_links=amazon_links,
     )
-
     # (추가 블록)
     try:
         sources = collect_multi_sources(topic, kw=category, limit=6)   # ★ topic으로 크롤링
@@ -6430,6 +6454,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
 
     # ===== WP post-publish (DROP-IN) =====
     if cfg["wordpress"]["enabled"]:
+        locals().update(ensure_lists_and_links(locals()))
         if dry_run:
             print("[DRYRUN] WP:", title)
         else:
@@ -6540,11 +6565,11 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 try:
                     import traceback; traceback.print_exc()
                 except Exception: pass
-                # ===== /WP post-publish =====
-    # (Blogger 게시 전) 안전 기본값 주입
-    locals().update(ensure_lists_and_links(locals()))
+                # ===== /WP post-publish =====   
     # ===== Blogger (DROP-IN) =====
     if cfg["blogger"]["enabled"]:
+        # (Blogger 게시 전) 안전 기본값 주입
+        locals().update(ensure_lists_and_links(locals()))
         if dry_run:
             print("[DRYRUN] Blogger:", title)
         else:
