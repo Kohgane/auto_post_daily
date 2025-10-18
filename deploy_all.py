@@ -485,7 +485,7 @@ def append_korean_sections(html: str, title: str, points: list) -> str:
 # ====== /COMMON UTILS ======
 def build_rich_body_for(title, category, html_in="", derived_keypoints=None, cfg=None):
     import urllib.request, json
-    derived_keypoints = derived_keypoints or []
+    derived_keypoints = locals().get("derived_keypoints", [])
     cfg = cfg or {}
     topic = primary_topic_from(title, category)
     kws = topic_keywords(topic)
