@@ -292,6 +292,76 @@ def build_affiliate_block_auto(category, title, amazon_tag="", coupang_aff=None)
     return '<h3>추천 제품</h3><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px">' + "".join(cards) + "</div>"
 # ===== /Common =====
 
+# ==== Topic/Title Normalizer + K-Beauty affiliates ====
+import re, urllib.parse, html
+
+def primary_topic_from(title: str, category: str) -> str:
+    t = (title or "").strip()
+    c = (category or "").strip()
+    # "Tech — ..." 같은 프리픽스 제거
+    t = re.sub(r'^\s*([A-Za-z]+)\s*—\s*', '', t)
+    # 괄호/연도/불용어 제거
+    t = re.sub(r'\((?:\d{4}|[^\)]{1,20})\)', '', t)
+    t = re.sub(r'\b(deep guide|guide|overview|today|202\d|best|tips)\b', '', t, flags=re.I)
+    t = re.sub(r'\s+', ' ', t).strip()
+    # 제목이 비거나 너무 일반적이면 카테고리 사용
+    if not t or len(t) < 4:
+        t = c or "Topic"
+    return t.strip()
+
+def topic_keywords(topic: str):
+    t = (topic or "").lower()
+    kws = [w for w in re.split(r'[^a-z0-9가-힣]+', t) if w]
+    # K-beauty/스킨케어 키워드 보강
+    if any(k in t for k in ["kbeauty","k-beauty","k beauty","korean beauty","skincare","스킨케어","케이뷰티","koreanbeauty"]):
+        kws += ["k-beauty","korean skincare","ampoule","essence","toner","serum","moisturizer","sunscreen","sun cream","쿠션","앰플","에센스","토너","세럼","크림","선크림"]
+    return list(dict.fromkeys(kws))[:10]
+
+def build_affiliate_block_for(topic: str, cfg: dict):
+    t = (topic or "").lower()
+    amazon_tag = cfg.get("affiliates",{}).get("amazon_tag","") if isinstance(cfg, dict) else ""
+    coup = cfg.get("affiliates",{}).get("coupang",{}) if isinstance(cfg, dict) else {}
+    def a_link(q):
+        base = "https://www.amazon.com/s?k=" + urllib.parse.quote(q)
+        return base + (f"&tag={amazon_tag}" if amazon_tag else "")
+    def c_link(q):
+        return "https://www.coupang.com/np/search?q=" + urllib.parse.quote(q)
+
+    cards = []
+
+    if any(k in t for k in ["k-beauty","kbeauty","korean beauty","skincare","스킨케어","케이뷰티","koreanbeauty"]):
+        prods = [
+            ("COSRX Advanced Snail 96 Mucin Essence", "cosrx snail mucin essence 96"),
+            ("LANEIGE Lip Sleeping Mask", "laneige lip sleeping mask"),
+            ("Beauty of Joseon Relief Sun Rice + Probiotics SPF50+", "beauty of joseon relief sun"),
+            ("INNISFREE Green Tea Seed Serum", "innisfree green tea seed serum"),
+        ]
+    else:
+        # 일반 토픽용 제너릭 카드
+        base = primary_topic_from(topic, "")
+        prods = [
+            (f"{base} — Starter Kit", f"{base} starter kit"),
+            (f"{base} — Best Picks", f"{base} best picks"),
+            (f"{base} — Essentials", f"{base} essentials"),
+            (f"{base} — Tools", f"{base} tools"),
+        ]
+
+    grid = []
+    for name, q in prods:
+        seed = urllib.parse.quote(q.replace(" ","+"))
+        img  = f"https://picsum.photos/seed/{seed}/512/320.jpg"
+        # 쿠팡 우선(파트너키가 있으면 서명 API로 교체 가능), 없으면 아마존
+        ext = c_link(q) if (coup.get("access") and coup.get("secret")) else a_link(q)
+        grid.append(f'''
+            <a href="{ext}" target="_blank" rel="sponsored nofollow noopener" style="text-decoration:none">
+              <figure style="margin:0 0 12px 0">
+                <img src="{img}" alt="{html.escape(name)}" style="width:100%;height:auto;border-radius:12px"/>
+                <figcaption style="font-size:14px;color:#444;margin-top:6px">{html.escape(name)}</figcaption>
+              </figure>
+            </a>''')
+    return '<h3>추천 제품</h3><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px">' + "".join(grid) + "</div>"
+# ==== /Topic/Title Normalizer ====
+
 def strengthen_body_for_quality(*args, **kwargs):
     # 원 함수가 있으면 래핑, 없으면 통과
     try:
@@ -344,57 +414,63 @@ def append_korean_sections(html: str, title: str, points: list) -> str:
 
 # ====== /COMMON UTILS ======
 def build_rich_body_for(title, category, html_in="", derived_keypoints=None, cfg=None):
-    title = title or ""
-    category = category or ""
+    import urllib.request, json
     derived_keypoints = derived_keypoints or []
     cfg = cfg or {}
+    topic = primary_topic_from(title, category)
+    kws = topic_keywords(topic)
 
-    # A) 다출처 수집 + 요약
-    srcs = collect_multi_sources_rich(title, kw=category, limit=8)
-    en_texts = []
-    for s in srcs:
-        if s.get("text"): 
-            en_texts.append(s["text"])
-            continue
-        # 기사 본문까지 시도(가벼운 패턴)
+    # A) 다출처 수집 (위키 + 구글뉴스RSS + 추가 키워드)
+    sources = []
+    try:
+        qs = urllib.parse.quote(topic)
+        js = json.loads(http_get(f"https://en.wikipedia.org/api/rest_v1/page/summary/{qs}", timeout=6))
+        if js.get("extract"):
+            sources.append({"title": js.get("title") or topic, "url": js.get("content_urls",{}).get("desktop",{}).get("page",""), "text": js["extract"]})
+    except Exception: pass
+    try:
+        q = urllib.parse.quote(topic + " " + " ".join(kws[:3]))
+        rss = http_get(f"https://news.google.com/rss/search?q={q}&hl=en-US&gl=US&ceid=US:en", timeout=6)
+        items = re.findall(r"<item>.*?<title>(.*?)</title>.*?<link>(.*?)</link>.*?</item>", rss, re.S)[:8]
+        for ti, lk in items:
+            ti = html.unescape(re.sub("<.*?>","", ti))
+            sources.append({"title": clean_text(ti), "url": clean_text(lk), "text": ""})
+    except Exception: pass
+
+    # 본문 텍스트 긁어서 요약
+    en_pool=[]
+    for s in sources:
+        if s.get("text"):
+            en_pool.append(s["text"]); continue
         try:
-            raw = http_get(s["url"], timeout=6)
+            raw = http_get(s.get("url",""), timeout=6)
             main = re.sub(r"<script.*?</script>|<style.*?</style>", " ", raw, flags=re.S|re.I)
             main = re.sub(r"<[^>]+>", " ", main)
             main = clean_text(main)
-            if len(main) > 800: en_texts.append(main[:5000])
-        except Exception:
-            pass
-    combined_en = clean_text(" ".join(en_texts))[:12000]
-    en_summary = summarize(combined_en, max_sents=8) if combined_en else ""
+            if len(main) > 600: en_pool.append(main[:6000])
+        except Exception: pass
+
+    combined = clean_text(" ".join(en_pool))[:16000]
+    en_summary = summarize(combined, max_sents=8) if combined else ""
     ko_summary = translate_en_to_ko(en_summary) if en_summary else ""
 
-    # B) 본문 조립
+    # 추천제품 (주제 맞춤)
+    aff_block = build_affiliate_block_for(topic, cfg)
+
+    # 본문 조립
     body = []
     body.append(html_in or "")
-    # 히어로(본문 내부 폴백)
-    body.append(f'<p><img src="{pick_hero_url(title)}" alt="{_esc(title)}" style="max-width:100%;height:auto;border-radius:12px"/></p>')
-    # 핵심 요약(EN)
+    body.append(f'<p><img src="{pick_hero_url(topic)}" alt="{html.escape(topic)}" style="max-width:100%;height:auto;border-radius:12px"/></p>')
     if en_summary:
-        body.append("<h3>Key Takeaways (EN)</h3><p>"+ _esc(en_summary) +"</p>")
-    # 한글 요약
+        body.append("<h3>Key Takeaways (EN)</h3><p>"+ html.escape(en_summary) +"</p>")
     if ko_summary:
-        body.append("<h3>핵심 요약 (KO)</h3><p>"+ _esc(ko_summary) +"</p>")
-    # 한글 포인트(있으면)
+        body.append("<h3>핵심 요약 (KO)</h3><p>"+ html.escape(ko_summary) +"</p>")
     if derived_keypoints:
-        body.append("<h3>요약 포인트</h3><ul>" + "".join(f"<li>{_esc(p)}</li>" for p in derived_keypoints[:8]) + "</ul>")
-    # 소스 리스트
-    body.append(render_sources_block(srcs))
-    # 추천 제품
-    aff = cfg.get("affiliates", {})
-    body.append(build_affiliate_block_auto(
-        category, title,
-        amazon_tag=aff.get("amazon_tag",""),
-        coupang_aff=aff.get("coupang",{})
-    ))
-    # 최종
-    html_out = "\n".join([s for s in body if s])
-    return html_out
+        body.append("<h3>요약 포인트</h3><ul>" + "".join(f"<li>{html.escape(p)}</li>" for p in derived_keypoints[:8]) + "</ul>")
+    body.append(render_sources_block(sources))
+    body.append(aff_block)
+
+    return "\n".join([x for x in body if x])
 # ===== SAFE CORE (paste once below imports) =====
 import re as _re
 
@@ -6281,7 +6357,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     bt_url = None
 
     # WordPress
-    # ===== WordPress (DROP-IN: replace your whole WP post-publish block) =====
+    # ===== WordPress (DROP-IN: post-publish pipeline) =====
     if cfg["wordpress"]["enabled"]:
         if dry_run:
             print("[DRYRUN] WP:", title)
@@ -6292,18 +6368,19 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 wp_user  = cfg["wordpress"]["username"]
                 wp_pass  = cfg["wordpress"]["app_password"]
 
-                # 0) 시작: 원본 html_wp 복사
-                body_wp = str(html_wp or "")
-                featured_id = None
+                # 0) 주제/제목 정규화
+                topic = primary_topic_from(title, category)
+                final_title = topic  # 여기서 혼종 방지
 
-            # 1) 본문 내 이미지들 WP에 업로드(앞쪽 몇 장) → src 치환
+                # 1) body_wp 준비(원본 html_wp 복사)
+                body_wp = str(html_wp or "")
+
+                # 2) 본문 내부 이미지 업로드 & src 치환
                 uploaded_map = {}
+                featured_id = None
                 for idx, url in enumerate(extract_img_srcs(body_wp, limit=4)):
                     try:
-                        media = upload_media_to_wp(
-                            site_url, wp_user, wp_pass,
-                            url, filename_hint=f"{(slug or title).strip()}-{idx+1}"
-                        )
+                        media = upload_media_to_wp(site_url, wp_user, wp_pass, url, filename_hint=f"{(slug or final_title).strip()}-{idx+1}")
                         if media:
                             new = media.get("source_url") or url
                             uploaded_map[url] = new
@@ -6314,41 +6391,34 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 for old, new in uploaded_map.items():
                     body_wp = body_wp.replace(old, new)
 
-                # 2) 본문 풍성화 (영/한 요약 + 출처 + 추천제품)
+                # 3) 풍성 본문(주제 맞춤 크롤링/요약/출처/추천제품)으로 보강
                 try:
-                    body_wp = strengthen_body_for_quality(body_wp, category, title)
+                    body_wp = strengthen_body_for_quality(body_wp, category, final_title)
                 except Exception:
                     pass
-                try:
-                    # build_rich_body_for(title, category, html_in, derived_keypoints, cfg)
-                    body_wp = build_rich_body_for(
-                        title, category, body_wp,
-                        locals().get("derived_keypoints", []), cfg
-                    )
-                except Exception as e:
-                    print("[WARN] build_rich_body_for skipped:", e)
+                body_wp = build_rich_body_for(final_title, category, body_wp, locals().get("derived_keypoints", []), cfg)
 
-                # 3) 대표(썸네일) 이미지 보장 (Unsplash 503 회피 → picsum)
-                hero = (globals().get("hero_url", "") or "").strip() or pick_hero_url(title)
+                # 4) 대표 이미지 보장 (Unsplash 회피 → picsum)
+                hero = (globals().get("hero_url","") or "").strip() or pick_hero_url(final_title)
                 if "source.unsplash.com" in hero.lower():
-                    hero = pick_hero_url(title)
+                    hero = pick_hero_url(final_title)
                 if not featured_id:
                     try:
-                        m = upload_media_to_wp(site_url, wp_user, wp_pass, hero, title)
+                        m = upload_media_to_wp(site_url, wp_user, wp_pass, hero, final_title)
                         featured_id = (m or {}).get("id")
                     except Exception as e:
                         print("[WARN] hero upload failed:", e)
                         featured_id = None
 
-                # 4) 발행(본문은 반드시 body_wp 사용!)
+                # 5) 발행 (본문은 반드시 body_wp 사용!)
                 res = publish_wordpress_rest(
                     site_url, wp_user, wp_pass,
-                    title, body_wp,
+                    final_title, body_wp,
                     status=cfg["wordpress"]["default_status"],
                     slug=slug, featured_media=featured_id, strip_scripts=True
                 )
 
-                # 5) 게시 직후 본문 교체: #post-body 앵커 + 첫 이미지/첫 문단 클릭 → 본문
+                # 6) 게시 직후: 클릭 점프 래핑
                 def _ensure_anchor(h: str) -> str:
                     return h if 'id="post-body"' in (h or "") else '<div id="post-body"></div>\n' + (h or "")
                 def _wrap_first_img(h: str, href: str) -> str:
@@ -6375,23 +6445,10 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
 
                 update_wordpress_post_content(site_url, wp_user, wp_pass, post_id, fixed)
 
-                # 6) 텔레그램 성공 알림 (tg_send 있으면 사용, 없으면 폴백)
+                # 7) 텔
                 try:
                     if 'TELEGRAM_ENABLED' in globals() and TELEGRAM_ENABLED():
                         tg_send(f"✅ WP OK: {post_url}")
-                    else:
-                        tok = os.environ.get("TELEGRAM_BOT_TOKEN","")
-                        chat = os.environ.get("TELEGRAM_CHAT_ID","")
-                        if tok and chat:
-                            req = urllib.request.Request(
-                                f"https://api.telegram.org/bot{tok}/sendMessage",
-                                data=json.dumps({"chat_id": chat, "text": f"✅ WP OK: {post_url}", "disable_web_page_preview": True}).encode(),
-                                headers={"Content-Type": "application/json"}
-                            )
-                            urllib.request.urlopen(req, timeout=8)
-                            print("[TG] sent: WP OK")
-                        else:
-                            print("[TG skip] token/chat missing")
                 except Exception as te:
                     print("[TG fail]", te)
 
@@ -6403,7 +6460,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                     import traceback; traceback.print_exc()
                 except Exception:
                     pass
-            # ===== /WordPress =====
+    # ===== /WP =====
 
     # ===== Blogger (DROP-IN) =====
     if cfg["blogger"]["enabled"]:
