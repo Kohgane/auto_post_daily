@@ -49,16 +49,28 @@ def ensure_lists_and_links(ns: dict):
     ns['amazon_links']        = ns.get('amazon_links')        or {}
     return ns
 
+# ==== SAFE QUALITY CALL (paste once, near imports) ====
+def SBFQ(body: str, category: str = "", title: str = "") -> str:
+    """호출 시그니처가 뒤죽박죽이어도 항상 안전하게 반환."""
+    try:
+        return SBFQ(body, category, title)
+    except TypeError:
+        try:
+            return SBFQ(body, category)
+        except Exception:
+            return body
+# ==== /SAFE QUALITY CALL ====
+
 # strengthen_body_for_quality: title 인자 누락 방지
-if 'strengthen_body_for_quality' in globals():
-    _SBFQ_ORIG = strengthen_body_for_quality
-    def strengthen_body_for_quality(body, category="", title=""):
+if 'SBFQ' in globals():
+    _SBFQ_ORIG = SBFQ
+    def SBFQ(body, category="", title=""):
         try:    return _SBFQ_ORIG(body, category, title)
         except TypeError:
             try:    return _SBFQ_ORIG(body, category)
             except Exception: return body
 else:
-    def strengthen_body_for_quality(body, category="", title=""): return body
+    def SBFQ(body, category="", title=""): return body
 
 def primary_topic_from(title: str, category: str) -> str:
     t = (title or "").strip(); c = (category or "").strip()
@@ -338,9 +350,9 @@ def ensure_lists_and_links(ns: dict):
     return ns
 
 # strengthen_body_for_quality 시그니처 호환 (title 인자 누락 방지)
-if 'strengthen_body_for_quality' in globals():
-    _SBFQ_ORIG = strengthen_body_for_quality
-    def strengthen_body_for_quality(body, category="", title=""):
+if 'SBFQ' in globals():
+    _SBFQ_ORIG = SBFQ
+    def SBFQ(body, category="", title=""):
         try:
             return _SBFQ_ORIG(body, category, title)
         except TypeError:
@@ -349,7 +361,7 @@ if 'strengthen_body_for_quality' in globals():
             except Exception:
                 return body
 else:
-    def strengthen_body_for_quality(body, category="", title=""):
+    def SBFQ(body, category="", title=""):
         return body
 # ==== /SAFETY SHIMS ====
 # ===== Common: HTTP, parse, summarize, translate, images =====
@@ -710,7 +722,7 @@ def build_affiliate_block_for(topic: str, cfg: dict):
     return '<h3>추천 제품</h3><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px">' + "".join(grid) + "</div>"
 # ==== /Topic/Title Normalizer ====
 
-def strengthen_body_for_quality(*args, **kwargs):
+def SBFQ(*args, **kwargs):
     # 원 함수가 있으면 래핑, 없으면 통과
     try:
         _orig = globals().get("_orig_strengthen")
@@ -828,11 +840,11 @@ def safe_html(s) -> str:
 
 # (2) strengthen_body_for_quality 어떤 인자여도 안전
 try:
-    _orig_strengthen = strengthen_body_for_quality
+    _orig_strengthen = SBFQ
 except NameError:
     def _orig_strengthen(h, c="", t=""): return h
 
-def strengthen_body_for_quality(*args, **kwargs):
+def SBFQ(*args, **kwargs):
     h = args[0] if len(args)>=1 else kwargs.get("html","")
     c = args[1] if len(args)>=2 else kwargs.get("category","")
     t = (args[2] if len(args)>=3 else (kwargs.get("title","") or (args[3] if len(args)>=4 else "")))
@@ -1233,7 +1245,7 @@ def publish_wordpress_rest_safe(cfg, title, body_in, hero_url_in="", category=""
     # 0) 안전 문자열화 + 품질 보강(있으면)
     body = safe_html(body_in)
     try:
-        body = strengthen_body_for_quality(body, category, title)
+        body = SBFQ(body, category, title)
     except Exception:
         pass
     if '_ensure_min_length' in globals():
@@ -4727,7 +4739,7 @@ def _internal_links_block(category: str) -> str:
     items = "".join([f'<li><a href="{u}">{t}</a></li>' for u,t in picks])
     return '<section class="related"><h2>Related reads</h2><ul>' + items + '</ul></section>'
 
-def strengthen_body_for_quality(html_in, html: str, category: str, title: str) -> str:
+def SBFQ(html_in, html: str, category: str, title: str) -> str:
     html = _as_str(html)
     try:
         html = _insert_after_paragraph(html, _internal_links_block(category), after_n=3)
@@ -6600,7 +6612,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         prot = inject_seo_meta(title, prot, hero_final, keywords=seed_kw)
         prot = inject_cta_box(prot, category, title, after_n=-1)
         # ★ title 인자 반드시 포함(로그 에러 해결)
-        prot = strengthen_body_for_quality(prot, category, title)
+        prot = SBFQ(prot, category, title)
         prot = humanize_text(prot)
         prot = attach_sources_if_needed(category, prot)
         html = _restore_links_and_imgs(prot, ph)
@@ -6764,19 +6776,20 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 for old, new in uploaded_map.items():
                     body_wp = body_wp.replace(old, new)
 
-                # 2) 본문 품질 보강(시그니처 불문)
-                try: body_wp = strengthen_body_for_quality(body_wp, category, topic)
-                except Exception: pass
+                # 이미지 최소 1장
+                body_wp = inject_topic_hero_if_missing(body_wp, title)
 
-                # 3) 다출처 크롤링/요약/출처/추천제품(네 기본 함수들 활용)
+                # 품질/출처/요약
+                body_wp = SBFQ(body_wp, category, title)
                 try:
-                    sources = collect_multi_sources(topic, kw=category, limit=6)
+                    sources = collect_multi_sources(title, kw=category, limit=6)
                     body_wp += render_sources_block(sources)
                 except Exception as e:
                     print("[WARN] sources skipped:", e)
                 try:
                     dk = locals().get("derived_keypoints") or []
-                    body_wp = append_korean_sections(body_wp, topic, dk)
+                    try:
+                     body_wp = append_korean_sections(body_wp, title, derived_keypoints)
                 except Exception as e:
                     print("[WARN] ko summary skipped:", e)
                 try:
@@ -6787,16 +6800,25 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                         body_wp = attach_affiliate_links(body_wp, (locals().get('coupang_links') or {}), (locals().get('amazon_links') or {}))
                 except Exception as e:
                     print("[WARN] affiliate skipped:", e)
+            
+                # 추천제품/애드센스 분기  ➜  ★항상 render_product_cards를 호출 (쿠팡 실패시 아마존 폴백 카드)
+                if topic_is_productable(title, category):
+                    try:
+                        prods = []
+                        try:
+                            prods = crawl_products_for_topic(title, limit=6)  # 쿠팡 실패하면 []
+                        except Exception:
+                            prods = []
+                        body_wp += render_product_cards(prods, title)         # ★조건 없이 렌더 (폴백 카드 생성)
+                        if 'render_mini_reviews' in globals() and prods:
+                            body_wp += render_mini_reviews(prods, title)
+                    except Exception as e:
+                        print("[WARN] products skipped:", e)
+                else:
+                    body_wp = insert_adsense_blocks(body_wp)
 
                 body_wp = inject_topic_hero_if_missing(body_wp, topic)
-                # --- [추천제품/애드센스 자동 분기] ---
-                if topic_is_productable(topic, category):
-                    prods = crawl_products_for_topic(topic, limit=6)
-                    body_wp += render_product_cards(prods, topic)
-                    body_wp += render_mini_reviews(prods, topic)
-                else:
-                    body_wp = insert_adsense_blocks(body_wp, os.environ.get("ADSENSE_CLIENT"), os.environ.get("ADSENSE_SLOT"))
-                # --- [/분기] ---
+                
                 # 4) 대표 이미지 보장 (Unsplash 폴백)
                 hero_url_fixed = sanitize_hero_url(locals().get('hero_url',''), topic)
                 featured_id = None
@@ -6859,6 +6881,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     if cfg["blogger"]["enabled"]:
         # (Blogger 게시 전) 안전 기본값 주입
         locals().update(ensure_lists_and_links(locals()))
+        locals().setdefault('derived_keypoints', []); locals().setdefault('collected_summaries', [])
         topic = primary_topic_from(title, category)
         hero_url = sanitize_hero_url(locals().get('hero_url',''), topic)
         if dry_run:
@@ -6873,26 +6896,24 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 # 0) 풍성 본문 생성 (영/한 요약 + 출처 + 추천제품)
                 html_bt = build_rich_body_for(title, category, html_bt, derived_keypoints, cfg)
 
-                # 이미지 최소 1장 보장
-                html_bt = inject_topic_hero_if_missing(html_bt, topic)
+                # 이미지 최소 1장
+                html_bt = inject_topic_hero_if_missing(html_bt, title)
 
-                # 추천제품/애드센스 분기
-                if topic_is_productable(topic, category):
+                # 추천제품/애드센스 분기  ➜  ★항상 render_product_cards 호출
+                if topic_is_productable(title, category):
                     try:
                         prods = []
                         try:
-                            prods = crawl_products_for_topic(topic, limit=6)
+                            prods = crawl_products_for_topic(title, limit=6)
                         except Exception:
                             prods = []
-                        if prods:
-                            html_bt += render_product_cards(prods, topic)
-                            if 'render_mini_reviews' in globals():
-                                html_bt += render_mini_reviews(prods, topic)
+                        html_bt += render_product_cards(prods, title)         # ★조건 없이 렌더
+                        if 'render_mini_reviews' in globals() and prods:
+                            html_bt += render_mini_reviews(prods, title)
                     except Exception as e:
                         print("[WARN] products skipped:", e)
                 else:
                     html_bt = insert_adsense_blocks(html_bt)
-                # --- [/분기] ---
 
                 # 1) INSERT
                 bt_post = service.posts().insert(
@@ -7033,7 +7054,7 @@ def process_manual_file(path, cfg, coupang_links, amazon_links, dry):
     # SEO/CTA/품질
     html = inject_seo_meta(title, html, hero_url, keywords=None)
     html = inject_cta_box(html, category or "", title, after_n=-1)
-    html = strengthen_body_for_quality(html, category or "", title)
+    html = SBFQ(html, category or "", title)
 
     ads_cfg = cfg["ads"].get("adsense") or {}
     ads_client, ads_slot = ads_cfg.get("client"), ads_cfg.get("slot")
@@ -7260,7 +7281,7 @@ from typing import Tuple
 def _hf_log(msg: str): print("[HOTFIX]", msg)
 
 try:
-    _hf_orig_strengthen = strengthen_body_for_quality  # type: ignore
+    _hf_orig_strengthen = SBFQ  # type: ignore
 except Exception:
     _hf_orig_strengthen = None
 
@@ -7278,8 +7299,8 @@ def _hf_strengthen_dispatch(*args, **kwargs):
     return html
 
 try:
-    strengthen_body_for_quality  # type: ignore
-    strengthen_body_for_quality = _hf_strengthen_dispatch  # type: ignore
+    SBFQ  # type: ignore
+    SBFQ = _hf_strengthen_dispatch  # type: ignore
     _hf_log("strengthen_body_for_quality wrapper installed")
 except Exception: pass
 
@@ -7371,11 +7392,11 @@ def _hf_log(msg: str):
 
 # (0) Ultra-early define/patch strengthen_body_for_quality so calls before imports won't break
 try:
-    _hf_old_strengthen = strengthen_body_for_quality  # type: ignore
+    _hf_old_strengthen = SBFQ  # type: ignore
 except Exception:
     _hf_old_strengthen = None
 
-def strengthen_body_for_quality(*args, **kwargs):  # override/define
+def SBFQ(*args, **kwargs):  # override/define
     html = ""
     category = kwargs.get("category", "")
     title = kwargs.get("title", "")
