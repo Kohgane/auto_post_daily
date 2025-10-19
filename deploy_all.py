@@ -7004,7 +7004,8 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 hero_url_fixed = hero_url if ('hero_url' in locals() and hero_url and 'source.unsplash.com' not in hero_url.lower()) else (
                     f"https://picsum.photos/seed/{_re.sub(r'\\s+','+', (title or 'topic').strip())}/1600/900.jpg"
                 )
-                 # ============================================================================          
+
+                # ============================================================================          
                 # 5) 발행(본문은 반드시 body_wp!)
                 res = publish_wordpress_rest(
                     cfg["wordpress"]["site_url"], cfg["wordpress"]["username"], cfg["wordpress"]["app_password"],
