@@ -7063,6 +7063,8 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 try:
                     import traceback; traceback.print_exc()
                 except Exception: pass
+            except Exception as e:
+                print("[WARN] WP(REST) failed:", e)
                 # ===== /WP post-publish =====   
     # ===== Blogger (DROP-IN) =====
     if cfg["blogger"]["enabled"]:
