@@ -6978,9 +6978,11 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                     print("[WARN] affiliate enrich skipped:", _e)
                 
                 # 6) 대표 이미지 후보(hero_url)도 Unsplash면 교체 (업로드 전에)
-                hero_url_fixed = hero_url if ('hero_url' in locals() and hero_url and 'source.unsplash.com' not in hero_url.lower()) else (
-                    f"https://picsum.photos/seed/{_re.sub(r'\\s+','+', (title or 'topic').strip())}/1600/900.jpg"
-                )
+                if ('hero_url' not in locals()) or (not hero_url) or ('source.unsplash.com' in hero_url.lower()):
+                    seed = _re.sub(r"\\s+", "+", (title or "topic").strip())
+                    hero_url_fixed = f"https://picsum.photos/seed/{seed}/1600/900.jpg"
+                else:
+                    hero_url_fixed = hero_url
 
                 # 2) 이미지 최소 1장 보장 + unsplash 503 강제 차단
                 if re.search(r'https?://source\.unsplash\.com/\S+', body_wp or "", flags=re.I):
