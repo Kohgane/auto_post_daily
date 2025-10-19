@@ -6947,8 +6947,8 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
 
                 if '<img' not in html_wp.lower():
                     seed = _re.sub(r"\s+", "+", (title or "topic").strip()) if 'title' in locals() else "topic"
-                        hero_inline = f'<p><img src="https://picsum.photos/seed/{seed}/1600/900.jpg" alt="hero"/></p>'
-                        html_wp = hero_inline + html_wp
+                    hero_inline = f'<p><img src="https://picsum.photos/seed/{seed}/1600/900.jpg" alt="hero"/></p>'
+                    html_wp = hero_inline + html_wp
 
                 # 4) 출처/요약 블록 (있을 때만 붙임)
                 def _render_sources_block_safe(items):
