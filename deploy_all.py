@@ -144,6 +144,275 @@ def SBFQ(body, category=None, title=None):
 globals()["strengthen_body_for_quality"] = _SBFQ_ADAPTER
 # ====== /UNIVERSAL QUALITY ADAPTER ======
 
+# === SBFQ compatibility (ADD ONCE; keep your original names) ================
+import re as _re
+
+# 원래 함수가 있으면 잡아두고, 없으면 None
+_ORIG_SBFQ = globals().get("strengthen_body_for_quality", None)
+
+def _sbfq_safe(body, category=None, title=None):
+    """인자 누락/시그니처 차이/예외가 나도 본문은 그대로 반환."""
+    body = "" if body is None else str(body)
+    try:
+        if _ORIG_SBFQ is None:
+            return body
+        # 3-arg
+        return _ORIG_SBFQ(body, category, title)
+    except TypeError:
+        # 2-arg
+        try: return _ORIG_SBFQ(body, category)
+        except TypeError:
+            # 1-arg
+            try: return _ORIG_SBFQ(body)
+            except Exception: return body
+    except Exception:
+        return body
+
+# 네 코드 어딘가에서 SBFQ를 이미 쓰고 있어도 OK
+def SBFQ(body, category=None, title=None):
+    return _sbfq_safe(body, category, title)
+
+# 네 코드가 strengthen_body_for_quality(...) 를 그대로 부르면 → 안전 래퍼로 동작
+if _ORIG_SBFQ is not None:
+    def strengthen_body_for_quality(body, category=None, title=None):
+        return _sbfq_safe(body, category, title)
+# ============================================================================ 
+
+# === anchor helpers (ADD ONCE; keep your existing calls) ====================
+def _ensure_post_body_anchor(html: str) -> str:
+    s = "" if html is None else str(html)
+    return s if 'id="post-body"' in s else '<div id="post-body"></div>\n' + s
+
+def _wrap_first_img_with_link(html: str, href: str) -> str:
+    s = "" if html is None else str(html)
+    m = _re.search(r'(<img\b[^>]*>)', s, flags=_re.I|_re.S)
+    if not m: return s
+    before, img, after = s[:m.start()], m.group(1), s[m.end():]
+    # <a>로 이미 감싸진 경우 회피
+    if before.rsplit("<",1)[-1].lower().startswith(("a ","a>")): return s
+    return before + f'<a href="{href}" rel="noopener">{img}</a>' + after
+
+def _wrap_first_p_with_link(html: str, href: str) -> str:
+    s = "" if html is None else str(html)
+    m = _re.search(r'(<p\b[^>]*>)(.*?)(</p>)', s, flags=_re.I|_re.S)
+    if not m: return s
+    p1, inner, p2 = m.groups()
+    if "<a " in inner.lower(): return s
+    return s[:m.start()] + p1 + f'<a href="{href}" rel="noopener">{inner}</a>' + p2 + s[m.end():]
+
+# 네 코드가 _ensure_anchor(...) 라고 부르는 곳과 100% 호환되도록 alias 제공
+def _ensure_anchor(html: str) -> str:
+    return _ensure_post_body_anchor(html)
+# ============================================================================
+# === content-enrich helpers (ADD ONCE; no rename of your existing funcs) ===
+import re as _re, html as _html, json as _json, urllib.parse as _urlp, urllib.request as _urlreq
+
+def _textify(html:str)->str:
+    if not html: return ""
+    s=_re.sub(r"(?is)<(script|style)[^>]*>.*?</\\1>"," ",html)
+    s=_re.sub(r"(?is)<[^>]+>"," ",s)
+    s=_re.sub(r"\\s+"," ",s).strip()
+    return _html.unescape(s)
+
+def _first_n_paras(html:str, n=6)->list:
+    if not html: return []
+    ps=_re.findall(r"(?is)<p[^>]*>(.*?)</p>",html)
+    out=[]
+    for p in ps:
+        t=_textify(p)
+        if len(t)>=40: out.append(t)
+        if len(out)>=n: break
+    return out
+
+def _derive_keypoints_from(html:str, title:str="")->list:
+    """헤드라인/리스트/첫 문단에서 핵심 포인트 자동 추출(LLM/GPT 없이 가벼움)"""
+    pts=[]
+    # <li>
+    for li in _re.findall(r"(?is)<li[^>]*>(.*?)</li>", html or "")[:8]:
+        t=_textify(li)
+        if 20<=len(t)<=160: pts.append(t)
+    # <h2>/<h3>
+    if len(pts)<6:
+        for hx in _re.findall(r"(?is)<h[23][^>]*>(.*?)</h[23]>", html or ""):
+            t=_textify(hx)
+            if 10<=len(t)<=120 and t not in pts: pts.append(t)
+            if len(pts)>=8: break
+    # 첫 문단들
+    if len(pts)<6:
+        for p in _first_n_paras(html, n=5):
+            if p not in pts and len(p)<=180: pts.append(p)
+            if len(pts)>=8: break
+    # 타이틀 보강
+    if title and all(title not in p for p in pts):
+        pts.insert(0, f"{title} 핵심 요약")
+    return pts[:8]
+
+def _collect_multi_sources(topic:str, kw:str="", limit:int=6)->list:
+    """
+    API키 없이 접근 가능한 공개 페이지에서 타이틀/URL만 수집(가벼운 크롤).
+    실패해도 조용히 통과하여 빈 리스트 반환.
+    """
+    candidates=[]
+    q=_urlp.quote_plus((topic or kw or "topic").strip())
+    seeds=[
+        f"https://en.wikipedia.org/wiki/Special:Search?search={q}",
+        f"https://medium.com/search?q={q}",
+        f"https://news.ycombinator.com/from?site={q.split('+')[0]}" if '+' in q else "https://news.ycombinator.com/",
+        f"https://duckduckgo.com/?q={q}",
+    ]
+    for u in seeds:
+        try:
+            req=_urlreq.Request(u, headers={"User-Agent":"Mozilla/5.0"})
+            with _urlreq.urlopen(req, timeout=6) as r:
+                txt=r.read().decode("utf-8","ignore")
+            # a태그 뽑기
+            links=_re.findall(r'(?is)<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>', txt)
+            for href,inner in links:
+                href=href.strip()
+                if href.startswith("#"): continue
+                if href.startswith("//"): href="https:"+href
+                if href.startswith("/"): href=_urlp.urljoin(u, href)
+                if not href.startswith("http"): continue
+                title=_textify(inner)
+                if len(title)<12: continue
+                candidates.append({"title":title[:120], "url":href})
+                if len(candidates)>=limit: break
+        except Exception:
+            pass
+        if len(candidates)>=limit: break
+    # 중복 제거
+    seen=set(); out=[]
+    for c in candidates:
+        k=c["url"].split("?")[0]
+        if k in seen: continue
+        seen.add(k); out.append(c)
+        if len(out)>=limit: break
+    return out
+
+def _render_sources_block_safe(items:list)->str:
+    if not items: return ""
+    lis=[]
+    for s in items[:6]:
+        u=(s.get('url') or '').strip()
+        t=(s.get('title') or u or '').strip()
+        if not u: continue
+        lis.append(f'<li><a href="{u}" rel="nofollow noopener" target="_blank">{t}</a></li>')
+    return '<h3>Sources</h3><ul>' + ''.join(lis) + '</ul>'
+
+def _append_korean_sections_safe(html:str, title:str, points:list)->str:
+    try:
+        pts = points[:] if points else []
+        if not pts:
+            pts=_derive_keypoints_from(html or "", title or "")
+        bullets=''.join(f'<li>{_html.escape(p)}</li>' for p in pts[:8]) or "<li>핵심 정리 준비중</li>"
+        return (html or "") + f'<h3>요약(한글)</h3><p><b>{_html.escape(title or "")}</b></p><ul>{bullets}</ul>'
+    except Exception:
+        return html
+
+def _attach_affiliate_links_safe(html:str, coupang:dict, amazon:dict)->str:
+    """기존 attach_affiliate_links가 있으면 그대로 쓰고, 없으면 간단 래퍼."""
+    try:
+        if 'attach_affiliate_links' in globals():
+            return attach_affiliate_links(html, coupang or {}, amazon or {})
+    except Exception:
+        pass
+    # 최소: 외부 링크에 rel/target 보강
+    def _fix_a(m):
+        tag=m.group(0)
+        if 'target=' not in tag.lower(): tag=tag.replace("<a ","<a target=\"_blank\" ",1)
+        if 'rel=' not in tag.lower():    tag=tag.replace("<a ","<a rel=\"nofollow noopener\" ",1)
+        return tag
+    return _re.sub(r'(?is)<a\s+[^>]*href="https?://[^"]+"[^>]*>', _fix_a, html or "")
+
+def _search_products_amazon(q:str, limit=4)->list:
+    try:
+        u="https://www.amazon.com/s?"+_urlp.urlencode({"k":q})
+        req=_urlreq.Request(u, headers={"User-Agent":"Mozilla/5.0"})
+        with _urlreq.urlopen(req, timeout=6) as r:
+            txt=r.read().decode("utf-8","ignore")
+        # 매우 가벼운 파서 (완벽 X, 막혀도 조용히 패스)
+        items=[]
+        for m in _re.finditer(r'data-asin="([A-Z0-9]{8,})".*?<img[^>]+src="([^"]+)"[^>]*alt="([^"]+)"', txt, flags=_re.S|_re.I):
+            asin, img, alt = m.group(1), m.group(2), m.group(3)
+            link=f"https://www.amazon.com/dp/{asin}"
+            items.append({"title":alt[:120], "url":link, "img":img})
+            if len(items)>=limit: break
+        return items
+    except Exception:
+        return []
+
+def _search_products_coupang(q:str, limit=4)->list:
+    try:
+        u="https://www.coupang.com/np/search?q="+_urlp.quote(q)
+        req=_urlreq.Request(u, headers={"User-Agent":"Mozilla/5.0"})
+        with _urlreq.urlopen(req, timeout=6) as r:
+            txt=r.read().decode("utf-8","ignore")
+        items=[]
+        for m in _re.finditer(r'<img[^>]+alt="([^"]+)"[^>]+src="([^"]+)"', txt, flags=_re.I|_re.S):
+            alt, img = m.group(1), m.group(2)
+            # 상세 링크 대략 추정
+            lm=_re.search(r'<a[^>]+href="([^"]+)"[^>]*?class="search-product-link"', txt[m.end():m.end()+2000] or "", flags=_re.I)
+            if not lm: continue
+            link=lm.group(1)
+            if link.startswith("//"): link="https:"+link
+            if link.startswith("/"): link=_urlp.urljoin(u, link)
+            items.append({"title":alt[:120], "url":link, "img":img})
+            if len(items)>=limit: break
+        return items
+    except Exception:
+        return []
+
+def _build_affiliate_block_hard_auto(topic:str, limit=6)->str:
+    """
+    상품이 필요한 주제면 자동 수집. 둘 다 실패하면 빈 문자열 반환(Adsense 쪽에서 보강).
+    rel/target 포함, 이미지 클릭=외부로.
+    """
+    q=(topic or "").strip()
+    if not q: return ""
+    # 간단한 키워드 휴리스틱: 뷰티/가전/스포츠/사진 등은 상품형
+    kw=q.lower()
+    is_product_topic = any(k in kw for k in [
+        "beauty","k-beauty","skincare","camera","lens","dslr","mirrorless","gadget","headphone",
+        "vacuum","yoga","supplement","cook","pan","blender","bag","shoe","gaming","keyboard","monitor",
+        "photography","makeup","lip","mask","toner","serum","cleanser","moisturizer","sunscreen"
+    ])
+    if not is_product_topic: return ""
+
+    # 수집
+    items=_search_products_coupang(q, limit//2) + _search_products_amazon(q, limit - (limit//2))
+    if not items: return ""
+
+    cards=[]
+    for it in items[:limit]:
+        t=_html.escape(it["title"])
+        u=_html.escape(it["url"]); img=_html.escape(it.get("img",""))
+        img_tag=f'<img src="{img}" alt="{t}"/>' if img else t
+        cards.append(
+            f'<div class="aff-item" style="display:inline-block;width:48%;vertical-align:top;margin:1%;">'
+            f'  <a href="{u}" target="_blank" rel="nofollow noopener">{img_tag}</a>'
+            f'  <p style="margin:6px 0 0;"><a href="{u}" target="_blank" rel="nofollow noopener">{t}</a></p>'
+            f'</div>'
+        )
+    return '<h3>추천 제품</h3><div class="aff-grid" style="display:flex;flex-wrap:wrap;gap:8px;">' + ''.join(cards) + '</div>'
+
+def _inject_adsense_when_needed(html:str, client:str, slot:str)->str:
+    """추천상품이 없을 때 본문 2~3번째 문단 사이에 가벼운 adsense 블록 삽입."""
+    if not client or not slot: return html
+    ad = (
+        '<div class="adsense" style="margin:16px 0;">'
+        '<ins class="adsbygoogle" style="display:block" data-ad-client="{client}" data-ad-slot="{slot}" data-ad-format="auto" data-full-width-responsive="true"></ins>'
+        '<script>(adsbygoogle=window.adsbygoogle||[]).push({});</script>'
+        '</div>'
+    ).format(client=_html.escape(client), slot=_html.escape(slot))
+    s=html or ""
+    # 두번째 </p> 뒤에 삽입
+    i=0; pos=-1
+    for m in _re.finditer(r'(?is)</p>', s):
+        i+=1
+        if i==2: pos=m.end(); break
+    if pos==-1: return s+ad
+    return s[:pos]+ad+s[pos:]
+# ============================================================================
 # strengthen_body_for_quality: title 인자 누락 방지
 if 'SBFQ' in globals():
     _SBFQ_ORIG = SBFQ
@@ -7009,6 +7278,27 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                         print("[WARN] products skipped:", e)
                 else:
                     body_wp = insert_adsense_blocks(body_wp)
+                # (A) 출처 없으면 자동 수집 보강
+                if not collected_summaries:
+                    collected_summaries = _collect_multi_sources(title, kw=category if 'category' in locals() else "", limit=6)
+                html_wp += _render_sources_block_safe(collected_summaries)
+
+                # (B) 요약(한글) — derived_keypoints 없을 때 자동 생성
+                html_wp = _append_korean_sections_safe(html_wp, title, derived_keypoints)
+
+                # (C) 추천제품 자동 — 실패/비상품형이면 광고 자동 삽입
+                auto_aff=_build_affiliate_block_hard_auto((category or title) if 'category' in locals() else (title or ""))
+                if auto_aff:
+                    html_wp = html_wp.replace("{AFFILIATE_ITEMS}", auto_aff) if "{AFFILIATE_ITEMS}" in html_wp else (html_wp + auto_aff)
+                else:
+                    html_wp = _inject_adsense_when_needed(
+                        html_wp,
+                        os.environ.get("ADSENSE_CLIENT","") or (cfg["adsense"].get("client") if "adsense" in cfg else ""),
+                        os.environ.get("ADSENSE_SLOT","")   or (cfg["adsense"].get("slot")   if "adsense" in cfg else "")
+               )
+
+                # (D) 외부 링크 최소 보강(기존 attach가 있으면 내부에서 사용됨)
+                html_wp = _attach_affiliate_links_safe(html_wp, coupang_links, amazon_links)
                 # === [/WP 본문 풍성화] ===          
                 # ============================================================================          
                 # 5) 발행(본문은 반드시 body_wp!)
@@ -7168,6 +7458,27 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 except Exception as _e:
                     print("[WARN] affiliate enrich skipped:", _e)
                 # ============================================================================
+                # (A) 출처 없으면 자동 수집
+                if not collected_summaries:
+                    collected_summaries = _collect_multi_sources(title, kw=category if 'category' in locals() else "", limit=6)
+                html_bt += _render_sources_block_safe(collected_summaries)
+
+                # (B) 요약(한글)
+                html_bt = _append_korean_sections_safe(html_bt, title, derived_keypoints)
+
+                # (C) 추천제품/광고
+                auto_aff=_build_affiliate_block_hard_auto((category or title) if 'category' in locals() else (title or ""))
+                if auto_aff:
+                    html_bt = html_bt.replace("{AFFILIATE_ITEMS}", auto_aff) if "{AFFILIATE_ITEMS}" in html_bt else (html_bt + auto_aff)
+                else:
+                    html_bt = _inject_adsense_when_needed(
+                        html_bt,
+                        os.environ.get("ADSENSE_CLIENT","") or (cfg["adsense"].get("client") if "adsense" in cfg else ""),
+                        os.environ.get("ADSENSE_SLOT","")   or (cfg["adsense"].get("slot")   if "adsense" in cfg else "")
+                )
+
+                # (D) 링크 보강
+                html_bt = _attach_affiliate_links_safe(html_bt, coupang_links, amazon_links)
                 # 1) INSERT
                 bt_post = service.posts().insert(
                     blogId=cfg["blogger"]["blog_id"],
