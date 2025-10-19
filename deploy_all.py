@@ -487,7 +487,7 @@ def _wrap_first_p_with_link(html, href):
     p1, inner, p2 = m.groups()
     if "<a " in inner.lower():
         return s
-    return s[:m.start()] + p1 + f'<a href="{href}" rel="noopener">{inner}</a>' + p2 + s[m.
+    return s[:m.start()] + p1 + f'<a href="{href}" rel="noopener">{inner}</a>' + p2 + s[m.end():]
 # === /CFG / Telegram normalizer ===
 # ==== SAFETY SHIMS (paste once under imports) ====
 import re, os, json, urllib.parse
