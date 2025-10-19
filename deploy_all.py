@@ -43,6 +43,10 @@ _E_OK = (
 def _ensure_seq(x):
     return x if isinstance(x, (list, tuple)) else ([] if x is None else [x])
 
+def _get(name, default=""): 
+    try: return globals().get(name, default)
+    except Exception: return default
+
 # 파이프라인 어디서든 쓸 수 있게 기본값 보장
 category = _get("category", "")
 title    = _get("title", "")
