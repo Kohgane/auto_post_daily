@@ -17,6 +17,7 @@ AUTO CONTENT + ONLINE IMAGES + MULTI-PUBLISH (FINAL + STRICT IMAGES)
 import os, json, glob, re, sys, random, tempfile, mimetypes
 from datetime import datetime
 from content_dynamic import build_dynamic_body
+from urllib.parse import quote_plus
 
 import requests
 import markdown
@@ -156,7 +157,7 @@ def primary_topic_from(title, category):
     return (title.split('—')[0].split('-')[0].split(':')[0]).strip() or category or "topic"
 
 def pick_hero_url(title):
-    seed = _re.sub(r"\s+", "+", _safe_str(title) or "topic")
+    seed = quote_plus(_safe_str(title) or "topic")
     return f"https://picsum.photos/seed/{seed}/1600/900.jpg"
 
 def sanitize_hero_url(u, topic):
@@ -280,15 +281,22 @@ def _collect_multi_sources(title, kw="", limit=6):
     return []
 
 def _collect_multi_sources_plus(title, kw="", limit=6):
-    t = _safe_str(title)
+    t = _safe_str(title) or "topic"
+    q = quote_plus(t)                 # 검색쿼리: 공백 → '+', URL 안전
+    w = t.strip().replace(" ", "_")   # 위키 경로는 '_'로
     return [
-        {"url": f"https://www.google.com/search?q={_re.sub(r'\\s+','+',t)}",
-         "title": f"{t} 참고 1",
-         "snippet": "핵심 개념 요약과 실전 팁을 정리했습니다."},
-        {"url": f"https://en.wikipedia.org/wiki/{_re.sub(r'\\s+','_',t)}",
-         "title": f"{t} 참고 2",
-         "snippet": "배경, 정의, 관련 용어를 빠르게 훑어봅니다."}
+        {
+            "url":   f"https://www.google.com/search?q={q}",
+            "title": f"{t} 참고 1",
+            "snippet": "핵심 개념 요약과 실전 팁을 정리했습니다."
+        },
+        {
+            "url":   f"https://en.wikipedia.org/wiki/{w}",
+            "title": f"{t} 참고 2",
+            "snippet": "배경, 정의, 관련 용어를 빠르게 훑어봅니다."
+        }
     ][:limit]
+
 
 def _render_sources_with_snippets(items):
     if not items: 
@@ -7926,7 +7934,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
 
                 # unsplash 503 회피 + 최소 이미지 보장
                 if 'source.unsplash.com' in body_wp.lower():
-                    seed = _re.sub(r"\s+", "+", (title or "topic").strip())
+                    seed = quote_plus((title or "topic").strip())
                     body_wp = _re.sub(r'https?://source\.unsplash\.com/\S+', f"https://picsum.photos/seed/{seed}/1600/900.jpg", body_wp, flags=_re.I)
                 if '<img' not in body_wp.lower():
                     body_wp = f'<p><img src="{pick_hero_url(title)}" alt="hero"/></p>' + body_wp
@@ -8047,7 +8055,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
 
                 # 최소 이미지/unsplash 회피
                 if 'source.unsplash.com' in html_bt.lower():
-                    seed = _re.sub(r"\s+", "+", (title or "topic").strip())
+                    seed = quote_plus((title or "topic").strip())
                     html_bt = _re.sub(r'https?://source\.unsplash\.com/\S+', f"https://picsum.photos/seed/{seed}/1600/900.jpg", html_bt, flags=_re.I)
                 html_bt = inject_topic_hero_if_missing(html_bt, title)
 
