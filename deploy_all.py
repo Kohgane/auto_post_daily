@@ -206,17 +206,19 @@ def _ensure_anchor(html: str) -> str:
 # ============================================================================
 # === content-enrich helpers (ADD ONCE; no rename of your existing funcs) ===
 import re as _re, html as _html, json as _json, urllib.parse as _urlp, urllib.request as _urlreq
+# === [DROP-IN] Multi-source crawl & synthesis ===============================
+import urllib.request as _urlreq, urllib.parse as _urlp
 
 def _textify(html:str)->str:
-    if not html: return ""
-    s=_re.sub(r"(?is)<(script|style)[^>]*>.*?</\\1>"," ",html)
-    s=_re.sub(r"(?is)<[^>]+>"," ",s)
-    s=_re.sub(r"\\s+"," ",s).strip()
+    s = "" if not html else html
+    s = _re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>", " ", s)
+    s = _re.sub(r"(?is)<[^>]+>", " ", s)
+    s = _re.sub(r"\s+", " ", s).strip()
     return _html.unescape(s)
 
 def _first_n_paras(html:str, n=6)->list:
     if not html: return []
-    ps=_re.findall(r"(?is)<p[^>]*>(.*?)</p>",html)
+    ps=_re.findall(r"(?is)<p[^>]*>(.*?)</p>", html)
     out=[]
     for p in ps:
         t=_textify(p)
@@ -225,39 +227,29 @@ def _first_n_paras(html:str, n=6)->list:
     return out
 
 def _derive_keypoints_from(html:str, title:str="")->list:
-    """헤드라인/리스트/첫 문단에서 핵심 포인트 자동 추출(LLM/GPT 없이 가벼움)"""
     pts=[]
-    # <li>
     for li in _re.findall(r"(?is)<li[^>]*>(.*?)</li>", html or "")[:8]:
         t=_textify(li)
         if 20<=len(t)<=160: pts.append(t)
-    # <h2>/<h3>
     if len(pts)<6:
         for hx in _re.findall(r"(?is)<h[23][^>]*>(.*?)</h[23]>", html or ""):
             t=_textify(hx)
             if 10<=len(t)<=120 and t not in pts: pts.append(t)
             if len(pts)>=8: break
-    # 첫 문단들
     if len(pts)<6:
         for p in _first_n_paras(html, n=5):
             if p not in pts and len(p)<=180: pts.append(p)
             if len(pts)>=8: break
-    # 타이틀 보강
     if title and all(title not in p for p in pts):
         pts.insert(0, f"{title} 핵심 요약")
     return pts[:8]
 
 def _collect_multi_sources(topic:str, kw:str="", limit:int=6)->list:
-    """
-    API키 없이 접근 가능한 공개 페이지에서 타이틀/URL만 수집(가벼운 크롤).
-    실패해도 조용히 통과하여 빈 리스트 반환.
-    """
     candidates=[]
     q=_urlp.quote_plus((topic or kw or "topic").strip())
     seeds=[
         f"https://en.wikipedia.org/wiki/Special:Search?search={q}",
         f"https://medium.com/search?q={q}",
-        f"https://news.ycombinator.com/from?site={q.split('+')[0]}" if '+' in q else "https://news.ycombinator.com/",
         f"https://duckduckgo.com/?q={q}",
     ]
     for u in seeds:
@@ -265,11 +257,9 @@ def _collect_multi_sources(topic:str, kw:str="", limit:int=6)->list:
             req=_urlreq.Request(u, headers={"User-Agent":"Mozilla/5.0"})
             with _urlreq.urlopen(req, timeout=6) as r:
                 txt=r.read().decode("utf-8","ignore")
-            # a태그 뽑기
             links=_re.findall(r'(?is)<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>', txt)
             for href,inner in links:
                 href=href.strip()
-                if href.startswith("#"): continue
                 if href.startswith("//"): href="https:"+href
                 if href.startswith("/"): href=_urlp.urljoin(u, href)
                 if not href.startswith("http"): continue
@@ -280,7 +270,6 @@ def _collect_multi_sources(topic:str, kw:str="", limit:int=6)->list:
         except Exception:
             pass
         if len(candidates)>=limit: break
-    # 중복 제거
     seen=set(); out=[]
     for c in candidates:
         k=c["url"].split("?")[0]
@@ -289,6 +278,68 @@ def _collect_multi_sources(topic:str, kw:str="", limit:int=6)->list:
         if len(out)>=limit: break
     return out
 
+def _fetch_text(url:str, timeout=6)->str:
+    try:
+        req=_urlreq.Request(url, headers={"User-Agent":"Mozilla/5.0"})
+        with _urlreq.urlopen(req, timeout=timeout) as r:
+            return r.read().decode("utf-8","ignore")
+    except Exception:
+        return ""
+
+def _pull_snippets_from_html(html:str)->list:
+    out=[]
+    for tag,limit in (("h2",2),("h3",2),("p",6),("li",4)):
+        for m in _re.finditer(rf'(?is)<{tag}[^>]*>(.*?)</{tag}>', html or ""):
+            t=_textify(m.group(1))
+            if 40 <= len(t) <= 220:
+                out.append(t)
+                if len(out) >= 6: break
+        if len(out) >= 6: break
+    uniq=[]; seen=set()
+    for s in out:
+        k=s[:60]
+        if k in seen: continue
+        seen.add(k); uniq.append(s)
+    return uniq[:6]
+
+def _collect_multi_sources_plus(topic:str, kw:str="", limit:int=5):
+    items = _collect_multi_sources(topic, kw, limit)
+    enriched=[]
+    for it in items:
+        u=it.get("url","")
+        if not u: 
+            enriched.append({**it, "snippets":[]}); 
+            continue
+        html=_fetch_text(u)
+        enriched.append({**it, "snippets": _pull_snippets_from_html(html) if html else []})
+    return enriched
+
+def _render_sources_with_snippets(items:list)->str:
+    if not items: return ""
+    html=['<h3>Sources</h3><ul>']
+    for it in items[:6]:
+        u=(it.get('url') or '').strip()
+        t=(it.get('title') or u or '').strip()
+        if not u: continue
+        html.append(f'<li><a href="{_html.escape(u)}" target="_blank" rel="nofollow noopener">{_html.escape(t)}</a>')
+        snips = it.get("snippets") or []
+        if snips:
+            html.append('<ul class="snips">')
+            for s in snips[:3]:
+                html.append(f'<li>{_html.escape(s)}</li>')
+            html.append('</ul>')
+        html.append('</li>')
+    html.append('</ul>')
+    return ''.join(html)
+
+def _append_korean_sections_safe(html:str, title:str, points:list)->str:
+    try:
+        pts = points[:] if points else _derive_keypoints_from(html or "", title or "")
+        bullets=''.join(f'<li>{_html.escape(p)}</li>' for p in pts[:8]) or "<li>핵심 정리 준비중</li>"
+        return (html or "") + f'<h3>요약(한글)</h3><p><b>{_html.escape(title or "")}</b></p><ul>{bullets}</ul>'
+    except Exception:
+        return html
+# ============================================================================
 def _render_sources_block_safe(items:list)->str:
     if not items: return ""
     lis=[]
@@ -298,16 +349,6 @@ def _render_sources_block_safe(items:list)->str:
         if not u: continue
         lis.append(f'<li><a href="{u}" rel="nofollow noopener" target="_blank">{t}</a></li>')
     return '<h3>Sources</h3><ul>' + ''.join(lis) + '</ul>'
-
-def _append_korean_sections_safe(html:str, title:str, points:list)->str:
-    try:
-        pts = points[:] if points else []
-        if not pts:
-            pts=_derive_keypoints_from(html or "", title or "")
-        bullets=''.join(f'<li>{_html.escape(p)}</li>' for p in pts[:8]) or "<li>핵심 정리 준비중</li>"
-        return (html or "") + f'<h3>요약(한글)</h3><p><b>{_html.escape(title or "")}</b></p><ul>{bullets}</ul>'
-    except Exception:
-        return html
 
 def _attach_affiliate_links_safe(html:str, coupang:dict, amazon:dict)->str:
     """기존 attach_affiliate_links가 있으면 그대로 쓰고, 없으면 간단 래퍼."""
@@ -1333,14 +1374,7 @@ def append_korean_sections(html: str, title: str, points: list) -> str:
         return (html or "") + block
     except Exception:
         return html
-
-# 5) 대표 이미지 업로드 실패 시 폴백/인라인
-def upload_media_to_wp_with_fallback(site_url, username, app_password, url_or_path, title_for_media):
-    try:
-        return upload_media_to_wp(site_url, username, app_password, url_or_path, title_for_media)
-    except Exception:
-        alt = _pick_hero_url(title_for_media or "")
-        return upload_media_to_wp(site_url, username, app_password, alt, title_for_media)
+                
 # ===== /WP helpers =====
 
 def __legacy_generate_post_text(*args, **kwargs):
@@ -7160,6 +7194,17 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
 
     # WP 업로드
     featured_id = None
+    hero_url_fixed = _hero_url_resolved(locals().get('hero_url','') or '', title, category if 'category' in locals() else '')
+        try:
+            featured_id = upload_media_to_wp_with_fallback(
+                cfg["wordpress"]["site_url"],
+                cfg["wordpress"]["username"],
+                cfg["wordpress"]["app_password"],
+                hero_url_fixed,
+                title
+            )
+        except Exception:
+            featured_id = None
     try:
         media = upload_media_to_wp_with_fallback(
             cfg["wordpress"]["site_url"],
@@ -7173,6 +7218,8 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         featured_id = None
     wp_url = None
     bt_url = None
+
+    title = _normalize_title(title, category if 'category' in locals() else "")
 
     # ===== WP post-publish (DROP-IN) =====
     if cfg["wordpress"]["enabled"]:
@@ -7235,6 +7282,13 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                     return '<h3>Sources</h3><ul>' + ''.join(lis) + '</ul>'
 
                 html_wp += _render_sources_block_safe(collected_summaries)
+                # === DROP-IN: multi-source collect & synthesis (WP) =================
+                _col = _collect_multi_sources_plus(title, kw=category if 'category' in locals() else "", limit=6)
+                html_wp += _render_sources_with_snippets(_col)
+                html_wp += _build_synthesis_section(title, _col, html_wp)
+                html_wp = _append_korean_sections_safe(html_wp, title, derived_keypoints if 'derived_keypoints' in locals() else [])
+                # ====================================================================
+
 
                 if derived_keypoints:
                     bullets = ''.join(f'<li>{p}</li>' for p in derived_keypoints[:8])
@@ -7308,6 +7362,24 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                     status=cfg["wordpress"]["default_status"],
                     slug=slug, featured_media=featured_id, strip_scripts=True
                 )
+                # === DROP-IN: WP finalize click-jump =================================
+                try:
+                    post_url = (res.get("link") if isinstance(res, dict) else "") or ""
+                    if post_url:
+                        fixed = _ensure_post_body_anchor(globals().get('body_wp', html_wp))
+                        fixed = _wrap_first_img_with_link(fixed, post_url + "#post-body")
+                        fixed = _wrap_first_p_with_link(fixed,   post_url + "#post-body")
+                        update_wordpress_post_content(
+                            cfg["wordpress"]["site_url"],
+                            cfg["wordpress"]["username"],
+                            cfg["wordpress"]["app_password"],
+                            (res["id"] if isinstance(res,dict) else res),
+                            fixed
+                        )
+                except Exception as e:
+                    print("[WARN] WP finalize click-jump failed:", e)
+                # =====================================================================
+
 
                 # === WP finalize: 썸네일/문단을 본문(#post-body)로 클릭 이동 ==================
                 try:
@@ -7479,6 +7551,15 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
 
                 # (D) 링크 보강
                 html_bt = _attach_affiliate_links_safe(html_bt, coupang_links, amazon_links)
+                title = _normalize_title(title, category if 'category' in locals() else "")
+                # === DROP-IN: multi-source collect & synthesis (Blogger) ============
+                _col = _collect_multi_sources_plus(title, kw=category if 'category' in locals() else "", limit=6)
+                html_bt += _render_sources_with_snippets(_col)
+                html_bt += _build_synthesis_section(title, _col, html_bt)
+                html_bt = _append_korean_sections_safe(html_bt, title, derived_keypoints if 'derived_keypoints' in locals() else [])
+                # ====================================================================
+
+
                 # 1) INSERT
                 bt_post = service.posts().insert(
                     blogId=cfg["blogger"]["blog_id"],
@@ -7493,6 +7574,24 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 blogger_url = bt_post.get("url") or bt_post.get("selfLink") or ""
                 if not bt_post_id:
                     raise ValueError("No blogger post id from insert()")
+
+                # === DROP-IN: Blogger finalize click-jump ============================
+                try:
+                    bt_post_id = bt_post.get("id"); blogger_url = bt_post.get("url") or ""
+                    target = (blogger_url.rstrip("/") if blogger_url else "") + "#post-body"
+                    fixed  = _ensure_post_body_anchor(html_bt)
+                    fixed  = _wrap_first_img_with_link(fixed, target)
+                    fixed  = _wrap_first_p_with_link(fixed,   target)
+                    service.posts().update(
+                        blogId=cfg["blogger"]["blog_id"],
+                        postId=bt_post_id,
+                        body={'content': fixed},
+                        publish=True
+                    ).execute()
+                except Exception as e:
+                    print("[WARN] Blogger finalize click-jump failed:", e)
+                # =====================================================================
+
 
                 # 2) 클릭 점프 보장 (#post-body)
                 def _ensure_anchor(h: str) -> str:
