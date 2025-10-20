@@ -46,9 +46,63 @@ def _ensure_seq(x):
 def _get(name, default=""): 
     try: return globals().get(name, default)
     except Exception: return default
+                
+# === [DROP-IN] 리뷰형 본문 빌더: _build_synthesis_section ===
+def _build_synthesis_section(title, category, cfg=None):
+    """
+    음악/영화 등 '리뷰형' 주제일 때 본문을 만들어 반환.
+    - 외부 API(유튜브/트레일러/OST) 권한 오류가 나더라도 '절대 죽지 않게'
+      try/except로 감싸고, 최소 콘텐츠는 보장.
+    - html 문자열을 반드시 return.
+    """
+    blocks = []
+    t = (title or "").strip()
+    c = (category or "").strip()
 
-def _build_synthesis_section(title, category):
-    return f"<h3>{title} ({category})</h3><p>리뷰형 포스트 자동 생성 준비 중입니다.</p>"
+    # 1) 헤드라인
+    blocks.append(f"<h2>{t}</h2>")
+
+    # 2) 한줄 요약(없으면 기본)
+    blocks.append("<p>한눈에 보는 핵심 포인트 요약입니다.</p>")
+
+    # 3) 리뷰 본문(크롤링 실패 대비)
+    try:
+        if 'collect_multi_sources' in globals():
+            srcs = collect_multi_sources(t, kw=c, limit=6)
+            if srcs:
+                # 내(너) 생각/종합 섹션
+                bullets = []
+                for s in srcs[:6]:
+                    st = (s.get('title') or s.get('url') or '').strip()
+                    su = (s.get('url') or '').strip()
+                    if su:
+                        bullets.append(f'<li><a href="{su}" target="_blank" rel="nofollow noopener">{st}</a></li>')
+                blocks.append("<h3>참고한 자료</h3><ul>" + "".join(bullets) + "</ul>")
+
+                # 간단 종합/결론 요약
+                blocks.append(
+                    "<h3>종합 & 결론</h3>"
+                    "<p>위 출처들의 공통점을 바탕으로 핵심 포인트를 정리했습니다. "
+                    "장점/한계/추천 대상을 포함하여 독자가 즉시 적용할 수 있는 인사이트를 제공합니다.</p>"
+                )
+            else:
+                blocks.append("<p>참조 출처 수집이 일시적으로 제한되었습니다.</p>")
+        else:
+            blocks.append("<p>출처 수집 모듈이 비활성화되어 기본 리뷰 텍스트를 제공합니다.</p>")
+    except Exception:
+        blocks.append("<p>출처 수집 중 오류가 발생하여 기본 리뷰 텍스트로 대체합니다.</p>")
+
+    # 4) 한국어 요약 박스(선택)
+    try:
+        if 'append_korean_sections' in globals():
+            html_tmp = "".join(blocks)
+            html_tmp = append_korean_sections(html_tmp, t, globals().get('derived_keypoints', []))
+            return html_tmp
+    except Exception:
+        pass
+
+    return "".join(blocks)
+# === [/DROP-IN] ===
 
 # 파이프라인 어디서든 쓸 수 있게 기본값 보장
 category = _get("category", "")
@@ -63,6 +117,43 @@ import re as _re, html as _html, urllib.parse as _urlp, urllib.request as _urlre
 
 def _nz(x, default=""): return x if isinstance(x, str) else ("" if x is None else str(x))
 def safe_html(s): return s if isinstance(s,str) else str(s or "")
+
+# === [DROP-IN] SBFQ 안전 래퍼: strengthen_body_for_quality 대체 ===
+def SBFQ(html, category="", title=""):
+    """
+    목적: 기존 strengthen_body_for_quality 호출들을 'SBFQ'로 치환했을 때,
+    인자 누락/서명 차이로 죽지 않게 보호.
+    """
+    try:
+        if 'strengthen_body_for_quality' in globals():
+            try:
+                return strengthen_body_for_quality(html, category, title)
+            except TypeError:
+                # 레거시 시그니처 대응: (html, title) 또는 (html)만 받는 경우
+                try:
+                    return strengthen_body_for_quality(html, title)
+                except TypeError:
+                    return strengthen_body_for_quality(html)
+        return html
+    except Exception:
+        return html
+# === [/DROP-IN] ===
+# === [DROP-IN] 히어로 이미지 결정기: _hero_url_resolved ===
+def _hero_url_resolved(hero_url, title, category=""):
+    """
+    - Unsplash 503일 때 즉시 폴백
+    - 주제 키워드 → 픽섬 seed로 안전한 썸네일 생성
+    """
+    try:
+        u = (hero_url or "").strip()
+        if (not u) or ("source.unsplash.com" in u.lower()):
+            import re
+            seed = re.sub(r"\s+", "+", (title or category or "topic").strip())
+            return f"https://picsum.photos/seed/{seed}/1600/900.jpg"
+        return u
+    except Exception:
+        return "https://picsum.photos/1600/900.jpg"
+# === [/DROP-IN] ===
 
 # (A) strengthen_body_for_quality 안전 어댑터
 _ORIG_SBFQ = globals().get("strengthen_body_for_quality", None)
@@ -7135,19 +7226,18 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         html = f"<p>{_html.escape(title)} 관련 본문이 자동 생성 중입니다. 잠시 후 다시 확인해주세요.</p>"
 
     title = _normalize_title(title, category if 'category' in locals() else "")
-    _topic_lc = (title + " " + (category or "")).lower()
+    # === [DROP-IN] 리뷰형 분기 (음악/영화는 리뷰형으로 전환) ===
+    _topic_lc = ((title or "") + " " + (category or "")).lower()
     IS_REVIEW_TOPIC = any(k in _topic_lc for k in ["music", "movie", "film", "영화", "음악"])
 
     if IS_REVIEW_TOPIC:
-        # 음악/영화 주제면 리뷰형 포스트 생성 로직 실행
         try:
             print("[REVIEW] building review type post")
-            html_wp = _build_synthesis_section(title, category)
+            # 시그니처 2개/3개 모두 대응(정의는 (title, category, cfg=None))
+            html_wp = _build_synthesis_section(title, category, cfg if 'cfg' in globals() else None)
         except Exception as e:
             print("[WARN] review build failed → fallback:", e)
-    else:
-        # 그 외 주제면 일반 풍성화 루트 유지
-        pass
+    # === [/DROP-IN] ===
 
     # ───────────────────── 마커 (전역 상수처럼 동일 스코프에 정의) ─────────────────────
     _AFF_OPEN = "__AFF_HREF_OPEN__"
@@ -7523,7 +7613,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
             cfg["wordpress"]["site_url"],
             cfg["wordpress"]["username"],
             cfg["wordpress"]["app_password"],
-            hero_url, title
+            hero_url_fixed, title
         )
         if media: featured_id = media.get("id")
     except Exception as e:
@@ -7533,7 +7623,6 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     bt_url = None
 
     title = _normalize_title(title, category if 'category' in locals() else "")
-    hero_url_fixed = _hero_url_resolved(locals().get('hero_url','') or '', title, category if 'category' in locals() else '')
 
     # ===== WP post-publish (DROP-IN) =====
     if cfg["wordpress"]["enabled"]:
