@@ -7872,6 +7872,15 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 except Exception as e:
                     print("[WARN] WP finalize click-jump failed:", e)
                 # =====================================================================
+                
+                fixed = _ensure_anchor(body_wp)
+                fixed = _wrap_img(fixed, post_url + "#post-body")
+                fixed = _wrap_p(fixed,   post_url + "#post-body")
+                if not featured_id:
+                    fixed = f'<p><img src="{hero}" alt="hero" style="max-width:100%;height:auto;border-radius:12px"/></p>' + fixed
+
+                update_wordpress_post_content(site_url, wp_user, wp_pass, post_id, fixed)
+
 
                 # === WP finalize: 썸네일/문단을 본문(#post-body)로 클릭 이동 ==================
                 # 발행 직후: 본문 앵커 + 썸네일/첫 문단 클릭 → #post-body 로 이동
@@ -7892,17 +7901,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                         (res["id"] if isinstance(res, dict) else res),
                         fixed
                     )
-
-                # ============================================================================
-            
-                fixed = _ensure_anchor(body_wp)
-                fixed = _wrap_img(fixed, post_url + "#post-body")
-                fixed = _wrap_p(fixed,   post_url + "#post-body")
-                if not featured_id:
-                    fixed = f'<p><img src="{hero}" alt="hero" style="max-width:100%;height:auto;border-radius:12px"/></p>' + fixed
-
-                update_wordpress_post_content(site_url, wp_user, wp_pass, post_id, fixed)
-
+                    
                 # 텔레그램 성공 알림(환경변수 없으면 자동 skip)
                     try:
                         import os, json, urllib.request
