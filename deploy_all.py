@@ -7920,243 +7920,285 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 except Exception as e:
                     print("[WARN] WP finalize failed:", e)
                 # ===========================================================================
-    # ===== Blogger (DROP-IN) =====
-    if cfg["blogger"]["enabled"]:
-        # (Blogger 게시 전) 안전 기본값 주입
-        locals().update(ensure_lists_and_links(locals()))
-        topic = primary_topic_from(title, category)
-        hero_url = sanitize_hero_url(locals().get('hero_url',''), topic)
-        if dry_run:
-            print("[DRYRUN] Blogger:", title)
-        else:
+    # Blogger
+if cfg["blogger"]["enabled"]:
+    # ---------- 공용 import & 유틸(최상단에 이미 있다면 중복무해) ----------
+    import os, json, urllib.request, re
+    import re as _re
+
+    def _safe_str(x): 
+        return "" if x is None else (x if isinstance(x, str) else str(x))
+
+    # 전역 함수가 없으면 로컬 기본버전으로 대체해 호출하는 래퍼
+    SBFQ_fn = globals().get('SBFQ', lambda body, category, title: body)
+    collect_multi_sources_fn = globals().get('collect_multi_sources', lambda t, kw="", limit=6: [])
+    render_sources_block_fn  = globals().get('render_sources_block', lambda items: (
+        '<h3>Sources</h3><ul>' + ''.join(
+            f'<li><a href="{(i.get("url") or "").strip()}" rel="nofollow noopener" target="_blank">{_safe_str(i.get("title") or i.get("url") or "").strip()}</a></li>'
+            for i in (items or []) if (i.get("url") or "").strip()
+        ) + '</ul>' if items else ""
+    ))
+    append_korean_sections_fn = globals().get('append_korean_sections', lambda html, title, points: (
+        (_safe_str(html) + '<h3>요약(한글)</h3>' + f'<p><b>{_safe_str(title)}</b></p>'
+         + '<ul>' + ''.join(f'<li>{_safe_str(p)}</li>' for p in (points or [])[:8]) + '</ul>') if points else _safe_str(html)
+    ))
+    pick_hero_url_fn = globals().get('pick_hero_url', lambda title: f"https://picsum.photos/seed/{_re.sub(r'\\s+','+',_safe_str(title) or 'topic')}/1600/900.jpg")
+    inject_topic_hero_if_missing_fn = globals().get('inject_topic_hero_if_missing', 
+        lambda html, title: (_safe_str(html) if '<img' in (_safe_str(html)).lower() 
+                             else f'<p><img src="{pick_hero_url_fn(title)}" alt="hero"/></p>' + _safe_str(html)))
+    topic_is_productable_fn = globals().get('topic_is_productable', lambda title, category: bool(_re.search(r"(beauty|skin|makeup|camera|gadget|gear|cook|kitchen|travel)", (_safe_str(title)+" "+_safe_str(category)).lower())))
+    crawl_products_for_topic_fn = globals().get('crawl_products_for_topic', lambda title, limit=6: [])
+    render_product_cards_fn = globals().get('render_product_cards', lambda prods, title:
+        ('<h3>추천 제품</h3><div class="cards">'
+         + ''.join(
+            f'<div class="card"><a href="{_safe_str(p.get("url") or "#")}" target="_blank" rel="nofollow noopener">'
+            f'<img src="{_safe_str(p.get("image") or pick_hero_url_fn(title))}" alt="{_safe_str(p.get("title") or "item")}" /></a>'
+            f'<p>{_safe_str(p.get("title") or "")}</p></div>'
+            for p in (prods or [])[:6])
+         + '</div>') if prods else ""
+    )
+    render_mini_reviews_fn = globals().get('render_mini_reviews', lambda prods, title:
+        ('<h3>짧은 리뷰</h3><ul>'
+         + ''.join(f'<li><b>{_safe_str(p.get("title") or "제품")}</b>: 사용 편의·가성비 기준으로 무난. 카테고리 핵심 니즈(내구/성능/가격) 균형형.</li>'
+                   for p in (prods or [])[:6])
+         + '</ul>') if prods else ""
+    )
+    insert_adsense_blocks_fn = globals().get('insert_adsense_blocks', 
+        lambda html: (_safe_str(html) + (
+            (lambda client, slot: (
+                f'\n<!-- adsense -->\n<div class="adsense" style="margin:16px 0;">'
+                f'<ins class="adsbygoogle" style="display:block" data-ad-client="{client}" data-ad-slot="{slot}" data-ad-format="auto" data-full-width-responsive="true"></ins>'
+                f'<script>(adsbygoogle=window.adsbygoogle||[]).push({{}});</script></div>'
+            ) if client and slot else ''
+            ) (os.environ.get("ADSENSE_CLIENT",""), os.environ.get("ADSENSE_SLOT",""))
+        ))
+    )
+    _sbfq_safe_fn = globals().get('_sbfq_safe', lambda html, category, title: SBFQ_fn(html, category, title))
+    _attach_affiliate_links_safe_fn = globals().get('_attach_affiliate_links_safe', lambda html, cpn, amz: _safe_str(html))
+    _normalize_title_fn = globals().get('_normalize_title', 
+        lambda t, cat='': _re.sub(r'^(?i)(tech|topic|guide)\\s*[—\\-:]\\s*','', _safe_str(t)).strip()
+    )
+    _collect_multi_sources_plus_fn = globals().get('_collect_multi_sources_plus', lambda t, kw="", limit=6: [])
+    _render_sources_with_snippets_fn = globals().get('_render_sources_with_snippets', lambda items:
+        ('<h3>참고/발췌</h3>' + ''.join(
+            f'<p><a href="{_safe_str(i.get("url") or "")}" target="_blank" rel="nofollow noopener">{_safe_str(i.get("title") or i.get("url") or "")}</a>'
+            f'<br><small>{_safe_str(i.get("snippet") or "")}</small></p>'
+            for i in (items or [])[:6])) if items else ""
+    )
+    _build_synthesis_section_fn = globals().get('_build_synthesis_section', 
+        lambda title, items, html_so_far='': (
+            '<h3>요약 & 결론</h3>'
+            '<p>여러 출처를 종합하면, 핵심은 다음과 같다.</p>'
+            '<ul><li>핵심 개념을 한눈에: 기본 원리→실전 팁 순.</li>'
+            '<li>초보는 작은 루틴부터, 숙련은 측정·기록·리뷰.</li>'
+            '<li>광고/제휴 링크는 정보성과 균형 유지.</li></ul>'
+        )
+    )
+    enrich_body_for_publish_fn = globals().get('enrich_body_for_publish', 
+        lambda html_body, title, category, summaries, keypoints: (
+            _safe_str(html_body)
+            + render_sources_block_fn(summaries)
+            + (append_korean_sections_fn("", title, keypoints) if keypoints else "")
+        )
+    )
+    _ensure_post_body_anchor_fn = globals().get('_ensure_post_body_anchor', 
+        lambda h: (h if 'id="post-body"' in (_safe_str(h)) else '<div id="post-body"></div>\n' + _safe_str(h))
+    )
+    _wrap_first_img_with_link_fn = globals().get('_wrap_first_img_with_link', 
+        lambda h, href: (
+            (lambda s: (s if not _re.search(r'(<img\\b[^>]*>)', s, flags=_re.I|_re.S)
+                        else (lambda m: (s[:m.start()] + ('' if s[:m.start()].rsplit("<",1)[-1].lower().startswith(("a ","a>")) 
+                                                           else f'<a href="{href}" rel="noopener">') 
+                                         + m.group(1) 
+                                         + ('' if s[:m.start()].rsplit("<",1)[-1].lower().startswith(("a ","a>")) else '</a>') 
+                                         + s[m.end():]))(_re.search(r'(<img\\b[^>]*>)', s, flags=_re.I|_re.S))))(_safe_str(h))
+        )
+    )
+    _wrap_first_p_with_link_fn = globals().get('_wrap_first_p_with_link',
+        lambda h, href: (
+            (lambda s: (s if not _re.search(r'(<p\\b[^>]*>)(.*?)(</p>)', s, flags=_re.I|_re.S)
+                        else (lambda m: ( s[:m.start()] + m.group(1)
+                                          + (m.group(2) if "<a " in (m.group(2) or "").lower() 
+                                             else f'<a href="{href}" rel="noopener">{m.group(2)}</a>')
+                                          + m.group(3) + s[m.end():] ))(_re.search(r'(<p\\b[^>]*>)(.*?)(</p>)', s, flags=_re.I|_re.S))))(_safe_str(h))
+        )
+    )
+    TELEGRAM_ENABLED_fn = globals().get('TELEGRAM_ENABLED', lambda: bool(os.environ.get("TELEGRAM_BOT_TOKEN") and os.environ.get("TELEGRAM_CHAT_ID")))
+    tg_send_fn = globals().get('tg_send', lambda msg: (
+        (lambda tok, chat: (
+            urllib.request.urlopen(
+                urllib.request.Request(
+                    f"https://api.telegram.org/bot{tok}/sendMessage",
+                    data=json.dumps({"chat_id": chat, "text": msg, "disable_web_page_preview": True}).encode(),
+                    headers={"Content-Type":"application/json"}
+                ), timeout=8
+            ), print("[TG] sent")
+        ) if tok and chat else print("[TG skip] token/chat missing"))(os.environ.get("TELEGRAM_BOT_TOKEN",""), os.environ.get("TELEGRAM_CHAT_ID",""))
+    ))
+
+    # ---------- (Blogger 게시 전) 안전 기본값 주입 ----------
+    locals().update(globals().get('ensure_lists_and_links', lambda L: L)(locals()))
+    topic = globals().get('primary_topic_from', lambda t, c: (c or _safe_str(t).split('—')[0].strip()))(title, category if 'category' in locals() else "")
+    hero_url = globals().get('sanitize_hero_url', lambda u, t: (u or pick_hero_url_fn(t)))(locals().get('hero_url',''), topic)
+
+    if dry_run:
+        print("[DRYRUN] Blogger:", title)
+    else:
+        try:
+            # 필수 안전변수
+            derived_keypoints = locals().get('derived_keypoints', [])
+            collected_summaries = locals().get('collected_summaries', [])
+            category = locals().get('category', globals().get('category',''))
+            title = locals().get('title', globals().get('title',''))
+
+            from google.oauth2.credentials import Credentials
+            from googleapiclient.discovery import build
+            creds = Credentials.from_authorized_user_file("token.json", scopes=["https://www.googleapis.com/auth/blogger"])
+            service = build("blogger", "v3", credentials=creds, cache_discovery=False)
+
+            # === [본문 풍성화] ===
+            html_bt = _safe_str(locals().get('html_bt', ''))
+            # 품질보강
             try:
-                locals().setdefault('derived_keypoints', [])
-                locals().setdefault('collected_summaries', [])
-                from google.oauth2.credentials import Credentials
-                from googleapiclient.discovery import build
-                creds = Credentials.from_authorized_user_file("token.json", scopes=["https://www.googleapis.com/auth/blogger"])
-                service = build("blogger", "v3", credentials=creds, cache_discovery=False)
+                html_bt = SBFQ_fn(html_bt, category, title)
+            except Exception:
+                pass
 
-                # === [Blogger 본문 풍성화 + 제품/애드센스 분기] insert 직전 ===
-                locals().setdefault('category', globals().get('category',''))
-                locals().setdefault('title',    globals().get('title',''))
-
-                # 1) 품질보강 + 출처 + 요약
-                html_bt = str(html_bt or "")
-                html_bt = SBFQ(html_bt, category, title)
-                try:
-                    bt_srcs = collect_multi_sources(title, kw=category, limit=6)
-                    if 'render_sources_block' in globals(): html_bt += render_sources_block(bt_srcs)
-                except Exception as e:
-                    print("[WARN] sources skipped:", e)
-
-                try:
-                    if 'append_korean_sections' in globals():
-                        html_bt = append_korean_sections(html_bt, title, locals().get('derived_keypoints', []))
-                except Exception as e:
-                    print("[WARN] ko summary skipped:", e)
-
-                # 2) 이미지 최소 1장 보장 + unsplash 503 강제 차단
-                if re.search(r'https?://source\.unsplash\.com/\S+', html_bt or "", flags=re.I):
-                    html_bt = re.sub(r'https?://source\.unsplash\.com/\S+', pick_hero_url(title), html_bt, flags=re.I)
-                html_bt = inject_topic_hero_if_missing(html_bt, title)
-
-                # 3) 추천제품/애드센스 분기 — ★항상 카드 렌더
-                if topic_is_productable(title, category):
-                    try:
-                        prods = []
-                        try:
-                            prods = crawl_products_for_topic(title, limit=6)
-                        except Exception:
-                            prods = []
-                        html_bt += render_product_cards(prods, title)          # 무조건 카드 렌더(폴백)
-                        if 'render_mini_reviews' in globals() and prods:
-                            html_bt += render_mini_reviews(prods, title)
-                    except Exception as e:
-                        print("[WARN] products skipped:", e)
-                else:
-                    html_bt = insert_adsense_blocks(html_bt)
-                # === [/Blogger 본문 풍성화] ===
-                # === Blogger: publish-prep (insert 바로 앞) ==================================
-                html_bt = "" if html_bt is None else str(html_bt)
-
-                try:
-                    html_bt = _sbfq_safe(html_bt, category if 'category' in locals() else "", title if 'title' in locals() else "")
-                except Exception:
-                    pass
-
-                # 본문 이미지 보장 + Unsplash 503 회피
-                if 'source.unsplash.com' in html_bt.lower():
-                    seed = _re.sub(r"\s+", "+", (title or "topic").strip()) if 'title' in locals() else "topic"
-                    html_bt = _re.sub(r'https?://source\.unsplash\.com/\S+', f"https://picsum.photos/seed/{seed}/1600/900.jpg", html_bt, flags=_re.I)
-                if '<img' not in html_bt.lower():
-                    seed = _re.sub(r"\s+", "+", (title or "topic").strip())
-                    html_bt = f'<p><img src="https://picsum.photos/seed/{seed}/1600/900.jpg" alt="hero"/></p>' + html_bt
-
-                # 출처/요약
-                def _render_sources_block_safe_bt(items):
-                    if not items: return ""
-                    lis=[]
-                    for s in items[:6]:
-                        u=(s.get('url') or '').strip(); t=(s.get('title') or u or '').strip()
-                        if not u: continue
-                        lis.append(f'<li><a href="{u}" rel="nofollow noopener" target="_blank">{t}</a></li>')
-                    return '<h3>Sources</h3><ul>' + ''.join(lis) + '</ul>'
-
-                html_bt += _render_sources_block_safe_bt(collected_summaries)
-                if derived_keypoints:
-                    bullets=''.join(f'<li>{p}</li>' for p in derived_keypoints[:8])
-                    html_bt += '<h3>요약(한글)</h3>' + f'<p><b>{title}</b></p>' + f'<ul>{bullets}</ul>'
-
-                # 추천제품/연결
-                try:
-                    if 'build_affiliate_block_hard' in globals():
-                        html_bt = html_bt.replace("{AFFILIATE_ITEMS}",
-                                                  build_affiliate_block_hard(category, coupang_links, amazon_links))
-                    if 'attach_affiliate_links' in globals():
-                        html_bt = attach_affiliate_links(html_bt, coupang_links, amazon_links)
-                except Exception as _e:
-                    print("[WARN] affiliate enrich skipped:", _e)
-                # ============================================================================
-                # (A) 출처 없으면 자동 수집
-                if not collected_summaries:
-                    collected_summaries = _collect_multi_sources(title, kw=category if 'category' in locals() else "", limit=6)
-                html_bt += _render_sources_block_safe(collected_summaries)
-
-                # (B) 요약(한글)
-                html_bt = _append_korean_sections_safe(html_bt, title, derived_keypoints)
-
-                # (C) 추천제품/광고
-                auto_aff=_build_affiliate_block_hard_auto((category or title) if 'category' in locals() else (title or ""))
-                if auto_aff:
-                    html_bt = html_bt.replace("{AFFILIATE_ITEMS}", auto_aff) if "{AFFILIATE_ITEMS}" in html_bt else (html_bt + auto_aff)
-                else:
-                    html_bt = _inject_adsense_when_needed(
-                        html_bt,
-                        os.environ.get("ADSENSE_CLIENT","") or (cfg["adsense"].get("client") if "adsense" in cfg else ""),
-                        os.environ.get("ADSENSE_SLOT","")   or (cfg["adsense"].get("slot")   if "adsense" in cfg else "")
-                )
-
-                # (D) 링크 보강
-                html_bt = _attach_affiliate_links_safe(html_bt, coupang_links, amazon_links)
-                title = _normalize_title(title, category if 'category' in locals() else "")
-                # === DROP-IN: multi-source collect & synthesis (Blogger) ============
-                _col = _collect_multi_sources_plus(title, kw=category if 'category' in locals() else "", limit=6)
-                html_bt += _render_sources_with_snippets(_col)
-                html_bt += _build_synthesis_section(title, _col, html_bt)
-                html_bt = _append_korean_sections_safe(html_bt, title, derived_keypoints if 'derived_keypoints' in locals() else [])
-                # ====================================================================
-                # ==== [Blogger PREP] 본문 풍성화 ====
-                _summaries_b = collect_multi_sources(title, kw=category, limit=6)
-                _keypoints_b = locals().get('derived_keypoints', [])
-                html_bt = enrich_body_for_publish(
-                    html_body = (html_bt if 'html_bt' in locals() else ""),
-                    title = title,
-                    category = category if 'category' in locals() else "",
-                    summaries = _summaries_b,
-                    keypoints = _keypoints_b
-                )
-
-                # 1) INSERT
-                bt_post = service.posts().insert(
-                    blogId=cfg["blogger"]["blog_id"],
-                    body={"kind": "blogger#post", "title": title, "content": html_bt},
-                    isDraft=not cfg["blogger"]["publish"],
-                    fetchImages=True
-                ).execute()
-
-                if not isinstance(bt_post, dict):
-                    raise ValueError(f"insert() returned non-dict: {type(bt_post)}")
-                bt_post_id = bt_post.get("id")
-                blogger_url = bt_post.get("url") or bt_post.get("selfLink") or ""
-                if not bt_post_id:
-                    raise ValueError("No blogger post id from insert()")
-
-                # === DROP-IN: Blogger finalize click-jump ============================
-                try:
-                    bt_post_id = bt_post.get("id"); blogger_url = bt_post.get("url") or ""
-                    target = (blogger_url.rstrip("/") if blogger_url else "") + "#post-body"
-                    fixed  = _ensure_post_body_anchor(html_bt)
-                    fixed  = _wrap_first_img_with_link(fixed, target)
-                    fixed  = _wrap_first_p_with_link(fixed,   target)
-                    service.posts().update(
-                        blogId=cfg["blogger"]["blog_id"],
-                        postId=bt_post_id,
-                        body={'content': fixed},
-                        publish=True
-                    ).execute()
-                except Exception as e:
-                    print("[WARN] Blogger finalize click-jump failed:", e)
-                # =====================================================================
-
-                # 2) 클릭 점프 보장 (#post-body)
-                def _ensure_anchor(h: str) -> str:
-                    return h if 'id="post-body"' in (h or "") else '<div id="post-body"></div>\n' + (h or "")
-                def _wrap_first_img(h: str, href: str) -> str:
-                    m = re.search(r'(<img\b[^>]*>)', h or "", flags=re.I|re.S)
-                    if not m: return h or ""
-                    b, img, a = (h or "")[:m.start()], m.group(1), (h or "")[m.end():]
-                    if b.rsplit("<",1)[-1].lower().startswith(("a ","a>")): return h or ""
-                    return b + f'<a href="{href}" rel="noopener">{img}</a>' + a
-                def _wrap_first_p(h: str, href: str) -> str:
-                    m = re.search(r'(<p\b[^>]*>)(.*?)(</p>)', h or "", flags=re.I|re.S)
-                    if not m: return h or ""
-                    p1, inner, p2 = m.groups()
-                    if "<a " in (inner or "").lower(): return h or ""
-                    return (h or "")[:m.start()] + p1 + f'<a href="{href}" rel="noopener">{inner}</a>' + p2 + (h or "")[m.end():]
-
-                target = (blogger_url.rstrip("/") if blogger_url else "") + "#post-body"
-                fixed = _ensure_anchor(html_bt)
-                fixed = _wrap_first_img(fixed, target)
-                fixed = _wrap_first_p(fixed, target)
-
-                # === Blogger finalize: 클릭 점프 보장 =======================================
-                try:
-                    blogger_url = (bt_post.get("url") if isinstance(bt_post, dict) else "") or ""
-                    blogger_id  = (bt_post.get("id")  if isinstance(bt_post, dict) else "")
-                    if blogger_url and blogger_id:
-                        fixed = _ensure_post_body_anchor(html_bt)
-                        target = blogger_url.rstrip("/") + "#post-body"
-                        fixed = _wrap_first_img_with_link(fixed, target)
-                        fixed = _wrap_first_p_with_link(fixed,   target)
-                        service.posts().update(
-                            blogId=cfg["blogger"]["blog_id"],
-                            postId=blogger_id,
-                            body={"content": fixed},
-                            publish=True
-                        ).execute()
-                        if TELEGRAM_ENABLED(): tg_send(f"✅ Blogger OK: {target}")
-                    else:
-                        print("[WARN] Blogger response missing id/url; skip finalize")
-                except Exception as e:
-                    print("[WARN] Blogger finalize failed:", e)
-                # ============================================================================
-
-                # 4) 텔레그램
-                try:
-                    tok = os.environ.get("TELEGRAM_BOT_TOKEN",""); chat = os.environ.get("TELEGRAM_CHAT_ID","")
-                    if tok and chat:
-                        req = urllib.request.Request(
-                            f"https://api.telegram.org/bot{tok}/sendMessage",
-                            data=json.dumps({"chat_id": chat, "text": f"✅ Blogger OK: {target}", "disable_web_page_preview": True}).encode(),
-                            headers={"Content-Type":"application/json"}
-                        )
-                        urllib.request.urlopen(req, timeout=8)
-                        print("[TG] sent: Blogger OK")
-                    else:
-                        print("[TG skip] token/chat missing")
-                except Exception as te:
-                    print("[TG fail]", te)
-
-                print("[DEBUG] blogger_id:", bt_post_id, "blogger_url:", blogger_url)
-
+            # 출처 + 요약
+            try:
+                bt_srcs = collect_multi_sources_fn(title, kw=category, limit=6)
+                html_bt += render_sources_block_fn(bt_srcs)
             except Exception as e:
-                print("[WARN] Blogger publish/finalize failed:", e)
+                print("[WARN] sources skipped:", e)
+            try:
+                html_bt = append_korean_sections_fn(html_bt, title, derived_keypoints)
+            except Exception as e:
+                print("[WARN] ko summary skipped:", e)
+
+            # 이미지 최소 1장 + unsplash 503 회피
+            if re.search(r'https?://source\\.unsplash\\.com/\\S+', html_bt or "", flags=re.I):
+                html_bt = re.sub(r'https?://source\\.unsplash\\.com/\\S+', pick_hero_url_fn(title), html_bt, flags=re.I)
+            html_bt = inject_topic_hero_if_missing_fn(html_bt, title)
+
+            # 추천제품/애드센스 분기
+            if topic_is_productable_fn(title, category):
                 try:
-                    import traceback; traceback.print_exc()
-                except Exception: pass
-                # ===== /Blogger =====
-    locals().update(ensure_lists_and_links(locals()))
+                    prods = []
+                    try:
+                        prods = crawl_products_for_topic_fn(title, limit=6)
+                    except Exception:
+                        prods = []
+                    html_bt += render_product_cards_fn(prods, title)
+                    if prods:
+                        try:
+                            html_bt += render_mini_reviews_fn(prods, title)
+                        except Exception:
+                            pass
+                except Exception as e:
+                    print("[WARN] products skipped:", e)
+            else:
+                html_bt = insert_adsense_blocks_fn(html_bt)
+
+            # 추가 보강
+            try:
+                html_bt = _sbfq_safe_fn(html_bt, category, title)
+            except Exception:
+                pass
+
+            if 'source.unsplash.com' in html_bt.lower():
+                seed = _re.sub(r"\\s+", "+", (title or "topic").strip())
+                html_bt = _re.sub(r'https?://source\\.unsplash\\.com/\\S+', f"https://picsum.photos/seed/{seed}/1600/900.jpg", html_bt, flags=_re.I)
+            if '<img' not in html_bt.lower():
+                seed = _re.sub(r"\\s+", "+", (title or "topic").strip())
+                html_bt = f'<p><img src="https://picsum.photos/seed/{seed}/1600/900.jpg" alt="hero"/></p>' + html_bt
+
+            # 출처/요약(누락 시 보강)
+            if not collected_summaries:
+                try:
+                    collected_summaries = globals().get('_collect_multi_sources', collect_multi_sources_fn)(title, kw=category, limit=6)
+                except Exception:
+                    collected_summaries = []
+            html_bt += render_sources_block_fn(collected_summaries)
+            html_bt = append_korean_sections_fn(html_bt, title, derived_keypoints)
+
+            # 제휴 링크 보강 (안전)
+            try:
+                html_bt = _attach_affiliate_links_safe_fn(html_bt, locals().get('coupang_links', {}), locals().get('amazon_links', {}))
+            except Exception:
+                pass
+
+            # 제목 정규화(이중 주제 제거)
+            try:
+                title = _normalize_title_fn(title, category)
+            except Exception:
+                title = _safe_str(title)
+
+            # (선택) 발췌+종합 섹션
+            try:
+                _col = _collect_multi_sources_plus_fn(title, kw=category, limit=6)
+                html_bt += _render_sources_with_snippets_fn(_col)
+                html_bt += _build_synthesis_section_fn(title, _col, html_bt)
+            except Exception:
+                pass
+
+            # 최종 풍성화(있으면)
+            try:
+                _summaries_b = collect_multi_sources_fn(title, kw=category, limit=6)
+                _keypoints_b = derived_keypoints
+                html_bt = enrich_body_for_publish_fn(html_bt, title, category, _summaries_b, _keypoints_b)
+            except Exception:
+                pass
+            # === [/본문 풍성화] ===
+
+            # 1) INSERT
+            bt_post = service.posts().insert(
+                blogId=cfg["blogger"]["blog_id"],
+                body={"kind": "blogger#post", "title": title, "content": html_bt},
+                isDraft=not cfg["blogger"]["publish"],
+                fetchImages=True
+            ).execute()
+
+            if not isinstance(bt_post, dict):
+                raise ValueError(f"insert() returned non-dict: {type(bt_post)}")
+            bt_post_id = bt_post.get("id")
+            blogger_url = bt_post.get("url") or bt_post.get("selfLink") or ""
+            if not bt_post_id:
+                raise ValueError("No blogger post id from insert()")
+
+            # 2) 클릭 점프 보장 (#post-body) — update
+            try:
+                target = (blogger_url.rstrip("/") if blogger_url else "") + "#post-body"
+                fixed = _ensure_post_body_anchor_fn(html_bt)
+                fixed = _wrap_first_img_with_link_fn(fixed, target)
+                fixed = _wrap_first_p_with_link_fn(fixed,   target)
+                service.posts().update(
+                    blogId=cfg["blogger"]["blog_id"],
+                    postId=bt_post_id,
+                    body={'content': fixed},
+                    publish=True
+                ).execute()
+            except Exception as e:
+                print("[WARN] Blogger finalize click-jump failed:", e)
+
+            # 3) 텔레그램 알림
+            try:
+                if TELEGRAM_ENABLED_fn():
+                    tg_send_fn(f"✅ Blogger OK: { (blogger_url or '').rstrip('/') }#post-body")
+                else:
+                    print("[TG skip] token/chat missing")
+            except Exception as te:
+                print("[TG fail]", te)
+
+            print("[DEBUG] blogger_id:", bt_post_id, "blogger_url:", blogger_url)
+
+        except Exception as e:
+            print("[WARN] Blogger publish/finalize failed:", e)
+            try:
+                import traceback; traceback.print_exc()
+            except Exception:
+                pass
+                
+                locals().update(ensure_lists_and_links(locals()))
     # Tistory pack
     html_tis = wrap_first_media_block_with_link(html, "__SELF_URL__")
     pack_path = build_tistory_pack(title, html_tis)
