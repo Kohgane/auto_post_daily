@@ -204,8 +204,53 @@ def _wrap_first_p_with_link(html: str, href: str) -> str:
 def _ensure_anchor(html: str) -> str:
     return _ensure_post_body_anchor(html)
 # ============================================================================
-# === content-enrich helpers (ADD ONCE; no rename of your existing funcs) ===
-import re as _re, html as _html, json as _json, urllib.parse as _urlp, urllib.request as _urlreq
+# === [DROP-IN] Hero picker (topic-based) ====================================
+import re as _re
+import html as _html
+import urllib.parse as _urlp
+
+def _extract_keywords(title:str, category:str="")->list:
+    base = f"{(category or '').strip()} {(title or '').strip()}".strip()
+    base = _re.sub(r'[^0-9a-zA-Z가-힣\s]', ' ', base)
+    toks = [w for w in base.split() if len(w) >= 2]
+    stop = set("the a an of for with and or guide deep 2024 2025 review tips how to tech topic".split())
+    kws = [w for w in toks if w.lower() not in stop]
+    out = []
+    for w in kws:
+        if w not in out:
+            out.append(w)
+        if len(out) >= 6: break
+    return out
+
+_TOPIC_SEEDS = {
+    "koreanbeauty": ["kbeauty","skincare","serum","toner","mask","makeup"],
+    "beauty": ["skincare","cosmetics","lipstick","sunscreen"],
+    "photography": ["camera","lens","mirrorless","dslr","street"],
+    "music": ["music","vinyl","headphone","concert"],
+    "tech": ["desk","keyboard","monitor","laptop"]
+}
+
+def _pick_hero_url_by_topic(title:str, category:str="")->str:
+    kws = [k.lower() for k in _extract_keywords(title, category)]
+    for k in kws:
+        if k in _TOPIC_SEEDS:
+            seed = _TOPIC_SEEDS[k][0]
+            return f"https://picsum.photos/seed/{_urlp.quote(seed)}/1600/900.jpg"
+    for key, arr in _TOPIC_SEEDS.items():
+        if key in (category or "").lower():
+            return f"https://picsum.photos/seed/{_urlp.quote(arr[0])}/1600/900.jpg"
+    merged = "+".join(kws[:3]) or "topic"
+    return f"https://picsum.photos/seed/{_urlp.quote(merged)}/1600/900.jpg"
+
+# 이미 같은 이름이 있으면 재정의하지 않음
+if "_hero_url_resolved" not in globals():
+    def _hero_url_resolved(hero_url:str, title:str, category:str):
+        """Unsplash 503 회피 + 주제 기반 픽섬 시드"""
+        if (not hero_url) or ("source.unsplash.com" in hero_url.lower()):
+            return _pick_hero_url_by_topic(title, category)
+        return hero_url
+# ============================================================================
+
 # === [DROP-IN] Multi-source crawl & synthesis ===============================
 import urllib.request as _urlreq, urllib.parse as _urlp
 
