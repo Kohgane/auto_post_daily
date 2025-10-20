@@ -75,11 +75,7 @@ def ensure_lists_and_links(ns: dict):
     ns['amazon_links']        = ns.get('amazon_links')        or {}
     return ns
 
-def normalize_title(t: str) -> str:
-    t = _nz(t)
-    t = re.sub(r'^\s*(Tech|Lifestyle|Travel)\s*[\-—]\s*', '', t, flags=re.I)  # 이중 토픽 프리픽스 제거
-    t = re.sub(r'\s+\((20\d{2})\)\s*', r' (\1)', t)                            # (2025) 포맷 정리
-    return re.sub(r'\s+', ' ', t).strip()
+# =============================================================================
 
 def primary_topic_from(title: str, category: str = "") -> str:
     t = (title or "").strip()
@@ -252,18 +248,25 @@ if "_hero_url_resolved" not in globals():
 # ============================================================================
 # === [DROP-IN] Title normalization & keyword extractor ======================
 import re as _re, html as _html
-
+# === [FIX] Title normalization: safe regex (case-insensitive) ===============
 def _normalize_title(title: str, category: str = "") -> str:
-    """이중주제(예: 'Tech — ...') 제거 + 불필요한 공백 정리"""
+    import re as _re
     t = (title or "").strip()
     c = (category or "").strip()
-    # 접두사 형태 제거
-    t = _re.sub(r'^(?i)(tech|topic|guide)\s*[—\-:]\s*', '', t).strip()
-    # 중복된 카테고리 단어 제거
-    if c and t.lower().startswith(c.lower()):
-        t = t[len(c):].strip("—:- ").strip()
-    # 공백 통일
-    t = _re.sub(r'\s+', ' ', t)
+
+    # 1) 접두 이중주제 제거: 'Tech — ...', 'Guide: ...' 등
+    #   - (?i) 는 패턴 맨 앞에 배치
+    #   - 대시류: em-dash(—), en-dash(–), 하이픈(-), 콜론(:) 모두 허용
+    t = _re.sub(r'(?i)^(tech|topic|guide)\s*[—–\-:]\s*', '', t).strip()
+
+    # 2) "카테고리 + 구분기호 + 제목" 패턴 제거 (예: 'Beauty — Korean skincare')
+    if c:
+        # 카테고리명 자체가 접두어에 포함되어 있을 때 정리
+        # ex) 'Beauty — ...', 'beauty: ...'
+        t = _re.sub(rf'(?i)^{_re.escape(c)}\s*[—–\-:]\s*', '', t).strip()
+
+    # 3) 중복 공백 정리
+    t = _re.sub(r'\s+', ' ', t).strip()
     return t
 
 def _extract_keywords(title: str, category: str = "") -> list:
