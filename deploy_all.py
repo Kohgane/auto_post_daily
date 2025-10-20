@@ -7919,6 +7919,8 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
 
                 except Exception as e:
                     print("[WARN] WP finalize failed:", e)
+    else
+        print("[DRYRUN] WP failed:", title)
                 # ===========================================================================
     # ===== Blogger (DROP-IN) =====
     if cfg["blogger"]["enabled"]:
@@ -8088,7 +8090,6 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 except Exception as e:
                     print("[WARN] Blogger finalize click-jump failed:", e)
                 # =====================================================================
-
 
                 # 2) 클릭 점프 보장 (#post-body)
                 def _ensure_anchor(h: str) -> str:
