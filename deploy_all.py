@@ -55,6 +55,217 @@ collected_summaries  = _get("collected_summaries", [])
 coupang_links        = _get("coupang_links", {})
 amazon_links         = _get("amazon_links", {})
 
+# ===== [DROP-IN #1: 공통 어댑터/유틸] =====
+import re as _re, html as _html, urllib.parse as _urlp, urllib.request as _urlreq, json, os, time, hmac, hashlib, base64, urllib.parse, urllib.request
+
+def _nz(x, default=""): return x if isinstance(x, str) else ("" if x is None else str(x))
+def safe_html(s): return s if isinstance(s,str) else str(s or "")
+
+# (A) strengthen_body_for_quality 안전 어댑터
+_ORIG_SBFQ = globals().get("strengthen_body_for_quality", None)
+def _sbfq_safe(body=None, category=None, title=None):
+    body = "" if body is None else str(body)
+    try:
+        if _ORIG_SBFQ is None: return body
+        try:    return _ORIG_SBFQ(body, category, title)
+        except TypeError:
+            try:    return _ORIG_SBFQ(body, category)
+            except TypeError:
+                try:    return _ORIG_SBFQ(body)
+                except Exception: return body
+    except Exception:
+        return body
+def SBFQ(body, category=None, title=None): return _sbfq_safe(body, category, title)
+if _ORIG_SBFQ is not None:
+    def strengthen_body_for_quality(body, category=None, title=None):
+        return _sbfq_safe(body, category, title)
+
+# (B) 제목 이중주제 제거(정규식 (?i) 맨 앞 배치!)
+def _normalize_title(title: str, category: str = "") -> str:
+    import re as _re
+    t = (title or "").strip(); c = (category or "").strip()
+    t = _re.sub(r'(?i)^(tech|topic|guide)\s*[—–\-:]\s*', '', t).strip()
+    if c:
+        t = _re.sub(rf'(?i)^{_re.escape(c)}\s*[—–\-:]\s*', '', t).strip()
+    t = _re.sub(r'\s+', ' ', t).strip()
+    return t
+
+# (C) 히어로 URL 결정(Unsplash 503 회피 + 주제시드)
+_TOPIC_SEEDS = {"koreanbeauty":["kbeauty"], "beauty":["skincare"], "photography":["camera"], "music":["vinyl"], "tech":["keyboard"]}
+def _extract_keywords(title, category=""):
+    base = f"{(category or '').strip()} {(title or '').strip()}".strip()
+    base = _re.sub(r'[^0-9a-zA-Z가-힣\s]', ' ', base)
+    toks = [w for w in base.split() if len(w) >= 2]
+    stop = set("the a an of for with and or guide deep 2024 2025 review tips how to tech topic".split())
+    out=[w for w in toks if w.lower() not in stop]
+    return out[:6]
+def _pick_hero_url_by_topic(title, category=""):
+    kws = [k.lower() for k in _extract_keywords(title, category)]
+    for k in kws:
+        if k in _TOPIC_SEEDS: return f"https://picsum.photos/seed/{_urlp.quote(_TOPIC_SEEDS[k][0])}/1600/900.jpg"
+    for key, arr in _TOPIC_SEEDS.items():
+        if key in (category or "").lower(): return f"https://picsum.photos/seed/{_urlp.quote(arr[0])}/1600/900.jpg"
+    merged = "+".join((kws[:3] or ["topic"])); return f"https://picsum.photos/seed/{_urlp.quote(merged)}/1600/900.jpg"
+if "_hero_url_resolved" not in globals():
+    def _hero_url_resolved(hero_url: str, title: str, category: str):
+        if (not hero_url) or ("source.unsplash.com" in hero_url.lower()):
+            return _pick_hero_url_by_topic(title, category)
+        return hero_url
+
+# (D) 본문 앵커/클릭 유도
+def _ensure_post_body_anchor(html: str) -> str:
+    s = "" if html is None else str(html)
+    return s if 'id="post-body"' in s else '<div id="post-body"></div>\n' + s
+def _wrap_first_img_with_link(html: str, href: str) -> str:
+    s = "" if html is None else str(html)
+    m = _re.search(r'(<img\b[^>]*>)', s, flags=_re.I|_re.S)
+    if not m: return s
+    before, img, after = s[:m.start()], m.group(1), s[m.end():]
+    if before.rsplit("<",1)[-1].lower().startswith(("a ","a>")): return s
+    return before + f'<a href="{href}" rel="noopener">{img}</a>' + after
+def _wrap_first_p_with_link(html: str, href: str) -> str:
+    s = "" if html is None else str(html)
+    m = _re.search(r'(<p\b[^>]*>)(.*?)(</p>)', s, flags=_re.I|_re.S)
+    if not m: return s
+    p1, inner, p2 = m.groups()
+    if "<a " in inner.lower(): return s
+    return s[:m.start()] + p1 + f'<a href="{href}" rel="noopener">{inner}</a>' + p2 + s[m.end():]
+
+# (E) 멀티소스 수집(+발췌) & 블록 렌더
+def _http_get(u, timeout=8):
+    req=_urlreq.Request(u, headers={"User-Agent":"Mozilla/5.0"}); 
+    with _urlreq.urlopen(req, timeout=timeout) as r: return r.read().decode("utf-8","ignore")
+def _textify(html): 
+    s=_re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>"," ",html or "")
+    s=_re.sub(r"(?is)<[^>]+>"," ",s); s=_re.sub(r"\s+"," ",s).strip()
+    return _html.unescape(s)
+def _pull_snips(h, need=3):
+    out=[]
+    for tag,limit in (("h2",1),("h3",1),("p",6),("li",4)):
+        for m in _re.finditer(rf'(?is)<{tag}[^>]*>(.*?)</{tag}>', h or ""):
+            t=_textify(m.group(1))
+            if 40<=len(t)<=220: out.append(t); 
+            if len(out)>=need: break
+        if len(out)>=need: break
+    return out[:need]
+def collect_multi_sources(title, kw="", limit=6):
+    items=[]
+    q=_urlp.quote_plus((title or kw or "topic"))
+    seeds=[
+        f"https://en.wikipedia.org/wiki/Special:Search?search={q}",
+        f"https://medium.com/search?q={q}",
+        f"https://duckduckgo.com/?q={q}",
+    ]
+    for u in seeds:
+        try:
+            t=_http_get(u)
+            for href,inner in _re.findall(r'(?is)<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>', t):
+                if href.startswith("//"): href="https:"+href
+                if href.startswith("/"): href=_urlp.urljoin(u, href)
+                if not href.startswith("http"): continue
+                ti=_textify(inner)
+                if len(ti)<12: continue
+                snips=[]
+                try: snips=_pull_snips(_http_get(href), need=2)
+                except Exception: pass
+                items.append({"title":ti[:120], "url":href, "snippets":snips})
+                if len(items)>=limit: break
+        except Exception: pass
+        if len(items)>=limit: break
+    # dedup
+    seen=set(); out=[]
+    for it in items:
+        k=it["url"].split("?")[0]
+        if k in seen: continue
+        seen.add(k); out.append(it)
+        if len(out)>=limit: break
+    return out
+def render_sources_block(summaries: list) -> str:
+    if not summaries: return ""
+    html=['<h3>Further Reading · Sources</h3><ul>']
+    for s in summaries[:8]:
+        u=(s.get("url") or "").strip(); t=(s.get("title") or u or "").strip()
+        if not u: continue
+        html.append(f'<li><a href="{_html.escape(u)}" target="_blank" rel="nofollow noopener">{_html.escape(t)}</a>')
+        sn=s.get("snippets") or []
+        if sn:
+            html.append('<ul class="snips">')
+            for k in sn[:3]: html.append(f"<li>{_html.escape(k)}</li>")
+            html.append("</ul>")
+        html.append("</li>")
+    html.append("</ul>")
+    return "".join(html)
+
+# (F) 요약(한글)
+def _derive_keypoints_from(html: str, title: str="")->list:
+    pts=[]
+    for li in _re.findall(r"(?is)<li[^>]*>(.*?)</li>", html or "")[:8]:
+        t=_textify(li)
+        if 20<=len(t)<=160: pts.append(t)
+    if len(pts)<6:
+        for hx in _re.findall(r"(?is)<h[23][^>]*>(.*?)</h[23]>", html or ""):
+            t=_textify(hx)
+            if 10<=len(t)<=120 and t not in pts: pts.append(t)
+            if len(pts)>=8: break
+    if title and all(title not in p for p in pts): pts.insert(0, f"{title} 핵심 요약")
+    return pts[:8]
+def append_korean_sections(html_in: str, title: str, points: list) -> str:
+    try:
+        pts = points[:] if points else _derive_keypoints_from(html_in or "", title or "")
+        bullets=''.join(f'<li>{_html.escape(p)}</li>' for p in pts[:8]) or "<li>핵심 정리 준비중</li>"
+        return (html_in or "") + f'<h3>요약(한글)</h3><p><b>{_html.escape(title or "")}</b></p><ul>{bullets}</ul>'
+    except Exception:
+        return html_in
+
+# (G) 상품/애드센스 (동적; 상품형만 카드, 아니면 Ads)
+def topic_is_productable(topic: str, category: str = "") -> bool:
+    t = (topic or "").lower()+" "+(category or "").lower()
+    keys = ["k-beauty","kbeauty","korean beauty","koreanbeauty","skincare","스킨케어","케이뷰티","화장품",
+            "camera","photography","렌즈","삼각대","짐벌","마이크",
+            "tech","가젯","액세서리","키보드","마우스","헤드폰","무선이어폰","게이밍",
+            "camping","등산","백패킹","travel gear","여행 용품",
+            "kitchen","전자레인지","블렌더","에어프라이어","가전"]
+    return any(k in t for k in keys)
+
+def _adsense_block():
+    client=os.environ.get("ADSENSE_CLIENT",""); slot=os.environ.get("ADSENSE_SLOT","")
+    if not client or not slot: return ""
+    return ('<div class="adsense" style="margin:16px 0;">'
+            f'<ins class="adsbygoogle" style="display:block" data-ad-client="{client}" data-ad-slot="{slot}" '
+            'data-ad-format="auto" data-full-width-responsive="true"></ins>'
+            '<script>(adsbygoogle=window.adsbygoogle||[]).push({});</script>'
+            '</div>')
+
+def amazon_search_link(keyword: str) -> str:
+    tag = os.environ.get("AMAZON_ASSOC_TAG",""); base = "https://www.amazon.com/s?k=" + urllib.parse.quote(keyword)
+    return base + (f"&tag={tag}" if tag else "")
+
+def render_product_cards(products: list, topic: str) -> str:
+    grid=[]
+    if not products:
+        queries=[f"{topic} best", f"{topic} top rated", f"{topic} essentials", f"{topic} 2025"]
+        for q in queries:
+            seed=_urlp.quote(q.replace(" ","+")); img=f"https://picsum.photos/seed/{seed}/512/320.jpg"
+            ext = amazon_search_link(q)
+            grid.append(f'<a href="{ext}" target="_blank" rel="sponsored nofollow noopener" style="text-decoration:none">'
+                        f'<figure style="margin:0 0 12px 0"><img src="{img}" alt="{_html.escape(q)}" style="width:100%;height:auto;border-radius:12px"/>'
+                        f'<figcaption style="font-size:14px;color:#444;margin-top:6px">{_html.escape(q)}</figcaption></figure></a>')
+    return '<h3>추천 제품</h3><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px">' + ''.join(grid) + "</div>"
+
+def enrich_body_for_publish(html_body: str, title: str, category: str, summaries: list, keypoints: list) -> str:
+    body = _sbfq_safe(str(html_body or ""), category, title)
+    if summaries: body += render_sources_block(summaries)
+    body = append_korean_sections(body, title, keypoints or [])
+    if not _re.search(r"<img\b", body, flags=_re.I):
+        body = f'<p><img src="{_pick_hero_url_by_topic(title, category)}" alt="hero" style="max-width:100%;height:auto;border-radius:12px"/></p>' + body
+    topic = _normalize_title(title, category)
+    if topic_is_productable(topic, category):
+        body += render_product_cards([], topic)
+    else:
+        body = body + _adsense_block()
+    return body
+# ===== [/DROP-IN #1] =====
+
 # ==== COMMON SAFETY / TOPIC / ADS / PRODUCTS ====
 import re, os, json, time, hmac, hashlib, base64, urllib.parse, urllib.request, html
 
@@ -6920,6 +7131,10 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         # 완전 빈 본문 방지(후속 파이프라인이 전부 이 본문에 의존)
         html = f"<p>{_html.escape(title)} 관련 본문이 자동 생성 중입니다. 잠시 후 다시 확인해주세요.</p>"
 
+    title = _normalize_title(title, category if 'category' in locals() else "")
+    hero_url = _hero_url_resolved(locals().get('hero_url','') or '', title, category if 'category' in locals() else '')
+
+
     # ───────────────────── 마커 (전역 상수처럼 동일 스코프에 정의) ─────────────────────
     _AFF_OPEN = "__AFF_HREF_OPEN__"
     _AFF_CLOSE = "__AFF_HREF_CLOSE__"
@@ -7131,6 +7346,11 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     # 리뷰 카테고리면 이미지 2장 외부 링크로 래핑
     if cat in ("movies", "movie", "film", "music", "track", "tracks"):
         html = _wrap_first_n_imgs_with_external_link(html, n=2)
+    _topic_lc = (title + " " + (category or "")).lower()
+    IS_REVIEW_TOPIC = any(k in _topic_lc for k in ["music","movie","film","영화","음악"])
+    # IS_REVIEW_TOPIC True면 별도 review 파이프라인 호출(네가 쓰는 함수명 그대로 유지)
+    # False면 위의 enrich_body_for_publish 경로 그대로 사용
+
 
     # ───────────────────── 품질/SEO ─────────────────────
     hero_final = hero_url or get_first_image_src(html)
@@ -7432,6 +7652,20 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
 
                 # (D) 외부 링크 최소 보강(기존 attach가 있으면 내부에서 사용됨)
                 html_wp = _attach_affiliate_links_safe(html_wp, coupang_links, amazon_links)
+                # ==== [WP PREP] 본문 풍성화 ====
+                # 수집
+                _summaries = collect_multi_sources(title, kw=category, limit=6)
+                _keypoints = locals().get('derived_keypoints', [])
+
+                # 실제 풍성화 (절대 변수명 바꾸지 않음)
+                body_wp = enrich_body_for_publish(
+                    html_body = (html_wp if 'html_wp' in locals() else ""),
+                    title = title,
+                    category = category if 'category' in locals() else "",
+                    summaries = _summaries,
+                    keypoints = _keypoints
+                )
+
                 # === [/WP 본문 풍성화] ===          
                 # ============================================================================          
                 # 5) 발행(본문은 반드시 body_wp!)
@@ -7463,32 +7697,26 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 # === WP finalize: 썸네일/문단을 본문(#post-body)로 클릭 이동 ==================
                 try:
                     post_url = (res.get("link") if isinstance(res, dict) else "") or ""
-                    if post_url:
-                        fixed = _ensure_post_body_anchor(html_wp)
-                        fixed = _wrap_first_img_with_link(fixed, post_url + "#post-body")
-                        fixed = _wrap_first_p_with_link(fixed,   post_url + "#post-body")
+                    fixed = _ensure_post_body_anchor(body_wp)
+                    fixed = _wrap_first_img_with_link(fixed, post_url + "#post-body")
+                    fixed = _wrap_first_p_with_link(fixed,   post_url + "#post-body")
+                    # 대표 이미지가 실패했을 때, 상단에 인라인 히어로 보강
+                    if ('<img' not in fixed.lower()):
+                        seed = _re.sub(r"\s+", "+", (title or "topic").strip())
+                        fixed = f'<p><img src="https://picsum.photos/seed/{seed}/1600/900.jpg" alt="hero"/></p>' + fixed
 
-                        # 대표 이미지가 실패했을 때, 상단에 인라인 히어로 보강
-                        if ('<img' not in fixed.lower()):
-                            seed = _re.sub(r"\s+", "+", (title or "topic").strip())
-                            fixed = f'<p><img src="https://picsum.photos/seed/{seed}/1600/900.jpg" alt="hero"/></p>' + fixed
-
-                        update_wordpress_post_content(
-                            cfg["wordpress"]["site_url"],
-                            cfg["wordpress"]["username"],
-                            cfg["wordpress"]["app_password"],
-                            (res["id"] if isinstance(res, dict) else res),
-                            fixed
-                        )
-
-                        # 텔레그램 성공 알림 (네가 가진 tg_send 사용)
-                        if 'tg_send' in globals():
-                            tg_send(f"✅ WP OK: {post_url}")
-                        else:
-                            print("[INFO] WP OK:", post_url)
+                    update_wordpress_post_content(
+                        cfg["wordpress"]["site_url"],
+                        cfg["wordpress"]["username"],
+                        cfg["wordpress"]["app_password"],
+                        (res["id"] if isinstance(res, dict) else res),
+                        fixed
+                    )
+                    if TELEGRAM_ENABLED(): tg_send(f"✅ WP OK: {post_url}")
                 except Exception as e:
                     print("[WARN] WP finalize failed:", e)
-                            # ============================================================================
+
+                # ============================================================================
             
                 fixed = _ensure_anchor(body_wp)
                 fixed = _wrap_img(fixed, post_url + "#post-body")
@@ -7637,7 +7865,16 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 html_bt += _build_synthesis_section(title, _col, html_bt)
                 html_bt = _append_korean_sections_safe(html_bt, title, derived_keypoints if 'derived_keypoints' in locals() else [])
                 # ====================================================================
-
+                # ==== [Blogger PREP] 본문 풍성화 ====
+                _summaries_b = collect_multi_sources(title, kw=category, limit=6)
+                _keypoints_b = locals().get('derived_keypoints', [])
+                html_bt = enrich_body_for_publish(
+                    html_body = (html_bt if 'html_bt' in locals() else ""),
+                    title = title,
+                    category = category if 'category' in locals() else "",
+                    summaries = _summaries_b,
+                    keypoints = _keypoints_b
+                )
 
                 # 1) INSERT
                 bt_post = service.posts().insert(
@@ -7695,24 +7932,22 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
 
                 # === Blogger finalize: 클릭 점프 보장 =======================================
                 try:
-                    blogger_id  = bt_post.get("id")
-                    blogger_url = bt_post.get("url") or ""
-                    target = (blogger_url.rstrip("/") if blogger_url else "") + "#post-body"
-
-                    fixed = _ensure_post_body_anchor(html_bt)
-                    fixed = _wrap_first_img_with_link(fixed, target)
-                    fixed = _wrap_first_p_with_link(fixed, target)
-
-                    service.posts().update(
-                        blogId=cfg["blogger"]["blog_id"],
-                        postId=blogger_id,
-                        body={"content": fixed},
-                        publish=cfg["blogger"]["publish"]
-                    ).execute()
-
-                    if blogger_url and 'tg_send' in globals():
-                        tg_send(f"✅ Blogger OK: {blogger_url}")
-
+                    blogger_url = (bt_post.get("url") if isinstance(bt_post, dict) else "") or ""
+                    blogger_id  = (bt_post.get("id")  if isinstance(bt_post, dict) else "")
+                    if blogger_url and blogger_id:
+                        fixed = _ensure_post_body_anchor(html_bt)
+                        target = blogger_url.rstrip("/") + "#post-body"
+                        fixed = _wrap_first_img_with_link(fixed, target)
+                        fixed = _wrap_first_p_with_link(fixed,   target)
+                        service.posts().update(
+                            blogId=cfg["blogger"]["blog_id"],
+                            postId=blogger_id,
+                            body={"content": fixed},
+                            publish=True
+                        ).execute()
+                        if TELEGRAM_ENABLED(): tg_send(f"✅ Blogger OK: {target}")
+                    else:
+                        print("[WARN] Blogger response missing id/url; skip finalize")
                 except Exception as e:
                     print("[WARN] Blogger finalize failed:", e)
                 # ============================================================================
