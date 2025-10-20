@@ -7919,8 +7919,6 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
 
                 except Exception as e:
                     print("[WARN] WP finalize failed:", e)
-    else
-        print("[DRYRUN] WP failed:", title)
                 # ===========================================================================
     # ===== Blogger (DROP-IN) =====
     if cfg["blogger"]["enabled"]:
@@ -8158,7 +8156,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                     import traceback; traceback.print_exc()
                 except Exception: pass
                 # ===== /Blogger =====
-                locals().update(ensure_lists_and_links(locals()))
+    locals().update(ensure_lists_and_links(locals()))
     # Tistory pack
     html_tis = wrap_first_media_block_with_link(html, "__SELF_URL__")
     pack_path = build_tistory_pack(title, html_tis)
