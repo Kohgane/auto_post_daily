@@ -47,6 +47,9 @@ def _get(name, default=""):
     try: return globals().get(name, default)
     except Exception: return default
 
+def _build_synthesis_section(title, category):
+    return f"<h3>{title} ({category})</h3><p>리뷰형 포스트 자동 생성 준비 중입니다.</p>"
+
 # 파이프라인 어디서든 쓸 수 있게 기본값 보장
 category = _get("category", "")
 title    = _get("title", "")
@@ -7132,8 +7135,19 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         html = f"<p>{_html.escape(title)} 관련 본문이 자동 생성 중입니다. 잠시 후 다시 확인해주세요.</p>"
 
     title = _normalize_title(title, category if 'category' in locals() else "")
-    hero_url = _hero_url_resolved(locals().get('hero_url','') or '', title, category if 'category' in locals() else '')
+    _topic_lc = (title + " " + (category or "")).lower()
+    IS_REVIEW_TOPIC = any(k in _topic_lc for k in ["music", "movie", "film", "영화", "음악"])
 
+    if IS_REVIEW_TOPIC:
+        # 음악/영화 주제면 리뷰형 포스트 생성 로직 실행
+        try:
+            print("[REVIEW] building review type post")
+            html_wp = _build_synthesis_section(title, category)
+        except Exception as e:
+            print("[WARN] review build failed → fallback:", e)
+    else:
+        # 그 외 주제면 일반 풍성화 루트 유지
+        pass
 
     # ───────────────────── 마커 (전역 상수처럼 동일 스코프에 정의) ─────────────────────
     _AFF_OPEN = "__AFF_HREF_OPEN__"
@@ -7519,6 +7533,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     bt_url = None
 
     title = _normalize_title(title, category if 'category' in locals() else "")
+    hero_url_fixed = _hero_url_resolved(locals().get('hero_url','') or '', title, category if 'category' in locals() else '')
 
     # ===== WP post-publish (DROP-IN) =====
     if cfg["wordpress"]["enabled"]:
@@ -7587,7 +7602,6 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 html_wp += _build_synthesis_section(title, _col, html_wp)
                 html_wp = _append_korean_sections_safe(html_wp, title, derived_keypoints if 'derived_keypoints' in locals() else [])
                 # ====================================================================
-
 
                 if derived_keypoints:
                     bullets = ''.join(f'<li>{p}</li>' for p in derived_keypoints[:8])
@@ -7692,7 +7706,6 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 except Exception as e:
                     print("[WARN] WP finalize click-jump failed:", e)
                 # =====================================================================
-
 
                 # === WP finalize: 썸네일/문단을 본문(#post-body)로 클릭 이동 ==================
                 try:
