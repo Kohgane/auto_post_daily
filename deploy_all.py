@@ -7195,16 +7195,16 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
     # WP 업로드
     featured_id = None
     hero_url_fixed = _hero_url_resolved(locals().get('hero_url','') or '', title, category if 'category' in locals() else '')
-        try:
-            featured_id = upload_media_to_wp_with_fallback(
-                cfg["wordpress"]["site_url"],
-                cfg["wordpress"]["username"],
-                cfg["wordpress"]["app_password"],
-                hero_url_fixed,
-                title
-            )
-        except Exception:
-            featured_id = None
+    try:
+        featured_id = upload_media_to_wp_with_fallback(
+            cfg["wordpress"]["site_url"],
+            cfg["wordpress"]["username"],
+            cfg["wordpress"]["app_password"],
+            hero_url_fixed,
+            title
+        )
+    except Exception:
+        featured_id = None
     try:
         media = upload_media_to_wp_with_fallback(
             cfg["wordpress"]["site_url"],
