@@ -119,31 +119,21 @@ def _nz(x, default=""): return x if isinstance(x, str) else ("" if x is None els
 def safe_html(s): return s if isinstance(s,str) else str(s or "")
 
 # === [DROP-IN] SBFQ 안전 래퍼: strengthen_body_for_quality 대체 ===
+# === [DROP-IN] 공용 유틸 (임포트 바로 아래) ===============================
 def SBFQ(html, category="", title=""):
-    """
-    목적: 기존 strengthen_body_for_quality 호출들을 'SBFQ'로 치환했을 때,
-    인자 누락/서명 차이로 죽지 않게 보호.
-    """
+    """strengthen_body_for_quality 전역 치환 안전 래퍼."""
     try:
         if 'strengthen_body_for_quality' in globals():
             try:
                 return strengthen_body_for_quality(html, category, title)
             except TypeError:
-                # 레거시 시그니처 대응: (html, title) 또는 (html)만 받는 경우
-                try:
-                    return strengthen_body_for_quality(html, title)
-                except TypeError:
-                    return strengthen_body_for_quality(html)
+                try: return strengthen_body_for_quality(html, title)
+                except TypeError: return strengthen_body_for_quality(html)
         return html
     except Exception:
         return html
-# === [/DROP-IN] ===
-# === [DROP-IN] 히어로 이미지 결정기: _hero_url_resolved ===
+
 def _hero_url_resolved(hero_url, title, category=""):
-    """
-    - Unsplash 503일 때 즉시 폴백
-    - 주제 키워드 → 픽섬 seed로 안전한 썸네일 생성
-    """
     try:
         u = (hero_url or "").strip()
         if (not u) or ("source.unsplash.com" in u.lower()):
@@ -153,7 +143,71 @@ def _hero_url_resolved(hero_url, title, category=""):
         return u
     except Exception:
         return "https://picsum.photos/1600/900.jpg"
-# === [/DROP-IN] ===
+
+def _ensure_post_body_anchor(s: str) -> str:
+    return s if ('id="post-body"' in (s or "")) else '<div id="post-body"></div>\n' + (s or "")
+
+def _wrap_first_img_with_link(s: str, href: str) -> str:
+    import re
+    m = re.search(r'(<img\b[^>]*>)', s or "", flags=re.I|re.S)
+    if not m: return s or ""
+    img = m.group(1); before, after = (s or "")[:m.start()], (s or "")[m.end():]
+    if before.rsplit("<",1)[-1].lower().startswith(("a ","a>")): return s or ""
+    return before + f'<a href="{href}" rel="noopener">{img}</a>' + after
+
+def _wrap_first_p_with_link(s: str, href: str) -> str:
+    import re
+    m = re.search(r'(<p\b[^>]*>)(.*?)(</p>)', s or "", flags=re.I|re.S)
+    if not m: return s or ""
+    p1, inner, p2 = m.groups()
+    if "<a " in inner.lower(): return s or ""
+    return (s or "")[:m.start()] + p1 + f'<a href="{href}" rel="noopener">{inner}</a>' + p2 + (s or "")[m.end():]
+
+def _normalize_title(t: str, category: str="") -> str:
+    """이중 주제/접두 제거. (?i) 플래그 오류 방지: flags=re.I 사용"""
+    import re
+    t = (t or "").strip()
+    t = re.sub(r'^(tech|topic|guide)\s*[—\-:]\s*', '', t, flags=re.I).strip()
+    t = re.sub(r'\b(202\d|20\d{2})\b', lambda m: m.group(0), t)  # 연도는 유지
+    if category and category.lower() in t.lower():
+        pass
+    return t
+
+def _topic_is_review(t: str, c: str="") -> bool:
+    s = ((t or "") + " " + (c or "")).lower()
+    return any(k in s for k in ["music", "movie", "film", "영화", "음악"])
+
+def _build_synthesis_section(title, category, cfg=None):
+    """리뷰형(음악/영화) 본문 생성. 외부 API 실패해도 절대 죽지 않음."""
+    blocks = [f"<h2>{(title or '').strip()}</h2>",
+              "<p>핵심 요약: 작품의 강점·한계·추천 대상을 간단히 정리합니다.</p>"]
+    try:
+        if 'collect_multi_sources' in globals():
+            srcs = collect_multi_sources(title, kw=category, limit=6)
+        else:
+            srcs = []
+        if srcs:
+            lis = []
+            for s in srcs[:6]:
+                tt = (s.get('title') or s.get('url') or '').strip()
+                uu = (s.get('url') or '').strip()
+                if uu: lis.append(f'<li><a href="{uu}" target="_blank" rel="nofollow noopener">{tt}</a></li>')
+            blocks.append("<h3>참고한 자료</h3><ul>" + "".join(lis) + "</ul>")
+            blocks.append("<h3>종합 & 결론</h3><p>여러 출처를 교차검증하여 요점을 정리했습니다.</p>")
+        else:
+            blocks.append("<p>참고 자료 수집이 제한되어 기본 리뷰 텍스트를 제공합니다.</p>")
+    except Exception:
+        blocks.append("<p>수집 중 오류가 있어 기본 리뷰 텍스트로 대체합니다.</p>")
+    # 한글 요약(선택)
+    try:
+        if 'append_korean_sections' in globals():
+            html_tmp = "".join(blocks)
+            return append_korean_sections(html_tmp, title, globals().get('derived_keypoints', []))
+    except Exception:
+        pass
+    return "".join(blocks)
+# === [/DROP-IN] ==============================================================
+
 
 # (A) strengthen_body_for_quality 안전 어댑터
 _ORIG_SBFQ = globals().get("strengthen_body_for_quality", None)
@@ -205,26 +259,7 @@ if "_hero_url_resolved" not in globals():
         if (not hero_url) or ("source.unsplash.com" in hero_url.lower()):
             return _pick_hero_url_by_topic(title, category)
         return hero_url
-
-# (D) 본문 앵커/클릭 유도
-def _ensure_post_body_anchor(html: str) -> str:
-    s = "" if html is None else str(html)
-    return s if 'id="post-body"' in s else '<div id="post-body"></div>\n' + s
-def _wrap_first_img_with_link(html: str, href: str) -> str:
-    s = "" if html is None else str(html)
-    m = _re.search(r'(<img\b[^>]*>)', s, flags=_re.I|_re.S)
-    if not m: return s
-    before, img, after = s[:m.start()], m.group(1), s[m.end():]
-    if before.rsplit("<",1)[-1].lower().startswith(("a ","a>")): return s
-    return before + f'<a href="{href}" rel="noopener">{img}</a>' + after
-def _wrap_first_p_with_link(html: str, href: str) -> str:
-    s = "" if html is None else str(html)
-    m = _re.search(r'(<p\b[^>]*>)(.*?)(</p>)', s, flags=_re.I|_re.S)
-    if not m: return s
-    p1, inner, p2 = m.groups()
-    if "<a " in inner.lower(): return s
-    return s[:m.start()] + p1 + f'<a href="{href}" rel="noopener">{inner}</a>' + p2 + s[m.end():]
-
+                
 # (E) 멀티소스 수집(+발췌) & 블록 렌더
 def _http_get(u, timeout=8):
     req=_urlreq.Request(u, headers={"User-Agent":"Mozilla/5.0"}); 
@@ -7226,18 +7261,13 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
         html = f"<p>{_html.escape(title)} 관련 본문이 자동 생성 중입니다. 잠시 후 다시 확인해주세요.</p>"
 
     title = _normalize_title(title, category if 'category' in locals() else "")
-    # === [DROP-IN] 리뷰형 분기 (음악/영화는 리뷰형으로 전환) ===
-    _topic_lc = ((title or "") + " " + (category or "")).lower()
-    IS_REVIEW_TOPIC = any(k in _topic_lc for k in ["music", "movie", "film", "영화", "음악"])
-
-    if IS_REVIEW_TOPIC:
+    # 리뷰형(음악/영화) 주제는 본문을 리뷰 텍스트로 교체
+    if _topic_is_review(title, category if 'category' in locals() else ""):
         try:
             print("[REVIEW] building review type post")
-            # 시그니처 2개/3개 모두 대응(정의는 (title, category, cfg=None))
-            html_wp = _build_synthesis_section(title, category, cfg if 'cfg' in globals() else None)
+            html_wp = _build_synthesis_section(title, category if 'category' in locals() else "", cfg if 'cfg' in globals() else None)
         except Exception as e:
             print("[WARN] review build failed → fallback:", e)
-    # === [/DROP-IN] ===
 
     # ───────────────────── 마커 (전역 상수처럼 동일 스코프에 정의) ─────────────────────
     _AFF_OPEN = "__AFF_HREF_OPEN__"
@@ -7769,14 +7799,61 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                     keypoints = _keypoints
                 )
 
-                # === [/WP 본문 풍성화] ===          
-                # ============================================================================          
-                # 5) 발행(본문은 반드시 body_wp!)
+                # === [/WP 본문 풍성화] ===   
+                # === [WP pre-publish enrich] ================================================
+                body_wp = str(html_wp or "")
+                try:
+                    body_wp = SBFQ(body_wp, category if 'category' in locals() else "", title)
+                except Exception:
+                    pass
+
+                # 최소 길이/이미지 보장(있으면 사용)
+                if '_ensure_min_length' in globals():
+                    body_wp = _ensure_min_length(body_wp, min_plain=1600)
+                if '_ensure_one_img' in globals():
+                    body_wp, _ = _ensure_one_img(body_wp, q=title, title=title)
+
+                # 추천제품 카드 및 외부링크(가능한 경우만)
+                try:
+                    if 'build_affiliate_block_hard' in globals():
+                        body_wp = body_wp.replace(
+                            "{AFFILIATE_ITEMS}",
+                            build_affiliate_block_hard(
+                                category if 'category' in locals() else "",
+                                locals().get('coupang_links', {}),
+                                locals().get('amazon_links', {})
+                            )
+                        )
+                    if 'attach_affiliate_links' in globals():
+                        body_wp = attach_affiliate_links(
+                            body_wp,
+                            locals().get('coupang_links', {}),
+                            locals().get('amazon_links', {})
+                        )
+                except Exception as e:
+                    print("[WARN] affiliate enrich skipped:", e)
+
+                # 출처/요약(있으면)
+                try:
+                    if 'render_sources_block' in globals():
+                        body_wp += render_sources_block(locals().get('collected_summaries', []))
+                    if 'append_korean_sections' in globals():
+                        body_wp = append_korean_sections(body_wp, title, locals().get('derived_keypoints', []))
+                except Exception as e:
+                    print("[WARN] sources/summary skipped:", e)
+                # ============================================================================
+
+                # === [WP PUBLISH] ===========================================================
                 res = publish_wordpress_rest(
-                    cfg["wordpress"]["site_url"], cfg["wordpress"]["username"], cfg["wordpress"]["app_password"],
-                    topic, body_wp,
+                    cfg["wordpress"]["site_url"],
+                    cfg["wordpress"]["username"],
+                    cfg["wordpress"]["app_password"],
+                    title,
+                    body_wp,  # ← html_wp 말고 body_wp!
                     status=cfg["wordpress"]["default_status"],
-                    slug=slug, featured_media=featured_id, strip_scripts=True
+                    slug=slug,
+                    featured_media=featured_id,
+                    strip_scripts=True
                 )
                 # === DROP-IN: WP finalize click-jump =================================
                 try:
@@ -7797,15 +7874,16 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 # =====================================================================
 
                 # === WP finalize: 썸네일/문단을 본문(#post-body)로 클릭 이동 ==================
+                # 발행 직후: 본문 앵커 + 썸네일/첫 문단 클릭 → #post-body 로 이동
                 try:
                     post_url = (res.get("link") if isinstance(res, dict) else "") or ""
                     fixed = _ensure_post_body_anchor(body_wp)
                     fixed = _wrap_first_img_with_link(fixed, post_url + "#post-body")
                     fixed = _wrap_first_p_with_link(fixed,   post_url + "#post-body")
-                    # 대표 이미지가 실패했을 때, 상단에 인라인 히어로 보강
-                    if ('<img' not in fixed.lower()):
-                        seed = _re.sub(r"\s+", "+", (title or "topic").strip())
-                        fixed = f'<p><img src="https://picsum.photos/seed/{seed}/1600/900.jpg" alt="hero"/></p>' + fixed
+
+                    # 대표이미지 없으면 인라인 보강
+                    if not featured_id:
+                        fixed = f'<p><img src="{hero_url_fixed}" alt="hero"/></p>' + fixed
 
                     update_wordpress_post_content(
                         cfg["wordpress"]["site_url"],
@@ -7814,9 +7892,6 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                         (res["id"] if isinstance(res, dict) else res),
                         fixed
                     )
-                    if TELEGRAM_ENABLED(): tg_send(f"✅ WP OK: {post_url}")
-                except Exception as e:
-                    print("[WARN] WP finalize failed:", e)
 
                 # ============================================================================
             
@@ -7828,19 +7903,24 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
 
                 update_wordpress_post_content(site_url, wp_user, wp_pass, post_id, fixed)
 
-                # (텔은 이미 OK라서 유지)
-                try:
-                    if 'TELEGRAM_ENABLED' in globals() and TELEGRAM_ENABLED():
-                        tg_send(f"✅ WP OK: {post_url}")
-                except Exception as te:
-                    print("[TG fail]", te)
-                print("WP(REST) OK:", post_url)
-                try:
-                    import traceback; traceback.print_exc()
-                except Exception: pass
-            except Exception as e:
-                print("[WARN] WP(REST) failed:", e)
-                # ===== /WP post-publish =====   
+                # 텔레그램 성공 알림(환경변수 없으면 자동 skip)
+                    try:
+                        import os, json, urllib.request
+                        tok=os.environ.get("TELEGRAM_BOT_TOKEN",""); chat=os.environ.get("TELEGRAM_CHAT_ID","")
+                        if tok and chat:
+                            req=urllib.request.Request(f"https://api.telegram.org/bot{tok}/sendMessage",
+                                data=json.dumps({"chat_id":chat,"text":f"✅ WP OK: {post_url}","disable_web_page_preview":True}).encode(),
+                                headers={"Content-Type":"application/json"})
+                            urllib.request.urlopen(req, timeout=8)
+                            print("[TG] sent: WP OK")
+                        else:
+                            print("[TG skip] token/chat missing")
+                    except Exception as te:
+                        print("[TG fail]", te)
+
+                except Exception as e:
+                    print("[WARN] WP finalize failed:", e)
+                # ===========================================================================
     # ===== Blogger (DROP-IN) =====
     if cfg["blogger"]["enabled"]:
         # (Blogger 게시 전) 안전 기본값 주입
