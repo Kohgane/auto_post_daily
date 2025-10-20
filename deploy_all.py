@@ -250,6 +250,37 @@ if "_hero_url_resolved" not in globals():
             return _pick_hero_url_by_topic(title, category)
         return hero_url
 # ============================================================================
+# === [DROP-IN] Title normalization & keyword extractor ======================
+import re as _re, html as _html
+
+def _normalize_title(title: str, category: str = "") -> str:
+    """이중주제(예: 'Tech — ...') 제거 + 불필요한 공백 정리"""
+    t = (title or "").strip()
+    c = (category or "").strip()
+    # 접두사 형태 제거
+    t = _re.sub(r'^(?i)(tech|topic|guide)\s*[—\-:]\s*', '', t).strip()
+    # 중복된 카테고리 단어 제거
+    if c and t.lower().startswith(c.lower()):
+        t = t[len(c):].strip("—:- ").strip()
+    # 공백 통일
+    t = _re.sub(r'\s+', ' ', t)
+    return t
+
+def _extract_keywords(title: str, category: str = "") -> list:
+    """제목+카테고리 기반 핵심 키워드 추출"""
+    base = f"{category} {title}".strip()
+    base = _re.sub(r'[^0-9a-zA-Z가-힣\s]', ' ', base)
+    toks = [w for w in base.split() if len(w) >= 2]
+    stop = set("the a an of for with and or guide deep 2024 2025 review tips how to tech topic".split())
+    kws = [w for w in toks if w.lower() not in stop]
+    out = []
+    for w in kws:
+        if w not in out:
+            out.append(w)
+        if len(out) >= 6:
+            break
+    return out
+# ============================================================================
 
 # === [DROP-IN] Multi-source crawl & synthesis ===============================
 import urllib.request as _urlreq, urllib.parse as _urlp
