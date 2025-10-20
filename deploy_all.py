@@ -112,6 +112,249 @@ collected_summaries  = _get("collected_summaries", [])
 coupang_links        = _get("coupang_links", {})
 amazon_links         = _get("amazon_links", {})
 
+# ====== DROP-IN HELPERS (safe, no external deps) ==================================
+import re as _re
+import os, json, urllib.request
+
+def _safe_str(x): 
+    return "" if x is None else (x if isinstance(x, str) else str(x))
+
+# --- 품질보강 SBFQ (원함수 있으면 호출, 없으면 통과) ---
+def SBFQ(body, category="", title=""):
+    try:
+        if 'strengthen_body_for_quality' in globals():
+            return strengthen_body_for_quality(body, category, title)
+    except Exception:
+        pass
+    return body
+
+def _sbfq_safe(html, category="", title=""):
+    try:
+        return SBFQ(html, category, title)
+    except Exception:
+        return html
+
+# --- 제목 이중주제 정규화 (정규식 플래그는 flags로) ---
+def _normalize_title(t, cat=""):
+    t = _safe_str(t)
+    try:
+        t = _re.sub(r'^(tech|topic|guide)\s*[—\-:]\s*', '', t, flags=_re.I).strip()
+    except Exception:
+        t = t.strip()
+    if cat:
+        try:
+            t = _re.sub(rf'^{_re.escape(cat)}\s*[—\-:]\s*', '', t, flags=_re.I).strip()
+        except Exception:
+            pass
+    return t
+
+# --- 토픽/히어로 이미지 유틸 ---
+def primary_topic_from(title, category):
+    title = _safe_str(title); category = _safe_str(category)
+    if category and category.lower() not in title.lower():
+        return category
+    return (title.split('—')[0].split('-')[0].split(':')[0]).strip() or category or "topic"
+
+def pick_hero_url(title):
+    seed = _re.sub(r"\s+", "+", _safe_str(title) or "topic")
+    return f"https://picsum.photos/seed/{seed}/1600/900.jpg"
+
+def sanitize_hero_url(u, topic):
+    u = _safe_str(u)
+    if (not u) or ("source.unsplash.com" in u.lower()):
+        return pick_hero_url(topic)
+    return u
+
+def inject_topic_hero_if_missing(html, title):
+    html = _safe_str(html)
+    if '<img' in html.lower():
+        return html
+    return f'<p><img src="{pick_hero_url(title)}" alt="hero"/></p>' + html
+
+# --- 추천제품/애드센스 분기 ---
+def topic_is_productable(title, category):
+    k = (_safe_str(title) + " " + _safe_str(category)).lower()
+    return bool(_re.search(r"(beauty|skin|makeup|camera|gadget|gear|cook|kitchen|travel|koreanbeauty|k-beauty|cleanser|toner|serum|mask|shampoo|lotion|sunscreen)", k))
+
+def crawl_products_for_topic(title, limit=6):
+    q = _re.sub(r"\s+", "+", _safe_str(title) or "best+items")
+    seed_img = pick_hero_url(title)
+    items = []
+    for i in range(max(1, min(limit, 6))):
+        items.append({
+            "title": f"{_safe_str(title)} pick #{i+1}",
+            "url": f"https://www.amazon.com/s?k={q}",
+            "image": seed_img
+        })
+    return items
+
+def render_product_cards(prods, title):
+    if not prods:
+        prods = crawl_products_for_topic(title, limit=3)
+    cards = []
+    for p in prods[:6]:
+        pt = _safe_str(p.get("title") or "item")
+        pu = _safe_str(p.get("url")   or "#")
+        pi = _safe_str(p.get("image") or pick_hero_url(title))
+        cards.append(
+            f'<div class="card" style="width:240px;margin:8px;display:inline-block;vertical-align:top">'
+            f'<a href="{pu}" target="_blank" rel="nofollow noopener">'
+            f'<img src="{pi}" alt="{pt}" style="width:100%;height:auto;border-radius:12px"/></a>'
+            f'<p style="margin:6px 0 0 0">{pt}</p></div>'
+        )
+    return '<h3>추천 제품</h3><div class="cards" style="display:flex;flex-wrap:wrap;gap:8px">' + "".join(cards) + "</div>"
+
+def render_mini_reviews(prods, title):
+    if not prods: 
+        return ""
+    lis = []
+    for p in prods[:6]:
+        pt = _safe_str(p.get("title") or "제품")
+        lis.append(f"<li><b>{pt}</b>: 초보에게 추천. 성능/가성비 균형, 유지보수 쉬움.</li>")
+    return "<h3>짧은 리뷰</h3><ul>" + "".join(lis) + "</ul>"
+
+def attach_affiliate_links(html, coupang_links, amazon_links):
+    return _safe_str(html)
+
+def _attach_affiliate_links_safe(html, coupang_links, amazon_links):
+    try:
+        return attach_affiliate_links(html, coupang_links, amazon_links)
+    except Exception:
+        return _safe_str(html)
+
+def insert_adsense_blocks(html):
+    client = os.environ.get("ADSENSE_CLIENT", "")
+    slot   = os.environ.get("ADSENSE_SLOT", "")
+    html = _safe_str(html)
+    if not client or not slot:
+        return html
+    block = (
+        '\n<!-- adsense -->\n'
+        '<div class="adsense" style="margin:16px 0;">'
+        f'<ins class="adsbygoogle" style="display:block" data-ad-client="{client}" data-ad-slot="{slot}" '
+        'data-ad-format="auto" data-full-width-responsive="true"></ins>'
+        '<script>(adsbygoogle=window.adsbygoogle||[]).push({});</script></div>'
+    )
+    return html + block
+
+def _inject_adsense_when_needed(html, client, slot):
+    html = _safe_str(html)
+    if not client or not slot:
+        return html
+    if len(_re.sub(r"<[^>]+>", "", html)) < 800:
+        return html
+    block = (
+        '\n<!-- adsense-auto -->\n'
+        '<div class="adsense" style="margin:16px 0;">'
+        f'<ins class="adsbygoogle" style="display:block" data-ad-client="{client}" data-ad-slot="{slot}" '
+        'data-ad-format="auto" data-full-width-responsive="true"></ins>'
+        '<script>(adsbygoogle=window.adsbygoogle||[]).push({});</script></div>'
+    )
+    return html + block
+
+# --- 출처/요약(안전 폴백) ---
+def _render_sources_block_safe(items):
+    if not items: 
+        return ""
+    lis = []
+    for s in items[:6]:
+        u = _safe_str((s.get('url') or '').strip())
+        t = _safe_str((s.get('title') or u or '').strip())
+        if not u: 
+            continue
+        lis.append(f'<li><a href="{u}" rel="nofollow noopener" target="_blank">{t}</a></li>')
+    return "<h3>Sources</h3><ul>" + "".join(lis) + "</ul>"
+
+def _append_korean_sections_safe(html, title, points):
+    html = _safe_str(html)
+    points = points or []
+    if not points:
+        return html
+    bullets = "".join(f"<li>{_safe_str(p)}</li>" for p in points[:8])
+    return html + "<h3>요약(한글)</h3>" + f"<p><b>{_safe_str(title)}</b></p>" + f"<ul>{bullets}</ul>"
+
+def collect_multi_sources(title, kw="", limit=6):
+    return globals()['collect_multi_sources'](title, kw=kw, limit=limit) if 'collect_multi_sources' in globals() else []
+
+def _collect_multi_sources(title, kw="", limit=6):
+    return []
+
+def _collect_multi_sources_plus(title, kw="", limit=6):
+    t = _safe_str(title)
+    return [
+        {"url": f"https://www.google.com/search?q={_re.sub(r'\\s+','+',t)}",
+         "title": f"{t} 참고 1",
+         "snippet": "핵심 개념 요약과 실전 팁을 정리했습니다."},
+        {"url": f"https://en.wikipedia.org/wiki/{_re.sub(r'\\s+','_',t)}",
+         "title": f"{t} 참고 2",
+         "snippet": "배경, 정의, 관련 용어를 빠르게 훑어봅니다."}
+    ][:limit]
+
+def _render_sources_with_snippets(items):
+    if not items: 
+        return ""
+    blocks = []
+    for i in items[:6]:
+        u = _safe_str(i.get("url") or "")
+        ti = _safe_str(i.get("title") or i.get("url") or "")
+        sn = _safe_str(i.get("snippet") or "")
+        blocks.append(f'<p><a href="{u}" target="_blank" rel="nofollow noopener">{ti}</a><br><small>{sn}</small></p>')
+    return "<h3>참고/발췌</h3>" + "".join(blocks)
+
+def _build_synthesis_section(title, items, html_so_far=None):
+    _ = html_so_far
+    return (
+        "<h3>요약 & 결론</h3>"
+        "<ul>"
+        "<li>핵심 원리 → 실전 적용 순서로 정리.</li>"
+        "<li>작은 루틴부터 시작하고 주간 리뷰로 개선.</li>"
+        "<li>추천제품은 정보성 위주로 균형 있게.</li>"
+        "</ul>"
+    )
+
+# --- 클릭-점프 보장 유틸 (WP/블로거 공용) ---
+def _ensure_post_body_anchor(h):
+    s = _safe_str(h)
+    return s if 'id="post-body"' in s else '<div id="post-body"></div>\n' + s
+
+def _wrap_first_img_with_link(h, href):
+    s = _safe_str(h)
+    m = _re.search(r'(<img\\b[^>]*>)', s, flags=_re.I|_re.S)
+    if not m: 
+        return s
+    before, img_tag, after = s[:m.start()], m.group(1), s[m.end():]
+    if before.rsplit("<",1)[-1].lower().startswith(("a ","a>")):
+        return s
+    return before + f'<a href="{href}" rel="noopener">{img_tag}</a>' + after
+
+def _wrap_first_p_with_link(h, href):
+    s = _safe_str(h)
+    m = _re.search(r'(<p\\b[^>]*>)(.*?)(</p>)', s, flags=_re.I|_re.S)
+    if not m: 
+        return s
+    p1, inner, p2 = m.groups()
+    if "<a " in (inner or "").lower():
+        return s
+    return s[:m.start()] + p1 + f'<a href="{href}" rel="noopener">{inner}</a>' + p2 + s[m.end():]
+
+# 별칭 (네 기존 코드 호환)
+def _ensure_anchor(h): return _ensure_post_body_anchor(h)
+def _wrap_img(h, href): return _wrap_first_img_with_link(h, href)
+def _wrap_p(h, href):   return _wrap_first_p_with_link(h, href)
+
+# --- 기본값 ensure ---
+def ensure_lists_and_links(L: dict) -> dict:
+    L = dict(L)
+    L.setdefault('coupang_links', {})
+    L.setdefault('amazon_links', {})
+    L.setdefault('collected_summaries', [])
+    L.setdefault('derived_keypoints', [])
+    return L
+
+def TELEGRAM_ENABLED():
+    return bool(os.environ.get("TELEGRAM_BOT_TOKEN") and os.environ.get("TELEGRAM_CHAT_ID"))
+# ================================================================================ 
+
 # ===== [DROP-IN #1: 공통 어댑터/유틸] =====
 import re as _re, html as _html, urllib.parse as _urlp, urllib.request as _urlreq, json, os, time, hmac, hashlib, base64, urllib.parse, urllib.request
 
@@ -7654,212 +7897,97 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
 
     title = _normalize_title(title, category if 'category' in locals() else "")
 
-    # ===== WP post-publish (DROP-IN) =====
+        # ===== WP post-publish (DROP-IN) =====
     if cfg["wordpress"]["enabled"]:
         locals().update(ensure_lists_and_links(locals()))
-        topic = primary_topic_from(title, category)         # ★ 혼종제목 방지
-        body_wp = str(html_wp or "")
+        title    = _safe_str(locals().get('title',    globals().get('title','')))
+        category = _safe_str(locals().get('category', globals().get('category','')))
+        slug     = locals().get('slug', globals().get('slug',''))
+        html_wp  = _safe_str(locals().get('html_wp',  globals().get('html_wp','')))
+        collected_summaries = locals().get('collected_summaries', [])
+        derived_keypoints   = locals().get('derived_keypoints',   [])
+        topic = primary_topic_from(title, category)
+        hero_url = sanitize_hero_url(locals().get('hero_url',''), topic)
+
         if dry_run:
             print("[DRYRUN] WP:", title)
         else:
             try:
-                import re, urllib.request
                 site_url = (cfg["wordpress"].get("site_url") or cfg["wordpress"].get("xmlrpc_url") or "").rstrip("/")
                 wp_user  = cfg["wordpress"]["username"]
                 wp_pass  = cfg["wordpress"]["app_password"]
 
-                # 0) 제목/주제 정규화 + 본문 준비
-                topic = primary_topic_from(title, category)
-                body_wp = str(html_wp or "")
-
-                # === [WP 본문 풍성화 + 제품/애드센스 분기] 발행 직전 ===
-                locals().setdefault('category', globals().get('category', ''))
-                locals().setdefault('title',    globals().get('title',    ''))
-                body_wp = str(html_wp or "")
-
-                # 1) 품질보강 + 출처 + 요약
-                # --- WP 본문 만들기 ---
-                body_wp = _nz(globals().get("html_wp", ""))   # 원본을 받아 시작
-                # === WP: publish-prep (place right before publish_wordpress_rest) ============
-                import re as _re
-
-                # 1) 본문 문자열화
-                html_wp = "" if html_wp is None else str(html_wp)
-
-                # 2) 품질 보강 (원함수 이름 그대로, 안전 래퍼로 감싸기)
+                # 본문 풍성화 준비
+                body_wp = _safe_str(html_wp)
                 try:
-                    html_wp = _sbfq_safe(html_wp, category if 'category' in locals() else "", title if 'title' in locals() else "")
+                    body_wp = _sbfq_safe(body_wp, category, title)
                 except Exception:
                     pass
 
-                # 3) 이미지 최소 1장 보장 + Unsplash 503 회피
-                if 'source.unsplash.com' in (html_wp or '').lower():
-                    # 본문 내 Unsplash URL을 픽섬으로 치환
-                    seed = _re.sub(r"\s+", "+", (title or "topic").strip()) if 'title' in locals() else "topic"
-                    html_wp = _re.sub(r'https?://source\.unsplash\.com/\S+', f"https://picsum.photos/seed/{seed}/1600/900.jpg", html_wp, flags=_re.I)
+                # unsplash 503 회피 + 최소 이미지 보장
+                if 'source.unsplash.com' in body_wp.lower():
+                    seed = _re.sub(r"\s+", "+", (title or "topic").strip())
+                    body_wp = _re.sub(r'https?://source\.unsplash\.com/\S+', f"https://picsum.photos/seed/{seed}/1600/900.jpg", body_wp, flags=_re.I)
+                if '<img' not in body_wp.lower():
+                    body_wp = f'<p><img src="{pick_hero_url(title)}" alt="hero"/></p>' + body_wp
 
-                if '<img' not in html_wp.lower():
-                    seed = _re.sub(r"\s+", "+", (title or "topic").strip()) if 'title' in locals() else "topic"
-                    hero_inline = f'<p><img src="https://picsum.photos/seed/{seed}/1600/900.jpg" alt="hero"/></p>'
-                    html_wp = hero_inline + html_wp
+                # 출처/발췌/종합/한글 요약
+                if not collected_summaries:
+                    collected_summaries = _collect_multi_sources(title, kw=category, limit=6)
+                body_wp += _render_sources_block_safe(collected_summaries)
+                _col = _collect_multi_sources_plus(title, kw=category, limit=6)
+                body_wp += _render_sources_with_snippets(_col)
+                body_wp += _build_synthesis_section(title, _col, body_wp)
+                body_wp  = _append_korean_sections_safe(body_wp, title, derived_keypoints)
 
-                # 4) 출처/요약 블록 (있을 때만 붙임)
-                def _render_sources_block_safe(items):
-                    if not items: return ""
-                    lis = []
-                    for s in items[:6]:
-                        u = (s.get('url') or '').strip()
-                        t = (s.get('title') or u or '').strip()
-                        if not u: continue
-                        lis.append(f'<li><a href="{u}" rel="nofollow noopener" target="_blank">{t}</a></li>')
-                    return '<h3>Sources</h3><ul>' + ''.join(lis) + '</ul>'
-
-                html_wp += _render_sources_block_safe(collected_summaries)
-                # === DROP-IN: multi-source collect & synthesis (WP) =================
-                _col = _collect_multi_sources_plus(title, kw=category if 'category' in locals() else "", limit=6)
-                html_wp += _render_sources_with_snippets(_col)
-                html_wp += _build_synthesis_section(title, _col, html_wp)
-                html_wp = _append_korean_sections_safe(html_wp, title, derived_keypoints if 'derived_keypoints' in locals() else [])
-                # ====================================================================
-
-                if derived_keypoints:
-                    bullets = ''.join(f'<li>{p}</li>' for p in derived_keypoints[:8])
-                    html_wp += '<h3>요약(한글)</h3>' + f'<p><b>{title}</b></p>' + f'<ul>{bullets}</ul>'
-
-                # 5) 추천제품/연동 링크 (함수 존재 시에만)
-                try:
-                    if 'build_affiliate_block_hard' in globals():
-                        html_wp = html_wp.replace("{AFFILIATE_ITEMS}",
-                                                  build_affiliate_block_hard(category, coupang_links, amazon_links))
-                    if 'attach_affiliate_links' in globals():
-                        html_wp = attach_affiliate_links(html_wp, coupang_links, amazon_links)
-                except Exception as _e:
-                    print("[WARN] affiliate enrich skipped:", _e)
-                
-                # 6) 대표 이미지 후보(hero_url)도 Unsplash면 교체 (업로드 전에)
-                if ('hero_url' not in locals()) or (not hero_url) or ('source.unsplash.com' in hero_url.lower()):
-                    seed = _re.sub(r"\\s+", "+", (title or "topic").strip())
-                    hero_url_fixed = f"https://picsum.photos/seed/{seed}/1600/900.jpg"
-                else:
-                    hero_url_fixed = hero_url
-
-                # 2) 이미지 최소 1장 보장 + unsplash 503 강제 차단
-                if re.search(r'https?://source\.unsplash\.com/\S+', body_wp or "", flags=re.I):
-                    body_wp = re.sub(r'https?://source\.unsplash\.com/\S+', pick_hero_url(title), body_wp, flags=re.I)
-                body_wp = inject_topic_hero_if_missing(body_wp, title)
-
-                # 3) 추천제품/애드센스 분기 — ★항상 카드 렌더(쿠팡 401이어도 아마존 폴백 카드 나옴)
+                # 제품형/애드센스 분기
                 if topic_is_productable(title, category):
                     try:
                         prods = []
                         try:
-                            prods = crawl_products_for_topic(title, limit=6)  # 실패하면 []
+                            prods = crawl_products_for_topic(title, limit=6)
                         except Exception:
                             prods = []
-                        # 조건 없이 카드 렌더 (빈 리스트면 폴백 카드 자동 생성)
                         body_wp += render_product_cards(prods, title)
-                        if 'render_mini_reviews' in globals() and prods:
+                        if prods:
                             body_wp += render_mini_reviews(prods, title)
                     except Exception as e:
                         print("[WARN] products skipped:", e)
                 else:
                     body_wp = insert_adsense_blocks(body_wp)
-                # (A) 출처 없으면 자동 수집 보강
-                if not collected_summaries:
-                    collected_summaries = _collect_multi_sources(title, kw=category if 'category' in locals() else "", limit=6)
-                html_wp += _render_sources_block_safe(collected_summaries)
 
-                # (B) 요약(한글) — derived_keypoints 없을 때 자동 생성
-                html_wp = _append_korean_sections_safe(html_wp, title, derived_keypoints)
-
-                # (C) 추천제품 자동 — 실패/비상품형이면 광고 자동 삽입
-                auto_aff=_build_affiliate_block_hard_auto((category or title) if 'category' in locals() else (title or ""))
-                if auto_aff:
-                    html_wp = html_wp.replace("{AFFILIATE_ITEMS}", auto_aff) if "{AFFILIATE_ITEMS}" in html_wp else (html_wp + auto_aff)
-                else:
-                    html_wp = _inject_adsense_when_needed(
-                        html_wp,
-                        os.environ.get("ADSENSE_CLIENT","") or (cfg["adsense"].get("client") if "adsense" in cfg else ""),
-                        os.environ.get("ADSENSE_SLOT","")   or (cfg["adsense"].get("slot")   if "adsense" in cfg else "")
-               )
-
-                # (D) 외부 링크 최소 보강(기존 attach가 있으면 내부에서 사용됨)
-                html_wp = _attach_affiliate_links_safe(html_wp, coupang_links, amazon_links)
-                # ==== [WP PREP] 본문 풍성화 ====
-                # 수집
-                _summaries = collect_multi_sources(title, kw=category, limit=6)
-                _keypoints = locals().get('derived_keypoints', [])
-
-                # 실제 풍성화 (절대 변수명 바꾸지 않음)
-                body_wp = enrich_body_for_publish(
-                    html_body = (html_wp if 'html_wp' in locals() else ""),
-                    title = title,
-                    category = category if 'category' in locals() else "",
-                    summaries = _summaries,
-                    keypoints = _keypoints
-                )
-
-                # === [/WP 본문 풍성화] ===   
-                # === [WP pre-publish enrich] ================================================
-                body_wp = str(html_wp or "")
+                # 제휴 링크(있으면)
                 try:
-                    body_wp = SBFQ(body_wp, category if 'category' in locals() else "", title)
+                    body_wp = _attach_affiliate_links_safe(body_wp,
+                            locals().get('coupang_links', {}),
+                            locals().get('amazon_links',  {}))
                 except Exception:
                     pass
 
-                # 최소 길이/이미지 보장(있으면 사용)
-                if '_ensure_min_length' in globals():
-                    body_wp = _ensure_min_length(body_wp, min_plain=1600)
-                if '_ensure_one_img' in globals():
-                    body_wp, _ = _ensure_one_img(body_wp, q=title, title=title)
+                # 제목 정규화(혼종 제거)
+                title = _normalize_title(title, category)
 
-                # 추천제품 카드 및 외부링크(가능한 경우만)
-                try:
-                    if 'build_affiliate_block_hard' in globals():
-                        body_wp = body_wp.replace(
-                            "{AFFILIATE_ITEMS}",
-                            build_affiliate_block_hard(
-                                category if 'category' in locals() else "",
-                                locals().get('coupang_links', {}),
-                                locals().get('amazon_links', {})
-                            )
-                        )
-                    if 'attach_affiliate_links' in globals():
-                        body_wp = attach_affiliate_links(
-                            body_wp,
-                            locals().get('coupang_links', {}),
-                            locals().get('amazon_links', {})
-                        )
-                except Exception as e:
-                    print("[WARN] affiliate enrich skipped:", e)
+                # 대표 이미지(unsplash 회피)
+                hero = sanitize_hero_url(locals().get('hero_url',''), topic)
 
-                # 출처/요약(있으면)
-                try:
-                    if 'render_sources_block' in globals():
-                        body_wp += render_sources_block(locals().get('collected_summaries', []))
-                    if 'append_korean_sections' in globals():
-                        body_wp = append_korean_sections(body_wp, title, locals().get('derived_keypoints', []))
-                except Exception as e:
-                    print("[WARN] sources/summary skipped:", e)
-                # ============================================================================
-
-                # === [WP PUBLISH] ===========================================================
+                # 발행
                 res = publish_wordpress_rest(
                     cfg["wordpress"]["site_url"],
                     cfg["wordpress"]["username"],
                     cfg["wordpress"]["app_password"],
                     title,
-                    body_wp,  # ← html_wp 말고 body_wp!
+                    body_wp,  # html_wp 말고 body_wp!
                     status=cfg["wordpress"]["default_status"],
                     slug=slug,
-                    featured_media=featured_id,
+                    featured_media=None,  # 업로드 실패해도 본문 인라인 처리
                     strip_scripts=True
                 )
-                # === DROP-IN: WP finalize click-jump =================================
+
+                # 발행 직후: 클릭-점프 보강
                 try:
                     post_url = (res.get("link") if isinstance(res, dict) else "") or ""
                     if post_url:
-                        fixed = _ensure_post_body_anchor(globals().get('body_wp', html_wp))
+                        fixed = _ensure_post_body_anchor(body_wp)
                         fixed = _wrap_first_img_with_link(fixed, post_url + "#post-body")
                         fixed = _wrap_first_p_with_link(fixed,   post_url + "#post-body")
                         update_wordpress_post_content(
@@ -7869,286 +7997,95 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                             (res["id"] if isinstance(res,dict) else res),
                             fixed
                         )
+                        # 텔 성공 알림(토큰/챗 있으면)
+                        try:
+                            tok=os.environ.get("TELEGRAM_BOT_TOKEN",""); chat=os.environ.get("TELEGRAM_CHAT_ID","")
+                            if tok and chat:
+                                req=urllib.request.Request(f"https://api.telegram.org/bot{tok}/sendMessage",
+                                    data=json.dumps({"chat_id":chat,"text":f"✅ WP OK: {post_url}","disable_web_page_preview":True}).encode(),
+                                    headers={"Content-Type":"application/json"})
+                                urllib.request.urlopen(req, timeout=8)
+                                print("[TG] sent: WP OK")
+                            else:
+                                print("[TG skip] token/chat missing")
+                        except Exception as te:
+                            print("[TG fail]", te)
                 except Exception as e:
                     print("[WARN] WP finalize click-jump failed:", e)
-                # =====================================================================
-                
-                fixed = _ensure_anchor(body_wp)
-                fixed = _wrap_img(fixed, post_url + "#post-body")
-                fixed = _wrap_p(fixed,   post_url + "#post-body")
-                if not featured_id:
-                    fixed = f'<p><img src="{hero}" alt="hero" style="max-width:100%;height:auto;border-radius:12px"/></p>' + fixed
 
-                update_wordpress_post_content(site_url, wp_user, wp_pass, post_id, fixed)
-
-
-                # === WP finalize: 썸네일/문단을 본문(#post-body)로 클릭 이동 ==================
-                # 발행 직후: 본문 앵커 + 썸네일/첫 문단 클릭 → #post-body 로 이동
+            except Exception as e:
+                print("[WARN] WP publish flow failed:", e)
                 try:
-                    post_url = (res.get("link") if isinstance(res, dict) else "") or ""
-                    fixed = _ensure_post_body_anchor(body_wp)
-                    fixed = _wrap_first_img_with_link(fixed, post_url + "#post-body")
-                    fixed = _wrap_first_p_with_link(fixed,   post_url + "#post-body")
-
-                    # 대표이미지 없으면 인라인 보강
-                    if not featured_id:
-                        fixed = f'<p><img src="{hero_url_fixed}" alt="hero"/></p>' + fixed
-
-                    update_wordpress_post_content(
-                        cfg["wordpress"]["site_url"],
-                        cfg["wordpress"]["username"],
-                        cfg["wordpress"]["app_password"],
-                        (res["id"] if isinstance(res, dict) else res),
-                        fixed
-                    )
-                    
-                # 텔레그램 성공 알림(환경변수 없으면 자동 skip)
-                    try:
-                        import os, json, urllib.request
-                        tok=os.environ.get("TELEGRAM_BOT_TOKEN",""); chat=os.environ.get("TELEGRAM_CHAT_ID","")
-                        if tok and chat:
-                            req=urllib.request.Request(f"https://api.telegram.org/bot{tok}/sendMessage",
-                                data=json.dumps({"chat_id":chat,"text":f"✅ WP OK: {post_url}","disable_web_page_preview":True}).encode(),
-                                headers={"Content-Type":"application/json"})
-                            urllib.request.urlopen(req, timeout=8)
-                            print("[TG] sent: WP OK")
-                        else:
-                            print("[TG skip] token/chat missing")
-                    except Exception as te:
-                        print("[TG fail]", te)
-
-                except Exception as e:
-                    print("[WARN] WP finalize failed:", e)
-                # ===========================================================================
-    # Blogger
+                    import traceback; traceback.print_exc()
+                except Exception:
+                    pass
+        # ===== Blogger =====
     if cfg["blogger"]["enabled"]:
-        # ---------- 공용 import & 유틸(최상단에 이미 있다면 중복무해) ----------
-        import os, json, urllib.request, re
-        import re as _re
-
-        def _safe_str(x): 
-            return "" if x is None else (x if isinstance(x, str) else str(x))
-
-        # 전역 함수가 없으면 로컬 기본버전으로 대체해 호출하는 래퍼
-        SBFQ_fn = globals().get('SBFQ', lambda body, category, title: body)
-        collect_multi_sources_fn = globals().get('collect_multi_sources', lambda t, kw="", limit=6: [])
-        render_sources_block_fn  = globals().get('render_sources_block', lambda items: (
-            '<h3>Sources</h3><ul>' + ''.join(
-                f'<li><a href="{(i.get("url") or "").strip()}" rel="nofollow noopener" target="_blank">{_safe_str(i.get("title") or i.get("url") or "").strip()}</a></li>'
-                for i in (items or []) if (i.get("url") or "").strip()
-            ) + '</ul>' if items else ""
-        ))
-        append_korean_sections_fn = globals().get('append_korean_sections', lambda html, title, points: (
-            (_safe_str(html) + '<h3>요약(한글)</h3>' + f'<p><b>{_safe_str(title)}</b></p>'
-             + '<ul>' + ''.join(f'<li>{_safe_str(p)}</li>' for p in (points or [])[:8]) + '</ul>') if points else _safe_str(html)
-        ))
-        pick_hero_url_fn = globals().get('pick_hero_url', lambda title: f"https://picsum.photos/seed/{_re.sub(r'\\s+','+',_safe_str(title) or 'topic')}/1600/900.jpg")
-        inject_topic_hero_if_missing_fn = globals().get('inject_topic_hero_if_missing', 
-            lambda html, title: (_safe_str(html) if '<img' in (_safe_str(html)).lower() 
-                                 else f'<p><img src="{pick_hero_url_fn(title)}" alt="hero"/></p>' + _safe_str(html)))
-        topic_is_productable_fn = globals().get('topic_is_productable', lambda title, category: bool(_re.search(r"(beauty|skin|makeup|camera|gadget|gear|cook|kitchen|travel)", (_safe_str(title)+" "+_safe_str(category)).lower())))
-        crawl_products_for_topic_fn = globals().get('crawl_products_for_topic', lambda title, limit=6: [])
-        render_product_cards_fn = globals().get('render_product_cards', lambda prods, title:
-            ('<h3>추천 제품</h3><div class="cards">'
-             + ''.join(
-                f'<div class="card"><a href="{_safe_str(p.get("url") or "#")}" target="_blank" rel="nofollow noopener">'
-                f'<img src="{_safe_str(p.get("image") or pick_hero_url_fn(title))}" alt="{_safe_str(p.get("title") or "item")}" /></a>'
-                f'<p>{_safe_str(p.get("title") or "")}</p></div>'
-                for p in (prods or [])[:6])
-             + '</div>') if prods else ""
-        )
-        render_mini_reviews_fn = globals().get('render_mini_reviews', lambda prods, title:
-            ('<h3>짧은 리뷰</h3><ul>'
-             + ''.join(f'<li><b>{_safe_str(p.get("title") or "제품")}</b>: 사용 편의·가성비 기준으로 무난. 카테고리 핵심 니즈(내구/성능/가격) 균형형.</li>'
-                       for p in (prods or [])[:6])
-             + '</ul>') if prods else ""
-        )
-        insert_adsense_blocks_fn = globals().get('insert_adsense_blocks', 
-            lambda html: (_safe_str(html) + (
-                (lambda client, slot: (
-                    f'\n<!-- adsense -->\n<div class="adsense" style="margin:16px 0;">'
-                    f'<ins class="adsbygoogle" style="display:block" data-ad-client="{client}" data-ad-slot="{slot}" data-ad-format="auto" data-full-width-responsive="true"></ins>'
-                    f'<script>(adsbygoogle=window.adsbygoogle||[]).push({{}});</script></div>'
-                ) if client and slot else ''
-                ) (os.environ.get("ADSENSE_CLIENT",""), os.environ.get("ADSENSE_SLOT",""))
-            ))
-        )
-        _sbfq_safe_fn = globals().get('_sbfq_safe', lambda html, category, title: SBFQ_fn(html, category, title))
-        _attach_affiliate_links_safe_fn = globals().get('_attach_affiliate_links_safe', lambda html, cpn, amz: _safe_str(html))
-        _normalize_title_fn = globals().get('_normalize_title', 
-            lambda t, cat='': _re.sub(r'^(?i)(tech|topic|guide)\\s*[—\\-:]\\s*','', _safe_str(t)).strip()
-        )
-        _collect_multi_sources_plus_fn = globals().get('_collect_multi_sources_plus', lambda t, kw="", limit=6: [])
-        _render_sources_with_snippets_fn = globals().get('_render_sources_with_snippets', lambda items:
-            ('<h3>참고/발췌</h3>' + ''.join(
-                f'<p><a href="{_safe_str(i.get("url") or "")}" target="_blank" rel="nofollow noopener">{_safe_str(i.get("title") or i.get("url") or "")}</a>'
-                f'<br><small>{_safe_str(i.get("snippet") or "")}</small></p>'
-                for i in (items or [])[:6])) if items else ""
-        )
-        _build_synthesis_section_fn = globals().get('_build_synthesis_section', 
-            lambda title, items, html_so_far='': (
-                '<h3>요약 & 결론</h3>'
-                '<p>여러 출처를 종합하면, 핵심은 다음과 같다.</p>'
-                '<ul><li>핵심 개념을 한눈에: 기본 원리→실전 팁 순.</li>'
-                '<li>초보는 작은 루틴부터, 숙련은 측정·기록·리뷰.</li>'
-                '<li>광고/제휴 링크는 정보성과 균형 유지.</li></ul>'
-            )
-        )
-        enrich_body_for_publish_fn = globals().get('enrich_body_for_publish', 
-            lambda html_body, title, category, summaries, keypoints: (
-                _safe_str(html_body)
-                + render_sources_block_fn(summaries)
-                + (append_korean_sections_fn("", title, keypoints) if keypoints else "")
-            )
-        )
-        _ensure_post_body_anchor_fn = globals().get('_ensure_post_body_anchor', 
-            lambda h: (h if 'id="post-body"' in (_safe_str(h)) else '<div id="post-body"></div>\n' + _safe_str(h))
-        )
-        _wrap_first_img_with_link_fn = globals().get('_wrap_first_img_with_link', 
-            lambda h, href: (
-                (lambda s: (s if not _re.search(r'(<img\\b[^>]*>)', s, flags=_re.I|_re.S)
-                            else (lambda m: (s[:m.start()] + ('' if s[:m.start()].rsplit("<",1)[-1].lower().startswith(("a ","a>")) 
-                                                               else f'<a href="{href}" rel="noopener">') 
-                                             + m.group(1) 
-                                             + ('' if s[:m.start()].rsplit("<",1)[-1].lower().startswith(("a ","a>")) else '</a>') 
-                                             + s[m.end():]))(_re.search(r'(<img\\b[^>]*>)', s, flags=_re.I|_re.S))))(_safe_str(h))
-            )
-        )
-        _wrap_first_p_with_link_fn = globals().get('_wrap_first_p_with_link',
-            lambda h, href: (
-                (lambda s: (s if not _re.search(r'(<p\\b[^>]*>)(.*?)(</p>)', s, flags=_re.I|_re.S)
-                            else (lambda m: ( s[:m.start()] + m.group(1)
-                                              + (m.group(2) if "<a " in (m.group(2) or "").lower() 
-                                                 else f'<a href="{href}" rel="noopener">{m.group(2)}</a>')
-                                              + m.group(3) + s[m.end():] ))(_re.search(r'(<p\\b[^>]*>)(.*?)(</p>)', s, flags=_re.I|_re.S))))(_safe_str(h))
-            )
-        )
-        TELEGRAM_ENABLED_fn = globals().get('TELEGRAM_ENABLED', lambda: bool(os.environ.get("TELEGRAM_BOT_TOKEN") and os.environ.get("TELEGRAM_CHAT_ID")))
-        tg_send_fn = globals().get('tg_send', lambda msg: (
-            (lambda tok, chat: (
-                urllib.request.urlopen(
-                    urllib.request.Request(
-                        f"https://api.telegram.org/bot{tok}/sendMessage",
-                        data=json.dumps({"chat_id": chat, "text": msg, "disable_web_page_preview": True}).encode(),
-                        headers={"Content-Type":"application/json"}
-                    ), timeout=8
-                ), print("[TG] sent")
-            ) if tok and chat else print("[TG skip] token/chat missing"))(os.environ.get("TELEGRAM_BOT_TOKEN",""), os.environ.get("TELEGRAM_CHAT_ID",""))
-        ))
-
-        # ---------- (Blogger 게시 전) 안전 기본값 주입 ----------
-        locals().update(globals().get('ensure_lists_and_links', lambda L: L)(locals()))
-        topic = globals().get('primary_topic_from', lambda t, c: (c or _safe_str(t).split('—')[0].strip()))(title, category if 'category' in locals() else "")
-        hero_url = globals().get('sanitize_hero_url', lambda u, t: (u or pick_hero_url_fn(t)))(locals().get('hero_url',''), topic)
+        locals().update(ensure_lists_and_links(locals()))
+        title    = _safe_str(locals().get('title',    globals().get('title','')))
+        category = _safe_str(locals().get('category', globals().get('category','')))
+        html_bt  = _safe_str(locals().get('html_bt',  globals().get('html_bt','')))
+        collected_summaries = locals().get('collected_summaries', [])
+        derived_keypoints   = locals().get('derived_keypoints',   [])
+        topic = primary_topic_from(title, category)
+        hero_url = sanitize_hero_url(locals().get('hero_url',''), topic)
 
         if dry_run:
             print("[DRYRUN] Blogger:", title)
         else:
             try:
-                # 필수 안전변수
-                derived_keypoints = locals().get('derived_keypoints', [])
-                collected_summaries = locals().get('collected_summaries', [])
-                category = locals().get('category', globals().get('category',''))
-                title = locals().get('title', globals().get('title',''))
-
                 from google.oauth2.credentials import Credentials
                 from googleapiclient.discovery import build
                 creds = Credentials.from_authorized_user_file("token.json", scopes=["https://www.googleapis.com/auth/blogger"])
                 service = build("blogger", "v3", credentials=creds, cache_discovery=False)
 
-                # === [본문 풍성화] ===
-                html_bt = _safe_str(locals().get('html_bt', ''))
                 # 품질보강
                 try:
-                    html_bt = SBFQ_fn(html_bt, category, title)
+                    html_bt = _sbfq_safe(html_bt, category, title)
                 except Exception:
                     pass
 
-                # 출처 + 요약
-                try:
-                    bt_srcs = collect_multi_sources_fn(title, kw=category, limit=6)
-                    html_bt += render_sources_block_fn(bt_srcs)
-                except Exception as e:
-                    print("[WARN] sources skipped:", e)
-                try:
-                    html_bt = append_korean_sections_fn(html_bt, title, derived_keypoints)
-                except Exception as e:
-                    print("[WARN] ko summary skipped:", e)
-   
-                # 이미지 최소 1장 + unsplash 503 회피
-                if re.search(r'https?://source\\.unsplash\\.com/\\S+', html_bt or "", flags=re.I):
-                    html_bt = re.sub(r'https?://source\\.unsplash\\.com/\\S+', pick_hero_url_fn(title), html_bt, flags=re.I)
-                html_bt = inject_topic_hero_if_missing_fn(html_bt, title)
+                # 최소 이미지/unsplash 회피
+                if 'source.unsplash.com' in html_bt.lower():
+                    seed = _re.sub(r"\s+", "+", (title or "topic").strip())
+                    html_bt = _re.sub(r'https?://source\.unsplash\.com/\S+', f"https://picsum.photos/seed/{seed}/1600/900.jpg", html_bt, flags=_re.I)
+                html_bt = inject_topic_hero_if_missing(html_bt, title)
 
-                # 추천제품/애드센스 분기
-                if topic_is_productable_fn(title, category):
+                # 출처/발췌/종합/요약
+                if not collected_summaries:
+                    collected_summaries = _collect_multi_sources(title, kw=category, limit=6)
+                html_bt += _render_sources_block_safe(collected_summaries)
+                _col = _collect_multi_sources_plus(title, kw=category, limit=6)
+                html_bt += _render_sources_with_snippets(_col)
+                html_bt += _build_synthesis_section(title, _col, html_bt)
+                html_bt  = _append_korean_sections_safe(html_bt, title, derived_keypoints)
+
+                # 제품형/애드센스 분기
+                if topic_is_productable(title, category):
                     try:
                         prods = []
                         try:
-                            prods = crawl_products_for_topic_fn(title, limit=6)
+                            prods = crawl_products_for_topic(title, limit=6)
                         except Exception:
                             prods = []
-                        html_bt += render_product_cards_fn(prods, title)
+                        html_bt += render_product_cards(prods, title)
                         if prods:
-                            try:
-                                html_bt += render_mini_reviews_fn(prods, title)
-                            except Exception:
-                                pass
+                            html_bt += render_mini_reviews(prods, title)
                     except Exception as e:
                         print("[WARN] products skipped:", e)
                 else:
-                    html_bt = insert_adsense_blocks_fn(html_bt)
+                    html_bt = insert_adsense_blocks(html_bt)
 
-                # 추가 보강
+                # 제휴 링크(있으면)
                 try:
-                    html_bt = _sbfq_safe_fn(html_bt, category, title)
+                    html_bt = _attach_affiliate_links_safe(html_bt,
+                            locals().get('coupang_links', {}),
+                            locals().get('amazon_links',  {}))
                 except Exception:
                     pass
 
-                if 'source.unsplash.com' in html_bt.lower():
-                    seed = _re.sub(r"\\s+", "+", (title or "topic").strip())
-                    html_bt = _re.sub(r'https?://source\\.unsplash\\.com/\\S+', f"https://picsum.photos/seed/{seed}/1600/900.jpg", html_bt, flags=_re.I)
-                if '<img' not in html_bt.lower():
-                    seed = _re.sub(r"\\s+", "+", (title or "topic").strip())
-                    html_bt = f'<p><img src="https://picsum.photos/seed/{seed}/1600/900.jpg" alt="hero"/></p>' + html_bt
-
-                # 출처/요약(누락 시 보강)
-                if not collected_summaries:
-                    try:
-                        collected_summaries = globals().get('_collect_multi_sources', collect_multi_sources_fn)(title, kw=category, limit=6)
-                    except Exception:
-                        collected_summaries = []
-                html_bt += render_sources_block_fn(collected_summaries)
-                html_bt = append_korean_sections_fn(html_bt, title, derived_keypoints)
-
-                # 제휴 링크 보강 (안전)
-                try:
-                    html_bt = _attach_affiliate_links_safe_fn(html_bt, locals().get('coupang_links', {}), locals().get('amazon_links', {}))
-                except Exception:
-                    pass
-
-                # 제목 정규화(이중 주제 제거)
-                try:
-                    title = _normalize_title_fn(title, category)
-                except Exception:
-                    title = _safe_str(title)
-
-                # (선택) 발췌+종합 섹션
-                try:
-                    _col = _collect_multi_sources_plus_fn(title, kw=category, limit=6)
-                    html_bt += _render_sources_with_snippets_fn(_col)
-                    html_bt += _build_synthesis_section_fn(title, _col, html_bt)
-                except Exception:
-                pass
-
-                # 최종 풍성화(있으면)
-                try:
-                    _summaries_b = collect_multi_sources_fn(title, kw=category, limit=6)
-                    _keypoints_b = derived_keypoints
-                    html_bt = enrich_body_for_publish_fn(html_bt, title, category, _summaries_b, _keypoints_b)
-                except Exception:
-                    pass
-                # === [/본문 풍성화] ===
+                # 제목 정규화
+                title = _normalize_title(title, category)
 
                 # 1) INSERT
                 bt_post = service.posts().insert(
@@ -8165,12 +8102,12 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 if not bt_post_id:
                     raise ValueError("No blogger post id from insert()")
 
-                # 2) 클릭 점프 보장 (#post-body) — update
+                # 2) 클릭-점프 보장
                 try:
                     target = (blogger_url.rstrip("/") if blogger_url else "") + "#post-body"
-                    fixed = _ensure_post_body_anchor_fn(html_bt)
-                    fixed = _wrap_first_img_with_link_fn(fixed, target)
-                    fixed = _wrap_first_p_with_link_fn(fixed,   target)
+                    fixed = _ensure_post_body_anchor(html_bt)
+                    fixed = _wrap_first_img_with_link(fixed, target)
+                    fixed = _wrap_first_p_with_link(fixed,   target)
                     service.posts().update(
                         blogId=cfg["blogger"]["blog_id"],
                         postId=bt_post_id,
@@ -8180,10 +8117,15 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                 except Exception as e:
                     print("[WARN] Blogger finalize click-jump failed:", e)
 
-                # 3) 텔레그램 알림
+                # 3) 텔레그램
                 try:
-                    if TELEGRAM_ENABLED_fn():
-                        tg_send_fn(f"✅ Blogger OK: { (blogger_url or '').rstrip('/') }#post-body")
+                    tok=os.environ.get("TELEGRAM_BOT_TOKEN",""); chat=os.environ.get("TELEGRAM_CHAT_ID","")
+                    if tok and chat:
+                        req=urllib.request.Request(f"https://api.telegram.org/bot{tok}/sendMessage",
+                            data=json.dumps({"chat_id":chat,"text":f"✅ Blogger OK: {(blogger_url or '').rstrip('/') }#post-body","disable_web_page_preview":True}).encode(),
+                            headers={"Content-Type":"application/json"})
+                        urllib.request.urlopen(req, timeout=8)
+                        print("[TG] sent: Blogger OK")
                     else:
                         print("[TG skip] token/chat missing")
                 except Exception as te:
@@ -8197,6 +8139,7 @@ def process_generated_post(category, title, body, img_query, seed_kw, cfg, coupa
                     import traceback; traceback.print_exc()
                 except Exception:
                     pass
+       
     # Tistory pack
     html_tis = wrap_first_media_block_with_link(html, "__SELF_URL__")
     pack_path = build_tistory_pack(title, html_tis)
