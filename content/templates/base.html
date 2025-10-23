@@ -7,19 +7,24 @@
 </head>
 <body>
 <style>
+:root { --gap: 16px; }
 .toc a { text-decoration:none; }
 .hero-thumb { cursor:pointer; border-radius:16px; width:100%; height:auto; }
 .section { scroll-margin-top: 80px; }
-.apd-product-grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:16px; }
-.apd-product-card { border:1px solid #eee; border-radius:14px; padding:12px; box-shadow: 0 1px 6px rgba(0,0,0,.05); }
-.apd-product-img { width:100%; border-radius:12px; }
-.apd-product-title { font-weight:700; margin-top:8px; }
-.cite-list { font-size:14px; color:#444; }
+.apd-grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--gap); }
+.table { width:100%; border-collapse: collapse; }
+.table th, .table td { border:1px solid #e5e7eb; padding:8px; text-align:left; }
+.table thead th { background:#f8fafc; }
+.badge { display:inline-block; padding:4px 8px; border-radius:999px; background:#eef2ff; font-size:12px; }
+.note { background:#f9fafb; border:1px dashed #e5e7eb; padding:12px; border-radius:12px; }
 blockquote { border-left: 4px solid #ddd; padding-left:12px; color:#333; }
 hr { margin: 24px 0; }
 .ads-spot { margin: 16px auto; min-height: 120px; }
 figure { margin:0; }
 figcaption { font-size: 13px; color:#666; text-align:center; margin-top:6px; }
+img { max-width:100%; height:auto; border-radius:12px; }
+ul.check { list-style: none; padding-left: 0; }
+ul.check li::before { content: "✓ "; color: #16a34a; }
 </style>
 
 <header>
@@ -73,7 +78,7 @@ figcaption { font-size: 13px; color:#666; text-align:center; margin-top:6px; }
 {% if product_cards %}
   <hr/>
   <h3>추천 제품</h3>
-  <div class="apd-product-grid">
+  <div class="apd-grid">
     {% for card in product_cards %}
       {{ card | safe }}
     {% endfor %}
@@ -82,7 +87,7 @@ figcaption { font-size: 13px; color:#666; text-align:center; margin-top:6px; }
 
 {% if citations %}
   <hr/>
-  <div class="cite-list">
+  <div class="note">
     <b>출처</b>
     <ol>
     {% for c in citations %}
