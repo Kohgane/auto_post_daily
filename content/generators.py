@@ -3,11 +3,20 @@ from slugify import slugify
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from dataclasses import dataclass
 
-from ..crawler.generic_news import crawl_sources
-from ..crawler.product_crawler import summarize_html
-from ..services.maps import embed_map_iframe
-from ..services.schema import article_ldjson, review_ldjson
-from ..utils.cloudinary_rewrite import rewrite_images_to_cloudinary
+from crawler.generic_news import crawl_sources
+from crawler.product_crawler import (
+    extract_open_graph,
+    simple_product_card,
+    summarize_html,
+    build_amazon_url,
+    build_coupang_deeplink,
+)
+from services.maps import embed_map_iframe
+from services.tmdb import pick_from_list as tmdb_pick
+from services.youtube import pick_from_playlist as yt_pick
+from services.google_books import pick_random_by_keyword
+from services.schema import article_ldjson, review_ldjson
+from utils.cloudinary_rewrite import rewrite_images_to_cloudinary
 
 NO_PRODUCT_CARDS = {"music", "movie"}
 
