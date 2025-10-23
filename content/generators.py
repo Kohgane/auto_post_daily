@@ -8,6 +8,9 @@ from crawler.product_crawler import summarize_html, simple_product_card, build_a
 from services.maps import embed_map_iframe
 from services.schema import article_ldjson, review_ldjson
 from services.youtube import pick_from_playlist as yt_pick
+from services.coingecko import fetch_market as cg_market
+from services.exchange import to_usd, usdkrw_rate
+from services.benchmarks import parse_benchmarks
 from utils.cloudinary_rewrite import rewrite_images_to_cloudinary
 
 NO_PRODUCT_CARDS = {"music", "movie"}
@@ -81,11 +84,15 @@ def _table(headers, rows):
         trs.append(f"<tr>{tds}</tr>")
     return f'<table class="table"><thead><tr>{th}</tr></thead><tbody>{"".join(trs)}</tbody></table>'
 
+# ====== Category composers ======
+
 def _music_movie_blocks(category, crawled, yt_item):
+    # mood tags simple heuristic
+    mood = "<span class='badge'>chill</span> <span class='badge'>cinematic</span>" if category=='movie' else "<span class='badge'>energetic</span> <span class='badge'>nostalgic</span>"
     blocks=[]; heads=[]
 
     h1="핵심 한눈에"; heads.append(h1)
-    hero_note = f"<p>오늘의 픽: <b>{_h(yt_item['title'])}</b></p>" if yt_item else "<p>큐레이션 업데이트 중</p>"
+    hero_note = f"<p>오늘의 픽: <b>{_h(yt_item['title'])}</b> · {mood}</p>" if yt_item else "<p>큐레이션 업데이트 중</p>"
     refs = "".join([f'<li><a href="{it["url"]}" target="_blank" rel="nofollow noopener">{it["url"]}</a></li>' for it in crawled[:4]])
     blocks.append(Block(h1, hero_note + ("<ul>"+refs+"</ul>" if refs else "")))
 
@@ -116,22 +123,41 @@ def _travel_kcafe_blocks(category, crawled, map_query):
         s = summarize_html(it["html"], max_len=900); summ.append(f"<p>{s}</p>")
     blocks.append(Block(h2, ("".join(summ) if summ else "<p>요약 업데이트 중</p>")))
 
+    # budget calculator
+    nights = int(os.environ.get("TRAVEL_NIGHTS","3"))
+    daily_transport = int(os.environ.get("TRAVEL_TRANSPORT_KRW","15000"))
+    daily_food = int(os.environ.get("TRAVEL_FOOD_KRW","30000"))
+    daily_ticket = int(os.environ.get("TRAVEL_TICKET_KRW","10000"))
+    daily_misc = int(os.environ.get("TRAVEL_MISC_KRW","10000"))
+    total_krw = nights*(daily_transport+daily_food+daily_ticket+daily_misc)
+    total_usd = to_usd(total_krw)
+
     h3="예산 가이드"; heads.append(h3)
     rows=[
-        ("교통", "₩", "지하철/버스 기준 1일권 고려"),
-        ("식비", "₩", "현지 인기 카페/맛집 중심"),
-        ("입장료", "₩", "주요 명소 패스 비교"),
-        ("기타", "₩", "심부름/기념품/팁"),
+        ("교통 (1일)", f"{daily_transport:,}₩ (~${to_usd(daily_transport)})","지하철/버스 1일권 고려"),
+        ("식비 (1일)", f"{daily_food:,}₩ (~${to_usd(daily_food)})","현지 인기 카페/맛집 중심"),
+        ("입장료 (1일)", f"{daily_ticket:,}₩ (~${to_usd(daily_ticket)})","주요 명소 패스 비교"),
+        ("기타 (1일)", f"{daily_misc:,}₩ (~${to_usd(daily_misc)})","심부름/기념품/팁"),
+        ("합계", f"{total_krw:,}₩ (~${total_usd})", f"{nights}일")
     ]
     table = _table(["항목","예산","메모"], rows)
-    blocks.append(Block(h3, table))
+    note = f"<p class='note'>환율 가정: 1 USD ≈ {usdkrw_rate():,.0f}₩ (env: EXCHANGE_USDKRW)</p>"
+    blocks.append(Block(h3, table + note))
 
-    h4="체크리스트"; heads.append(h4)
+    # simple itinerary
+    h4="간단 일정표"; heads.append(h4)
+    days_html = []
+    for d in range(1, nights+1):
+        poi = (crawled[d-1]["url"] if d-1 < len(crawled) else f"{category} spot {d}")
+        days_html.append(f"<p><b>Day {d}</b> — 추천 포인트: <a target='_blank' href='{poi}'>링크</a></p>")
+    blocks.append(Block(h4, "".join(days_html)))
+
+    h5="체크리스트"; heads.append(h5)
     checks="<ul class='check'><li>운영시간/휴무일 확인</li><li>피크타임 회피 루트</li><li>현금/교통카드/심카드</li></ul>"
-    blocks.append(Block(h4, checks))
+    blocks.append(Block(h5, checks))
     return blocks, heads
 
-def _tech_crypto_blocks(category, crawled):
+def _tech_blocks(category, crawled):
     blocks=[]; heads=[]
     h1="핵심 링크"; heads.append(h1)
     refs = "".join([f'<li><a href="{it["url"]}" target="_blank" rel="nofollow noopener">{it["url"]}</a></li>' for it in crawled[:6]])
@@ -143,23 +169,47 @@ def _tech_crypto_blocks(category, crawled):
         s = summarize_html(it["html"], max_len=900); summ.append(f"<p>{s}</p>")
     blocks.append(Block(h2, ("".join(summ) if summ else "<p>요약 업데이트 중</p>")))
 
-    h3="비교 요약"; heads.append(h3)
-    comp = _table(
-        ["항목","옵션 A","옵션 B","비고"],
-        [["성능","▲","△","벤치/테스트링크 참조"],
-         ["비용","△","▲","구독/트랜잭션비"],
-         ["배포난이도","△","▲","런타임/인프라"]]
-    )
-    blocks.append(Block(h3, comp))
+    # benchmark standardization
+    benches = parse_benchmarks(os.environ.get("BENCHMARK_JSON"))
+    if benches:
+        h3="벤치마크 표준화"; heads.append(h3)
+        rows = []
+        for b in benches:
+            rows.append([_h(b.get("name","-")), _h(b.get("cpu","-")), _h(b.get("gpu","-")), str(b.get("latency_ms","-")), _h(b.get("cost","-")), _h(b.get("notes",""))])
+        blocks.append(Block(h3, _table(["모델","CPU","GPU","Latency(ms)","Cost","비고"], rows)))
+    else:
+        h3="장단점/리스크"; heads.append(h3)
+        blocks.append(Block(h3, "<ul><li>장점: 생산성/확장성/유지보수성</li><li>리스크: 러닝코스트/속도/의존성</li></ul>"))
+    return blocks, heads
 
-    h4="리스크 매트릭스"; heads.append(h4)
-    risk = _table(
-        ["리스크","영향","가능성","대응"],
-        [["규제/정책 변화","높음","중간","모니터링 & 롤백 플랜"],
-         ["의존성 보안","중간","중간","SCA & 패치 창구"],
-         ["성능 퇴화","중간","높음","벤치 자동화/알람"]]
-    )
-    blocks.append(Block(h4, risk))
+def _crypto_blocks(category, crawled):
+    blocks=[]; heads=[]
+    h1="핵심 링크"; heads.append(h1)
+    refs = "".join([f'<li><a href="{it["url"]}" target="_blank" rel="nofollow noopener">{it["url"]}</a></li>' for it in crawled[:6]])
+    blocks.append(Block(h1, "<ul>"+(refs or "<li>자료 수집 중</li>")+"</ul>"))
+
+    # on-chain snapshot (coingecko)
+    coin_id = os.environ.get("CRYPTO_COIN_ID","bitcoin")
+    m = cg_market(coin_id, "usd")
+    if m:
+        h2="온체인 스냅샷"; heads.append(h2)
+        rows = [
+            ("가격(USD)", f"${m['price']:,}"),
+            ("시가총액", f"${m['market_cap']:,}"),
+            ("24h 거래량", f"${m['volume_24h']:,}"),
+            ("유통량", f"{m['circ_supply']:,}"),
+            ("24h 변동", f"{m['change_24h']:.2f}%"),
+        ]
+        blocks.append(Block(h2, _table(["지표","값"], rows)))
+    else:
+        h2="온체인 스냅샷"; heads.append(h2)
+        blocks.append(Block(h2, "<p>API 제한으로 실시간 지표를 불러오지 못했어요. 잠시 후 자동 재시도됩니다.</p>"))
+
+    h3="요약/리스크"; heads.append(h3)
+    summ=[]
+    for it in crawled[:3]:
+        s = summarize_html(it["html"], max_len=600); summ.append(f"<p>{s}</p>")
+    blocks.append(Block(h3, ("".join(summ) if summ else "<p>요약 업데이트 중</p>")))
     return blocks, heads
 
 def _books_blocks(category, crawled):
@@ -167,13 +217,18 @@ def _books_blocks(category, crawled):
     h1="핵심 인용"; heads.append(h1)
     quotes = []
     for it in crawled[:3]:
-        s = summarize_html(it["html"], max_len=400)
+        s = summarize_html(it["html"], max_len=300)
         quotes.append(f"<blockquote>{s}</blockquote>")
     blocks.append(Block(h1, "".join(quotes) or "<p>인용 수집 중</p>"))
 
     h2="이 책이 맞는 독자"; heads.append(h2)
-    blocks.append(Block(h2, "<ul class='check'><li>개념 정리보다 사례를 좋아하는 독자</li><li>요약보다 원문을 선호하는 독자</li></ul>"))
+    blocks.append(Block(h2, "<ul class='check'><li>사례 중심의 학습을 선호</li><li>핵심만 빠르게 훑고 싶은 독자</li></ul>"))
+
+    h3="빠른 개요"; heads.append(h3)
+    blocks.append(Block(h3, "<ul><li>문제 정의 → 접근법 → 사례</li><li>핵심 개념과 도구</li></ul>"))
     return blocks, heads
+
+# ====== build_post ======
 
 def build_post(category:str, cfg:dict)->dict:
     cat_cfg=(cfg or {}).get("categories", {}).get(category, {})
@@ -193,8 +248,10 @@ def build_post(category:str, cfg:dict)->dict:
         blocks, heads = _travel_kcafe_blocks(category, crawled, cfg.get("map_query"))
     elif category == "books":
         blocks, heads = _books_blocks(category, crawled)
+    elif category == "crypto":
+        blocks, heads = _crypto_blocks(category, crawled)
     else:
-        blocks, heads = _tech_crypto_blocks(category, crawled)
+        blocks, heads = _tech_blocks(category, crawled)
 
     citations = [{"title": it["url"], "url": it["url"]} for it in crawled[:8]]
     hero = _hero_from(crawled, yt_item)
