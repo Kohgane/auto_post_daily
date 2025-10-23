@@ -1,8 +1,0 @@
----
-title: 2025 Fashion Trends
-slug: fashion-trends-2025
-category: fashion
-tags: [style, fashion, outfit]
----
-
-올해의 패션 키워드는 "지속가능성"과 "개성 표현"입니다. (본문…)

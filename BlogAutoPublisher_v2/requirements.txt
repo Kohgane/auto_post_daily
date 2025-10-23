@@ -1,7 +1,0 @@
-requests
-PyYAML
-python-frontmatter
-markdown
-cloudinary
-google-auth-oauthlib
-google-api-python-client

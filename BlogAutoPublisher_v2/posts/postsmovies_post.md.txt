@@ -1,8 +1,0 @@
----
-title: Top 5 Comfort Movies
-slug: top-5-comfort-movies
-category: movies
-tags: [cinema, weekend, relax]
----
-
-마음이 쉬어가는 시간에 보기 좋은 영화 5편. (본문…)

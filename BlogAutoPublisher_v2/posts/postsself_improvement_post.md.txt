@@ -1,8 +1,0 @@
----
-title: Tiny Habits for Big Change
-slug: tiny-habits-big-change
-category: self-improvement
-tags: [habits, productivity, mindset]
----
-
-작은 습관이 큰 변화를 만듭니다. (본문…)
