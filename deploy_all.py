@@ -7,6 +7,7 @@ from utils.cloudinary_uploader import init_from_env
 from publishers.wordpress_rest import publish as wp_publish
 from publishers.blogger_v3 import publish as blogger_publish
 from utils.rotator import pick_rotating_category
+from utils.notifier import notify_telegram, notify_email
 
 BASE = pathlib.Path(__file__).parent
 
@@ -66,6 +67,39 @@ def main():
                 print("[Blogger] Posted:", res.get("url"))
             except Exception as e:
                 print("[Blogger] ERROR", e, file=sys.stderr)
+
+wp_link = None
+blogger_link = None
+
+# WordPress
+try:
+    res = wp_publish(wp_url, wp_user, wp_app, post["title"], post["html"], status="publish")
+    wp_link = res.get("link")
+    print("[WP] Posted:", wp_link)
+except Exception as e:
+    print("[WP] ERROR", e, file=sys.stderr)
+
+# Blogger
+try:
+    res = blogger_publish(blog_id, post["title"], post["html"], is_draft=False)
+    blogger_link = res.get("url")
+    print("[Blogger] Posted:", blogger_link)
+except Exception as e:
+    # BLOGGER_OAUTH_MISSING 은 “건너뜀”으로 간주해 메시지로만 알림
+    msg = str(e)
+    if "BLOGGER_OAUTH_MISSING" in msg:
+        print("[Blogger] SKIPPED: OAuth secrets missing")
+    else:
+        print("[Blogger] ERROR", e, file=sys.stderr)
+
+# ---- 알림 보냄 (성공/실패 모두) ----
+summary = [f"Category: {category}", f"Title: {post['title']}"]
+summary.append(f"WP: {wp_link or 'ERROR'}")
+summary.append(f"Blogger: {blogger_link or 'SKIPPED (OAuth missing)' if 'BLOGGER_REFRESH_TOKEN' not in os.environ else (blogger_link or 'ERROR')}")
+body = "\n".join(summary)
+
+notify_telegram("✅ AutoPoster Result\n" + body if wp_link or blogger_link else "❌ AutoPoster FAILED\n" + body)
+notify_email(("AutoPoster OK" if (wp_link or blogger_link) else "AutoPoster FAILED"), body)
 
 if __name__ == "__main__":
     try:
