@@ -10,6 +10,24 @@ from ..services.tmdb import pick_from_list as tmdb_pick
 from ..services.youtube import pick_from_playlist as yt_pick
 from ..services.google_books import pick_random_by_keyword
 
+# 맨 위 near imports 아래에 예외 카테고리 지정
+NO_PRODUCT_CARDS = {"music", "movie"}
+
+def build_post(category:str, cfg:dict)->dict:
+    ...
+    products = cfg.get("products") or []
+    # 음악/영화에는 제품카드 숨김
+    product_cards = _compose_product_cards(products) if (products and category not in NO_PRODUCT_CARDS) else []
+    ...
+    html = tpl.render(
+        ...
+        # review_mode는 이제 광고 로드와 무관. 필요하면 다른 용도로 사용.
+        review_mode=review_mode,
+        adsense_client=os.environ.get("ADSENSE_CLIENT"),
+        adsense_slot=os.environ.get("ADSENSE_SLOT"),
+    )
+
+
 @dataclass
 class Block:
     heading: str
