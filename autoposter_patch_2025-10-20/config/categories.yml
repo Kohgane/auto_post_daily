@@ -1,0 +1,39 @@
+# Rules per category
+travel:
+  needs_map: true
+  review_mode: false
+  image_query_keys: ["neighborhood", "landmark", "local cafe"]
+  crawl_sources:
+    - "https://www.timeout.com/"
+    - "https://www.lonelyplanet.com/"
+kcafe:
+  needs_map: true
+  review_mode: true
+  image_query_keys: ["signature drink", "interior"]
+  crawl_sources:
+    - "https://magazine.contenta.co/"
+    - "https://blog.naver.com/"
+music:
+  list_source: "youtube_playlist"
+  review_mode: true
+  needs_map: false
+movie:
+  list_source: "tmdb_list"
+  review_mode: true
+  needs_map: false
+books:
+  list_source: "google_books"
+  review_mode: true
+  needs_map: false
+tech:
+  review_mode: false
+  needs_map: false
+  crawl_sources:
+    - "https://www.theverge.com/"
+    - "https://arstechnica.com/"
+crypto:
+  review_mode: false
+  needs_map: false
+  crawl_sources:
+    - "https://www.coindesk.com/"
+    - "https://cointelegraph.com/"

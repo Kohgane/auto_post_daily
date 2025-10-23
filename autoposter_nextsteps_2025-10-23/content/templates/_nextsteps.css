@@ -1,0 +1,5 @@
+/* NEXTSTEPS: small polish */
+:root { --r: 16px; --sh: 0 8px 24px rgba(0,0,0,.06); }
+.hero-thumb { border-radius: var(--r); box-shadow: var(--sh); }
+.apd-product-card { border-radius: var(--r); box-shadow: var(--sh); }
+.toc a:hover { text-decoration: underline; }
