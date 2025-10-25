@@ -18,6 +18,8 @@ from services.costing import monthly_cost_table
 from services.presets import (get_benchmark_json, get_volume_tokens_per_day, get_cost_days, get_crypto_coin_id, get_crypto_protocol_slug)
 from services.random_mix import pick_small_goods, PHOTO_SEEDS
 from utils.cloudinary_rewrite import rewrite_images_to_cloudinary
+from services.products import pick_products_for_category, render_product_cards
+
 try:
     from services.coingecko_detail import fetch_detail as cg_detail
 except Exception:
@@ -219,24 +221,37 @@ def build_post(category:str, cfg:dict)->dict:
     cat_cfg=(cfg or {}).get("categories", {}).get(category, {})
     seeds = _default_seeds(category, cat_cfg)
     yt_item=None
-    if category in {"music","movie"}:
-        try: yt_item = yt_pick(os.environ.get("YOUTUBE_PLAYLIST_ID"))
-        except Exception: yt_item=None
+    # --- title/subtitle ---
+    if category in {"music","movie"} and yt_item and yt_item.get("title"):
+        base = yt_item["title"]
+    elif crawled:
+        # 첫 문서의 타이틀/og:title에서 후보
+        try:
+            og = extract_open_graph(crawled[0]["html"], crawled[0]["url"])
+            base = og.get("title") or category.capitalize()
+        except Exception:
+            base = category.capitalize()
+    else:
+        base = category.capitalize()
     crawled = crawl_sources(seeds, limit=8, env_prefix=category) if seeds else []
     if category in {"music","movie"}:
-        blocks, heads = _music_movie(category, crawled, yt_item)
+        title = f"{base} — 한 번에 훑는 리뷰"
+        subtitle = "좋았던 점/아쉬운 점/한줄평 · 출처표시 · 사람냄새"
+    elif category in {"tech","crypto"}:
+        title = f"{base} — 핵심만 뽑은 인사이트 & 지표"
+        subtitle = "요약/근거 · 온체인/벤치/비용추정 · 내 생각"
+    elif category in {"books"}:
+        title = f"{base} — 오늘 바로 써먹는 가이드"
+        subtitle = "핵심 인용 · 이 책이 맞는 독자 · 빠른 개요 · 출처"
+    else:
+        title = f"{base} — 오늘 바로 써먹는 가이드"
+        subtitle = "풍성한 본문 · 출처표시 · 객관/주관 밸런스"
     elif category == "photo":
         blocks, heads = _photo(category, crawled)
     elif category in {"travel","kcafe"}:
         # Keep earlier travel/kcafe enrichment from previous patch;
         # simple fallback to avoid duplication if templates missing
         blocks, heads = _books("books", crawled)
-    elif category == "books":
-        blocks, heads = _books(category, crawled)
-    elif category == "crypto":
-        blocks, heads = _crypto(category, crawled)
-    elif category == "tech":
-        blocks, heads = _tech(category, crawled)
     elif category in {"fashion","kbeauty"}:
         blocks, heads = _fashion_kbeauty(category, crawled)
     else:
@@ -251,6 +266,9 @@ def build_post(category:str, cfg:dict)->dict:
     hero = _hero_from(crawled, yt_item)
     products = cfg.get("products") or []
     product_cards = []
+    if category not in NO_PRODUCT_CARDS:
+        products = pick_products_for_category(category, crawled, limit=6)
+        product_cards = render_product_cards(products)
     mix_small = (random.random() < 0.35) and category not in {"music","movie"}
     if mix_small and not products:
         products = pick_small_goods(k=2)
