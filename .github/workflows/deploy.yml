@@ -94,6 +94,11 @@ jobs:
           CRAWL_MIN_CHARS: ${{ vars.CRAWL_MIN_CHARS }}
           CRAWL_REQUIRE_IMAGE: ${{ vars.CRAWL_REQUIRE_IMAGE }}
           CRAWL_WHITELIST: ${{ vars.CRAWL_WHITELIST }}
+          # Crypto
+          CRYPTO_SELECT_MODE: ${{ vars.CRYPTO_SELECT_MODE }}
+          CRYPTO_COIN_IDS: ${{ vars.CRYPTO_COIN_IDS }}
+          CRYPTO_PROTOCOL_SLUGS: ${{ vars.CRYPTO_PROTOCOL_SLUGS }}
+
         run: |
           echo "[RUN] APPLY=$APPLY  CATEGORY=$CATEGORY"
           python deploy_all.py "$CATEGORY"
