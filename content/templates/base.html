@@ -1,106 +1,105 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ko">
 <head>
-<meta charset="utf-8"/>
-<meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>{{ title }}</title>
+  <meta charset="utf-8">
+  <title>{{ title }}</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {% if json_ld %}<script type="application/ld+json">{{ json_ld | safe }}</script>{% endif %}
+  <meta property="og:title" content="{{ title }}">
+  <meta property="og:description" content="{{ subtitle }}">
+  <meta property="og:image" content="{{ hero_image_url }}">
+  <meta name="twitter:card" content="summary_large_image">
+  <style>
+    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;line-height:1.65;margin:0;padding:0}
+    header{padding:28px 20px;background:#111;color:#fff}
+    header h1{margin:0 0 6px;font-size:28px}
+    header p{margin:0;opacity:.9}
+    .wrap{max-width:880px;margin:24px auto;padding:0 16px}
+    .hero{margin:16px 0}
+    .hero img{width:100%;height:auto;border-radius:12px}
+    .toc{background:#f7f7f8;border:1px solid #eee;border-radius:12px;padding:14px 16px;margin:18px 0}
+    .toc h3{margin:.2rem 0 .6rem;font-size:16px}
+    .toc ul{margin:0;padding-left:18px}
+    .toc a{text-decoration:none}
+    h2{margin:28px 0 10px;font-size:22px}
+    .apd-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+    .apd-grid img{width:100%;border-radius:10px}
+    .product-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin:22px 0}
+    .card{border:1px solid #eee;border-radius:12px;padding:12px}
+    .card img{width:100%;height:auto;border-radius:10px}
+    .table{width:100%;border-collapse:collapse}
+    .table th,.table td{border:1px solid #eee;padding:8px;text-align:left}
+    footer{margin:32px 0 20px;color:#666;font-size:14px}
+    .ads{margin:18px 0;text-align:center}
+    .check li{list-style:"✔ " inside}
+  </style>
 </head>
 <body>
-<style>
-:root { --gap: 16px; }
-.toc a { text-decoration:none; }
-.hero-thumb { cursor:pointer; border-radius:16px; width:100%; height:auto; }
-.section { scroll-margin-top: 80px; }
-.apd-grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--gap); }
-.table { width:100%; border-collapse: collapse; }
-.table th, .table td { border:1px solid #e5e7eb; padding:8px; text-align:left; }
-.table thead th { background:#f8fafc; }
-.badge { display:inline-block; padding:4px 8px; border-radius:999px; background:#eef2ff; font-size:12px; }
-.note { background:#f9fafb; border:1px dashed #e5e7eb; padding:12px; border-radius:12px; }
-blockquote { border-left: 4px solid #ddd; padding-left:12px; color:#333; }
-hr { margin: 24px 0; }
-.ads-spot { margin: 16px auto; min-height: 120px; }
-figure { margin:0; }
-figcaption { font-size: 13px; color:#666; text-align:center; margin-top:6px; }
-img { max-width:100%; height:auto; border-radius:12px; }
-ul.check { list-style: none; padding-left: 0; }
-ul.check li::before { content: "✓ "; color: #16a34a; }
-</style>
-
 <header>
-  <a href="#section-1">
-    <img class="hero-thumb" src="{{ hero_image_url }}" alt="{{ title }} thumbnail" loading="lazy"/>
-  </a>
-  <h1>{{ title }}</h1>
-  <p>{{ subtitle }}</p>
-  <nav class="toc">
-    <b>본문 바로가기:</b>
-    {% for i, h in enumerate(headings, start=1) %}
-      <a href="#section-{{ i }}">{{ h }}</a>{% if not loop.last %} · {% endif %}
-    {% endfor %}
-  </nav>
+  <div class="wrap">
+    <h1>{{ title }}</h1>
+    <p>{{ subtitle }}</p>
+  </div>
 </header>
 
-{% if adsense_client and adsense_slot %}
-<div class="ads-spot">
-  <ins class="adsbygoogle"
-       style="display:block; text-align:center;"
-       data-ad-layout="in-article"
-       data-ad-format="fluid"
-       data-ad-client="{{ adsense_client }}"
-       data-ad-slot="{{ adsense_slot }}"></ins>
-  <script>(adsbygoogle = window.adsbygoogle || []).push({});</script>
-</div>
-{% endif %}
+<main class="wrap">
+  {% if hero_image_url %}
+  <div class="hero"><img src="{{ hero_image_url }}" alt=""></div>
+  {% endif %}
 
-{% for i, block in enumerate(content_blocks, start=1) %}
-  <section id="section-{{ i }}" class="section">
-    <h2>{{ block.heading }}</h2>
-    {{ block.html | safe }}
-    {% if block.embed_map %}
-      <div>{{ block.embed_map | safe }}</div>
-    {% endif %}
-  </section>
+  <!-- 목차: 썸네일/문단 클릭 시 본문 이동 -->
+  {% if headings and headings|length>0 %}
+  <nav class="toc">
+    <h3>바로가기</h3>
+    <ul>
+      {% for h in headings %}
+      <li><a href="#sec-{{ loop.index }}">{{ h }}</a></li>
+      {% endfor %}
+    </ul>
+  </nav>
+  {% endif %}
 
-  {% if i == 2 and adsense_client and adsense_slot %}
-  <div class="ads-spot">
-    <ins class="adsbygoogle"
-         style="display:block; text-align:center;"
-         data-ad-layout="in-article"
-         data-ad-format="fluid"
-         data-ad-client="{{ adsense_client }}"
-         data-ad-slot="{{ adsense_slot }}"></ins>
-    <script>(adsbygoogle = window.adsbygoogle || []).push({});</script>
+  <!-- 본문 섹션 -->
+  {% for blk in content_blocks %}
+    <h2 id="sec-{{ loop.index }}">{{ blk.heading }}</h2>
+    <section>{{ blk.html | safe }}</section>
+  {% endfor %}
+
+  <!-- 추천 제품 카드 (리뷰형 제외) -->
+  {% if product_cards and product_cards|length>0 %}
+  <h2 id="sec-products">추천 제품</h2>
+  <div class="product-grid">
+    {% for c in product_cards %}
+      <div class="card">{{ c | safe }}</div>
+    {% endfor %}
   </div>
   {% endif %}
-{% endfor %}
 
-{% if product_cards %}
-  <hr/>
-  <h3>추천 제품</h3>
-  <div class="apd-grid">
-    {% for card in product_cards %}
-      {{ card | safe }}
-    {% endfor %}
-  </div>
-{% endif %}
+  <!-- 애드센스 (모든 주제, 음악/영화는 추천제품 없이 애드센스만) -->
+  {% if adsense_client and adsense_slot %}
+    <div class="ads">
+      <ins class="adsbygoogle"
+           style="display:block"
+           data-ad-client="{{ adsense_client }}"
+           data-ad-slot="{{ adsense_slot }}"
+           data-ad-format="auto"
+           data-full-width-responsive="true"></ins>
+      <script>(adsbygoogle=window.adsbygoogle||[]).push({});</script>
+      <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"></script>
+    </div>
+  {% endif %}
 
-{% if citations %}
-  <hr/>
-  <div class="note">
-    <b>출처</b>
-    <ol>
-    {% for c in citations %}
-      <li><a href="{{ c.url }}" target="_blank" rel="nofollow noopener">{{ c.title }}</a></li>
-    {% endfor %}
-    </ol>
-  </div>
-{% endif %}
-
-{% if json_ld %}
-<script type="application/ld+json">
-{{ json_ld | safe }}
-</script>
-{% endif %}
+  <!-- 출처 -->
+  {% if citations and citations|length>0 %}
+  <footer>
+    <strong>출처</strong>
+    <ul>
+      {% for c in citations %}
+        <li><a href="{{ c.url }}" target="_blank" rel="nofollow noopener">{{ c.title }}</a></li>
+      {% endfor %}
+    </ul>
+  </footer>
+  {% endif %}
+</main>
 </body>
 </html>
