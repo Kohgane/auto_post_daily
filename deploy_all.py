@@ -8,6 +8,8 @@ from publishers.wordpress_rest import publish as wp_publish
 from publishers.blogger_v3 import publish as blogger_publish
 from utils.rotator import pick_rotating_category
 from utils.notifier import notify_telegram, notify_email  # 반드시 존재해야 함
+from utils.notifier import notify_start, notify_success, notify_failure
+
 
 BASE = pathlib.Path(__file__).parent
 
@@ -25,6 +27,7 @@ def main():
     # ----------- 기본 env/플래그 -----------
     APPLY = os.environ.get("APPLY","false").lower() == "true"
     BLOGGER_PUBLISH = os.environ.get("BLOGGER_PUBLISH","false").lower() == "true"
+    notify_start(os.environ.get("CATEGORY","auto"), os.environ.get("APPLY","false"))
 
     arg_cat = (sys.argv[1] if len(sys.argv)>1 else "").lower()
     category = pick_rotating_category() if (not arg_cat or arg_cat == "auto") else arg_cat
@@ -90,8 +93,12 @@ def main():
                         print("[Blogger] ERROR", e, file=sys.stderr)
 
     except Exception:
+        import traceback
+        notify_failure("Pipeline error", traceback.format_exc())
         traceback.print_exc()
         errors.append("TOPLEVEL: " + traceback.format_exc())
+    notify_success([f"Category: {category}", f"Title: {post['title']}", f"WP: {wp_url or '-'}", f"Blogger: {blog_url or '-'}"])
+
 
     # ----------- 알림(성공/실패 모두) -----------
     summary_lines = [
