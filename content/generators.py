@@ -18,6 +18,11 @@ from services.costing import monthly_cost_table
 from services.presets import (get_benchmark_json, get_volume_tokens_per_day, get_cost_days, get_crypto_coin_id, get_crypto_protocol_slug)
 from services.random_mix import pick_small_goods, PHOTO_SEEDS
 from utils.cloudinary_rewrite import rewrite_images_to_cloudinary
+try:
+    from services.coingecko_detail import fetch_detail as cg_detail
+except Exception:
+    def cg_detail(_coin_id): return {}
+
 
 NO_PRODUCT_CARDS = {"music", "movie"}
 
