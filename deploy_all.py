@@ -26,13 +26,53 @@ def get_today_slug():
     return datetime.now(kst).strftime("%Y-%m-%d")
 
 def main():
+    import os, sys, traceback
+    from utils.notifier import notify_start, notify_success, notify_failure, notify_telegram
+
+    category = os.environ.get("CATEGORY", "auto")
+    APPLY = str(os.environ.get("APPLY", "false")).lower() == "true"
+
+    notify_start(category, str(APPLY).lower())
+
+    # 항상 먼저 초기화
+    post = None
+    wp_link = None
+    blogger_link = None
+    errors = []
+
+    # ----- 1) 포스트 생성 -----
+    try:
+        cfg = {}  # 필요 시 카테고리별 오버라이드
+        post = build_post(category, cfg)
+    except Exception as e:
+        errors.append(f"Build: {e}")
+        notify_failure("Build failed", traceback.format_exc())
+
+    # ----- 2) 게시 (post가 있을 때만) -----
+    if post and APPLY:
+        # (여기에 WP/Blogger 게시 코드: 예외시 errors.append(...) 유지)
+        pass
+    elif not post:
+        print("[Publish] SKIP: post build failed", file=sys.stderr)
+
+    # ----- 3) 요약 알림 -----
+    title_safe = (post or {}).get("title") or "(no title)"
+    summary = [
+        f"Category: {category}",
+        f"Title: {title_safe}",
+        f"WP: {wp_link or '-'}",
+        f"Blogger: {blogger_link or '-'}",
+    ]
+    if errors:
+        summary.append("Errors:")
+        summary += [f" - {e}" for e in errors]
+
+    # post가 없어도 성공 알림은 보내되, 실패는 위에서 이미 notify_failure로 보냄
+    notify_success(summary)
     # ----------- 기본 env/플래그 -----------
-    APPLY = os.environ.get("APPLY","false").lower() == "true"
     BLOGGER_PUBLISH = os.environ.get("BLOGGER_PUBLISH","false").lower() == "true"
-    notify_start(os.environ.get("CATEGORY","auto"), os.environ.get("APPLY","false"))
 
     arg_cat = (sys.argv[1] if len(sys.argv)>1 else "").lower()
-    category = pick_rotating_category() if (not arg_cat or arg_cat == "auto") else arg_cat
 
     # 미리 초기화(예외 나도 아래서 안전하게 참조)
     wp_url = os.environ.get("WP_SITE_URL") or ""
