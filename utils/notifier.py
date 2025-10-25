@@ -1,35 +1,46 @@
 # utils/notifier.py
-import os, smtplib, ssl, json, urllib.request
+import os, urllib.parse, urllib.request
 
-def notify_telegram(text: str):
+def _tg_send(token: str, chat_id: str, text: str) -> tuple[bool, str]:
+    api = f"https://api.telegram.org/bot{token}/sendMessage"
+    payload = {
+        "chat_id": chat_id,
+        "text": text[:3900],
+        "disable_web_page_preview": True,
+        "parse_mode": "HTML",
+    }
+    data = urllib.parse.urlencode(payload).encode("utf-8")
+    req = urllib.request.Request(api, data=data, headers={"Content-Type": "application/x-www-form-urlencoded"})
+    try:
+        with urllib.request.urlopen(req, timeout=12) as resp:
+            return True, resp.read().decode("utf-8")
+    except Exception as e:
+        return False, str(e)
+
+def _enabled():
     token = os.environ.get("TELEGRAM_BOT_TOKEN")
-    chat_id = os.environ.get("TELEGRAM_CHAT_ID")
-    if not (token and chat_id): return
-    url = f"https://api.telegram.org/bot{token}/sendMessage"
-    data = json.dumps({"chat_id": chat_id, "text": text, "disable_web_page_preview": True}).encode("utf-8")
-    req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=20) as _:
-        pass
+    chat = os.environ.get("TELEGRAM_CHAT_ID")
+    return bool(token and chat), token, chat
 
-def notify_email(subject: str, body: str):
-    host = os.environ.get("SMTP_HOST")
-    port = int(os.environ.get("SMTP_PORT") or "0")
-    user = os.environ.get("SMTP_USERNAME")
-    pw   = os.environ.get("SMTP_PASSWORD")
-    to   = os.environ.get("EMAIL_TO")
-    if not (host and port and user and pw and to): return
+def notify_start(category: str, apply: str):
+    on, token, chat = _enabled()
+    if not on: 
+        print("[Notify] SKIP telegram (missing TELEGRAM_BOT_TOKEN/CHAT_ID)")
+        return
+    _tg_send(token, chat, f"🚀 <b>AutoPoster</b> run started\nCategory: <b>{category}</b>  APPLY: <b>{apply}</b>")
 
-    msg = f"From: AutoPoster <{user}>\r\nTo: {to}\r\nSubject: {subject}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{body}"
-    ctx = ssl.create_default_context()
-    if port == 465:
-        with smtplib.SMTP_SSL(host, port, context=ctx, timeout=25) as s:
-            s.login(user, pw)
-            s.sendmail(user, [to], msg.encode("utf-8", errors="ignore"))
-    else:
-        with smtplib.SMTP(host, port, timeout=25) as s:
-            try:
-                s.starttls(context=ctx)
-            except Exception:
-                pass
-            s.login(user, pw)
-            s.sendmail(user, [to], msg.encode("utf-8", errors="ignore"))
+def notify_success(summary_lines: list[str]):
+    on, token, chat = _enabled()
+    if not on: 
+        print("[Notify] SKIP telegram (missing TELEGRAM_BOT_TOKEN/CHAT_ID)")
+        return
+    body = "\n".join(summary_lines)
+    _tg_send(token, chat, f"✅ <b>AutoPoster Success</b>\n{body}")
+
+def notify_failure(error_title: str, details: str = ""):
+    on, token, chat = _enabled()
+    if not on: 
+        print("[Notify] SKIP telegram (missing TELEGRAM_BOT_TOKEN/CHAT_ID)")
+        return
+    details = (details or "")[:1500]
+    _tg_send(token, chat, f"❌ <b>AutoPoster Failed</b>\n<b>{error_title}</b>\n<pre>{details}</pre>")
