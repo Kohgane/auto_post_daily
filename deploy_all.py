@@ -28,6 +28,26 @@ def get_today_slug():
 def main():
     import os, sys, traceback
     from utils.notifier import notify_start, notify_success, notify_failure, notify_telegram
+    from datetime import datetime
+
+    # ---------- 저장 경로 ----------
+    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+    OUT_DIR = os.path.join(BASE_DIR, "out")
+    os.makedirs(OUT_DIR, exist_ok=True)
+    date_str = datetime.now().strftime("%Y-%m-%d")
+
+    # ---------- 파일 생성 ----------
+    if post:
+        slug = (post.get("slug") or "post").strip()
+        html_out = post.get("html")
+        if not isinstance(html_out, str):
+            html_out = str(html_out)
+        out_path = os.path.join(OUT_DIR, f"{date_str}-{slug}.html")
+        with open(out_path, "w", encoding="utf-8") as f:
+            f.write(html_out)
+        print("[OK] Generated:", out_path, f" (category={category})")
+    else:
+        errors.append("Post build failed: no HTML output")
 
     category = os.environ.get("CATEGORY", "auto")
     APPLY = str(os.environ.get("APPLY", "false")).lower() == "true"
