@@ -102,9 +102,16 @@ def main():
         out_dir = BASE/"out"
         out_dir.mkdir(exist_ok=True, parents=True)
         html_path = out_dir/f"{get_today_slug()}-{post['slug']}.html"
-        with open(html_path, "w", encoding='utf-8') as f:
-            f.write(post["html"])
-        print(f"[OK] Generated: {html_path}  (category={category})")
+        
+        out_path = os.path.join(OUT_DIR, f"{date_str}-{post['slug']}.html")
+        html_out = post.get("html")
+
+        if not isinstance(html_out, str):
+            html_out = str(html_out)
+
+        with open(out_path, "w", encoding="utf-8") as f:
+            f.write(html_out)
+        print("[OK] Generated:", out_path, f" (category={category})")
 
         # ----------- 게시 -----------
         if not APPLY:
