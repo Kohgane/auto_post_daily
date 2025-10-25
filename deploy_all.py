@@ -27,55 +27,65 @@ def get_today_slug():
 
 def main():
     import os, sys, traceback
-    from utils.notifier import notify_start, notify_success, notify_failure, notify_telegram
     from datetime import datetime
-
-    # ---------- 저장 경로 ----------
-    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-    OUT_DIR = os.path.join(BASE_DIR, "out")
-    os.makedirs(OUT_DIR, exist_ok=True)
-    date_str = datetime.now().strftime("%Y-%m-%d")
-
-    # ---------- 파일 생성 ----------
-    if post:
-        slug = (post.get("slug") or "post").strip()
-        html_out = post.get("html")
-        if not isinstance(html_out, str):
-            html_out = str(html_out)
-        out_path = os.path.join(OUT_DIR, f"{date_str}-{slug}.html")
-        with open(out_path, "w", encoding="utf-8") as f:
-            f.write(html_out)
-        print("[OK] Generated:", out_path, f" (category={category})")
-    else:
-        errors.append("Post build failed: no HTML output")
+    from utils.notifier import notify_start, notify_success, notify_failure, notify_telegram
 
     category = os.environ.get("CATEGORY", "auto")
     APPLY = str(os.environ.get("APPLY", "false")).lower() == "true"
 
+    # --- 텔레그램 시작 알림 ---
     notify_start(category, str(APPLY).lower())
 
-    # 항상 먼저 초기화
+    # --- 안전 초기화 ---
     post = None
     wp_link = None
     blogger_link = None
     errors = []
 
-    # ----- 1) 포스트 생성 -----
+    # --- 경로/출력 설정 ---
+    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+    OUT_DIR = os.path.join(BASE_DIR, "out")
+    os.makedirs(OUT_DIR, exist_ok=True)
+    date_str = datetime.now().strftime("%Y-%m-%d")
+
+    # --- 포스트 생성 ---
     try:
         cfg = {}  # 필요 시 카테고리별 오버라이드
         post = build_post(category, cfg)
     except Exception as e:
-        errors.append(f"Build: {e}")
-        notify_failure("Build failed", traceback.format_exc())
+        tb = traceback.format_exc()
+        errors.append(f"BUILD: {e}")
+        notify_failure("❌ Build failed", tb)
+        post = None
 
-    # ----- 2) 게시 (post가 있을 때만) -----
-    if post and APPLY:
-        # (여기에 WP/Blogger 게시 코드: 예외시 errors.append(...) 유지)
-        pass
-    elif not post:
-        print("[Publish] SKIP: post build failed", file=sys.stderr)
+    # --- 포스트 저장 ---
+    try:
+        if post and isinstance(post.get("html"), (str, bytes)):
+            slug = (post.get("slug") or "post").strip()
+            html_out = post.get("html")
+            if not isinstance(html_out, str):
+                html_out = str(html_out)
+            out_path = os.path.join(OUT_DIR, f"{date_str}-{slug}.html")
+            with open(out_path, "w", encoding="utf-8") as f:
+                f.write(html_out)
+            print("[OK] Generated:", out_path, f" (category={category})")
+        else:
+            errors.append("Post build failed: No HTML output")
+    except Exception as e:
+        tb = traceback.format_exc()
+        errors.append(f"WRITE: {e}")
+        notify_failure("❌ Write failed", tb)
 
-    # ----- 3) 요약 알림 -----
+    # --- 게시 (WordPress/Blogger 등) ---
+    if APPLY and post:
+        try:
+            # 실제 게시 로직은 여기 (wp_publish 등)
+            pass
+        except Exception as e:
+            errors.append(f"PUBLISH: {e}")
+            notify_failure("❌ Publish failed", traceback.format_exc())
+
+    # --- 요약 알림 (항상 전송) ---
     title_safe = (post or {}).get("title") or "(no title)"
     summary = [
         f"Category: {category}",
@@ -87,8 +97,16 @@ def main():
         summary.append("Errors:")
         summary += [f" - {e}" for e in errors]
 
-    # post가 없어도 성공 알림은 보내되, 실패는 위에서 이미 notify_failure로 보냄
-    notify_success(summary)
+    try:
+        if errors:
+            notify_failure("❌ AutoPoster FAILED", "\n".join(summary))
+        else:
+            notify_success(summary)
+    except Exception as e:
+        print("[Notify] ERROR", e, file=sys.stderr)
+
+    print("[DONE] AutoPoster complete")
+
     # ----------- 기본 env/플래그 -----------
     BLOGGER_PUBLISH = os.environ.get("BLOGGER_PUBLISH","false").lower() == "true"
 
