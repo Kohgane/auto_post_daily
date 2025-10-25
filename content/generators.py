@@ -217,87 +217,132 @@ def _fashion_kbeauty(category, crawled):
         blocks.append(Block(h3, "<ul class='check'><li>실루엣 1가지에만 포인트</li><li>소재 대비(울/실크/데님)로 깊이 추가</li></ul>"))
     return blocks, heads
 
-def build_post(category:str, cfg:dict)->dict:
-    cat_cfg=(cfg or {}).get("categories", {}).get(category, {})
+def build_post(category: str, cfg: dict) -> dict:
+    # ---------- 0) 안전 초기화 ----------
+    category = (category or "tech").strip().lower()
+    cat_cfg = (cfg or {}).get("categories", {}).get(category, {})
     seeds = _default_seeds(category, cat_cfg)
-    yt_item=None
-    # --- title/subtitle ---
-    if category in {"music","movie"} and yt_item and yt_item.get("title"):
-        base = yt_item["title"]
-    elif crawled:
-        # 첫 문서의 타이틀/og:title에서 후보
+    NO_PRODUCT_CARDS = {"music", "movie"}  # 리뷰형은 제품 카드 제외
+
+    yt_item = None
+    crawled: list[dict] = []      # ★ 항상 먼저 선언
+    blocks: list[Block] = []      # ★ 본문 블록 컨테이너
+    citations: list[dict] = []    # 출처
+    product_cards: list[str] = [] # 추천제품 카드 HTML
+    hero = None
+
+    # ---------- 1) (필요 시) YouTube 픽 ----------
+    if category in {"music", "movie"}:
         try:
-            og = extract_open_graph(crawled[0]["html"], crawled[0]["url"])
-            base = og.get("title") or category.capitalize()
+            yt_item = yt_pick(os.environ.get("YOUTUBE_PLAYLIST_ID"))
         except Exception:
-            base = category.capitalize()
-    else:
-        base = category.capitalize()
-    crawled = crawl_sources(seeds, limit=8, env_prefix=category) if seeds else []
-    if category in {"music","movie"}:
-        title = f"{base} — 한 번에 훑는 리뷰"
-        subtitle = "좋았던 점/아쉬운 점/한줄평 · 출처표시 · 사람냄새"
-    elif category in {"tech","crypto"}:
-        title = f"{base} — 핵심만 뽑은 인사이트 & 지표"
-        subtitle = "요약/근거 · 온체인/벤치/비용추정 · 내 생각"
-    elif category in {"books"}:
-        title = f"{base} — 오늘 바로 써먹는 가이드"
-        subtitle = "핵심 인용 · 이 책이 맞는 독자 · 빠른 개요 · 출처"
+            yt_item = None
+
+    # ---------- 2) 크롤링 ----------
+    try:
+        crawled = crawl_sources(seeds, limit=8, env_prefix=category) if seeds else []
+    except Exception:
+        crawled = []  # ★ 예외 나도 빈 리스트
+
+    citations = [{"title": it["url"], "url": it["url"]} for it in (crawled[:8] if crawled else [])]
+
+    # ---------- 3) 히어로(썸네일) ----------
+    hero = _hero_from(crawled, yt_item) or "https://placehold.co/1200x630/png?text=AutoPoster"
+
+    # ---------- 4) 카테고리별 본문 블록 ----------
+    if category in {"music", "movie"}:
+        blocks = _music_movie(category, crawled, yt_item)
     elif category == "photo":
-        blocks, heads = _photo(category, crawled)
-    elif category in {"travel","kcafe"}:
-        # Keep earlier travel/kcafe enrichment from previous patch;
-        # simple fallback to avoid duplication if templates missing
-        blocks, heads = _books("books", crawled)
-    elif category in {"fashion","kbeauty"}:
-        blocks, heads = _fashion_kbeauty(category, crawled)
-    else:
-        heads=["핵심 링크","요약/근거","장단점/리스크"]
-        refs="".join([f"<li><a href='{it['url']}' target='_blank' rel='nofollow noopener'>{it['url']}</a></li>" for it in crawled[:6]])
-        blocks=[
-            Block("핵심 링크","<ul>"+(refs or "<li>자료 수집 중</li>")+"</ul>"),
-            Block("요약/근거", "".join([f"<p>{summarize_html(it['html'], max_len=900)}</p>" for it in crawled[:3]])),
-            Block("장단점/리스크","<ul><li>장점: …</li><li>단점/리스크: …</li></ul>")
+        blocks = _photo(category, crawled)
+    elif category == "books":
+        blocks = [
+            _section_links("핵심 인용", crawled, k=3),
+            Block("이 책이 맞는 독자", "<ul class='check'><li>사례 중심 학습</li><li>핵심 위주</li></ul>"),
+            _section_summary("빠른 개요", crawled, k=3),
         ]
-    citations = [{"title": it["url"], "url": it["url"]} for it in crawled[:8]]
-    hero = _hero_from(crawled, yt_item)
-    products = cfg.get("products") or []
-    product_cards = []
-    if category not in NO_PRODUCT_CARDS:
-        products = pick_products_for_category(category, crawled, limit=6)
-        product_cards = render_product_cards(products)
-    mix_small = (random.random() < 0.35) and category not in {"music","movie"}
-    if mix_small and not products:
-        products = pick_small_goods(k=2)
-    if category not in NO_PRODUCT_CARDS:
-        src_products = products or []
-        if not src_products:
-            for it in crawled[:4]:
-                try:
-                    og = extract_open_graph(it["html"], it["url"])
-                    if og.get("title") and og.get("image"):
-                        src_products.append({"title": og["title"], "image": og["image"], "buy_url": it["url"], "source":"og"})
-                except Exception:
-                    continue
-        tag=os.environ.get("AMAZON_ASSOC_TAG"); partner=os.environ.get("COUPANG_ACCESS_KEY"); secret=os.environ.get("COUPANG_SECRET_KEY")
-        for p in src_products[:6]:
-            title=p.get("title") or "추천 제품"; img=p.get("image") or "https://placehold.co/600x400"
-            buy=p.get("buy_url") or ""; price=p.get("price_text"); src=p.get("source","store")
-            if p.get("asin") and tag: buy=build_amazon_url(p["asin"], tag)
-            if "coupang.com" in (buy or "") and partner and secret: buy=build_coupang_deeplink(partner, secret, buy)
-            excerpt=p.get("excerpt") or ""
-            product_cards.append(simple_product_card(title, img, price, buy, src, excerpt))
-    title = cfg.get("title") or f"{category.capitalize()} — 오늘 바로 써먹는 가이드"
-    subtitle = cfg.get("subtitle") or "풍성한 본문 · 출처표시 · 사람 냄새 · 객관/주관 밸런스"
-    url_hint=cfg.get("url_hint") or ""
+    elif category == "crypto":
+        blocks = _crypto(category, crawled)
+    elif category == "tech":
+        blocks = _tech(category, crawled)
+    elif category in {"fashion", "kbeauty"}:
+        blocks = _fashion_kbeauty(category, crawled)
+    else:
+        blocks = [
+            _section_links("핵심 링크", crawled, k=6),
+            _section_summary("요약/근거", crawled),
+            Block("장단점/리스크", "<ul><li>장점: …</li><li>단점/리스크: …</li></ul>"),
+        ]
+
+    # ---------- 5) 안전망: 본문이 비면 기본 단락 주입 ----------
+    if not blocks:
+        blocks = [
+            Block("빠른 개요", "<p>자료 수집 대기 중입니다. 잠시 후 자동으로 업데이트됩니다.</p>"),
+            Block("요약", "<ul><li>핵심 포인트를 빠르게 훑어보세요.</li><li>곧 크롤링된 본문이 채워집니다.</li></ul>")
+        ]
+
+    # ---------- 6) 추천제품(주제 맞춤) ----------
+    try:
+        if category not in NO_PRODUCT_CARDS:
+            from services.products import pick_products_for_category, render_product_cards
+            picked = pick_products_for_category(category, crawled, limit=6)
+            product_cards = render_product_cards(picked)
+        else:
+            product_cards = []
+    except Exception:
+        product_cards = []
+
+    # ---------- 7) 제목/부제 (주제 맞춤) ----------
+    def _first_title_from_crawled():
+        try:
+            if crawled:
+                og0 = extract_open_graph(crawled[0]["html"], crawled[0]["url"])
+                return og0.get("title")
+        except Exception:
+            pass
+        return None
+
+    base = (yt_item or {}).get("title") if category in {"music", "movie"} else _first_title_from_crawled()
+    if not base:
+        base = category.capitalize()
+
+    if category in {"music", "movie"}:
+        title = f"{base} — 한 번에 훑는 리뷰"
+        subtitle = "좋았던 점/아쉬운 점/하이라이트 · 출처표시 · 사람냄새"
+    elif category in {"tech", "crypto"}:
+        title = f"{base} — 핵심 인사이트 & 지표"
+        subtitle = "요약/근거 · 온체인/벤치/비용추정 · 내 생각"
+    elif category == "books":
+        title = f"{base} — 오늘 바로 써먹는 가이드"
+        subtitle = "핵심 인용 · 대상 독자 · 빠른 개요"
+    else:
+        title = f"{base} — 오늘 바로 써먹는 가이드"
+        subtitle = "풍성한 본문 · 출처표시 · 객관/주관 밸런스"
+
+    # ---------- 8) JSON-LD ----------
+    url_hint = (cfg or {}).get("url_hint") or ""
     json_ld = (review_ldjson(title, subtitle, url_hint, hero, item_name=title)
-               if category in {"music","movie"} else
-               article_ldjson(title, subtitle, url_hint, hero, section=category))
-    env=_env(); tpl=env.get_template("base.html")
-    html = tpl.render(title=title, subtitle=subtitle, hero_image_url=hero,
-        headings=heads, content_blocks=blocks, citations=citations, product_cards=product_cards,
-        adsense_client=os.environ.get("ADSENSE_CLIENT"), adsense_slot=os.environ.get("ADSENSE_SLOT"), json_ld=json_ld)
-    if os.environ.get("REPLACE_IMAGES_WITH_CLOUDINARY","false").lower()=="true":
-        html = rewrite_images_to_cloudinary(html, folder=category)
+               if category in {"music", "movie"}
+               else article_ldjson(title, subtitle, url_hint, hero, section=category))
+
+    # ---------- 9) 최종 렌더 ----------
+    env = _env()
+    tpl = env.get_template("base.html")
+    html_out = tpl.render(
+        title=title,
+        subtitle=subtitle,
+        hero_image_url=hero,
+        headings=[b.heading for b in blocks],
+        content_blocks=blocks,
+        citations=citations,
+        product_cards=product_cards,
+        adsense_client=os.environ.get("ADSENSE_CLIENT"),
+        adsense_slot=os.environ.get("ADSENSE_SLOT"),
+        json_ld=json_ld,
+    )
+
+    # 이미지 클라우디너리 변환 옵션
+    if os.environ.get("REPLACE_IMAGES_WITH_CLOUDINARY", "false").lower() == "true":
+        html_out = rewrite_images_to_cloudinary(html_out, folder=category)
+
     slug = slugify(title)[:80]
     return {"title": title, "slug": slug, "html": html}
