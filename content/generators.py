@@ -243,9 +243,6 @@ def build_post(category:str, cfg:dict)->dict:
     elif category in {"books"}:
         title = f"{base} — 오늘 바로 써먹는 가이드"
         subtitle = "핵심 인용 · 이 책이 맞는 독자 · 빠른 개요 · 출처"
-    else:
-        title = f"{base} — 오늘 바로 써먹는 가이드"
-        subtitle = "풍성한 본문 · 출처표시 · 객관/주관 밸런스"
     elif category == "photo":
         blocks, heads = _photo(category, crawled)
     elif category in {"travel","kcafe"}:
