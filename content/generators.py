@@ -22,6 +22,8 @@ try:
     from services.coingecko_detail import fetch_detail as cg_detail
 except Exception:
     def cg_detail(_coin_id): return {}
+from services.defillama import fetch_tvl
+
 
 
 NO_PRODUCT_CARDS = {"music", "movie"}
