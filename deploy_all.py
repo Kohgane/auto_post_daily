@@ -8,9 +8,12 @@ from publishers.wordpress_rest import publish as wp_publish
 from publishers.blogger_v3 import publish as blogger_publish
 from utils.rotator import pick_rotating_category
 from utils.notifier import notify_telegram, notify_email  # 반드시 존재해야 함
-from utils.notifier import notify_start, notify_success, notify_failure
+from utils.notifier import notify_start, notify_success, notify_failure, notify_telegram
 
 BASE = pathlib.Path(__file__).parent
+
+wp_url: str | None = None
+blog_url: str | None = None
 
 def load_categories():
     import yaml
@@ -64,32 +67,58 @@ def main():
         print(f"[OK] Generated: {html_path}  (category={category})")
 
         # ----------- 게시 -----------
-        if APPLY:
-            # WordPress
+        if not APPLY:
+            print("[Publish] SKIP: APPLY=false")
+        else:
+            # ---------------- WordPress ----------------
             if wp_url and wp_user and wp_app:
                 try:
-                    res = wp_publish(wp_url, wp_user, wp_app, post["title"], post["html"], status="publish")
-                    wp_link = res.get("link")
-                    print("[WP] Posted:", wp_link)
+                    res = wp_publish(
+                        wp_url, wp_user, wp_app,
+                        post["title"], post["html"],
+                        status="publish"
+                    )
+                    # 응답 형식에 따라 link 또는 url 사용
+                    wp_link = (res.get("link") or res.get("url") or "").strip() or None
+                    print("[WP] Posted:", wp_link or "(no link)")
                 except Exception as e:
-                    errors.append(f"WP: {e}")
+                    err = f"WP: {e}"
+                    errors.append(err)
                     print("[WP] ERROR", e, file=sys.stderr)
+            else:
+                print("[WP] SKIP: missing WP credentials (WP_SITE_URL/USER/APP_PASSWORD)")
 
-            # Blogger
-            if blog_id and BLOGGER_PUBLISH:
-                try:
-                    res = blogger_publish(blog_id, post["title"], post["html"], is_draft=False)
-                    blogger_link = res.get("url")
-                    print("[Blogger] Posted:", blogger_link)
-                except Exception as e:
-                    # OAuth 세팅 없으면 건너뜀
-                    msg = str(e)
-                    if "BLOGGER_OAUTH_MISSING" in msg or "Missing Blogger OAuth2" in msg:
-                        print("[Blogger] SKIPPED: OAuth secrets missing")
-                        errors.append("Blogger: OAuth secrets missing (CLIENT_ID/SECRET/REFRESH_TOKEN)")
-                    else:
-                        errors.append(f"Blogger: {msg}")
+            # ---------------- Blogger ----------------
+            if BLOGGER_PUBLISH:
+                # OAuth 세팅 확인 (너 레포의 사용 변수 기준)
+                has_blogger_oauth = (
+                    os.environ.get("BLOGGER_CLIENT_ID")
+                    and os.environ.get("BLOGGER_CLIENT_SECRET")
+                    and (
+                        os.environ.get("BLOGGER_REFRESH_TOKEN")
+                        or os.environ.get("GCP_TOKEN_JSON_B64")
+                        or os.environ.get("GCP_CREDENTIALS_JSON_B64")
+                    )
+                )
+                if blog_id and has_blogger_oauth:
+                    try:
+                        res = blogger_publish(
+                            blog_id,
+                            post["title"],
+                            post["html"],
+                            is_draft=False
+                        )
+                        blogger_link = (res.get("url") or res.get("link") or "").strip() or None
+                        print("[Blogger] Posted:", blogger_link or "(no link)")
+                    except Exception as e:
+                        err = f"Blogger: {e}"
+                        errors.append(err)
                         print("[Blogger] ERROR", e, file=sys.stderr)
+                else:
+                    # OAuth 없거나 blog_id 비었으면 건너뜀(에러로 치지 않음)
+                    print("[Blogger] SKIP: OAuth secrets missing or BLOGGER_BLOG_ID empty")
+            else:
+                print("[Blogger] SKIP: BLOGGER_PUBLISH=false")
 
     except Exception:
         import traceback
