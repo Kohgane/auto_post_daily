@@ -372,4 +372,4 @@ def build_post(category: str, cfg: dict) -> dict:
         html_out = rewrite_images_to_cloudinary(html_out, folder=category)
 
     slug = slugify(title)[:80]
-    return {"title": title, "slug": slug, "html": html}
+    return {"title": title, "slug": slug, "html": html_out}
