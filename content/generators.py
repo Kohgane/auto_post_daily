@@ -26,8 +26,6 @@ except Exception:
     def cg_detail(_coin_id): return {}
 from services.defillama import fetch_tvl
 
-
-
 NO_PRODUCT_CARDS = {"music", "movie"}
 
 DEFAULT_SEEDS = {
@@ -49,13 +47,50 @@ class Block:
     html: str
     embed_map: str|None = None
 
+# ===== generators.py – 유틸 복구 시작 =====
+def _h(s):
+    import html as _html
+    return _html.escape(s or "", quote=True)
+
+class Block:
+    def __init__(self, heading: str, html: str):
+        self.heading = heading
+        self.html = html
+
+def _table(headers, rows):
+    th = "".join([f"<th>{_h(h)}</th>" for h in headers])
+    trs = []
+    for r in rows:
+        tds = "".join([f"<td>{c}</td>" for c in r])
+        trs.append(f"<tr>{tds}</tr>")
+    return f'<table class="table"><thead><tr>{th}</tr></thead><tbody>{"".join(trs)}</tbody></table>'
+
+def _section_links(title, crawled, k=6):
+    items = crawled[:k] if crawled else []
+    refs = "".join([f'<li><a href="{it["url"]}" target="_blank" rel="nofollow noopener">{_h(it["url"])}</a></li>' for it in items])
+    if not refs:
+        refs = "<li>자료 수집 중</li>"
+    return Block(title, f"<ul>{refs}</ul>")
+
+def _section_summary(title, crawled, k=4, max_len=900):
+    from crawler.product_crawler import summarize_html  # 프로젝트에 이미 존재하는 함수 기준
+    out = []
+    for it in (crawled[:k] if crawled else []):
+        try:
+            s = summarize_html(it["html"], max_len=max_len)
+            out.append(f"<p>{_h(s)}</p>")
+        except Exception:
+            continue
+    if not out:
+        out = ["<p>요약 업데이트 중</p>"]
+    return Block(title, "".join(out))
+# ===== generators.py – 유틸 복구 끝 =====
+
 def _env():
     tpl_dir = os.path.join(os.path.dirname(__file__), "templates")
     env = Environment(loader=FileSystemLoader(tpl_dir), autoescape=select_autoescape(["html"]))
     env.globals["enumerate"] = enumerate
     return env
-
-def _h(s): return html.escape(s, quote=True)
 
 def _hero_from(crawled, yt_item=None):
     if yt_item and yt_item.get("thumbnail"): return yt_item["thumbnail"]
@@ -69,14 +104,6 @@ def _hero_from(crawled, yt_item=None):
 
 def _default_seeds(category, cat_cfg):
     return (cat_cfg or {}).get("crawl_sources") or DEFAULT_SEEDS.get(category) or []
-
-def _table(headers, rows):
-    th = "".join([f"<th>{_h(h)}</th>" for h in headers])
-    trs = []
-    for r in rows:
-        tds = "".join([f"<td>{c}</td>" for c in r])
-        trs.append(f"<tr>{tds}</tr>")
-    return f'<table class="table"><thead><tr>{th}</tr></thead><tbody>{"".join(trs)}</tbody></table>'
 
 def _music_movie(category, crawled, yt_item):
     mood = "<span class='badge'>chill</span> <span class='badge'>cinematic</span>" if category=='movie' else "<span class='badge'>energetic</span> <span class='badge'>nostalgic</span>"
