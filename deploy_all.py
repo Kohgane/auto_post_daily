@@ -10,7 +10,6 @@ from utils.rotator import pick_rotating_category
 from utils.notifier import notify_telegram, notify_email  # 반드시 존재해야 함
 from utils.notifier import notify_start, notify_success, notify_failure
 
-
 BASE = pathlib.Path(__file__).parent
 
 def load_categories():
