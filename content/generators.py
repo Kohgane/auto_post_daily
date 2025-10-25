@@ -237,7 +237,7 @@ def build_post(category:str, cfg:dict)->dict:
         refs="".join([f"<li><a href='{it['url']}' target='_blank' rel='nofollow noopener'>{it['url']}</a></li>" for it in crawled[:6]])
         blocks=[
             Block("핵심 링크","<ul>"+(refs or "<li>자료 수집 중</li>")+"</ul>"),
-            Block("요약/근거","".join([f\"<p>{summarize_html(it['html'], max_len=900)}</p>\" for it in crawled[:3]])),
+            Block("요약/근거", "".join([f"<p>{summarize_html(it['html'], max_len=900)}</p>" for it in crawled[:3]])),
             Block("장단점/리스크","<ul><li>장점: …</li><li>단점/리스크: …</li></ul>")
         ]
     citations = [{"title": it["url"], "url": it["url"]} for it in crawled[:8]]
