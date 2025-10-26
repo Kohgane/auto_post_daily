@@ -149,8 +149,12 @@ def main():
             except Exception:
                 cfg["products"] = []
 
-        post = build_post(category, cfg)
-
+        try:
+            post = build_post(category, cfg)
+        except Exception as e:
+            errors.append(f"BUILD: {e}")
+            notify_failure("❌ Build failed", traceback.format_exc())
+            post = None
         out_dir = BASE/"out"
         out_dir.mkdir(exist_ok=True, parents=True)
         html_path = out_dir/f"{get_today_slug()}-{post['slug']}.html"
