@@ -1,5 +1,5 @@
-# crawler/generic_news.py
-import time, random, urllib.request, urllib.parse, re
+# -*- coding: utf-8 -*-
+import time, random, urllib.request, urllib.parse
 from bs4 import BeautifulSoup
 
 UA = "Mozilla/5.0 (compatible; AutoPoster/1.2)"
@@ -15,26 +15,29 @@ def _absolutize(base, href):
     except Exception:
         return href
 
-def find_article_links(list_html: str, base_url: str, limit: int = 8):
+def find_article_links(list_html: str, base_url: str, limit: int = 6):
     soup = BeautifulSoup(list_html, "html.parser")
-    links = set()
-    # 흔한 패턴들
+    links = []
     selectors = ["article a", ".post a", ".entry a", "h2 a", "h3 a", "a[href]"]
+    seen = set()
     for sel in selectors:
         for a in soup.select(sel):
             href = a.get("href")
             if not href: continue
             href = _absolutize(base_url, href)
-            # 리스트/카테고리/태그/페이지네이션 등은 대략 제외
-            if any(x in href.lower() for x in ["/tag/", "/tags/", "/category/", "/topics/", "/page/"]):
+            u = href.lower()
+            if any(x in u for x in ["/tag/", "/tags/", "/category/", "/topics/", "/page/"]):
                 continue
-            # 링크 텍스트 길이가 너무 짧으면 패스
-            if len((a.get_text() or "").strip()) < 4:
+            txt = (a.get_text() or "").strip()
+            if len(txt) < 4:  # 너무 짧으면 제외
                 continue
-            links.add(href)
-            if len(links) >= limit: break
-        if len(links) >= limit: break
-    return list(links)[:limit]
+            if href in seen: 
+                continue
+            seen.add(href)
+            links.append(href)
+            if len(links) >= limit:
+                return links
+    return links[:limit]
 
 def summarize_html(html: str, max_len: int = 900) -> str:
     soup = BeautifulSoup(html, "html.parser")
@@ -48,31 +51,30 @@ def summarize_html(html: str, max_len: int = 900) -> str:
 def extract_open_graph(html: str, url: str) -> dict:
     soup = BeautifulSoup(html, "html.parser")
     ogt = soup.find("meta", property="og:title")
-    ogd = soup.find("meta", property="og:description")
     ogi = soup.find("meta", property="og:image")
+    ogd = soup.find("meta", property="og:description")
     return {
         "title": (ogt.get("content") if ogt else None) or url,
-        "desc":  (ogd.get("content") if ogd else None) or "",
-        "image": (ogi.get("content") if ogi else None)
+        "image": (ogi.get("content") if ogi else None),
+        "desc":  (ogd.get("content") if ogd else None) or ""
     }
 
-def crawl_sources(seeds: list[str], limit: int = 6, env_prefix: str = "") -> list[dict]:
-    """시드 페이지 -> 기사 링크 추출 -> 기사 본문 fetch까지 수행"""
+def crawl_sources(seeds: list[str], limit: int = 8, env_prefix: str = "") -> list[dict]:
+    """시드 -> 목록 HTML -> 기사 링크들 -> 각 기사 본문 HTML까지 수집"""
     out = []
     seeds = seeds or []
     for base in seeds[:limit]:
         try:
             listing = _fetch(base)
-            article_links = find_article_links(listing, base, limit=3)
+            hrefs = find_article_links(listing, base, limit=3)
             time.sleep(0.3 + random.random()*0.4)
-            if not article_links:
-                # 리스트 자체라도 저장 (최소 1건)
+            if not hrefs:
                 out.append({"url": base, "html": listing})
                 continue
-            for href in article_links:
+            for h in hrefs:
                 try:
-                    article_html = _fetch(href)
-                    out.append({"url": href, "html": article_html})
+                    art = _fetch(h)
+                    out.append({"url": h, "html": art})
                     if len(out) >= limit: break
                     time.sleep(0.3 + random.random()*0.4)
                 except Exception:
