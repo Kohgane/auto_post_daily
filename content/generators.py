@@ -86,6 +86,38 @@ def _section_summary(title, crawled, k=4, max_len=900):
     return Block(title, "".join(out))
 # ===== generators.py – 유틸 복구 끝 =====
 
+# === 제목/부제 강제 템플릿 ===
+def fixed_title_and_subtitle(category: str) -> tuple[str, str]:
+    import os
+    from datetime import datetime
+    # 1) 최우선: 환경변수 강제
+    t_force = os.environ.get("TITLE_FORCE")
+    s_force = os.environ.get("SUBTITLE_FORCE")
+    if t_force:
+        return t_force, (s_force or "")
+
+    # 2) 카테고리별 고정 템플릿
+    c = (category or "").lower()
+    D = datetime.now().strftime("%Y.%m.%d")
+    M = datetime.now().strftime("%m/%d")
+
+    # 필요하면 여기 템플릿 바꿔도 됨(완전 고정)
+    mapping = {
+        "tech":   (f"Tech — 오늘 바로 써먹는 가이드 ({M})", "핵심 인사이트 · 벤치/비용 · 내 생각"),
+        "crypto": (f"Crypto — 오늘의 핵심 인사이트 ({M})", "온체인/프로토콜 지표 · 리스크/기회"),
+        "travel": (f"Travel — 오늘 바로 써먹는 가이드 ({M})", "코스/지도/비용 · 현실 꿀팁"),
+        "photo":  (f"Photo — 촬영/편집 실전 가이드 ({M})", "세팅 · 후보정 · 장비 추천"),
+        "fashion":(f"Fashion — 실전 코디 & 아이템 ({M})", "계절/체형별 팁 · 추천제품"),
+        "kbeauty":(f"K-Beauty — 루틴/성분 핵심 ({M})", "피부타입별 루틴 · 추천제품"),
+        "books":  (f"Books — 오늘 바로 써먹는 가이드 ({M})", "핵심 인용 · 대상 독자 · 빠른 개요"),
+        "music":  (f"Music — 한 번에 훑는 리뷰 ({M})", "좋았던 점/아쉬운 점/한줄평"),
+        "movie":  (f"Movie — 한 번에 훑는 리뷰 ({M})", "하이라이트/연출/내 생각"),
+    }
+    if c in mapping:
+        return mapping[c]
+    # fallback
+    return (f"{category.capitalize()} — 오늘 바로 써먹는 가이드 ({M})", "핵심만 빠르게 · 출처표시")
+
 def _env():
     tpl_dir = os.path.join(os.path.dirname(__file__), "templates")
     env = Environment(loader=FileSystemLoader(tpl_dir), autoescape=select_autoescape(["html"]))
@@ -333,17 +365,17 @@ def build_post(category: str, cfg: dict) -> dict:
         base = category.capitalize()
 
     if category in {"music", "movie"}:
-        title = f"{base} — 한 번에 훑는 리뷰"
-        subtitle = "좋았던 점/아쉬운 점/하이라이트 · 출처표시 · 사람냄새"
+        # --- title/subtitle: 무조건 템플릿로 고정 ---
+        title, subtitle = fixed_title_and_subtitle(category)
     elif category in {"tech", "crypto"}:
-        title = f"{base} — 핵심 인사이트 & 지표"
-        subtitle = "요약/근거 · 온체인/벤치/비용추정 · 내 생각"
+        # --- title/subtitle: 무조건 템플릿로 고정 ---
+        title, subtitle = fixed_title_and_subtitle(category)
     elif category == "books":
-        title = f"{base} — 오늘 바로 써먹는 가이드"
-        subtitle = "핵심 인용 · 대상 독자 · 빠른 개요"
+        # --- title/subtitle: 무조건 템플릿로 고정 ---
+        title, subtitle = fixed_title_and_subtitle(category)
     else:
-        title = f"{base} — 오늘 바로 써먹는 가이드"
-        subtitle = "풍성한 본문 · 출처표시 · 객관/주관 밸런스"
+        # --- title/subtitle: 무조건 템플릿로 고정 ---
+        title, subtitle = fixed_title_and_subtitle(category)
 
     # ---------- 8) JSON-LD ----------
     url_hint = (cfg or {}).get("url_hint") or ""
