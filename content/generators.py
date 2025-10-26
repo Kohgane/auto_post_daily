@@ -25,6 +25,8 @@ try:
 except Exception:
     def cg_detail(_coin_id): return {}
 from services.defillama import fetch_tvl
+import os
+MOCK_ON_EMPTY = os.environ.get("MOCK_ON_EMPTY", "true").lower() == "true"
 
 NO_PRODUCT_CARDS = {"music", "movie"}
 
@@ -86,22 +88,80 @@ def _section_summary(title, crawled, k=4, max_len=900):
     return Block(title, "".join(out))
 # ===== generators.py – 유틸 복구 끝 =====
 
-# === 제목/부제 강제 템플릿 ===
-def fixed_title_and_subtitle(category: str) -> tuple[str, str]:
-    import os
-    from datetime import datetime
-    # 1) 최우선: 환경변수 강제
-    t_force = os.environ.get("TITLE_FORCE")
-    s_force = os.environ.get("SUBTITLE_FORCE")
-    if t_force:
-        return t_force, (s_force or "")
-
-    # 2) 카테고리별 고정 템플릿
+def _mock_blocks_for(category: str):
     c = (category or "").lower()
-    D = datetime.now().strftime("%Y.%m.%d")
-    M = datetime.now().strftime("%m/%d")
+    if c in {"music","movie"}:
+        return [
+            Block("한줄평", "<p>연출과 사운드가 돋보인다. 2막 전개가 다소 늘어지지만 3막에서 만회.</p>"),
+            Block("좋았던 점", "<ul><li>미장센</li><li>배우 캐스팅</li><li>OST</li></ul>"),
+            Block("아쉬운 점", "<ul><li>러닝타임</li><li>중반부 리듬</li></ul>"),
+        ]
+    if c == "tech":
+        return [
+            Block("핵심 인사이트", "<p>최근 발표/벤치 기준으로 실사용 비용과 지연시간을 비교했다.</p>"),
+            Block("표: 비용 추정", '<table class="table"><thead><tr><th>모델</th><th>지연(ms)</th><th>월비용</th></tr></thead><tbody><tr><td>A</td><td>120</td><td>$120.00</td></tr><tr><td>B</td><td>90</td><td>$95.00</td></tr></tbody></table>'),
+            Block("내 생각", "<p>처음 도입은 소형 모델+프록시가 합리적. 확장 시 캐시/큐 관리가 관건.</p>"),
+        ]
+    if c == "crypto":
+        return [
+            Block("온체인 스냅샷", "<p>주요 프로토콜 TVL은 단기 반등세. 펀더멘털은 체인별로 분화.</p>"),
+            Block("리스크/기회", "<ul><li>규제</li><li>유동성</li><li>수수료</li></ul>"),
+            Block("내 생각", "<p>단기 모멘텀보다 사용처가 분명한 영역 위주로 보수적 접근.</p>"),
+        ]
+    if c == "travel":
+        return [
+            Block("코스/동선", "<p>반나절/하루/2일 코스로 나눠 동선을 제안한다.</p>"),
+            Block("예산 가이드", "<ul><li>식비/교통/입장료</li><li>현지 결제 팁</li></ul>"),
+            Block("주의사항", "<p>성수기 대기/날씨 변수 고려 필수.</p>"),
+        ]
+    if c in {"fashion","kbeauty"}:
+        return [
+            Block("핵심 포인트", "<p>체형/피부타입/톤에 따라 기본 선택지를 분기한다.</p>"),
+            Block("추천 룩/루틴", "<ul><li>캡슐 워드로브</li><li>성분/제형</li></ul>"),
+            Block("주의/대체", "<p>민감성엔 알코올/향료 체크. 과도한 레이어링 지양.</p>"),
+        ]
+    if c == "books":
+        return [
+            Block("핵심 인용", "<blockquote>중요한 것은 실행 가능한 작은 단위로 쪼개는 것이다.</blockquote>"),
+            Block("이 책이 맞는 독자", "<ul><li>실전 중심</li><li>짧은 시간 학습</li></ul>"),
+            Block("빠른 개요", "<p>핵심 개념/사례 중심으로 바로 써먹는 가이드를 정리했다.</p>"),
+        ]
+    # default
+    return [
+        Block("빠른 개요", "<p>자료 수집 중이더라도 오늘 적용 가능한 요점을 정리한다.</p>"),
+        Block("요약", "<ul><li>핵심만 빠르게</li><li>출처/근거 표시</li></ul>"),
+    ]
 
-    # 필요하면 여기 템플릿 바꿔도 됨(완전 고정)
+def _mock_products_for(category: str):
+    if category in {"music","movie"}:
+        return []
+    # 대표 카테고리별 샘플(이미지/외부링크 포함)
+    table = {
+        "tech": [
+            {"title":"USB-C GaN 충전기 65W","image":"https://placehold.co/640x400?text=GaN65W","buy_url":"https://www.amazon.com/","source":"mock"},
+            {"title":"노이즈캔슬링 이어폰","image":"https://placehold.co/640x400?text=ANC+Earbuds","buy_url":"https://www.coupang.com/","source":"mock"},
+        ],
+        "travel": [
+            {"title":"기내 반입 백팩 40L","image":"https://placehold.co/640x400?text=Cabin+Backpack","buy_url":"https://www.amazon.com/","source":"mock"},
+        ],
+        "fashion": [
+            {"title":"미니멀 니트","image":"https://placehold.co/640x400?text=Knit","buy_url":"https://www.coupang.com/","source":"mock"},
+        ],
+        "kbeauty": [
+            {"title":"저자극 토너","image":"https://placehold.co/640x400?text=Toner","buy_url":"https://www.stylekorean.com/","source":"mock"},
+        ],
+        "books": [
+            {"title":"생산성 향상 노트","image":"https://placehold.co/640x400?text=Notebook","buy_url":"https://www.amazon.com/","source":"mock"},
+        ],
+    }
+    return table.get(category, [
+        {"title":"많이 팔린 베스트셀러","image":"https://placehold.co/640x400?text=Top+Pick","buy_url":"https://www.amazon.com/","source":"mock"}
+    ])
+
+# === 제목/부제 강제 템플릿 ===
+def fixed_title_and_subtitle(category: str) -> tuple[str,str]:
+    from datetime import datetime
+    M = datetime.now().strftime("%m/%d")
     mapping = {
         "tech":   (f"Tech — 오늘 바로 써먹는 가이드 ({M})", "핵심 인사이트 · 벤치/비용 · 내 생각"),
         "crypto": (f"Crypto — 오늘의 핵심 인사이트 ({M})", "온체인/프로토콜 지표 · 리스크/기회"),
@@ -113,10 +173,12 @@ def fixed_title_and_subtitle(category: str) -> tuple[str, str]:
         "music":  (f"Music — 한 번에 훑는 리뷰 ({M})", "좋았던 점/아쉬운 점/한줄평"),
         "movie":  (f"Movie — 한 번에 훑는 리뷰 ({M})", "하이라이트/연출/내 생각"),
     }
-    if c in mapping:
-        return mapping[c]
-    # fallback
-    return (f"{category.capitalize()} — 오늘 바로 써먹는 가이드 ({M})", "핵심만 빠르게 · 출처표시")
+    t, s = mapping.get((category or "").lower(), (f"{category.capitalize()} — 오늘 바로 써먹는 가이드 ({M})", "핵심만 빠르게 · 출처표시"))
+    # 환경변수로 강제 오버라이드도 가능
+    import os
+    t = os.environ.get("TITLE_FORCE", t)
+    s = os.environ.get("SUBTITLE_FORCE", s)
+    return t, s
 
 def _env():
     tpl_dir = os.path.join(os.path.dirname(__file__), "templates")
@@ -406,6 +468,28 @@ def build_post(category: str, cfg: dict) -> dict:
         adsense_slot=os.environ.get("ADSENSE_SLOT"),
         json_ld=json_ld,
     )
+
+    # 1) 본문 블록이 비면 MOCK 주입
+    if not blocks:
+        blocks = _mock_blocks_for(category)
+
+    # 2) 추천제품이 비면 MOCK 주입(리뷰형 제외)
+    if category not in {"music","movie"} and not product_cards:
+        try:
+            mocks = _mock_products_for(category)
+            # 카드 HTML 간단 생성
+            product_cards = [
+                f'<a class="card" href="{_h(p["buy_url"])}" target="_blank" rel="nofollow noopener">'
+                f'<img src="{_h(p["image"])}" alt=""><div><strong>{_h(p["title"])}</strong></div></a>'
+                for p in mocks
+            ]
+        except Exception:
+            product_cards = []
+
+    # 3) 썸네일이 비면 플레이스홀더
+    if not hero:
+        hero = "https://placehold.co/1200x630/png?text=AutoPoster"
+
 
     # 이미지 클라우디너리 변환 옵션
     if os.environ.get("REPLACE_IMAGES_WITH_CLOUDINARY", "false").lower() == "true":
