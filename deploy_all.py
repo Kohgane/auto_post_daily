@@ -9,6 +9,10 @@ from publishers.blogger_v3 import publish as blogger_publish
 from utils.rotator import pick_rotating_category
 from utils.notifier import notify_telegram, notify_email  # 반드시 존재해야 함
 from utils.notifier import notify_start, notify_success, notify_failure, notify_telegram
+from utils.category import resolve_category
+
+raw_category = os.environ.get("CATEGORY", "auto")
+category = resolve_category(raw_category)
 
 BASE = pathlib.Path(__file__).parent
 
