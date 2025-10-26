@@ -66,6 +66,35 @@ def main():
         notify_failure("❌ Build failed", tb)
         post = None
 
+    # build 이후
+    html_out = None
+    if post:
+        html_out = post.get("html")
+        if not isinstance(html_out, str):
+            html_out = str(html_out)
+
+    # 저장
+    if html_out:
+        out_path = os.path.join(OUT_DIR, f"{date_str}-{(post.get('slug') or 'post')}.html")
+        with open(out_path, "w", encoding="utf-8") as f:
+            f.write(html_out)
+
+    # WP 게시
+    if APPLY and html_out and wp_url and wp_user and wp_app:
+        try:
+            res = wp_publish(wp_url, wp_user, wp_app, post["title"], html_out, status="publish")
+            wp_link = (res.get("link") or res.get("url") or "").strip() or None
+        except Exception as e:
+            errors.append(f"WP: {e}")
+
+    # Blogger 게시
+    if APPLY and html_out and BLOGGER_PUBLISH and blog_id and has_blogger_oauth:
+        try:
+            res = blogger_publish(blog_id, post["title"], html_out, is_draft=False)
+            blogger_link = (res.get("url") or res.get("link") or "").strip() or None
+        except Exception as e:
+            errors.append(f"Blogger: {e}")
+
     # --- 포스트 저장 ---
     try:
         if post and isinstance(post.get("html"), (str, bytes)):
@@ -230,6 +259,17 @@ def main():
         errors.append("TOPLEVEL: " + traceback.format_exc())
     notify_success([f"Category: {category}", f"Title: {post['title']}", f"WP: {wp_url or '-'}", f"Blogger: {blog_url or '-'}"])
 
+def _text_len(html):
+    try:
+        from bs4 import BeautifulSoup as BS
+        return len(BS(html or "", "html.parser").get_text(" ", strip=True))
+    except Exception:
+        return len(html or "")
+
+if not html_out or _text_len(html_out) < 200:
+    errors.append("FINAL_GUARD: Empty or too short HTML")
+    notify_failure("❌ Final guard tripped", "HTML length too short — post blocked")
+    APPLY = False  # 게시 차단
 
     # ----------- 알림(성공/실패 모두) -----------
     summary_lines = [
