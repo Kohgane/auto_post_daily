@@ -11,6 +11,10 @@ from utils.notifier import notify_telegram, notify_email  # 반드시 존재해�
 from utils.notifier import notify_start, notify_success, notify_failure, notify_telegram
 from utils.category import resolve_category
 
+DEBUG = os.environ.get("DEBUG", "true").lower() == "true"
+def dbg(*a):
+    if DEBUG: print("[DBG]", *a)
+        
 raw_category = os.environ.get("CATEGORY", "auto")
 category = resolve_category(raw_category)
 
@@ -88,6 +92,12 @@ def main():
         except Exception as e:
             errors.append(f"PUBLISH: {e}")
             notify_failure("❌ Publish failed", traceback.format_exc())
+
+    dbg("built?", bool(post))
+    if post:
+        dbg("title", post.get("title"))
+        html_preview = post.get("html") or ""
+        dbg("html_len", len(html_preview))
 
     # --- 요약 알림 (항상 전송) ---
     title_safe = (post or {}).get("title") or "(no title)"
