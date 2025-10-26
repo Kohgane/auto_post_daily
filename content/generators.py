@@ -2,7 +2,11 @@
 import os, random, html, json
 from dataclasses import dataclass
 from slugify import slugify
+import os
 from jinja2 import Environment, FileSystemLoader, select_autoescape
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TPL_DIR  = os.path.join(BASE_DIR, "content", "templates")
 
 from crawler.generic_news import crawl_sources
 from crawler.product_crawler import summarize_html, simple_product_card, build_amazon_url, build_coupang_deeplink, extract_open_graph
@@ -181,10 +185,11 @@ def fixed_title_and_subtitle(category: str) -> tuple[str,str]:
     return t, s
 
 def _env():
-    tpl_dir = os.path.join(os.path.dirname(__file__), "templates")
-    env = Environment(loader=FileSystemLoader(tpl_dir), autoescape=select_autoescape(["html"]))
-    env.globals["enumerate"] = enumerate
-    return env
+    # 절대경로 고정 로더 (상대경로/작업디렉토리 꼬임 방지)
+    return Environment(
+        loader=FileSystemLoader(TPL_DIR),
+        autoescape=select_autoescape(["html","xml"])
+    )
 
 def _hero_from(crawled, yt_item=None):
     if yt_item and yt_item.get("thumbnail"): return yt_item["thumbnail"]
@@ -455,18 +460,18 @@ def build_post(category: str, cfg: dict) -> dict:
 
     # ---------- 9) 최종 렌더 ----------
     env = _env()
-    tpl = env.get_template("base.html")
+    tpl = _env().get_template("base.html")
     html_out = tpl.render(
-        title=title,
-        subtitle=subtitle,
-        hero_image_url=hero,
-        headings=[b.heading for b in blocks],
-        content_blocks=blocks,
-        citations=citations,
-        product_cards=product_cards,
-        adsense_client=os.environ.get("ADSENSE_CLIENT"),
-        adsense_slot=os.environ.get("ADSENSE_SLOT"),
-        json_ld=json_ld,
+      title=title,
+      subtitle=subtitle,
+      hero_image_url=hero,
+      headings=[b.heading for b in blocks],
+      content_blocks=blocks,
+      citations=citations,
+      product_cards=product_cards,
+      adsense_client=os.environ.get("ADSENSE_CLIENT"),
+      adsense_slot=os.environ.get("ADSENSE_SLOT"),
+      json_ld=json_ld,
     )
 
     # 1) 본문 블록이 비면 MOCK 주입
@@ -496,4 +501,36 @@ def build_post(category: str, cfg: dict) -> dict:
         html_out = rewrite_images_to_cloudinary(html_out, folder=category)
 
     slug = slugify(title)[:80]
+    # html_out이 너무 짧으면(실패 가능성) 강제로 본문 채운 템플릿로 재렌더
+    from bs4 import BeautifulSoup as _BS
+    def _text_len(html):
+        try:
+            return len(_BS(html, "html.parser").get_text(" ", strip=True))
+        except Exception:
+            return len(html or "")
+
+    if _text_len(html_out) < 300:  # 임계값은 300~500 추천
+        # 최소 본문/제품/썸네일을 강제로 구성
+        if not blocks:
+            blocks = [
+                Block("빠른 개요","<p>자료 수집 대기 중입니다. 곧 자동 업데이트됩니다.</p>"),
+                Block("요약","<ul><li>핵심 포인트를 빠르게 훑어보세요.</li></ul>")
+            ]
+        if category not in {"music","movie"} and not product_cards:
+            product_cards = [
+                '<a class="card" href="https://www.amazon.com/" target="_blank" rel="nofollow noopener">'
+                '<img src="https://placehold.co/640x400?text=Top+Pick" alt=""><div><strong>베스트셀러 Top Pick</strong></div></a>'
+            ]
+        if not hero:
+            hero = "https://placehold.co/1200x630/png?text=AutoPoster"
+
+        html_out = _env().get_template("base.html").render(
+            title=title, subtitle=subtitle, hero_image_url=hero,
+            headings=[b.heading for b in blocks], content_blocks=blocks,
+            citations=citations, product_cards=product_cards,
+            adsense_client=os.environ.get("ADSENSE_CLIENT"),
+            adsense_slot=os.environ.get("ADSENSE_SLOT"),
+            json_ld=json_ld,
+        )
+
     return {"title": title, "slug": slug, "html": html_out}
