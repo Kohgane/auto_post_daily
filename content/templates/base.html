@@ -22,10 +22,8 @@
     .toc ul{margin:0;padding-left:18px}
     .toc a{text-decoration:none}
     h2{margin:28px 0 10px;font-size:22px}
-    .apd-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-    .apd-grid img{width:100%;border-radius:10px}
     .product-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin:22px 0}
-    .card{border:1px solid #eee;border-radius:12px;padding:12px}
+    .card{border:1px solid #eee;border-radius:12px;padding:12px;display:block;text-decoration:none;color:inherit}
     .card img{width:100%;height:auto;border-radius:10px}
     .table{width:100%;border-collapse:collapse}
     .table th,.table td{border:1px solid #eee;padding:8px;text-align:left}
@@ -47,7 +45,6 @@
   <div class="hero"><img src="{{ hero_image_url }}" alt=""></div>
   {% endif %}
 
-  <!-- 목차: 썸네일/문단 클릭 시 본문 이동 -->
   {% if headings and headings|length>0 %}
   <nav class="toc">
     <h3>바로가기</h3>
@@ -59,13 +56,11 @@
   </nav>
   {% endif %}
 
-  <!-- 본문 섹션 -->
   {% for blk in content_blocks %}
     <h2 id="sec-{{ loop.index }}">{{ blk.heading }}</h2>
     <section>{{ blk.html | safe }}</section>
   {% endfor %}
 
-  <!-- 추천 제품 카드 (리뷰형 제외) -->
   {% if product_cards and product_cards|length>0 %}
   <h2 id="sec-products">추천 제품</h2>
   <div class="product-grid">
@@ -75,7 +70,6 @@
   </div>
   {% endif %}
 
-  <!-- 애드센스 (모든 주제, 음악/영화는 추천제품 없이 애드센스만) -->
   {% if adsense_client and adsense_slot %}
     <div class="ads">
       <ins class="adsbygoogle"
@@ -89,7 +83,6 @@
     </div>
   {% endif %}
 
-  <!-- 출처 -->
   {% if citations and citations|length>0 %}
   <footer>
     <strong>출처</strong>
