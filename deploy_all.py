@@ -10,6 +10,24 @@ from utils.rotator import pick_rotating_category
 from utils.notifier import notify_telegram, notify_email  # 반드시 존재해야 함
 from utils.notifier import notify_start, notify_success, notify_failure, notify_telegram
 from utils.category import resolve_category
+# ===== Helpers (상단에 추가) =====
+import os
+
+DEBUG = os.environ.get("DEBUG", "true").lower() == "true"
+
+def dbg(*a):
+    """디버그 출력: DEBUG=true 일 때만 찍음"""
+    if DEBUG:
+        print("[DBG]", *a)
+
+def _text_len(html):
+    """HTML의 실제 텍스트 길이(태그 제거 후)를 대략 계산"""
+    try:
+        from bs4 import BeautifulSoup as BS
+        return len(BS(html or "", "html.parser").get_text(" ", strip=True))
+    except Exception:
+        return len(html or "")
+# =================================
 
 DEBUG = os.environ.get("DEBUG", "true").lower() == "true"
 def dbg(*a):
@@ -34,101 +52,95 @@ def get_today_slug():
     return datetime.now(kst).strftime("%Y-%m-%d")
 
 def main():
-    import os, sys, traceback
+    import sys, traceback
     from datetime import datetime
+    from utils.category import resolve_category  # 없다면 주석 처리
     from utils.notifier import notify_start, notify_success, notify_failure, notify_telegram
+    # build_post 임포트는 파일 상단이나 여기에서
+    from content.generators import build_post
 
-    category = os.environ.get("CATEGORY", "auto")
+    # ----- 0) 입력/환경 -----
+    raw_category = os.environ.get("CATEGORY", "auto")
+    category = resolve_category(raw_category) if "resolve_category" in globals() or "resolve_category" in locals() else (raw_category or "tech")
     APPLY = str(os.environ.get("APPLY", "false")).lower() == "true"
 
-    # --- 텔레그램 시작 알림 ---
+    # ----- 1) 시작 알림 -----
     notify_start(category, str(APPLY).lower())
 
-    # --- 안전 초기화 ---
-    post = None
-    wp_link = None
-    blogger_link = None
-    errors = []
+    # ----- 2) 공용 변수 안전 초기화 (여기가 중요) -----
+    post = None               # 빌드 결과 dict
+    html_out = None           # 최종 게시/저장에 사용할 HTML 문자열
+    wp_link = None            # WP 최종 링크
+    blogger_link = None       # Blogger 최종 링크
+    errors = []               # 오류 모음
 
-    # --- 경로/출력 설정 ---
+    # ----- 3) 경로/출력 폴더 -----
     BASE_DIR = os.path.dirname(os.path.abspath(__file__))
     OUT_DIR = os.path.join(BASE_DIR, "out")
     os.makedirs(OUT_DIR, exist_ok=True)
     date_str = datetime.now().strftime("%Y-%m-%d")
 
-    # --- 포스트 생성 ---
+    # ----- 4) 포스트 빌드 -----
     try:
         cfg = {}  # 필요 시 카테고리별 오버라이드
         post = build_post(category, cfg)
-    except Exception as e:
-        tb = traceback.format_exc()
-        errors.append(f"BUILD: {e}")
-        notify_failure("❌ Build failed", tb)
-        post = None
-
-    # build 이후
-    html_out = None
-    if post:
-        html_out = post.get("html")
-        if not isinstance(html_out, str):
-            html_out = str(html_out)
-
-    # 저장
-    if html_out:
-        out_path = os.path.join(OUT_DIR, f"{date_str}-{(post.get('slug') or 'post')}.html")
-        with open(out_path, "w", encoding="utf-8") as f:
-            f.write(html_out)
-
-    # WP 게시
-    if APPLY and html_out and wp_url and wp_user and wp_app:
-        try:
-            res = wp_publish(wp_url, wp_user, wp_app, post["title"], html_out, status="publish")
-            wp_link = (res.get("link") or res.get("url") or "").strip() or None
-        except Exception as e:
-            errors.append(f"WP: {e}")
-
-    # Blogger 게시
-    if APPLY and html_out and BLOGGER_PUBLISH and blog_id and has_blogger_oauth:
-        try:
-            res = blogger_publish(blog_id, post["title"], html_out, is_draft=False)
-            blogger_link = (res.get("url") or res.get("link") or "").strip() or None
-        except Exception as e:
-            errors.append(f"Blogger: {e}")
-
-    # --- 포스트 저장 ---
-    try:
-        if post and isinstance(post.get("html"), (str, bytes)):
-            slug = (post.get("slug") or "post").strip()
+        # === build_post() 호출 직후 ===
+        dbg("post_built?", bool(post))
+        if post:
+            dbg("title", post.get("title"))
+            dbg("slug", post.get("slug"))
+            # html_out 준비 (여기서 반드시 문자열로)
             html_out = post.get("html")
             if not isinstance(html_out, str):
                 html_out = str(html_out)
+            dbg("html_len", len(html_out or ""))
+            dbg("html_head", (html_out or "")[:200].replace("\n", " "))
+    except Exception as e:
+        errors.append(f"BUILD: {e}")
+        notify_failure("❌ Build failed", traceback.format_exc())
+        post = None
+        html_out = None  # 보수적으로 비움
+
+    # ----- 5) 저장 (post/html_out 둘 다 있어야 진행) -----
+    try:
+        if post and html_out:
+            slug = (post.get("slug") or "post").strip()
             out_path = os.path.join(OUT_DIR, f"{date_str}-{slug}.html")
             with open(out_path, "w", encoding="utf-8") as f:
                 f.write(html_out)
             print("[OK] Generated:", out_path, f" (category={category})")
         else:
-            errors.append("Post build failed: No HTML output")
+            errors.append("WRITE: No HTML output to save")
+            dbg("skip_save_because", {"post": bool(post), "html_out": bool(html_out)})
     except Exception as e:
-        tb = traceback.format_exc()
         errors.append(f"WRITE: {e}")
-        notify_failure("❌ Write failed", tb)
+        notify_failure("❌ Write failed", traceback.format_exc())
 
-    # --- 게시 (WordPress/Blogger 등) ---
-    if APPLY and post:
+    # ----- 6) 최종 가드 (빈 글 업로드 차단) -----
+    try:
+        if not html_out or _text_len(html_out) < 200:
+            errors.append("FINAL_GUARD: Empty or too short HTML")
+            notify_failure("❌ Final guard tripped", "HTML length too short — publish blocked")
+            APPLY = False  # 게시 차단
+            dbg("final_guard_block", {"html_len": len(html_out or "")})
+    except Exception as e:
+        errors.append(f"GUARD: {e}")
+
+    # ----- 7) 게시 (WP/Blogger) -----
+    if APPLY and post and html_out:
         try:
-            # 실제 게시 로직은 여기 (wp_publish 등)
+            # 여기에 실제 퍼블리셔 함수 호출 (예: wp_publish / blogger_publish)
+            # from publishers.wp import wp_publish
+            # res = wp_publish(wp_url, wp_user, wp_app, post["title"], html_out, status="publish")
+            # wp_link = (res.get("link") or res.get("url") or "").strip() or None
             pass
         except Exception as e:
             errors.append(f"PUBLISH: {e}")
             notify_failure("❌ Publish failed", traceback.format_exc())
+    else:
+        dbg("skip_publish_because", {"APPLY": APPLY, "post": bool(post), "html_out": bool(html_out)})
 
-    dbg("built?", bool(post))
-    if post:
-        dbg("title", post.get("title"))
-        html_preview = post.get("html") or ""
-        dbg("html_len", len(html_preview))
-
-    # --- 요약 알림 (항상 전송) ---
+    # ----- 8) 요약 알림 (항상 전송) -----
     title_safe = (post or {}).get("title") or "(no title)"
     summary = [
         f"Category: {category}",
@@ -139,7 +151,6 @@ def main():
     if errors:
         summary.append("Errors:")
         summary += [f" - {e}" for e in errors]
-
     try:
         if errors:
             notify_failure("❌ AutoPoster FAILED", "\n".join(summary))
@@ -150,114 +161,6 @@ def main():
 
     print("[DONE] AutoPoster complete")
 
-    # ----------- 기본 env/플래그 -----------
-    BLOGGER_PUBLISH = os.environ.get("BLOGGER_PUBLISH","false").lower() == "true"
-
-    arg_cat = (sys.argv[1] if len(sys.argv)>1 else "").lower()
-
-    # 미리 초기화(예외 나도 아래서 안전하게 참조)
-    wp_url = os.environ.get("WP_SITE_URL") or ""
-    wp_user = os.environ.get("WP_USERNAME") or ""
-    wp_app  = os.environ.get("WP_APP_PASSWORD") or ""
-    blog_id = os.environ.get("BLOGGER_BLOG_ID") or ""
-    blogger_link = None
-    wp_link = None
-    errors = []
-
-    try:
-        # ----------- 생성 -----------
-        init_from_env()
-        cfg = load_categories()
-        cfg["map_query"] = os.environ.get("MAP_QUERY") or ""
-        cfg["url_hint"] = os.environ.get("URL_HINT") or ""
-
-        prod_json = os.environ.get("PRODUCTS")
-        if prod_json:
-            try:
-                cfg["products"] = json.loads(prod_json)
-            except Exception:
-                cfg["products"] = []
-
-        try:
-            post = build_post(category, cfg)
-        except Exception as e:
-            errors.append(f"BUILD: {e}")
-            notify_failure("❌ Build failed", traceback.format_exc())
-            post = None
-        out_dir = BASE/"out"
-        out_dir.mkdir(exist_ok=True, parents=True)
-        html_path = out_dir/f"{get_today_slug()}-{post['slug']}.html"
-        
-        out_path = os.path.join(OUT_DIR, f"{date_str}-{post['slug']}.html")
-        html_out = post.get("html")
-
-        if not isinstance(html_out, str):
-            html_out = str(html_out)
-
-        with open(out_path, "w", encoding="utf-8") as f:
-            f.write(html_out)
-        print("[OK] Generated:", out_path, f" (category={category})")
-
-        # ----------- 게시 -----------
-        if not APPLY:
-            print("[Publish] SKIP: APPLY=false")
-        else:
-            # ---------------- WordPress ----------------
-            if wp_url and wp_user and wp_app:
-                try:
-                    res = wp_publish(
-                        wp_url, wp_user, wp_app,
-                        post["title"], post["html"],
-                        status="publish"
-                    )
-                    # 응답 형식에 따라 link 또는 url 사용
-                    wp_link = (res.get("link") or res.get("url") or "").strip() or None
-                    print("[WP] Posted:", wp_link or "(no link)")
-                except Exception as e:
-                    err = f"WP: {e}"
-                    errors.append(err)
-                    print("[WP] ERROR", e, file=sys.stderr)
-            else:
-                print("[WP] SKIP: missing WP credentials (WP_SITE_URL/USER/APP_PASSWORD)")
-
-            # ---------------- Blogger ----------------
-            if BLOGGER_PUBLISH:
-                # OAuth 세팅 확인 (너 레포의 사용 변수 기준)
-                has_blogger_oauth = (
-                    os.environ.get("BLOGGER_CLIENT_ID")
-                    and os.environ.get("BLOGGER_CLIENT_SECRET")
-                    and (
-                        os.environ.get("BLOGGER_REFRESH_TOKEN")
-                        or os.environ.get("GCP_TOKEN_JSON_B64")
-                        or os.environ.get("GCP_CREDENTIALS_JSON_B64")
-                    )
-                )
-                if blog_id and has_blogger_oauth:
-                    try:
-                        res = blogger_publish(
-                            blog_id,
-                            post["title"],
-                            post["html"],
-                            is_draft=False
-                        )
-                        blogger_link = (res.get("url") or res.get("link") or "").strip() or None
-                        print("[Blogger] Posted:", blogger_link or "(no link)")
-                    except Exception as e:
-                        err = f"Blogger: {e}"
-                        errors.append(err)
-                        print("[Blogger] ERROR", e, file=sys.stderr)
-                else:
-                    # OAuth 없거나 blog_id 비었으면 건너뜀(에러로 치지 않음)
-                    print("[Blogger] SKIP: OAuth secrets missing or BLOGGER_BLOG_ID empty")
-            else:
-                print("[Blogger] SKIP: BLOGGER_PUBLISH=false")
-
-    except Exception:
-        import traceback
-        notify_failure("Pipeline error", traceback.format_exc())
-        traceback.print_exc()
-        errors.append("TOPLEVEL: " + traceback.format_exc())
-    notify_success([f"Category: {category}", f"Title: {post['title']}", f"WP: {wp_url or '-'}", f"Blogger: {blog_url or '-'}"])
 
 def _text_len(html):
     try:
