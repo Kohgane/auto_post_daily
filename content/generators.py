@@ -298,15 +298,23 @@ def build_post(category: str, cfg: dict) -> dict:
             yt_item = None
 
     # ---------- 2) 크롤링 ----------
+    from crawler.generic_news import crawl_sources, extract_open_graph, summarize_html
+    crawled = []
     try:
         crawled = crawl_sources(seeds, limit=8, env_prefix=category) if seeds else []
     except Exception:
-        crawled = []  # ★ 예외 나도 빈 리스트
+        crawled = []
 
     citations = [{"title": it["url"], "url": it["url"]} for it in (crawled[:8] if crawled else [])]
 
     # ---------- 3) 히어로(썸네일) ----------
-    hero = _hero_from(crawled, yt_item) or "https://placehold.co/1200x630/png?text=AutoPoster"
+    try:
+        if crawled:
+            og0 = extract_open_graph(crawled[0]["html"], crawled[0]["url"])
+            hero = og0.get("image")
+    except Exception:
+        pass
+    hero = hero or "https://placehold.co/1200x630/png?text=AutoPoster"
 
     # ---------- 4) 카테고리별 본문 블록 ----------
     if category in {"music", "movie"}:
