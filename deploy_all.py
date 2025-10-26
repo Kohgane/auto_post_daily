@@ -54,54 +54,54 @@ def get_today_slug():
 def main():
     import sys, traceback
     from datetime import datetime
-    from utils.category import resolve_category  # 없다면 주석 처리
-    from utils.notifier import notify_start, notify_success, notify_failure, notify_telegram
-    # build_post 임포트는 파일 상단이나 여기에서
+    try:
+        from utils.category import resolve_category
+    except Exception:
+        resolve_category = None
+
+    from utils.notifier import notify_start, notify_success, notify_failure
     from content.generators import build_post
 
-    # ----- 0) 입력/환경 -----
     raw_category = os.environ.get("CATEGORY", "auto")
-    category = resolve_category(raw_category) if "resolve_category" in globals() or "resolve_category" in locals() else (raw_category or "tech")
+    category = resolve_category(raw_category) if resolve_category else (raw_category or "tech")
     APPLY = str(os.environ.get("APPLY", "false")).lower() == "true"
 
-    # ----- 1) 시작 알림 -----
     notify_start(category, str(APPLY).lower())
 
-    # ----- 2) 공용 변수 안전 초기화 (여기가 중요) -----
-    post = None               # 빌드 결과 dict
-    html_out = None           # 최종 게시/저장에 사용할 HTML 문자열
-    wp_link = None            # WP 최종 링크
-    blogger_link = None       # Blogger 최종 링크
-    errors = []               # 오류 모음
+    # 안전 초기화
+    post = None
+    html_out = None
+    wp_link = None
+    blogger_link = None
+    errors = []
 
-    # ----- 3) 경로/출력 폴더 -----
+    # 출력 폴더
     BASE_DIR = os.path.dirname(os.path.abspath(__file__))
     OUT_DIR = os.path.join(BASE_DIR, "out")
     os.makedirs(OUT_DIR, exist_ok=True)
     date_str = datetime.now().strftime("%Y-%m-%d")
 
-    # ----- 4) 포스트 빌드 -----
+    # 1) 빌드
     try:
-        cfg = {}  # 필요 시 카테고리별 오버라이드
+        cfg = {}
         post = build_post(category, cfg)
-        # === build_post() 호출 직후 ===
+
+        # === build_post() 호출 직후는 바로 여기! ===
         dbg("post_built?", bool(post))
         if post:
             dbg("title", post.get("title"))
             dbg("slug", post.get("slug"))
-            # html_out 준비 (여기서 반드시 문자열로)
             html_out = post.get("html")
             if not isinstance(html_out, str):
                 html_out = str(html_out)
             dbg("html_len", len(html_out or ""))
-            dbg("html_head", (html_out or "")[:200].replace("\n", " "))
+            dbg("html_head", (html_out or "")[:200].replace("\n"," "))
     except Exception as e:
         errors.append(f"BUILD: {e}")
         notify_failure("❌ Build failed", traceback.format_exc())
-        post = None
-        html_out = None  # 보수적으로 비움
+        post, html_out = None, None
 
-    # ----- 5) 저장 (post/html_out 둘 다 있어야 진행) -----
+    # 2) 저장
     try:
         if post and html_out:
             slug = (post.get("slug") or "post").strip()
@@ -116,21 +116,20 @@ def main():
         errors.append(f"WRITE: {e}")
         notify_failure("❌ Write failed", traceback.format_exc())
 
-    # ----- 6) 최종 가드 (빈 글 업로드 차단) -----
+    # 3) 최종 가드: 빈 글 업로드 차단 (여기서 html_out을 검사)
     try:
         if not html_out or _text_len(html_out) < 200:
             errors.append("FINAL_GUARD: Empty or too short HTML")
             notify_failure("❌ Final guard tripped", "HTML length too short — publish blocked")
-            APPLY = False  # 게시 차단
+            APPLY = False
             dbg("final_guard_block", {"html_len": len(html_out or "")})
     except Exception as e:
         errors.append(f"GUARD: {e}")
 
-    # ----- 7) 게시 (WP/Blogger) -----
+    # 4) 게시 (WP/Blogger) — 실제 퍼블리셔 호출은 여기에
     if APPLY and post and html_out:
         try:
-            # 여기에 실제 퍼블리셔 함수 호출 (예: wp_publish / blogger_publish)
-            # from publishers.wp import wp_publish
+            # 예시:
             # res = wp_publish(wp_url, wp_user, wp_app, post["title"], html_out, status="publish")
             # wp_link = (res.get("link") or res.get("url") or "").strip() or None
             pass
@@ -140,7 +139,7 @@ def main():
     else:
         dbg("skip_publish_because", {"APPLY": APPLY, "post": bool(post), "html_out": bool(html_out)})
 
-    # ----- 8) 요약 알림 (항상 전송) -----
+    # 5) 요약 알림
     title_safe = (post or {}).get("title") or "(no title)"
     summary = [
         f"Category: {category}",
