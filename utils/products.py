@@ -1,7 +1,7 @@
 # auto_post_daily/utils/products.py
-import os, urllib.parse
+import os, re, urllib.parse, random
 
-AMZ_TAG = os.environ.get("AMAZON_ASSOC_TAG")  # 예: yourtag-20
+AMZ_TAG = os.environ.get("AMAZON_ASSOC_TAG")  # yourtag-20
 CLOUD_NAME = os.environ.get("CLOUDINARY_CLOUD_NAME")
 
 def _amz_search_link(q: str) -> str:
@@ -15,29 +15,71 @@ def _cloudinary_fetch(url: str) -> str:
     if not (CLOUD_NAME and url and url.startswith("http")):
         return None
     enc = urllib.parse.quote(url, safe="")
-    # 사이즈/포맷 최적화 원하면 여기서 트랜스폼 추가 가능
+    # 가벼운 최적화(원하면 더 추가: f_auto,q_auto,w_640,c_fill...)
     return f"https://res.cloudinary.com/{CLOUD_NAME}/image/fetch/{enc}"
 
-SEED_KEYWORDS = {
-    "travel": ["packing cubes","travel adapter","carry-on backpack","neck pillow"],
-    "tech": ["external ssd","wireless earbuds","usb c hub","mechanical keyboard"],
-    "crypto": ["hardware wallet"],
-    "photo": ["tripod travel","mirrorless camera lens","sd card u3"],
-    "fashion": ["white sneakers","overshirt","straight jeans"],
-    "kbeauty": ["korean sunscreen","essence toner","retinol serum"],
-    "books": ["book stand","clip-on book light"],
+# 지역/도시 간단 감지 (크롤링 URL/타이틀에서)
+GEO_MARKERS = {
+    "japan|tokyo|osaka|kyoto|hokkaido": ["travel adapter jp", "suica card holder", "pocket wifi", "folding umbrella"],
+    "korea|seoul|busan|jeju": ["kt esim", "travel pouch", "neck pillow"],
+    "europe|paris|london|rome|barcelona|berlin|amsterdam": ["euro plug adapter", "packing cubes", "anti-theft sling"],
+    "usa|new york|la|san francisco|chicago|hawaii": ["tsa locks", "carry-on backpack", "compression socks"],
+    "thailand|bangkok|phuket|chiang mai": ["cooling towel", "sandals", "dry bag"],
 }
+
+SEED_KEYWORDS = {
+    "travel": [
+        "packing cubes", "compression bags", "carry-on backpack", "neck pillow",
+        "travel adapter", "usb c travel charger", "toiletry bag", "foldable duffle",
+        "e-sim card", "tsa locks", "power bank 20000mah"
+    ],
+    "tech": [
+        "external ssd", "usb c hub", "wireless earbuds", "mechanical keyboard",
+        "65w gan charger", "nvme enclosure", "webcam 1080p", "hdmi capture card"
+    ],
+    "crypto": [
+        "hardware wallet", "ledger nano", "seed phrase steel", "usb data blocker"
+    ],
+    "photo": [
+        "travel tripod", "camera strap", "sd card u3", "nd filter set", "microfiber cloth"
+    ],
+    "fashion": [
+        "white sneakers", "merino tee", "overshirt", "straight jeans", "belt minimal"
+    ],
+    "kbeauty": [
+        "korean sunscreen", "essence toner", "retinol serum", "ceramide cream", "cleansing balm"
+    ],
+    "books": [
+        "book stand", "clip-on book light", "transparent sticky notes"
+    ],
+}
+
+def _geo_keywords(crawled):
+    text = " ".join([ (it.get("url","") + " " + (it.get("title","") or "")) for it in (crawled or []) ]).lower()
+    found = []
+    for patt, kws in GEO_MARKERS.items():
+        if re.search(patt, text):
+            found.extend(kws)
+    return list(dict.fromkeys(found))[:6]  # 중복 제거 후 최대 6개
 
 def guess_product_cards(category: str, crawled: list, limit: int=6):
     cards = []
-    # 1) 카테고리 키워드 기반 아마존 검색 카드
-    for kw in SEED_KEYWORDS.get((category or "").lower(), [])[:limit]:
+    cat = (category or "").lower()
+    kw_pool = list(SEED_KEYWORDS.get(cat, []))
+
+    # 지역 키워드 섞기
+    geo_kws = _geo_keywords(crawled)
+    kw_pool = geo_kws + kw_pool
+
+    # 랜덤이되 과하지 않게 4~6개
+    rnd = random.Random(42)
+    rnd.shuffle(kw_pool)
+    for kw in kw_pool[: max(4, min(limit, 6))]:
         href = _amz_search_link(kw)
         cards.append({"href": href, "img": None, "title": kw.title(), "price": None})
-        if len(cards) >= limit: break
 
-    # 2) 비었으면 크롤링 출처 URL 추천 (OG 이미지 → Cloudinary fetch)
-    if len(cards) < limit and crawled:
+    # 비었으면 출처 링크 Fallback (+ 이미지 fetch)
+    if len(cards) < 4 and crawled:
         for it in crawled:
             u = it.get("url")
             img = it.get("og_image") or it.get("image")
@@ -46,7 +88,6 @@ def guess_product_cards(category: str, crawled: list, limit: int=6):
                 cards.append({"href": u, "img": imgf or img, "title": "Worth a look", "price": None})
             if len(cards) >= limit: break
 
-    # 3) 아무것도 없으면 플레이스홀더
     if not cards:
         cards = [{"href":"https://www.amazon.com/", "img":"https://placehold.co/640x400?text=Top+Pick", "title":"Top Pick", "price":""}]
-    return cards
+    return cards[:limit]
