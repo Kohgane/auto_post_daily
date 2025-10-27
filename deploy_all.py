@@ -88,16 +88,19 @@ def main():
         errors.append(f"WRITE: {e}")
 
     # ---- 최종 가드 (저장 다음, 게시 이전) ----
-    try:
-        if FINAL_GUARD_STRICT and (not html_out or _text_len(html_out) < 200):
-            errors.append("FINAL_GUARD: Empty or too short HTML — publish blocked")
-            APPLY = False
-            dbg("final_guard_block", {"html_len": len(html_out or "")})
-    except Exception as e:
-        errors.append(f"GUARD: {e}")
+    dbg("pre_guard_APPLY", APPLY)
+    publish_ok = APPLY  # <- 원래 요청값 유지, 실제 게시 여부만 이 변수로 조절
+    guard_len = _text_len(html_out) if html_out else 0
+    dbg("guard_len", guard_len)
+
+    if FINAL_GUARD_STRICT and guard_len < 200:
+        errors.append("FINAL_GUARD: Empty or too short HTML — publish blocked")
+        publish_ok = False
+        dbg("final_guard_block", {"html_len": guard_len})
+    dbg("pre_publish_state", {"publish_ok": publish_ok, "APPLY": APPLY, "post": bool(post), "html_out": bool(html_out)})
 
     # ---- 게시 (WP/Blogger) ----
-    if APPLY and post and html_out:
+    if publish_ok and post and html_out:
         try:
             # 실제 퍼블리셔 호출은 여기서:
             # from publishers.wp import wp_publish
@@ -112,7 +115,7 @@ def main():
         except Exception as e:
             errors.append(f"PUBLISH: {e}")
     else:
-        dbg("skip_publish_because", {"APPLY": APPLY, "post": bool(post), "html_out": bool(html_out)})
+        dbg("skip_publish_because", {"publish_ok": publish_ok, "APPLY": APPLY, "post": bool(post), "html_out": bool(html_out)})
 
     # ---- 요약/알림 ----
     title_safe = (post or {}).get("title") or "(no title)"
