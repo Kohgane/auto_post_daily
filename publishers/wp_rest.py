@@ -1,14 +1,10 @@
-# publishers/wp_rest.py
+# auto_post_daily/publishers/wp_rest.py
 import requests
 
-class WPPostError(Exception): pass
+class WPPostError(Exception):
+    pass
 
-def publish(url: str, user: str, app_password: str, title: str, html: str, status: str="publish") -> dict:
-    """
-    WordPress REST API /wp-json/wp/v2/posts
-    - 반드시 JSON
-    - Accept/UA 헤더 지정 (일부 보안구성에서 406 회피에 도움)
-    """
+def publish(url: str, user: str, app_password: str, title: str, html: str, status: str = "publish") -> dict:
     api = f"{url.rstrip('/')}/wp-json/wp/v2/posts"
     auth = requests.auth.HTTPBasicAuth(user, app_password)
     headers = {
