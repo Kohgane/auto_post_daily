@@ -5,6 +5,7 @@ from google.oauth2.credentials import Credentials
 from google.auth.transport.requests import Request
 
 def _creds_from_env():
+    print("[DBG] BLOGGER_REFRESH_TOKEN (len):", len(os.environ.get("BLOGGER_REFRESH_TOKEN", "")))
     client_id = os.environ.get("BLOGGER_CLIENT_ID")
     client_secret = os.environ.get("BLOGGER_CLIENT_SECRET")
     refresh_token = os.environ.get("BLOGGER_REFRESH_TOKEN")
