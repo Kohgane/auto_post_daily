@@ -3,6 +3,7 @@ import os, html as _html
 from slugify import slugify
 from bs4 import BeautifulSoup as BS
 from jinja2 import Environment, FileSystemLoader, select_autoescape
+from utils.products import guess_product_cards
 
 # ===== 템플릿 로더 (절대경로) =====
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -16,7 +17,7 @@ def _h(s): return _html.escape(s or "", quote=True)
 from utils.writer import summarize_crawled, personal_take, random_title_en
 from utils.images import hero_from_crawled, gallery_from_crawled
 from utils.translator import to_korean
-from utils.templates import product_cards_for, seed_sources_for
+from utils.templates import seed_sources_for
 
 MOCK_ON_EMPTY = os.environ.get("MOCK_ON_EMPTY", "true").lower() == "true"
 
@@ -79,7 +80,7 @@ def build_post(category: str, cfg: dict) -> dict:
 
     # --- 추천 제품 (음악/영화는 광고만)
     no_product = category in {"music","movie"}
-    product_cards = [] if no_product else product_cards_for(category, crawled, limit=6)
+    product_cards = [] if no_product else guess_product_cards(category, crawled, limit=6)
 
     # --- 출처
     if not citations:
