@@ -99,14 +99,14 @@ def main():
         dbg("final_guard_block", {"html_len": guard_len})
     dbg("pre_publish_state", {"publish_ok": publish_ok, "APPLY": APPLY, "post": bool(post), "html_out": bool(html_out)})
 
-    from publishers.blogger import blogger_publish
+    # ---- 게시 (WP/Blogger) ----
+    from publishers.blogger_v3 import publish as blogger_publish
 
-    blogger_link = None
     use_blogger = os.environ.get("BLOGGER_PUBLISH", "true").lower() == "true"
     blog_id = os.environ.get("BLOGGER_BLOG_ID")
     is_draft = os.environ.get("BLOGGER_IS_DRAFT", "false").lower() == "true"
+    blogger_link = None
 
-    # ---- 게시 (WP/Blogger) ----
     if publish_ok and post and html_out and use_blogger:
         try:
             resb = blogger_publish(blog_id, post["title"], html_out, is_draft=is_draft)
@@ -117,7 +117,6 @@ def main():
             print("[Blogger] ERROR", e)
     else:
         dbg("skip_blogger", {"publish_ok": publish_ok, "use_blogger": use_blogger, "blog_id": bool(blog_id)})
-
     # ---- 요약/알림 ----
     title_safe = (post or {}).get("title") or "(no title)"
     summary = [
