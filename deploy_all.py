@@ -52,6 +52,38 @@ def get_today_slug():
     return datetime.now(kst).strftime("%Y-%m-%d")
 
 def main():
+    import os, sys, traceback
+    from datetime import datetime
+    from content.generators import build_post
+    try:
+        from utils.category import resolve_category
+    except Exception:
+        resolve_category = None
+
+    # 디버그/가드 플래그
+    DEBUG = os.environ.get("DEBUG", "true").lower() == "true"
+    FINAL_GUARD_STRICT = os.environ.get("FINAL_GUARD_STRICT", "true").lower() == "true"
+    SMOKE_TEST = os.environ.get("SMOKE_TEST", "false").lower() == "true"
+
+    def dbg(*a):
+        if DEBUG: print("[DBG]", *a)
+
+    # --- 입력/초기화
+    raw_category = os.environ.get("CATEGORY", "auto")
+    category = resolve_category(raw_category) if resolve_category else (raw_category or "tech")
+    APPLY = str(os.environ.get("APPLY", "false")).lower() == "true"
+
+    post = None
+    html_out = None
+    wp_link = None
+    blogger_link = None
+    errors = []
+
+    # --- 출력 폴더
+    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+    OUT_DIR = os.path.join(BASE_DIR, "out")
+    os.makedirs(OUT_DIR, exist_ok=True)
+    date_str = datetime.now().strftime("%Y-%m-%d")
     import sys, traceback
     from datetime import datetime
     try:
@@ -85,6 +117,25 @@ def main():
     try:
         cfg = {}
         post = build_post(category, cfg)
+            # --- 빌드
+            try:
+                cfg = {}
+                post = build_post(category, cfg)
+                dbg("SMOKE_TEST?", SMOKE_TEST)
+                dbg("post_built?", bool(post))
+                if post:
+                    html_out = post.get("html")
+                    if not isinstance(html_out, str):
+                        html_out = str(html_out)
+                    dbg("title", post.get("title"))
+                    dbg("slug", post.get("slug"))
+                    dbg("html_len", len(html_out or ""))
+                    dbg("html_head", (html_out or "")[:180].replace("\n"," "))
+            except Exception as e:
+                errors.append(f"BUILD: {e}")
+                print("[ERR] BUILD", e, file=sys.stderr)
+                import traceback as _tb; print(_tb.format_exc())
+                post, html_out = None, None
 
         # === build_post() 호출 직후는 바로 여기! ===
         dbg("post_built?", bool(post))
@@ -125,6 +176,32 @@ def main():
             dbg("final_guard_block", {"html_len": len(html_out or "")})
     except Exception as e:
         errors.append(f"GUARD: {e}")
+        
+        # --- 저장
+        try:
+            if post and html_out:
+                out_path = os.path.join(OUT_DIR, f"{date_str}-{(post.get('slug') or 'post').strip()}.html")
+                with open(out_path, "w", encoding="utf-8") as f:
+                    f.write(html_out)
+                print("[OK] Generated:", out_path, f"(category={category})")
+            else:
+                errors.append("WRITE: No HTML output to save")
+                dbg("skip_save_because", {"post": bool(post), "html_out": bool(html_out)})
+        except Exception as e:
+            errors.append(f"WRITE: {e}")
+
+        # --- 최종 가드 (빈 글 방지) : 저장 다음, 게시 이전
+        def _text_len(s):
+            try:
+                from bs4 import BeautifulSoup as BS
+                return len(BS(s or "", "html.parser").get_text(" ", strip=True))
+            except Exception:
+                return len(s or "")
+
+        if FINAL_GUARD_STRICT and (not html_out or _text_len(html_out) < 200):
+            errors.append("FINAL_GUARD: too short HTML, publish blocked")
+            APPLY = False
+            dbg("final_guard_block", {"html_len": len(html_out or "")})
 
     # 4) 게시 (WP/Blogger) — 실제 퍼블리셔 호출은 여기에
     if APPLY and post and html_out:
