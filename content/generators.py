@@ -2,6 +2,9 @@
 import os, html as _html
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from slugify import slugify
+import os
+
+SMOKE_TEST = os.environ.get("SMOKE_TEST", "false").lower() == "true"
 
 # ===== 절대 경로 템플릿 로더 =====
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -161,6 +164,32 @@ def _mock_blocks_for(category: str):
 
 # ===== 본문 생성 =====
 def build_post(category: str, cfg: dict) -> dict:
+    # --- SMOKE TEST: 크롤/로직 무시하고 고정 HTML 생성 ---
+    if SMOKE_TEST:
+        title = f"[SMOKE] {category.capitalize()} — 오늘 바로 써먹는 가이드"
+        subtitle = "스모크 테스트: 본문/목차/추천제품/썸네일/애드센스 노출 확인"
+        hero = "https://placehold.co/1200x630/png?text=Smoke+Hero"
+        # 템플릿 로더는 절대경로로 설정되어 있어야 함 (이미 구성한 _env() 사용)
+        tpl = _env().get_template("base.html")
+        blocks = [
+            Block("빠른 개요", "<p>이 문단이 보이면 템플릿/게시 라인이 정상입니다.</p>"),
+            Block("요약", "<ul><li>목차 앵커 이동 확인</li><li>광고/추천제품 표시 확인</li></ul>")
+        ]
+        product_cards = [
+            '<a class="card" href="https://www.amazon.com/" target="_blank" rel="nofollow noopener">'
+            '<img src="https://placehold.co/640x400?text=Top+Pick" alt=""><div><strong>베스트셀러 Top Pick</strong></div></a>'
+        ]
+        html_out = tpl.render(
+            title=title, subtitle=subtitle, hero_image_url=hero,
+            headings=[b.heading for b in blocks], content_blocks=blocks,
+            citations=[{"title":"예시 링크","url":"https://example.com"}],
+            product_cards=product_cards,
+            adsense_client=os.environ.get("ADSENSE_CLIENT"),
+            adsense_slot=os.environ.get("ADSENSE_SLOT"),
+            json_ld=None,
+        )
+        from slugify import slugify
+        return {"title": title, "slug": slugify(title)[:80], "html": html_out}
     from crawler.generic_news import crawl_sources, extract_open_graph
 
     category = (category or "tech").strip().lower()
