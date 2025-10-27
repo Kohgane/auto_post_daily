@@ -4,6 +4,12 @@ from slugify import slugify
 from bs4 import BeautifulSoup as BS
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from utils.products import guess_product_cards
+# ===== 유틸 모듈 =====
+from utils.writer import summarize_crawled, personal_take, random_title_en
+from utils.images import hero_from_crawled, gallery_from_crawled
+from utils.translator import to_korean
+from utils.templates import seed_sources_for
+from utils.seo import meta_excerpt, build_article_ld  # ★ 추가
 
 # ===== 템플릿 로더 (절대경로) =====
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -12,12 +18,6 @@ def _env():
     return Environment(loader=FileSystemLoader(TPL_DIR), autoescape=select_autoescape(["html","xml"]))
 
 def _h(s): return _html.escape(s or "", quote=True)
-
-# ===== 유틸 모듈 =====
-from utils.writer import summarize_crawled, personal_take, random_title_en
-from utils.images import hero_from_crawled, gallery_from_crawled
-from utils.translator import to_korean
-from utils.templates import seed_sources_for
 
 MOCK_ON_EMPTY = os.environ.get("MOCK_ON_EMPTY", "true").lower() == "true"
 
@@ -68,43 +68,41 @@ def build_post(category: str, cfg: dict) -> dict:
     gallery = gallery_from_crawled(crawled, limit=3)
 
     if gallery:
-        ghtml = "".join([f'<a href="{_h(img)}" target="_blank" rel="nofollow noopener"><img src="{_h(img)}" alt=""></a>' for img in gallery])
-        blocks_en.append(Block("Images", ghtml))
-
-    blocks_kr = [
-        Block("요약", summary_kr_html),
-        Block("내 생각", thoughts_kr_html),
-    ]
+        g_en = "".join([f'<a href="{img}" target="_blank" rel="nofollow noopener"><img src="{img}" alt="" loading="lazy" decoding="async"></a>' for img in gallery])
+        blocks_en.append(Block("Images", g_en))
+    blocks_kr = [ Block("요약", summary_kr_html),
+                  Block("내 생각", thoughts_kr_html) ]
     if gallery:
-        ghtml_kr = "".join([f'<a href="{_h(img)}" target="_blank" rel="nofollow noopener"><img src="{_h(img)}" alt=""></a>' for img in gallery])
-        blocks_kr.append(Block("이미지", ghtml_kr))
-
+        g_kr = "".join([f'<a href="{img}" target="_blank" rel="nofollow noopener"><img src="{img}" alt="" loading="lazy" decoding="async"></a>' for img in gallery])
+        blocks_kr.append(Block("이미지", g_kr))
     # --- 추천 제품 (음악/영화는 광고만)
     no_product = category in {"music","movie"}
     product_cards = [] if no_product else guess_product_cards(category, crawled, limit=6)
 
-    # --- 출처
+    # 출처
     if not citations:
-        citations = [{"title": it["url"], "url": it["url"]} for it in (crawled[:6] if crawled else [])]
+        citations = [{"title": it.get("title") or it.get("url"), "url": it.get("url")} for it in (crawled[:6] if crawled else [])]
 
-    # --- 제목/부제
+    # 제목/부제 + 메타 설명
     title = random_title_en(category)
-    subtitle = "핵심 요약 · 출처 기반 · 한·영 병기 · 내 생각 포함"
+    subtitle = "출처 요약 · 체크리스트 · 한·영 병기 · 내 생각 포함"
+    meta_desc = meta_excerpt(title, "".join(b.html for b in blocks_en), "".join(b.html for b in blocks_kr))
 
-    # --- 템플릿 렌더
+    # JSON-LD (퍼블리시 직전 URL 모를 수 있으므로 자리표시자)
+    json_ld = build_article_ld(title, url="https://example.com", hero=hero, description=meta_desc, category=category)
+
+    # 렌더
     tpl = _env().get_template("base.html")
     html_out = tpl.render(
         title=title, subtitle=subtitle, hero_image_url=hero,
+        meta_desc=meta_desc,
         headings=[b.heading for b in (blocks_en + blocks_kr)],
-        content_blocks_en=blocks_en,
-        content_blocks_kr=blocks_kr,
-        citations=citations,
-        product_cards=product_cards,
-        adsense_client=os.environ.get("ADSENSE_CLIENT"),
-        adsense_slot=os.environ.get("ADSENSE_SLOT"),
-        json_ld=None,
+        content_blocks_en=blocks_en, content_blocks_kr=blocks_kr,
+        citations=citations, product_cards=product_cards,
+        adsense_client=os.environ.get("ADSENSE_CLIENT"), adsense_slot=os.environ.get("ADSENSE_SLOT"),
+        json_ld=json_ld,
     )
-
+    
     # --- 비었으면 MOCK 주입
     if _text_len(html_out) < 300 and MOCK_ON_EMPTY:
         blocks_en = [Block("Fast Summary","<p>자료 수집 중입니다. 핵심만 빠르게 업데이트됩니다.</p>"),
@@ -124,4 +122,5 @@ def build_post(category: str, cfg: dict) -> dict:
         )
 
     slug = slugify(title)[:90]
-    return {"title": title, "slug": slug, "html": html_out, "hero": hero}
+    labels = [category.capitalize()]
+    return {"title": title, "slug": slug, "html": html_out, "hero": hero, "labels": labels, "category": category}
