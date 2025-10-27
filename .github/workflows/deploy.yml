@@ -46,6 +46,18 @@ jobs:
             curl -sS -I "$WP_SITE_URL/wp-json/wp/v2" || true
           fi
 
+      - name: Show env (debug)
+        env:
+          BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
+          BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
+          BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
+          BLOGGER_REFRESH_TOKEN: ${{ secrets.BLOGGER_REFRESH_TOKEN }}
+        run: |
+          echo "BLOGGER_BLOG_ID set? $([ -n "$BLOGGER_BLOG_ID" ] && echo yes || echo no)"
+          echo "BLOGGER_CLIENT_ID set? $([ -n "$BLOGGER_CLIENT_ID" ] && echo yes || echo no)"
+          echo "BLOGGER_CLIENT_SECRET set? $([ -n "$BLOGGER_CLIENT_SECRET" ] && echo yes || echo no)"
+          echo "BLOGGER_REFRESH_TOKEN set? $([ -n "$BLOGGER_REFRESH_TOKEN" ] && echo yes || echo no)"
+
       - name: Generate & (optionally) publish
         env:
           PYTHONPATH: ${{ github.workspace }}   # ← 패키지 인식
@@ -98,6 +110,8 @@ jobs:
           CRYPTO_SELECT_MODE: ${{ vars.CRYPTO_SELECT_MODE }}
           CRYPTO_COIN_IDS: ${{ vars.CRYPTO_COIN_IDS }}
           CRYPTO_PROTOCOL_SLUGS: ${{ vars.CRYPTO_PROTOCOL_SLUGS }}
+          DEBUG: 'true'
+          FINAL_GUARD_STRICT: 'true'
 
         run: |
           echo "[RUN] APPLY=$APPLY  CATEGORY=$CATEGORY"
