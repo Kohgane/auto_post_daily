@@ -52,73 +52,37 @@ def get_today_slug():
     return datetime.now(kst).strftime("%Y-%m-%d")
 
 def main():
-    import os, sys, traceback
-    from datetime import datetime
-    from content.generators import build_post
-    try:
-        from utils.category import resolve_category
-    except Exception:
-        resolve_category = None
-
-    # 디버그/가드 플래그
-    DEBUG = os.environ.get("DEBUG", "true").lower() == "true"
-    FINAL_GUARD_STRICT = os.environ.get("FINAL_GUARD_STRICT", "true").lower() == "true"
-    SMOKE_TEST = os.environ.get("SMOKE_TEST", "false").lower() == "true"
-
-    def dbg(*a):
-        if DEBUG: print("[DBG]", *a)
-
-    # --- 입력/초기화
-    raw_category = os.environ.get("CATEGORY", "auto")
-    category = resolve_category(raw_category) if resolve_category else (raw_category or "tech")
-    APPLY = str(os.environ.get("APPLY", "false")).lower() == "true"
-
-    post = None
-    html_out = None
-    wp_link = None
-    blogger_link = None
-    errors = []
-
-    # --- 출력 폴더
-    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-    OUT_DIR = os.path.join(BASE_DIR, "out")
-    os.makedirs(OUT_DIR, exist_ok=True)
-    date_str = datetime.now().strftime("%Y-%m-%d")
     import sys, traceback
     from datetime import datetime
+    from content.generators import build_post
     try:
         from utils.category import resolve_category
     except Exception:
         resolve_category = None
 
-    from utils.notifier import notify_start, notify_success, notify_failure
-    from content.generators import build_post
-
+    # ---- 입력 ----
     raw_category = os.environ.get("CATEGORY", "auto")
     category = resolve_category(raw_category) if resolve_category else (raw_category or "tech")
-    APPLY = str(os.environ.get("APPLY", "false")).lower() == "true"
+    APPLY = os.environ.get("APPLY", "false").lower() == "true"
+    FINAL_GUARD_STRICT = os.environ.get("FINAL_GUARD_STRICT", "true").lower() == "true"
 
-    notify_start(category, str(APPLY).lower())
-
-    # 안전 초기화
-    post = None
-    html_out = None
+    # ---- 안전 초기화 (여기 중요) ----
+    post = None          # dict
+    html_out = None      # str
     wp_link = None
     blogger_link = None
     errors = []
 
-    # 출력 폴더
+    # ---- 출력 폴더/파일명 ----
     BASE_DIR = os.path.dirname(os.path.abspath(__file__))
     OUT_DIR = os.path.join(BASE_DIR, "out")
     os.makedirs(OUT_DIR, exist_ok=True)
     date_str = datetime.now().strftime("%Y-%m-%d")
 
-    # 1) 빌드
-        # --- 빌드
+    # ---- 빌드 ----
     try:
         cfg = {}
         post = build_post(category, cfg)
-        dbg("SMOKE_TEST?", SMOKE_TEST)
         dbg("post_built?", bool(post))
         if post:
             html_out = post.get("html")
@@ -131,89 +95,45 @@ def main():
     except Exception as e:
         errors.append(f"BUILD: {e}")
         print("[ERR] BUILD", e, file=sys.stderr)
-        import traceback as _tb; print(_tb.format_exc())
-        post, html_out = None, None
-        
-        # === build_post() 호출 직후는 바로 여기! ===
-        dbg("post_built?", bool(post))
-        if post:
-            dbg("title", post.get("title"))
-            dbg("slug", post.get("slug"))
-            html_out = post.get("html")
-            if not isinstance(html_out, str):
-                html_out = str(html_out)
-            dbg("html_len", len(html_out or ""))
-            dbg("html_head", (html_out or "")[:200].replace("\n"," "))
-    except Exception as e:
-        errors.append(f"BUILD: {e}")
-        notify_failure("❌ Build failed", traceback.format_exc())
+        print(traceback.format_exc(), file=sys.stderr)
         post, html_out = None, None
 
-    # 2) 저장
+    # ---- 저장 ----
     try:
         if post and html_out:
             slug = (post.get("slug") or "post").strip()
             out_path = os.path.join(OUT_DIR, f"{date_str}-{slug}.html")
             with open(out_path, "w", encoding="utf-8") as f:
                 f.write(html_out)
-            print("[OK] Generated:", out_path, f" (category={category})")
+            print("[OK] Generated:", out_path, f"(category={category})")
         else:
             errors.append("WRITE: No HTML output to save")
             dbg("skip_save_because", {"post": bool(post), "html_out": bool(html_out)})
     except Exception as e:
         errors.append(f"WRITE: {e}")
-        notify_failure("❌ Write failed", traceback.format_exc())
 
-    # 3) 최종 가드: 빈 글 업로드 차단 (여기서 html_out을 검사)
+    # ---- 최종 가드 (빈 글 업로드 차단) ----
     try:
-        if not html_out or _text_len(html_out) < 200:
-            errors.append("FINAL_GUARD: Empty or too short HTML")
-            notify_failure("❌ Final guard tripped", "HTML length too short — publish blocked")
+        if FINAL_GUARD_STRICT and (not html_out or _text_len(html_out) < 200):
+            errors.append("FINAL_GUARD: Empty or too short HTML — publish blocked")
             APPLY = False
             dbg("final_guard_block", {"html_len": len(html_out or "")})
     except Exception as e:
         errors.append(f"GUARD: {e}")
-        
-        # --- 저장
-        try:
-            if post and html_out:
-                out_path = os.path.join(OUT_DIR, f"{date_str}-{(post.get('slug') or 'post').strip()}.html")
-                with open(out_path, "w", encoding="utf-8") as f:
-                    f.write(html_out)
-                print("[OK] Generated:", out_path, f"(category={category})")
-            else:
-                errors.append("WRITE: No HTML output to save")
-                dbg("skip_save_because", {"post": bool(post), "html_out": bool(html_out)})
-        except Exception as e:
-            errors.append(f"WRITE: {e}")
 
-        # --- 최종 가드 (빈 글 방지) : 저장 다음, 게시 이전
-        def _text_len(s):
-            try:
-                from bs4 import BeautifulSoup as BS
-                return len(BS(s or "", "html.parser").get_text(" ", strip=True))
-            except Exception:
-                return len(s or "")
-
-        if FINAL_GUARD_STRICT and (not html_out or _text_len(html_out) < 200):
-            errors.append("FINAL_GUARD: too short HTML, publish blocked")
-            APPLY = False
-            dbg("final_guard_block", {"html_len": len(html_out or "")})
-
-    # 4) 게시 (WP/Blogger) — 실제 퍼블리셔 호출은 여기에
+    # ---- 게시 (WP/Blogger) ----
     if APPLY and post and html_out:
         try:
-            # 예시:
-            # res = wp_publish(wp_url, wp_user, wp_app, post["title"], html_out, status="publish")
-            # wp_link = (res.get("link") or res.get("url") or "").strip() or None
+            # TODO: 실제 퍼블리셔 호출 (content에 html_out 전달!)
+            # wp_link = ...
+            # blogger_link = ...
             pass
         except Exception as e:
             errors.append(f"PUBLISH: {e}")
-            notify_failure("❌ Publish failed", traceback.format_exc())
     else:
         dbg("skip_publish_because", {"APPLY": APPLY, "post": bool(post), "html_out": bool(html_out)})
 
-    # 5) 요약 알림
+    # ---- 요약/알림 ----
     title_safe = (post or {}).get("title") or "(no title)"
     summary = [
         f"Category: {category}",
@@ -224,7 +144,11 @@ def main():
     if errors:
         summary.append("Errors:")
         summary += [f" - {e}" for e in errors]
+
+    # 알림 함수 호출부 (성공/실패 텔/메일)
     try:
+        from utils.notifier import notify_start, notify_success, notify_failure
+        # 시작 알림은 main() 맨 처음에 두고 싶으면 이동 가능
         if errors:
             notify_failure("❌ AutoPoster FAILED", "\n".join(summary))
         else:
@@ -233,7 +157,6 @@ def main():
         print("[Notify] ERROR", e, file=sys.stderr)
 
     print("[DONE] AutoPoster complete")
-
 
 def _text_len(html):
     try:
