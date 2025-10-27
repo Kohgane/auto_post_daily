@@ -51,7 +51,7 @@ def publish(site_url: str, username: str, app_password: str,
 
     data = {
         "title": title,
-        "content": clean,
+        "content": html,
         "status": status,
         "date_gmt": date_gmt,
         "excerpt": _plain_excerpt(clean),
