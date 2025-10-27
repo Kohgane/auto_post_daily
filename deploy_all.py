@@ -89,7 +89,7 @@ def main():
 
     # ---- 최종 가드 (저장 다음, 게시 이전) ----
     dbg("pre_guard_APPLY", APPLY)
-    publish_ok = APPLY  # <- 원래 요청값 유지, 실제 게시 여부만 이 변수로 조절
+    publish_ok = True if APPLY else False  # <- 원래 요청값 유지, 실제 게시 여부만 이 변수로 조절
     guard_len = _text_len(html_out) if html_out else 0
     dbg("guard_len", guard_len)
 
@@ -99,23 +99,24 @@ def main():
         dbg("final_guard_block", {"html_len": guard_len})
     dbg("pre_publish_state", {"publish_ok": publish_ok, "APPLY": APPLY, "post": bool(post), "html_out": bool(html_out)})
 
-    # ---- 게시 (WP/Blogger) ----
-    if publish_ok and post and html_out:
-        try:
-            # 실제 퍼블리셔 호출은 여기서:
-            # from publishers.wp import wp_publish
-            # res = wp_publish(WP_SITE_URL, WP_USERNAME, WP_APP_PASSWORD, post["title"], html_out, status="publish")
-            # wp_link = (res.get("link") or res.get("url") or "").strip() or None
+    from publishers.blogger import blogger_publish
 
-            # from publishers.blogger import blogger_publish, get_access_token
-            # access_token = get_access_token(...)
-            # res2 = blogger_publish(BLOGGER_BLOG_ID, post["title"], html_out, access_token, is_draft=False)
-            # blogger_link = (res2.get("url") or res2.get("link") or "").strip() or None
-            pass
+    blogger_link = None
+    use_blogger = os.environ.get("BLOGGER_PUBLISH", "true").lower() == "true"
+    blog_id = os.environ.get("BLOGGER_BLOG_ID")
+    is_draft = os.environ.get("BLOGGER_IS_DRAFT", "false").lower() == "true"
+
+    # ---- 게시 (WP/Blogger) ----
+    if publish_ok and post and html_out and use_blogger:
+        try:
+            resb = blogger_publish(blog_id, post["title"], html_out, is_draft=is_draft)
+            blogger_link = (resb.get("url") or resb.get("selfLink") or "").strip() or None
+            print("[Blogger] Posted:", blogger_link or "(no link)")
         except Exception as e:
-            errors.append(f"PUBLISH: {e}")
+            errors.append(f"Blogger: {e}")
+            print("[Blogger] ERROR", e)
     else:
-        dbg("skip_publish_because", {"publish_ok": publish_ok, "APPLY": APPLY, "post": bool(post), "html_out": bool(html_out)})
+        dbg("skip_blogger", {"publish_ok": publish_ok, "use_blogger": use_blogger, "blog_id": bool(blog_id)})
 
     # ---- 요약/알림 ----
     title_safe = (post or {}).get("title") or "(no title)"
