@@ -99,24 +99,46 @@ def main():
         dbg("final_guard_block", {"html_len": guard_len})
     dbg("pre_publish_state", {"publish_ok": publish_ok, "APPLY": APPLY, "post": bool(post), "html_out": bool(html_out)})
 
-    # ---- 게시 (WP/Blogger) ----
-    from publishers.blogger_v3 import publish as blogger_publish
+    # === 게시 (WP + Blogger) ===
+    publish_ok = True if APPLY else False  # 최종 가드에서만 내려야 함
 
-    use_blogger = os.environ.get("BLOGGER_PUBLISH", "true").lower() == "true"
-    blog_id = os.environ.get("BLOGGER_BLOG_ID")
-    is_draft = os.environ.get("BLOGGER_IS_DRAFT", "false").lower() == "true"
+    # WordPress
+    wp_link = None
+    try:
+        wp_url  = os.environ.get("WP_SITE_URL")
+        wp_user = os.environ.get("WP_USERNAME")
+        wp_app  = os.environ.get("WP_APP_PASSWORD")
+        if publish_ok and post and html_out and wp_url and wp_user and wp_app:
+            import requests
+            api = f"{wp_url.rstrip('/')}/wp-json/wp/v2/posts"
+            auth = requests.auth.HTTPBasicAuth(wp_user, wp_app)
+            payload = {"title": post["title"], "status": "publish", "content": html_out}
+            r = requests.post(api, json=payload, auth=auth, timeout=25)
+            r.raise_for_status()
+            j = r.json()
+            wp_link = (j.get("link") or j.get("url") or "").strip() or None
+            print("[WP] Posted:", wp_link or "(no link)")
+        else:
+            dbg("skip_wp", {"publish_ok": publish_ok, "has_creds": bool(wp_url and wp_user and wp_app)})
+    except Exception as e:
+        errors.append(f"WP: {e}")
+        print("[WP] ERROR", e)
+
+    # Blogger
     blogger_link = None
-
-    if publish_ok and post and html_out and use_blogger:
-        try:
-            resb = blogger_publish(blog_id, post["title"], html_out, is_draft=is_draft)
+    try:
+        use_blogger = os.environ.get("BLOGGER_PUBLISH","true").lower()=="true"
+        blog_id = os.environ.get("BLOGGER_BLOG_ID")
+        if publish_ok and post and html_out and use_blogger and blog_id:
+            from publishers.blogger_v3 import publish as blogger_publish
+            resb = blogger_publish(blog_id, post["title"], html_out, is_draft=False)
             blogger_link = (resb.get("url") or resb.get("selfLink") or "").strip() or None
             print("[Blogger] Posted:", blogger_link or "(no link)")
-        except Exception as e:
-            errors.append(f"Blogger: {e}")
-            print("[Blogger] ERROR", e)
-    else:
-        dbg("skip_blogger", {"publish_ok": publish_ok, "use_blogger": use_blogger, "blog_id": bool(blog_id)})
+        else:
+            dbg("skip_blogger", {"publish_ok": publish_ok, "use": use_blogger, "has_blog_id": bool(blog_id)})
+    except Exception as e:
+        errors.append(f"Blogger: {e}")
+        print("[Blogger] ERROR", e)
     # ---- 요약/알림 ----
     title_safe = (post or {}).get("title") or "(no title)"
     summary = [
