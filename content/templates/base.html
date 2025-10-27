@@ -4,18 +4,18 @@
   <meta charset="utf-8">
   <title>{{ title }}</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  {% if json_ld %}<script type="application/ld+json">{{ json_ld | safe }}</script>{% endif %}
+  {% if meta_desc %}<meta name="description" content="{{ meta_desc }}">{% endif %}
   <meta property="og:title" content="{{ title }}">
-  <meta property="og:description" content="{{ subtitle }}">
-  <meta property="og:image" content="{{ hero_image_url }}">
+  {% if meta_desc %}<meta property="og:description" content="{{ meta_desc }}">{% endif %}
+  {% if hero_image_url %}<meta property="og:image" content="{{ hero_image_url }}">{% endif %}
   <meta name="twitter:card" content="summary_large_image">
+  {% if json_ld %}<script type="application/ld+json">{{ json_ld | safe }}</script>{% endif %}
   <style>
     :root{--wrap:980px; --muted:#6b7280; --ink:#111; --soft:#f6f7f8; --border:#e5e7eb}
     html{scroll-behavior:smooth}
     *{box-sizing:border-box}
-    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;line-height:1.7;margin:0;color:var(--ink)}
-    a{color:#0a58ca;text-decoration:none}
-    a:hover{text-decoration:underline}
+    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;line-height:1.7;margin:0;color:var(--ink);background:#fff}
+    a{color:#0a58ca;text-decoration:none} a:hover{text-decoration:underline}
     a img{cursor:pointer; transition:transform .15s ease}
     a img:hover{transform:scale(1.01)}
     header{padding:28px 20px;background:#0f172a;color:#fff}
@@ -35,7 +35,6 @@
     h2{margin:28px 0 12px;font-size:22px}
     .chip{display:inline-block;font-size:12px;padding:4px 8px;border:1px solid var(--border);border-radius:999px;color:#374151;background:#fff}
     .lang-tabs{display:flex;gap:8px;margin:12px 0 18px}
-    .lang-tabs .chip:hover{background:#fff;box-shadow:0 1px 0 rgba(0,0,0,.04)}
     .lang-note{color:var(--muted);font-size:13px;margin-top:-6px}
     .section{background:#fff;border:1px solid var(--border);border-radius:12px;padding:16px;margin:16px 0}
     .section p{margin:.6rem 0}
@@ -62,7 +61,7 @@
   {% if hero_image_url %}
   <div class="hero">
     <a href="{{ hero_image_url }}" target="_blank" rel="nofollow noopener">
-      <img src="{{ hero_image_url }}" alt="thumbnail">
+      <img src="{{ hero_image_url }}" alt="thumbnail" loading="lazy" decoding="async">
     </a>
   </div>
   {% endif %}
@@ -90,14 +89,14 @@
         <a class="chip" href="#korean">한국어</a>
       </div>
 
-      <section id="english" class="section">
+      <section id="english" class="section" lang="en">
         {% for blk in content_blocks_en %}
           <h2 id="sec-{{ loop.index }}">{{ blk.heading }}</h2>
           <section>{{ blk.html | safe }}</section>
         {% endfor %}
       </section>
 
-      <section id="korean" class="section">
+      <section id="korean" class="section" lang="ko">
         {% for blk in content_blocks_kr %}
           <h2 id="sec-{{ loop.index + (content_blocks_en|length) }}">{{ blk.heading }}</h2>
           <section>{{ blk.html | safe }}</section>
@@ -108,8 +107,8 @@
       <h2 id="sec-products">추천 제품</h2>
       <div class="product-grid">
         {% for c in product_cards %}
-          <a class="card" href="{{ c.href }}" target="_blank" rel="nofollow noopener">
-            {% if c.img %}<img src="{{ c.img }}" alt="">{% endif %}
+          <a class="card" href="{{ c.href }}" target="_blank" rel="nofollow noopener sponsored">
+            {% if c.img %}<img src="{{ c.img }}" alt="" loading="lazy" decoding="async">{% endif %}
             <strong>{{ c.title }}</strong>
             {% if c.price %}<div class="muted">{{ c.price }}</div>{% endif %}
           </a>
@@ -119,7 +118,7 @@
 
       {% if adsense_client and adsense_slot %}
         <div class="ads">
-          <!-- Blogger는 script 유지 / WP는 [adsense] 숏코드로 대체됨 -->
+          <!-- Blogger는 script 유지 / WP는 [adsense] 숏코드로 치환됨 -->
           <ins class="adsbygoogle"
                style="display:block"
                data-ad-client="{{ adsense_client }}"
