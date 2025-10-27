@@ -10,39 +10,51 @@
   <meta property="og:image" content="{{ hero_image_url }}">
   <meta name="twitter:card" content="summary_large_image">
   <style>
-    :root{--wrap:900px}
+    :root{--wrap:980px; --muted:#6b7280; --ink:#111; --soft:#f6f7f8; --border:#e5e7eb}
+    html{scroll-behavior:smooth}
     *{box-sizing:border-box}
-    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;line-height:1.65;margin:0}
-    header{padding:28px 20px;background:#111;color:#fff}
-    header h1{margin:0 0 6px;font-size:28px}
-    header p{margin:0;opacity:.9}
-    .wrap{max-width:var(--wrap);margin:24px auto;padding:0 16px}
-    .hero{margin:16px 0}
+    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;line-height:1.7;margin:0;color:var(--ink)}
+    a{color:#0a58ca;text-decoration:none}
+    a:hover{text-decoration:underline}
+    a img{cursor:pointer; transition:transform .15s ease}
+    a img:hover{transform:scale(1.01)}
+    header{padding:28px 20px;background:#0f172a;color:#fff}
+    header h1{margin:0 0 6px;font-size:30px;letter-spacing:-.3px}
+    header p{margin:0;opacity:.92}
+    .wrap{max-width:var(--wrap);margin:24px auto;padding:0 18px}
+    .hero{margin:18px 0}
     .hero a{display:block}
-    .hero img{width:100%;height:auto;border-radius:12px}
-    .toc{background:#f7f7f8;border:1px solid #eee;border-radius:12px;padding:14px 16px;margin:18px 0}
-    .toc h3{margin:.2rem 0 .6rem;font-size:16px}
-    .toc ul{margin:0;padding-left:18px}
-    .toc a{text-decoration:none;cursor:pointer}
-    h2{margin:28px 0 10px;font-size:22px}
-    .lang-tabs{display:flex;gap:8px;margin:14px 0}
-    .lang-tabs a{padding:6px 10px;border:1px solid #ddd;border-radius:8px;text-decoration:none;color:#111;cursor:pointer}
-    .product-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin:22px 0}
-    .card{border:1px solid #eee;border-radius:12px;padding:12px;display:block;text-decoration:none;color:inherit}
-    .card img{width:100%;height:auto;border-radius:10px}
-    .table{width:100%;border-collapse:collapse}
-    .table th,.table td{border:1px solid #eee;padding:8px;text-align:left}
-    footer{margin:32px 0 20px;color:#666;font-size:14px}
-    .ads{margin:18px 0;text-align:center}
+    .hero img{width:100%;height:auto;border-radius:14px}
+    .meta{color:#cbd5e1;font-size:14px;margin-top:6px}
+    .two-col{display:grid;grid-template-columns:260px 1fr;gap:20px}
+    @media (max-width: 980px){.two-col{grid-template-columns:1fr}}
+    .toc{position:sticky;top:18px;background:var(--soft);border:1px solid var(--border);border-radius:12px;padding:14px 16px}
+    .toc h3{margin:.2rem 0 .6rem;font-size:15px}
+    .toc ul{margin:0;padding-left:16px}
+    .toc li{margin:.2rem 0}
+    h2{margin:28px 0 12px;font-size:22px}
+    .chip{display:inline-block;font-size:12px;padding:4px 8px;border:1px solid var(--border);border-radius:999px;color:#374151;background:#fff}
+    .lang-tabs{display:flex;gap:8px;margin:12px 0 18px}
+    .lang-tabs .chip:hover{background:#fff;box-shadow:0 1px 0 rgba(0,0,0,.04)}
+    .lang-note{color:var(--muted);font-size:13px;margin-top:-6px}
+    .section{background:#fff;border:1px solid var(--border);border-radius:12px;padding:16px;margin:16px 0}
+    .section p{margin:.6rem 0}
     .check li{list-style:"✔ " inside}
-    a img{cursor:pointer}
+    .product-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;margin:18px 0}
+    .card{border:1px solid var(--border);border-radius:12px;padding:12px;display:block;text-decoration:none;color:inherit;background:#fff}
+    .card img{width:100%;height:auto;border-radius:10px;margin-bottom:8px}
+    .card strong{display:block;margin-bottom:4px}
+    .muted{color:var(--muted)}
+    .ads{margin:18px 0;text-align:center}
+    footer{margin:28px 0 24px;color:var(--muted);font-size:14px}
+    .pill{display:inline-block;padding:2px 8px;border-radius:999px;background:#eef2ff;color:#3730a3;font-size:12px;margin-left:6px}
   </style>
 </head>
 <body>
 <header>
   <div class="wrap">
     <h1>{{ title }}</h1>
-    <p>{{ subtitle }}</p>
+    <p class="meta">{{ subtitle }}</p>
   </div>
 </header>
 
@@ -50,81 +62,87 @@
   {% if hero_image_url %}
   <div class="hero">
     <a href="{{ hero_image_url }}" target="_blank" rel="nofollow noopener">
-      <img src="{{ hero_image_url }}" alt="">
+      <img src="{{ hero_image_url }}" alt="thumbnail">
     </a>
   </div>
   {% endif %}
 
-  {% if headings and headings|length>0 %}
-  <nav class="toc">
-    <h3>바로가기</h3>
-    <ul>
-      {% for h in headings %}
-      <li><a href="#sec-{{ loop.index }}">{{ h }}</a></li>
-      {% endfor %}
-      <li><a href="#sec-products">추천 제품</a></li>
-      <li><a href="#sec-citations">출처</a></li>
-    </ul>
-  </nav>
-  {% endif %}
+  <div class="two-col">
+    <aside class="toc">
+      <h3>바로가기 <span class="pill">TOC</span></h3>
+      <ul>
+        {% for h in headings %}
+        <li><a href="#sec-{{ loop.index }}">{{ h }}</a></li>
+        {% endfor %}
+        {% if product_cards and product_cards|length>0 %}
+        <li><a href="#sec-products">추천 제품</a></li>
+        {% endif %}
+        {% if citations and citations|length>0 %}
+        <li><a href="#sec-citations">출처</a></li>
+        {% endif %}
+      </ul>
+      <div class="lang-note">Click sections · 이미지/썸네일은 클릭 시 확대</div>
+    </aside>
 
-  <div class="lang-tabs">
-    <a href="#english">English</a>
-    <a href="#korean">한국어</a>
-  </div>
+    <div>
+      <div class="lang-tabs">
+        <a class="chip" href="#english">English</a>
+        <a class="chip" href="#korean">한국어</a>
+      </div>
 
-  <section id="english">
-    {% for blk in content_blocks_en %}
-      <h2 id="sec-{{ loop.index }}">{{ blk.heading }}</h2>
-      <section>{{ blk.html | safe }}</section>
-    {% endfor %}
-  </section>
+      <section id="english" class="section">
+        {% for blk in content_blocks_en %}
+          <h2 id="sec-{{ loop.index }}">{{ blk.heading }}</h2>
+          <section>{{ blk.html | safe }}</section>
+        {% endfor %}
+      </section>
 
-  <hr/>
+      <section id="korean" class="section">
+        {% for blk in content_blocks_kr %}
+          <h2 id="sec-{{ loop.index + (content_blocks_en|length) }}">{{ blk.heading }}</h2>
+          <section>{{ blk.html | safe }}</section>
+        {% endfor %}
+      </section>
 
-  <section id="korean">
-    {% for blk in content_blocks_kr %}
-      <h2 id="sec-{{ loop.index + (content_blocks_en|length) }}">{{ blk.heading }}</h2>
-      <section>{{ blk.html | safe }}</section>
-    {% endfor %}
-  </section>
+      {% if product_cards and product_cards|length>0 %}
+      <h2 id="sec-products">추천 제품</h2>
+      <div class="product-grid">
+        {% for c in product_cards %}
+          <a class="card" href="{{ c.href }}" target="_blank" rel="nofollow noopener">
+            {% if c.img %}<img src="{{ c.img }}" alt="">{% endif %}
+            <strong>{{ c.title }}</strong>
+            {% if c.price %}<div class="muted">{{ c.price }}</div>{% endif %}
+          </a>
+        {% endfor %}
+      </div>
+      {% endif %}
 
-  {% if product_cards and product_cards|length>0 %}
-  <h2 id="sec-products">추천 제품</h2>
-  <div class="product-grid">
-    {% for c in product_cards %}
-      <a class="card" href="{{ c.href }}" target="_blank" rel="nofollow noopener">
-        {% if c.img %}<img src="{{ c.img }}" alt="">{% endif %}
-        <div><strong>{{ c.title }}</strong></div>
-        {% if c.price %}<div>{{ c.price }}</div>{% endif %}
-      </a>
-    {% endfor %}
-  </div>
-  {% endif %}
+      {% if adsense_client and adsense_slot %}
+        <div class="ads">
+          <!-- Blogger는 script 유지 / WP는 [adsense] 숏코드로 대체됨 -->
+          <ins class="adsbygoogle"
+               style="display:block"
+               data-ad-client="{{ adsense_client }}"
+               data-ad-slot="{{ adsense_slot }}"
+               data-ad-format="auto"
+               data-full-width-responsive="true"></ins>
+          <script>(adsbygoogle=window.adsbygoogle||[]).push({});</script>
+          <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"></script>
+        </div>
+      {% endif %}
 
-  {% if adsense_client and adsense_slot %}
-    <div class="ads">
-      <ins class="adsbygoogle"
-           style="display:block"
-           data-ad-client="{{ adsense_client }}"
-           data-ad-slot="{{ adsense_slot }}"
-           data-ad-format="auto"
-           data-full-width-responsive="true"></ins>
-      <script>(adsbygoogle=window.adsbygoogle||[]).push({});</script>
-      <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"></script>
+      {% if citations and citations|length>0 %}
+      <footer id="sec-citations">
+        <strong>출처</strong>
+        <ul>
+          {% for c in citations %}
+            <li><a href="{{ c.url }}" target="_blank" rel="nofollow noopener">{{ c.title }}</a></li>
+          {% endfor %}
+        </ul>
+      </footer>
+      {% endif %}
     </div>
-  {% endif %}
-
-  {% if citations and citations|length>0 %}
-  <footer id="sec-citations">
-    <strong>출처</strong>
-    <ul>
-      {% for c in citations %}
-        <li><a href="{{ c.url }}" target="_blank" rel="nofollow noopener">{{ c.title }}</a></li>
-      {% endfor %}
-    </ul>
-  </footer>
-  {% endif %}
+  </div>
 </main>
 </body>
 </html>
