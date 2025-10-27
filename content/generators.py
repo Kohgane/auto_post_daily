@@ -4,6 +4,9 @@ from slugify import slugify
 from bs4 import BeautifulSoup as BS
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from utils.products import guess_product_cards
+# 상단 import에 추가
+from utils.title import random_title as random_title_en
+# 나머지 로직은 그대로, title = random_title_en(category)
 # ===== 유틸 모듈 =====
 from utils.writer import summarize_crawled, personal_take, random_title_en
 from utils.images import hero_from_crawled, gallery_from_crawled
