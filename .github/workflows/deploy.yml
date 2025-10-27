@@ -114,7 +114,7 @@ jobs:
         run: |
           echo "[DBG] BLOGGER_REFRESH_TOKEN length: ${#BLOGGER_REFRESH_TOKEN}"
           echo "[RUN] APPLY=$APPLY  CATEGORY=$CATEGORY"
-          python auto_post_daily/deploy_all.py
+          python deploy_all.py
 
       - name: Upload HTML artifact
         uses: actions/upload-artifact@694cdabd8bdb0f10b2cea11669e1bf5453eed0a6  # v4.4.3
