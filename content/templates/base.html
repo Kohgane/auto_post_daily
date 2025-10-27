@@ -10,18 +10,23 @@
   <meta property="og:image" content="{{ hero_image_url }}">
   <meta name="twitter:card" content="summary_large_image">
   <style>
-    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;line-height:1.65;margin:0;padding:0}
+    :root{--wrap:900px}
+    *{box-sizing:border-box}
+    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;line-height:1.65;margin:0}
     header{padding:28px 20px;background:#111;color:#fff}
     header h1{margin:0 0 6px;font-size:28px}
     header p{margin:0;opacity:.9}
-    .wrap{max-width:880px;margin:24px auto;padding:0 16px}
+    .wrap{max-width:var(--wrap);margin:24px auto;padding:0 16px}
     .hero{margin:16px 0}
+    .hero a{display:block}
     .hero img{width:100%;height:auto;border-radius:12px}
     .toc{background:#f7f7f8;border:1px solid #eee;border-radius:12px;padding:14px 16px;margin:18px 0}
     .toc h3{margin:.2rem 0 .6rem;font-size:16px}
     .toc ul{margin:0;padding-left:18px}
-    .toc a{text-decoration:none}
+    .toc a{text-decoration:none;cursor:pointer}
     h2{margin:28px 0 10px;font-size:22px}
+    .lang-tabs{display:flex;gap:8px;margin:14px 0}
+    .lang-tabs a{padding:6px 10px;border:1px solid #ddd;border-radius:8px;text-decoration:none;color:#111;cursor:pointer}
     .product-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin:22px 0}
     .card{border:1px solid #eee;border-radius:12px;padding:12px;display:block;text-decoration:none;color:inherit}
     .card img{width:100%;height:auto;border-radius:10px}
@@ -30,6 +35,7 @@
     footer{margin:32px 0 20px;color:#666;font-size:14px}
     .ads{margin:18px 0;text-align:center}
     .check li{list-style:"✔ " inside}
+    a img{cursor:pointer}
   </style>
 </head>
 <body>
@@ -42,7 +48,11 @@
 
 <main class="wrap">
   {% if hero_image_url %}
-  <div class="hero"><img src="{{ hero_image_url }}" alt=""></div>
+  <div class="hero">
+    <a href="{{ hero_image_url }}" target="_blank" rel="nofollow noopener">
+      <img src="{{ hero_image_url }}" alt="">
+    </a>
+  </div>
   {% endif %}
 
   {% if headings and headings|length>0 %}
@@ -52,20 +62,42 @@
       {% for h in headings %}
       <li><a href="#sec-{{ loop.index }}">{{ h }}</a></li>
       {% endfor %}
+      <li><a href="#sec-products">추천 제품</a></li>
+      <li><a href="#sec-citations">출처</a></li>
     </ul>
   </nav>
   {% endif %}
 
-  {% for blk in content_blocks %}
-    <h2 id="sec-{{ loop.index }}">{{ blk.heading }}</h2>
-    <section>{{ blk.html | safe }}</section>
-  {% endfor %}
+  <div class="lang-tabs">
+    <a href="#english">English</a>
+    <a href="#korean">한국어</a>
+  </div>
+
+  <section id="english">
+    {% for blk in content_blocks_en %}
+      <h2 id="sec-{{ loop.index }}">{{ blk.heading }}</h2>
+      <section>{{ blk.html | safe }}</section>
+    {% endfor %}
+  </section>
+
+  <hr/>
+
+  <section id="korean">
+    {% for blk in content_blocks_kr %}
+      <h2 id="sec-{{ loop.index + (content_blocks_en|length) }}">{{ blk.heading }}</h2>
+      <section>{{ blk.html | safe }}</section>
+    {% endfor %}
+  </section>
 
   {% if product_cards and product_cards|length>0 %}
   <h2 id="sec-products">추천 제품</h2>
   <div class="product-grid">
     {% for c in product_cards %}
-      <div class="card">{{ c | safe }}</div>
+      <a class="card" href="{{ c.href }}" target="_blank" rel="nofollow noopener">
+        {% if c.img %}<img src="{{ c.img }}" alt="">{% endif %}
+        <div><strong>{{ c.title }}</strong></div>
+        {% if c.price %}<div>{{ c.price }}</div>{% endif %}
+      </a>
     {% endfor %}
   </div>
   {% endif %}
@@ -84,7 +116,7 @@
   {% endif %}
 
   {% if citations and citations|length>0 %}
-  <footer>
+  <footer id="sec-citations">
     <strong>출처</strong>
     <ul>
       {% for c in citations %}
