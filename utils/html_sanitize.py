@@ -4,10 +4,10 @@ import re
 # <script>...</script> 제거
 _SCRIPT_RE = re.compile(r"<script\b[^>]*>.*?</script>", flags=re.IGNORECASE | re.DOTALL)
 
-# onClick, onload 등 인라인 이벤트 제거 (양따옴표/홑따옴표 모두)
+# onClick, onload 등 인라인 이벤트 제거 (양/홑따옴표 모두)
 _EVENT_ATTR_RE = re.compile(r"\son\w+\s*=\s*(\"[^\"]*\"|'[^']*')", flags=re.IGNORECASE)
 
-# adsense <ins class="adsbygoogle"> 블록 제거/치환 (따옴표 자유롭게)
+# adsense <ins class="adsbygoogle"> 블록 제거/치환 (양/홑따옴표 모두)
 _ADSENSE_INS_RE = re.compile(
     r"<ins\s+class=('|\")adsbygoogle('|\")[^>]*>.*?</ins>\s*",
     flags=re.IGNORECASE | re.DOTALL
