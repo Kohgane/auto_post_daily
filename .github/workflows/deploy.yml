@@ -53,21 +53,30 @@ jobs:
           BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
           BLOGGER_REFRESH_TOKEN: ${{ secrets.BLOGGER_REFRESH_TOKEN }}
         run: |
-          echo "BLOGGER_BLOG_ID set? $([ -n "$BLOGGER_BLOG_ID" ] && echo yes || echo no)"
-          echo "BLOGGER_CLIENT_ID set? $([ -n "$BLOGGER_CLIENT_ID" ] && echo yes || echo no)"
-          echo "BLOGGER_CLIENT_SECRET set? $([ -n "$BLOGGER_CLIENT_SECRET" ] && echo yes || echo no)"
-          echo "BLOGGER_REFRESH_TOKEN set? $([ -n "$BLOGGER_REFRESH_TOKEN" ] && echo yes || echo no)"
+          test -n "$BLOGGER_BLOG_ID" && echo "BLOGGER_BLOG_ID: set" || echo "BLOGGER_BLOG_ID: MISSING"
+          test -n "$BLOGGER_CLIENT_ID" && echo "BLOGGER_CLIENT_ID: set" || echo "BLOGGER_CLIENT_ID: MISSING"
+          test -n "$BLOGGER_CLIENT_SECRET" && echo "BLOGGER_CLIENT_SECRET: set" || echo "BLOGGER_CLIENT_SECRET: MISSING"
+          test -n "$BLOGGER_REFRESH_TOKEN" && echo "BLOGGER_REFRESH_TOKEN: set" || echo "BLOGGER_REFRESH_TOKEN: MISSING"
 
       - name: Generate & (optionally) publish
         env:
-          PYTHONPATH: ${{ github.workspace }}   # ← 패키지 인식
+          PYTHONPATH: ${{ github.workspace }}
+          # --- Blogger Core ---
+          BLOGGER_PUBLISH: 'true'
+          BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
+          BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
+          BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
+          BLOGGER_REFRESH_TOKEN: ${{ secrets.BLOGGER_REFRESH_TOKEN }}
+          # --- (디버그용) ---
+          BLOGGER_REFRESH_TOKEN_LEN: ${{ secrets.BLOGGER_REFRESH_TOKEN }}
+          BLOGGER_REFRESH_TOKEN_HEAD: ${{ secrets.BLOGGER_REFRESH_TOKEN }}
+          # 나머지 API 키들 그대로 유지
           GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
           TMDB_LIST_ID: ${{ secrets.TMDB_LIST_ID }}
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
           YOUTUBE_PLAYLIST_ID: ${{ secrets.YOUTUBE_PLAYLIST_ID }}
           GOOGLE_BOOKS_API_KEY: ${{ secrets.GOOGLE_BOOKS_API_KEY }}
-          # 스케줄이면 apply=true, 수동 실행은 입력값
           APPLY: ${{ github.event_name == 'schedule' && 'true' || github.event.inputs.apply }}
           ADSENSE_CLIENT: ${{ secrets.ADSENSE_CLIENT }}
           ADSENSE_SLOT: ${{ secrets.ADSENSE_SLOT }}
@@ -80,11 +89,6 @@ jobs:
           WP_SITE_URL: ${{ secrets.WP_SITE_URL }}
           WP_USERNAME: ${{ secrets.WP_USERNAME }}
           WP_XMLRPC_URL: ${{ secrets.WP_XMLRPC_URL }}
-          BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
-          BLOGGER_PUBLISH: 'true'
-          BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
-          BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
-          BLOGGER_REFRESH_TOKEN: ${{ secrets.BLOGGER_REFRESH_TOKEN }}
           AMAZON_ASSOC_TAG: ${{ secrets.AMAZON_ASSOC_TAG }}
           COUPANG_ACCESS_KEY: ${{ secrets.COUPANG_ACCESS_KEY }}
           COUPANG_SECRET_KEY: ${{ secrets.COUPANG_SECRET_KEY }}
@@ -98,24 +102,19 @@ jobs:
           SMTP_USERNAME: ${{ secrets.SMTP_USERNAME }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          # 선택: 자동 로테이션/크롤 필터
           CATEGORY: ${{ vars.CATEGORY || 'auto' }}
-          ROTATE_CATEGORIES: ${{ vars.ROTATE_CATEGORIES }}
-          WEEKDAY_CATEGORIES: ${{ vars.WEEKDAY_CATEGORIES }}
-          WEEKEND_CATEGORIES: ${{ vars.WEEKEND_CATEGORIES }}
           CRAWL_MIN_CHARS: ${{ vars.CRAWL_MIN_CHARS }}
           CRAWL_REQUIRE_IMAGE: ${{ vars.CRAWL_REQUIRE_IMAGE }}
           CRAWL_WHITELIST: ${{ vars.CRAWL_WHITELIST }}
-          # Crypto
           CRYPTO_SELECT_MODE: ${{ vars.CRYPTO_SELECT_MODE }}
           CRYPTO_COIN_IDS: ${{ vars.CRYPTO_COIN_IDS }}
           CRYPTO_PROTOCOL_SLUGS: ${{ vars.CRYPTO_PROTOCOL_SLUGS }}
           DEBUG: 'true'
           FINAL_GUARD_STRICT: 'true'
-
         run: |
+          echo "[DBG] BLOGGER_REFRESH_TOKEN length: ${#BLOGGER_REFRESH_TOKEN}"
           echo "[RUN] APPLY=$APPLY  CATEGORY=$CATEGORY"
-          python deploy_all.py "$CATEGORY"
+          python auto_post_daily/deploy_all.py
 
       - name: Upload HTML artifact
         uses: actions/upload-artifact@694cdabd8bdb0f10b2cea11669e1bf5453eed0a6  # v4.4.3
