@@ -165,6 +165,11 @@ def _mock_blocks_for(category: str):
 
 # ===== 본문 생성 =====
 def build_post(category: str, cfg: dict) -> dict:
+    from utils.translator import translate_kr
+    from utils.crawler import crawl_sources
+    from utils.templates import render_html
+    from utils.writer import summarize_html, personal_take
+    from utils.images import get_images_for_topic, get_thumbnail
     # --- SMOKE TEST: 크롤/로직 무시하고 고정 HTML 생성 ---
     if os.environ.get("SMOKE_TEST", "false").lower() == "true":
         title = f"[SMOKE] {category.capitalize()} — 오늘 바로 써먹는 가이드"
@@ -281,6 +286,53 @@ def build_post(category: str, cfg: dict) -> dict:
         adsense_slot=os.environ.get("ADSENSE_SLOT"),
         json_ld=None,
     )
+
+    # 1️⃣ 자료 수집 (크롤링)
+    crawled = crawl_sources(category, limit=5, require_image=True)
+
+    # 2️⃣ 요약
+    summary = summarize_html(crawled, max_len=800)
+
+    # 3️⃣ 내 생각 (사견)
+    my_thoughts = personal_take(category, crawled)
+
+    # 4️⃣ 이미지 선택
+    thumb_url = get_thumbnail(category, crawled)
+    img_gallery = get_images_for_topic(category, limit=3)
+
+    # 5️⃣ 영문 버전
+    title_en = make_title_en(category)
+    html_en = render_html(category, summary, my_thoughts, img_gallery, lang="en")
+
+    # 6️⃣ 한글 번역 버전
+    summary_kr = translate_kr(summary)
+    my_thoughts_kr = translate_kr(my_thoughts)
+    html_kr = render_html(category, summary_kr, my_thoughts_kr, img_gallery, lang="ko")
+
+    # 7️⃣ 최종 합치기 (탭 or 구분선 구조)
+    combined_html = f"""
+    <div class='post-wrapper'>
+      <h1>{title_en}</h1>
+      <img src='{thumb_url}' alt='thumbnail' style='width:100%;border-radius:12px;cursor:pointer;' onclick="window.open('{thumb_url}','_blank')"/>
+      <hr/>
+      <section id='english'>
+        <h2>English Version</h2>
+        {html_en}
+      </section>
+      <hr/>
+      <section id='korean'>
+        <h2>한국어 번역</h2>
+        {html_kr}
+      </section>
+    </div>
+    """
+
+    return {
+        "title": title_en,
+        "slug": slugify(title_en),
+        "html": combined_html,
+        "thumbnail": thumb_url,
+    }
 
     # 8) 너무 짧으면(실패 추정) — MOCK로 재렌더
     def _text_len(html):
