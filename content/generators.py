@@ -49,30 +49,31 @@ def build_post(category: str, cfg: dict) -> dict:
     except Exception:
         crawled = []
 
-    # --- 요약/사견 생성 (영문 베이스)
-    summary_en, citations = summarize_crawled(crawled, max_len=900)
-    thoughts_en = personal_take(category, crawled, summary_en)
+    # 요약/출처
+    summary_en_html, citations = summarize_crawled(crawled, max_len=1100)
+    thoughts_en_html = personal_take(category, crawled, summary_en_html)
 
+    # 한글 변환
+    summary_kr_html = to_korean(summary_en_html)
+    thoughts_kr_html = to_korean(thoughts_en_html)
+
+    # 섹션
+    blocks_en = [
+        Block("Fast Summary", summary_en_html),
+        Block("My Take", thoughts_en_html),
+    ]
+    # 갤러리 유지
     # --- 이미지
     hero = hero_from_crawled(crawled) or "https://placehold.co/1200x630/png?text=Guide"
     gallery = gallery_from_crawled(crawled, limit=3)
 
-    # --- 한글 변환
-    summary_kr = to_korean(summary_en)
-    thoughts_kr = to_korean(thoughts_en)
-
-    # --- 섹션 구성(EN/KR)
-    blocks_en = [
-        Block("Fast Summary", f"<p>{_h(summary_en)}</p>"),
-        Block("My Take", f"<p>{_h(thoughts_en)}</p>"),
-    ]
     if gallery:
         ghtml = "".join([f'<a href="{_h(img)}" target="_blank" rel="nofollow noopener"><img src="{_h(img)}" alt=""></a>' for img in gallery])
         blocks_en.append(Block("Images", ghtml))
 
     blocks_kr = [
-        Block("요약", f"<p>{_h(summary_kr)}</p>"),
-        Block("내 생각", f"<p>{_h(thoughts_kr)}</p>"),
+        Block("요약", summary_kr_html),
+        Block("내 생각", thoughts_kr_html),
     ]
     if gallery:
         ghtml_kr = "".join([f'<a href="{_h(img)}" target="_blank" rel="nofollow noopener"><img src="{_h(img)}" alt=""></a>' for img in gallery])
