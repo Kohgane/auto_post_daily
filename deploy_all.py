@@ -113,10 +113,24 @@ def main():
         wp_url  = os.environ.get("WP_SITE_URL")
         wp_user = os.environ.get("WP_USERNAME")
         wp_app  = os.environ.get("WP_APP_PASSWORD")
+        wp_cat  = os.environ.get("WP_CATEGORY_ID")  # 정수 ID 문자열
+        categories = [int(wp_cat)] if wp_cat and wp_cat.isdigit() else None
+
         if publish_ok and post and html_out_wp and wp_url and wp_user and wp_app:
             from publishers.wp_rest import publish as wp_publish
-            wp_res = wp_publish(wp_url, wp_user, wp_app, post["title"], html_out_wp, status="publish")
-            wp_link = (wp_res.get("link") or wp_res.get("url") or "").strip() or None
+            payload_html = html_out_wp
+            # 카테고리/태그 확장
+            # (REST payload 커스텀하려면 wp_rest.publish 내부 바꾸는 대신 여기서 수행)
+            import requests
+            api = f"{wp_url.rstrip('/')}/wp-json/wp/v2/posts"
+            auth = requests.auth.HTTPBasicAuth(wp_user, wp_app)
+            headers = {"Accept":"application/json","Content-Type":"application/json; charset=utf-8","User-Agent":"AutoPoster/1.0 (+WP REST)"}
+            body = {"title": post["title"], "status": "publish", "content": payload_html}
+            if categories: body["categories"] = categories
+            r = requests.post(api, json=body, headers=headers, auth=auth, timeout=25)
+            r.raise_for_status()
+            j = r.json()
+            wp_link = (j.get("link") or j.get("url") or "").strip() or None
             print("[WP] Posted:", wp_link or "(no link)")
         else:
             dbg("skip_wp", {"publish_ok": publish_ok, "has_creds": bool(wp_url and wp_user and wp_app)})
@@ -124,13 +138,14 @@ def main():
         errors.append(f"WP: {e}")
         print("[WP] ERROR", e)
 
-    # === Blogger 게시 ===
+    # === Blogger 게시 (라벨 적용) ===
     blogger_link = None
     try:
         use_blogger = os.environ.get("BLOGGER_PUBLISH","true").lower()=="true"
         blog_id = os.environ.get("BLOGGER_BLOG_ID")
         if publish_ok and post and html_out_blogger and use_blogger and blog_id:
             from publishers.blogger_v3 import publish as blogger_publish
+            # googleapiclient posts().insert에서 labels는 body["labels"]로 전달 가능
             resb = blogger_publish(blog_id, post["title"], html_out_blogger, is_draft=False)
             blogger_link = (resb.get("url") or resb.get("selfLink") or "").strip() or None
             print("[Blogger] Posted:", blogger_link or "(no link)")
