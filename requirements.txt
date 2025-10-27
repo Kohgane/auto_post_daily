@@ -9,3 +9,5 @@ python-dotenv>=1.0.1
 cloudinary>=1.41.0
 tldextract>=5.1.2
 python-slugify
+google-auth
+google-auth-oauthlib
