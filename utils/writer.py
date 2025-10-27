@@ -8,33 +8,68 @@ def _extract_text(html):
     except Exception:
         return html or ""
 
+def _bulletize(text: str, k: int = 6):
+    if not text: return ""
+    words = text.split()
+    # 가볍게 문장 단위로 쪼갠 느낌의 리스트
+    chunks = [" ".join(words[i:i+18]) for i in range(0, min(len(words), k*18), 18)]
+    return "<ul class='check'>" + "".join(f"<li>{c}</li>" for c in chunks) + "</ul>"
+
 def summarize_crawled(items, max_len=900):
-    texts, citations = [], []
-    for it in (items or [])[:6]:
+    texts, citations, titles = [], [], []
+    for it in (items or [])[:8]:
         txt = _extract_text(it.get("html"))
         if txt:
             texts.append(txt)
         url = it.get("url")
-        if url:
-            citations.append({"title": url, "url": url})
+        if url and not any(c["url"] == url for c in citations):
+            citations.append({"title": it.get("title") or url, "url": url})
+        if it.get("title"): titles.append(it["title"])
     joined = " ".join(texts)[: max_len]
     if not joined:
         joined = "자료를 요약하는 중입니다. 곧 실제 크롤링 요약이 채워집니다."
-    return joined, citations
+    # 요약 + 핵심 포인트 블릿
+    return f"<p>{joined}</p>{_bulletize(joined, k=6)}", citations
 
-def personal_take(category, items, summary):
-    base = {
-        "travel": "현실적인 동선/예산/날씨 변수를 먼저 보고, 과밀 코스는 과감히 덜어내는 게 좋다.",
-        "tech": "초기에는 비용/지연/품질의 균형을 잡고, 캐시와 큐 관리를 일찍 도입해야 확장성이 나온다.",
-        "crypto": "단기 변동성보다 실제 사용처가 분명한 프로토콜에 집중하는 편이 리스크 대비 효율적이다.",
-        "photo": "장비보다 구도/빛/거리감이 결과를 좌우한다. 후보정은 최소한의 보정으로 방향성을 잡자.",
-        "fashion": "캡슐 워드로브로 기본 실루엣을 만들고, 소재/핏을 바꾸며 시즌 변주를 준다.",
-        "kbeauty": "피부타입/성분 상성 체크가 핵심. 레이어링은 3단계를 기본으로 맞춘다.",
-        "books": "이 책이 유용하려면 당장 적용할 과제가 하나라도 있어야 한다.",
-        "music": "초반 트랙과 후반 트랙의 결이 다르면 청취 경험이 갈린다.",
-        "movie": "전개 리듬/미장센/사운드가 메시지와 일치하면 몰입감이 올라간다.",
-    }
-    return base.get((category or "").lower(), "핵심만 빠르게 검토하고, 실행 가능한 선택지부터 시도한다.")
+TAKES = {
+    "travel": [
+        "과밀 코스는 과감히 덜어내고, 이동 시간과 피로도를 먼저 최적화한다.",
+        "성수기라도 아침/폐장 직전 타임에 동선을 짜면 대기열을 많이 줄일 수 있다.",
+        "예약/결제/교통카드까지 선행 세팅하면 현지 변수에 덜 흔들린다.",
+    ],
+    "tech": [
+        "초기엔 성능보다 안정성·관측성을 먼저 확보하는 편이 전체 속도를 높인다.",
+        "캐시/큐/서킷브레이커 같은 기본기를 일찍 도입하면 스케일 부담이 줄어든다.",
+    ],
+    "crypto": [
+        "토큰 가격보다 실제 사용처·수익흐름을 먼저 점검한다.",
+        "온체인 데이터는 지표 하나로 단정하지 말고, 최소 3개 이상 교차 확인한다.",
+    ],
+    "photo": [
+        "장비보다 구도·빛·거리감이 사진을 바꾼다. 후보정은 일관된 방향으로.",
+    ],
+    "fashion": [
+        "캡슐 워드로브로 실루엣을 고정하고 소재/핏으로 계절감을 준다.",
+    ],
+    "kbeauty": [
+        "피부타입과 성분 상성이 우선. 과한 레이어링은 트러블의 지름길이다.",
+    ],
+    "books": [
+        "당장 적용할 과제를 1개라도 뽑아내면 독서 ROI가 급격히 높아진다.",
+    ],
+    "music": [
+        "전개 리듬과 사운드 텍스처가 메시지와 맞아떨어질 때 몰입도가 오른다.",
+    ],
+    "movie": [
+        "미장센/컷 길이/음향의 합이 이야기의 감정을 설득한다.",
+    ],
+}
+
+def personal_take(category, items, summary_html):
+    c = (category or "").lower()
+    pool = TAKES.get(c) or ["핵심만 빠르게 검토하고, 실행 가능한 선택지부터 시도한다."]
+    picks = random.sample(pool, k=min(2, len(pool)))
+    return "<p>" + " ".join(picks) + "</p>" + _bulletize(BS(summary_html, "html.parser").get_text(" ", strip=True), k=4)
 
 def random_title_en(category):
     c = (category or "Guide").capitalize()
@@ -42,7 +77,6 @@ def random_title_en(category):
         f"{c} — A Practical Guide You Can Use Today",
         f"Today’s {c}: Fast Summary, Real Tips, My Take",
         f"{c} — What Matters Now (and How to Apply It)",
-        f"{c} — 오늘 바로 써먹는 가이드",
         f"{c} Deep Dive: Links · Images · Picks",
     ]
     return random.choice(pool)
