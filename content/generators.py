@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
-import os, html as _html
+# content/generators.py (파일 최상단)
+import os
+import html as _html
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from slugify import slugify
-import os
 
 SMOKE_TEST = os.environ.get("SMOKE_TEST", "false").lower() == "true"
 
@@ -165,30 +166,27 @@ def _mock_blocks_for(category: str):
 # ===== 본문 생성 =====
 def build_post(category: str, cfg: dict) -> dict:
     # --- SMOKE TEST: 크롤/로직 무시하고 고정 HTML 생성 ---
-    if SMOKE_TEST:
-        from jinja2 import Environment, FileSystemLoader, select_autoescape
-        from slugify import slugify
-        import os, html as _html
-        BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        TPL_DIR  = os.path.join(BASE_DIR, "content", "templates")
-        env = Environment(loader=FileSystemLoader(TPL_DIR), autoescape=select_autoescape(["html","xml"]))
+    if os.environ.get("SMOKE_TEST", "false").lower() == "true":
+        title = f"[SMOKE] {category.capitalize()} — 오늘 바로 써먹는 가이드"
+        subtitle = "스모크 테스트: 본문/목차/추천제품/썸네일/애드센스 노출 확인"
+        hero = "https://placehold.co/1200x630/png?text=Smoke+Hero"
 
         class Block:
-            def __init__(self, heading, html): self.heading=heading; self.html=html
-
-        title = f"[SMOKE] {category.capitalize()} — 오늘 바로 써먹는 가이드"
-        subtitle = "스모크: 목차/본문/추천제품/썸네일/애드센스 표준 출력 확인"
-        hero = "https://placehold.co/1200x630/png?text=Smoke+Hero"
+            def __init__(self, heading, html):
+                self.heading = heading
+                self.html = html
 
         blocks = [
             Block("빠른 개요", "<p>이 문단이 보이면 템플릿/게시 라인이 정상입니다.</p>"),
-            Block("요약", "<ul><li>목차 이동 확인</li><li>광고/추천제품 표시 확인</li></ul>"),
+            Block("요약", "<ul><li>목차 앵커 이동 확인</li><li>광고/추천제품 표시 확인</li></ul>"),
         ]
         product_cards = [
             '<a class="card" href="https://www.amazon.com/" target="_blank" rel="nofollow noopener">'
             '<img src="https://placehold.co/640x400?text=Top+Pick" alt=""><div><strong>베스트셀러 Top Pick</strong></div></a>'
         ]
-        tpl = env.get_template("base.html")
+
+        # 절대경로 로더 (모듈 상단에서 정의한 _env 사용 가능)
+        tpl = _env().get_template("base.html")
         html_out = tpl.render(
             title=title, subtitle=subtitle, hero_image_url=hero,
             headings=[b.heading for b in blocks], content_blocks=blocks,
@@ -199,6 +197,7 @@ def build_post(category: str, cfg: dict) -> dict:
             json_ld=None,
         )
         return {"title": title, "slug": slugify(title)[:80], "html": html_out}
+
     from crawler.generic_news import crawl_sources, extract_open_graph
 
     category = (category or "tech").strip().lower()
