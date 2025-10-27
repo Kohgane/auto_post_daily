@@ -114,29 +114,26 @@ def main():
     date_str = datetime.now().strftime("%Y-%m-%d")
 
     # 1) 빌드
+        # --- 빌드
     try:
         cfg = {}
         post = build_post(category, cfg)
-            # --- 빌드
-            try:
-                cfg = {}
-                post = build_post(category, cfg)
-                dbg("SMOKE_TEST?", SMOKE_TEST)
-                dbg("post_built?", bool(post))
-                if post:
-                    html_out = post.get("html")
-                    if not isinstance(html_out, str):
-                        html_out = str(html_out)
-                    dbg("title", post.get("title"))
-                    dbg("slug", post.get("slug"))
-                    dbg("html_len", len(html_out or ""))
-                    dbg("html_head", (html_out or "")[:180].replace("\n"," "))
-            except Exception as e:
-                errors.append(f"BUILD: {e}")
-                print("[ERR] BUILD", e, file=sys.stderr)
-                import traceback as _tb; print(_tb.format_exc())
-                post, html_out = None, None
-
+        dbg("SMOKE_TEST?", SMOKE_TEST)
+        dbg("post_built?", bool(post))
+        if post:
+            html_out = post.get("html")
+            if not isinstance(html_out, str):
+                html_out = str(html_out)
+            dbg("title", post.get("title"))
+            dbg("slug", post.get("slug"))
+            dbg("html_len", len(html_out or ""))
+            dbg("html_head", (html_out or "")[:180].replace("\n"," "))
+    except Exception as e:
+        errors.append(f"BUILD: {e}")
+        print("[ERR] BUILD", e, file=sys.stderr)
+        import traceback as _tb; print(_tb.format_exc())
+        post, html_out = None, None
+        
         # === build_post() 호출 직후는 바로 여기! ===
         dbg("post_built?", bool(post))
         if post:
