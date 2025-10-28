@@ -1,42 +1,7 @@
-# auto_post_daily/deploy_all.py
 # -*- coding: utf-8 -*-
-# deploy_all.py 상단에 없으면 추가
 import os, sys, traceback
 from utils.notifier import notify_success, notify_failure
 from utils.html_sanitize import strip_scripts, replace_adsense_with_shortcode, text_len
-
-# --- 가장 상단 import 구역에 추가/교체 ---
-try:
-    from publishers.blogger_v3 import publish as blogger_publish
-    _BLOGGER_IMPORT_ERR = None
-except Exception as _e:
-    blogger_publish = None
-    _BLOGGER_IMPORT_ERR = _e
-# ===== Helpers (함수 밖: 정의만, 실행 X) =====
-DEBUG = os.environ.get("DEBUG", "true").lower() == "true"
-FINAL_GUARD_STRICT = os.environ.get("FINAL_GUARD_STRICT", "true").lower() == "true"
-
-# 상단
-from utils.notifier import notify_success, notify_failure, notify_info, log_line
-# 기존 dbg()가 있다면 내부에서 log_line도 호출하도록
-def dbg(tag, obj=None):
-    try:
-        line = f"[DBG] {tag} {obj if obj is not None else ''}".strip()
-        print(line)
-        log_line(line)
-    except Exception:
-        pass
-
-def _text_len(html):
-    try:
-        from bs4 import BeautifulSoup as BS
-        return len(BS(html or "", "html.parser").get_text(" ", strip=True))
-    except Exception:
-        return len(html or "")
-
-# =============================================
-# -*- coding: utf-8 -*-
-from content.generators import build_post  # ← 반드시 여기에 있어야 함
 
 def main():
     errors = []
@@ -45,7 +10,10 @@ def main():
     blogger_link = None
 
     try:
-        # ① 기본 환경값 읽기
+        # ← 여기서 import 해야, import 에러도 우리가 잡아서 실패 텔을 보냄
+        from content.generators import build_post
+
+        # ① 환경
         category = (os.environ.get("CATEGORY") or "auto").strip()
         APPLY = str(os.environ.get("APPLY") or "false").lower() == "true"
         print(f"[RUN] APPLY={APPLY}  CATEGORY={category}")
@@ -59,11 +27,11 @@ def main():
         if not isinstance(html_raw, str) or len(html_raw.strip()) == 0:
             raise RuntimeError("HTML_EMPTY")
 
-        # ③ HTML 클린 파이프라인
+        # ③ 채널별 정제
         html_out_wp = replace_adsense_with_shortcode(strip_scripts(html_raw))
         html_out_blogger = strip_scripts(html_raw)
 
-        # ④ 최소 길이 보장
+        # ④ 최소 길이 가드
         min_len = int(os.environ.get("MIN_HTML_TEXT_LEN") or 800)
         len_wp = text_len(html_out_wp)
         len_blogger = text_len(html_out_blogger)
@@ -73,13 +41,12 @@ def main():
         if len_blogger < min_len:
             errors.append(f"LEN_GUARD: blogger_text_len={len_blogger} < {min_len}")
 
-        # ⑤ 게시 (WP / Blogger)
-        # WP
+        # ⑤ 게시 (WP/Blogger)
         try:
             from publishers.wp_rest import publish as wp_publish
             wp_url = os.environ.get("WP_SITE_URL")
             wp_user = os.environ.get("WP_USERNAME")
-            wp_app = os.environ.get("WP_APP_PASSWORD")
+            wp_app  = os.environ.get("WP_APP_PASSWORD")
             if APPLY and wp_url and wp_user and wp_app:
                 res = wp_publish(wp_url, wp_user, wp_app, post["title"], html_out_wp, status="publish")
                 wp_link = res.get("link")
@@ -90,7 +57,6 @@ def main():
             errors.append(f"WP: {e}")
             print("[WP] ERROR", e, file=sys.stderr)
 
-        # Blogger
         try:
             from publishers.blogger_v3 import publish as blogger_publish
             blog_id = os.environ.get("BLOGGER_BLOG_ID")
@@ -105,10 +71,11 @@ def main():
             print("[Blogger] ERROR", e, file=sys.stderr)
 
     except Exception:
+        # import 에러를 포함한 모든 예외를 회수
         errors.append("TOPLEVEL:\n" + traceback.format_exc())
 
     finally:
-        # ⑥ 결과 요약
+        # 결과 요약 + 단 한 번만 알림
         summary = [
             f"Category: {(post or {}).get('category') or os.environ.get('CATEGORY') or 'auto'}",
             f"Title: {(post or {}).get('title') or '-'}",
@@ -120,7 +87,6 @@ def main():
             for e in errors:
                 summary.append(f" - {e}")
 
-        # ⑦ 텔레그램/메일 알림 (성공/실패 구분)
         try:
             if errors:
                 print("[Notify] ❌ AutoPoster FAILED")
@@ -131,9 +97,7 @@ def main():
         except Exception as ne:
             print("[Notify] ERROR", ne, file=sys.stderr)
 
-        # ⑧ 종료 코드: 깃허브와 텔레그램 상태 일치
         sys.exit(1 if errors else 0)
-
 
 if __name__ == "__main__":
     main()
