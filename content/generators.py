@@ -137,4 +137,4 @@ def build_post(category: str, cfg: dict) -> dict:
 
     slug = slugify(title)[:90]
     labels = [category.capitalize()]
-    return {"title": title, "slug": slug, "html": html_out, "hero": hero, "labels": labels, "category": category}
+    return {"title": title, "slug": slug, "html": html_out, "hero": hero,"labels": labels, "category": category, "meta_desc": meta_desc}
