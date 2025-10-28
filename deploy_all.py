@@ -121,32 +121,36 @@ def main():
     publish_ok = True if APPLY else False  # 최종 가드에서만 내려야 함
 
     # === WordPress 게시 ===
+    from datetime import datetime, timezone
     wp_link = None
     try:
         wp_url  = os.environ.get("WP_SITE_URL")
         wp_user = os.environ.get("WP_USERNAME")
         wp_app  = os.environ.get("WP_APP_PASSWORD")
-        wp_cat  = os.environ.get("WP_CATEGORY_ID")  # 정수 ID 문자열
+        wp_cat  = os.environ.get("WP_CATEGORY_ID")
         categories = [int(wp_cat)] if wp_cat and wp_cat.isdigit() else None
 
         if publish_ok and post and html_out_wp and wp_url and wp_user and wp_app:
-            from publishers.wp_rest import publish as wp_publish
-            payload_html = html_out_wp
-            # 카테고리/태그 확장
-            # (REST payload 커스텀하려면 wp_rest.publish 내부 바꾸는 대신 여기서 수행)
             import requests
             api = f"{wp_url.rstrip('/')}/wp-json/wp/v2/posts"
             auth = requests.auth.HTTPBasicAuth(wp_user, wp_app)
             headers = {"Accept":"application/json","Content-Type":"application/json; charset=utf-8","User-Agent":"AutoPoster/1.0 (+WP REST)"}
-            body = {"title": post["title"], "status": "publish", "content": payload_html}
+            now_local = datetime.now(timezone.utc).astimezone()  # 서버 로컬
+            body = {
+                "title": post["title"],
+                "status": "publish",
+                "content": html_out_wp,
+                "date": now_local.isoformat(),  # 게시일 보정
+            }
             if categories: body["categories"] = categories
             r = requests.post(api, json=body, headers=headers, auth=auth, timeout=25)
             r.raise_for_status()
             j = r.json()
             wp_link = (j.get("link") or j.get("url") or "").strip() or None
             print("[WP] Posted:", wp_link or "(no link)")
+            dbg("wp_post_id", j.get("id"))
         else:
-            dbg("skip_wp", {"publish_ok": publish_ok, "has_creds": bool(wp_url and wp_user and wp_app)})
+            dbg("skip_wp", {"publish_ok": publish_ok, "has_wp_creds": bool(wp_url and wp_user and wp_app)})
     except Exception as e:
         errors.append(f"WP: {e}")
         print("[WP] ERROR", e)
