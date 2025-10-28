@@ -39,10 +39,13 @@ def _coupang_deeplink(url: str) -> str:
     except Exception:
         return url
 
-def ensure_affiliate(url: str) -> str:
-    if not url: return url
-    if "amazon." in url:
-        return _amazon_with_tag(url)
-    if "coupang" in url:
-        return _coupang_deeplink(url)
+def ensure_affiliate(url):
+    if "amazon" in url and os.getenv("AMAZON_ASSOC_TAG"):
+        u = U.urlparse(url)
+        q = U.parse_qs(u.query)
+        q["tag"] = [os.getenv("AMAZON_ASSOC_TAG")]
+        new_q = U.urlencode(q, doseq=True)
+        return U.urlunparse((u.scheme, u.netloc, u.path, u.params, new_q, u.fragment))
+    if "coupang" in url and os.getenv("COUPANG_ACCESS_KEY"):
+        return f"https://link.coupang.com/a/{U.quote(url)}"
     return url
