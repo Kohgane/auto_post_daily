@@ -1,6 +1,8 @@
 # auto_post_daily/deploy_all.py
 # -*- coding: utf-8 -*-
 import os
+from utils.html_sanitize import strip_scripts, replace_adsense_with_shortcode, text_len
+
 # --- 가장 상단 import 구역에 추가/교체 ---
 try:
     from publishers.blogger_v3 import publish as blogger_publish
@@ -85,7 +87,10 @@ def main():
         print("[ERR] BUILD", e, file=sys.stderr)
         print(traceback.format_exc(), file=sys.stderr)
         post, html_out = None, None
-
+    
+    post = build_post(category, cfg)
+    html_raw = post["html"]
+    
     # ---- 저장 ----
     try:
         if post and html_out:
@@ -114,9 +119,19 @@ def main():
 
     from utils.html_sanitize import strip_scripts, replace_adsense_with_shortcode
 
-    html_out_blogger = html_out  # Blogger는 스크립트 허용
-    html_out_wp = replace_adsense_with_shortcode(strip_scripts(html_out))
+    # 각 채널별 파이프라인
+    html_out_wp = replace_adsense_with_shortcode(strip_scripts(html_raw))
+    html_out_blogger = strip_scripts(html_raw)
+    
+    # 최소 길이 가드(짧은 날 방지)
+    min_len = int(os.environ.get("MIN_HTML_TEXT_LEN") or 800)
+    if text_len(html_out_wp) < min_len:
+        errors.append(f"LEN_GUARD: wp_text_len={text_len(html_out_wp)} < {min_len}")
+    if text_len(html_out_blogger) < min_len:
+        errors.append(f"LEN_GUARD: blogger_text_len={text_len(html_out_blogger)} < {min_len}")
 
+    dbg("html_len", len(html_raw))
+    dbg("guard_len", text_len(html_raw))
     # === 게시 (WP + Blogger) ===
     publish_ok = True if APPLY else False  # 최종 가드에서만 내려야 함
 
