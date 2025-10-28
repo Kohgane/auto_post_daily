@@ -138,12 +138,11 @@ def main():
             auth = requests.auth.HTTPBasicAuth(wp_user, wp_app)
             headers = {"Accept":"application/json","Content-Type":"application/json; charset=utf-8","User-Agent":"AutoPoster/1.0 (+WP REST)"}
 
-            # 대표 이미지 업로드
             feat_id = None
             hero = (post.get("hero") or "").strip()
             if hero:
                 feat_id = upload_media_from_url(wp_url, auth, hero)
-                print("[DBG] wp_featured_media_id", feat_id)
+            print("[DBG] wp_featured_media_id", feat_id)  # ← tail 로그에 반드시 보이게
 
             now_local = datetime.now(timezone.utc).astimezone()
             body = {
@@ -162,7 +161,7 @@ def main():
             try:
                 r.raise_for_status()
             except Exception:
-                errors.append(f"WP POST {r.status_code}: {r.text[:400]}")
+                errors.append(f"WP POST {r.status_code}: {r.text[:400]}")  # ← 실패 원인 텔에도 찍힘
                 print("[WP] ERROR", r.status_code, r.text[:500])
                 raise
             j = r.json()
