@@ -15,12 +15,11 @@ from utils.templates import seed_sources_for
 from utils.seo import meta_excerpt, build_article_ld  # ★ 추가
 
 # ===== 템플릿 로더 (절대경로) =====
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TPL_DIR  = os.path.join(BASE_DIR, "content", "templates")
-def _env():
-    return Environment(loader=FileSystemLoader(TPL_DIR), autoescape=select_autoescape(["html","xml"]))
-
-def _h(s): return _html.escape(s or "", quote=True)
+TEMPLATE_DIR = os.path.join(os.path.dirname(__file__), "templates")
+env = Environment(
+    loader=FileSystemLoader(TEMPLATE_DIR),
+    autoescape=select_autoescape(["html", "xml"]),
+)
 
 MOCK_ON_EMPTY = os.environ.get("MOCK_ON_EMPTY", "true").lower() == "true"
 
@@ -28,113 +27,105 @@ class Block:
     def __init__(self, heading: str, html: str):
         self.heading = heading
         self.html = html
-
-def _text_len(html):
+def _ensure_minimum(text_html: str, fallback_para: str) -> str:
+    """빈 문자열 방지: 최소 문단 1개라도 채움"""
     try:
-        return len(BS(html or "", "html.parser").get_text(" ", strip=True))
+        plain = BS(text_html or "", "html.parser").get_text(" ", strip=True)
     except Exception:
-        return len(html or "")
+        plain = text_html or ""
+    if len(plain) < 40:
+        return f"<p>{fallback_para}</p>"
+    return text_html
+
+def _section_html(title: str, inner: str) -> str:
+    return f"<h2 id='{title}'>{title.title()}</h2><div class='section'>{inner}</div>"
 
 def build_post(category: str, cfg: dict) -> dict:
-    """
-    한-영 병기 자동 포스트 생성:
-    - 크롤링 → 요약 → 내 생각
-    - 썸네일/갤러리
-    - 추천 제품 카드
-    - 출처
-    """
-    from crawler.generic_news import crawl_sources
+    # 1) 데이터 기반(크롤 결과 등) 가져오기
+    crawled = (cfg or {}).get("crawled_items") or []
+    date_now = datetime.datetime.now()
+    date_str = date_now.strftime("%Y-%m-%d")
+    date_year = date_now.strftime("%Y")
 
-    category = (category or "auto").strip().lower()
-    seeds = seed_sources_for(category)
-    try:
-        crawled = crawl_sources(seeds, limit=8, env_prefix=category)
-    except Exception:
-        crawled = []
+    # 2) 타이틀/슬러그
+    title_en = random_title_en(category or "auto")
+    title = title_en if category != "kbeauty" else f"K-Beauty — {title_en.split('—')[-1].strip()}"
+    slug = (title.lower()
+                 .replace("—", "-")
+                 .replace(" ", "-")
+                 .replace("·", "-")
+                 .replace("--", "-"))
 
-    # 요약/출처
-    summary_en_html, citations = summarize_crawled(crawled, max_len=1100)
+    # 3) 요약/출처/내 생각
+    summary_en_html, citations = summarize_crawled(crawled, max_len=700)
     thoughts_en_html = personal_take(category, crawled, summary_en_html)
 
-    # 번역
-    summary_kr_html = to_korean(summary_en_html)
-    thoughts_kr_html = to_korean(thoughts_en_html)
+    # 번역(있으면) → 최소 보장
+    try:
+        from utils.translate import to_korean
+        summary_kr_html = to_korean(summary_en_html) or ""
+        thoughts_kr_html = to_korean(thoughts_en_html) or ""
+    except Exception:
+        summary_kr_html = ""
+        thoughts_kr_html = ""
 
-    # ★ 번역이 비거나 실패하면 최소 보장(영문으로 대체) — 비어 보이는 것 방지
-    from bs4 import BeautifulSoup as BS
-    def _plain(s): 
-        try: return BS(s or "", "html.parser").get_text(" ", strip=True)
-        except Exception: return s or ""
+    summary_kr_html = _ensure_minimum(summary_kr_html, "핵심만 빠르게 정리합니다. 오늘 바로 적용할 수 있는 실전 팁을 담았습니다.")
+    thoughts_kr_html = _ensure_minimum(thoughts_kr_html, "결론: 장비보다 구조와 거리, 그리고 반복입니다. 실행 단서 하나로 오늘 바로 시작하세요.")
+    summary_en_html = _ensure_minimum(summary_en_html, "Quick hits you can apply today. Structure, distance, and one small repeatable win.")
+    thoughts_en_html = _ensure_minimum(thoughts_en_html, "Bottom line: gear follows constraints. Anchor one habit and repeat.")
 
-    if not _plain(summary_kr_html):
-        summary_kr_html = summary_en_html
-    if not _plain(thoughts_kr_html):
-        thoughts_kr_html = thoughts_en_html
-        
-    # 섹션
-    blocks_en = [
-        Block("Fast Summary", summary_en_html),
-        Block("My Take", thoughts_en_html),
-    ]
-    # 갤러리 유지
-    # --- 이미지
-    hero = hero_from_crawled(crawled) or "https://placehold.co/1200x630/png?text=Guide"
-    gallery = gallery_from_crawled(crawled, limit=3)
+    # 4) 이미지/추천제품
+    hero = hero_from_crawled(crawled) or (cfg.get("default_hero") if cfg else None)
+    gallery = []
+    if hero: gallery.append(hero)
+    # 크롤에서 몇 장 더 끌어오되, 최소 2~4장 확보 시도
+    if len(gallery) < 4 and crawled:
+        for it in crawled:
+            if len(gallery) >= 4: break
+            u = it.get("og_image") or it.get("image")
+            if u and u not in gallery:
+                gallery.append(u)
+    # 최소 보장(플레이스홀더)
+    while len(gallery) < 2:
+        gallery.append("https://placehold.co/960x600?text=Image")
 
-    if gallery:
-        g_en = "".join([f'<a href="{img}" target="_blank" rel="nofollow noopener"><img src="{img}" alt="" loading="lazy" decoding="async"></a>' for img in gallery])
-        blocks_en.append(Block("Images", g_en))
-    blocks_kr = [ Block("요약", summary_kr_html),
-                  Block("내 생각", thoughts_kr_html) ]
-    if gallery:
-        g_kr = "".join([f'<a href="{img}" target="_blank" rel="nofollow noopener"><img src="{img}" alt="" loading="lazy" decoding="async"></a>' for img in gallery])
-        blocks_kr.append(Block("이미지", g_kr))
-    # --- 추천 제품 (음악/영화는 광고만)
-    no_product = category in {"music","movie"}
-    product_cards = [] if no_product else guess_product_cards(category, crawled, limit=6)
+    product_cards = guess_product_cards(category, crawled, limit=6) or []
+    if not product_cards:
+        # 최소 보장
+        product_cards = [{
+            "href": "https://www.amazon.com/s?k=camera+strap",
+            "img": "https://placehold.co/640x400?text=camera+strap",
+            "title": "Camera Strap"
+        }]
 
-    # 출처
-    if not citations:
-        citations = [{"title": it.get("title") or it.get("url"), "url": it.get("url")} for it in (crawled[:6] if crawled else [])]
+    # 5) 출처
+    sources = [{"title": c.get("title") or c.get("url"), "url": c.get("url")} for c in citations if c.get("url")]
 
-    # 제목/부제 + 메타 설명
-    title = random_title_en(category)
-    subtitle = "출처 요약 · 체크리스트 · 한·영 병기 · 내 생각 포함"
-    meta_desc = meta_excerpt(title, "".join(b.html for b in blocks_en), "".join(b.html for b in blocks_kr))
-
-    # JSON-LD (퍼블리시 직전 URL 모를 수 있으므로 자리표시자)
-    json_ld = build_article_ld(title, url="https://example.com", hero=hero, description=meta_desc, category=category)
-
-    # 렌더
-    tpl = _env().get_template("base.html")
+    # 6) 템플릿 렌더
+    tpl = env.get_template("base.html")
+    meta_desc = BS(summary_en_html, "html.parser").get_text(" ", strip=True)[:280]
     html_out = tpl.render(
-        title=title, subtitle=subtitle, hero_image_url=hero,
+        title=title,
+        date_str=date_str,
+        date_year=date_year,
+        category=category,
         meta_desc=meta_desc,
-        headings=[b.heading for b in (blocks_en + blocks_kr)],
-        content_blocks_en=blocks_en, content_blocks_kr=blocks_kr,
-        citations=citations, product_cards=product_cards,
-        adsense_client=os.environ.get("ADSENSE_CLIENT"), adsense_slot=os.environ.get("ADSENSE_SLOT"),
-        json_ld=json_ld,
+        hero_image_url=hero,
+        gallery=gallery,
+        summary_en=summary_en_html,
+        summary_kr=summary_kr_html,
+        thoughts_en=thoughts_en_html,
+        thoughts_kr=thoughts_kr_html,
+        product_cards=product_cards,
+        sources=sources,
     )
-    
-    # --- 비었으면 MOCK 주입
-    if _text_len(html_out) < 300 and MOCK_ON_EMPTY:
-        blocks_en = [Block("Fast Summary","<p>자료 수집 중입니다. 핵심만 빠르게 업데이트됩니다.</p>"),
-                     Block("My Take","<p>가설/리스크/기회를 중심으로 짧은 소견을 남깁니다.</p>")]
-        blocks_kr = [Block("요약","<p>자료 수집 중입니다. 곧 업데이트됩니다.</p>"),
-                     Block("내 생각","<p>현실적인 선택지를 기준으로 판단합니다.</p>")]
-        html_out = tpl.render(
-            title=title, subtitle=subtitle, hero_image_url=hero,
-            headings=[b.heading for b in (blocks_en + blocks_kr)],
-            content_blocks_en=blocks_en,
-            content_blocks_kr=blocks_kr,
-            citations=citations,
-            product_cards=product_cards,
-            adsense_client=os.environ.get("ADSENSE_CLIENT"),
-            adsense_slot=os.environ.get("ADSENSE_SLOT"),
-            json_ld=None,
-        )
 
-    slug = slugify(title)[:90]
-    labels = [category.capitalize()]
-    return {"title": title, "slug": slug, "html": html_out, "hero": hero,"labels": labels, "category": category, "meta_desc": meta_desc}
+    return {
+        "title": title,
+        "slug": slug,
+        "html": html_out,
+        "hero": hero,
+        "labels": [category] if category else [],
+        "category": category,
+        "meta_desc": meta_desc,
+    }
