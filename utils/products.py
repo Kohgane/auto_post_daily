@@ -24,9 +24,12 @@ def _cloud_fetch(url: str) -> str | None:
     return f"https://res.cloudinary.com/{CLOUD_NAME}/image/fetch/f_auto,q_auto,w_640/{enc}"
 
 def _placeholder_img(text: str) -> str:
-    t = urllib.parse.quote_plus((text or "Top Pick")[:40])
-    ph = f"https://placehold.co/640x400?text={t}"
-    return _cloud_fetch(ph) or ph
+    # 키워드 기반 샘플 이미지(일러스트) – 외관 자연스럽게
+    # Unsplash source는 랜덤 이미지 제공. Cloudinary fetch로 프록시/캐시.
+    q = urllib.parse.quote_plus((text or "Top Pick")[:48])
+    uns = f"https://source.unsplash.com/640x400/?{q}"
+    ph = _cloud_fetch(uns) or uns
+    return ph
 
 # ---------------- Coupang Deeplink (가능하면) ----------------
 def _cp_hmac(method: str, path: str, query: str, secret_key: str, timestamp: str, access_key: str) -> str:
