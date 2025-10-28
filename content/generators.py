@@ -56,10 +56,21 @@ def build_post(category: str, cfg: dict) -> dict:
     summary_en_html, citations = summarize_crawled(crawled, max_len=1100)
     thoughts_en_html = personal_take(category, crawled, summary_en_html)
 
-    # 한글 변환
+    # 번역
     summary_kr_html = to_korean(summary_en_html)
     thoughts_kr_html = to_korean(thoughts_en_html)
 
+    # ★ 번역이 비거나 실패하면 최소 보장(영문으로 대체) — 비어 보이는 것 방지
+    from bs4 import BeautifulSoup as BS
+    def _plain(s): 
+        try: return BS(s or "", "html.parser").get_text(" ", strip=True)
+        except Exception: return s or ""
+
+    if not _plain(summary_kr_html):
+        summary_kr_html = summary_en_html
+    if not _plain(thoughts_kr_html):
+        thoughts_kr_html = thoughts_en_html
+        
     # 섹션
     blocks_en = [
         Block("Fast Summary", summary_en_html),
