@@ -1,7 +1,12 @@
-import os, re, urllib.parse, random
+# -*- coding: utf-8 -*-
+import os, re, urllib.parse, random, time, hmac, hashlib, json
+from typing import List, Dict
 
 AMZ_TAG = os.environ.get("AMAZON_ASSOC_TAG")
 CLOUD_NAME = os.environ.get("CLOUDINARY_CLOUD_NAME")
+# Coupang Partners (선택)
+CP_ACCESS = os.environ.get("COUPANG_ACCESS_KEY")
+CP_SECRET = os.environ.get("COUPANG_SECRET_KEY")
 
 def _amz_search_link(q: str) -> str:
     base = "https://www.amazon.com/s"
@@ -9,28 +14,66 @@ def _amz_search_link(q: str) -> str:
     if AMZ_TAG: params["tag"] = AMZ_TAG
     return f"{base}?{urllib.parse.urlencode(params)}"
 
+def _coupang_search_link(q: str) -> str:
+    # 제휴 키가 없어도 기본 검색 URL 제공 (제휴키 있으면 딥링크 시도)
+    return f"https://www.coupang.com/np/search?&q={urllib.parse.quote(q)}"
+
 def _cloud_fetch(url: str) -> str | None:
-    if not (CLOUD_NAME and url and url.startswith("http")):
-        return None
+    if not (CLOUD_NAME and url and url.startswith("http")): return None
     enc = urllib.parse.quote(url, safe="")
-    return f"https://res.cloudinary.com/{CLOUD_NAME}/image/fetch/{enc}"
+    return f"https://res.cloudinary.com/{CLOUD_NAME}/image/fetch/f_auto,q_auto,w_640/{enc}"
 
 def _placeholder_img(text: str) -> str:
     t = urllib.parse.quote_plus((text or "Top Pick")[:40])
     ph = f"https://placehold.co/640x400?text={t}"
-    # placehold.co도 Cloudinary로 감싸 주면 캐싱/최적화 유리
     return _cloud_fetch(ph) or ph
 
+# ---------------- Coupang Deeplink (가능하면) ----------------
+def _cp_hmac(method: str, path: str, query: str, secret_key: str, timestamp: str, access_key: str) -> str:
+    # Coupang HMAC-SHA256 signature (공식 규격)
+    msg = f"{method}{path}{timestamp}{access_key}{query}"
+    return hmac.new(bytes(secret_key, "utf-8"), msg.encode("utf-8"), hashlib.sha256).hexdigest()
+
+def _coupang_deeplink(urls: List[str]) -> List[str]:
+    """
+    Coupang Partners Deeplink API (키가 있으면 사용, 실패하면 원본 반환)
+    docs: https://api-gateway.coupang.com
+    """
+    if not (CP_ACCESS and CP_SECRET) or not urls: 
+        return urls
+    import requests
+    host = "https://api-gateway.coupang.com"
+    path = "/v2/providers/affiliate_open_api/apis/openapi/v1/deeplink"
+    method = "POST"
+    query = ""
+    ts = str(int(time.time() * 1000))
+    sig = _cp_hmac(method, path, query, CP_SECRET, ts, CP_ACCESS)
+    headers = {
+        "Content-Type": "application/json;charset=UTF-8",
+        "Authorization": f"HMAC-SHA256 Algorithm=HmacSHA256, AccessKey={CP_ACCESS}, Signature={sig}, Timestamp={ts}",
+    }
+    body = {"coupangUrls": urls}
+    try:
+        r = requests.post(host + path, headers=headers, data=json.dumps(body), timeout=12)
+        r.raise_for_status()
+        j = r.json()
+        out = []
+        for it in j.get("data", []):
+            out.append(it.get("shortenUrl") or it.get("landingUrl") or it.get("originalUrl"))
+        return out or urls
+    except Exception:
+        return urls  # 실패해도 원본 URL 사용
+
+# ---------------- 카테고리 키워드 ----------------
 GEO_MARKERS = {
-    "japan|tokyo|osaka|kyoto|hokkaido": ["travel adapter jp","suica card holder","pocket wifi","folding umbrella"],
+    "japan|tokyo|osaka|kyoto|hokkaido": ["suica card holder","jp travel adapter","pocket wifi","folding umbrella"],
     "korea|seoul|busan|jeju": ["kt esim","travel pouch","neck pillow"],
     "europe|paris|london|rome|barcelona|berlin|amsterdam": ["euro plug adapter","packing cubes","anti-theft sling"],
     "usa|new york|la|san francisco|chicago|hawaii": ["tsa locks","carry-on backpack","compression socks"],
     "thailand|bangkok|phuket|chiang mai": ["cooling towel","sandals","dry bag"],
 }
-
 SEED_KEYWORDS = {
-    "travel": ["packing cubes","compression bags","carry-on backpack","neck pillow","travel adapter","usb c travel charger","toiletry bag","foldable duffle","e-sim card","tsa locks","power bank 20000mah"],
+    "travel": ["packing cubes","compression bags","carry-on backpack","neck pillow","travel adapter","usb c charger 65w","toiletry bag","foldable duffle","e-sim card","tsa locks","power bank 20000mah"],
     "tech": ["external ssd","usb c hub","wireless earbuds","mechanical keyboard","65w gan charger","nvme enclosure","webcam 1080p","hdmi capture card"],
     "crypto": ["hardware wallet","ledger nano","seed phrase steel","usb data blocker"],
     "photo": ["travel tripod","camera strap","sd card u3","nd filter set","microfiber cloth"],
@@ -44,8 +87,31 @@ def _geo_keywords(crawled):
     found = []
     for patt, kws in GEO_MARKERS.items():
         if re.search(patt, text): found.extend(kws)
-    # 중복 제거
     return list(dict.fromkeys(found))[:6]
+
+def _user_in_korea() -> bool:
+    # 간단 플래그: 향후 IP/설정 연동 가능. 지금은 환경변수로 덮어쓸 수 있게.
+    return os.environ.get("USER_REGION","KR").upper() in {"KR","KOR","KOREA"}
+
+def _make_cards_from_keywords(keywords: List[str], prefer_cp: bool) -> List[Dict]:
+    cards = []
+    cp_urls, amz_urls = [], []
+    for kw in keywords:
+        if prefer_cp:
+            cp_urls.append(_coupang_search_link(kw))
+        amz_urls.append(_amz_search_link(kw))
+    # 쿠팡 딥링크 (가능하면)
+    if prefer_cp and cp_urls:
+        cp_urls = _coupang_deeplink(cp_urls)
+    # 두 플랫폼 섞기: 60% 쿠팡, 40% 아마존 (KR 기준)
+    for i, kw in enumerate(keywords):
+        if prefer_cp and (i % 5 != 0):   # 0,5,10...은 아마존으로 분산
+            href = cp_urls[min(i, len(cp_urls)-1)]
+            cards.append({"href": href, "img": _placeholder_img(f"Coupang • {kw}"), "title": kw.title(), "price": None})
+        else:
+            href = amz_urls[min(i, len(amz_urls)-1)]
+            cards.append({"href": href, "img": _placeholder_img(f"Amazon • {kw}"), "title": kw.title(), "price": None})
+    return cards
 
 def guess_product_cards(category: str, crawled: list, limit: int=6):
     cards = []
@@ -56,9 +122,9 @@ def guess_product_cards(category: str, crawled: list, limit: int=6):
     rnd = random.Random(42)
     rnd.shuffle(kw_pool)
     want = max(4, min(limit, 6))
-    for kw in kw_pool[:want]:
-        href = _amz_search_link(kw)
-        cards.append({"href": href, "img": _placeholder_img(kw), "title": kw.title(), "price": None})
+    prefer_cp = _user_in_korea()
+
+    cards = _make_cards_from_keywords(kw_pool[:want], prefer_cp=prefer_cp)
 
     # 출처 링크 Fallback (+ 이미지 fetch)
     if len(cards) < limit and crawled:
@@ -70,5 +136,4 @@ def guess_product_cards(category: str, crawled: list, limit: int=6):
                 cards.append({"href": u, "img": imgf or _placeholder_img(it.get("title") or "Source"), "title": it.get("title") or "Worth a look", "price": None})
             if len(cards) >= limit: break
 
-    # 최종 슬라이스
     return cards[:limit]
