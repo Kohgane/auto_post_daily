@@ -32,8 +32,12 @@ jobs:
       - name: Install deps
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt pyyaml
-
+          if [ -f requirements.txt ]; then
+            pip install -r requirements.txt
+          else
+            pip install requests feedparser beautifulsoup4 lxml html5lib \
+                        google-api-python-client google-auth google-auth-oauthlib
+          fi
       - name: Sanity env & endpoint check
         env:
           WP_SITE_URL: ${{ secrets.WP_SITE_URL }}
