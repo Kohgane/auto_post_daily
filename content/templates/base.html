@@ -20,8 +20,9 @@
     a:hover{text-decoration:underline}
     /* 클릭감 강제 */
     a, a * { cursor: pointer !important; }
-    a img{cursor:pointer !important; transition:transform .15s ease; pointer-events:auto !important;}
-    a img:hover{transform:scale(1.01)}
+    a img{ cursor:pointer !important; transition:transform .15s ease; pointer-events:auto !important; }
+    a img:hover{ transform:scale(1.01) }
+    .card{ cursor:pointer !important; }
     .card{border:1px solid var(--border);border-radius:12px;padding:12px;display:block;text-decoration:none;color:inherit;background:#fff;cursor:pointer !important}
     .card:hover{box-shadow:0 2px 12px rgba(0,0,0,.06)}
     header{padding:28px 20px;background:#0f172a;color:#fff}
@@ -35,8 +36,8 @@
     .two-col{display:grid;grid-template-columns:260px 1fr;gap:20px}
     @media (max-width: 980px){.two-col{grid-template-columns:1fr}}
     /* TOC 가림 방지 */
-    .toc{position:sticky;top:18px;background:var(--soft);border:1px solid var(--border);border-radius:12px;padding:14px 16px;z-index:1}
-    @media (max-width: 980px){.toc{position:static}}
+    .toc{ position:sticky; top:18px; z-index:1 }
+    @media (max-width: 980px){ .toc{ position:static } }
     .toc h3{margin:.2rem 0 .6rem;font-size:15px}
     .toc ul{margin:0;padding-left:16px}
     .toc li{margin:.2rem 0}
