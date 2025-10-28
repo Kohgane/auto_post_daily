@@ -138,12 +138,12 @@ def main():
             auth = requests.auth.HTTPBasicAuth(wp_user, wp_app)
             headers = {"Accept":"application/json","Content-Type":"application/json; charset=utf-8","User-Agent":"AutoPoster/1.0 (+WP REST)"}
 
-            # 대표 이미지 업로드 (있으면)
+            # 대표 이미지 업로드
             feat_id = None
             hero = (post.get("hero") or "").strip()
             if hero:
                 feat_id = upload_media_from_url(wp_url, auth, hero)
-                dbg("wp_featured_media_id", feat_id)
+                print("[DBG] wp_featured_media_id", feat_id)
 
             now_local = datetime.now(timezone.utc).astimezone()
             body = {
@@ -155,14 +155,16 @@ def main():
             }
             if categories: body["categories"] = categories
             if feat_id: body["featured_media"] = int(feat_id)
-
-            # 요약(검색/카드 미리보기 개선)
             meta_desc = post.get("meta_desc")
-            if meta_desc:
-                body["excerpt"] = meta_desc[:300]
+            if meta_desc: body["excerpt"] = meta_desc[:300]
 
             r = requests.post(api, json=body, headers=headers, auth=auth, timeout=25)
-            r.raise_for_status()
+            try:
+                r.raise_for_status()
+            except Exception:
+                errors.append(f"WP POST {r.status_code}: {r.text[:400]}")
+                print("[WP] ERROR", r.status_code, r.text[:500])
+                raise
             j = r.json()
             wp_link = (j.get("link") or j.get("url") or "").strip() or None
             print("[WP] Posted:", wp_link or "(no link)")
