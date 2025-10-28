@@ -1,29 +1,25 @@
-# auto_post_daily/utils/html_sanitize.py
+# -*- coding: utf-8 -*-
 import re
+from bs4 import BeautifulSoup as BS
 
-# <script>...</script> 제거
-_SCRIPT_RE = re.compile(r"<script\b[^>]*>.*?</script>", flags=re.IGNORECASE | re.DOTALL)
-
-# onClick, onload 등 인라인 이벤트 제거 (양/홑따옴표 모두)
-_EVENT_ATTR_RE = re.compile(r"\son\w+\s*=\s*(\"[^\"]*\"|'[^']*')", flags=re.IGNORECASE)
-
-# adsense <ins class="adsbygoogle"> 블록 제거/치환 (양/홑따옴표 모두)
-_ADSENSE_INS_RE = re.compile(
-    r"<ins\s+class=('|\")adsbygoogle('|\")[^>]*>.*?</ins>\s*",
-    flags=re.IGNORECASE | re.DOTALL
-)
+_SCRIPT_RE = re.compile(r"<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>", re.IGNORECASE | re.DOTALL)
+_ADSENSE_RE = re.compile(r'<ins\s+class="adsbygoogle"[^>]*>.*?<\/ins>\s*', re.IGNORECASE | re.DOTALL)
 
 def strip_scripts(html: str) -> str:
-    if not html:
-        return html
+    if not isinstance(html, str):
+        return ""
+    # script 제거
     html = _SCRIPT_RE.sub("", html)
-    html = _EVENT_ATTR_RE.sub("", html)
     return html
 
 def replace_adsense_with_shortcode(html: str) -> str:
-    """
-    WP 전송용: adsense <ins ...> 블록을 [adsense] 숏코드로 치환.
-    """
-    if not html:
-        return html
-    return _ADSENSE_INS_RE.sub("[adsense]", html)
+    if not isinstance(html, str):
+        return ""
+    # adsense ins 태그 → [adsense]
+    return _ADSENSE_RE.sub("[adsense]", html)
+
+def text_len(html: str) -> int:
+    try:
+        return len(BS(html or "", "html.parser").get_text(" ", strip=True))
+    except Exception:
+        return len(html or "")
