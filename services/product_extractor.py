@@ -6,6 +6,11 @@ from services.affiliates import ensure_affiliate
 PRICE_RE = re.compile(r"(\$?\d{1,3}(?:,\d{3})*(?:\.\d{2})?|\d{3,6}\s?원)")
 IMG_ATTRS = ("src","data-src","data-lazy","data-original")
 
+ECOM_DOMAINS = (
+    "amazon.", "coupang", "smartstore", "musinsa", "11st.", "gmarket", "ssg",
+    "wemakeprice", "danawa", "auctions.", "rakuten.", "yodobashi", "bhphotovideo",
+    "adorama", "bestbuy", "newegg",
+)
 def _first_img(html):
     try:
         soup = BS(html or "", "html.parser")
