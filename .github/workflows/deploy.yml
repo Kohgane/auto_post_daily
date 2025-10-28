@@ -110,6 +110,7 @@ jobs:
           CRAWL_MIN_CHARS: ${{ vars.CRAWL_MIN_CHARS }}
           CRAWL_REQUIRE_IMAGE: ${{ vars.CRAWL_REQUIRE_IMAGE }}
           CRAWL_WHITELIST: ${{ vars.CRAWL_WHITELIST }}
+          MIN_HTML_TEXT_LEN: '900'     # 게시 전 최종 본문 최소 텍스트(스크립트 제외)
           CRYPTO_SELECT_MODE: ${{ vars.CRYPTO_SELECT_MODE }}
           CRYPTO_COIN_IDS: ${{ vars.CRYPTO_COIN_IDS }}
           CRYPTO_PROTOCOL_SLUGS: ${{ vars.CRYPTO_PROTOCOL_SLUGS }}
