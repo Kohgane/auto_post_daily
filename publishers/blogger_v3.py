@@ -23,10 +23,13 @@ def _creds_from_env():
         creds.refresh(Request())
     return creds
 
-def publish(blog_id: str, title: str, content_html: str, is_draft: bool=False):
+# ... 기존 코드 유지 ...
+def publish(blog_id: str, title: str, content_html: str, is_draft: bool=False, labels=None):
     creds = _creds_from_env()
     if not creds:
-        raise RuntimeError("BLOGGER_OAUTH_MISSING")  # 상위에서 감지해 알림으로 안내
+        raise RuntimeError("BLOGGER_OAUTH_MISSING")
     service = build("blogger", "v3", credentials=creds, cache_discovery=False)
     body = {"kind": "blogger#post", "title": title, "content": content_html}
+    if labels:  # ★ 추가
+        body["labels"] = labels
     return service.posts().insert(blogId=blog_id, isDraft=is_draft, body=body).execute()
