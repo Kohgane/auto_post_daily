@@ -1,132 +1,108 @@
 # -*- coding: utf-8 -*-
-import os, html as _html
-from slugify import slugify
+import os, datetime
 from bs4 import BeautifulSoup as BS
 from jinja2 import Environment, FileSystemLoader, select_autoescape
-from utils.products import guess_product_cards
-import datetime  # ← 추가
-# 상단 import에 추가
-from utils.title import random_title as random_title_en
-# 나머지 로직은 그대로, title = random_title_en(category)
-# ===== 유틸 모듈 =====
-from utils.writer import summarize_crawled, personal_take, random_title_en
-from utils.images import hero_from_crawled, gallery_from_crawled
-from utils.translator import to_korean
-from utils.templates import seed_sources_for
-from utils.seo import meta_excerpt, build_article_ld  # ★ 추가
 
-# ===== 템플릿 로더 (절대경로) =====
+from content.category_config import BASE_SOURCES, QUERY_BANK
+from crawler.generic_crawler import crawl_with_queries
+from services.product_extractor import extract_product_cards
+
 TEMPLATE_DIR = os.path.join(os.path.dirname(__file__), "templates")
-env = Environment(
-    loader=FileSystemLoader(TEMPLATE_DIR),
-    autoescape=select_autoescape(["html", "xml"]),
-)
+env = Environment(loader=FileSystemLoader(TEMPLATE_DIR),
+                  autoescape=select_autoescape(["html", "xml"]))
 
-MOCK_ON_EMPTY = os.environ.get("MOCK_ON_EMPTY", "true").lower() == "true"
+def _text_len(html: str) -> int:
+    try: return len(BS(html or "", "html.parser").get_text(" ", strip=True))
+    except Exception: return len(html or "")
 
-class Block:
-    def __init__(self, heading: str, html: str):
-        self.heading = heading
-        self.html = html
-def _ensure_minimum(text_html: str, fallback_para: str) -> str:
-    """빈 문자열 방지: 최소 문단 1개라도 채움"""
-    try:
-        plain = BS(text_html or "", "html.parser").get_text(" ", strip=True)
-    except Exception:
-        plain = text_html or ""
-    if len(plain) < 40:
-        return f"<p>{fallback_para}</p>"
-    return text_html
+def _make_summary(items, max_paras=6, max_len=220):
+    paras = []
+    for it in items[:max_paras]:
+        t = (it.get("title") or "").strip()
+        s = (it.get("text") or "").strip()
+        if not (t or s): continue
+        if s: s = s.replace("\n"," ").strip()
+        paras.append(f"<p><b>{t[:120]}</b> — {s[:max_len]}</p>")
+    if not paras: paras = ["<p>Noisy day — but a few things stand out.</p>"]
+    return "".join(paras)
 
-def _section_html(title: str, inner: str) -> str:
-    return f"<h2 id='{title}'>{title.title()}</h2><div class='section'>{inner}</div>"
+def _make_sources(items, limit=12):
+    out = []
+    for it in items[:limit]:
+        u = it.get("url"); t = it.get("title") or u
+        if not u: continue
+        out.append({"title": t[:140], "url": u})
+    return out
+
+def _hero_and_gallery(items):
+    hero = None; gallery = []
+    for it in items:
+        og = it.get("og_image")
+        imgs = it.get("images") or []
+        if og and not hero: hero = og
+        for u in [og] + imgs:
+            if u and u not in gallery: gallery.append(u)
+        if hero and len(gallery) >= 4: break
+    return hero, gallery[:8]
 
 def build_post(category: str, cfg: dict) -> dict:
-    # 1) 데이터 기반(크롤 결과 등) 가져오기
-    crawled = (cfg or {}).get("crawled_items") or []
-    date_now = datetime.datetime.now()
-    date_str = date_now.strftime("%Y-%m-%d")
-    date_year = date_now.strftime("%Y")
+    cat = (category or "auto").lower()
+    if cat == "auto": cat = "photo"  # 로테이션이 cat을 채워주는 구조라면 제거해도 됨
 
-    # 2) 타이틀/슬러그
-    title_en = random_title_en(category or "auto")
-    title = title_en if category != "kbeauty" else f"K-Beauty — {title_en.split('—')[-1].strip()}"
-    slug = (title.lower()
-                 .replace("—", "-")
-                 .replace(" ", "-")
-                 .replace("·", "-")
-                 .replace("--", "-"))
+    min_chars = int(os.environ.get("CRAWL_MIN_CHARS") or 1800)
+    max_pages = int(os.environ.get("CRAWL_MAX_PAGES") or 24)
 
-    # 3) 요약/출처/내 생각
-    summary_en_html, citations = summarize_crawled(crawled, max_len=700)
-    thoughts_en_html = personal_take(category, crawled, summary_en_html)
+    base = BASE_SOURCES.get(cat) or []
+    qbank = QUERY_BANK.get(cat) or ["guide","review","best"]
+    # 1차 크롤
+    items = crawl_with_queries(base, qbank[:6], min_chars=min_chars, max_pages=max_pages)
+    # 길이 확인
+    agg_len = sum(len((it.get("text") or "")) for it in items)
+    if agg_len < min_chars and len(qbank) > 6:
+        # 2차 확장
+        items = crawl_with_queries(base, qbank, min_chars=min_chars, max_pages=max_pages)
 
-    # 번역(있으면) → 최소 보장
+    # 요약/근거/출처 — 크롤만으로
+    summary_en = _make_summary(items, max_paras=8, max_len=280)
+    thoughts_en = ""  # 하드필 금지 → 의견 섹션 제거(또는 summary에서 파생된 1~2줄만 유지하고 싶으면 여기에 생성)
+
+    # 번역(있으면) — 원문 요약만 번역(하드필 금지)
     try:
         from utils.translate import to_korean
-        summary_kr_html = to_korean(summary_en_html) or ""
-        thoughts_kr_html = to_korean(thoughts_en_html) or ""
+        summary_kr = to_korean(BS(summary_en, "html.parser").get_text(" ", strip=True))
+        thoughts_kr = ""
     except Exception:
-        summary_kr_html = ""
-        thoughts_kr_html = ""
+        summary_kr, thoughts_kr = "", ""
 
-    summary_kr_html = _ensure_minimum(summary_kr_html, "핵심만 빠르게 정리합니다. 오늘 바로 적용할 수 있는 실전 팁을 담았습니다.")
-    thoughts_kr_html = _ensure_minimum(thoughts_kr_html, "결론: 장비보다 구조와 거리, 그리고 반복입니다. 실행 단서 하나로 오늘 바로 시작하세요.")
-    summary_en_html = _ensure_minimum(summary_en_html, "Quick hits you can apply today. Structure, distance, and one small repeatable win.")
-    thoughts_en_html = _ensure_minimum(thoughts_en_html, "Bottom line: gear follows constraints. Anchor one habit and repeat.")
+    # 제품 후보 — 기사 안의 외부 링크/가격/이미지에서만
+    product_cards = extract_product_cards(items, limit=8)
 
-    # 4) 이미지/추천제품
-    hero = hero_from_crawled(crawled) or (cfg.get("default_hero") if cfg else None)
-    gallery = []
-    if hero: gallery.append(hero)
-    # 크롤에서 몇 장 더 끌어오되, 최소 2~4장 확보 시도
-    if len(gallery) < 4 and crawled:
-        for it in crawled:
-            if len(gallery) >= 4: break
-            u = it.get("og_image") or it.get("image")
-            if u and u not in gallery:
-                gallery.append(u)
-    # 최소 보장(플레이스홀더)
-    while len(gallery) < 2:
-        gallery.append("https://placehold.co/960x600?text=Image")
+    # 이미지/히어로
+    hero, gallery = _hero_and_gallery(items)
 
-    product_cards = guess_product_cards(category, crawled, limit=6) or []
-    if not product_cards:
-        # 최소 보장
-        product_cards = [{
-            "href": "https://www.amazon.com/s?k=camera+strap",
-            "img": "https://placehold.co/640x400?text=camera+strap",
-            "title": "Camera Strap"
-        }]
+    # 출처
+    sources = _make_sources(items, limit=12)
 
-    # 5) 출처
-    sources = [{"title": c.get("title") or c.get("url"), "url": c.get("url")} for c in citations if c.get("url")]
-
-    # 6) 템플릿 렌더
+    # 템플릿 렌더
+    now = datetime.datetime.now()
+    meta_desc = BS(summary_en or "", "html.parser").get_text(" ", strip=True)[:280]
     tpl = env.get_template("base.html")
-    meta_desc = BS(summary_en_html, "html.parser").get_text(" ", strip=True)[:280]
     html_out = tpl.render(
-        title=title,
-        date_str=date_str,
-        date_year=date_year,
-        category=category,
+        title=f"{cat.capitalize()} — What Matters Now",
+        category=cat, date_str=now.strftime("%Y-%m-%d"), date_year=now.strftime("%Y"),
         meta_desc=meta_desc,
-        hero_image_url=hero,
-        gallery=gallery,
-        summary_en=summary_en_html,
-        summary_kr=summary_kr_html,
-        thoughts_en=thoughts_en_html,
-        thoughts_kr=thoughts_kr_html,
-        product_cards=product_cards,
-        sources=sources,
+        hero_image_url=hero, gallery=gallery,
+        summary_en=summary_en, summary_kr=summary_kr,
+        thoughts_en=thoughts_en, thoughts_kr=thoughts_kr,
+        product_cards=product_cards, sources=sources,
     )
 
     return {
-        "title": title,
-        "slug": slug,
+        "title": f"{cat.capitalize()} — What Matters Now",
+        "slug": f"{cat}-what-matters-now",
+        "category": cat,
         "html": html_out,
         "hero": hero,
-        "labels": [category] if category else [],
-        "category": category,
+        "labels": [cat],
         "meta_desc": meta_desc,
     }
