@@ -4,6 +4,7 @@ from slugify import slugify
 from bs4 import BeautifulSoup as BS
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from utils.products import guess_product_cards
+import datetime  # ← 추가
 # 상단 import에 추가
 from utils.title import random_title as random_title_en
 # 나머지 로직은 그대로, title = random_title_en(category)
