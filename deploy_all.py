@@ -132,17 +132,35 @@ def main():
 
         if publish_ok and post and html_out_wp and wp_url and wp_user and wp_app:
             import requests
+            from publishers.wp_media import upload_media_from_url
+
             api = f"{wp_url.rstrip('/')}/wp-json/wp/v2/posts"
             auth = requests.auth.HTTPBasicAuth(wp_user, wp_app)
             headers = {"Accept":"application/json","Content-Type":"application/json; charset=utf-8","User-Agent":"AutoPoster/1.0 (+WP REST)"}
-            now_local = datetime.now(timezone.utc).astimezone()  # 서버 로컬
+
+            # 대표 이미지 업로드 (있으면)
+            feat_id = None
+            hero = (post.get("hero") or "").strip()
+            if hero:
+                feat_id = upload_media_from_url(wp_url, auth, hero)
+                dbg("wp_featured_media_id", feat_id)
+
+            now_local = datetime.now(timezone.utc).astimezone()
             body = {
                 "title": post["title"],
                 "status": "publish",
                 "content": html_out_wp,
-                "date": now_local.isoformat(),  # 게시일 보정
+                "date": now_local.isoformat(),
+                "format": "standard",
             }
             if categories: body["categories"] = categories
+            if feat_id: body["featured_media"] = int(feat_id)
+
+            # 요약(검색/카드 미리보기 개선)
+            meta_desc = post.get("meta_desc")
+            if meta_desc:
+                body["excerpt"] = meta_desc[:300]
+
             r = requests.post(api, json=body, headers=headers, auth=auth, timeout=25)
             r.raise_for_status()
             j = r.json()
