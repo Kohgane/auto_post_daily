@@ -78,16 +78,22 @@ def guess_product_cards(category: str, crawled: list, limit: int=6):
         href = _amz_search_link(kw)
         cards.append({"href": href, "img": None, "title": kw.title(), "price": None})
 
-    # 비었으면 출처 링크 Fallback (+ 이미지 fetch)
-    if len(cards) < 4 and crawled:
-        for it in crawled:
-            u = it.get("url")
-            img = it.get("og_image") or it.get("image")
-            imgf = _cloudinary_fetch(img) if img else None
-            if u:
-                cards.append({"href": u, "img": imgf or img, "title": "Worth a look", "price": None})
-            if len(cards) >= limit: break
+        # 비었으면 출처 링크 Fallback (+ 이미지 fetch)
+        if len(cards) < 4 and crawled:
+            for it in crawled:
+                u = it.get("url")
+                img = it.get("og_image") or it.get("image")
+                imgf = _cloudinary_fetch(img) if img else None
+                if u:
+                    cards.append({"href": u, "img": imgf or img, "title": it.get("title") or "Worth a look", "price": None})
+                if len(cards) >= limit: break
 
-    if not cards:
-        cards = [{"href":"https://www.amazon.com/", "img":"https://placehold.co/640x400?text=Top+Pick", "title":"Top Pick", "price":""}]
-    return cards[:limit]
+        # ★ 모든 카드에 이미지 보정 (없으면 플레이스홀더)
+        fixed = []
+        for c in cards:
+            if not c.get("img"):
+                txt = urllib.parse.quote_plus(c.get("title") or "Top Pick")
+                c["img"] = f"https://placehold.co/640x400?text={txt}"
+            fixed.append(c)
+
+        return fixed[:limit]
