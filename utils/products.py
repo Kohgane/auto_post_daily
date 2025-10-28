@@ -99,14 +99,6 @@ def _force_cloud(img_url: str, title_text: str) -> str:
         return _placeholder_img(title_text)
     return _cloud_fetch(img_url) or img_url
 
-def guess_product_cards(...):
-    # ...기존 로직 생성 후...
-    fixed = []
-    for c in cards[:limit]:
-        c["img"] = _force_cloud(c.get("img"), c.get("title") or "Top Pick")
-        fixed.append(c)
-    return fixed
-
 def _make_cards_from_keywords(keywords: List[str], prefer_cp: bool) -> List[Dict]:
     cards = []
     cp_urls, amz_urls = [], []
@@ -150,4 +142,8 @@ def guess_product_cards(category: str, crawled: list, limit: int=6):
                 cards.append({"href": u, "img": imgf or _placeholder_img(it.get("title") or "Source"), "title": it.get("title") or "Worth a look", "price": None})
             if len(cards) >= limit: break
 
-    return cards[:limit]
+    fixed = []
+    for c in cards[:limit]:
+        c["img"] = _force_cloud(c.get("img"), c.get("title") or "Top Pick")
+        fixed.append(c)
+    return fixed
