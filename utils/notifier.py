@@ -1,124 +1,79 @@
-# utils/notifier.py  (drop-in replacement; supports both old & new API)
-import os, time, ssl, smtplib, urllib.parse, urllib.request
-from email.message import EmailMessage
+# auto_post_daily/utils/notifier.py
+import os, json, textwrap, smtplib
+from email.mime.text import MIMEText
+import requests
 
-# ---------- Telegram ----------
-def _tg_send(token: str, chat_id: str, text: str) -> tuple[bool, str]:
-    api = f"https://api.telegram.org/bot{token}/sendMessage"
-    payload = {
-        "chat_id": chat_id,
-        "text": text[:3900],
-        "disable_web_page_preview": True,
-        "parse_mode": "HTML",
-    }
-    data = urllib.parse.urlencode(payload).encode("utf-8")
-    req = urllib.request.Request(api, data=data, headers={"Content-Type": "application/x-www-form-urlencoded"})
-    try:
-        with urllib.request.urlopen(req, timeout=12) as resp:
-            return True, resp.read().decode("utf-8")
-    except Exception as e:
-        return False, f"POST failed: {e}"
+_TELEGRAM_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN")
+_TELEGRAM_CHAT  = os.environ.get("TELEGRAM_CHAT_ID")
+_SMTP_HOST = os.environ.get("SMTP_HOST")
+_SMTP_PORT = int(os.environ.get("SMTP_PORT") or 0) or 587
+_SMTP_USER = os.environ.get("SMTP_USERNAME")
+_SMTP_PASS = os.environ.get("SMTP_PASSWORD")
+_EMAIL_TO  = os.environ.get("EMAIL_TO")
 
-def _tg_send_get(token: str, chat_id: str, text: str) -> tuple[bool, str]:
-    api = f"https://api.telegram.org/bot{token}/sendMessage?" + urllib.parse.urlencode({
-        "chat_id": chat_id,
-        "text": text[:3900],
-        "disable_web_page_preview": True,
-        "parse_mode": "HTML",
-    })
-    req = urllib.request.Request(api, headers={"User-Agent": "AutoPoster/1.0"})
-    try:
-        with urllib.request.urlopen(req, timeout=12) as resp:
-            return True, resp.read().decode("utf-8")
-    except Exception as e:
-        return False, f"GET failed: {e}"
+# 내부 버퍼: 로그/라인들 쌓고 마지막에 한 번만 전송
+_buf_lines = []
 
-def _tg_enabled():
-    token = os.environ.get("TELEGRAM_BOT_TOKEN")
-    chat = os.environ.get("TELEGRAM_CHAT_ID")
-    return bool(token and chat), token, chat
+def log_line(s: str):
+    # 디버그 로그를 메시지에 첨부하기 위한 버퍼
+    if s is None: return
+    _buf_lines.append(str(s)[:2000])   # 너무 긴 줄 방지
 
-def _tg_notify(text: str):
-    on, token, chat = _tg_enabled()
-    if not on:
-        print("[Notify] SKIP telegram (missing TELEGRAM_BOT_TOKEN/CHAT_ID)")
+def _send_telegram(text: str):
+    if not (_TELEGRAM_TOKEN and _TELEGRAM_CHAT): 
         return
-    last_err = ""
-    for i in range(3):  # retry POST
-        ok, msg = _tg_send(token, chat, text)
-        if ok:
-            print("[Notify] Telegram POST ok")
-            return
-        last_err = msg
-        time.sleep(1 + i)
-    print(f"[Notify] POST failed: {last_err}; trying GET fallback…")
-    for i in range(2):  # fallback GET
-        ok, msg = _tg_send_get(token, chat, text)
-        if ok:
-            print("[Notify] Telegram GET ok")
-            return
-        last_err = msg
-        time.sleep(1 + i)
-    print(f"[Notify] FAIL telegram: {last_err}")
-
-# ---------- Email ----------
-def _smtp_env():
-    host = os.environ.get("SMTP_HOST")
-    port = int(os.environ.get("SMTP_PORT") or 587)
-    user = os.environ.get("SMTP_USERNAME")
-    pwd  = os.environ.get("SMTP_PASSWORD")
-    to   = os.environ.get("EMAIL_TO")
-    return host, port, user, pwd, to
-
-def _send_email(subject: str, body: str) -> bool:
-    host, port, user, pwd, to_addr = _smtp_env()
-    if not all([host, port, user, pwd, to_addr]):
-        print("[Notify] SKIP email (missing SMTP_* or EMAIL_TO)")
-        return False
-
-    msg = EmailMessage()
-    msg["Subject"] = subject[:200]
-    msg["From"] = user
-    msg["To"] = to_addr
-    # 본문은 텍스트 우선, HTML도 같이 보냄
-    msg.set_content(body)
-    msg.add_alternative(f"<pre>{body}</pre>", subtype="html")
-
-    context = ssl.create_default_context()
+    url = f"https://api.telegram.org/bot{_TELEGRAM_TOKEN}/sendMessage"
+    data = {"chat_id": _TELEGRAM_CHAT, "text": text[:4096], "disable_web_page_preview": True}
     try:
-        if port == 465:
-            with smtplib.SMTP_SSL(host, port, context=context, timeout=12) as s:
-                s.login(user, pwd); s.send_message(msg)
-        else:
-            with smtplib.SMTP(host, port, timeout=12) as s:
-                s.starttls(context=context)
-                s.login(user, pwd); s.send_message(msg)
-        print("[Notify] Email sent")
-        return True
-    except Exception as e:
-        print(f"[Notify] Email failed: {e}")
-        return False
+        requests.post(url, data=data, timeout=15)
+    except Exception:
+        pass
 
-# ---------- New API (recommend) ----------
-def notify_start(category: str, apply: str):
-    _tg_notify(f"🚀 <b>AutoPoster</b> run started\nCategory: <b>{category}</b>  APPLY: <b>{apply}</b>")
-    _send_email("AutoPoster START", f"Category={category}, APPLY={apply}")
+def _send_email(subject: str, body: str):
+    if not (_SMTP_HOST and _SMTP_USER and _SMTP_PASS and _EMAIL_TO):
+        return
+    msg = MIMEText(body, _charset="utf-8")
+    msg["Subject"] = subject
+    msg["From"] = _SMTP_USER
+    msg["To"] = _EMAIL_TO
+    with smtplib.SMTP(_SMTP_HOST, _SMTP_PORT) as s:
+        s.starttls()
+        s.login(_SMTP_USER, _SMTP_PASS)
+        s.sendmail(_SMTP_USER, [_EMAIL_TO], msg.as_string())
 
-def notify_success(lines: list[str]):
-    body = "\n".join(lines)
-    _tg_notify(f"✅ <b>AutoPoster Success</b>\n{body}")
-    _send_email("AutoPoster SUCCESS", body)
+def notify_flush(success: bool, summary_lines: list, include_logs: bool=True, tail: int=40):
+    """
+    success=True => 성공 메시지
+    success=False => 실패 메시지
+    summary_lines: 핵심 정보 줄 배열
+    include_logs: 최근 로그 tail줄 첨부
+    """
+    status = "✅ AutoPoster Success" if success else "❌ AutoPoster FAILED"
+    core = "\n".join(summary_lines or [])
+    logs = ""
+    if include_logs and _buf_lines:
+        logs = "\n\n[Logs]\n" + "\n".join(_buf_lines[-tail:])
 
-def notify_failure(title: str, details: str = ""):
-    details = (details or "")[:1500]
-    _tg_notify(f"❌ <b>AutoPoster Failed</b>\n<b>{title}</b>\n<pre>{details}</pre>")
-    _send_email(f"AutoPoster FAIL: {title}", details)
+    text = f"{status}\n{core}{logs}"
+    _send_telegram(text)
+    subj = status.replace("✅ ","").replace("❌ ","")
+    _send_email(subj, text)
 
-# ---------- Backward-compatible API (old code expects these) ----------
-def notify_telegram(text: str):
-    """구버전 호환: 단일 텍스트를 텔레그램으로 전송"""
-    _tg_notify(text)
+# 하위호환 API
+def notify_success(summary_lines):
+    if isinstance(summary_lines, (list, tuple)):
+        lines = list(summary_lines)
+    else:
+        lines = [str(summary_lines)]
+    notify_flush(True, lines)
 
-def notify_email(subject: str, body: str):
-    """구버전 호환: 제목/본문 이메일 전송"""
-    _send_email(subject, body)
+def notify_failure(text_or_lines):
+    if isinstance(text_or_lines, (list, tuple)):
+        lines = list(text_or_lines)
+    else:
+        lines = [str(text_or_lines)]
+    notify_flush(False, lines)
+
+def notify_info(line: str):
+    # 중간중간 찍어두면 마지막에 묶여서 전송됨
+    log_line(line)
