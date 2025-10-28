@@ -154,6 +154,10 @@ def main():
     except Exception as e:
         errors.append(f"Blogger: {e}")
         print("[Blogger] ERROR", e)
+        
+    # blogger 게시 부분에서:
+    labels = post.get("labels") if isinstance(post, dict) else None
+    resb = blogger_publish(blog_id, post["title"], html_out_blogger, is_draft=False, labels=labels)
     
     # ---- 요약/알림 ----
     title_safe = (post or {}).get("title") or "(no title)"
