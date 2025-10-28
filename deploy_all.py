@@ -183,7 +183,8 @@ def main():
     title_safe = (post or {}).get("title") or "(no title)"
     # --- 마지막 부분 요약/알림 처리 ---
     summary = []
-    summary.append(f"Category: {category}")
+    # --- 요약 준비 ---
+    summary = [f"Category: {category}"]
     if post:
         summary.append(f"Title: {post.get('title','-')}")
     summary.append(f"WP: {wp_link or '-'}")
@@ -193,10 +194,22 @@ def main():
         for e in errors:
             summary.append(f" - {e}")
 
-    # send once
-    if errors:
-        notify_failure(summary)   # 실패면 tail 로그 포함
-    else:
-        notify_success(summary)
+    # --- 성공/실패 판단 ---
+    # 최소 기준: 게시 시도 결과 링크가 하나도 없거나(errors 존재) -> 실패
+    publish_links = [x for x in [wp_link, blogger_link] if x]
+    success = (len(publish_links) > 0) and (not errors)
+
+    # --- 알림(한 번만) + 종료코드 일치 ---
+    try:
+        if success:
+            notify_success(summary)
+        else:
+            notify_failure(summary)  # 실패면 tail 로그 포함됨
+    except Exception as _nerr:
+        print("[Notify] ERROR", _nerr)
+
+    import sys
+    sys.exit(0 if success else 1)
+    
 if __name__ == "__main__":
     main()
