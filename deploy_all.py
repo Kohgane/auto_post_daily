@@ -12,9 +12,16 @@ except Exception as _e:
 DEBUG = os.environ.get("DEBUG", "true").lower() == "true"
 FINAL_GUARD_STRICT = os.environ.get("FINAL_GUARD_STRICT", "true").lower() == "true"
 
-def dbg(*a):
-    if DEBUG:
-        print("[DBG]", *a)
+# 상단
+from utils.notifier import notify_success, notify_failure, notify_info, log_line
+# 기존 dbg()가 있다면 내부에서 log_line도 호출하도록
+def dbg(tag, obj=None):
+    try:
+        line = f"[DBG] {tag} {obj if obj is not None else ''}".strip()
+        print(line)
+        log_line(line)
+    except Exception:
+        pass
 
 def _text_len(html):
     try:
@@ -171,27 +178,21 @@ def main():
     # ---- 요약/알림 ----
     title_safe = (post or {}).get("title") or "(no title)"
     # --- 마지막 부분 요약/알림 처리 ---
-    summary_lines = [
-        f"Category: {category}",
-    ]
+    summary = []
+    summary.append(f"Category: {category}")
     if post:
-        summary_lines.append(f"Title: {post.get('title', '-')}")
-    summary_lines.append(f"WP: {wp_link or 'ERROR' if any('WP:' in x for x in errors) else (wp_link or '-')}")
-    summary_lines.append(f"Blogger: {blogger_link or 'ERROR' if any('Blogger:' in x for x in errors) else (blogger_link or '-')}")
-
+        summary.append(f"Title: {post.get('title','-')}")
+    summary.append(f"WP: {wp_link or '-'}")
+    summary.append(f"Blogger: {blogger_link or '-'}")
     if errors:
-        summary_lines.append("Errors:")
+        summary.append("Errors:")
         for e in errors:
-            summary_lines.append(f" - {e}")
+            summary.append(f" - {e}")
 
-    # 성공/실패 알림 모두 보장
-    try:
-        if errors:
-            notify_failure("\n".join(summary_lines))
-        else:
-            notify_success(summary_lines)
-    except Exception as _nerr:
-        print("[Notify] ERROR", _nerr)
-
+    # send once
+    if errors:
+        notify_failure(summary)   # 실패면 tail 로그 포함
+    else:
+        notify_success(summary)
 if __name__ == "__main__":
     main()
