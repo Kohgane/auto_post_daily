@@ -4,213 +4,101 @@
   <meta charset="utf-8">
   <title>{{ title }}</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  {% if meta_desc %}<meta name="description" content="{{ meta_desc|e }}">{% endif %}
-
+  {% if meta_desc %}<meta name="description" content="{{ meta_desc }}">{% endif %}
   <style>
-    :root {
-      --wrap: 980px;
-      --muted: #6b7280;
-      --ink: #111;
-      --soft: #f6f7f8;
-      --border: #e5e7eb;
-    }
-    html { scroll-behavior: smooth; }
-    body {
-      font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
-      margin: 0;
-      line-height: 1.7;
-      color: var(--ink);
-      background: #fff;
-    }
-    a { color: #2563eb; text-decoration: none; }
-    a:hover { text-decoration: underline; }
-
-    /* 🔥 클릭감 및 포인터 강제 */
-    a, a * { cursor: pointer !important; }
-    a img {
-      cursor: pointer !important;
-      transition: transform .15s ease;
-      pointer-events: auto !important;
-    }
-    a img:hover { transform: scale(1.02); }
-
-    header {
-      padding: 32px 20px;
-      background: #0f172a;
-      color: #fff;
-    }
-    header h1 { margin: 0 0 8px; font-size: 30px; }
-    .wrap { max-width: var(--wrap); margin: 24px auto; padding: 0 18px; }
-    .two-col { display: grid; grid-template-columns: 260px 1fr; gap: 24px; }
-    @media (max-width: 980px) { .two-col { grid-template-columns: 1fr; } }
-
-    /* 🔹 목차(Toc) - 스크롤 고정 */
-    .toc {
-      position: sticky;
-      top: 16px;
-      background: var(--soft);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 14px 16px;
-      z-index: 2;
-    }
-    @media (max-width: 980px) { .toc { position: static; } }
-
-    h2 { margin: 28px 0 12px; font-size: 22px; }
-    .pill {
-      display: inline-block;
-      padding: 2px 8px;
-      border-radius: 999px;
-      background: #eef2ff;
-      color: #3730a3;
-      font-size: 12px;
-      margin-left: 6px;
-    }
-    .section {
-      background: #fff;
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 16px;
-      margin: 16px 0;
-    }
-
-    .hero { margin: 18px 0; }
-    .hero img { width: 100%; height: auto; border-radius: 14px; }
-
-    .gallery {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-      gap: 12px;
-      margin-top: 10px;
-    }
-    .gallery img { width: 100%; border-radius: 12px; }
-
-    .product-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-      gap: 14px;
-      margin: 18px 0;
-    }
-    .card {
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 12px;
-      display: block;
-      text-decoration: none;
-      color: inherit;
-      background: #fff;
-    }
-    .card img { width: 100%; border-radius: 10px; margin-bottom: 8px; }
-    .card strong { display: block; margin-bottom: 4px; }
-    .muted { color: var(--muted); }
-
-    footer { margin: 28px 0; color: var(--muted); font-size: 14px; }
+    body{font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,Apple SD Gothic Neo,Noto Sans KR,sans-serif;line-height:1.6;color:#111;margin:0;padding:0}
+    .wrap{max-width:880px;margin:0 auto;padding:24px}
+    h1{font-size:28px;margin:0 0 12px}
+    h2{font-size:22px;margin:28px 0 8px}
+    .meta{color:#666;font-size:13px;margin-bottom:16px}
+    .hero{margin:10px 0 20px}
+    .hero a{display:block}
+    .hero img{width:100%;height:auto;border-radius:8px;cursor:pointer}
+    .toc{background:#fafafa;border:1px solid #eee;border-radius:8px;padding:12px 14px;margin:10px 0 18px}
+    .toc a{display:block;color:#0366d6;text-decoration:none;margin:6px 0;cursor:pointer}
+    .gallery{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:14px 0 22px}
+    .gallery a{display:block}
+    .gallery img{width:100%;height:auto;border-radius:8px;cursor:pointer}
+    .section{scroll-margin-top:80px}
+    .products{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin:10px 0 18px}
+    .card{border:1px solid #eee;border-radius:10px;overflow:hidden;background:#fff}
+    .card a{color:inherit;text-decoration:none}
+    .card img{width:100%;height:140px;object-fit:cover;display:block}
+    .card .p{padding:10px}
+    .card .t{font-weight:600;font-size:14px;margin:0 0 6px}
+    .card .pr{color:#cc3d00;font-size:13px}
+    .sources li{margin:4px 0}
+    .sources a{color:#0366d6;text-decoration:none}
   </style>
 </head>
-
 <body>
+<div class="wrap">
 
-<header>
-  <div class="wrap">
-    <h1>{{ title }}</h1>
-    <p>{{ date_str }} <span class="pill">{{ category }}</span></p>
+  <h1>{{ title }}</h1>
+  <div class="meta">{{ date_str }} · {{ category|capitalize }}</div>
+
+  {% if hero_image_url %}
+  <div class="hero">
+    <a href="#sec-summary"><img src="{{ hero_image_url }}" alt=""></a>
   </div>
-</header>
+  {% endif %}
 
-<div class="wrap two-col">
-  <!-- 왼쪽: 목차 -->
-  <aside>
-    <nav class="toc">
-      <h3>목차</h3>
-      <ul>
-        <li><a href="#summary">요약 (KR/EN)</a></li>
-        <li><a href="#thoughts">내 생각 (KR/EN)</a></li>
-        <li><a href="#gallery">이미지</a></li>
-        <li><a href="#products">추천 제품</a></li>
-        {% if sources and sources|length > 0 %}
-          <li><a href="#sources">출처</a></li>
-        {% endif %}
-      </ul>
-    </nav>
-  </aside>
+  <!-- TOC -->
+  <div class="toc">
+    <strong>바로가기</strong>
+    <a href="#sec-summary">요약 Summary</a>
+    {% if thoughts_kr or thoughts_en %}<a href="#sec-take">한줄 생각 / Take</a>{% endif %}
+    {% if gallery %}<a href="#sec-gallery">이미지</a>{% endif %}
+    {% if product_cards %}<a href="#sec-products">추천 제품</a>{% endif %}
+    {% if sources %}<a href="#sec-sources">출처</a>{% endif %}
+  </div>
 
-  <!-- 오른쪽: 본문 -->
-  <main>
+  <!-- Summary -->
+  <h2 id="sec-summary" class="section">요약 Summary</h2>
+  {% if summary_kr %}<div>{{ summary_kr|safe }}</div>{% endif %}
+  {% if summary_en %}<div>{{ summary_en|safe }}</div>{% endif %}
 
-    {% if hero_image_url %}
-    <div class="hero">
-      <!-- 히어로 클릭 → 요약 섹션 이동 -->
-      <a class="js-scroll" data-target="#summary" style="pointer-events:auto">
-        <img src="{{ hero_image_url }}" alt="hero" loading="lazy">
-      </a>
-    </div>
-    {% endif %}
+  {% if thoughts_kr or thoughts_en %}
+  <h2 id="sec-take" class="section">한줄 생각 / Take</h2>
+  {% if thoughts_kr %}<div>{{ thoughts_kr|safe }}</div>{% endif %}
+  {% if thoughts_en %}<div>{{ thoughts_en|safe }}</div>{% endif %}
+  {% endif %}
 
-    <h2 id="summary">요약 (KR/EN) <span class="pill">Summary</span></h2>
-    <div class="section">
-      {% if summary_kr %}<div><b>KR:</b> {{ summary_kr|safe }}</div>{% endif %}
-      {% if summary_en %}<div><b>EN:</b> {{ summary_en|safe }}</div>{% endif %}
-    </div>
+  {% if gallery %}
+  <h2 id="sec-gallery" class="section">이미지</h2>
+  <div class="gallery">
+    {% for g in gallery %}
+      <a href="#sec-products"><img src="{{ g }}" alt=""></a>
+    {% endfor %}
+  </div>
+  {% endif %}
 
-    <h2 id="thoughts">내 생각 (KR/EN) <span class="pill">My Take</span></h2>
-    <div class="section">
-      {% if thoughts_kr %}<div><b>KR:</b> {{ thoughts_kr|safe }}</div>{% endif %}
-      {% if thoughts_en %}<div><b>EN:</b> {{ thoughts_en|safe }}</div>{% endif %}
-    </div>
-
-    <h2 id="gallery">이미지 <span class="pill">Gallery</span></h2>
-    <div class="section">
-      <div class="gallery">
-        {% for g in gallery %}
-          <a class="js-scroll" data-target="#thoughts"><img src="{{ g }}" alt="img{{ loop.index }}"></a>
-        {% endfor %}
+  {% if product_cards %}
+  <h2 id="sec-products" class="section">추천 제품</h2>
+  <div class="products">
+    {% for p in product_cards %}
+      <div class="card">
+        <a href="{{ p.href }}" target="_blank" rel="noopener nofollow sponsored">
+          {% if p.img %}<img src="{{ p.img }}" alt="">{% endif %}
+          <div class="p">
+            <div class="t">{{ p.title }}</div>
+            {% if p.price %}<div class="pr">{{ p.price }}</div>{% endif %}
+          </div>
+        </a>
       </div>
-    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
 
-    <h2 id="products">추천 제품 <span class="pill">Product Picks</span></h2>
-    <div class="section">
-      <div class="product-grid">
-        {% for p in product_cards %}
-          <a class="card js-scroll" data-target="#summary" href="{{ p.href }}" target="_blank" rel="nofollow noopener" style="pointer-events:auto">
-            <img src="{{ p.img }}" alt="{{ p.title }}">
-            <strong>{{ p.title }}</strong>
-            {% if p.price %}<div class="muted">{{ p.price }}</div>{% endif %}
-            <div class="muted">image for illustration</div>
-          </a>
-        {% endfor %}
-      </div>
-    </div>
+  {% if sources %}
+  <h2 id="sec-sources" class="section">출처</h2>
+  <ul class="sources">
+    {% for s in sources %}
+      <li><a href="{{ s.url }}" target="_blank" rel="noopener nofollow">{{ s.title }}</a></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
 
-    {% if sources and sources|length > 0 %}
-    <h2 id="sources">출처 <span class="pill">Sources</span></h2>
-    <div class="section">
-      <ul>
-        {% for s in sources %}
-          <li><a href="{{ s.url }}" target="_blank">{{ s.title or s.url }}</a></li>
-        {% endfor %}
-      </ul>
-    </div>
-    {% endif %}
-
-    <footer>© {{ date_year }} — AutoPoster</footer>
-  </main>
 </div>
-
-<!-- 🔸 클릭 시 섹션으로 스크롤 이동 -->
-<script>
-document.addEventListener('click', function(e){
-  const t = e.target.closest('.js-scroll');
-  if(!t) return;
-  const sel = t.getAttribute('data-target');
-  if(sel){
-    const el = document.querySelector(sel);
-    if(el){
-      e.preventDefault();
-      el.scrollIntoView({behavior:'smooth', block:'start'});
-    }
-  }
-});
-</script>
-
 </body>
 </html>
