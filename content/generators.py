@@ -2,6 +2,9 @@
 import os, datetime
 from bs4 import BeautifulSoup as BS
 from jinja2 import Environment, FileSystemLoader, select_autoescape
+# 상단 import에 추가
+from utils.translate import to_korean
+from services.product_extractor import extract_product_cards
 
 from content.category_config import BASE_SOURCES, QUERY_BANK
 from crawler.generic_crawler import crawl_with_queries
@@ -61,20 +64,19 @@ def build_post(category: str, cfg: dict) -> dict:
     if agg_len < min_chars and len(qbank) > 6:
         # 2차 확장
         items = crawl_with_queries(base, qbank, min_chars=min_chars, max_pages=max_pages)
-
-    # 요약/근거/출처 — 크롤만으로
+    # 요약(EN) — 크롤 문단 요약 함수 그대로 사용
     summary_en = _make_summary(items, max_paras=8, max_len=280)
+
+    # 번역(크롤 텍스트만)
+    summary_kr = ""
+    try:
+        summary_kr = to_korean(BS(summary_en, "html.parser").get_text(" ", strip=True))
+    except Exception:
+        summary_kr = ""
+    # 요약/근거/출처 — 크롤만으로
     thoughts_en = ""  # 하드필 금지 → 의견 섹션 제거(또는 summary에서 파생된 1~2줄만 유지하고 싶으면 여기에 생성)
 
-    # 번역(있으면) — 원문 요약만 번역(하드필 금지)
-    try:
-        from utils.translate import to_korean
-        summary_kr = to_korean(BS(summary_en, "html.parser").get_text(" ", strip=True))
-        thoughts_kr = ""
-    except Exception:
-        summary_kr, thoughts_kr = "", ""
-
-    # 제품 후보 — 기사 안의 외부 링크/가격/이미지에서만
+    # 제품 카드 (이미지/링크 확정)
     product_cards = extract_product_cards(items, limit=8)
 
     # 이미지/히어로
@@ -92,9 +94,9 @@ def build_post(category: str, cfg: dict) -> dict:
         category=cat, date_str=now.strftime("%Y-%m-%d"), date_year=now.strftime("%Y"),
         meta_desc=meta_desc,
         hero_image_url=hero, gallery=gallery,
-        summary_en=summary_en, summary_kr=summary_kr,
-        thoughts_en=thoughts_en, thoughts_kr=thoughts_kr,
-        product_cards=product_cards, sources=sources,
+        summary_en=summary_en, summary_kr=summary_kr,  # ← 한글 요약 주입
+        thoughts_en="", thoughts_kr="",                # ← 하드필 금지 요구에 따라 비움
+        product_cards=product_cards, sources=sources
     )
 
     return {
