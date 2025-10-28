@@ -1,8 +1,33 @@
 # auto_post_daily/utils/images.py
-import random, hashlib
-from urllib.parse import urlparse
+import os, random, hashlib
+from urllib.parse import urlparse, quote
 from bs4 import BeautifulSoup as BS
 
+CLOUD_NAME = os.environ.get("CLOUDINARY_CLOUD_NAME")
+
+def _cloud_fetch_jpg(u: str) -> str:
+    if not (CLOUD_NAME and u and u.startswith("http")):
+        return u
+    return f"https://res.cloudinary.com/{CLOUD_NAME}/image/fetch/f_jpg,q_auto,fl_force_strip/{quote(u, safe='')}"
+
+def hero_from_crawled(items):
+    for it in (items or []):
+        og = it.get("og_image") or it.get("image")
+        if og and og.startswith("http"):
+            return _cloud_fetch_jpg(og)
+        html = it.get("html","")
+        if html:
+            try:
+                soup = BS(html, "html.parser")
+                img = soup.find("img")
+                if img:
+                    src = img.get("src") or img.get("data-src")
+                    if src and src.startswith("http"):
+                        return _cloud_fetch_jpg(src)
+            except Exception:
+                continue
+    return None
+    
 def _stable_shuffle(seq, seed="img"):
     s = list(seq)
     rnd = random.Random(int(hashlib.md5(seed.encode()).hexdigest(), 16))
