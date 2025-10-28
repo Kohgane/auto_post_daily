@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 import re, urllib.parse as U
 from bs4 import BeautifulSoup as BS
+from services.affiliates import ensure_affiliate
 
 PRICE_RE = re.compile(r"(\$?\d{1,3}(?:,\d{3})*(?:\.\d{2})?|\d{3,6}\s?원)")
 IMG_ATTRS = ("src","data-src","data-lazy","data-original")
@@ -25,6 +26,7 @@ def extract_product_cards(crawled_items, limit=8):
         soup = BS(html, "html.parser")
         for a in soup.find_all("a", href=True):
             href = a["href"]
+            href = ensure_affiliate(href)
             if href.startswith("#"): continue
             if href.startswith("/"): 
                 # 상대경로는 원문 사이트 내부일 가능성↑ → 스킵
