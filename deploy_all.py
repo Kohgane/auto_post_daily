@@ -1,7 +1,13 @@
 # auto_post_daily/deploy_all.py
 # -*- coding: utf-8 -*-
 import os
-
+# --- 가장 상단 import 구역에 추가/교체 ---
+try:
+    from publishers.blogger_v3 import publish as blogger_publish
+    _BLOGGER_IMPORT_ERR = None
+except Exception as _e:
+    blogger_publish = None
+    _BLOGGER_IMPORT_ERR = _e
 # ===== Helpers (함수 밖: 정의만, 실행 X) =====
 DEBUG = os.environ.get("DEBUG", "true").lower() == "true"
 FINAL_GUARD_STRICT = os.environ.get("FINAL_GUARD_STRICT", "true").lower() == "true"
@@ -143,10 +149,13 @@ def main():
     try:
         use_blogger = os.environ.get("BLOGGER_PUBLISH","true").lower()=="true"
         blog_id = os.environ.get("BLOGGER_BLOG_ID")
+
+        if not blogger_publish:
+            raise RuntimeError(f"Blogger import failed: {_BLOGGER_IMPORT_ERR!r}")
+
         if publish_ok and post and html_out_blogger and use_blogger and blog_id:
-            from publishers.blogger_v3 import publish as blogger_publish
-            # googleapiclient posts().insert에서 labels는 body["labels"]로 전달 가능
-            resb = blogger_publish(blog_id, post["title"], html_out_blogger, is_draft=False)
+            labels = post.get("labels") if isinstance(post, dict) else None
+            resb = blogger_publish(blog_id, post["title"], html_out_blogger, is_draft=False, labels=labels)
             blogger_link = (resb.get("url") or resb.get("selfLink") or "").strip() or None
             print("[Blogger] Posted:", blogger_link or "(no link)")
         else:
@@ -161,26 +170,28 @@ def main():
     
     # ---- 요약/알림 ----
     title_safe = (post or {}).get("title") or "(no title)"
-    summary = [
+    # --- 마지막 부분 요약/알림 처리 ---
+    summary_lines = [
         f"Category: {category}",
-        f"Title: {title_safe}",
-        f"WP: {wp_link or '-'}",
-        f"Blogger: {blogger_link or '-'}",
     ]
+    if post:
+        summary_lines.append(f"Title: {post.get('title', '-')}")
+    summary_lines.append(f"WP: {wp_link or 'ERROR' if any('WP:' in x for x in errors) else (wp_link or '-')}")
+    summary_lines.append(f"Blogger: {blogger_link or 'ERROR' if any('Blogger:' in x for x in errors) else (blogger_link or '-')}")
+
     if errors:
-        summary.append("Errors:")
-        summary += [f" - {e}" for e in errors]
+        summary_lines.append("Errors:")
+        for e in errors:
+            summary_lines.append(f" - {e}")
 
+    # 성공/실패 알림 모두 보장
     try:
-        from utils.notifier import notify_success, notify_failure
         if errors:
-            notify_failure("❌ AutoPoster FAILED", "\n".join(summary))
+            notify_failure("\n".join(summary_lines))
         else:
-            notify_success(summary)
-    except Exception:
-        pass
-
-    print("[DONE] AutoPoster complete")
+            notify_success(summary_lines)
+    except Exception as _nerr:
+        print("[Notify] ERROR", _nerr)
 
 if __name__ == "__main__":
     main()
