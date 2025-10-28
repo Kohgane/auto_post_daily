@@ -93,6 +93,20 @@ def _user_in_korea() -> bool:
     # 간단 플래그: 향후 IP/설정 연동 가능. 지금은 환경변수로 덮어쓸 수 있게.
     return os.environ.get("USER_REGION","KR").upper() in {"KR","KOR","KOREA"}
 
+def _force_cloud(img_url: str, title_text: str) -> str:
+    # 없는 경우 플레이스홀더 생성
+    if not img_url:
+        return _placeholder_img(title_text)
+    return _cloud_fetch(img_url) or img_url
+
+def guess_product_cards(...):
+    # ...기존 로직 생성 후...
+    fixed = []
+    for c in cards[:limit]:
+        c["img"] = _force_cloud(c.get("img"), c.get("title") or "Top Pick")
+        fixed.append(c)
+    return fixed
+
 def _make_cards_from_keywords(keywords: List[str], prefer_cp: bool) -> List[Dict]:
     cards = []
     cp_urls, amz_urls = [], []
