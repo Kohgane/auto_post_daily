@@ -15,6 +15,7 @@ from services.parsers.kbeauty_ingredients import extract_ingredients
 from services.parsers.fashion_care import extract_fabric_care
 from services.parsers.music_movie import get_tmdb_movies, get_youtube_items, fetch_external_reviews
 from services.parsers.crypto_insights import fetch_coin_data, fetch_defillama_tvl, fetch_top_articles
+from services.recommender import recommend_products
 
 TEMPLATE_DIR = os.path.join(os.path.dirname(__file__), "templates")
 env = Environment(loader=FileSystemLoader(TEMPLATE_DIR),
