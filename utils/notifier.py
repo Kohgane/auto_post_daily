@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-import os, requests, traceback
+import os, requests
 
 def _send(text: str):
     bot = os.getenv("TELEGRAM_BOT_TOKEN")
