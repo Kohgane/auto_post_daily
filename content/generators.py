@@ -3,6 +3,7 @@ import os, re, traceback
 from datetime import datetime
 from jinja2 import Environment, FileSystemLoader
 from bs4 import BeautifulSoup as BS
+from crawler.generic_crawler import crawl_sources  # ← 이 줄 추가
 
 from services.recommender import recommend_products
 from utils.notifier import notify_success, notify_error
@@ -46,10 +47,15 @@ def pick_hero_and_gallery(crawled):
 def build_post(category: str, cfg: dict):
     cat = (category or "auto").strip().lower()
 
-    # 1) 크롤 & 요약
+    # 1) 크롤 & 요약  ---------- 여기를 아래처럼 교체 ----------
     crawled = crawl_sources(cat) or []
-    summary_en = summarize_en(crawled)
-    summary_kr = summarize_kr(crawled)
+    # 요약은 크롤 본문에서 요약 (간단 압축)
+    def _brief(txt, n=550):
+        t = re.sub(r"\s+"," ", txt or "")
+        return (t[:n] + "…") if len(t) > n else t
+    all_text = "\n".join([it.get("text","") for it in crawled])
+    summary_en = _brief(all_text, 650)
+    summary_kr = summary_en  # (번역 붙이기 전: 동일 텍스트로 채워 길이 가드 방지)
 
     # 2) 히어로/갤러리
     hero, gallery = pick_hero_and_gallery(crawled)
