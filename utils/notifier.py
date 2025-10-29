@@ -58,6 +58,12 @@ def notify_flush(success: bool, summary_lines: list, include_logs: bool=True, ta
     _send_telegram(text)
     subj = status.replace("✅ ","").replace("❌ ","")
     _send_email(subj, text)
+    
+def notify_success(lines):
+    msg = "✅ AutoPoster Success\n" + "\n".join(lines)
+    # 짧은 로그 요약
+    msg += f"\n\n[Len] WP={os.environ.get('LAST_WP_LEN','?')} / Blogger={os.environ.get('LAST_BLOGGER_LEN','?')}"
+    send_telegram(msg)
 
 # 하위호환 API
 def notify_success(summary_lines):
