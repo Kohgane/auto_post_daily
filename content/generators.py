@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-import os, datetime
+import os
+from datetime import datetime
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 # 상단 import에 추가
 from services.product_extractor import extract_product_cards
