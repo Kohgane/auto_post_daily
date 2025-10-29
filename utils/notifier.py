@@ -19,15 +19,36 @@ def log_line(s: str):
     if s is None: return
     _buf_lines.append(str(s)[:2000])   # 너무 긴 줄 방지
 
+# -*- coding: utf-8 -*-
+import os, requests, traceback
+
 def _send_telegram(text: str):
-    if not (_TELEGRAM_TOKEN and _TELEGRAM_CHAT): 
+    bot = os.getenv("TELEGRAM_BOT_TOKEN")
+    chat = os.getenv("TELEGRAM_CHAT_ID")
+    if not (bot and chat): 
         return
-    url = f"https://api.telegram.org/bot{_TELEGRAM_TOKEN}/sendMessage"
-    data = {"chat_id": _TELEGRAM_CHAT, "text": text[:4096], "disable_web_page_preview": True}
     try:
-        requests.post(url, data=data, timeout=15)
-    except Exception:
-        pass
+        requests.post(f"https://api.telegram.org/bot{bot}/sendMessage",
+                      json={"chat_id": chat, "text": text[:4096], "disable_web_page_preview": True},
+                      timeout=8)
+    except Exception as e:
+        print("[Notify] Telegram POST failed:", e)
+
+def notify_success(lines: list):
+    msg = "✅ AutoPoster Success\n" + "\n".join(lines)
+    # 길이 요약(환경변수로 주입되게 해둠)
+    wp_len = os.getenv("LAST_WP_LEN", "?")
+    bl_len = os.getenv("LAST_BLOGGER_LEN", "?")
+    msg += f"\n\n[Len] WP={wp_len} / Blogger={bl_len}"
+    _send_telegram(msg)
+
+def notify_error(lines: list):
+    # 중복 방지: 한 번만
+    if os.getenv("NOTIFY_SENT") == "1":
+        return
+    os.environ["NOTIFY_SENT"] = "1"
+    msg = "❌ AutoPoster FAILED\n" + "\n".join(lines[-40:])
+    _send_telegram(msg)
 
 def _send_email(subject: str, body: str):
     if not (_SMTP_HOST and _SMTP_USER and _SMTP_PASS and _EMAIL_TO):
@@ -59,19 +80,6 @@ def notify_flush(success: bool, summary_lines: list, include_logs: bool=True, ta
     subj = status.replace("✅ ","").replace("❌ ","")
     _send_email(subj, text)
     
-def notify_success(lines):
-    msg = "✅ AutoPoster Success\n" + "\n".join(lines)
-    # 짧은 로그 요약
-    msg += f"\n\n[Len] WP={os.environ.get('LAST_WP_LEN','?')} / Blogger={os.environ.get('LAST_BLOGGER_LEN','?')}"
-    send_telegram(msg)
-    
-def notify_error(lines):
-    try:
-        msg = "❌ AutoPoster FAILED\n" + "\n".join(lines)
-        send_telegram(msg)
-    except Exception as e:
-        print("[Notify] ERROR in notify_error:", e)
-
 # 하위호환 API
 def notify_success(summary_lines):
     if isinstance(summary_lines, (list, tuple)):
