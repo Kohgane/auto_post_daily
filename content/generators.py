@@ -50,35 +50,129 @@ def _hero_and_gallery(items):
         if hero and len(gallery) >= 4: break
     return hero, gallery[:8]
 
-def build_post(category, cfg):
-    sources = BASE_SOURCES.get(category, [])
-    crawled, product_cards = parse_category(category, sources)
+def _plain_len(html: str) -> int:
+    try:
+        return len(BS(html or "", "html.parser").get_text(" ", strip=True))
+    except Exception:
+        return 0
 
-    # 텍스트 요약
-    all_text = " ".join(c["text"] for c in crawled)[:6000]
-    summary_en = summarize_html(all_text, max_len=500)
-    summary_kr = to_korean(BS(summary_en, "html.parser").get_text(" ", strip=True))
+def _merge_items(items_list):
+    seen = set()
+    out = []
+    for it in items_list:
+        url = (it.get("url") or "").strip()
+        if not url or url in seen:
+            continue
+        seen.add(url)
+        out.append(it)
+    return out
 
-    # 이미지
-    gallery = []
-    for c in crawled:
-        gallery += (c.get("images") or [])
-    gallery = gallery[:6]
-    hero = gallery[0] if gallery else None
+def build_post(category: str, cfg: dict):
+    """
+    1) CATEGORY=auto 인 경우: 카테고리 로테이션 시도(랜덤한 우선순위)
+    2) 각 카테고리 내에서: 텍스트가 부족하면 소스·페이지 확대해서 재시도
+    3) 하드필 없이 전부 크롤 결과만으로 본문 구성
+    """
+    import os, random
 
-    # 출처
-    sources_data = [{"title": c["title"], "url": c["url"]} for c in crawled[:10]]
+    min_text_len = int(os.environ.get("MIN_HTML_TEXT_LEN") or 900)
+    crawl_min_chars = int(os.environ.get("CRAWL_MIN_CHARS") or 2000)
 
-    # 템플릿 렌더
-    html_out = env.get_template("base.html").render(
-        title=f"{category.capitalize()} — What Matters Now",
-        category=category,
-        date_str=datetime.now().strftime("%Y-%m-%d"),
-        summary_en=summary_en,
-        summary_kr=summary_kr,
-        hero_image_url=hero,
-        gallery=gallery,
-        product_cards=product_cards,
-        sources=sources_data,
-    )
-    return {"title": f"{category.capitalize()} — What Matters Now", "html": html_out}
+    # ① 후보 카테고리 큐 생성
+    if (category or "auto").lower() == "auto":
+        pool = ["photo","fashion","kbeauty","travel","tech","crypto","books","music"]
+        random.shuffle(pool)
+    else:
+        pool = [category]
+
+    # ② 카테고리별 시도 루프
+    for cat in pool:
+        # 2-1) 1차 크롤
+        base_sources = BASE_SOURCES.get(cat, [])
+        crawled, products = parse_category(cat, base_sources)
+
+        # 2-2) 텍스트 부족하면 보강 크롤(소스 혼합 & 더 긁기)
+        def _gather_text(items):
+            return " ".join((c.get("text") or "") for c in items)
+
+        agg_text = _gather_text(crawled)
+        if len(agg_text) < crawl_min_chars:
+            # 추가 소스: 같은 카테고리 + 인접 카테고리 일부 합류
+            neighbors = {
+                "photo": ["fashion","kbeauty"],
+                "fashion": ["photo","kbeauty"],
+                "kbeauty": ["fashion","photo"],
+                "travel": ["photo","fashion"],
+                "tech": ["photo","fashion"],
+                "crypto": ["tech"],
+                "books": ["tech","fashion"],
+                "music": ["fashion","photo"],
+            }
+            extra_cats = neighbors.get(cat, [])[:2]
+            extra_sources = []
+            for ex in extra_cats:
+                extra_sources += BASE_SOURCES.get(ex, [])
+            # **보강 크롤** (최대 2라운드)
+            round_items = []
+            for src in extra_sources[:10]:
+                more, _ = parse_category(cat, [src])  # 동일 파서로 긁어서 텍스트만 보강
+                round_items += more
+                if len(_gather_text(crawled + round_items)) >= crawl_min_chars:
+                    break
+            crawled = _merge_items(crawled + round_items)
+            # 제품 카드도 부족하면 재추출
+            if len(products) < 4:
+                products = extract_product_cards(crawled, limit=8)
+
+        # 2-3) 요약 & 번역
+        all_text = _gather_text(crawled)[:8000]
+        summary_en = summarize_html(all_text, max_len=600)
+        try:
+            summary_kr = to_korean(BS(summary_en, "html.parser").get_text(" ", strip=True))
+        except Exception:
+            summary_kr = ""
+
+        # 2-4) 이미지(히어로/갤러리)
+        gallery = []
+        for c in crawled:
+            gallery += (c.get("images") or [])
+        gallery = [g for g in gallery if g][:8]
+        hero = gallery[0] if gallery else None
+
+        # 2-5) 출처
+        sources_data = [{"title": c.get("title") or c.get("domain") or "source",
+                         "url": c.get("url")} for c in crawled[:12] if c.get("url")]
+
+        # 2-6) 렌더
+        meta_desc = BS(summary_en or "", "html.parser").get_text(" ", strip=True)[:280]
+        html_out = env.get_template("base.html").render(
+            title=f"{cat.capitalize()} — What Matters Now",
+            category=cat,
+            date_str=datetime.now().strftime("%Y-%m-%d"),
+            meta_desc=meta_desc,
+            hero_image_url=hero,
+            gallery=gallery,
+            summary_en=summary_en,
+            summary_kr=summary_kr,
+            thoughts_en="",
+            thoughts_kr="",
+            product_cards=products,
+            sources=sources_data,
+        )
+
+        # 2-7) 길이 가드 만족하면 반환, 아니면 다음 카테고리로 재시도
+        if _plain_len(html_out) >= min_text_len:
+            return {
+                "category": cat,
+                "title": f"{cat.capitalize()} — What Matters Now",
+                "slug": f"{cat}-what-matters-now",
+                "html": html_out
+            }
+
+    # 모든 카테고리 시도에도 실패 → 상위에서 LEN_GUARD로 실패 처리
+    return {
+        "category": pool[0] if pool else "auto",
+        "title": f"{(pool[0] if pool else 'auto').capitalize()} — What Matters Now",
+        "slug": f"{(pool[0] if pool else 'auto')}-what-matters-now",
+        "html": "<p></p>",  # 최소 형태(실패 텔로 흐르게)
+    }
