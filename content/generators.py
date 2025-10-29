@@ -7,7 +7,7 @@ from bs4 import BeautifulSoup as BS
 from services.recommender import recommend_products
 from utils.notifier import notify_success, notify_error
 
-# ---- 제목/슬러그 헬퍼 ----
+# ---------- 제목/슬러그 ----------
 def _slugify(s: str) -> str:
     s = (s or "").strip().lower()
     s = re.sub(r"[^a-z0-9\- ]+", "", s)
@@ -18,25 +18,35 @@ def _slugify(s: str) -> str:
 def _auto_title(category: str, topic_title: str, style: str = None) -> str:
     cat = (category or "auto").capitalize()
     topic_title = (topic_title or "").strip()
-    style = (style or os.environ.get("TITLE_STYLE") or "category-first").lower()
+    style = (style or os.getenv("TITLE_STYLE") or "category-first").lower()
     if topic_title:
         return f"{topic_title} — {cat}" if style == "topic-first" else f"{cat} — {topic_title}"
     return f"{cat} — What Matters Now"
 
-# ---- 더미 요약/갤러리/크롤(당신 레포의 실제 함수로 대체 가능) ----
-def summarize_en(crawled): return "Key takeaways from today’s sources."
-def summarize_kr(crawled): return "오늘의 핵심만 간단히 정리했습니다."
-def crawl_sources(category): return []  # 실제 크롤러로 대체
-def pick_hero_and_gallery(crawled): return ("", [])
-
-# ---- 길이 계산 ----
+# ---------- 텍스트 길이 ----------
 def _text_len(html):
     return len(BS(html or "", "html.parser").get_text(" ", strip=True))
 
+# ---------- 너 레포의 기존 함수 대체 지점 ----------
+# 실제 레포의 크롤/요약/히어로선정 함수가 있으면 그걸 import해서 사용해도 됨.
+def crawl_sources(category: str):
+    """네 레포의 generic/전용 크롤러 연결 지점. 없으면 최소 동작."""
+    return []  # [{title:'', text:'', url:''}, ...]
+
+def summarize_en(crawled):
+    return "Key takeaways from today’s sources."
+
+def summarize_kr(crawled):
+    return "오늘의 핵심만 간단히 정리했습니다."
+
+def pick_hero_and_gallery(crawled):
+    return ("", [])  # (hero_image_url, [gallery...])
+
+# ---------- 메인 빌더 ----------
 def build_post(category: str, cfg: dict):
     cat = (category or "auto").strip().lower()
 
-    # 1) 크롤 및 요약
+    # 1) 크롤 & 요약
     crawled = crawl_sources(cat) or []
     summary_en = summarize_en(crawled)
     summary_kr = summarize_kr(crawled)
@@ -44,7 +54,7 @@ def build_post(category: str, cfg: dict):
     # 2) 히어로/갤러리
     hero, gallery = pick_hero_and_gallery(crawled)
 
-    # 3) 토픽 추출(간단판: 가장 긴 제목) — 카테고리별 전용 로직은 여기에 주입
+    # 3) 토픽 추출 (카테고리별 전용 로직은 여기에서 주입)
     titles = sorted([(it.get("title") or "") for it in crawled], key=lambda s: len(s), reverse=True)
     topic_title = (titles[0] if titles else "").strip()
 
@@ -52,7 +62,7 @@ def build_post(category: str, cfg: dict):
     final_title = _auto_title(cat, topic_title)
     final_slug  = _slugify(final_title)
 
-    # 5) 제품카드(모든 주제 공통) — music/movie도 굿즈/소품으로 자동 매칭됨
+    # 5) 제품카드 (모든 주제, 음악/영화는 굿즈/소품 자동)
     region = os.getenv("REGION") or "KR"
     topic_meta = {"title": topic_title}
     product_cards = recommend_products(cat, crawled, topic=topic_meta, region=region, limit=8)
@@ -83,21 +93,20 @@ def build_post(category: str, cfg: dict):
         "html": html_out
     }
 
-# ---- 메인(예시) ----
+# ---------- 단독 실행용 (Runner에서 바로 확인 가능) ----------
 def main():
     try:
         category = (os.getenv("CATEGORY") or "auto").strip().lower()
         post = build_post(category, {})
         html_out = post["html"]
 
-        # 길이 가드
+        # 길이 가드: 네 레포에서 쓰던 임계치 유지/조정
         LMIN = int(os.getenv("MIN_HTML_TEXT_LEN", "900"))
         wp_len = _text_len(html_out)
         if wp_len < LMIN:
             raise RuntimeError(f"LEN_GUARD: text_len={wp_len} < {LMIN}")
 
-        # 게시 로직은 기존 deploy_all.py에서 처리한다고 가정
-        # 성공 알림
+        # 게시/알림: deploy_all.py에서 실제 게시 실행, 여기서는 성공 알림 예시
         os.environ["LAST_WP_LEN"] = str(wp_len)
         os.environ["LAST_BLOGGER_LEN"] = str(wp_len)
         notify_success([
