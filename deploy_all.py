@@ -2,6 +2,11 @@
 import os, sys, traceback
 from utils.notifier import notify_success, notify_failure
 from utils.html_sanitize import strip_scripts, replace_adsense_with_shortcode, text_len
+from bs4 import BeautifulSoup as BS
+from utils.notifier import notify_success, notify_error
+
+def _text_len(html):
+    return len(BS(html or "", "html.parser").get_text(" ", strip=True))
 
 def main():
     errors = []
@@ -73,7 +78,14 @@ def main():
     except Exception:
         # import 에러를 포함한 모든 예외를 회수
         errors.append("TOPLEVEL:\n" + traceback.format_exc())
-
+    
+        os.environ["LAST_WP_LEN"] = str(_text_len(html_out_wp))
+        os.environ["LAST_BLOGGER_LEN"] = str(_text_len(html_out_blogger))
+        notify_success([f"Category: {category}",
+                        f"Title: {post['title']}",
+                        f"WP: {wp_url or '-'}",
+                        f"Blogger: {blog_url or '-'}"])
+    
     finally:
         # 결과 요약 + 단 한 번만 알림
         summary = [
