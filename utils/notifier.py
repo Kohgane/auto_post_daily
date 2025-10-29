@@ -64,6 +64,13 @@ def notify_success(lines):
     # 짧은 로그 요약
     msg += f"\n\n[Len] WP={os.environ.get('LAST_WP_LEN','?')} / Blogger={os.environ.get('LAST_BLOGGER_LEN','?')}"
     send_telegram(msg)
+    
+def notify_error(lines):
+    try:
+        msg = "❌ AutoPoster FAILED\n" + "\n".join(lines)
+        send_telegram(msg)
+    except Exception as e:
+        print("[Notify] ERROR in notify_error:", e)
 
 # 하위호환 API
 def notify_success(summary_lines):
