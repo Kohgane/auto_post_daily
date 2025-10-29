@@ -208,6 +208,19 @@ def build_post(category: str, cfg: dict):
                 summary_kr = "이번 포스트에서는 주요 화장품 성분과 그 효능, 주의성분, 안전성 정보를 정리했습니다."
             if not kbeauty_ings:
                 kbeauty_ings = extract_ingredients(crawled, limit=15)
+        
+        # topic은 music/movie의 TMDB/YouTube 메타에서 만든 dict, 그 외는 {}로
+        topic = {}
+        if cat in ("music","movie"):
+            topic = {
+                "title": (tmdb_items[0]["title"] if tmdb_items else ""),
+                "artist": "", "album": "", "movie": (tmdb_items[0]["title"] if tmdb_items else "")
+            }
+
+        # 모든 카테고리 공통 추천제품 (음악/영화는 굿즈/소품 키워드로)
+        region = os.environ.get("REGION") or "KR"
+        product_cards = recommend_products(cat, crawled, topic=topic, region=region, limit=8);
+
         # 2-6) 렌더
         meta_desc = BS(summary_en or "", "html.parser").get_text(" ", strip=True)[:280]
         html_out = env.get_template("base.html").render(
