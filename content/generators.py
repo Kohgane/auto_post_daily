@@ -11,6 +11,8 @@ from content.category_config import BASE_SOURCES, QUERY_BANK
 from crawler.generic_crawler import crawl_with_queries
 from services.product_extractor import extract_product_cards
 from utils.summarize import summarize_html
+from services.parsers.kbeauty_ingredients import extract_ingredients
+from services.parsers.fashion_care import extract_fabric_care
 
 TEMPLATE_DIR = os.path.join(os.path.dirname(__file__), "templates")
 env = Environment(loader=FileSystemLoader(TEMPLATE_DIR),
