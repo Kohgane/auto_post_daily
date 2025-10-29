@@ -3,7 +3,7 @@ import os, sys, traceback
 
 from utils.html_sanitize import strip_scripts, replace_adsense_with_shortcode, text_len
 from bs4 import BeautifulSoup as BS
-
+from utils.notifier import notify_success, notify_error
 
 def _text_len(html):
     return len(BS(html or "", "html.parser").get_text(" ", strip=True))
