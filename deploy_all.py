@@ -99,5 +99,13 @@ def main():
 
         sys.exit(1 if errors else 0)
 
+try:
+    main()
+except Exception:
+    import traceback
+    tb = traceback.format_exc()
+    notify_error([f"TOPLEVEL:\n{tb}"])
+    raise
+    
 if __name__ == "__main__":
     main()
