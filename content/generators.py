@@ -183,7 +183,7 @@ def build_post(category: str, cfg: dict):
         all_text = _gather_text(crawled)[:8000]
         summary_en = summarize_html(all_text, max_len=600)
         try:
-            summary_kr = to_korean(BS(summary_en, "html.parser").get_text(" ", strip=True))
+            summary_kr = translate_text(summary_en, "ko")
         except Exception:
             summary_kr = ""
 
