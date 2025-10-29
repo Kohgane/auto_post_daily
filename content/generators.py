@@ -147,7 +147,13 @@ def build_post(category: str, cfg: dict):
         
         kbeauty_ings = extract_ingredients(crawled, limit=12) if cat == "kbeauty" else []
         fashion_care = extract_fabric_care(crawled, limit=10) if cat == "fashion" else []
-       
+   
+        # --- Kbeauty 전용 섹션 ---
+        if cat == "kbeauty":
+            if not summary_kr.strip():
+                summary_kr = "이번 포스트에서는 주요 화장품 성분과 그 효능, 주의성분, 안전성 정보를 정리했습니다."
+            if not kbeauty_ings:
+                kbeauty_ings = extract_ingredients(crawled, limit=15)
         # 2-6) 렌더
         meta_desc = BS(summary_en or "", "html.parser").get_text(" ", strip=True)[:280]
         html_out = env.get_template("base.html").render(
