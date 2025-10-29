@@ -72,7 +72,42 @@
     {% endfor %}
   </div>
   {% endif %}
+  
+  {% if kbeauty_ings %}
+  <h2 id="sec-ingredients" class="section">성분 &amp; 주의성분</h2>
+  <div style="overflow:auto">
+    <table style="width:100%;border-collapse:collapse">
+      <thead>
+        <tr>
+          <th style="text-align:left;border-bottom:1px solid #eee;padding:8px">Ingredient</th>
+          <th style="text-align:left;border-bottom:1px solid #eee;padding:8px">Purpose</th>
+          <th style="text-align:left;border-bottom:1px solid #eee;padding:8px">Note</th>
+          <th style="text-align:left;border-bottom:1px solid #eee;padding:8px">Safety</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in kbeauty_ings %}
+        <tr>
+          <td style="border-bottom:1px solid #f3f3f3;padding:8px">{{ r.ingredient }}</td>
+          <td style="border-bottom:1px solid #f3f3f3;padding:8px">{{ r.purpose }}</td>
+          <td style="border-bottom:1px solid #f3f3f3;padding:8px">{{ r.note }}</td>
+          <td style="border-bottom:1px solid #f3f3f3;padding:8px">{{ r.safety }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
 
+  {% if fashion_care %}
+  <h2 id="sec-fabric-care" class="section">소재 &amp; 세탁 팁</h2>
+  <ul>
+    {% for r in fashion_care %}
+      <li><b>{{ r.material }}</b> — {{ r.tip }}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  
   {% if product_cards %}
   <h2 id="sec-products" class="section">추천 제품</h2>
   <div class="products">
