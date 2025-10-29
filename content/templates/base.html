@@ -76,22 +76,22 @@
   {% if kbeauty_ings %}
   <h2 id="sec-ingredients" class="section">성분 &amp; 주의성분</h2>
   <div style="overflow:auto">
-    <table style="width:100%;border-collapse:collapse">
-      <thead>
+    <table style="width:100%;border-collapse:collapse;font-size:14px;word-break:keep-all">
+      <thead style="background:#fafafa;font-weight:600">
         <tr>
-          <th style="text-align:left;border-bottom:1px solid #eee;padding:8px">Ingredient</th>
-          <th style="text-align:left;border-bottom:1px solid #eee;padding:8px">Purpose</th>
-          <th style="text-align:left;border-bottom:1px solid #eee;padding:8px">Note</th>
-          <th style="text-align:left;border-bottom:1px solid #eee;padding:8px">Safety</th>
+          <th style="border-bottom:2px solid #ddd;padding:8px">Ingredient</th>
+          <th style="border-bottom:2px solid #ddd;padding:8px">Purpose</th>
+          <th style="border-bottom:2px solid #ddd;padding:8px">Note</th>
+          <th style="border-bottom:2px solid #ddd;padding:8px">Safety</th>
         </tr>
       </thead>
       <tbody>
         {% for r in kbeauty_ings %}
         <tr>
-          <td style="border-bottom:1px solid #f3f3f3;padding:8px">{{ r.ingredient }}</td>
-          <td style="border-bottom:1px solid #f3f3f3;padding:8px">{{ r.purpose }}</td>
-          <td style="border-bottom:1px solid #f3f3f3;padding:8px">{{ r.note }}</td>
-          <td style="border-bottom:1px solid #f3f3f3;padding:8px">{{ r.safety }}</td>
+          <td style="border-bottom:1px solid #f0f0f0;padding:6px 8px">{{ r.ingredient }}</td>
+          <td style="border-bottom:1px solid #f0f0f0;padding:6px 8px">{{ r.purpose }}</td>
+          <td style="border-bottom:1px solid #f0f0f0;padding:6px 8px">{{ r.note }}</td>
+          <td style="border-bottom:1px solid #f0f0f0;padding:6px 8px">{{ r.safety }}</td>
         </tr>
         {% endfor %}
       </tbody>
