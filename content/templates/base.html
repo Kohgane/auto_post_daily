@@ -136,12 +136,31 @@
 
 </div>
 <script>
-document.querySelectorAll("h2,h3,img").forEach(el=>{
-  el.style.cursor="pointer";
-  el.addEventListener("click",()=>{
-    el.scrollIntoView({behavior:"smooth",block:"center"});
-  });
-});
+(function () {
+  // 1) 섹션 헤더/이미지 클릭 시 스크롤 (손가락 커서)
+  var clickable = document.querySelectorAll("h2,h3,.hero img,.gallery img,.toc a");
+  for (var i = 0; i < clickable.length; i++) {
+    (function(el){
+      el.style.cursor = "pointer";
+      el.addEventListener("click", function (ev) {
+        var href = el.getAttribute("href");
+        if (href && href.startsWith("#")) {
+          var tgt = document.querySelector(href);
+          if (tgt) tgt.scrollIntoView({behavior:"smooth", block:"start"});
+          ev.preventDefault();
+          return;
+        }
+        // hero/gallery 이미지는 제품 섹션으로
+        var products = document.querySelector("#sec-products") || document.querySelector("#sec-summary");
+        if (products) products.scrollIntoView({behavior:"smooth", block:"start"});
+      }, false);
+    })(clickable[i]);
+  }
+
+  // 2) TOC가 없더라도 h2/h3에 id가 있으면 손모양 고정
+  var heads = document.querySelectorAll("h2[id],h3[id]");
+  for (var j=0;j<heads.length;j++){ heads[j].style.cursor="pointer"; }
+})();
 </script>
 </body>
 </html>
