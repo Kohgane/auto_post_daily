@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 import os, sys, traceback
-from utils.notifier import notify_success, notify_failure
+
 from utils.html_sanitize import strip_scripts, replace_adsense_with_shortcode, text_len
 from bs4 import BeautifulSoup as BS
-from utils.notifier import notify_success, notify_error
+
 
 def _text_len(html):
     return len(BS(html or "", "html.parser").get_text(" ", strip=True))
@@ -115,8 +115,7 @@ try:
     main()
 except Exception:
     import traceback
-    tb = traceback.format_exc()
-    notify_error([f"TOPLEVEL:\n{tb}"])
+    notify_error([f"TOPLEVEL:\n{traceback.format_exc()}"])
     raise
     
 if __name__ == "__main__":
