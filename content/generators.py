@@ -13,6 +13,7 @@ from services.product_extractor import extract_product_cards
 from utils.summarize import summarize_html
 from services.parsers.kbeauty_ingredients import extract_ingredients
 from services.parsers.fashion_care import extract_fabric_care
+from services.parsers.music_movie import get_tmdb_movies, get_youtube_items, fetch_external_reviews
 
 TEMPLATE_DIR = os.path.join(os.path.dirname(__file__), "templates")
 env = Environment(loader=FileSystemLoader(TEMPLATE_DIR),
@@ -125,7 +126,40 @@ def build_post(category: str, cfg: dict):
             # 제품 카드도 부족하면 재추출
             if len(products) < 4:
                 products = extract_product_cards(crawled, limit=8)
+        
+        if cat in ("music","movie"):
+            tmdb_key = os.environ.get("TMDB_API_KEY")
+            tmdb_list = os.environ.get("TMDB_LIST_ID")
+            yt_key = os.environ.get("YOUTUBE_API_KEY")
+            yt_playlist = os.environ.get("YOUTUBE_PLAYLIST_ID")
 
+            # TMDB & YT 데이터 섞기
+            tmdb_items = get_tmdb_movies(tmdb_key, tmdb_list, limit=3)
+            yt_items = get_youtube_items(yt_key, yt_playlist, limit=3)
+            reviews = fetch_external_reviews(cat, limit=3)
+
+            content_blocks = []
+            for i in tmdb_items:
+                block = f"<h3>{i['title']}</h3>"
+                if i.get("poster"):
+                    block += f"<img src='{i['poster']}' alt='{i['title']}' style='max-width:100%;border-radius:8px;'>"
+                block += f"<p>{i['overview']}</p>"
+                block += f"<p><a href='{i['url']}' target='_blank'>View on TMDB</a></p>"
+                content_blocks.append(block)
+
+            for y in yt_items:
+                content_blocks.append(
+                    f"<h3>{y['title']}</h3><a href='{y['url']}' target='_blank'><img src='{y['thumb']}'></a>"
+                )
+
+            for link in reviews:
+                content_blocks.append(f"<p>📰 External review: <a href='{link}' target='_blank'>{link}</a></p>")
+
+            html_body = "<hr>".join(content_blocks)
+            summary_en = f"Latest {cat} picks, videos, and public reviews summarized here."
+            summary_kr = f"최근 {cat} 관련 영상, 리뷰, 추천작을 한 곳에 모았습니다."
+            product_cards = []  # music/movie는 추천제품 제거
+            
         # 2-3) 요약 & 번역
         all_text = _gather_text(crawled)[:8000]
         summary_en = summarize_html(all_text, max_len=600)
