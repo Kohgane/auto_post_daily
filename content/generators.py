@@ -47,16 +47,37 @@ def pick_hero_and_gallery(crawled):
 def build_post(category: str, cfg: dict):
     cat = (category or "auto").strip().lower()
 
-    # 1) 크롤 & 요약  ---------- 여기를 아래처럼 교체 ----------
-    crawled = crawl_sources(cat) or []
-    # 요약은 크롤 본문에서 요약 (간단 압축)
-    def _brief(txt, n=550):
+    # 1) 크롤 & 요약  -------- 여기 전체 교체 --------
+    from crawler.generic_crawler import crawl_sources as _crawl
+    from crawler.generic_crawler import run as _crawl_run
+    import re, os
+
+    def _brief(txt, n=650):
         t = re.sub(r"\s+"," ", txt or "")
         return (t[:n] + "…") if len(t) > n else t
+
+    # 1-a 1차 시도: 현재 ENV 기준
+    crawled = _crawl(cat) or []
     all_text = "\n".join([it.get("text","") for it in crawled])
     summary_en = _brief(all_text, 650)
-    summary_kr = summary_en  # (번역 붙이기 전: 동일 텍스트로 채워 길이 가드 방지)
+    summary_kr = summary_en
 
+    # 1-b 길이 부족하면 완화 재시도 (이미지요건 해제, min_chars↓, 기본도메인 병행)
+    def _fallback_crawl():
+        wl = [d.strip() for d in (os.getenv("CRAWL_WHITELIST") or "").split(",") if d.strip()]
+        if not wl:
+            wl = None  # generic_crawler.run()이 DEFAULT_DOMAINS 사용
+        # 훨씬 완화: min_chars 200, require_img=False, max_pages 60
+        return _crawl_run(wl, max_pages=60, min_chars=200, require_img=False)
+
+    if len(summary_en) < 900:
+        crawled_fallback = _fallback_crawl()
+        if crawled_fallback:
+            crawled = (crawled or []) + crawled_fallback
+            all_text = "\n".join([it.get("text","") for it in crawled])
+            summary_en = _brief(all_text, 900)   # 보수적으로 더 길게
+            summary_kr = summary_en
+            
     # 2) 히어로/갤러리
     hero, gallery = pick_hero_and_gallery(crawled)
 
