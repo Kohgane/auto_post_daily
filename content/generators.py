@@ -285,7 +285,7 @@ def build_post(category: str, cfg: dict):
             summary_kr=summary_kr,
             thoughts_en="",
             thoughts_kr="",
-            product_cards=products_cards,
+            product_cards=product_cards,
             sources=sources_data,
             kbeauty_ings=kbeauty_ings,
             fashion_care=fashion_care,
