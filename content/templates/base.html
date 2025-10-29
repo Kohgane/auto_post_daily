@@ -135,5 +135,13 @@
   {% endif %}
 
 </div>
+<script>
+document.querySelectorAll("h2,h3,img").forEach(el=>{
+  el.style.cursor="pointer";
+  el.addEventListener("click",()=>{
+    el.scrollIntoView({behavior:"smooth",block:"center"});
+  });
+});
+</script>
 </body>
 </html>
