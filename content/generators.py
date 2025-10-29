@@ -144,7 +144,10 @@ def build_post(category: str, cfg: dict):
         # 2-5) 출처
         sources_data = [{"title": c.get("title") or c.get("domain") or "source",
                          "url": c.get("url")} for c in crawled[:12] if c.get("url")]
-
+        
+        kbeauty_ings = extract_ingredients(crawled, limit=12) if cat == "kbeauty" else []
+        fashion_care = extract_fabric_care(crawled, limit=10) if cat == "fashion" else []
+       
         # 2-6) 렌더
         meta_desc = BS(summary_en or "", "html.parser").get_text(" ", strip=True)[:280]
         html_out = env.get_template("base.html").render(
@@ -160,6 +163,8 @@ def build_post(category: str, cfg: dict):
             thoughts_kr="",
             product_cards=products,
             sources=sources_data,
+            kbeauty_ings=kbeauty_ings,
+            fashion_care=fashion_care,
         )
 
         # 2-7) 길이 가드 만족하면 반환, 아니면 다음 카테고리로 재시도
