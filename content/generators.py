@@ -14,6 +14,7 @@ from utils.summarize import summarize_html
 from services.parsers.kbeauty_ingredients import extract_ingredients
 from services.parsers.fashion_care import extract_fabric_care
 from services.parsers.music_movie import get_tmdb_movies, get_youtube_items, fetch_external_reviews
+from services.parsers.crypto_insights import fetch_coin_data, fetch_defillama_tvl, fetch_top_articles
 
 TEMPLATE_DIR = os.path.join(os.path.dirname(__file__), "templates")
 env = Environment(loader=FileSystemLoader(TEMPLATE_DIR),
@@ -126,6 +127,24 @@ def build_post(category: str, cfg: dict):
             # 제품 카드도 부족하면 재추출
             if len(products) < 4:
                 products = extract_product_cards(crawled, limit=8)
+        if cat == "crypto":
+            coin_ids = (os.environ.get("CRYPTO_COIN_IDS") or "bitcoin,ethereum,solana").split(",")
+            blocks=[]
+            for cid in coin_ids[:3]:
+                cd = fetch_coin_data(cid)
+                tvl = fetch_defillama_tvl(cid)
+                blocks.append(f"<h3>{cd['name']} ({cd['symbol']})</h3>"
+                              f"<p>💰 ${cd['price']:,} ({cd['change']:+.2f}%)</p>"
+                              f"<p>{cd['summary']}</p>"
+                              f"<p>TVL: {tvl.get('tvl','?')} / Chains: {tvl.get('chain','')}</p>"
+                              f"<a href='{tvl.get('url','#')}' target='_blank'>Protocol Page</a>")
+            articles = fetch_top_articles("crypto market", limit=3)
+            for link in articles:
+                blocks.append(f"<p>📰 <a href='{link}' target='_blank'>{link}</a></p>")
+            html_body = "<hr>".join(blocks)
+            summary_en = "Latest on-chain metrics, top coins, and DeFi protocols summarized here."
+            summary_kr = "최근 주요 암호화폐 및 디파이 프로토콜의 동향을 요약했습니다."
+            product_cards=[]  # 크립토는 제품 비활성
         
         if cat in ("music","movie"):
             tmdb_key = os.environ.get("TMDB_API_KEY")
