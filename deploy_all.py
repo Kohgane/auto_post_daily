@@ -102,7 +102,7 @@ def main():
         try:
             if errors:
                 print("[Notify] ❌ AutoPoster FAILED")
-                notify_failure(summary)
+                notify_error(summary)
             else:
                 print("[Notify] ✅ AutoPoster Success")
                 notify_success(summary)
