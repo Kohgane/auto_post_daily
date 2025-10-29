@@ -72,6 +72,44 @@ def _merge_items(items_list):
         out.append(it)
     return out
 
+def _pick_topic_for_title(category, crawled, tmdb_items=None, yt_items=None):
+    """
+    카테고리별 제목에 쓸 핵심 토픽을 하나 뽑는다.
+    - music/movie: TMDB/YouTube 우선
+    - books: 크롤 결과에서 가장 긴 제목 or 첫 제목
+    - 그 외: 크롤 제목 최빈치
+    """
+    title = ""
+    if category in ("music", "movie"):
+        cand = []
+        if tmdb_items:
+            cand += [x.get("title") for x in tmdb_items if x.get("title")]
+        if yt_items:
+            cand += [x.get("title") for x in yt_items if x.get("title")]
+        title = (cand[0] if cand else "") or (crawled[0].get("title") if crawled else "")
+    elif category == "books":
+        cand = [ (it.get("title") or "") for it in crawled ]
+        cand = sorted(cand, key=lambda s: len(s), reverse=True)
+        title = cand[0] if cand else ""
+    else:
+        # 일반: 가장 많이 등장한 제목 조각
+        from collections import Counter
+        cand = [ (it.get("title") or "") for it in crawled if it.get("title") ]
+        most = Counter(cand).most_common(1)
+        title = most[0][0] if most else (crawled[0].get("title") if crawled else "")
+    return (title or "").strip()
+
+def _auto_title(category, topic_title):
+    """
+    최종 포스트 제목 자동 생성
+    """
+    cat = (category or "auto").capitalize()
+    if topic_title:
+        # 카테고리 + 핵심 토픽
+        return f"{cat} — {topic_title}"
+    # 토픽 없으면 What Matters Now 계열로 폴백
+    return f"{cat} — What Matters Now"
+
 def build_post(category: str, cfg: dict):
     """
     1) CATEGORY=auto 인 경우: 카테고리 로테이션 시도(랜덤한 우선순위)
@@ -209,22 +247,35 @@ def build_post(category: str, cfg: dict):
             if not kbeauty_ings:
                 kbeauty_ings = extract_ingredients(crawled, limit=15)
         
-        # topic은 music/movie의 TMDB/YouTube 메타에서 만든 dict, 그 외는 {}로
+        # -------------- [새로 추가/교체 시작] --------------
+        # topic(음악/영화용) 구성: TMDB/YouTube 결과가 있으면 제목 토픽으로 사용
         topic = {}
-        if cat in ("music","movie"):
+        if cat in ("music", "movie"):
+            # tmdb_items / yt_items는 너의 기존 코드에서 이미 받아온 리스트라고 가정
+            first_tmdb_title = (tmdb_items[0]["title"] if (locals().get("tmdb_items") and tmdb_items) else "")
+            first_yt_title   = (yt_items[0]["title"] if (locals().get("yt_items") and yt_items) else "")
+            topic_title = first_tmdb_title or first_yt_title
             topic = {
-                "title": (tmdb_items[0]["title"] if tmdb_items else ""),
-                "artist": "", "album": "", "movie": (tmdb_items[0]["title"] if tmdb_items else "")
+                "title": topic_title,
+                "movie": first_tmdb_title if cat == "movie" else "",
+                "album": "", "artist": ""
             }
+        else:
+            topic_title = _pick_topic_for_title(cat, crawled)
 
-        # 모든 카테고리 공통 추천제품 (음악/영화는 굿즈/소품 키워드로)
+        # 모든 카테고리 공통: 추천제품(음악/영화는 굿즈/소품 키워드로 자동 매칭)
         region = os.environ.get("REGION") or "KR"
-        product_cards = recommend_products(cat, crawled, topic=topic, region=region, limit=8);
+        product_cards = recommend_products(cat, crawled, topic=topic, region=region, limit=8)
+
+        # 최종 제목 자동 생성(카테고리 + 핵심 토픽)
+        final_title = _auto_title(cat, topic.get("title") if topic else topic_title)
+
+# -------------- [새로 추가/교체 끝] --------------
 
         # 2-6) 렌더
         meta_desc = BS(summary_en or "", "html.parser").get_text(" ", strip=True)[:280]
         html_out = env.get_template("base.html").render(
-            title=f"{cat.capitalize()} — What Matters Now",
+            title=final_title,
             category=cat,
             date_str=datetime.now().strftime("%Y-%m-%d"),
             meta_desc=meta_desc,
@@ -234,7 +285,7 @@ def build_post(category: str, cfg: dict):
             summary_kr=summary_kr,
             thoughts_en="",
             thoughts_kr="",
-            product_cards=products,
+            product_cards=products_cards,
             sources=sources_data,
             kbeauty_ings=kbeauty_ings,
             fashion_care=fashion_care,
@@ -251,8 +302,8 @@ def build_post(category: str, cfg: dict):
 
     # 모든 카테고리 시도에도 실패 → 상위에서 LEN_GUARD로 실패 처리
     return {
-        "category": pool[0] if pool else "auto",
-        "title": f"{(pool[0] if pool else 'auto').capitalize()} — What Matters Now",
-        "slug": f"{(pool[0] if pool else 'auto')}-what-matters-now",
-        "html": "<p></p>",  # 최소 형태(실패 텔로 흐르게)
+        "category": cat,
+        "title": final_title,
+        "slug": slugify(final_title) if 'slugify' in globals() else f"{cat}-what-matters-now",
+        "html": html_out
     }
