@@ -11,6 +11,9 @@ from services.recommender import recommend_products
 from utils.notifier import notify_success, notify_error
 import json, base64
 from google.cloud import translate_v2 as translate
+import requests
+from services.cloudi import upload_remote  # 이미 있으면 중복 추가 금지
+HEADERS = {"User-Agent":"Mozilla/5.0"}
 
 def _gcp_creds_from_env():
     c = os.getenv("GCP_CREDENTIALS_JSON_B64")
@@ -55,6 +58,23 @@ def _og_image(url: str) -> str:
         pass
     return ""
 
+def pick_hero_and_gallery(crawled, max_gallery=5):
+    # 1순위: 크롤된 항목의 image 필드
+    imgs = [ (it.get("image") or "").strip() for it in (crawled or []) if (it.get("image") or "").strip() ]
+    # 2순위: 각 출처 페이지에서 og:image 추출
+    if not imgs:
+        for it in (crawled or [])[:8]:
+            u = _og_image(it.get("url") or "")
+            if u: imgs.append(u)
+    # Cloudinary 업로드 폴백(실패 시 원본 유지)
+    out=[]
+    for u in imgs[: max_gallery+1]:
+        cdn = upload_remote(u)
+        out.append(cdn or u)
+    hero = out[0] if out else ""
+    gallery = out[1: max_gallery+1] if len(out)>1 else []
+    return hero, gallery
+
 def _clean_site_suffix(s: str) -> str:
     # " ... | The Verge" / " ... - The Verge" 꼬리 제거
     return re.sub(r"\s*[\|\-–—]\s*[A-Z][A-Za-z0-9 ]{2,}$", "", (s or "").strip())
@@ -82,26 +102,6 @@ def summarize_en(crawled):
 
 def summarize_kr(crawled):
     return "오늘의 핵심만 간단히 정리했습니다."
-
-def pick_hero_and_gallery(crawled):
-    imgs=[]
-    # 1순위: 크롤에서 넘어온 image 필드
-    for it in (crawled or []):
-        u = (it.get("image") or "").strip()
-        if u: imgs.append(u)
-    # 2순위: 각 출처 페이지에서 og:image 추출
-    if not imgs:
-        for it in (crawled or [])[:8]:
-            u = _og_image(it.get("url") or "")
-            if u: imgs.append(u)
-    # Cloudinary 업로드 폴백
-    up=[]
-    for u in imgs[:6]:
-        cdn = upload_remote(u)
-        up.append(cdn or u)
-    hero = up[0] if up else ""
-    gallery = up[1:] if len(up)>1 else []
-    return hero, gallery
     
 # ---------- 메인 빌더 ----------
 def build_post(category: str, cfg: dict):
@@ -140,9 +140,13 @@ def build_post(category: str, cfg: dict):
             summary_en = _brief(all_text, 650)
             summary_kr = translate_to_ko(summary_en) or summary_en  # 번역 실패 시 영어 유지
             
-    # 2) 히어로/갤러리
-    hero, gallery = pick_hero_and_gallery(crawled)
-
+    # hero / gallery 보장
+    hero_image_url, gallery = pick_hero_and_gallery(crawled)
+    context.update({
+        "hero_image_url": hero_image_url,
+        "gallery": gallery,
+    })
+    
     # 3) 토픽 추출 (카테고리별 전용 로직은 여기에서 주입)
     titles = sorted([(it.get("title") or "") for it in crawled], key=lambda s: len(s), reverse=True)
     topic_title = (titles[0] if titles else "").strip()
