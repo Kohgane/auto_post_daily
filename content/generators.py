@@ -107,6 +107,7 @@ def summarize_kr(crawled):
 def build_post(category: str, cfg: dict):
     cat = (category or "auto").strip().lower()
     context = {}
+    hero = {}
     
     # 1) 크롤 & 요약  -------- 여기 전체 교체 --------
     from crawler.generic_crawler import crawl_sources as _crawl
