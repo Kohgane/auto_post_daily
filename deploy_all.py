@@ -4,6 +4,9 @@ import os, sys, traceback
 from utils.html_sanitize import strip_scripts, replace_adsense_with_shortcode, text_len
 from bs4 import BeautifulSoup as BS
 from utils.notifier import notify_success, notify_error
+# --- PUBLISHERS (정확한 임포트) ---
+from publishers.wordpress_rest import publish as wp_publish
+from publishers.blogger_v3 import publish as blogger_publish
 
 # ========== 안전한 게시 + 길이 보고 + 알림 (DROP-IN REPLACEMENT) ==========
 def _text_len(h: str) -> int:
@@ -59,30 +62,33 @@ def main():
         if len_blogger < min_len:
             errors.append(f"LEN_GUARD: blogger_text_len={len_blogger} < {min_len}")
 
-        # 1) WordPress 게시
+        # 1) WordPress 게시 (자격 없으면 패스)
         try:
-            res_wp = wp_publish(
-                os.environ.get("WP_SITE_URL"),
-                os.environ.get("WP_USERNAME"),
-                os.environ.get("WP_APP_PASSWORD"),
-                post["title"],
-                html_out_wp,              # WP에 실제로 보낸 본문
-                status="publish",
-                category_id=os.environ.get("WP_CATEGORY_ID"),
-           )
-            wp_url = (res_wp or {}).get("link")
-            print("[WP] Posted:", wp_url)
-            wp_len = _text_len(html_out_wp)
+            wp_site = os.environ.get("WP_SITE_URL")
+            wp_user = os.environ.get("WP_USERNAME")
+            wp_app  = os.environ.get("WP_APP_PASSWORD")
+            if wp_site and wp_user and wp_app:
+                res_wp = wp_publish(
+                    wp_site, wp_user, wp_app,
+                    post["title"], html_out_wp,
+                    status="publish",
+                    category_id=os.environ.get("WP_CATEGORY_ID"),
+                )
+                wp_url = (res_wp or {}).get("link")
+                print("[WP] Posted:", wp_url)
+                wp_len = _text_len(html_out_wp)
+            else:
+                errors.append("WP: missing credentials (WP_SITE_URL/USERNAME/APP_PASSWORD)")
         except Exception as e:
             print("[WP] ERROR", e)
             errors.append(f"WP: {e}")
 
-        # 2) Blogger 게시
+        # 2) Blogger 게시 (플래그/자격 체크)
         try:
-            if (os.environ.get("BLOGGER_BLOG_ID")
-                and (os.environ.get("BLOGGER_PUBLISH","true").lower() == "true")):
+            blog_id = os.environ.get("BLOGGER_BLOG_ID")
+            if blog_id and (os.environ.get("BLOGGER_PUBLISH","true").lower()=="true"):
                 res_b = blogger_publish(
-                    os.environ.get("BLOGGER_BLOG_ID"),
+                    blog_id,
                     post["title"],
                     html_out_blogger,
                     is_draft=False,
@@ -91,11 +97,16 @@ def main():
                 blog_url = (res_b or {}).get("url")
                 print("[Blogger] Posted:", blog_url)
                 blog_len = _text_len(html_out_blogger)
+            else:
+                if not blog_id:
+                    errors.append("Blogger: BLOGGER_BLOG_ID missing")
+                elif os.environ.get("BLOGGER_PUBLISH","true").lower()!="true":
+                    errors.append("Blogger: BLOGGER_PUBLISH=false")
         except Exception as e:
             print("[Blogger] ERROR", e)
             errors.append(f"Blogger: {e}")
 
-        # 3) 성공 알림(길이 숫자 '직접' 삽입해서 전송)
+        # 3) 알림 (성공/부분성공/실패 모두 안전)
         lines = [
             f"{'✅' if not errors else '❌'} AutoPoster {'Success' if not errors else 'FAILED'}",
             f"Category: {category}",
@@ -104,19 +115,16 @@ def main():
             f"Blogger: {blog_url or '-'}",
             f"[Len] WP={wp_len} / Blogger={blog_len}",
         ]
-
         if errors:
-            summary_lines.append("Errors:")
-            for er in errors:
-                summary_lines.append(f" - {er}")
+            lines.append("Errors:")
+            lines += [f" - {er}" for er in errors]
 
         try:
-            # utils.notifier 가 있다면 이걸로
-            notify_telegram("\n".join(summary_lines))
-            notify_email("AutoPoster Result", "\n".join(summary_lines))
+            notify_telegram("\n".join(lines))
+            notify_email("AutoPoster Result", "\n".join(lines))
         except Exception as e:
             print("[Notify] WARN", e)
-        # ========== /안전한 게시 + 길이 보고 + 알림 ==========
+        # ========== /DROP-IN ==========
 
     except Exception:
         
