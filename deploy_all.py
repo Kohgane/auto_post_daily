@@ -45,8 +45,7 @@ def main():
             raise RuntimeError("BUILD_RETURN_EMPTY")
 
         html_raw = post["html"]
-        if not isinstance(html_raw, str) or len(html_raw.strip()) == 0:
-            raise RuntimeError("HTML_EMPTY")
+        if isinstance(post, dict) else "") or ""
 
         # ③ 채널별 정제
         html_out_wp = replace_adsense_with_shortcode(strip_scripts(html_raw))
@@ -85,7 +84,8 @@ def main():
         # 2) Blogger 게시 (플래그/자격 체크)
         try:
             blog_id = os.environ.get("BLOGGER_BLOG_ID")
-            if blog_id and (os.environ.get("BLOGGER_PUBLISH","true").lower()=="true"):
+            blogger_publish_flag = (os.environ.get("BLOGGER_PUBLISH","true").lower() == "true")
+            if blog_id and blogger_publish_flag:
                 res_b = blogger_publish(
                     blog_id,
                     post["title"],
@@ -99,7 +99,7 @@ def main():
             else:
                 if not blog_id:
                     errors.append("Blogger: BLOGGER_BLOG_ID missing")
-                elif os.environ.get("BLOGGER_PUBLISH","true").lower()!="true":
+                elif blogger_publish_flag:
                     errors.append("Blogger: BLOGGER_PUBLISH=false")
         except Exception as e:
             print("[Blogger] ERROR", e)
