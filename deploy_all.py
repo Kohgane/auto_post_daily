@@ -22,6 +22,13 @@ def main():
         category = (os.environ.get("CATEGORY") or "auto").strip()
         APPLY = str(os.environ.get("APPLY") or "false").lower() == "true"
         print(f"[RUN] APPLY={APPLY}  CATEGORY={category}")
+        
+        if category == "auto":
+            rot = (os.getenv("ROTATE_CATEGORIES") or "").split(",")
+            rot = [c.strip() for c in rot if c.strip()]
+            if rot:
+                from datetime import datetime
+                category = rot[datetime.now().weekday() % len(rot)]
 
         # ② 본문 생성
         post = build_post(category, {})
