@@ -107,7 +107,7 @@ jobs:
           SMTP_USERNAME: ${{ secrets.SMTP_USERNAME }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          CATEGORY: ${{ vars.CATEGORY || 'auto' }}
+          CATEGORY: ${{ github.event.inputs.category || vars.CATEGORY || 'travel' }}
           CRAWL_MIN_CHARS: ${{ vars.CRAWL_MIN_CHARS }}
           CRAWL_REQUIRE_IMAGE: ${{ vars.CRAWL_REQUIRE_IMAGE }}
           CRAWL_WHITELIST: ${{ vars.CRAWL_WHITELIST }}
