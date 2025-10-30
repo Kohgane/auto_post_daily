@@ -44,7 +44,7 @@ def main():
         if not post or "html" not in post:
             raise RuntimeError("BUILD_RETURN_EMPTY")
 
-        html_raw = post["html"]
+        html_raw = (post.get("html") if isinstance(post, dict) else "") or ""
         if isinstance(post, dict) else ""
             
         # ③ 채널별 정제
