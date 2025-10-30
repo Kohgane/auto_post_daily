@@ -4,90 +4,77 @@
   <meta charset="utf-8">
   <title>{{ title }}</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
-
   <style>
-    /* --- 기본 레이아웃 --- */
     :root{--wrap:860px}
     body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial;line-height:1.6;color:#111;margin:0}
     .wrap{max-width:var(--wrap);margin:28px auto;padding:0 16px}
     .post-title{font-size:28px;margin:24px 0 8px}
     .meta{color:#666;font-size:13px;margin-bottom:16px}
     .section{margin-top:28px}
-
-    /* --- 클릭/손가락 커서 --- */
-    .toc a,
-    .section > a.anchor,
-    .hero a,
-    .gallery a,
-    .cards .card a,
-    .img-jump,
-    img { cursor: pointer; }
-
-    /* --- 목차 --- */
     .toc{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0;padding:12px;background:#fafafa;border:1px solid #eee;border-radius:10px}
     .toc a{text-decoration:none;color:#0366d6;padding:2px 0}
-
-    /* --- 미디어 --- */
+    /* 손가락 커서가 테마 CSS에 덮이지 않도록 !important */
+    .toc a,
+    .anchor,
+    .img-jump,
+    .cards .card a,
+    .gallery a,
+    img { cursor: pointer !important; }
     .hero img,.gallery img{max-width:100%;border-radius:12px;display:block}
     .gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
-
-    /* --- 카드 --- */
     .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
     .card{border:1px solid #eee;border-radius:12px;overflow:hidden;background:#fff}
     .card .imgbox{aspect-ratio:4/3;display:block;overflow:hidden;background:#f7f7f7}
     .card img{width:100%;height:100%;object-fit:cover;display:block}
     .card .body{padding:10px}
     .card a{color:inherit;text-decoration:none}
-
-    /* --- 출처 --- */
     .src-list li{margin:6px 0}
-
-    /* --- 부드러운 스크롤 (브라우저 지원 시) --- */
+    /* 브라우저 지원 시 부드러운 스크롤 (JS 없이 동작) */
     html { scroll-behavior: smooth; }
   </style>
 </head>
 <body>
 <div class="wrap">
 
-  <!-- 제목/메타 -->
   <h1 class="post-title">{{ title }}</h1>
   <div class="meta">{{ date_str }} · {{ category }}</div>
 
-  <!-- TOC(목차) : 전부 앵커 링크 -->
+  <!-- 토막 앵커: WP/블로거가 h2 내부 앵커를 가끔 건드려서, 섹션 앞에 빈 span 앵커를 별도로 둔다 -->
   <nav class="toc">
-    <a href="#sec-summary">요약 Summary</a>
-    {% if gallery %}<a href="#sec-gallery">이미지</a>{% endif %}
-    {% if product_cards %}<a href="#sec-products">추천 제품</a>{% endif %}
-    {% if sources %}<a href="#sec-sources">출처</a>{% endif %}
+    <a href="#anc-summary">요약 Summary</a>
+    {% if gallery %}<a href="#anc-gallery">이미지</a>{% endif %}
+    {% if product_cards %}<a href="#anc-products">추천 제품</a>{% endif %}
+    {% if sources %}<a href="#anc-sources">출처</a>{% endif %}
   </nav>
 
-  <!-- 히어로: 이미지 클릭 시 요약으로 이동 -->
   {% if hero_image_url %}
+  <!-- 요약으로 점프하는 히어로 -->
   <div class="hero">
-    <a href="#sec-summary" class="img-jump">
+    <a href="#anc-summary" class="img-jump" style="display:block">
       <img src="{{ hero_image_url }}" alt="">
     </a>
   </div>
   {% endif %}
 
-  <!-- 요약 섹션: 제목 자체도 앵커(손가락 커서) -->
-  <h2 id="sec-summary" class="section"><a class="anchor" href="#sec-summary">요약 Summary</a></h2>
+  <!-- 섹션 앞에 ‘빈 앵커’를 먼저 배치 ▶ WP/블로거 필터에 안전 -->
+  <span id="anc-summary"></span>
+  <h2 class="section"><a class="anchor" href="#anc-summary">요약 Summary</a></h2>
   <p>{{ summary_en }}</p>
   <p>{{ summary_kr }}</p>
 
-  <!-- 갤러리: 각 이미지 클릭 시 요약으로 이동 -->
   {% if gallery %}
-  <h2 id="sec-gallery" class="section"><a class="anchor" href="#sec-gallery">이미지</a></h2>
+  <span id="anc-gallery"></span>
+  <h2 class="section"><a class="anchor" href="#anc-gallery">이미지</a></h2>
   <div class="gallery">
     {% for g in gallery %}
-      <a href="#sec-summary" class="img-jump"><img src="{{ g }}" alt=""></a>
+      <a href="#anc-summary" class="img-jump"><img src="{{ g }}" alt=""></a>
     {% endfor %}
   </div>
   {% endif %}
 
-  <!-- 추천 제품 -->
   {% if product_cards %}
-  <h2 id="sec-products" class="section"><a class="anchor" href="#sec-products">추천 제품</a></h2>
+  <span id="anc-products"></span>
+  <h2 class="section"><a class="anchor" href="#anc-products">추천 제품</a></h2>
   <div class="cards">
     {% for p in product_cards %}
       <div class="card">
@@ -103,9 +90,9 @@
   </div>
   {% endif %}
 
-  <!-- 출처 -->
   {% if sources %}
-  <h2 id="sec-sources" class="section"><a class="anchor" href="#sec-sources">출처</a></h2>
+  <span id="anc-sources"></span>
+  <h2 class="section"><a class="anchor" href="#anc-sources">출처</a></h2>
   <ul class="src-list">
     {% for s in sources %}
       <li><a href="{{ s.url }}" target="_blank" rel="noopener">{{ s.title or s.url }}</a></li>
@@ -114,23 +101,6 @@
   {% endif %}
 </div>
 
-<!-- 부드러운 스크롤 폴백 (모든 브라우저에서 확실히) -->
-<script>
-  (function(){
-    // 모든 #앵커 링크 클릭 시 해당 섹션으로 스크롤
-    var anchors = document.querySelectorAll('a[href^="#"]');
-    for (var i=0;i<anchors.length;i++){
-      anchors[i].addEventListener('click', function(e){
-        var id = this.getAttribute('href');
-        var tgt = document.querySelector(id);
-        if (tgt){
-          e.preventDefault();
-          try { tgt.scrollIntoView({behavior:'smooth', block:'start'}); }
-          catch(_) { window.location.hash = id; }
-        }
-      }, false);
-    }
-  })();
-</script>
+<!-- 주의: WP/블로거가 <script>를 종종 제거하므로, JS는 전혀 사용하지 않음 -->
 </body>
 </html>
