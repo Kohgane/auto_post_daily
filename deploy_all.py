@@ -13,6 +13,8 @@ def main():
     post = None
     wp_link = None
     blogger_link = None
+    wp_len = 0
+    blog_len = 0
 
     try:
         # ← 여기서 import 해야, import 에러도 우리가 잡아서 실패 텔을 보냄
@@ -53,34 +55,54 @@ def main():
         if len_blogger < min_len:
             errors.append(f"LEN_GUARD: blogger_text_len={len_blogger} < {min_len}")
 
-        # ⑤ 게시 (WP/Blogger)
+        # 1) WordPress 게시
         try:
-            from publishers.wp_rest import publish as wp_publish
-            wp_url = os.environ.get("WP_SITE_URL")
-            wp_user = os.environ.get("WP_USERNAME")
-            wp_app  = os.environ.get("WP_APP_PASSWORD")
-            if APPLY and wp_url and wp_user and wp_app:
-                res = wp_publish(wp_url, wp_user, wp_app, post["title"], html_out_wp, status="publish")
-                wp_link = res.get("link")
-                print("[WP] Posted:", wp_link)
-            else:
-                print("[WP] SKIPPED (APPLY=false or missing creds)")
+            res_wp = wp_publish(
+                os.environ.get("WP_SITE_URL"),
+                os.environ.get("WP_USERNAME"),
+                os.environ.get("WP_APP_PASSWORD"),
+                post["title"],
+                html_out_wp,              # WP에 실제로 보낸 본문
+                status="publish",
+                category_id=os.environ.get("WP_CATEGORY_ID"),
+           )
+            wp_url = (res_wp or {}).get("link")
+            print("[WP] Posted:", wp_url)
+            wp_len = _text_len(html_out_wp)
         except Exception as e:
-            errors.append(f"WP: {e}")
-            print("[WP] ERROR", e, file=sys.stderr)
+            print("[WP] ERROR", e)
 
+        # 2) Blogger 게시
         try:
-            from publishers.blogger_v3 import publish as blogger_publish
-            blog_id = os.environ.get("BLOGGER_BLOG_ID")
-            if APPLY and blog_id:
-                resb = blogger_publish(blog_id, post["title"], html_out_blogger, is_draft=False)
-                blogger_link = resb.get("url")
-                print("[Blogger] Posted:", blogger_link)
-            else:
-                print("[Blogger] SKIPPED (APPLY=false or missing BLOGGER_BLOG_ID)")
+            if os.environ.get("BLOGGER_BLOG_ID") and os.environ.get("BLOGGER_PUBLISH","true").lower()=="true":
+                res_b = blogger_publish(
+                    os.environ.get("BLOGGER_BLOG_ID"),
+                    post["title"],
+                    html_out_blogger,     # Blogger에 실제로 보낸 본문
+                    is_draft=False,
+                    labels=[category] if category else None
+                )
+                blog_url = (res_b or {}).get("url")
+                print("[Blogger] Posted:", blog_url)
+                blog_len = _text_len(html_out_blogger)
         except Exception as e:
-            errors.append(f"Blogger: {e}")
-            print("[Blogger] ERROR", e, file=sys.stderr)
+            print("[Blogger] ERROR", e)
+
+        # 3) 성공 알림(길이 숫자 '직접' 삽입해서 전송)
+        lines = [
+            f"✅ AutoPoster Success",
+            f"Category: {category}",
+            f"Title: {post['title']}",
+            f"WP: {wp_url or '-'}",
+            f"Blogger: {blog_url or '-'}",
+            f"[Len] WP={wp_len} / Blogger={blog_len}",
+        ]
+        # utils.notifier 가 있다면 그걸 사용, 없다면 텔/메일 직접 호출
+        try:
+            notify_telegram("\n".join(lines))
+            notify_email("AutoPoster Success", "\n".join(lines))
+        except Exception as e:
+            print("[Notify] WARN", e)
 
     except Exception:
         
