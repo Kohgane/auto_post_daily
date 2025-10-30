@@ -4,10 +4,36 @@ from datetime import datetime
 from jinja2 import Environment, FileSystemLoader
 from bs4 import BeautifulSoup as BS
 from crawler.generic_crawler import crawl_sources  # ← 이 줄 추가
-
+import requests
+from bs4 import BeautifulSoup as BS
+from services.cloudi import upload_remote   # 이미 있는 경우 유지
 from services.recommender import recommend_products
 from utils.notifier import notify_success, notify_error
+import json, base64
+from google.cloud import translate_v2 as translate
 
+def _gcp_creds_from_env():
+    c = os.getenv("GCP_CREDENTIALS_JSON_B64")
+    if not c: return None
+    try:
+        return json.loads(base64.b64decode(c))
+    except Exception:
+        return None
+
+_translate_client = None
+def translate_to_ko(text: str) -> str:
+    global _translate_client
+    if not text: return ""
+    try:
+        if _translate_client is None:
+            creds = _gcp_creds_from_env()
+            if not creds: return ""
+            _translate_client = translate.Client(credentials=translate.Client.from_service_account_info(creds)._credentials)
+        res = _translate_client.translate(text, target_language="ko")
+        return res.get("translatedText") or ""
+    except Exception:
+        return ""
+        
 # ---------- 제목/슬러그 ----------
 def _slugify(s: str) -> str:
     s = (s or "").strip().lower()
@@ -16,10 +42,27 @@ def _slugify(s: str) -> str:
     s = re.sub(r"-+", "-", s).strip("-")
     return s or "post"
 
+HEADERS = {"User-Agent":"Mozilla/5.0"}
+
+def _og_image(url: str) -> str:
+    try:
+        r = requests.get(url, timeout=8, headers=HEADERS)
+        if not r.ok: return ""
+        s = BS(r.text, "html.parser")
+        m = s.find("meta", property="og:image") or s.find("meta", attrs={"name":"twitter:image"})
+        if m: return (m.get("content") or "").strip()
+    except Exception:
+        pass
+    return ""
+
+def _clean_site_suffix(s: str) -> str:
+    # " ... | The Verge" / " ... - The Verge" 꼬리 제거
+    return re.sub(r"\s*[\|\-–—]\s*[A-Z][A-Za-z0-9 ]{2,}$", "", (s or "").strip())
+
 def _auto_title(category: str, topic_title: str, style: str = None) -> str:
-    cat = (category or "auto").capitalize()
-    topic_title = (topic_title or "").strip()
-    style = (style or os.getenv("TITLE_STYLE") or "category-first").lower()
+    cat = (category or "auto").strip().capitalize()
+    topic_title = _clean_site_suffix(topic_title or "")
+    style = (style or os.getenv("TITLE_STYLE") or "topic-first").lower()
     if topic_title:
         return f"{topic_title} — {cat}" if style == "topic-first" else f"{cat} — {topic_title}"
     return f"{cat} — What Matters Now"
@@ -41,8 +84,25 @@ def summarize_kr(crawled):
     return "오늘의 핵심만 간단히 정리했습니다."
 
 def pick_hero_and_gallery(crawled):
-    return ("", [])  # (hero_image_url, [gallery...])
-
+    imgs=[]
+    # 1순위: 크롤에서 넘어온 image 필드
+    for it in (crawled or []):
+        u = (it.get("image") or "").strip()
+        if u: imgs.append(u)
+    # 2순위: 각 출처 페이지에서 og:image 추출
+    if not imgs:
+        for it in (crawled or [])[:8]:
+            u = _og_image(it.get("url") or "")
+            if u: imgs.append(u)
+    # Cloudinary 업로드 폴백
+    up=[]
+    for u in imgs[:6]:
+        cdn = upload_remote(u)
+        up.append(cdn or u)
+    hero = up[0] if up else ""
+    gallery = up[1:] if len(up)>1 else []
+    return hero, gallery
+    
 # ---------- 메인 빌더 ----------
 def build_post(category: str, cfg: dict):
     cat = (category or "auto").strip().lower()
@@ -77,6 +137,8 @@ def build_post(category: str, cfg: dict):
             all_text = "\n".join([it.get("text","") for it in crawled])
             summary_en = _brief(all_text, 900)   # 보수적으로 더 길게
             summary_kr = summary_en
+            summary_en = _brief(all_text, 650)
+            summary_kr = translate_to_ko(summary_en) or summary_en  # 번역 실패 시 영어 유지
             
     # 2) 히어로/갤러리
     hero, gallery = pick_hero_and_gallery(crawled)
