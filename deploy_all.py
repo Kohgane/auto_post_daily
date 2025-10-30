@@ -83,11 +83,20 @@ def main():
             print("[Blogger] ERROR", e, file=sys.stderr)
 
     except Exception:
+        
         # import 에러를 포함한 모든 예외를 회수
         errors.append("TOPLEVEL:\n" + traceback.format_exc())
-    
+        from bs4 import BeautifulSoup as BS
+
+        def _text_len(html):
+            return len(BS(html or "", "html.parser").get_text(" ", strip=True))
+
+        # ... (WP 게시 성공 후)
         os.environ["LAST_WP_LEN"] = str(_text_len(html_out_wp))
+
+        # ... (Blogger 게시 성공 후)
         os.environ["LAST_BLOGGER_LEN"] = str(_text_len(html_out_blogger))
+        
         notify_success([f"Category: {category}",
                         f"Title: {post['title']}",
                         f"WP: {wp_url or '-'}",
