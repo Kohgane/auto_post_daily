@@ -72,7 +72,6 @@ def main():
                     wp_site, wp_user, wp_app,
                     post["title"], html_out_wp,
                     status="publish",
-                    category_id=os.environ.get("WP_CATEGORY_ID"),
                 )
                 wp_url = (res_wp or {}).get("link")
                 print("[WP] Posted:", wp_url)
