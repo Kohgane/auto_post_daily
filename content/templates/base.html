@@ -41,20 +41,36 @@
 
   <!-- 토막 앵커: WP/블로거가 h2 내부 앵커를 가끔 건드려서, 섹션 앞에 빈 span 앵커를 별도로 둔다 -->
   {% if hero_image_url %}
-  <!-- Hero with full overlay anchor (Blogger-safe) -->
-  <div class="hero" style="position:relative;display:block;max-width:100%;margin:0 0 16px 0;">
-    <!-- 이미지 자체 -->
-    <img src="{{ hero_image_url }}" alt="" loading="lazy" decoding="async"
+  <!-- === HERO (Blogger-safe v2) === -->
+  <div class="hero"
+       style="position:relative;display:block;max-width:100%;margin:0 0 16px 0;line-height:0;">
+    <!-- 1) 원본 이미지 (Blogger가 재가공해도 OK) -->
+    <img src="{{ hero_image_url }}" alt=""
+         loading="lazy" decoding="async"
          style="display:block;width:100%;height:auto;border:0;max-width:100%;" />
 
-    <!-- 전면 오버레이 앵커: 이미지 전체 클릭 가능 -->
+    <!-- 2) 전면 오버레이 앵커: 이미지 전체 클릭 가능 (style 인라인 + z-index 강제) -->
     <a href="#anc-summary"
-       style="position:absolute;inset:0;display:block;cursor:pointer;text-indent:-9999px;overflow:hidden;"
-       title="요약으로 이동">요약으로 이동</a>
+       title="요약으로 이동"
+       style="position:absolute;left:0;top:0;right:0;bottom:0;
+              display:block;cursor:pointer;text-indent:-9999px;overflow:hidden;
+              z-index:9;">
+       요약으로 이동
+    </a>
+
+    <!-- 3) 내부에 직접 앵커가 필요한 환경 대비 (일부 템플릿/리더 호환) -->
+    <div style="position:absolute;left:8px;bottom:8px;z-index:10;">
+      <a href="#anc-summary"
+         style="display:inline-block;background:rgba(0,0,0,.35);
+                color:#fff;font:600 12px/1.2 system-ui, -apple-system, Segoe UI, Roboto, Arial;
+                padding:6px 8px;border-radius:6px;cursor:pointer;text-decoration:none;">
+        요약 보기
+      </a>
+    </div>
   </div>
   {% endif %}
 
-  <!-- TOC(손모양) -->
+  <!-- TOC -->
   <nav class="toc" style="margin:8px 0;">
     <a href="#anc-summary" style="cursor:pointer;margin-right:12px;">요약 Summary</a>
     {% if gallery and gallery|length > 0 %}<a href="#anc-gallery" style="cursor:pointer;margin-right:12px;">이미지</a>{% endif %}
@@ -62,12 +78,14 @@
     {% if sources and sources|length > 0 %}<a href="#anc-sources" style="cursor:pointer;">출처</a>{% endif %}
   </nav>
 
-  <!-- 이중 앵커: 일부 템플릿/파서 호환성 확보 -->
-  <a name="anc-summary"></a>
-  <span id="anc-summary"></span>
+  <!-- 점프 대상: 이중 앵커 (id + name) -->
+  <a name="anc-summary"></a><span id="anc-summary"></span>
   <h2 class="section" style="margin-top:12px;">
     <a href="#anc-summary" style="cursor:pointer;text-decoration:none;color:inherit;">요약 Summary</a>
   </h2>
+    <h2 class="section" style="margin-top:12px;">
+      <a href="#anc-summary" style="cursor:pointer;text-decoration:none;color:inherit;">요약 Summary</a>
+    </h2>
   <p>{{ summary_en }}</p>
   <p>{{ summary_kr }}</p>
 
