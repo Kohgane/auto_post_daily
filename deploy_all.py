@@ -95,6 +95,7 @@ def main():
                         post["title"],
                         html_out_wp,
                         status="publish",
+                         hero_image_url=post.get("hero_image_url")  # ★ 추가
                     )
                     wp_link = (res_wp or {}).get("link") or "-"
                     print("[WP] Posted:", wp_link)
