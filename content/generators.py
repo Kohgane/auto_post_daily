@@ -47,16 +47,42 @@ def _slugify(s: str) -> str:
 
 HEADERS = {"User-Agent":"Mozilla/5.0"}
 
-def _og_image(url: str) -> str:
+def _first_img_src(html_text: str) -> str | None:
+    if not html_text:
+        return None
     try:
-        r = requests.get(url, timeout=8, headers=HEADERS)
-        if not r.ok: return ""
-        s = BS(r.text, "html.parser")
-        m = s.find("meta", property="og:image") or s.find("meta", attrs={"name":"twitter:image"})
-        if m: return (m.get("content") or "").strip()
+        img = BS(html_text, "html.parser").find("img")
+        return img.get("src") if img and img.get("src") else None
     except Exception:
-        pass
-    return ""
+        return None
+
+def _og_image_from_sources(sources: list[dict]) -> str | None:
+    # 네가 크롤링시 수집한 각 소스(dict)에 meta/og:image 있으면 꺼내는 로직
+    for s in (sources or []):
+        og = (s.get("og") or {})
+        if og.get("image"):
+            return og["image"]
+    return None
+
+def _cloudinary_upload(url: str) -> str | None:
+    # 선택: CLOUDINARY_* 가 있을 때만 업로드 (없으면 원본 유지)
+    try:
+        cn = os.getenv("CLOUDINARY_CLOUD_NAME")
+        ak = os.getenv("CLOUDINARY_API_KEY")
+        sk = os.getenv("CLOUDINARY_API_SECRET")
+        if not (cn and ak and sk and url):
+            return None
+        # 최소 의존: 직접 업로드 엔드포인트 호출
+        import hashlib, time, requests
+        ts = str(int(time.time()))
+        payload = {"file": url, "upload_preset": "ml_default", "timestamp": ts, "api_key": ak}
+        # 사전 세팅한 unsigned preset이 있다면 위만으로 충분. 없다면 signed 필요(여기선 생략).
+        r = requests.post(f"https://api.cloudinary.com/v1_1/{cn}/image/upload", data=payload, timeout=20)
+        if r.ok:
+            return (r.json() or {}).get("secure_url")
+    except Exception:
+        return None
+    return None
 
 def pick_hero_and_gallery(crawled, max_gallery=5):
     # 1순위: 크롤된 항목의 image 필드
@@ -102,18 +128,6 @@ def summarize_en(crawled):
 
 def summarize_kr(crawled):
     return "오늘의 핵심만 간단히 정리했습니다."
-    
-def _first_img_src(html_text: str) -> str | None:
-    if not html_text:
-        return None
-    try:
-        soup = BS(html_text, "html.parser")
-        img = soup.find("img")
-        if img and img.get("src"):
-            return img["src"]
-    except Exception:
-        pass
-    return None
     
 # ---------- 메인 빌더 ----------
 def build_post(category: str, cfg: dict):
