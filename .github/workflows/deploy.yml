@@ -51,6 +51,14 @@ jobs:
             curl -sS -I "$WP_SITE_URL/wp-json/wp/v2" || true
           fi
 
+      - name: Sanity env (Blogger)
+        run: |
+          echo "BLOGGER_BLOG_ID=${#BLOGGER_BLOG_ID} chars"
+          echo "BLOGGER_CLIENT_ID=${#BLOGGER_CLIENT_ID} chars"
+          echo "BLOGGER_CLIENT_SECRET=${#BLOGGER_CLIENT_SECRET} chars"
+          echo "BLOGGER_REFRESH_TOKEN=${#BLOGGER_REFRESH_TOKEN} chars"
+        shell: bash
+
       - name: Show env (debug)
         env:
           BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
