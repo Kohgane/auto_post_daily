@@ -109,6 +109,8 @@ def main():
 
             # -------------------
             # 2) Blogger 게시 (플래그/자격 체크)
+            blog_url = None
+            blog_post_id = None
             try:
                 blog_id = os.environ.get("BLOGGER_BLOG_ID")
                 blogger_publish_flag = (os.environ.get("BLOGGER_PUBLISH","true").lower() == "true")
@@ -129,8 +131,11 @@ def main():
                     # href="#..." → href="POST_URL#..."
                     # h2/h3 자체 앵커에도 손커서 보장
                     if blog_url and blog_post_id:
-                        from publishers.blogger_v3 import update_post
-                        fixed_html = html_out_blogger
+                        from publishers.blogger_v3 import update_post, absolutize_anchors
+                        fixed_html = absolutize_anchors(html_out_blogger, blog_url)
+                        up = update_post(blog_id, blog_post_id, fixed_html, labels=[category] if category else None)
+                        blog_url = (up or {}).get("url") or blog_url
+                        print("[Blogger] Updated (anchors absolute):", blog_url)
 
                         # 1) 내부 프래그먼트 절대경로화
                         import re
