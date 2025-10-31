@@ -41,8 +41,6 @@ except Exception:
 
 
 HEADERS = {"User-Agent": "Mozilla/5.0 (auto_post_daily)"}
-
-
 # --------------------------------------------------------------------
 # 번역 (GCP credentials가 있으면 EN→KO, 없으면 EN 유지)
 # --------------------------------------------------------------------
@@ -74,8 +72,6 @@ def translate_to_ko(text: str) -> str:
         return (res or {}).get("translatedText") or text
     except Exception:
         return text
-
-
 # --------------------------------------------------------------------
 # 유틸
 # --------------------------------------------------------------------
@@ -103,6 +99,43 @@ def _auto_title(category: str, topic_title: str, style: str = None) -> str:
     if topic_title:
         return f"{topic_title} — {cat}" if style == "topic-first" else f"{cat} — {topic_title}"
     return f"{cat} — What Matters Now"
+    
+def _fallback_crawl_run(_crawl_run_func, wl_list, *, max_pages=60, min_chars=200, require_img=False):
+    """
+    generic_crawler.run()의 시그니처가 레포마다 달라서
+    - whitelist / allowed_domains / 위치 인자
+    3가지 방식을 순차 시도한다.
+    """
+    if _crawl_run_func is None:
+        return []
+
+    # 1) 가장 최신 스타일 (키워드: whitelist/require_img)
+    try:
+        return _crawl_run_func(
+            whitelist=wl_list,
+            max_pages=max_pages,
+            min_chars=min_chars,
+            require_img=require_img,
+        )
+    except TypeError:
+        pass
+
+    # 2) 다른 스타일 (키워드: allowed_domains/require_image)
+    try:
+        return _crawl_run_func(
+            allowed_domains=wl_list,
+            max_pages=max_pages,
+            min_chars=min_chars,
+            require_image=require_img,
+        )
+    except TypeError:
+        pass
+
+    # 3) 위치 인자 스타일 (domains, max_pages, min_chars, require_img)
+    try:
+        return _crawl_run_func(wl_list or [], max_pages, min_chars, require_img)
+    except Exception:
+        return []
 
 def _brief(txt: str, n=650) -> str:
     t = re.sub(r"\s+", " ", txt or "")
@@ -169,17 +202,14 @@ def build_post(category: str, cfg: dict):
     summary_en = _brief(all_text, 650)
     summary_kr = translate_to_ko(summary_en) if summary_en else ""
 
-    # 2) 길이 부족 → 완화 재시도
-    if _text_len(summary_en) < 900:
-        crawled_fb = _crawl_run(
-            whitelist=[d.strip() for d in (os.getenv("CRAWL_WHITELIST") or "").split(",") if d.strip()] or None,
-            max_pages=60, min_chars=200, require_img=False
-        ) if _HAS_GENERIC_CRAWLER else []
+    # 2) 길이 부족 → 완화 재시도 (시그니처 호환 래퍼 사용)
+    if _text_len(summary_en) < 900 and _HAS_GENERIC_CRAWLER:
+        wl = [d.strip() for d in (os.getenv("CRAWL_WHITELIST") or "").split(",") if d.strip()] or None
+        crawled_fb = _fallback_crawl_run(_crawl_run, wl, max_pages=60, min_chars=200, require_img=False)
         if crawled_fb:
             crawled = (crawled or []) + crawled_fb
             all_text = "\n".join([it.get("text", "") for it in crawled])
             summary_en = _brief(all_text, 650)
-            # 번역 실패시 EN 유지
             summary_kr = translate_to_ko(summary_en) if summary_en else ""
 
     # 3) 히어로/갤러리
