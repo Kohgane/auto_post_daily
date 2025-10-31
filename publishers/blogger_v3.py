@@ -88,11 +88,23 @@ def update_post(blog_id: str, post_id: str, content_html: str, labels=None):
             time.sleep(1.0 * (i + 1))
     raise last_err
 
+import re
+
 def absolutize_anchors(html: str, base_url: str) -> str:
-    """href="#frag" → href="base#frag" + 모든 a에 cursor:pointer 보장"""
+    """게시 후 최종 URL로 절대경로/클릭 강제 주입"""
     if not (html and base_url):
         return html or ""
+
+    # 0) __POST_URL__ 토큰을 최종 URL로 치환 (히어로 div/on* 이벤트용)
+    html = html.replace("__POST_URL__", base_url)
+
+    # 1) href="#frag" → href="base#frag"
     html = re.sub(r'href="#([^"]+)"', lambda m: f'href="{base_url}#{m.group(1)}"', html)
+
+    # 2) 이미지맵 area도 동일 변환
+    html = re.sub(r'href="#([^"]+)"', lambda m: f'href="{base_url}#{m.group(1)}"', html)
+
+    # 3) 모든 <a>에 손커서 보장
     def _ensure_cursor(m):
         tag = m.group(0)
         if 'style="' in tag:
@@ -100,4 +112,9 @@ def absolutize_anchors(html: str, base_url: str) -> str:
         else:
             return tag.replace("<a ", '<a style="cursor:pointer;" ')
     html = re.sub(r"<a\s+[^>]*?>", _ensure_cursor, html)
+
+    # 4) 혹시 남아 있는 data-jump-href="__POST_URL__#..." 잔여 치환
+    html = re.sub(r'data-jump-href="__POST_URL__#', f'data-jump-href="{base_url}#', html)
+
     return html
+
