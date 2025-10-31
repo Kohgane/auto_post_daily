@@ -40,23 +40,21 @@
   <div class="meta">{{ date_str }} · {{ category }}</div>
 
   <!-- 토막 앵커: WP/블로거가 h2 내부 앵커를 가끔 건드려서, 섹션 앞에 빈 span 앵커를 별도로 둔다 -->
-  <nav class="toc">
-    <a href="#anc-summary" style="cursor:pointer">요약 Summary</a>
-    {% if gallery %}<a href="#anc-gallery" style="cursor:pointer">이미지</a>{% endif %}
-    {% if product_cards %}<a href="#anc-products" style="cursor:pointer">추천 제품</a>{% endif %}
-    {% if sources %}<a href="#anc-sources" style="cursor:pointer">출처</a>{% endif %}
-  </nav>
-
   {% if hero_image_url %}
-  <!-- 요약으로 점프하는 히어로 -->
   <div class="hero">
     <a href="#anc-summary" style="display:block;cursor:pointer">
-      <img src="{{ hero_image_url }}" alt="">
+      <img src="{{ hero_image_url }}" alt="" loading="lazy" decoding="async" />
     </a>
   </div>
   {% endif %}
 
-  <!-- 섹션 앞에 ‘빈 앵커’를 먼저 배치 ▶ WP/블로거 필터에 안전 -->
+  <nav class="toc">
+    <a href="#anc-summary" style="cursor:pointer">요약 Summary</a>
+    {% if gallery and gallery|length > 0 %}<a href="#anc-gallery" style="cursor:pointer">이미지</a>{% endif %}
+    {% if product_cards and product_cards|length > 0 %}<a href="#anc-products" style="cursor:pointer">추천 제품</a>{% endif %}
+    {% if sources and sources|length > 0 %}<a href="#anc-sources" style="cursor:pointer">출처</a>{% endif %}
+  </nav>
+
   <span id="anc-summary"></span>
   <h2 class="section"><a href="#anc-summary" style="cursor:pointer">요약 Summary</a></h2>
   <p>{{ summary_en }}</p>
