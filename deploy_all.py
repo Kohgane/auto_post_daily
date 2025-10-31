@@ -172,4 +172,9 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception:
+        import traceback
+        notify_error([f"TOPLEVEL:\n{traceback.format_exc()}"])
+        raise
