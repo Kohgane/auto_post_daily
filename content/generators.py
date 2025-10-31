@@ -81,6 +81,32 @@ def _slugify(s: str) -> str:
     s = re.sub(r"\s+", "-", s)
     s = re.sub(r"-+", "-", s).strip("-")
     return s or "post"
+    
+def _slug_id(s: str) -> str:
+    s = (s or "").strip().lower()
+    s = re.sub(r"[^a-z0-9\- ]+", "", s)
+    s = re.sub(r"\s+", "-", s)
+    s = re.sub(r"-+", "-", s).strip("-")
+    return s or "sec"
+
+def _auto_anchorize_headings(html: str) -> str:
+    """본문의 h2/h3에 id & 자기 자신을 앵커링크로 바꿔 '문단 클릭 → 이동'과 손모양 보장"""
+    try:
+        soup = BS(html or "", "html.parser")
+        for tag in soup.find_all(["h2", "h3"]):
+            txt = tag.get_text(" ", strip=True)
+            if not txt:
+                continue
+            hid = tag.get("id") or _slug_id(txt)
+            tag["id"] = hid
+            a = soup.new_tag("a", href=f"#{hid}")
+            a["style"] = "cursor:pointer;text-decoration:none;color:inherit;"
+            a.string = txt
+            tag.clear()
+            tag.append(a)
+        return str(soup)
+    except Exception:
+        return html
 
 def _text_len(html: str) -> int:
     try:
@@ -189,7 +215,35 @@ def pick_hero_and_gallery(crawled: list[dict], max_gallery=5):
     gallery = out[1: max_gallery + 1] if len(out) > 1 else []
     return hero, gallery
 
+def _ensure_product_images(cards: list, crawled_sources: list) -> list:
+    """product_cards[i].image 비었거나 깨지면 og:image→Cloudinary로 보강"""
+    if not cards:
+        return []
+    # 1) 소스별 og 이미지 인덱스
+    og_img = None
+    for s in crawled_sources or []:
+        og = (s.get("og") or {})
+        if og.get("image"):
+            og_img = og["image"]; break
 
+    fixed = []
+    for it in cards:
+        img = (it.get("image") or "").strip()
+        if not img and og_img:
+            cdn = _cloudinary_upload_url(og_img) or og_img
+            it["image"] = cdn
+        elif img:
+            # 가벼운 가용성 체크(실패 무시)
+            try:
+                r = requests.head(img, timeout=5, allow_redirects=True)
+                if r.status_code >= 400 and og_img:
+                    cdn = _cloudinary_upload_url(og_img) or og_img
+                    it["image"] = cdn
+            except Exception:
+                pass
+        fixed.append(it)
+    return fixed
+    
 # --------------------------------------------------------------------
 # 메인 빌더
 # --------------------------------------------------------------------
@@ -226,7 +280,8 @@ def build_post(category: str, cfg: dict):
     # 6) 제품카드 (모든 주제, 음악/영화는 굿즈/소품을 리코멘더가 판단)
     region = os.getenv("REGION") or "KR"
     product_cards = _recommend_products(cat, crawled, topic={"title": topic_title}, region=region, limit=8) or []
-
+    product_cards = _ensure_product_images(product_cards, crawled)  # ★ 추가
+    
     # 7) 템플릿 렌더
     tpl_dir = os.path.join(os.path.dirname(__file__), "templates")
     env = Environment(loader=FileSystemLoader(tpl_dir))
@@ -246,6 +301,8 @@ def build_post(category: str, cfg: dict):
         kbeauty_ings=[],
         fashion_care=[],
     )
+    
+    html_out = _auto_anchorize_headings(html_out)  # ★ 추가
 
     # 8) 보정: 템플릿에서 이미지가 추가/정리되었을 경우, 히어로 재추출(없을 때만)
     if not hero_image_url:
@@ -258,7 +315,6 @@ def build_post(category: str, cfg: dict):
         "html": html_out,
         "hero_image_url": hero_image_url
     }
-
 
 # --------------------------------------------------------------------
 # (선택) 단독 실행 점검
