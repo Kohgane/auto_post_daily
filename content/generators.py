@@ -103,6 +103,18 @@ def summarize_en(crawled):
 def summarize_kr(crawled):
     return "오늘의 핵심만 간단히 정리했습니다."
     
+def _first_img_src(html_text: str) -> str | None:
+    if not html_text:
+        return None
+    try:
+        soup = BS(html_text, "html.parser")
+        img = soup.find("img")
+        if img and img.get("src"):
+            return img["src"]
+    except Exception:
+        pass
+    return None
+    
 # ---------- 메인 빌더 ----------
 def build_post(category: str, cfg: dict):
     cat = (category or "auto").strip().lower()
@@ -180,12 +192,15 @@ def build_post(category: str, cfg: dict):
         kbeauty_ings=[],
         fashion_care=[],
     )
+    
+    hero = _first_img_src(html_out)
 
     return {
         "category": cat,
         "title": final_title,
         "slug": final_slug,
-        "html": html_out
+        "html": html_out,
+        "hero_image_url": hero
     }
 
 # ---------- 단독 실행용 (Runner에서 바로 확인 가능) ----------
