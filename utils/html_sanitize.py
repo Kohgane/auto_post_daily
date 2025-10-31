@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 import re
-from bs4 import BeautifulSoup as BS
 import bleach
+from bs4 import BeautifulSoup as BS
 
 ALLOWED_TAGS = [
     "p","br","hr","strong","em","b","i","u","blockquote","code","pre","ul","ol","li",
@@ -19,33 +20,40 @@ ALLOWED_ATTRS = {
 }
 ALLOWED_PROTOCOLS = ["http","https","mailto"]
 
-def sanitize_html(html: str) -> str:
+def strip_scripts(src: str) -> str:
+    """<script>…</script> 제거만 수행. 인자 이름은 src 로 고정."""
+    if not src:
+        return ""
+    s = re.sub(r"<script\b[^>]*>.*?</script>", "", src, flags=re.IGNORECASE|re.DOTALL)
+    return s
+
+def replace_adsense_with_shortcode(src: str) -> str:
+    """
+    adsbygoogle 블록을 [adsense] 숏코드로 치환.
+    - 인자 이름은 src 로 고정. 절대 전역 'html' 참조하지 않음.
+    """
+    if not src:
+        return ""
+    out = re.sub(r"<ins class=\"adsbygoogle\".*?</ins>\s*", "[adsense]", src, flags=re.IGNORECASE|re.DOTALL)
+    # 남아있는 <script>는 치환하지 않고 strip_scripts에서 제거됨
+    return out
+
+def sanitize_html(src: str) -> str:
+    if not src:
+        return ""
     return bleach.clean(
-        html or "",
+        src,
         tags=ALLOWED_TAGS,
         attributes=ALLOWED_ATTRS,
         protocols=ALLOWED_PROTOCOLS,
         strip=False
     )
+
+def text_len(src: str) -> int:
+    try:
+        return len(BS(src or "", "html.parser").get_text(" ", strip=True))
+    except Exception:
+        return 0
     
 _SCRIPT_RE = re.compile(r"<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>", re.IGNORECASE | re.DOTALL)
 _ADSENSE_RE = re.compile(r'<ins\s+class="adsbygoogle"[^>]*>.*?<\/ins>\s*', re.IGNORECASE | re.DOTALL)
-
-def strip_scripts(html: str) -> str:
-    if not isinstance(html, str):
-        return ""
-    # script 제거
-    html = _SCRIPT_RE.sub("", html)
-    return html
-
-def replace_adsense_with_shortcode(html: str) -> str:
-    if not isinstance(html, str):
-        return ""
-    # adsense ins 태그 → [adsense]
-    return _ADSENSE_RE.sub("[adsense]", html)
-
-def text_len(html: str) -> int:
-    try:
-        return len(BS(html or "", "html.parser").get_text(" ", strip=True))
-    except Exception:
-        return len(html or "")
