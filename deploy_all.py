@@ -45,7 +45,6 @@ def main():
             raise RuntimeError("BUILD_RETURN_EMPTY")
 
         html_raw = (post.get("html") if isinstance(post, dict) else "") or ""
-        if isinstance(post, dict) else ""
             
         # ③ 채널별 정제
         html_out_wp = replace_adsense_with_shortcode(strip_scripts(html_raw))
