@@ -114,7 +114,15 @@ def main():
             try:
                 blog_id = os.environ.get("BLOGGER_BLOG_ID")
                 blogger_publish_flag = (os.environ.get("BLOGGER_PUBLISH","true").lower() == "true")
-                if blog_id and blogger_publish_flag:
+
+                # 환경 체크를 명확히 로그
+                if not blog_id:
+                    errors.append("Blogger: BLOGGER_BLOG_ID missing")
+                if not blogger_publish_flag:
+                    errors.append("Blogger: BLOGGER_PUBLISH=false")
+
+                if blog_id and blogger_publish_flag and not errors:
+                    # --- 2-1. 1차 insert ---
                     res_b = blogger_publish(
                         blog_id,
                         post["title"],
@@ -127,52 +135,15 @@ def main():
                     print("[Blogger] Posted:", blog_url)
                     blog_len = _text_len(html_out_blogger)
 
-                    # ======== ★ 블로거 절대경로 앵커 보정 ========
-                    # href="#..." → href="POST_URL#..."
-                    # h2/h3 자체 앵커에도 손커서 보장
+                    # --- 2-2. 절대경로 앵커 보정 → update ---
                     if blog_url and blog_post_id:
                         from publishers.blogger_v3 import update_post, absolutize_anchors
                         fixed_html = absolutize_anchors(html_out_blogger, blog_url)
                         up = update_post(blog_id, blog_post_id, fixed_html, labels=[category] if category else None)
                         blog_url = (up or {}).get("url") or blog_url
                         print("[Blogger] Updated (anchors absolute):", blog_url)
-
-                        # 1) 내부 프래그먼트 절대경로화
-                        import re
-                        def _abs_anchor(m):
-                            frag = m.group(1)
-                            return f'href="{blog_url}#{frag}"'
-                        fixed_html = re.sub(r'href="#([^"]+)"', _abs_anchor, fixed_html)
-
-                        # 2) 섹션 헤더 내 <a>에 손커서 강제 (style 없거나 cursor 없으면 추가)
-                        def _ensure_cursor(a_tag):
-                            # style 이미 있으면 cursor 없을 때만 추가
-                            if 'style="' in a_tag:
-                                if "cursor:" not in a_tag:
-                                    return a_tag.replace('style="', 'style="cursor:pointer; ')
-                                return a_tag
-                            else:
-                                return a_tag.replace("<a ", '<a style="cursor:pointer;" ')
-                        fixed_html = re.sub(r"<a\s+([^>]*href=\"[^\"]+\"[^>]*)>", lambda m: _ensure_cursor("<a "+m.group(1)+">"), fixed_html)
-
-                        # 3) 히어로 이미지 부모가 <a> 훼손되는 테마 대비, 오버레이 앵커 한 번 더 보장
-                        if '#anc-summary' in fixed_html and 'hero' in fixed_html:
-                            # 이미 오버레이가 있어도 문제 없음(중복 안전)
-                            fixed_html = fixed_html.replace(
-                                '</div>\n{% endif %}',  # 템플릿 마커가 없다면 무시됨
-                                '<a href="'+blog_url+'#anc-summary" style="position:absolute;left:0;top:0;right:0;bottom:0;display:block;cursor:pointer;text-indent:-9999px;overflow:hidden;z-index:9;"></a></div>\n{% endif %}'
-                            )
-
-                        up = update_post(blog_id, blog_post_id, fixed_html, labels=[category] if category else None)
-                        blog_url = (up or {}).get("url") or blog_url
-                        print("[Blogger] Updated (anchors absolute):", blog_url)
-                    # ======== /보정 ========
-
-                else:
-                    if not blog_id:
-                        errors.append("Blogger: BLOGGER_BLOG_ID missing")
-                    elif blogger_publish_flag:
-                        errors.append("Blogger: BLOGGER_PUBLISH=false")
+                    else:
+                        errors.append("Blogger: post id/url missing after insert")
             except Exception as e:
                 print("[Blogger] ERROR", e)
                 errors.append(f"Blogger: {e}")
