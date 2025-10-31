@@ -30,6 +30,7 @@ def publish(blog_id: str, title: str, content_html: str, is_draft: bool=False, l
         raise RuntimeError("BLOGGER_OAUTH_MISSING")
     service = build("blogger", "v3", credentials=creds, cache_discovery=False)
     body = {"kind": "blogger#post", "title": title, "content": content_html}
-    if labels:  # ★ 추가
+    if labels:
         body["labels"] = labels
-    return service.posts().insert(blogId=blog_id, isDraft=is_draft, body=body).execute()
+    # ★ fetchImages=True → 외부 이미지를 Blogger에 자동 업로드
+    return service.posts().insert(blogId=blog_id, isDraft=is_draft, fetchImages=True, body=body).execute()
