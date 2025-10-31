@@ -41,29 +41,34 @@
 
   <!-- 토막 앵커: WP/블로거가 h2 내부 앵커를 가끔 건드려서, 섹션 앞에 빈 span 앵커를 별도로 둔다 -->
   {% if hero_image_url %}
-  <!-- === HERO (Blogger-safe v3) === -->
-  <div class="hero" style="position:relative;display:block;max-width:100%;margin:0 0 16px 0;line-height:0;">
+  <!-- === HERO (Blogger hardening: anchor + overlay + map + onclick + absolute-token) === -->
+  <div class="hero"
+       data-jump-href="__POST_URL__#anc-summary"
+       onclick="var u=this.getAttribute('data-jump-href'); if(u){location.href=u;}"
+       role="link" tabindex="0"
+       onkeypress="if(event.key==='Enter'){var u=this.getAttribute('data-jump-href'); if(u){location.href=u;}}"
+       style="position:relative;display:block;max-width:100%;margin:0 0 16px 0;line-height:0;cursor:pointer;">
 
-    <!-- 1) 이미지 자체를 앵커로 래핑 (Blogger가 재래핑해도 보통 보존됨) -->
-    <a href="#anc-summary" title="요약으로 이동" style="display:block;cursor:pointer;border:0;outline:none;">
-      <img src="{{ hero_image_url }}" alt="" loading="lazy" decoding="async" usemap="#hero-map"
-           style="display:block;width:100%;height:auto;border:0;max-width:100%;" />
+    <!-- 1) 초기엔 상대 앵커, 게시 후 절대경로로 치환됨 -->
+    <a href="#anc-summary" title="요약으로 이동"
+       style="display:block;cursor:pointer;border:0;outline:none;">
+      <img src="{{ hero_image_url }}" alt=""
+           loading="lazy" decoding="async" usemap="#hero-map"
+           style="display:block;width:100%;height:auto;border:0;max-width:100%;cursor:pointer;" />
     </a>
 
-    <!-- 2) 전면 오버레이 앵커(이중 안전장치): 재래핑/스타일 변형시도 커버 -->
-    <a href="#anc-summary"
-       title="요약으로 이동"
-       style="position:absolute;left:0;top:0;right:0;bottom:0;
-              display:block;cursor:pointer;text-indent:-9999px;overflow:hidden;z-index:9;">
+    <!-- 2) 전면 오버레이 앵커 -->
+    <a href="#anc-summary" title="요약으로 이동"
+       style="position:absolute;left:0;top:0;right:0;bottom:0;display:block;cursor:pointer;text-indent:-9999px;overflow:hidden;z-index:9;">
        요약으로 이동
     </a>
-    <!-- 3) 이미지맵 폴백: Blogger가 앵커를 망가뜨려도 클릭 존 유지 -->
+
+    <!-- 3) 이미지맵 폴백(템플릿이 a를 망가뜨려도 클릭 영역 유지) -->
     <map name="hero-map">
-      <!-- 좌표는 큰 직사각형으로 전체 클릭 커버 -->
       <area shape="rect" coords="0,0,10000,10000" href="#anc-summary" alt="요약으로 이동" />
     </map>
 
-    <!-- 3) 눈에 보이는 버튼 폴백 (모바일/리더/특정 테마에서 확실히 점프) -->
+    <!-- 4) 눈에 보이는 버튼 폴백 -->
     <div style="position:absolute;left:8px;bottom:8px;z-index:10;">
       <a href="#anc-summary"
          style="display:inline-block;background:rgba(0,0,0,.35);
@@ -83,10 +88,8 @@
     {% if sources and sources|length > 0 %}<a href="#anc-sources" style="cursor:pointer;">출처</a>{% endif %}
   </nav>
 
-  <!-- 점프 타겟: name + id + 중복 앵커(일부 리더/모바일 템플릿 호환) -->
-  <a name="anc-summary"></a>
-  <span id="anc-summary"></span>
-  <div id="anc-summary-dup"></div>
+  <!-- 점프 타겟(모바일/리더 호환 위해 중복 배치) -->
+  <a name="anc-summary"></a><span id="anc-summary"></span><div id="anc-summary-dup"></div>
 
   <h2 class="section" style="margin-top:12px;">
     <a href="#anc-summary" style="cursor:pointer;text-decoration:none;color:inherit;">요약 Summary</a>
