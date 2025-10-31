@@ -90,7 +90,7 @@ def _slug_id(s: str) -> str:
     return s or "sec"
 
 def _auto_anchorize_headings(html: str) -> str:
-    """본문의 h2/h3에 id & 자기 자신을 앵커링크로 바꿔 '문단 클릭 → 이동'과 손모양 보장"""
+    """본문의 h2/h3에 id & 자기 자신을 앵커링크로 변환 → 문단 클릭해도 점프/손모양"""
     try:
         soup = BS(html or "", "html.parser")
         for tag in soup.find_all(["h2", "h3"]):
