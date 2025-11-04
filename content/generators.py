@@ -10,7 +10,10 @@ from bs4 import BeautifulSoup as BS
 
 from jinja2 import Environment, FileSystemLoader
 # Jinja2 환경 전역 정의
-env = Environment(loader=FileSystemLoader("templates"))
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+TEMPLATE_DIR = os.path.join(BASE_DIR, "..", "templates")
+
+env = Environment(loader=FileSystemLoader(TEMPLATE_DIR))
 
 # --- 외부 의존(있으면 사용, 없으면 안전 폴백) ---
 try:
