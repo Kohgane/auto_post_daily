@@ -28,6 +28,7 @@
     .card a.btn { display:inline-block; padding:8px 10px; border:1px solid #111; border-radius:8px; text-decoration:none; color:#111; }
     .toc a { margin-right:12px; text-decoration:none; }
     .section a { text-decoration:none; color:inherit; }
+    .ad { margin:24px 0; }
   </style>
 </head>
 <body>
@@ -40,32 +41,44 @@
      role="link" tabindex="0"
      onkeypress="if(event.key==='Enter'){var u=this.getAttribute('data-jump-href'); if(u){location.href=u;}}"
      style="position:relative;display:block;max-width:100%;margin:0 16px 16px 0;line-height:0;cursor:pointer;">
-  <img src="{{ hero_image_url }}" alt=""
+  <img src="{{ hero_image_url }}" alt="{{ title }}"
        loading="lazy" decoding="async"
        style="display:block;width:100%;height:auto;border:0;max-width:100%;cursor:pointer;" />
 </div>
 {% endif %}
 
-<!-- 커서/클릭이 명확한 TOC -->
+<h1>{{ title }}</h1>
+<p><em>{{ date_str }} · {{ category }}</em></p>
+
+<!-- 상단 애드센스 -->
+<div class="ad ad-top">
+  <ins class="adsbygoogle"
+       style="display:block"
+       data-ad-client="{{ adsense.client if adsense else '' }}"
+       data-ad-slot="{{ adsense.slot if adsense else '' }}"
+       data-ad-format="auto"
+       data-full-width-responsive="true"></ins>
+</div>
+
+<!-- TOC -->
 <nav class="toc" style="margin:8px 0;">
-  {% if summary_en or summary_kr %}<a href="#anc-summary" style="cursor:pointer;margin-right:12px;">요약</a>{% endif %}
-  {% if key_points and key_points|length > 0 %}<a href="#anc-keypoints" style="cursor:pointer;margin-right:12px;">핵심 포인트</a>{% endif %}
-  {% if deep_links and deep_links|length > 0 %}<a href="#anc-deeplinks" style="cursor:pointer;margin-right:12px;">관련 링크</a>{% endif %}
-  {% if product_cards and product_cards|length > 0 %}<a href="#anc-products" style="cursor:pointer;margin-right:12px;">추천 제품</a>{% endif %}
+  {% if summary_en or summary_kr %}<a href="#anc-summary" style="cursor:pointer;">요약</a>{% endif %}
+  {% if key_points and key_points|length > 0 %}<a href="#anc-keypoints" style="cursor:pointer;">핵심 포인트</a>{% endif %}
+  {% if deep_links and deep_links|length > 0 %}<a href="#anc-deeplinks" style="cursor:pointer;">관련 링크</a>{% endif %}
+  {% if product_cards and product_cards|length > 0 %}<a href="#anc-products" style="cursor:pointer;">추천 제품</a>{% endif %}
   {% if sources and sources|length > 0 %}<a href="#anc-sources" style="cursor:pointer;">출처</a>{% endif %}
 </nav>
 
-<!-- 섹션 앵커(손모양은 a 자체에 적용됨) -->
 <a name="anc-summary" id="anc-summary"></a>
 {% if summary_en or summary_kr %}
-<h2 class="section"><a href="#anc-summary" style="cursor:pointer;text-decoration:none;color:inherit;">요약 Summary</a></h2>
+<h2 class="section"><a href="#anc-summary" style="cursor:pointer;">요약 Summary</a></h2>
 {% if summary_en %}<p>{{ summary_en }}</p>{% endif %}
 {% if summary_kr %}<p>{{ summary_kr }}</p>{% endif %}
 {% endif %}
 
 {% if key_points and key_points|length > 0 %}
 <a name="anc-keypoints" id="anc-keypoints"></a>
-<h2 class="section"><a href="#anc-keypoints" style="cursor:pointer;text-decoration:none;color:inherit;">핵심 포인트</a></h2>
+<h2 class="section"><a href="#anc-keypoints" style="cursor:pointer;">핵심 포인트</a></h2>
 <ul>
   {% for kp in key_points %}
   <li>{{ kp }}</li>
@@ -75,7 +88,7 @@
 
 {% if deep_links and deep_links|length > 0 %}
 <a name="anc-deeplinks" id="anc-deeplinks"></a>
-<h2 class="section"><a href="#anc-deeplinks" style="cursor:pointer;text-decoration:none;color:inherit;">관련 링크</a></h2>
+<h2 class="section"><a href="#anc-deeplinks" style="cursor:pointer;">관련 링크</a></h2>
 <ul>
   {% for d in deep_links %}
   <li><a href="{{ d.url }}" target="_blank" rel="noopener" style="cursor:pointer;">{{ d.title }}</a>{% if d.snippet %} — {{ d.snippet }}{% endif %}</li>
@@ -85,7 +98,7 @@
 
 {% if product_cards and product_cards|length > 0 %}
 <a name="anc-products" id="anc-products"></a>
-<h2 class="section"><a href="#anc-products" style="cursor:pointer;text-decoration:none;color:inherit;">추천 제품</a></h2>
+<h2 class="section"><a href="#anc-products" style="cursor:pointer;">추천 제품</a></h2>
 <div class="cards">
   {% for p in product_cards %}
   <div class="card">
@@ -98,15 +111,29 @@
 </div>
 {% endif %}
 
+<!-- 하단 애드센스 -->
+<div class="ad ad-bottom">
+  <ins class="adsbygoogle"
+       style="display:block"
+       data-ad-client="{{ adsense.client if adsense else '' }}"
+       data-ad-slot="{{ adsense.slot if adsense else '' }}"
+       data-ad-format="auto"
+       data-full-width-responsive="true"></ins>
+</div>
+
 {% if sources and sources|length > 0 %}
 <a name="anc-sources" id="anc-sources"></a>
-<h2 class="section"><a href="#anc-sources" style="cursor:pointer;text-decoration:none;color:inherit;">출처</a></h2>
+<h2 class="section"><a href="#anc-sources" style="cursor:pointer;">출처</a></h2>
 <ul>
   {% for s in sources %}
   <li><a href="{{ s.url }}" target="_blank" rel="noopener" style="cursor:pointer;">{{ s.title }}</a></li>
   {% endfor %}
 </ul>
 {% endif %}
+
+<script>
+  (adsbygoogle = window.adsbygoogle || []).push({});
+</script>
 
 </body>
 </html>
