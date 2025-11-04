@@ -5,7 +5,7 @@ from utils.images import to_cloudinary
 from utils.maps import embed_map
 from bs4 import BeautifulSoup
 
-# 번역기 (구글 클라우드)
+# Google Cloud Translate (optional)
 def translate_text(text, target="ko"):
     creds_b64 = os.getenv("GCP_CREDENTIALS_JSON_B64")
     if not creds_b64:
