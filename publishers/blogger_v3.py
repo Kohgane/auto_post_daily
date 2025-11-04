@@ -89,27 +89,24 @@ def update_post(blog_id: str, post_id: str, content_html: str, title: str=None, 
             time.sleep(1.0 * (i + 1))
     raise last_err
 
+import re
+
 def absolutize_anchors(html: str, base_url: str) -> str:
-    """게시 후 최종 URL로 절대경로/클릭 강제 주입"""
     if not (html and base_url):
         return html or ""
 
-    # 0) __POST_URL__ 토큰 치환
+    # 히어로 절대경로 주입
     html = html.replace("__POST_URL__", base_url)
 
-    # 1) href="#frag" → href="base#frag"
+    # 섹션 앵커를 절대경로로 고정
     html = re.sub(r'href="#([^"]+)"', lambda m: f'href="{base_url}#{m.group(1)}"', html)
 
-    # 2) 모든 <a>에 손커서 보장
+    # 모든 a 태그 손커서 보장
     def _ensure_cursor(m):
         tag = m.group(0)
         if 'style="' in tag:
             return tag if "cursor:" in tag else tag.replace('style="', 'style="cursor:pointer; ')
-        else:
-            return tag.replace("<a ", '<a style="cursor:pointer;" ')
+        return tag.replace("<a ", '<a style="cursor:pointer;" ')
     html = re.sub(r"<a\s+[^>]*?>", _ensure_cursor, html)
-
-    # 3) data-jump-href="__POST_URL__#..." 치환
-    html = re.sub(r'data-jump-href="__POST_URL__#', f'data-jump-href="{base_url}#', html)
 
     return html
