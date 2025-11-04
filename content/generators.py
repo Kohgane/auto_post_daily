@@ -9,6 +9,8 @@ from services.cloudi import upload_remote
 from bs4 import BeautifulSoup as BS
 
 from jinja2 import Environment, FileSystemLoader
+# Jinja2 환경 전역 정의
+env = Environment(loader=FileSystemLoader("templates"))
 
 # --- 외부 의존(있으면 사용, 없으면 안전 폴백) ---
 try:
@@ -338,6 +340,13 @@ def build_post(category: str, cfg: dict):
 
     # 9) 본문 내 <a><img></a> 제거(이미지 클릭 점프 OFF)
     html_out = re.sub(r'<a[^>]*>\s*(<img[^>]+>)\s*</a>', r'\1', html_out, flags=re.IGNORECASE|re.DOTALL)
+
+    return {
+            "title": final_title,
+            "html": html_out,
+            "hero_image_url": hero_image_url
+    }
+
 
 # --------------------------------------------------------------------
 # (선택) 단독 실행 점검
