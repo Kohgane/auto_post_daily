@@ -33,65 +33,77 @@
 <body>
 
 {% if hero_image_url %}
+<!-- HERO: 절대경로 클릭 (Blogger 안전) -->
 <div class="hero"
      data-jump-href="__POST_URL__"
      onclick="var u=this.getAttribute('data-jump-href'); if(u){location.href=u;}"
      role="link" tabindex="0"
      onkeypress="if(event.key==='Enter'){var u=this.getAttribute('data-jump-href'); if(u){location.href=u;}}"
-     style="position:relative;display:block;max-width:100%;margin:0 0 16px 0;line-height:0;cursor:pointer;">
+     style="position:relative;display:block;max-width:100%;margin:0 16px 16px 0;line-height:0;cursor:pointer;">
   <img src="{{ hero_image_url }}" alt=""
        loading="lazy" decoding="async"
        style="display:block;width:100%;height:auto;border:0;max-width:100%;cursor:pointer;" />
 </div>
 {% endif %}
 
+<!-- 커서/클릭이 명확한 TOC -->
 <nav class="toc" style="margin:8px 0;">
-  {% if gallery and gallery|length > 0 %}<a href="#anc-gallery" style="cursor:pointer;">이미지</a>{% endif %}
-  {% if product_cards and product_cards|length > 0 %}<a href="#anc-products" style="cursor:pointer;">추천 제품</a>{% endif %}
+  {% if summary_en or summary_kr %}<a href="#anc-summary" style="cursor:pointer;margin-right:12px;">요약</a>{% endif %}
+  {% if key_points and key_points|length > 0 %}<a href="#anc-keypoints" style="cursor:pointer;margin-right:12px;">핵심 포인트</a>{% endif %}
+  {% if deep_links and deep_links|length > 0 %}<a href="#anc-deeplinks" style="cursor:pointer;margin-right:12px;">관련 링크</a>{% endif %}
+  {% if product_cards and product_cards|length > 0 %}<a href="#anc-products" style="cursor:pointer;margin-right:12px;">추천 제품</a>{% endif %}
   {% if sources and sources|length > 0 %}<a href="#anc-sources" style="cursor:pointer;">출처</a>{% endif %}
 </nav>
 
-<!-- Summary (EN/KR) -->
-<h2 class="section">Summary</h2>
-<p>{{ summary_en }}</p>
-{% if summary_kr %}
-<h2 class="section">요약</h2>
-<p>{{ summary_kr }}</p>
+<!-- 섹션 앵커(손모양은 a 자체에 적용됨) -->
+<a name="anc-summary" id="anc-summary"></a>
+{% if summary_en or summary_kr %}
+<h2 class="section"><a href="#anc-summary" style="cursor:pointer;text-decoration:none;color:inherit;">요약 Summary</a></h2>
+{% if summary_en %}<p>{{ summary_en }}</p>{% endif %}
+{% if summary_kr %}<p>{{ summary_kr }}</p>{% endif %}
 {% endif %}
 
-{% if gallery and gallery|length > 0 %}
-<a name="anc-gallery"></a><span id="anc-gallery"></span>
-<h2 class="section">이미지</h2>
-<div class="cards">
-  {% for g in gallery %}
-  <div class="card">
-    <img src="{{ g }}" alt="">
-  </div>
+{% if key_points and key_points|length > 0 %}
+<a name="anc-keypoints" id="anc-keypoints"></a>
+<h2 class="section"><a href="#anc-keypoints" style="cursor:pointer;text-decoration:none;color:inherit;">핵심 포인트</a></h2>
+<ul>
+  {% for kp in key_points %}
+  <li>{{ kp }}</li>
   {% endfor %}
-</div>
+</ul>
+{% endif %}
+
+{% if deep_links and deep_links|length > 0 %}
+<a name="anc-deeplinks" id="anc-deeplinks"></a>
+<h2 class="section"><a href="#anc-deeplinks" style="cursor:pointer;text-decoration:none;color:inherit;">관련 링크</a></h2>
+<ul>
+  {% for d in deep_links %}
+  <li><a href="{{ d.url }}" target="_blank" rel="noopener" style="cursor:pointer;">{{ d.title }}</a>{% if d.snippet %} — {{ d.snippet }}{% endif %}</li>
+  {% endfor %}
+</ul>
 {% endif %}
 
 {% if product_cards and product_cards|length > 0 %}
-<a name="anc-products"></a><span id="anc-products"></span>
-<h2 class="section">추천 제품</h2>
+<a name="anc-products" id="anc-products"></a>
+<h2 class="section"><a href="#anc-products" style="cursor:pointer;text-decoration:none;color:inherit;">추천 제품</a></h2>
 <div class="cards">
   {% for p in product_cards %}
   <div class="card">
     {% if p.image %}<img src="{{ p.image }}" alt="">{% endif %}
     <h4>{{ p.title }}</h4>
     <div class="meta">{{ p.src|default("shop") }}</div>
-    {% if p.url %}<a class="btn" href="{{ p.url }}" target="_blank" rel="noopener">외부 링크</a>{% endif %}
+    {% if p.url %}<a class="btn" href="{{ p.url }}" target="_blank" rel="noopener" style="cursor:pointer;">외부 링크</a>{% endif %}
   </div>
   {% endfor %}
 </div>
 {% endif %}
 
 {% if sources and sources|length > 0 %}
-<a name="anc-sources"></a><span id="anc-sources"></span>
-<h2 class="section">출처</h2>
+<a name="anc-sources" id="anc-sources"></a>
+<h2 class="section"><a href="#anc-sources" style="cursor:pointer;text-decoration:none;color:inherit;">출처</a></h2>
 <ul>
   {% for s in sources %}
-  <li><a href="{{ s.url }}" target="_blank" rel="noopener">{{ s.title }}</a></li>
+  <li><a href="{{ s.url }}" target="_blank" rel="noopener" style="cursor:pointer;">{{ s.title }}</a></li>
   {% endfor %}
 </ul>
 {% endif %}
