@@ -108,14 +108,12 @@ def main():
                 errors.append(f"WP: {e}")
 
             # -------------------
-            # 2) Blogger 게시 (플래그/자격 체크)
-            # -------------------
+            # 2) Blogger 게시
             try:
                 blog_id = os.environ.get("BLOGGER_BLOG_ID")
                 blogger_publish_flag = (os.environ.get("BLOGGER_PUBLISH","true").lower() == "true")
 
                 if blog_id and blogger_publish_flag:
-                    # 2-1) insert
                     res_b = blogger_publish(
                         blog_id,
                         post["title"],
@@ -126,14 +124,13 @@ def main():
                     blog_post_id = (res_b or {}).get("id")
                     blog_url = (res_b or {}).get("url") or (res_b or {}).get("selfLink") or None
                     blog_len = _text_len(html_out_blogger)
-                    blogger_link = blog_url or "-"   # ★ blogger_link 갱신
+                    blogger_link = blog_url or "-"
                     print("[Blogger] Posted:", blog_url, " id:", blog_post_id)
 
-                    # 2-2) URL 누락 시 get()으로 재조회 (최대 3회)
+                    # URL 누락 시 재조회
                     if not blog_url and blog_post_id:
                         from publishers.blogger_v3 import _service
                         svc = _service()
-                        import time
                         for i in range(3):
                             try:
                                 got = svc.posts().get(blogId=blog_id, postId=blog_post_id, fetchImages=False).execute()
@@ -142,15 +139,14 @@ def main():
                                     break
                             except Exception:
                                 pass
-                            time.sleep(1.2 * (i+1))
                         blogger_link = blog_url or blogger_link
                         print("[Blogger] Fetched URL after get():", blog_url)
 
-                    # 2-3) 절대경로 치환 후 update(히어로 클릭 확정)
+                    # 절대경로 치환 후 update (제목 포함)
                     if blog_url and blog_post_id:
                         from publishers.blogger_v3 import update_post, absolutize_anchors
                         fixed_html = absolutize_anchors(html_out_blogger, blog_url)
-                        up = update_post(blog_id, blog_post_id, fixed_html, labels=[category] if category else None)
+                        up = update_post(blog_id, blog_post_id, fixed_html, title=post["title"], labels=[category] if category else None)
                         blog_url = (up or {}).get("url") or blog_url
                         blogger_link = blog_url or blogger_link
                         print("[Blogger] Updated (anchors absolute):", blog_url)
