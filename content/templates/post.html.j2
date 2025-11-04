@@ -1,0 +1,115 @@
+<!-- templates/post.html.j2 -->
+<div class="hero">
+  {% if hero_url %}<img src="{{ hero_url }}" alt="{{ title }}">{% endif %}
+  <h1>{{ title }}</h1>
+  {% if dek %}<p class="dek">{{ dek }}</p>{% endif %}
+  <div class="meta">
+    <span>{{ date }}</span> · <span>{{ category }}</span> · <span>{{ read_minutes }}분 소요</span>
+  </div>
+</div>
+
+<nav class="toc">
+  <ul>
+    {% for s in sections %}
+      <li><a href="#{{ s.id }}">{{ s.title }}</a></li>
+    {% endfor %}
+  </ul>
+</nav>
+
+<!-- 상단 애드센스: 모든 포스팅에 포함 -->
+<div class="ad ad-top">
+  <!-- Google AdSense -->
+  <ins class="adsbygoogle"
+       style="display:block"
+       data-ad-client="{{ adsense.client }}"
+       data-ad-slot="{{ adsense.slot }}"
+       data-ad-format="auto"
+       data-full-width-responsive="true"></ins>
+</div>
+
+<article>
+  {% for s in sections %}
+  <section id="{{ s.id }}">
+    <h2>{{ s.title }}</h2>
+    {% for p in s.paragraphs %}
+      <p class="jump" data-target="#{{ s.id }}">{{ p }}</p>
+    {% endfor %}
+
+    {% if s.image %}
+      <figure><img src="{{ s.image }}" alt="{{ s.title }}"></figure>
+    {% endif %}
+
+    {% if s.map_embed %}
+      <div class="map">{{ s.map_embed|safe }}</div>
+    {% endif %}
+
+    {% if s.products %}
+      <div class="products">
+        {% for pr in s.products %}
+          <a class="product" href="{{ pr.link }}" target="_blank" rel="nofollow sponsored">
+            <img src="{{ pr.image }}" alt="{{ pr.title }}">
+            <div class="meta">
+              <strong>{{ pr.title }}</strong>
+              <p>{{ pr.summary }}</p>
+            </div>
+          </a>
+        {% endfor %}
+      </div>
+    {% endif %}
+  </section>
+
+  {% if loop.index == 2 %}
+  <!-- 중간 애드센스: 모든 포스팅에 포함 -->
+  <div class="ad ad-mid">
+    <ins class="adsbygoogle"
+         style="display:block"
+         data-ad-client="{{ adsense.client }}"
+         data-ad-slot="{{ adsense.slot }}"
+         data-ad-format="auto"
+         data-full-width-responsive="true"></ins>
+  </div>
+  {% endif %}
+  {% endfor %}
+</article>
+
+<!-- 하단 애드센스: 모든 포스팅에 포함 -->
+<div class="ad ad-bottom">
+  <ins class="adsbygoogle"
+       style="display:block"
+       data-ad-client="{{ adsense.client }}"
+       data-ad-slot="{{ adsense.slot }}"
+       data-ad-format="auto"
+       data-full-width-responsive="true"></ins>
+</div>
+
+<footer class="sources">
+  <h3>출처</h3>
+  <ul>
+    {% for src in sources %}
+      <li><a href="{{ src.url }}" target="_blank" rel="nofollow">{{ src.name }}</a></li>
+    {% endfor %}
+  </ul>
+</footer>
+
+<script>
+document.querySelectorAll('.jump').forEach(p=>{
+  p.addEventListener('click', e=>{
+    const id = p.getAttribute('data-target');
+    const target = document.querySelector(id);
+    if (target) target.scrollIntoView({behavior:'smooth', block:'start'});
+  });
+});
+(adsbygoogle = window.adsbygoogle || []).push({});
+document.querySelectorAll('.adsbygoogle').forEach(()=> (adsbygoogle = window.adsbygoogle || []).push({}));
+</script>
+
+<style>
+.hero img { width:100%; height:auto; border-radius:8px; }
+.toc { position:sticky; top:0; background:#fff; padding:8px; border-bottom:1px solid #eee; }
+.toc ul { display:flex; flex-wrap:wrap; gap:8px; list-style:none; padding:0; margin:0; }
+.products { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:12px; }
+.products .product { display:flex; gap:10px; text-decoration:none; color:inherit; border:1px solid #eee; padding:10px; border-radius:8px; }
+.products .product img { width:96px; height:96px; object-fit:cover; border-radius:6px; }
+.ad { margin:24px 0; }
+.jump { cursor:pointer; }
+</style>
