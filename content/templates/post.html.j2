@@ -1,4 +1,3 @@
-<!-- templates/post.html.j2 -->
 <div class="hero">
   {% if hero_url %}<img src="{{ hero_url }}" alt="{{ title }}">{% endif %}
   <h1>{{ title }}</h1>
@@ -16,9 +15,8 @@
   </ul>
 </nav>
 
-<!-- 상단 애드센스: 모든 포스팅에 포함 -->
+<!-- 상단 애드센스 -->
 <div class="ad ad-top">
-  <!-- Google AdSense -->
   <ins class="adsbygoogle"
        style="display:block"
        data-ad-client="{{ adsense.client }}"
@@ -32,7 +30,8 @@
   <section id="{{ s.id }}">
     <h2>{{ s.title }}</h2>
     {% for p in s.paragraphs %}
-      <p class="jump" data-target="#{{ s.id }}">{{ p }}</p>
+      <!-- Blogger에서도 동작하도록 onclick 속성으로 처리 -->
+      <p class="jump" onclick="location.href='#{{ s.id }}'">{{ p }}</p>
     {% endfor %}
 
     {% if s.image %}
@@ -59,7 +58,7 @@
   </section>
 
   {% if loop.index == 2 %}
-  <!-- 중간 애드센스: 모든 포스팅에 포함 -->
+  <!-- 중간 애드센스 -->
   <div class="ad ad-mid">
     <ins class="adsbygoogle"
          style="display:block"
@@ -72,7 +71,7 @@
   {% endfor %}
 </article>
 
-<!-- 하단 애드센스: 모든 포스팅에 포함 -->
+<!-- 하단 애드센스 -->
 <div class="ad ad-bottom">
   <ins class="adsbygoogle"
        style="display:block"
@@ -91,27 +90,11 @@
   </ul>
 </footer>
 
-<script>
-document.querySelectorAll('.jump').forEach(p=>{
-  p.addEventListener('click', e=>{
-    const id = p.getAttribute('data-target');
-    const target = document.querySelector(id);
-    if (target) target.scrollIntoView({behavior:'smooth', block:'start'});
-  });
-});
-(adsbygoogle = window.adsbygoogle || []).push({});
-document.querySelectorAll('.adsbygoogle').forEach(()=> (adsbygoogle = window.adsbygoogle || []).push({}));
-</script>
-
 <style>
+.hero img { width:100%; height:auto; border-radius:8px; }
 .jump { cursor:pointer; }
+.products { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:12px; }
+.products .product { display:flex; gap:10px; text-decoration:none; color:inherit; border:1px solid #eee; padding:10px; border-radius:8px; }
+.products .product img { width:96px; height:96px; object-fit:cover; border-radius:6px; }
+.ad { margin:24px 0; }
 </style>
-<script>
-document.querySelectorAll('.jump').forEach(p=>{
-  p.addEventListener('click', e=>{
-    const id = p.getAttribute('data-target');
-    const target = document.querySelector(id);
-    if (target) target.scrollIntoView({behavior:'smooth', block:'start'});
-  });
-});
-</script>
