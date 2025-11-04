@@ -10,15 +10,13 @@ def parse_article(url):
     title = title.get_text(strip=True) if title else "Untitled"
 
     body = soup.select_one("div.c-entry-content, div.c-entry__content")
-    text = ""
-    images = []
+    text, images = "", []
     if body:
-        text = body.get_text(separator="\n", strip=True)
+        text = str(body)
         images = collect_images(body)
     else:
         text = extract_readable(html)
 
-    # 메타/출처
     author = soup.select_one("span.c-byline__author-name")
     author = author.get_text(strip=True) if author else None
 
