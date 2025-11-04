@@ -108,21 +108,13 @@ def main():
                 errors.append(f"WP: {e}")
 
             # -------------------
-            # 2) Blogger 게시 (플래그/자격 체크)
-            blog_url = None
-            blog_post_id = None
+                    # 2) Blogger 게시 (플래그/자격 체크)
             try:
                 blog_id = os.environ.get("BLOGGER_BLOG_ID")
                 blogger_publish_flag = (os.environ.get("BLOGGER_PUBLISH","true").lower() == "true")
 
-                # 환경 체크를 명확히 로그
-                if not blog_id:
-                    errors.append("Blogger: BLOGGER_BLOG_ID missing")
-                if not blogger_publish_flag:
-                    errors.append("Blogger: BLOGGER_PUBLISH=false")
-
-                if blog_id and blogger_publish_flag and not errors:
-                    # --- 2-1. 1차 insert ---
+                if blog_id and blogger_publish_flag:
+                    # 2-1) insert
                     res_b = blogger_publish(
                         blog_id,
                         post["title"],
@@ -130,20 +122,40 @@ def main():
                         is_draft=False,
                         labels=[category] if category else None
                     )
-                    blog_url = (res_b or {}).get("url")
                     blog_post_id = (res_b or {}).get("id")
-                    print("[Blogger] Posted:", blog_url)
+                    blog_url = (res_b or {}).get("url") or (res_b or {}).get("selfLink") or None
                     blog_len = _text_len(html_out_blogger)
+                    print("[Blogger] Posted:", blog_url, " id:", blog_post_id)
 
-                    # --- 2-2. 절대경로 앵커 보정 → update ---
+                    # 2-2) URL 누락 시 get()으로 재조회 (최대 3회)
+                    if not blog_url and blog_post_id:
+                        from publishers.blogger_v3 import _service
+                        svc = _service()
+                        import time
+                        for i in range(3):
+                            try:
+                                got = svc.posts().get(blogId=blog_id, postId=blog_post_id, fetchImages=False).execute()
+                                blog_url = (got or {}).get("url") or blog_url
+                                if blog_url:
+                                    break
+                            except Exception:
+                                pass
+                            time.sleep(1.2 * (i+1))
+                        print("[Blogger] Fetched URL after get():", blog_url)
+
+                    # 2-3) 절대경로 치환 후 update(히어로 클릭 확정)
                     if blog_url and blog_post_id:
                         from publishers.blogger_v3 import update_post, absolutize_anchors
                         fixed_html = absolutize_anchors(html_out_blogger, blog_url)
                         up = update_post(blog_id, blog_post_id, fixed_html, labels=[category] if category else None)
                         blog_url = (up or {}).get("url") or blog_url
                         print("[Blogger] Updated (anchors absolute):", blog_url)
-                    else:
-                        errors.append("Blogger: post id/url missing after insert")
+
+                else:
+                    if not blog_id:
+                        errors.append("Blogger: BLOGGER_BLOG_ID missing")
+                    elif not blogger_publish_flag:
+                    errors.append("Blogger: BLOGGER_PUBLISH=false")
             except Exception as e:
                 print("[Blogger] ERROR", e)
                 errors.append(f"Blogger: {e}")
