@@ -10,10 +10,9 @@ def parse_article(url):
     title = title.get_text(strip=True) if title else "Untitled"
 
     body = soup.select_one("div[itemprop='articleBody'], article")
-    text = ""
-    images = []
+    text, images = "", []
     if body:
-        text = body.get_text(separator="\n", strip=True)
+        text = str(body)
         images = collect_images(body)
     else:
         text = extract_readable(html)
