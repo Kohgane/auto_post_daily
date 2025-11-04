@@ -108,7 +108,8 @@ def main():
                 errors.append(f"WP: {e}")
 
             # -------------------
-                    # 2) Blogger 게시 (플래그/자격 체크)
+            # 2) Blogger 게시 (플래그/자격 체크)
+            # -------------------
             try:
                 blog_id = os.environ.get("BLOGGER_BLOG_ID")
                 blogger_publish_flag = (os.environ.get("BLOGGER_PUBLISH","true").lower() == "true")
@@ -125,6 +126,7 @@ def main():
                     blog_post_id = (res_b or {}).get("id")
                     blog_url = (res_b or {}).get("url") or (res_b or {}).get("selfLink") or None
                     blog_len = _text_len(html_out_blogger)
+                    blogger_link = blog_url or "-"   # ★ blogger_link 갱신
                     print("[Blogger] Posted:", blog_url, " id:", blog_post_id)
 
                     # 2-2) URL 누락 시 get()으로 재조회 (최대 3회)
@@ -141,6 +143,7 @@ def main():
                             except Exception:
                                 pass
                             time.sleep(1.2 * (i+1))
+                        blogger_link = blog_url or blogger_link
                         print("[Blogger] Fetched URL after get():", blog_url)
 
                     # 2-3) 절대경로 치환 후 update(히어로 클릭 확정)
@@ -149,17 +152,17 @@ def main():
                         fixed_html = absolutize_anchors(html_out_blogger, blog_url)
                         up = update_post(blog_id, blog_post_id, fixed_html, labels=[category] if category else None)
                         blog_url = (up or {}).get("url") or blog_url
+                        blogger_link = blog_url or blogger_link
                         print("[Blogger] Updated (anchors absolute):", blog_url)
 
                 else:
                     if not blog_id:
                         errors.append("Blogger: BLOGGER_BLOG_ID missing")
                     elif not blogger_publish_flag:
-                    errors.append("Blogger: BLOGGER_PUBLISH=false")
+                        errors.append("Blogger: BLOGGER_PUBLISH=false")
             except Exception as e:
                 print("[Blogger] ERROR", e)
                 errors.append(f"Blogger: {e}")
-
     except Exception:
         # 어떤 예외든 모두 회수해서 실패 알림에 포함
         errors.append("TOPLEVEL:\n" + traceback.format_exc())
