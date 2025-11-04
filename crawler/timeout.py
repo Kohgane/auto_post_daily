@@ -29,4 +29,7 @@ def discover_list(page_url, max_items=20):
     html = fetch(page_url)
     soup = BeautifulSoup(html, "lxml")
     links = []
-    for a in soup.select
+    for a in soup.select("a"):
+        href = a.get("href")
+        if href and "timeout.com" in href:
+            links
