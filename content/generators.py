@@ -1,9 +1,13 @@
 # -*- coding: utf-8 -*-
-import os, re, json, base64, traceback, time
+import json, base64, traceback, time
 from datetime import datetime
 
 import requests
+import re, os, random
+from services.recommender import recommend_products
+from services.cloudi import upload_remote
 from bs4 import BeautifulSoup as BS
+
 from jinja2 import Environment, FileSystemLoader
 
 # --- 외부 의존(있으면 사용, 없으면 안전 폴백) ---
@@ -108,23 +112,25 @@ def _auto_anchorize_headings(html: str) -> str:
     except Exception:
         return html
 
-def _text_len(html: str) -> int:
-    try:
-        return len(BS(html or "", "html.parser").get_text(" ", strip=True))
-    except Exception:
-        return 0
+def _textify(html):
+    try: return BS(html or "", "html.parser").get_text(" ", strip=True)
+    except: return ""
 
-def _clean_site_suffix(s: str) -> str:
-    # 예: " ... | The Verge" / " ... - The Verge" 꼬리 제거
-    return re.sub(r"\s*[\|\-–—]\s*[A-Z][A-Za-z0-9 ]{2,}$", "", (s or "").strip())
+def _brief(txt, n=900):
+    t = re.sub(r"\s+"," ", txt or "").strip()
+    return (t[:n]+"…") if len(t)>n else t
 
-def _auto_title(category: str, topic_title: str, style: str = None) -> str:
+def _clean_site_suffix(s):
+    # " ... — The Verge" / " ... | The Verge" 꼬리 제거
+    return re.sub(r"\s*[\|\-–—]\s*[A-Z][A-Za-z0-9 .]{2,}$", "", (s or "").strip())
+
+def _auto_title(category, crawled_titles):
+    # 가장 ‘주제성’ 높은 타이틀 선택
+    cand = sorted([_clean_site_suffix(t or "") for t in crawled_titles if t], key=len, reverse=True)
+    topic = (cand[0] if cand else "").strip()
     cat = (category or "auto").strip().capitalize()
-    topic_title = _clean_site_suffix(topic_title or "")
-    style = (style or os.getenv("TITLE_STYLE") or "topic-first").lower()
-    if topic_title:
-        return f"{topic_title} — {cat}" if style == "topic-first" else f"{cat} — {topic_title}"
-    return f"{cat} — What Matters Now"
+    return f"{topic} — {cat}" if topic else f"{cat} — What Matters Now"
+
     
 def _fallback_crawl_run(_crawl_run_func, wl_list, *, max_pages=60, min_chars=200, require_img=False):
     """
@@ -163,10 +169,6 @@ def _fallback_crawl_run(_crawl_run_func, wl_list, *, max_pages=60, min_chars=200
     except Exception:
         return []
 
-def _brief(txt: str, n=650) -> str:
-    t = re.sub(r"\s+", " ", txt or "")
-    return (t[:n] + "…") if len(t) > n else t
-
 def _first_img_src(html_text: str) -> str | None:
     if not html_text:
         return None
@@ -197,6 +199,29 @@ def _cloudinary_upload_url(url: str) -> str | None:
         pass
     # 여기까지 못 올리면 조용히 패스
     return None
+
+def _summarize_sentences(text, k=6):
+    # 간단 추출식: 문장 분리 후 앞쪽과 중심문장 섞기
+    sents = re.split(r'(?<=[.!?])\s+', (text or "").strip())
+    sents = [s.strip() for s in sents if len(s.strip())>20]
+    head = sents[:max(2, k//2)]
+    mid = sents[len(sents)//2 : len(sents)//2 + (k - len(head))]
+    pick = (head + mid)[:k]
+    return " ".join(pick)
+
+def _to_korean(text):
+    try:
+        import json, base64
+        from google.cloud import translate_v2 as translate
+        creds_b64 = os.getenv("GCP_CREDENTIALS_JSON_B64")
+        if not creds_b64: return ""
+        creds = json.loads(base64.b64decode(creds_b64))
+        client = translate.Client.from_service_account_info(creds)
+        res = client.translate(text, target_language="ko")
+        return (res or {}).get("translatedText") or ""
+    except Exception:
+        return ""
+
 
 def pick_hero_and_gallery(crawled: list[dict], max_gallery=5):
     # 1순위: 크롤 결과의 image 필드 모으기
@@ -250,41 +275,52 @@ def _ensure_product_images(cards: list, crawled_sources: list) -> list:
 def build_post(category: str, cfg: dict):
     cat = (category or "auto").strip().lower()
 
-    # 1) 1차 크롤
-    crawled = _crawl(cat) if _HAS_GENERIC_CRAWLER else []
-    all_text = "\n".join([it.get("text", "") for it in crawled])
-    summary_en = _brief(all_text, 650)
-    summary_kr = translate_to_ko(summary_en) if summary_en else ""
+    # 1) 크롤
+    from crawler.generic_crawler import crawl_sources as _crawl
+    from crawler.generic_crawler import run as _crawl_run
 
-    # 2) 길이 부족 → 완화 재시도 (시그니처 호환 래퍼 사용)
-    if _text_len(summary_en) < 900 and _HAS_GENERIC_CRAWLER:
-        wl = [d.strip() for d in (os.getenv("CRAWL_WHITELIST") or "").split(",") if d.strip()] or None
-        crawled_fb = _fallback_crawl_run(_crawl_run, wl, max_pages=60, min_chars=200, require_img=False)
-        if crawled_fb:
-            crawled = (crawled or []) + crawled_fb
-            all_text = "\n".join([it.get("text", "") for it in crawled])
-            summary_en = _brief(all_text, 650)
-            summary_kr = translate_to_ko(summary_en) if summary_en else ""
+    cat = (category or "auto").strip().lower()
+    crawled = _crawl(cat) or []
+    if len(crawled) < 6:
+        # 완화 파라미터로 보강 (이미지 필수 해제, min_chars↓, 페이지 확장)
+        crawled += (_crawl_run(None, max_pages=60, min_chars=200, require_img=False) or [])
 
-    # 3) 히어로/갤러리
-    hero_image_url, gallery = pick_hero_and_gallery(crawled)
+    # 2) 요약용 원문 생성 (크롤링 텍스트만)
+    all_text = "\n".join([ (it.get("text") or _textify(it.get("html"))) for it in crawled ])
+    summary_en = _brief(_summarize_sentences(all_text, k=8), 900) if all_text else ""
+    summary_kr = _to_korean(summary_en) or ""
 
-    # 4) 토픽 타이틀(가장 긴 제목 우선)
-    titles = sorted([(it.get("title") or "") for it in crawled], key=lambda s: len(s), reverse=True)
-    topic_title = (titles[0] if titles else "").strip()
+    # 3) 키포인트 (짧은 문장 6개)
+    key_points = []
+    for s in re.split(r'(?<=[.!?])\s+', all_text):
+        s = s.strip()
+        if 30 <= len(s) <= 180:
+            key_points.append(s)
+        if len(key_points) >= 6:
+            break
 
-    # 5) 최종 제목/슬러그
-    final_title = _auto_title(cat, topic_title)
-    final_slug = _slugify(final_title)
+    # 4) 딥링크(제목+스니펫)
+    def _snippet(txt):
+        t = re.sub(r"\s+"," ", txt or "").strip()
+        return (t[:120]+"…") if len(t)>120 else t
+    deep_links = []
+    for it in crawled[:8]:
+        t = (it.get("title") or "").strip()
+        u = (it.get("url") or "").strip()
+        sn = _snippet(it.get("text") or _textify(it.get("html")))
+        if u and t: deep_links.append({"title": t, "url": u, "snippet": sn})
 
-    # 6) 제품카드 (모든 주제, 음악/영화는 굿즈/소품을 리코멘더가 판단)
+    # 5) hero/gallery
+    hero_image_url, gallery = pick_hero_and_gallery(crawled, max_gallery=5)
+
+    # 6) 주제맞춤 제목
+    final_title = _auto_title(cat, [it.get("title") for it in crawled])
+
+    # 7) 제품 카드 (모든 주제)
     region = os.getenv("REGION") or "KR"
-    product_cards = _recommend_products(cat, crawled, topic={"title": topic_title}, region=region, limit=8) or []
-    product_cards = _ensure_product_images(product_cards, crawled)  # ★ 추가
-    
-    # 7) 템플릿 렌더
-    tpl_dir = os.path.join(os.path.dirname(__file__), "templates")
-    env = Environment(loader=FileSystemLoader(tpl_dir))
+    product_cards = recommend_products(cat, crawled, topic={"title": final_title}, region=region, limit=8)
+
+    # 8) 렌더
     html_out = env.get_template("base.html").render(
         title=final_title,
         category=cat,
@@ -293,28 +329,15 @@ def build_post(category: str, cfg: dict):
         hero_image_url=hero_image_url,
         gallery=gallery,
         summary_en=summary_en,
-        summary_kr=summary_kr or summary_en,
-        thoughts_en="",  # 너 생각/코멘트 섹션은 다음 패치에서 붙이자
-        thoughts_kr="",
+        summary_kr=summary_kr,
+        key_points=key_points,
+        deep_links=deep_links,
         product_cards=product_cards,
-        sources=[{"title": it.get("title"), "url": it.get("url")} for it in (crawled or [])],
-        kbeauty_ings=[],
-        fashion_care=[],
+        sources=[{"title": it.get("title"), "url": it.get("url")} for it in crawled],
     )
-    
-    html_out = _auto_anchorize_headings(html_out)  # ★ 추가
 
-    # 8) 보정: 템플릿에서 이미지가 추가/정리되었을 경우, 히어로 재추출(없을 때만)
-    if not hero_image_url:
-        hero_image_url = _first_img_src(html_out)
-
-    return {
-        "category": cat,
-        "title": final_title,
-        "slug": final_slug,
-        "html": html_out,
-        "hero_image_url": hero_image_url
-    }
+    # 9) 본문 내 <a><img></a> 제거(이미지 클릭 점프 OFF)
+    html_out = re.sub(r'<a[^>]*>\s*(<img[^>]+>)\s*</a>', r'\1', html_out, flags=re.IGNORECASE|re.DOTALL)
 
 # --------------------------------------------------------------------
 # (선택) 단독 실행 점검
