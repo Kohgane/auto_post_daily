@@ -3,6 +3,16 @@ import os, datetime
 from jinja2 import Environment, FileSystemLoader
 from utils.images import to_cloudinary
 from utils.maps import embed_map
+from google.cloud import translate_v2 as translate
+import os, base64, json
+
+def translate_text(text, target="ko"):
+    creds_b64 = os.getenv("GCP_CREDENTIALS_JSON_B64")
+    if not creds_b64: return text
+    creds = json.loads(base64.b64decode(creds_b64))
+    client = translate.Client(credentials=creds)
+    result = client.translate(text, target_language=target)
+    return result["translatedText"]
 
 def make_sections_from_text(title, text, images, products=None, map_info=None):
     paras = [p.strip() for p in text.split("\n") if p.strip()]
