@@ -1,141 +1,100 @@
+{% set page_title = title or 'Auto — Guide' %}
 <!doctype html>
 <html lang="ko">
 <head>
   <meta charset="utf-8">
-  <title>{{ title }}</title>
+  <title>{{ page_title }}</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <!-- SEO / OG -->
+  <meta name="description" content="{{ (meta_desc or '')[:200] }}">
+  <meta property="og:title" content="{{ page_title }}">
+  <meta property="og:description" content="{{ (meta_desc or '')[:200] }}">
+  {% if hero_image_url %}
+  <meta property="og:image" content="{{ hero_image_url }}">
+  {% endif %}
+  <meta property="og:type" content="article">
+  <meta name="twitter:card" content="summary_large_image">
+
   <style>
-    :root{--wrap:860px}
-    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial;line-height:1.6;color:#111;margin:0}
-    .wrap{max-width:var(--wrap);margin:28px auto;padding:0 16px}
-    .post-title{font-size:28px;margin:24px 0 8px}
-    .meta{color:#666;font-size:13px;margin-bottom:16px}
-    .section{margin-top:28px}
-    .toc{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0;padding:12px;background:#fafafa;border:1px solid #eee;border-radius:10px}
-    .toc a{text-decoration:none;color:#0366d6;padding:2px 0}
-    /* 손가락 커서가 테마 CSS에 덮이지 않도록 !important */
-    .toc a,
-    .anchor,
-    .img-jump,
-    .cards .card a,
-    .gallery a,
-    img { cursor: pointer !important; }
-    .hero img,.gallery img{max-width:100%;border-radius:12px;display:block}
-    .gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
-    .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
-    .card{border:1px solid #eee;border-radius:12px;overflow:hidden;background:#fff}
-    .card .imgbox{aspect-ratio:4/3;display:block;overflow:hidden;background:#f7f7f7}
-    .card img{width:100%;height:100%;object-fit:cover;display:block}
-    .card .body{padding:10px}
-    .card a{color:inherit;text-decoration:none}
-    .src-list li{margin:6px 0}
-    /* 브라우저 지원 시 부드러운 스크롤 (JS 없이 동작) */
-    html { scroll-behavior: smooth; }
+    body { font: 400 16px/1.6 system-ui,-apple-system,Segoe UI,Roboto,Arial; color:#111; margin:0; padding:16px; }
+    a { color:#0a58ca; }
+    .hero { margin:0 0 16px 0; }
+    .cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:12px; }
+    .card { border:1px solid #e5e7eb; border-radius:12px; padding:12px; background:#fff; }
+    .card img { width:100%; height:160px; object-fit:cover; border-radius:10px; display:block; }
+    .card h4 { font-size:15px; line-height:1.35; margin:8px 0 6px 0; color:#111; }
+    .card .meta { font-size:12px; color:#6b7280; margin-bottom:8px; }
+    .card a.btn { display:inline-block; padding:8px 10px; border:1px solid #111; border-radius:8px; text-decoration:none; color:#111; }
+    .toc a { margin-right:12px; text-decoration:none; }
+    .section a { text-decoration:none; color:inherit; }
   </style>
 </head>
 <body>
-<div class="wrap">
 
-  <h1 class="post-title">{{ title }}</h1>
-  <div class="meta">{{ date_str }} · {{ category }}</div>
-
-  <!-- 토막 앵커: WP/블로거가 h2 내부 앵커를 가끔 건드려서, 섹션 앞에 빈 span 앵커를 별도로 둔다 -->
-  {% if hero_image_url %}
-  <!-- === HERO (Blogger hardening: anchor + overlay + map + onclick + absolute-token) === -->
-  <div class="hero"
-       data-jump-href="__POST_URL__#anc-summary"
-       onclick="var u=this.getAttribute('data-jump-href'); if(u){location.href=u;}"
-       role="link" tabindex="0"
-       onkeypress="if(event.key==='Enter'){var u=this.getAttribute('data-jump-href'); if(u){location.href=u;}}"
-       style="position:relative;display:block;max-width:100%;margin:0 0 16px 0;line-height:0;cursor:pointer;">
-
-    <!-- 1) 초기엔 상대 앵커, 게시 후 절대경로로 치환됨 -->
-    <a href="#anc-summary" title="요약으로 이동"
-       style="display:block;cursor:pointer;border:0;outline:none;">
-      <img src="{{ hero_image_url }}" alt=""
-           loading="lazy" decoding="async" usemap="#hero-map"
-           style="display:block;width:100%;height:auto;border:0;max-width:100%;cursor:pointer;" />
-    </a>
-
-    <!-- 2) 전면 오버레이 앵커 -->
-    <a href="#anc-summary" title="요약으로 이동"
-       style="position:absolute;left:0;top:0;right:0;bottom:0;display:block;cursor:pointer;text-indent:-9999px;overflow:hidden;z-index:9;">
-       요약으로 이동
-    </a>
-
-    <!-- 3) 이미지맵 폴백(템플릿이 a를 망가뜨려도 클릭 영역 유지) -->
-    <map name="hero-map">
-      <area shape="rect" coords="0,0,10000,10000" href="#anc-summary" alt="요약으로 이동" />
-    </map>
-
-    <!-- 4) 눈에 보이는 버튼 폴백 -->
-    <div style="position:absolute;left:8px;bottom:8px;z-index:10;">
-      <a href="#anc-summary"
-         style="display:inline-block;background:rgba(0,0,0,.35);
-                color:#fff;font:600 12px/1.2 system-ui,-apple-system,Segoe UI,Roboto,Arial;
-                padding:6px 8px;border-radius:6px;cursor:pointer;text-decoration:none;">
-        요약 보기
-      </a>
-    </div>
-  </div>
-  {% endif %}
-
-  <!-- TOC -->
-  <nav class="toc" style="margin:8px 0;">
-    <a href="#anc-summary" style="cursor:pointer;margin-right:12px;">요약 Summary</a>
-    {% if gallery and gallery|length > 0 %}<a href="#anc-gallery" style="cursor:pointer;margin-right:12px;">이미지</a>{% endif %}
-    {% if product_cards and product_cards|length > 0 %}<a href="#anc-products" style="cursor:pointer;margin-right:12px;">추천 제품</a>{% endif %}
-    {% if sources and sources|length > 0 %}<a href="#anc-sources" style="cursor:pointer;">출처</a>{% endif %}
-  </nav>
-
-  <!-- 점프 타겟(모바일/리더 호환 위해 중복 배치) -->
-  <a name="anc-summary"></a><span id="anc-summary"></span><div id="anc-summary-dup"></div>
-
-  <h2 class="section" style="margin-top:12px;">
-    <a href="#anc-summary" style="cursor:pointer;text-decoration:none;color:inherit;">요약 Summary</a>
-  </h2>
-  <p>{{ summary_en }}</p>
-  <p>{{ summary_kr }}</p>
-
-  {% if gallery %}
-    <span id="anc-gallery"></span>
-    <h2 class="section"><a class="anchor" href="#anc-gallery" style="cursor:pointer">이미지</a></h2>
-    <div class="gallery">
-      {% for g in gallery %}
-        <a href="#anc-summary" class="img-jump" style="cursor:pointer"><img src="{{ g }}" alt=""></a>
-      {% endfor %}
-    </div>
-  {% endif %}
-
-  {% if product_cards %}
-  <span id="anc-products"></span>
-  <h2 class="section"><a class="anchor" href="#anc-products" style="cursor:pointer">추천 제품</a></h2>
-  <div class="cards">
-    {% for p in product_cards %}
-      <div class="card">
-        <a href="{{ p.href }}" target="_blank" rel="noopener">
-          <span class="imgbox">{% if p.img %}<img src="{{ p.img }}" alt="">{% endif %}</span>
-          <div class="body">
-            <div style="font-size:14px;font-weight:600">{{ p.title }}</div>
-            {% if p.price %}<div style="font-size:12px;color:#666">{{ p.price }}</div>{% endif %}
-          </div>
-        </a>
-      </div>
-    {% endfor %}
-  </div>
-  {% endif %}
-
-  {% if sources %}
-  <span id="anc-sources"></span>
-  <h2 class="section"><a class="anchor" href="#anc-sources" style="cursor:pointer">출처</a></h2>
-  <ul class="src-list">
-    {% for s in sources %}
-      <li><a href="{{ s.url }}" target="_blank" rel="noopener">{{ s.title or s.url }}</a></li>
-    {% endfor %}
-  </ul>
-  {% endif %}
+{% if hero_image_url %}
+<div class="hero"
+     data-jump-href="__POST_URL__"
+     onclick="var u=this.getAttribute('data-jump-href'); if(u){location.href=u;}"
+     role="link" tabindex="0"
+     onkeypress="if(event.key==='Enter'){var u=this.getAttribute('data-jump-href'); if(u){location.href=u;}}"
+     style="position:relative;display:block;max-width:100%;margin:0 0 16px 0;line-height:0;cursor:pointer;">
+  <img src="{{ hero_image_url }}" alt=""
+       loading="lazy" decoding="async"
+       style="display:block;width:100%;height:auto;border:0;max-width:100%;cursor:pointer;" />
 </div>
+{% endif %}
 
-<!-- 주의: WP/블로거가 <script>를 종종 제거하므로, JS는 전혀 사용하지 않음 -->
+<nav class="toc" style="margin:8px 0;">
+  {% if gallery and gallery|length > 0 %}<a href="#anc-gallery" style="cursor:pointer;">이미지</a>{% endif %}
+  {% if product_cards and product_cards|length > 0 %}<a href="#anc-products" style="cursor:pointer;">추천 제품</a>{% endif %}
+  {% if sources and sources|length > 0 %}<a href="#anc-sources" style="cursor:pointer;">출처</a>{% endif %}
+</nav>
+
+<!-- Summary (EN/KR) -->
+<h2 class="section">Summary</h2>
+<p>{{ summary_en }}</p>
+{% if summary_kr %}
+<h2 class="section">요약</h2>
+<p>{{ summary_kr }}</p>
+{% endif %}
+
+{% if gallery and gallery|length > 0 %}
+<a name="anc-gallery"></a><span id="anc-gallery"></span>
+<h2 class="section">이미지</h2>
+<div class="cards">
+  {% for g in gallery %}
+  <div class="card">
+    <img src="{{ g }}" alt="">
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if product_cards and product_cards|length > 0 %}
+<a name="anc-products"></a><span id="anc-products"></span>
+<h2 class="section">추천 제품</h2>
+<div class="cards">
+  {% for p in product_cards %}
+  <div class="card">
+    {% if p.image %}<img src="{{ p.image }}" alt="">{% endif %}
+    <h4>{{ p.title }}</h4>
+    <div class="meta">{{ p.src|default("shop") }}</div>
+    {% if p.url %}<a class="btn" href="{{ p.url }}" target="_blank" rel="noopener">외부 링크</a>{% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if sources and sources|length > 0 %}
+<a name="anc-sources"></a><span id="anc-sources"></span>
+<h2 class="section">출처</h2>
+<ul>
+  {% for s in sources %}
+  <li><a href="{{ s.url }}" target="_blank" rel="noopener">{{ s.title }}</a></li>
+  {% endfor %}
+</ul>
+{% endif %}
+
 </body>
 </html>
