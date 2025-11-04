@@ -280,22 +280,17 @@ def _ensure_product_images(cards: list, crawled_sources: list) -> list:
 def build_post(category: str, cfg: dict):
     cat = (category or "auto").strip().lower()
 
-    # 1) 크롤
     from crawler.generic_crawler import crawl_sources as _crawl
     from crawler.generic_crawler import run as _crawl_run
 
-    cat = (category or "auto").strip().lower()
     crawled = _crawl(cat) or []
     if len(crawled) < 6:
-        # 완화 파라미터로 보강 (이미지 필수 해제, min_chars↓, 페이지 확장)
         crawled += (_crawl_run(None, max_pages=60, min_chars=200, require_img=False) or [])
 
-    # 2) 요약용 원문 생성 (크롤링 텍스트만)
-    all_text = "\n".join([ (it.get("text") or _textify(it.get("html"))) for it in crawled ])
+    all_text = "\n".join([(it.get("text") or _textify(it.get("html"))) for it in crawled])
     summary_en = _brief(_summarize_sentences(all_text, k=8), 900) if all_text else ""
     summary_kr = _to_korean(summary_en) or ""
 
-    # 3) 키포인트 (짧은 문장 6개)
     key_points = []
     for s in re.split(r'(?<=[.!?])\s+', all_text):
         s = s.strip()
@@ -304,7 +299,6 @@ def build_post(category: str, cfg: dict):
         if len(key_points) >= 6:
             break
 
-    # 4) 딥링크(제목+스니펫)
     def _snippet(txt):
         t = re.sub(r"\s+"," ", txt or "").strip()
         return (t[:120]+"…") if len(t)>120 else t
@@ -315,17 +309,12 @@ def build_post(category: str, cfg: dict):
         sn = _snippet(it.get("text") or _textify(it.get("html")))
         if u and t: deep_links.append({"title": t, "url": u, "snippet": sn})
 
-    # 5) hero/gallery
     hero_image_url, gallery = pick_hero_and_gallery(crawled, max_gallery=5)
-
-    # 6) 주제맞춤 제목
     final_title = _auto_title(cat, [it.get("title") for it in crawled])
-
-    # 7) 제품 카드 (모든 주제)
     region = os.getenv("REGION") or "KR"
     product_cards = recommend_products(cat, crawled, topic={"title": final_title}, region=region, limit=8)
 
-    # 8) 렌더
+    # --- 여기서 base.html 렌더링 ---
     html_out = env.get_template("base.html").render(
         title=final_title,
         category=cat,
@@ -337,17 +326,19 @@ def build_post(category: str, cfg: dict):
         summary_kr=summary_kr,
         key_points=key_points,
         deep_links=deep_links,
-        product_cards=product_cards,
+        product_cards=product_cards,        
         sources=[{"title": it.get("title"), "url": it.get("url")} for it in crawled],
+        adsense={"client": os.getenv("ADSENSE_CLIENT"), "slot": os.getenv("ADSENSE_SLOT")}
     )
 
-    # 9) 본문 내 <a><img></a> 제거(이미지 클릭 점프 OFF)
-    html_out = re.sub(r'<a[^>]*>\s*(<img[^>]+>)\s*</a>', r'\1', html_out, flags=re.IGNORECASE|re.DOTALL)
+    # <a><img></a> → <img> 변환
+    html_out = re.sub(r'<a[^>]*>\s*(<img[^>]+>)\s*</a>', r'\1',
+                      html_out, flags=re.IGNORECASE|re.DOTALL)
 
     return {
-            "title": final_title,
-            "html": html_out,
-            "hero_image_url": hero_image_url
+        "title": final_title,
+        "html": html_out,
+        "hero_image_url": hero_image_url
     }
 
 
