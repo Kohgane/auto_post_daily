@@ -9,10 +9,10 @@ from services.cloudi import upload_remote
 from bs4 import BeautifulSoup as BS
 
 from jinja2 import Environment, FileSystemLoader
+
 # Jinja2 환경 전역 정의
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 TEMPLATE_DIR = os.path.join(REPO_ROOT, "templates")
-
 env = Environment(loader=FileSystemLoader(TEMPLATE_DIR))
 
 # --- 외부 의존(있으면 사용, 없으면 안전 폴백) ---
@@ -34,25 +34,20 @@ except Exception:
     def _crawl_run(whitelist=None, max_pages=40, min_chars=400, require_img=True):
         return []
 
-# 업로더(있으면 사용)
 try:
     from services.cloudi import upload_remote as _upload_remote
 except Exception:
     def _upload_remote(url: str) -> str | None:
         return None  # 폴백: 업로드 생략
 
-# 제품 추천(없으면 빈 리스트)
 try:
     from services.recommender import recommend_products as _recommend_products
 except Exception:
     def _recommend_products(category, crawled, topic=None, region="KR", limit=8):
         return []
 
-
 HEADERS = {"User-Agent": "Mozilla/5.0 (auto_post_daily)"}
-# --------------------------------------------------------------------
-# 번역 (GCP credentials가 있으면 EN→KO, 없으면 EN 유지)
-# --------------------------------------------------------------------
+
 def _gcp_creds_from_env():
     c = os.getenv("GCP_CREDENTIALS_JSON_B64")
     if not c: 
@@ -81,9 +76,7 @@ def translate_to_ko(text: str) -> str:
         return (res or {}).get("translatedText") or text
     except Exception:
         return text
-# --------------------------------------------------------------------
-# 유틸
-# --------------------------------------------------------------------
+
 def _slugify(s: str) -> str:
     s = (s or "").strip().lower()
     s = re.sub(r"[^a-z0-9\- ]+", "", s)
@@ -126,27 +119,17 @@ def _brief(txt, n=900):
     return (t[:n]+"…") if len(t)>n else t
 
 def _clean_site_suffix(s):
-    # " ... — The Verge" / " ... | The Verge" 꼬리 제거
     return re.sub(r"\s*[\|\-–—]\s*[A-Z][A-Za-z0-9 .]{2,}$", "", (s or "").strip())
 
 def _auto_title(category, crawled_titles):
-    # 가장 ‘주제성’ 높은 타이틀 선택
     cand = sorted([_clean_site_suffix(t or "") for t in crawled_titles if t], key=len, reverse=True)
     topic = (cand[0] if cand else "").strip()
     cat = (category or "auto").strip().capitalize()
     return f"{topic} — {cat}" if topic else f"{cat} — What Matters Now"
 
-    
 def _fallback_crawl_run(_crawl_run_func, wl_list, *, max_pages=60, min_chars=200, require_img=False):
-    """
-    generic_crawler.run()의 시그니처가 레포마다 달라서
-    - whitelist / allowed_domains / 위치 인자
-    3가지 방식을 순차 시도한다.
-    """
     if _crawl_run_func is None:
         return []
-
-    # 1) 가장 최신 스타일 (키워드: whitelist/require_img)
     try:
         return _crawl_run_func(
             whitelist=wl_list,
@@ -156,8 +139,6 @@ def _fallback_crawl_run(_crawl_run_func, wl_list, *, max_pages=60, min_chars=200
         )
     except TypeError:
         pass
-
-    # 2) 다른 스타일 (키워드: allowed_domains/require_image)
     try:
         return _crawl_run_func(
             allowed_domains=wl_list,
@@ -167,8 +148,6 @@ def _fallback_crawl_run(_crawl_run_func, wl_list, *, max_pages=60, min_chars=200
         )
     except TypeError:
         pass
-
-    # 3) 위치 인자 스타일 (domains, max_pages, min_chars, require_img)
     try:
         return _crawl_run_func(wl_list or [], max_pages, min_chars, require_img)
     except Exception:
@@ -191,22 +170,15 @@ def _og_image_from_sources(sources: list[dict]) -> str | None:
     return None
 
 def _cloudinary_upload_url(url: str) -> str | None:
-    """
-    Cloudinary 미설정이면 None, 설정되어 있고 업로드 성공하면 secure_url 반환.
-    unsigned preset이 없다면 services.cloudi.upload_remote()를 신뢰하는 쪽이 안전.
-    """
     try:
-        # 우선 services.cloudi가 있으면 그걸 우선 사용
         cdn = _upload_remote(url)
         if cdn:
             return cdn
     except Exception:
         pass
-    # 여기까지 못 올리면 조용히 패스
     return None
 
 def _summarize_sentences(text, k=6):
-    # 간단 추출식: 문장 분리 후 앞쪽과 중심문장 섞기
     sents = re.split(r'(?<=[.!?])\s+', (text or "").strip())
     sents = [s.strip() for s in sents if len(s.strip())>20]
     head = sents[:max(2, k//2)]
@@ -227,16 +199,12 @@ def _to_korean(text):
     except Exception:
         return ""
 
-
-def pick_hero_and_gallery(crawled: list[dict], max_gallery=5):
-    # 1순위: 크롤 결과의 image 필드 모으기
+def pick_hero_and_gallery(crawled: list[dict], max_gallery=6):
     imgs = [(it.get("image") or "").strip() for it in (crawled or []) if (it.get("image") or "").strip()]
-    # 2순위: og:image
     if not imgs:
         og = _og_image_from_sources(crawled)
         if og:
             imgs.append(og)
-    # 업로드 폴백(성공 시 CDN 사용, 실패 시 원본 유지)
     out = []
     for u in imgs[: max_gallery + 1]:
         cdn = _cloudinary_upload_url(u)
@@ -246,10 +214,8 @@ def pick_hero_and_gallery(crawled: list[dict], max_gallery=5):
     return hero, gallery
 
 def _ensure_product_images(cards: list, crawled_sources: list) -> list:
-    """product_cards[i].image 비었거나 깨지면 og:image→Cloudinary로 보강"""
     if not cards:
         return []
-    # 1) 소스별 og 이미지 인덱스
     og_img = None
     for s in crawled_sources or []:
         og = (s.get("og") or {})
@@ -263,7 +229,6 @@ def _ensure_product_images(cards: list, crawled_sources: list) -> list:
             cdn = _cloudinary_upload_url(og_img) or og_img
             it["image"] = cdn
         elif img:
-            # 가벼운 가용성 체크(실패 무시)
             try:
                 r = requests.head(img, timeout=5, allow_redirects=True)
                 if r.status_code >= 400 and og_img:
@@ -273,22 +238,17 @@ def _ensure_product_images(cards: list, crawled_sources: list) -> list:
                 pass
         fixed.append(it)
     return fixed
-    
-# --------------------------------------------------------------------
-# 메인 빌더
-# --------------------------------------------------------------------
+
 def build_post(category: str, cfg: dict):
     cat = (category or "auto").strip().lower()
 
-    from crawler.generic_crawler import crawl_sources as _crawl
-    from crawler.generic_crawler import run as _crawl_run
-
+    # 적극적 크롤링, 이미지 풍성히 확보, 키/추천제품 늘림
     crawled = _crawl(cat) or []
-    if len(crawled) < 6:
-        crawled += (_crawl_run(None, max_pages=60, min_chars=200, require_img=False) or [])
+    if len(crawled) < 8:
+        crawled += (_crawl_run(None, max_pages=80, min_chars=800, require_img=True) or [])
 
     all_text = "\n".join([(it.get("text") or _textify(it.get("html"))) for it in crawled])
-    summary_en = _brief(_summarize_sentences(all_text, k=8), 900) if all_text else ""
+    summary_en = _brief(_summarize_sentences(all_text, k=12), 1200) if all_text else ""
     summary_kr = _to_korean(summary_en) or ""
 
     key_points = []
@@ -296,25 +256,29 @@ def build_post(category: str, cfg: dict):
         s = s.strip()
         if 30 <= len(s) <= 180:
             key_points.append(s)
-        if len(key_points) >= 6:
+        if len(key_points) >= 12:
             break
 
     def _snippet(txt):
         t = re.sub(r"\s+"," ", txt or "").strip()
-        return (t[:120]+"…") if len(t)>120 else t
+        return (t[:140]+"…") if len(t)>140 else t
+
     deep_links = []
-    for it in crawled[:8]:
+    for it in crawled[:12]:
         t = (it.get("title") or "").strip()
         u = (it.get("url") or "").strip()
         sn = _snippet(it.get("text") or _textify(it.get("html")))
-        if u and t: deep_links.append({"title": t, "url": u, "snippet": sn})
+        if u and t:
+            deep_links.append({"title": t, "url": u, "snippet": sn})
 
-    hero_image_url, gallery = pick_hero_and_gallery(crawled, max_gallery=5)
+    hero_image_url, gallery = pick_hero_and_gallery(crawled, max_gallery=6)
     final_title = _auto_title(cat, [it.get("title") for it in crawled])
     region = os.getenv("REGION") or "KR"
-    product_cards = recommend_products(cat, crawled, topic={"title": final_title}, region=region, limit=8)
+    product_cards = _ensure_product_images(recommend_products(
+        cat, crawled, topic={"title": final_title}, region=region, limit=8
+    ), crawled)
 
-    # --- 여기서 base.html 렌더링 ---
+    # base.html 렌더링 (템플릿이 풍성한 옵션 반영)
     html_out = env.get_template("base.html").render(
         title=final_title,
         category=cat,
@@ -331,9 +295,9 @@ def build_post(category: str, cfg: dict):
         adsense={"client": os.getenv("ADSENSE_CLIENT"), "slot": os.getenv("ADSENSE_SLOT")}
     )
 
+    html_out = _auto_anchorize_headings(html_out)
     # <a><img></a> → <img> 변환
-    html_out = re.sub(r'<a[^>]*>\s*(<img[^>]+>)\s*</a>', r'\1',
-                      html_out, flags=re.IGNORECASE|re.DOTALL)
+    html_out = re.sub(r'<a[^>]*>\s*(<img[^>]+>)\s*</a>', r'\1', html_out, flags=re.IGNORECASE|re.DOTALL)
 
     return {
         "title": final_title,
@@ -341,12 +305,7 @@ def build_post(category: str, cfg: dict):
         "hero_image_url": hero_image_url
     }
 
-
-# --------------------------------------------------------------------
-# (선택) 단독 실행 점검
-# --------------------------------------------------------------------
 if __name__ == "__main__":
-    # 로컬 점검용(배포 파이프라인에서는 deploy_all.py가 호출)
     post = build_post(os.getenv("CATEGORY") or "auto", {})
     LMIN = int(os.getenv("MIN_HTML_TEXT_LEN", "900"))
     if _text_len(post["html"]) < LMIN:
