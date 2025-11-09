@@ -114,7 +114,7 @@ def _og_image_from_sources(sources: list[dict]) -> str | None:
 
 def _cloudinary_upload_url(url: str) -> str | None:
     try: cdn = _upload_remote(url); 
-    if cdn: return cdn
+        if cdn: return cdn
     except Exception: pass
     return None
 
