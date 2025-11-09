@@ -265,7 +265,7 @@ def build_post(category: str, cfg: dict):
     hero_image_url, gallery = pick_hero_and_gallery(crawled, max_gallery=6)
     final_title = _auto_title(cat, [it.get("title") for it in crawled])
     region = os.getenv("REGION") or "KR"
-    product_cards = _ensure_product_images(recommend_products(
+    product_cards = _ensure_product_images(_recommend_products(
         cat, crawled, topic={"title": final_title}, region=region, limit=8
     ), crawled)
     html_out = env.get_template("base.html").render(
