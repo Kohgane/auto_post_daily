@@ -72,6 +72,27 @@
 {% if summary_en %}<p>{{ summary_en }}</p>{% endif %}
 {% if summary_kr %}<p>{{ summary_kr }}</p>{% endif %}
 {% endif %}
+<div class="cards">
+  {% for p in product_cards %}
+  <div class="card">
+    {% if p.url and p.image %}
+      <a href="{{ p.url }}" target="_blank" rel="noopener" style="display:block;">
+        <img src="{{ p.image }}" alt="" style="cursor:pointer;">
+      </a>
+    {% elif p.image %}
+      <img src="{{ p.image }}" alt="">
+    {% endif %}
+    <h4>{{ p.title }}</h4>
+    {% if p.review %}<p class="review">{{ p.review }}</p>{% endif %}
+    <div class="meta">{{ p.src|default("shop") }}</div>
+    {% if p.url %}
+      <a class="btn" href="{{ p.url }}" target="_blank" rel="noopener" style="cursor:pointer;">
+        {{ "상세보기" if p.src != "shop" else "구매링크" }}
+      </a>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
 {% if key_points and key_points|length > 0 %}
 <a name="anc-keypoints" id="anc-keypoints"></a>
 <h2 class="section"><a href="#anc-keypoints" style="cursor:pointer;">핵심 포인트</a></h2>
