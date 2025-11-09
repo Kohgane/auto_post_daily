@@ -121,7 +121,10 @@ def _auto_title(category, crawled_titles):
     cand = sorted([_clean_site_suffix(t or "") for t in crawled_titles if t], key=len, reverse=True)
     topic = (cand[0] if cand else "").strip()
     cat = (category or "auto").strip().capitalize()
-    return f"{topic} — {cat}" if topic else f"{cat} — What Matters Now"
+    # 기존: return f"{topic} — {cat}" if topic else f"{cat} — What Matters Now"
+    # 개선: "AUTO" 혹은 "— Auto" 강제 제거!
+    out_title = f"{topic} — {cat}" if topic else f"{cat} — What Matters Now"
+    return re.sub(r"\s*—\s*auto\b", "", out_title, flags=re.IGNORECASE).strip()
 
 def _fallback_crawl_run(_crawl_run_func, wl_list, *, max_pages=60, min_chars=200, require_img=False):
     if _crawl_run_func is None:
