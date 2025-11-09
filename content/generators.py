@@ -281,6 +281,7 @@ def build_post(category: str, cfg: dict):
     product_cards = _ensure_product_images(_recommend_products(
         cat, crawled, topic={"title": final_title}, region=region, limit=8
     ), crawled)
+    post_url = cfg.get("post_url") if cfg else None
     html_out = env.get_template("base.html").render(
         title=final_title,
         category=cat,
@@ -290,6 +291,7 @@ def build_post(category: str, cfg: dict):
         gallery=gallery,
         summary_en=summary_en,
         summary_kr=summary_kr,
+        post_url=post_url,
         key_points=key_points,
         deep_links=deep_links,
         product_cards=product_cards,        
@@ -300,6 +302,7 @@ def build_post(category: str, cfg: dict):
     html_out = re.sub(r'<a[^>]*>\s*(<img[^>]+>)\s*</a>', r'\1', html_out, flags=re.IGNORECASE|re.DOTALL)
     return {
         "title": final_title,
+        "post_url": post_url,
         "html": html_out,
         "hero_image_url": hero_image_url
     }
