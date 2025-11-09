@@ -247,6 +247,17 @@ def build_post(category: str, cfg: dict):
     all_text = "\n".join([(it.get("text") or _textify(it.get("html"))) for it in crawled])
     summary_en = _brief(_summarize_sentences(all_text, k=12), 1200) if all_text else ""
     summary_kr = _to_korean(summary_en) or ""
+    # generators.py build_post 내
+    if not summary_kr or len(summary_kr) < 50:
+        try:
+            import requests
+            papago_api_key = os.getenv("PAPAGO_API_KEY")
+            if papago_api_key:
+                res = requests.post("https://openapi.naver.com/v1/papago/n2mt",
+                    headers={"X-Naver-Client-Id":papago_api_key, "X-Naver-Client-Secret":os.getenv("PAPAGO_API_SECRET")},
+                    data={"source":"en", "target":"ko", "text":summary_en})
+                summary_kr = res.json().get('message',{}).get('result',{}).get('translatedText', summary_kr)
+        except Exception: pass
     key_points = []
     for s in re.split(r'(?<=[.!?])\s+', all_text):
         s = s.strip()
