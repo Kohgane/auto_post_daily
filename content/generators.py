@@ -307,6 +307,39 @@ def build_post(category: str, cfg: dict):
         "hero_image_url": hero_image_url
     }
 
+def recommend_products(category, crawled, topic=None, region='KR', limit=8):
+    products = []
+    topic_text = (topic or {}).get("title", "").lower() if topic else ""
+    for crawl in crawled:
+        # 주제가 제목/텍스트/태그에 포함될 때만 추천
+        title = crawl.get("title", "")
+        tags = crawl.get("tags", "")
+        text = crawl.get("text", "")
+        if topic_text and topic_text not in title.lower() and topic_text not in tags.lower() and topic_text not in text.lower():
+            continue
+        img = crawl.get("image") or crawl.get("og", {}).get("image")
+        if not img:
+            img = "https://via.placeholder.com/220x160?text=No+Image"
+        products.append({
+            "title": title,
+            "image": img,
+            "url": crawl.get("url"),
+            "src": crawl.get("domain","shop"),
+            "review": text[:120] + "..." if text else "",
+        })
+        if len(products) >= limit:
+            break
+    # 부족할 때는 주제 og이미지/히어로 이미지로 채움
+    while len(products) < limit:
+        products.append({
+            "title": topic_text or "추천제품",
+            "image": "https://via.placeholder.com/220x160?text=No+Image",
+            "url": None,
+            "src": "no data",
+            "review": "",
+        })
+    return products
+
 def _text_len(html: str) -> int:
     try:
         return len(BS(html or "", "html.parser").get_text(" ", strip=True))
