@@ -246,7 +246,9 @@ def build_post(category: str, cfg: dict):
         crawled += (_crawl_run(None, max_pages=80, min_chars=800, require_img=True) or [])
     all_text = "\n".join([(it.get("text") or _textify(it.get("html"))) for it in crawled])
     summary_en = _brief(_summarize_sentences(all_text, k=12), 1200) if all_text else ""
-    summary_kr = _to_korean(summary_en) or ""
+    summary_kr = _to_korean(summary_en) if summary_en else ""
+    if not summary_kr or len(summary_kr) < 50:
+        summary_kr = "[번역 실패] 원문 요약: " + (summary_en or "")
     # generators.py build_post 내
     if not summary_kr or len(summary_kr) < 50:
         try:
@@ -306,6 +308,16 @@ def build_post(category: str, cfg: dict):
         "html": html_out,
         "hero_image_url": hero_image_url
     }
+
+def _summarize_sentences(text, k=6):
+    sents = re.split(r'(?<=[.!?])\s+', (text or "").strip())
+    sents = [s.strip() for s in sents if len(s.strip())>20]
+    # 중복 제거
+    sents = list(dict.fromkeys(sents))
+    head = sents[:max(2, k//2)]
+    mid = sents[len(sents)//2 : len(sents)//2 + (k - len(head))]
+    pick = (head + mid)[:k]
+    return " ".join(pick)
 
 def recommend_products(category, crawled, topic=None, region='KR', limit=8):
     products = []
