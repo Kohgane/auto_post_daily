@@ -95,20 +95,25 @@ def _merge_shuffle(a: list[dict], b: list[dict], limit=8) -> list[dict]:
     random.shuffle(pool)
     return pool[:limit]
 
-def recommend_products(category: str, crawled: list[dict], topic: dict=None, region: str="KR", limit=8) -> list[dict]:
-    """
-    모든 주제에 제품 카드 생성.
-    - music/movie: 해당 주제 관련 굿즈/소품
-    - image: OG→Cloudinary 폴백
-    - url: 외부 링크 (새탭)
-    """
-    cat = (category or "auto").strip().lower()
-    qs = _guess_keywords(cat, topic or {})
-    # 지역별 우선순위: KR → Coupang 우선, 그 외 Amazon 우선
-    if (os.getenv("COUPANG_ACCESS_KEY") and os.getenv("COUPANG_SECRET_KEY")) or region.upper()=="KR":
-        c = _pick_coupang_results(qs, limit=limit//2 or 4)
-        a = _pick_amazon_results(qs, limit=limit - len(c))
-        return _merge_shuffle(c, a, limit=limit)
-    else:
-        a = _pick_amazon_results(qs, limit=limit)
-        return a[:limit]
+def recommend_products(category, crawled, topic=None, region='KR', limit=8):
+    products = []
+    topic_text = (topic or {}).get("title", "").lower() if topic else ""
+    for crawl in crawled:
+        # 단순히 title만 아니라 crawled의 내용에서 주제 일치도 체크!
+        title = crawl.get("title", "추천제품")
+        tags = " ".join(str(crawl.get("tags") or ""))
+        # 주제 일치 체크
+        if topic_text and topic_text not in title.lower() and topic_text not in tags:
+            continue
+        img = crawl.get("image") or (crawl.get("og",{}).get("image")) or None
+        url = crawl.get("url")
+        products.append({
+            "title": title,
+            "image": img,
+            "url": url,
+            "src": crawl.get("domain","shop"),
+            "review": crawl.get("text","")[:120] + "..." if crawl.get("text") else "", # 생생요약
+        })
+        if len(products) >= limit:
+            break
+    return products
