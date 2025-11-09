@@ -27,7 +27,8 @@
     .card .meta { font-size:12px; color:#6b7280; margin-bottom:8px; }
     .card a.btn { display:inline-block; padding:8px 10px; border:1px solid #111; border-radius:8px; text-decoration:none; color:#111; }
     .toc a { margin-right:12px; text-decoration:none; }
-    .section a { text-decoration:none; color:inherit; }
+    .section a, h2 a, h3 a { cursor:pointer; text-decoration:none; color:inherit; }
+    .hero { cursor:pointer; }
     .ad { margin:24px 0; }
   </style>
 </head>
@@ -35,10 +36,10 @@
 {% if hero_image_url %}
 <!-- HERO: 절대경로 클릭 (Blogger 안전) -->
 <div class="hero"
-     data-jump-href="__POST_URL__"
-     onclick="var u=this.getAttribute('data-jump-href'); if(u){location.href=u;}"
+     data-jump-href="{{ post_url or '__POST_URL__' }}"
+     onclick="var u=this.getAttribute('data-jump-href');if(u){location.href=u;}"
      role="link" tabindex="0"
-     onkeypress="if(event.key==='Enter'){var u=this.getAttribute('data-jump-href'); if(u){location.href=u;}}"
+     onkeypress="if(event.key==='Enter'){var u=this.getAttribute('data-jump-href');if(u){location.href=u;}}"
      style="position:relative;display:block;max-width:100%;margin:0 16px 16px 0;line-height:0;cursor:pointer;">
   <img src="{{ hero_image_url }}" alt="{{ title }}"
        loading="lazy" decoding="async"
