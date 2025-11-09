@@ -155,12 +155,14 @@ def pick_hero_and_gallery(crawled: list[dict], max_gallery=6):
     return hero, gallery
 
 def _ensure_product_images(cards: list, crawled_sources: list) -> list:
-    if not cards: return []
+    if not cards:
+        return []
     og_img = None
     for s in crawled_sources or []:
         og = (s.get("og") or {})
         if og.get("image"):
             og_img = og["image"]; break
+
     fixed = []
     for it in cards:
         img = (it.get("image") or "").strip()
@@ -168,12 +170,12 @@ def _ensure_product_images(cards: list, crawled_sources: list) -> list:
             cdn = _cloudinary_upload_url(og_img) or og_img
             it["image"] = cdn
         elif img:
-            try: 
+            try:
                 r = requests.head(img, timeout=5, allow_redirects=True)
-                    if r.status_code >= 400 and og_img:
-                cdn = _cloudinary_upload_url(og_img) or og_img
-                it["image"] = cdn
-            except Exception: 
+                if r.status_code >= 400 and og_img:
+                    cdn = _cloudinary_upload_url(og_img) or og_img
+                    it["image"] = cdn
+            except Exception:
                 pass
         fixed.append(it)
     return fixed
