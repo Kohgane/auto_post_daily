@@ -22,7 +22,7 @@ def _upload_media_from_url(site_url, username, app_password, image_url):
     except Exception:
         return None
 
-def publish(site_url, username, app_password, title, content_html, status="publish", hero_image_url=None):
+def publish(site_url, username, app_password, title, content_html, status="publish", hero_image_url=None, categories=None):
     if not (site_url and username and app_password):
         raise ValueError("wordpress credentials missing")
 
