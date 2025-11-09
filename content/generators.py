@@ -113,9 +113,12 @@ def _og_image_from_sources(sources: list[dict]) -> str | None:
     return None
 
 def _cloudinary_upload_url(url: str) -> str | None:
-    try: cdn = _upload_remote(url); 
-        if cdn: return cdn
-    except Exception: pass
+    try:
+        cdn = _upload_remote(url)
+        if cdn:
+            return cdn
+    except Exception:
+        pass
     return None
 
 def _summarize_sentences(text, k=6):
