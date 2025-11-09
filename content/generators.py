@@ -168,11 +168,13 @@ def _ensure_product_images(cards: list, crawled_sources: list) -> list:
             cdn = _cloudinary_upload_url(og_img) or og_img
             it["image"] = cdn
         elif img:
-            try: r = requests.head(img, timeout=5, allow_redirects=True)
-            if r.status_code >= 400 and og_img:
+            try: 
+                r = requests.head(img, timeout=5, allow_redirects=True)
+                    if r.status_code >= 400 and og_img:
                 cdn = _cloudinary_upload_url(og_img) or og_img
                 it["image"] = cdn
-            except Exception: pass
+            except Exception: 
+                pass
         fixed.append(it)
     return fixed
 
