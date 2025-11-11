@@ -138,6 +138,30 @@ def _slug_id(s: str) -> str:
     s = re.sub(r"-+", "-", s).strip("-")
     return s or "sec"
 
+def _auto_anchorize_headings(html: str) -> str:
+    """
+    본문(h2, h3)의 텍스트로 id를 만들고, 해당 헤딩을 앵커(<a href="#id">)로 감싸서
+    클릭 시 스크롤/링크 기능과 손가락 커서를 보장합니다.
+    """
+    try:
+        soup = BS(html or "", "html.parser")
+        for tag in soup.find_all(["h2", "h3"]):
+            txt = tag.get_text(" ", strip=True)
+            if not txt:
+                continue
+            # _slug_id가 파일 내에 있어야 합니다 (있음)
+            hid = tag.get("id") or _slug_id(txt)
+            tag["id"] = hid
+            a = soup.new_tag("a", href=f"#{hid}")
+            a["style"] = "cursor:pointer;text-decoration:none;color:inherit;"
+            a.string = txt
+            tag.clear()
+            tag.append(a)
+        return str(soup)
+    except Exception:
+        # 실패해도 원문 반환하여 프로세스 중단 방지
+        return html
+
 def _auto_title(category, crawled_titles):
     cand = sorted([_clean_site_suffix(t or "") for t in crawled_titles if t], key=len, reverse=True)
     topic = (cand[0] if cand else "").strip()
