@@ -8,12 +8,12 @@
     body { font: 400 16px/1.6 system-ui; color: #111; margin: 0; padding: 16px;}
     a, .section a {cursor:pointer; color:#1976d2; text-decoration:none;}
     .hero {margin:0 0 16px 0;}
-    .hero img {width:100%; height:auto; border-radius:12px;}
+    .hero img {width:100%; height:auto; border-radius:12px; cursor:default;}
     .cards {display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;}
     .card {border:1px solid #e5e7eb;border-radius:12px;padding:12px;background:#fff;}
-    .card img,a.card-img{width:100%;height:160px;object-fit:cover;border-radius:10px;display:block;}
-    .card h4 a{color:inherit;text-decoration:none;}
-    .card .btn{display:inline-block;padding:8px 10px;border:1px solid #1976d2;border-radius:8px;background:#fff;color:#1976d2;}
+    .card img,a.card-img{width:100%;height:160px;object-fit:cover;border-radius:10px;display:block;cursor:pointer;}
+    .card h4 a{color:inherit;text-decoration:none;cursor:pointer;}
+    .card .btn{display:inline-block;padding:8px 10px;border:1px solid #1976d2;border-radius:8px;background:#fff;color:#1976d2;cursor:pointer;}
     h2 a, h3 a {cursor:pointer;text-decoration:none;color:inherit;}
     .review {font-size:13px;color:#374151;margin:6px 0;}
   </style>
@@ -22,6 +22,7 @@
 {% set ABS_POST_URL = post_url or '__POST_URL__' %}
 {% if hero_image_url %}
 <div class="hero">
+  <!-- Hero image is NOT clickable as requested -->
   <img src="{{ hero_image_url }}" alt="{{ title }}">
 </div>
 {% endif %}

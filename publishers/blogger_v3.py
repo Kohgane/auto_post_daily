@@ -31,8 +31,14 @@ def _service():
         raise RuntimeError("BLOGGER_OAUTH_MISSING")
     return build("blogger", "v3", credentials=creds, cache_discovery=False)
 
-def publish(blog_id: str, title: str, content_html: str, is_draft: bool=False, labels=None):
-    """insert with retries; returns {'id','url','raw'}"""
+def publish(blog_id: str, title: str, content_html: str, is_draft: bool=None, labels=None):
+    """
+    insert with retries; returns {'id','url','raw'}
+    is_draft: defaults to BLOGGER_DRAFT env var (default: true)
+    """
+    if is_draft is None:
+        is_draft = os.environ.get("BLOGGER_DRAFT", "true").lower() == "true"
+    
     svc = _service()
     body = {"kind": "blogger#post", "title": title, "content": content_html}
     if labels:
