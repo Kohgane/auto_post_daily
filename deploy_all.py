@@ -9,7 +9,7 @@ from utils.html_sanitize import strip_scripts, replace_adsense_with_shortcode, t
 from utils.notifier import notify_success, notify_error
 
 # --- Publishers ---
-from publishers.wordpress_rest import publish as wp_publish
+from publishers.wordpress_rest import publish as wp_publish, update_post as wp_update_post
 from publishers.blogger_v3 import publish as blogger_publish, update_post, absolutize_anchors
 
 def _text_len(html: str) -> int:
@@ -17,7 +17,6 @@ def _text_len(html: str) -> int:
         return len(BS(html or "", "html.parser").get_text(" ", strip=True))
     except Exception:
         return 0
-
 
 def main():
     errors: list[str] = []
@@ -30,12 +29,13 @@ def main():
     blogger_link = "-"
     wp_len = 0
     blog_len = 0
+    wp_post_id = None
 
     html_out_wp = ""
     html_out_blogger = ""
 
     try:
-        print(f"[RUN] APPLY={{APPLY}}  CATEGORY={{category}}")
+        print(f"[RUN] APPLY={APPLY}  CATEGORY={category}")
 
         # 카테고리 auto 회전
         if category == "auto":
@@ -43,7 +43,7 @@ def main():
             if rot:
                 from datetime import datetime
                 category = rot[datetime.now().weekday() % len(rot)]
-                print(f"[DBG] auto-rotated category => {{category}}")
+                print(f"[DBG] auto-rotated category => {category}")
 
         # 본문 생성 (초기 렌더, post_url 없음)
         from content.generators import build_post
@@ -61,24 +61,21 @@ def main():
         min_len = int(os.environ.get("MIN_HTML_TEXT_LEN") or 900)
         wp_len = text_len(html_out_wp)
         blog_len = text_len(html_out_blogger)
-        print(f"[LenGuard] wp={{wp_len}} / blogger={{blog_len}} (min={{min_len}})")
+        print(f"[LenGuard] wp={wp_len} / blogger={blog_len} (min={min_len})")
         if wp_len < min_len:
-            errors.append(f"LEN_GUARD: wp_text_len={{wp_len}} < {{min_len}}")
+            errors.append(f"LEN_GUARD: wp_text_len={wp_len} < {min_len}")
         if blog_len < min_len:
-            errors.append(f"LEN_GUARD: blogger_text_len={{blog_len}} < {{min_len}}")
+            errors.append(f"LEN_GUARD: blogger_text_len={blog_len} < {min_len}")
 
         if not APPLY:
             print("[DBG] APPLY=false → publish skipped")
         else:
-            # -------------------
-            # WordPress 게시 (초기 게시)
-            # -------------------
+            # --------- 워드프레스 자동화 ---------
             try:
                 wp_site = os.environ.get("WP_SITE_URL")
                 wp_user = os.environ.get("WP_USERNAME")
-                wp_app = os.environ.get("WP_APP_PASSWORD")
+                wp_app  = os.environ.get("WP_APP_PASSWORD")
                 if wp_site and wp_user and wp_app:
-                    # remove unsupported args like categories/sticky
                     res_wp = wp_publish(
                         wp_site,
                         wp_user,
@@ -89,21 +86,37 @@ def main():
                         hero_image_url=post.get("hero_image_url")
                     )
                     wp_link = (res_wp or {}).get("link") or "-"
+                    wp_post_id = (res_wp or {}).get("id")
                     print("[WP] Posted:", wp_link)
                     wp_len = _text_len(html_out_wp)
+                    # 재렌더링해서 post_url을 워드프레스 링크로 주입
+                    if wp_link and wp_post_id:
+                        new_post = build_post(category, {"post_url": wp_link}) or {}
+                        new_html_wp = replace_adsense_with_shortcode(strip_scripts(new_post.get("html") or html_out_wp))
+                        # 워드프레스의 update_post REST API가 available 해야 동작함!
+                        try:
+                            up_res = wp_update_post(
+                                wp_site,
+                                wp_user,
+                                wp_app,
+                                wp_post_id,
+                                post["title"],
+                                new_html_wp
+                            )
+                            print("[WP] Updated: ", (up_res or {}).get("link", wp_link))
+                        except Exception as e:
+                            print("[WP] update_post failed:", e)
+                            errors.append(f"WP update_post: {e}")
                 else:
                     errors.append("WP: missing credentials (WP_SITE_URL/USERNAME/APP_PASSWORD)")
             except Exception as e:
                 print("[WP] ERROR", e)
-                errors.append(f"WP: {{e}}")
+                errors.append(f"WP: {e}")
 
-            # -------------------
-            # Blogger 게시 (초기 게시)
-            # -------------------
+            # --------- 블로거 자동화 ---------
             try:
                 blog_id = os.environ.get("BLOGGER_BLOG_ID")
                 blogger_publish_flag = (os.environ.get("BLOGGER_PUBLISH","true").lower() == "true")
-
                 if blog_id and blogger_publish_flag:
                     res_b = blogger_publish(
                         blog_id,
@@ -118,7 +131,6 @@ def main():
                     blogger_link = blog_url or "-"
                     print("[Blogger] Posted:", blog_url, " id:", blog_post_id)
 
-                    # URL 누락 시 재조회
                     if not blog_url and blog_post_id:
                         from publishers.blogger_v3 import _service
                         svc = _service()
@@ -133,24 +145,19 @@ def main():
                         blogger_link = blog_url or blogger_link
                         print("[Blogger] Fetched URL after get():", blog_url)
 
-                    # 이제 post_url을 이용해 재렌더링해서 앵커/절대링크 적용 후 update
+                    # 재렌더+앵커 절대링크 적용된 본문을 update
                     if blog_url and blog_post_id:
                         try:
-                            # 재렌더: build_post에 post_url을 전달하면 템플릿의 hero/anchors가 절대링크로 렌더됨
                             new_post = build_post(category, {"post_url": blog_url}) or {}
                             new_html_blogger = strip_scripts(new_post.get("html") or html_out_blogger)
-
-                            # 절대경로 치환 후 update (제목 포함)
                             fixed_html = absolutize_anchors(new_html_blogger, blog_url)
                             up = update_post(blog_id, blog_post_id, fixed_html, title=post["title"], labels=[category] if category else None)
                             blog_url = (up or {}).get("url") or blog_url
                             blogger_link = blog_url or blogger_link
                             print("[Blogger] Updated (anchors absolute):", blog_url)
-
                         except Exception as e:
                             print("[Blogger] Post-update ERROR", e)
-                            errors.append(f"Blogger update: {{e}}")
-
+                            errors.append(f"Blogger update: {e}")
                 else:
                     if not blog_id:
                         errors.append("Blogger: BLOGGER_BLOG_ID missing")
@@ -158,27 +165,24 @@ def main():
                         errors.append("Blogger: BLOGGER_PUBLISH=false")
             except Exception as e:
                 print("[Blogger] ERROR", e)
-                errors.append(f"Blogger: {{e}}")
+                errors.append(f"Blogger: {e}")
 
     except Exception:
         errors.append("TOPLEVEL:\n" + traceback.format_exc())
-
     finally:
         ok = (len(errors) == 0)
         header = "✅ AutoPoster Success" if ok else "❌ AutoPoster FAILED"
-
         lines = [
             header,
-            f"Category: {{category}}",
-            f"Title: {{post.get('title','-')}}",
-            f"WP: {{wp_link}}",
-            f"Blogger: {{blogger_link}}",
-            f"[Len] WP={{wp_len}} / Blogger={{blog_len}}",
+            f"Category: {category}",
+            f"Title: {post.get('title','-')}",
+            f"WP: {wp_link}",
+            f"Blogger: {blogger_link}",
+            f"[Len] WP={wp_len} / Blogger={blog_len}",
         ]
         if errors:
             lines.append("Errors:")
-            lines += [f" - {{e}}" for e in errors]
-
+            lines += [f" - {e}" for e in errors]
         try:
             if ok:
                 print("[Notify] ✅ AutoPoster Success")
@@ -188,14 +192,11 @@ def main():
                 notify_error(lines)
         except Exception as ne:
             print("[Notify] ERROR", ne, file=sys.stderr)
-
         sys.exit(0 if ok else 1)
-
 
 if __name__ == "__main__":
     try:
         main()
     except Exception:
-        notify_error([f"TOPLEVEL:\n{{traceback.format_exc()}}"])
+        notify_error([f"TOPLEVEL:\n{traceback.format_exc()}"])
         raise
-
