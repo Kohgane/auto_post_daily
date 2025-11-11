@@ -33,21 +33,26 @@ def _textify(html):
     try: return BS(html or "", "html.parser").get_text(" ", strip=True)
     except Exception: return html or ""
 
-def pick_hero_and_gallery(crawled, max_gallery=6):
-    imgs = []
+def pick_hero(crawled):
+    # 진짜 OG/대표 이미지 우선 + https로만
     for it in crawled:
-        img = it.get("image") or it.get("og_image") or ""
-        if img and img.startswith("http"): imgs.append(img)
-    hero = imgs[0] if imgs else "https://via.placeholder.com/800x400?text=No+Image"
-    gallery = imgs[1:max_gallery+1] if len(imgs) > 1 else []
-    return hero, gallery
+        img = it.get("og_image") or it.get("image") or ""
+        if img.startswith("http"): return img
+    return "https://via.placeholder.com/800x400?text=No+Image"
 
-def summarize(text, sentences=6):
-    try:
-        # TextRank or OpenAI API 기반 요약 (생략 가능)
-        if len(text) > 1000: return "\n".join(text.splitlines()[:sentences])
-        return text
-    except: return text
+def summarize(text, sentences=7):
+    lines = [l.strip() for l in text.split("\n") if len(l.strip()) > 20]
+    if len(lines) >= sentences:
+        return "\n".join(lines[:sentences])
+    return text
+
+def classify_link(url):
+    # 제품, 뉴스, 블로그 등 출처별 자동 분류
+    if not url: return "출처"
+    dom = url.split("/")[2] if "://" in url else url
+    if any(p in dom for p in ["amazon", "coupang", "store", "shop"]): return "구매하기"
+    if any(p in dom for p in ["news", "arstechnica", "verge", "blogger"]): return "기사보기"
+    return "출처"
 
 def build_post(category: str, cfg: dict):
     cat = (category or "auto").strip().lower()
@@ -59,8 +64,8 @@ def build_post(category: str, cfg: dict):
     crawled = _crawl(cat) or []
     logger.info(f"[BUILD_POST] crawled count={len(crawled)}")
 
-    # 본문 내용/요약 더 풍성하게
-    main_title = crawled[0].get("title") if crawled else cat.capitalize()
+    # 실제 기사/본문/요약 풍성하게
+    main_title = crawled[0].get("title") if crawled else "뉴스 기사"
     all_texts = [_textify(it.get("text") or it.get("html")) for it in crawled if it.get("text") or it.get("html")]
     all_text = "\n".join(all_texts)
     summary = summarize(all_text, sentences=8)
@@ -70,29 +75,27 @@ def build_post(category: str, cfg: dict):
 
     logger.info(f"[SUMMARY] summary_en={summary_en[:60]}... summary_kr={summary_kr[:60]}...")
 
-    # 추천제품: 주제/OG/Price/키워드로 명확하게 선별
+    # 추천제품/추천링크: 실제 제품/뉴스/출처 구분 + 명칭 동적
     def _choose_products(crawled, limit=6):
-        products = []
+        cards = []
         for it in crawled:
-            p = {}
-            p['title'] = it.get("product") or it.get("title") or it.get("og_title") or "추천 제품"
-            p['image'] = it.get("image") or it.get("og_image") or "https://via.placeholder.com/220x160?text=No+Image"
-            p['url'] = it.get("url")
-            p['btn_text'] = "구매하기" if "shop" in (p['url'] or "") else "상세보기"
-            p['review'] = _textify(it.get("product_desc") or it.get("text") or "")[:120]
-            products.append(p)
-        # 6개 미만이면 placeholder+주제 키워드 랜덤으로 보장
-        while len(products)<6:
-            products.append({
-                "title":"아마존 베스트셀러", 
-                "image": "https://via.placeholder.com/220x160?text=Amazon", 
-                "url": "https://www.amazon.com/", "btn_text": "구매하기", "review":""
+            title = it.get("product") or it.get("title") or "추천제품/기사"
+            image = it.get("image") or it.get("og_image") or "https://via.placeholder.com/220x160?text=No+Image"
+            url = it.get("url")
+            btn_text = classify_link(url)
+            review = _textify(it.get("product_desc") or it.get("text") or "")[:90]
+            cards.append({"title": title, "image": image, "url": url, "btn_text": btn_text, "review": review})
+        while len(cards) < limit:
+            cards.append({
+                "title":"추천 기사", 
+                "image": "https://via.placeholder.com/220x160?text=News", 
+                "url": None, "btn_text": "기사보기", "review":""
             })
-        return products[:6]
+        return cards[:limit]
 
     product_cards = _choose_products(crawled, limit=6)
 
-    hero_image_url, gallery = pick_hero_and_gallery(crawled)
+    hero_image_url = pick_hero(crawled)
     logger.info(f"[HERO_IMG] hero={hero_image_url}")
 
     post_url = (cfg or {}).get("post_url")
