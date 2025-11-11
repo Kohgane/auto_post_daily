@@ -1,164 +1,73 @@
-{% set page_title = title or 'Auto — Guide' %}
 <!doctype html>
 <html lang="ko">
 <head>
   <meta charset="utf-8">
-  <title>{{ page_title }}</title>
+  <title>{{ title }}</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
-
-  <!-- SEO / OG -->
-  <meta name="description" content="{{ (meta_desc or '')[:200] }}">
-  <meta property="og:title" content="{{ page_title }}">
-  <meta property="og:description" content="{{ (meta_desc or '')[:200] }}">
-  {% if hero_image_url %}
-  <meta property="og:image" content="{{ hero_image_url }}">
-  {% endif %}
-  <meta property="og:type" content="article">
-  <meta name="twitter:card" content="summary_large_image">
-
   <style>
-    body { font: 400 16px/1.6 system-ui,-apple-system,Segoe UI,Roboto,Arial; color:#111; margin:0; padding:16px; }
-    a { color:#0a58ca; }
-    .hero { margin:0 0 16px 0; }
-    .cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:12px; }
-    .card { border:1px solid #e5e7eb; border-radius:12px; padding:12px; background:#fff; }
-    .card img { width:100%; height:160px; object-fit:cover; border-radius:10px; display:block; }
-    .card h4 { font-size:15px; line-height:1.35; margin:8px 0 6px 0; color:#111; }
-    .card .meta { font-size:12px; color:#6b7280; margin-bottom:8px; }
-    .card a.btn { display:inline-block; padding:8px 10px; border:1px solid #111; border-radius:8px; text-decoration:none; color:#111; background:#fff; }
-    .toc a { margin-right:12px; text-decoration:none; }
-    .section a { text-decoration:none; color:inherit; cursor:pointer; }
-    .ad { margin:24px 0; }
-    h2 a, h3 a { cursor:pointer; text-decoration:none; color:inherit; }
-    .review { font-size:13px; color:#374151; margin:6px 0; }
+    body { font: 400 16px/1.6 system-ui; color: #111; margin: 0; padding: 16px;}
+    a, .section a {cursor:pointer;color:#0a58ca;text-decoration:none;}
+    .hero {margin:0 0 16px 0;cursor:pointer;}
+    .card img,a.card-img{width:100%;height:160px;object-fit:cover;border-radius:10px;display:block;cursor:pointer;}
+    .card h4 a{color:inherit;text-decoration:none;}
+    .cards {display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;}
+    .card {border:1px solid #e5e7eb;border-radius:12px;padding:12px;background:#fff;}
+    .card .btn{display:inline-block;padding:8px 10px;border:1px solid #111;border-radius:8px;background:#fff;color:#111;}
+    h2 a, h3 a {cursor:pointer;text-decoration:none;color:inherit;}
   </style>
 </head>
 <body>
-
 {% set ABS_POST_URL = post_url or '__POST_URL__' %}
-
-<!-- 주요 개선점! hero/갤러리/추천제품/문단/앵커 모두 클릭 및 스타일 보장, 버튼 텍스트 현지화, summary_kr 항상 본문에 -->
-
+{% if hero_image_url %}
 <div class="hero"
-     data-jump-href="{{ ABS_POST_URL }}"
-     onclick="location.href=this.getAttribute('data-jump-href')"
-     role="link" tabindex="0"
-     style="position:relative;display:block;max-width:100%;margin:0 16px 16px 0;line-height:0;cursor:pointer;">
-  {% if hero_image_url %}
-  <a href="{{ ABS_POST_URL }}"><img src="{{ hero_image_url }}" ... /></a>
-  {% endif %}
+     onclick="location.href='{{ ABS_POST_URL }}'"
+     data-jump-href="{{ ABS_POST_URL }}">
+  <a href="{{ ABS_POST_URL }}"><img src="{{ hero_image_url }}" alt="{{ title }}"></a>
 </div>
-
+{% endif %}
 <h1>{{ title }}</h1>
 <p><em>{{ date_str }} · {{ category }}</em></p>
 
-<!-- 상단 애드센스 -->
-<div class="ad ad-top">
-  <ins class="adsbygoogle"
-       style="display:block"
-       data-ad-client="{{ adsense.client if adsense else '' }}"
-       data-ad-slot="{{ adsense.slot if adsense else '' }}"
-       data-ad-format="auto"
-       data-full-width-responsive="true"></ins>
-</div>
-
-<!-- TOC -->
-<nav class="toc" style="margin:8px 0;">
-  {% if summary_en or summary_kr %}<a href="#anc-summary">요약</a>{% endif %}
-  {% if key_points and key_points|length > 0 %}<a href="#anc-keypoints">핵심 포인트</a>{% endif %}
-  {% if deep_links and deep_links|length > 0 %}<a href="#anc-deeplinks">관련 링크</a>{% endif %}
-  {% if product_cards and product_cards|length > 0 %}<a href="#anc-products">추천 제품</a>{% endif %}
-  {% if sources and sources|length > 0 %}<a href="#anc-sources">출처</a>{% endif %}
-</nav>
-
-<a name="anc-summary" id="anc-summary"></a>
+<!-- SUMMARY SECTION -->
 {% if summary_en or summary_kr %}
 <h2 class="section"><a href="#anc-summary">요약 Summary</a></h2>
 {% if summary_en %}<p>{{ summary_en }}</p>{% endif %}
-{% if summary_kr %}
-<h2 class="section"><a href="#anc-summary">한글 요약</a></h2>
-<p>{{ summary_kr }}</p>
-{% endif %}
+{% if summary_kr %}<p>{{ summary_kr }}</p>{% endif %}
 {% endif %}
 
-{% if key_points and key_points|length > 0 %}
-<a name="anc-keypoints" id="anc-keypoints"></a>
-<h2 class="section"><a href="#anc-keypoints">핵심 포인트</a></h2>
-<ul>
-  {% for kp in key_points %}
-  <li>{{ kp }}</li>
-  {% endfor %}
-</ul>
-{% endif %}
-
-{% if deep_links and deep_links|length > 0 %}
-<a name="anc-deeplinks" id="anc-deeplinks"></a>
-<h2 class="section"><a href="#anc-deeplinks">관련 링크</a></h2>
-<ul>
-  {% for d in deep_links %}
-  <li><a href="{{ d.url }}" target="_blank" rel="noopener">{{ d.title }}</a>{% if d.snippet %} — {{ d.snippet }}{% endif %}</li>
-  {% endfor %}
-</ul>
-{% endif %}
-
+<!-- PRODUCTS -->
 {% if product_cards and product_cards|length > 0 %}
 <a name="anc-products" id="anc-products"></a>
 <h2 class="section"><a href="#anc-products">추천 제품</a></h2>
 <div class="cards">
-  {% for p in product_cards %}
+{% for p in product_cards %}
   <div class="card">
-    {% if p.url and p.image %}<a href="{{ p.url }}"><img src="{{ p.image }}" ...></a>
-    {% elif p.image %}<img src="{{ p.image }}" ...>{% endif %}
-    <h4>{% if p.url %}<a href="{{ p.url }}">{{ p.title }}</a>{% else %}{{ p.title }}{% endif %}</h4>
+    {% if p.url and p.image %}
+      <a class="card-img" href="{{ p.url }}"><img src="{{ p.image }}" alt="{{ p.title }}"></a>
+    {% elif p.image %}
+      <img src="{{ p.image }}" alt="{{ p.title }}">
+    {% endif %}
+    <h4>
+      {% if p.url %}
+        <a href="{{ p.url }}">{{ p.title }}</a>
+      {% else %}
+        {{ p.title }}
+      {% endif %}
+    </h4>
     {% if p.review %}<p class="review">{{ p.review }}</p>{% endif %}
-    {% if p.url %}<a class="btn" href="{{ p.url }}">{{ p.btn_text or "상세보기" }}</a>{% endif %}
+    {% if p.url %}
+      <a class="btn" href="{{ p.url }}">{{ p.btn_text or "상세보기" }}</a>
+    {% endif %}
   </div>
-  {% endfor %}
+{% endfor %}
 </div>
 {% endif %}
-
-<!-- 하단 애드센스 -->
-<div class="ad ad-bottom">
-  <ins class="adsbygoogle"
-       style="display:block"
-       data-ad-client="{{ adsense.client if adsense else '' }}"
-       data-ad-slot="{{ adsense.slot if adsense else '' }}"
-       data-ad-format="auto"
-       data-full-width-responsive="true"></ins>
-</div>
-
-{% if sources and sources|length > 0 %}
-<a name="anc-sources" id="anc-sources"></a>
-<h2 class="section"><a href="#anc-sources">출처</a></h2>
-<ul>
-  {% for s in sources %}
-  <li><a href="{{ s.url }}" target="_blank" rel="noopener">{{ s.title }}</a></li>
-  {% endfor %}
-</ul>
-{% endif %}
-
 <script>
-  (adsbygoogle = window.adsbygoogle || []).push({});
-  // 페이지 내 #anchor 링크를 절대 URL로 바꿔서 블로거에 퍼블리시되어도 외부에서 클릭 시 본문으로 이동하게 함
-  (function(){
-    var postUrl = "{{ ABS_POST_URL }}";
-    if(postUrl === '__POST_URL__'){ postUrl = window.location.href; }
-    document.querySelectorAll('a[href^="#"]').forEach(function(a){
-      try {
-        var frag = a.getAttribute('href');
-        if(frag && frag.length>1){
-          a.setAttribute('href', postUrl + frag);
-          a.setAttribute('target','_self');
-        }
-      } catch(e){}
-    });
-    // Ensure hero area clickable on dynamic replacement
-    document.querySelectorAll('.hero').forEach(function(h){
-      var u = h.getAttribute('data-jump-href');
-      if(!u || u==='__POST_URL__') h.setAttribute('data-jump-href', window.location.href);
-    });
-  })();
+  // section 헤딩 클릭시 커서/스크롤 이동
+  document.querySelectorAll('h2.section a, h3.section a').forEach(function(a){
+    a.style.cursor = 'pointer';
+    a.onclick = function(){location.hash = this.getAttribute('href');}
+  });
 </script>
-
 </body>
 </html>
