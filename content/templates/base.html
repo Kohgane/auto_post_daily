@@ -25,29 +25,35 @@
     .card img { width:100%; height:160px; object-fit:cover; border-radius:10px; display:block; }
     .card h4 { font-size:15px; line-height:1.35; margin:8px 0 6px 0; color:#111; }
     .card .meta { font-size:12px; color:#6b7280; margin-bottom:8px; }
-    .card a.btn { display:inline-block; padding:8px 10px; border:1px solid #111; border-radius:8px; text-decoration:none; color:#111; }
+    .card a.btn { display:inline-block; padding:8px 10px; border:1px solid #111; border-radius:8px; text-decoration:none; color:#111; background:#fff; }
     .toc a { margin-right:12px; text-decoration:none; }
-    .section a, h2 a, h3 a { cursor:pointer; text-decoration:none; color:inherit; }
-    .hero { cursor:pointer; }
+    .section a { text-decoration:none; color:inherit; cursor:pointer; }
     .ad { margin:24px 0; }
+    h2 a, h3 a { cursor:pointer; text-decoration:none; color:inherit; }
+    .review { font-size:13px; color:#374151; margin:6px 0; }
   </style>
 </head>
 <body>
+
+{% set ABS_POST_URL = post_url or '__POST_URL__' %}
+
 {% if hero_image_url %}
-<!-- HERO: 절대경로 클릭 (Blogger 안전) -->
+<!-- HERO: 클릭 시 포스트(퍼머링크)로 이동하도록 -->
 <div class="hero"
-     data-jump-href="{{ post_url or '__POST_URL__' }}"
-     onclick="var u=this.getAttribute('data-jump-href');if(u){location.href=u;}"
+     data-jump-href="{{ ABS_POST_URL }}"
+     onclick="(function(u){ if(u && u !== '__POST_URL__'){ location.href = u } else if(u==='__POST_URL__'){ location.href = window.location.href } })(this.getAttribute('data-jump-href'))"
      role="link" tabindex="0"
-     onkeypress="if(event.key==='Enter'){var u=this.getAttribute('data-jump-href');if(u){location.href=u;}}"
+     onkeypress="if(event.key==='Enter'){var u=this.getAttribute('data-jump-href'); if(u){ location.href = (u==='__POST_URL__' ? window.location.href : u);}}"
      style="position:relative;display:block;max-width:100%;margin:0 16px 16px 0;line-height:0;cursor:pointer;">
   <img src="{{ hero_image_url }}" alt="{{ title }}"
        loading="lazy" decoding="async"
        style="display:block;width:100%;height:auto;border:0;max-width:100%;cursor:pointer;" />
 </div>
 {% endif %}
+
 <h1>{{ title }}</h1>
 <p><em>{{ date_str }} · {{ category }}</em></p>
+
 <!-- 상단 애드센스 -->
 <div class="ad ad-top">
   <ins class="adsbygoogle"
@@ -57,80 +63,75 @@
        data-ad-format="auto"
        data-full-width-responsive="true"></ins>
 </div>
+
 <!-- TOC -->
 <nav class="toc" style="margin:8px 0;">
-  {% if summary_en or summary_kr %}<a href="#anc-summary" style="cursor:pointer;">요약</a>{% endif %}
-  {% if key_points and key_points|length > 0 %}<a href="#anc-keypoints" style="cursor:pointer;">핵심 포인트</a>{% endif %}
-  {% if deep_links and deep_links|length > 0 %}<a href="#anc-deeplinks" style="cursor:pointer;">관련 링크</a>{% endif %}
-  {% if product_cards and product_cards|length > 0 %}<a href="#anc-products" style="cursor:pointer;">추천 제품</a>{% endif %}
-  {% if sources and sources|length > 0 %}<a href="#anc-sources" style="cursor:pointer;">출처</a>{% endif %}
+  {% if summary_en or summary_kr %}<a href="#anc-summary">요약</a>{% endif %}
+  {% if key_points and key_points|length > 0 %}<a href="#anc-keypoints">핵심 포인트</a>{% endif %}
+  {% if deep_links and deep_links|length > 0 %}<a href="#anc-deeplinks">관련 링크</a>{% endif %}
+  {% if product_cards and product_cards|length > 0 %}<a href="#anc-products">추천 제품</a>{% endif %}
+  {% if sources and sources|length > 0 %}<a href="#anc-sources">출처</a>{% endif %}
 </nav>
 
 <a name="anc-summary" id="anc-summary"></a>
 {% if summary_en or summary_kr %}
-<h2 class="section"><a href="#anc-summary" style="cursor:pointer;">요약 Summary</a></h2>
+<h2 class="section"><a href="#anc-summary">요약 Summary</a></h2>
 {% if summary_en %}<p>{{ summary_en }}</p>{% endif %}
 {% if summary_kr %}<p>{{ summary_kr }}</p>{% endif %}
 {% endif %}
-<div class="cards">
-  {% for p in product_cards %}
-  <div class="card">
-    {% if p.url and p.image %}
-      <a href="{{ p.url }}" target="_blank" rel="noopener" style="display:block;">
-        <img src="{{ p.image }}" alt="" style="cursor:pointer;">
-      </a>
-    {% elif p.image %}
-      <img src="{{ p.image }}" alt="">
-    {% endif %}
-    <h4>{{ p.title }}</h4>
-    {% if p.review %}<p class="review">{{ p.review }}</p>{% endif %}
-    <div class="meta">{{ p.src|default("shop") }}</div>
-    {% if p.url %}
-      <a class="btn" href="{{ p.url }}" target="_blank" rel="noopener" style="cursor:pointer;">
-        {{ "상세보기" if p.src != "shop" else "구매링크" }}
-      </a>
-    {% endif %}
-  </div>
-  {% endfor %}
-</div>
+
 {% if key_points and key_points|length > 0 %}
 <a name="anc-keypoints" id="anc-keypoints"></a>
-<h2 class="section"><a href="#anc-keypoints" style="cursor:pointer;">핵심 포인트</a></h2>
+<h2 class="section"><a href="#anc-keypoints">핵심 포인트</a></h2>
 <ul>
   {% for kp in key_points %}
   <li>{{ kp }}</li>
   {% endfor %}
 </ul>
 {% endif %}
+
 {% if deep_links and deep_links|length > 0 %}
 <a name="anc-deeplinks" id="anc-deeplinks"></a>
-<h2 class="section"><a href="#anc-deeplinks" style="cursor:pointer;">관련 링크</a></h2>
+<h2 class="section"><a href="#anc-deeplinks">관련 링크</a></h2>
 <ul>
   {% for d in deep_links %}
-  <li><a href="{{ d.url }}" target="_blank" rel="noopener" style="cursor:pointer;">{{ d.title }}</a>{% if d.snippet %} — {{ d.snippet }}{% endif %}</li>
+  <li><a href="{{ d.url }}" target="_blank" rel="noopener">{{ d.title }}</a>{% if d.snippet %} — {{ d.snippet }}{% endif %}</li>
   {% endfor %}
 </ul>
 {% endif %}
+
 {% if product_cards and product_cards|length > 0 %}
 <a name="anc-products" id="anc-products"></a>
-<h2 class="section"><a href="#anc-products" style="cursor:pointer;">추천 제품</a></h2>
+<h2 class="section"><a href="#anc-products">추천 제품</a></h2>
 <div class="cards">
   {% for p in product_cards %}
   <div class="card">
-    {% if p.image %}<img src="{{ p.image }}" alt="">{% endif %}
-    <h4>{{ p.title }}</h4>
+    {% if p.url and p.image %}
+      <a href="{{ p.url }}" target="_blank" rel="noopener" style="display:block;">
+        <img src="{{ p.image }}" alt="{{ p.title }}">
+      </a>
+    {% elif p.image %}
+      <img src="{{ p.image }}" alt="{{ p.title }}">
+    {% endif %}
+    <h4>
+      {% if p.url %}
+        <a href="{{ p.url }}" target="_blank" rel="noopener" style="color:inherit;text-decoration:none;">{{ p.title }}</a>
+      {% else %}
+        {{ p.title }}
+      {% endif %}
+    </h4>
+    {% if p.review %}<p class="review">{{ p.review }}</p>{% endif %}
     <div class="meta">{{ p.src|default("shop") }}</div>
-    <!-- 기존: <a class="btn" href="{{ p.url }}" target="_blank" rel="noopener" style="cursor:pointer;">외부 링크</a> -->
-    <!-- 개선 -->
     {% if p.url %}
-    <a class="btn" href="{{ p.url }}" target="_blank" rel="noopener" style="cursor:pointer;">
-        {{ "상세보기" if p.src != "shop" else "온라인 구매" }}
-    </a>
+      <a class="btn" href="{{ p.url }}" target="_blank" rel="noopener">
+        {{ p.btn_text or ("상세보기" if p.src != "shop" else "구매하기") }}
+      </a>
     {% endif %}
   </div>
   {% endfor %}
 </div>
 {% endif %}
+
 <!-- 하단 애드센스 -->
 <div class="ad ad-bottom">
   <ins class="adsbygoogle"
@@ -140,17 +141,39 @@
        data-ad-format="auto"
        data-full-width-responsive="true"></ins>
 </div>
+
 {% if sources and sources|length > 0 %}
 <a name="anc-sources" id="anc-sources"></a>
-<h2 class="section"><a href="#anc-sources" style="cursor:pointer;">출처</a></h2>
+<h2 class="section"><a href="#anc-sources">출처</a></h2>
 <ul>
   {% for s in sources %}
-  <li><a href="{{ s.url }}" target="_blank" rel="noopener" style="cursor:pointer;">{{ s.title }}</a></li>
+  <li><a href="{{ s.url }}" target="_blank" rel="noopener">{{ s.title }}</a></li>
   {% endfor %}
 </ul>
 {% endif %}
+
 <script>
   (adsbygoogle = window.adsbygoogle || []).push({});
+  // 페이지 내 #anchor 링크를 절대 URL로 바꿔서 블로거에 퍼블리시되어도 외부에서 클릭 시 본문으로 이동하게 함
+  (function(){
+    var postUrl = "{{ ABS_POST_URL }}";
+    if(postUrl === '__POST_URL__'){ postUrl = window.location.href; }
+    document.querySelectorAll('a[href^="#"]').forEach(function(a){
+      try {
+        var frag = a.getAttribute('href');
+        if(frag && frag.length>1){
+          a.setAttribute('href', postUrl + frag);
+          a.setAttribute('target','_self');
+        }
+      } catch(e){}
+    });
+    // Ensure hero area clickable on dynamic replacement
+    document.querySelectorAll('.hero').forEach(function(h){
+      var u = h.getAttribute('data-jump-href');
+      if(!u || u==='__POST_URL__') h.setAttribute('data-jump-href', window.location.href);
+    });
+  })();
 </script>
+
 </body>
 </html>
