@@ -95,25 +95,53 @@ def _merge_shuffle(a: list[dict], b: list[dict], limit=8) -> list[dict]:
     random.shuffle(pool)
     return pool[:limit]
 
-def recommend_products(category, crawled, topic=None, region='KR', limit=8):
-    products = []
-    topic_text = (topic or {}).get("title", "").lower() if topic else ""
-    for crawl in crawled:
-        # 단순히 title만 아니라 crawled의 내용에서 주제 일치도 체크!
-        title = crawl.get("title", "추천제품")
-        tags = " ".join(str(crawl.get("tags") or ""))
-        # 주제 일치 체크
-        if topic_text and topic_text not in title.lower() and topic_text not in tags:
-            continue
-        img = crawl.get("image") or (crawl.get("og",{}).get("image")) or None
-        url = crawl.get("url")
-        products.append({
-            "title": title,
-            "image": img,
-            "url": url,
-            "src": crawl.get("domain","shop"),
-            "review": crawl.get("text","")[:120] + "..." if crawl.get("text") else "", # 생생요약
+from typing import List, Dict
+import re
+
+def normalize_text(s: str) -> str:
+    return (s or "").strip().lower()
+
+def recommend_products(category: str, crawled: List[Dict], topic: Dict=None, region: str="KR", limit: int=8) -> List[Dict]:
+    out = []
+    topic_text = normalize_text((topic or {}).get("title") or category or "")
+    for it in crawled or []:
+        title = it.get("title") or ""
+        text = it.get("text") or it.get("html") or ""
+        domain = it.get("domain") or (it.get("url") or "").split("/")[2] if it.get("url") else "shop"
+        img = it.get("image") or (it.get("og") or {}).get("image") or ""
+        # relevance: topic token in title/text or domain/product-like heuristics
+        score = 0
+        if topic_text:
+            if topic_text in normalize_text(title): score += 3
+            if topic_text in normalize_text(text): score += 2
+        # short heuristics to try to detect product-like pages
+        if "/product" in (it.get("url") or "") or "buy" in normalize_text(title):
+            score += 2
+        if score <= 0:
+            # skip unless we have image and some product-like signal
+            if not img:
+                continue
+        # ensure fields
+        review = (text or "").strip()
+        review_snip = (review[:120] + "...") if len(review)>120 else review
+        out.append({
+            "title": title or "추천 제품",
+            "image": img or "",
+            "url": it.get("url"),
+            "src": domain,
+            "review": review_snip,
+            "btn_text": "상세보기" if domain != "shop" else "구매하기"
         })
-        if len(products) >= limit:
+        if len(out) >= limit:
             break
-    return products
+    # fill with placeholders if not enough
+    while len(out) < limit:
+        out.append({
+            "title": "추천 제품",
+            "image": "https://via.placeholder.com/220x160?text=No+Image",
+            "url": None,
+            "src": "no-data",
+            "review": "",
+            "btn_text": "자세히 보기"
+        })
+    return out
