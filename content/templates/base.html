@@ -10,7 +10,7 @@
     .hero {margin:0 0 16px 0; cursor:pointer;}
     .hero img {width:100%; height:auto; border-radius:12px;}
     .cards {display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;}
-    .card {border:1px solid #e5e7eb; border-radius:12px; padding:12px; background:#fff;}
+    .card {border:1px solid #e5e7eb;border-radius:12px;padding:12px;background:#fff;}
     .card img,a.card-img{width:100%;height:160px;object-fit:cover;border-radius:10px;display:block;cursor:pointer;}
     .card h4 a{color:inherit;text-decoration:none;}
     .card .btn{display:inline-block;padding:8px 10px;border:1px solid #111;border-radius:8px;background:#fff;color:#111;}
@@ -36,7 +36,6 @@
 {% if summary_en %}<p>{{ summary_en }}</p>{% endif %}
 {% if summary_kr %}<p>{{ summary_kr }}</p>{% endif %}
 {% endif %}
-
 <!-- 추천 제품 영역 -->
 {% if product_cards and product_cards|length > 0 %}
 <a name="anc-products" id="anc-products"></a>
