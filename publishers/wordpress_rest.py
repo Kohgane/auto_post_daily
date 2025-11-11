@@ -38,21 +38,6 @@ def update_post(site_url, username, app_password, post_id, title, html):
         raise RuntimeError(f"WP REST update_post failed: {r.text}")
     return r.json()
 
-def update_post(site_url, username, app_password, post_id, title, html):
-    """
-    워드프레스 REST API로 포스트 본문/타이틀 갱신 (권한 필요)
-    """
-    url = f"{site_url}/wp-json/wp/v2/posts/{post_id}"
-    auth = (username, app_password)
-    payload = {
-        "title": title,
-        "content": html
-    }
-    r = requests.post(url, auth=auth, json=payload)
-    if not r.ok:
-        raise RuntimeError(f"WP REST update_post failed: {r.text}")
-    return r.json()
-
 def _auth_headers(username, app_password):
     token = base64.b64encode(f"{username}:{app_password}".encode()).decode("ascii")
     return {"Authorization": f"Basic {token}", "Accept": "application/json", "User-Agent": "auto_post_daily/wordpress_rest"}
