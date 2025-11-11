@@ -92,6 +92,32 @@ def papago_translate(text: str) -> str:
         logger.exception("Papago translate failed")
         return ""
 
+def _to_korean(text: str) -> str:
+    """
+    호환성 래퍼: 기존 코드에서 사용하던 _to_korean 이름을 복원합니다.
+    우선순위:
+      1) translate_to_ko (GCP)
+      2) papago_translate (Naver Papago)
+      3) 빈 문자열 반환 (caller가 fallback 처리함)
+    """
+    if not text:
+        return ""
+    # 1) GCP
+    try:
+        res = translate_to_ko(text)
+        if res:
+            return res
+    except Exception:
+        pass
+    # 2) Papago
+    try:
+        res = papago_translate(text)
+        if res:
+            return res
+    except Exception:
+        pass
+    return ""
+
 def _textify(html):
     try:
         return BS(html or "", "html.parser").get_text(" ", strip=True)
