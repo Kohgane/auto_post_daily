@@ -1,8 +1,4 @@
 # -*- coding: utf-8 -*-
-"""
-Generators (patched): 강력한 요약·번역·추천 제품 보강 + 디버그 로깅
-- 반드시 content/templates/base.html 와 services/recommender.py 와 함께 배포하세요.
-"""
 import json, base64, traceback, time, logging, os, re
 from datetime import datetime
 import requests
@@ -13,7 +9,7 @@ from jinja2 import Environment, FileSystemLoader
 TEMPLATE_DIR = os.path.join(os.path.dirname(__file__), "templates")
 env = Environment(loader=FileSystemLoader(TEMPLATE_DIR))
 logger = logging.getLogger("generators")
-logger.setLevel(os.getenv("LOG_LEVEL","INFO"))
+logger.setLevel(os.getenv("LOG_LEVEL","DEBUG"))
 
 # optional services
 try:
@@ -28,7 +24,6 @@ except Exception:
     def _upload_remote(url: str) -> str | None:
         return None
 
-# translation helpers
 try:
     from google.cloud import translate_v2 as translate
     _HAS_GCP = True
@@ -46,54 +41,62 @@ def _gcp_creds_from_env():
 
 _translate_client = None
 def translate_to_ko(text: str) -> str:
+    logger.info("[translate_to_ko] called")
     if not text:
         return ""
     try:
         if not _HAS_GCP:
+            logger.info("[translate_to_ko] No GCP")
             return ""
         global _translate_client
         if _translate_client is None:
             from google.oauth2.service_account import Credentials as SACreds
             creds_info = _gcp_creds_from_env()
             if not creds_info:
+                logger.info("[translate_to_ko] No GCP creds")
                 return ""
             creds = SACreds.from_service_account_info(creds_info)
             _translate_client = translate.Client(credentials=creds)
         res = _translate_client.translate(text, target_language="ko")
+        logger.info("[translate_to_ko] success: %s", res.get("translatedText"))
         return (res or {}).get("translatedText") or ""
-    except Exception:
-        logger.exception("GCP translate failed")
+    except Exception as e:
+        logger.info("[translate_to_ko] fail: %s", e)
         return ""
 
 def papago_translate(text: str) -> str:
+    logger.info("[papago_translate] called")
     try:
         pid = os.getenv("PAPAGO_CLIENT_ID")
         psec = os.getenv("PAPAGO_CLIENT_SECRET")
         if not pid or not psec:
+            logger.info("[papago_translate] no key")
             return ""
         r = requests.post("https://openapi.naver.com/v1/papago/n2mt",
                           headers={"X-Naver-Client-Id": pid, "X-Naver-Client-Secret": psec},
                           data={"source":"en","target":"ko","text":text}, timeout=10)
         j = r.json()
+        logger.info("[papago_translate] result: %s", j)
         return (j.get("message") or {}).get("result",{}).get("translatedText") or ""
-    except Exception:
-        logger.exception("Papago translate failed")
+    except Exception as e:
+        logger.info("[papago_translate] fail: %s", e)
         return ""
 
 def _to_korean(text: str) -> str:
+    logger.info("[_to_korean] called")
     if not text:
         return ""
-    # try GCP
     r = translate_to_ko(text)
     if r:
+        logger.info("[_to_korean] GCP used")
         return r
-    # try papago
     r = papago_translate(text)
     if r:
+        logger.info("[_to_korean] papago used")
         return r
+    logger.info("[_to_korean] fallback to empty")
     return ""
 
-# small utils
 def _slug_id(s: str) -> str:
     s = (s or "").strip().lower()
     s = re.sub(r"[^a-z0-9\- ]+", "", s)
@@ -136,24 +139,18 @@ def _auto_title(category, crawled_titles):
     cand = sorted([_clean_site_suffix(t or "") for t in crawled_titles if t], key=len, reverse=True)
     topic = (cand[0] if cand else "").strip()
     cat = (category or "auto").strip().capitalize()
-    out_title = f"{{topic}} — {{cat}}" if topic else f"{{cat}} — What Matters Now"
+    out_title = f"{topic} — {cat}" if topic else f"{cat} — What Matters Now"
     return re.sub(r"\s*—\s*auto\b", "", out_title, flags=re.IGNORECASE).strip()
 
-# keyword / summarization helpers
-STOPWORDS = set(["the","a","an","and","or","to","of","in","on","for","with","by","is","are","as","that","this","it","be","at","from","have","has","which","will","was","were","their","its","they","them"])
 def _extract_keywords(text: str, n=10):
     text = re.sub(r"[^\w\s]", " ", (text or "").lower())
-    tokens = [t for t in text.split() if t and t not in STOPWORDS and len(t) > 2]
-    if not tokens:
-        return []
+    tokens = [t for t in text.split() if t and len(t) > 2]
     freq = Counter(tokens)
     return [w for w,_ in freq.most_common(n)]
 
 def _summarize_sentences(text, k=6):
     sents = re.split(r'(?<=[.!?])\s+', (text or "").strip())
     sents = [s.strip() for s in sents if len(s.strip())>30]
-    if not sents:
-        return ""
     seen = set(); uniq = []
     for s in sents:
         if s not in seen:
@@ -258,7 +255,7 @@ def build_post(category: str, cfg: dict):
 
     crawled = _crawl(cat) or []
     if len(crawled) < 8:
-        crawled += (_fallback_crawl_run(_crawl_run, None, max_pages=80, min_chars=800, require_img=True) or [])
+        crawled += (_crawl_run(None, max_pages=80, min_chars=800, require_img=True) or [])
 
     all_text = "\n".join([(it.get("text") or _textify(it.get("html"))) for it in crawled]).strip()
     summary_en = _brief(_summarize_sentences(all_text, k=12), 1200) if all_text else ""
@@ -270,8 +267,8 @@ def build_post(category: str, cfg: dict):
     if not summary_kr:
         summary_kr = "요약(자동번역 불가): " + (summary_en[:800] + "…") if summary_en else ""
 
-    logger.info("BUILD_POST start: category=%s title_candidates=%s", cat, [it.get("title") for it in crawled[:6]])
-    logger.info("SUMMARY_EN len=%d, SUMMARY_KR present=%s", len(summary_en or ""), bool(summary_kr))
+    logger.info("[build_post] category=%s title_candidates=%s", cat, [it.get("title") for it in crawled[:6]])
+    logger.info("[build_post] summary_en len=%d summary_kr=%s", len(summary_en or ""), summary_kr)
 
     key_points = []
     for s in re.split(r'(?<=[.!?])\s+', all_text):
@@ -301,38 +298,16 @@ def build_post(category: str, cfg: dict):
     try:
         raw_products = _recommend_products(cat, crawled, topic={"title": final_title}, region=region, limit=8) or []
     except Exception:
-        logger.exception("recommender failed")
-
-    if not raw_products:
-        keywords = _extract_keywords(final_title + " " + summary_en, n=8)
-        for it in crawled:
-            title = (it.get("title") or "").lower()
-            text = (it.get("text") or _textify(it.get("html") or "")).lower()
-            match = any(kw in title or kw in text for kw in keywords)
-            if not match and not it.get("image") and ("/product" not in (it.get("url") or "")):
-                continue
-            raw_products.append({
-                "title": it.get("title"),
-                "image": it.get("image"),
-                "url": it.get("url"),
-                "domain": it.get("domain") or (it.get("url") or "").split("/")[2] if it.get("url") else "site",
-                "text": it.get("text") or _textify(it.get("html") or "")
-            })
-            if len(raw_products) >= 8:
-                break
+        logger.info("[build_post] recommend_products error")
 
     product_cards = _ensure_product_images(raw_products, crawled)
     for p in product_cards:
         if not p.get("btn_text"):
             p["btn_text"] = "상세보기" if p.get("src") != "shop" else "구매하기"
 
-    # debug log product cards
-    logger.info("PRODUCT_CARDS count=%d", len(product_cards))
-    for i,p in enumerate(product_cards[:8]):
-        logger.info("PCARD %d: title=%s img=%s url=%s", i, p.get("title"), p.get("image"), p.get("url"))
+    logger.info("[build_post] product_cards=%s", product_cards[:3])
 
     post_url = (cfg or {}).get("post_url")
-
     html_out = env.get_template("base.html").render(
         title=final_title,
         category=cat,
@@ -363,7 +338,6 @@ def build_post(category: str, cfg: dict):
         "summary_kr": summary_kr
     }
 
-# helper for deploy_all
 def _text_len(html: str) -> int:
     try:
         return len(BS(html or "", "html.parser").get_text(" ", strip=True))
