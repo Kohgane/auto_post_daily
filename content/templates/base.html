@@ -5,35 +5,46 @@
   <title>{{ title }}</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <style>
-    body { font: 400 16px/1.6 system-ui; color: #111; margin: 0; padding: 16px;}
-    a, .section a {cursor:pointer; color:#1976d2; text-decoration:none;}
+    body { font: 400 16px/1.6 system-ui; color: #111; margin: 0; padding: 16px; }
+    a, .section a { cursor:pointer; color:#1563da; text-decoration:none;}
     .hero {margin:0 0 16px 0;}
     .hero img {width:100%; height:auto; border-radius:12px;}
     .cards {display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;}
     .card {border:1px solid #e5e7eb;border-radius:12px;padding:12px;background:#fff;}
     .card img,a.card-img{width:100%;height:160px;object-fit:cover;border-radius:10px;display:block;}
     .card h4 a{color:inherit;text-decoration:none;}
-    .card .btn{display:inline-block;padding:8px 10px;border:1px solid #1976d2;border-radius:8px;background:#fff;color:#1976d2;}
+    .card .btn{display:inline-block;padding:8px 10px;border:1px solid #1563da;border-radius:8px;background:#fff;color:#1563da;}
     h2 a, h3 a {cursor:pointer;text-decoration:none;color:inherit;}
     .review {font-size:13px;color:#374151;margin:6px 0;}
+    article img {max-width:100%; height:auto; border-radius:8px;}
   </style>
 </head>
 <body>
-{% set ABS_POST_URL = post_url or '__POST_URL__' %}
 {% if hero_image_url %}
 <div class="hero">
   <img src="{{ hero_image_url }}" alt="{{ title }}">
 </div>
 {% endif %}
+
 <h1>{{ title }}</h1>
 <p><em>{{ date_str }} · {{ category }}</em></p>
-<!-- SUMMARY SECTION -->
+
+<!-- 요약 -->
 {% if summary_en or summary_kr %}
 <h2 class="section"><a href="#anc-summary">요약 Summary</a></h2>
 {% if summary_en %}<p>{{ summary_en }}</p>{% endif %}
 {% if summary_kr %}<p>{{ summary_kr }}</p>{% endif %}
 {% endif %}
-<!-- 추천 제품/기사 영역 -->
+
+<!-- 본문 하이라이트 (크롤 기반) -->
+{% if article_html %}
+<h2 class="section"><a href="#anc-article">본문 하이라이트</a></h2>
+<article id="anc-article">
+  {{ article_html | safe }}
+</article>
+{% endif %}
+
+<!-- 추천 영역 -->
 {% if product_cards and product_cards|length > 0 %}
 <a name="anc-products" id="anc-products"></a>
 <h2 class="section"><a href="#anc-products">추천 제품/기사/출처</a></h2>
@@ -60,7 +71,9 @@
 {% endfor %}
 </div>
 {% endif %}
+
 <script>
+  // 섹션 헤딩 앵커 클릭 이동
   document.querySelectorAll('h2.section a, h3.section a').forEach(function(a){
     a.style.cursor = 'pointer';
     a.onclick = function(){location.hash = this.getAttribute('href');}
