@@ -18,6 +18,7 @@ def _text_len(html: str) -> int:
     except Exception:
         return 0
 
+
 def main():
     errors: list[str] = []
 
@@ -34,7 +35,7 @@ def main():
     html_out_blogger = ""
 
     try:
-        print(f"[RUN] APPLY={APPLY}  CATEGORY={category}")
+        print(f"[RUN] APPLY={{APPLY}}  CATEGORY={{category}}")
 
         # 카테고리 auto 회전
         if category == "auto":
@@ -42,7 +43,7 @@ def main():
             if rot:
                 from datetime import datetime
                 category = rot[datetime.now().weekday() % len(rot)]
-                print(f"[DBG] auto-rotated category => {category}")
+                print(f"[DBG] auto-rotated category => {{category}}")
 
         # 본문 생성 (초기 렌더, post_url 없음)
         from content.generators import build_post
@@ -60,11 +61,11 @@ def main():
         min_len = int(os.environ.get("MIN_HTML_TEXT_LEN") or 900)
         wp_len = text_len(html_out_wp)
         blog_len = text_len(html_out_blogger)
-        print(f"[LenGuard] wp={wp_len} / blogger={blog_len} (min={min_len})")
+        print(f"[LenGuard] wp={{wp_len}} / blogger={{blog_len}} (min={{min_len}})")
         if wp_len < min_len:
-            errors.append(f"LEN_GUARD: wp_text_len={wp_len} < {min_len}")
+            errors.append(f"LEN_GUARD: wp_text_len={{wp_len}} < {{min_len}}")
         if blog_len < min_len:
-            errors.append(f"LEN_GUARD: blogger_text_len={blog_len} < {min_len}")
+            errors.append(f"LEN_GUARD: blogger_text_len={{blog_len}} < {{min_len}}")
 
         if not APPLY:
             print("[DBG] APPLY=false → publish skipped")
@@ -75,9 +76,9 @@ def main():
             try:
                 wp_site = os.environ.get("WP_SITE_URL")
                 wp_user = os.environ.get("WP_USERNAME")
-                wp_app  = os.environ.get("WP_APP_PASSWORD")
+                wp_app = os.environ.get("WP_APP_PASSWORD")
                 if wp_site and wp_user and wp_app:
-                    # NOTE: do not pass unsupported args like categories/sticky unless publisher supports them
+                    # remove unsupported args like categories/sticky
                     res_wp = wp_publish(
                         wp_site,
                         wp_user,
@@ -94,7 +95,7 @@ def main():
                     errors.append("WP: missing credentials (WP_SITE_URL/USERNAME/APP_PASSWORD)")
             except Exception as e:
                 print("[WP] ERROR", e)
-                errors.append(f"WP: {e}")
+                errors.append(f"WP: {{e}}")
 
             # -------------------
             # Blogger 게시 (초기 게시)
@@ -148,7 +149,7 @@ def main():
 
                         except Exception as e:
                             print("[Blogger] Post-update ERROR", e)
-                            errors.append(f"Blogger update: {e}")
+                            errors.append(f"Blogger update: {{e}}")
 
                 else:
                     if not blog_id:
@@ -157,7 +158,7 @@ def main():
                         errors.append("Blogger: BLOGGER_PUBLISH=false")
             except Exception as e:
                 print("[Blogger] ERROR", e)
-                errors.append(f"Blogger: {e}")
+                errors.append(f"Blogger: {{e}}")
 
     except Exception:
         errors.append("TOPLEVEL:\n" + traceback.format_exc())
@@ -168,15 +169,15 @@ def main():
 
         lines = [
             header,
-            f"Category: {category}",
-            f"Title: {post.get('title','-')}",
-            f"WP: {wp_link}",
-            f"Blogger: {blogger_link}",
-            f"[Len] WP={wp_len} / Blogger={blog_len}",
+            f"Category: {{category}}",
+            f"Title: {{post.get('title','-')}}",
+            f"WP: {{wp_link}}",
+            f"Blogger: {{blogger_link}}",
+            f"[Len] WP={{wp_len}} / Blogger={{blog_len}}",
         ]
         if errors:
             lines.append("Errors:")
-            lines += [f" - {e}" for e in errors]
+            lines += [f" - {{e}}" for e in errors]
 
         try:
             if ok:
@@ -195,5 +196,6 @@ if __name__ == "__main__":
     try:
         main()
     except Exception:
-        notify_error([f"TOPLEVEL:\n{traceback.format_exc()}"])
+        notify_error([f"TOPLEVEL:\n{{traceback.format_exc()}}"])
         raise
+
