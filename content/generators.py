@@ -1,17 +1,31 @@
 # -*- coding: utf-8 -*-
-import json, base64, traceback, time, logging
-from datetime import datetime
+"""
+Enhanced generators.py
+- Translation: GCP -> Papago -> fallback
+- Summarization: dedupe, head+mid strategy, length guard
+- Product cards: stronger relevance check, image validation, placeholders
+- Template: content/templates used, post_url support (for absolute anchors)
+"""
+from __future__ import annotations
+import os
+import re
+import json
+import base64
+import logging
 import requests
-import re, os, random
+from datetime import datetime
+from typing import List, Dict, Optional
 from bs4 import BeautifulSoup as BS
 from jinja2 import Environment, FileSystemLoader
 
-# 템플릿은 content/templates을 사용
-REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+logger = logging.getLogger("generators")
+logger.setLevel(os.getenv("LOG_LEVEL", "INFO"))
+
+# Template dir -> content/templates
 TEMPLATE_DIR = os.path.join(os.path.dirname(__file__), "templates")
 env = Environment(loader=FileSystemLoader(TEMPLATE_DIR))
 
-# 추천/업로드 함수 폴백 및 import
+# optional imports (safe fallbacks)
 try:
     from services.recommender import recommend_products as _recommend_products
 except Exception:
@@ -21,10 +35,10 @@ except Exception:
 try:
     from services.cloudi import upload_remote as _upload_remote
 except Exception:
-    def _upload_remote(url: str) -> str | None:
+    def _upload_remote(url: str) -> Optional[str]:
         return None
 
-# GCP Translate 사용 시
+# optional GCP translate
 try:
     from google.cloud import translate_v2 as translate
     _HAS_GCP = True
@@ -32,9 +46,9 @@ except Exception:
     _HAS_GCP = False
 
 HEADERS = {"User-Agent": "Mozilla/5.0 (auto_post_daily)"}
-logger = logging.getLogger("generators")
 
-def _gcp_creds_from_env():
+# --- util functions ---
+def _gcp_creds_from_env() -> Optional[dict]:
     c = os.getenv("GCP_CREDENTIALS_JSON_B64")
     if not c:
         return None
@@ -44,14 +58,11 @@ def _gcp_creds_from_env():
         return None
 
 _translate_client = None
-def translate_to_ko(text: str) -> str:
-    """GCP 우선, 없으면 빈문자열. (상위에서 fallback 시도)"""
-    if not text:
+def _translate_gcp(text: str) -> str:
+    global _translate_client
+    if not text or not _HAS_GCP:
         return ""
     try:
-        if not _HAS_GCP:
-            return ""
-        global _translate_client
         if _translate_client is None:
             from google.oauth2.service_account import Credentials as SACreds
             creds_info = _gcp_creds_from_env()
@@ -61,8 +72,42 @@ def translate_to_ko(text: str) -> str:
             _translate_client = translate.Client(credentials=creds)
         res = _translate_client.translate(text, target_language="ko")
         return (res or {}).get("translatedText") or ""
-    except Exception:
+    except Exception as e:
+        logger.debug("GCP translate failed: %s", e)
         return ""
+
+def _translate_papago(text: str) -> str:
+    pid = os.getenv("PAPAGO_CLIENT_ID")
+    psec = os.getenv("PAPAGO_CLIENT_SECRET")
+    if not text or not pid or not psec:
+        return ""
+    try:
+        r = requests.post(
+            "https://openapi.naver.com/v1/papago/n2mt",
+            headers={"X-Naver-Client-Id": pid, "X-Naver-Client-Secret": psec},
+            data={"source": "en", "target": "ko", "text": text},
+            timeout=10
+        )
+        j = r.json()
+        return (j.get("message") or {}).get("result", {}).get("translatedText", "") or ""
+    except Exception as e:
+        logger.debug("Papago translate failed: %s", e)
+        return ""
+
+def _to_korean(text: str) -> str:
+    if not text:
+        return ""
+    # 1) GCP
+    out = _translate_gcp(text)
+    if out:
+        return out
+    # 2) Papago
+    out = _translate_papago(text)
+    if out:
+        return out
+    # 3) fallback: naive sentence-level partial translation (keep english but mark)
+    # Best-effort: return empty to let caller fallback to english summary with marker
+    return ""
 
 def _slugify(s: str) -> str:
     s = (s or "").strip().lower()
@@ -93,49 +138,44 @@ def _auto_anchorize_headings(html: str) -> str:
             tag.clear()
             tag.append(a)
         return str(soup)
-    except Exception:
+    except Exception as e:
+        logger.debug("anchorize failed: %s", e)
         return html
 
-def _textify(html):
+def _textify(html: str) -> str:
     try:
         return BS(html or "", "html.parser").get_text(" ", strip=True)
     except Exception:
         return ""
 
-def _brief(txt, n=900):
+def _brief(txt: str, n: int = 900) -> str:
+    if not txt:
+        return ""
     t = re.sub(r"\s+"," ", txt or "").strip()
     return (t[:n]+"…") if len(t)>n else t
 
-def _clean_site_suffix(s):
+def _clean_site_suffix(s: str) -> str:
     return re.sub(r"\s*[\|\-–—]\s*[A-Z][A-Za-z0-9 .]{2,}$", "", (s or "").strip())
 
-def _auto_title(category, crawled_titles):
+def _auto_title(category: str, crawled_titles: List[str]) -> str:
     cand = sorted([_clean_site_suffix(t or "") for t in crawled_titles if t], key=len, reverse=True)
     topic = (cand[0] if cand else "").strip()
     cat = (category or "auto").strip().capitalize()
     out_title = f"{topic} — {cat}" if topic else f"{cat} — What Matters Now"
-    # "— Auto" 같은 꼬리 제거
-    return re.sub(r"\s*—\s*auto\b", "", out_title, flags=re.IGNORECASE).strip()
+    # remove trailing auto-like suffixes
+    out_title = re.sub(r"\s*—\s*auto\b", "", out_title, flags=re.IGNORECASE).strip()
+    # strip any accidental trailing hyphens/spaces
+    return out_title
 
 def _fallback_crawl_run(_crawl_run_func, wl_list, *, max_pages=60, min_chars=200, require_img=False):
     if _crawl_run_func is None:
         return []
     try:
-        return _crawl_run_func(
-            whitelist=wl_list,
-            max_pages=max_pages,
-            min_chars=min_chars,
-            require_img=require_img,
-        )
+        return _crawl_run_func(whitelist=wl_list, max_pages=max_pages, min_chars=min_chars, require_img=require_img)
     except TypeError:
         pass
     try:
-        return _crawl_run_func(
-            allowed_domains=wl_list,
-            max_pages=max_pages,
-            min_chars=min_chars,
-            require_image=require_img,
-        )
+        return _crawl_run_func(allowed_domains=wl_list, max_pages=max_pages, min_chars=min_chars, require_image=require_img)
     except TypeError:
         pass
     try:
@@ -143,7 +183,7 @@ def _fallback_crawl_run(_crawl_run_func, wl_list, *, max_pages=60, min_chars=200
     except Exception:
         return []
 
-def _first_img_src(html_text: str) -> str | None:
+def _first_img_src(html_text: str) -> Optional[str]:
     if not html_text:
         return None
     try:
@@ -152,14 +192,14 @@ def _first_img_src(html_text: str) -> str | None:
     except Exception:
         return None
 
-def _og_image_from_sources(sources: list[dict]) -> str | None:
+def _og_image_from_sources(sources: List[Dict]) -> Optional[str]:
     for s in (sources or []):
         og = (s.get("og") or {})
         if og.get("image"):
             return og["image"]
     return None
 
-def _cloudinary_upload_url(url: str) -> str | None:
+def _cloudinary_upload_url(url: str) -> Optional[str]:
     try:
         cdn = _upload_remote(url)
         if cdn:
@@ -168,108 +208,101 @@ def _cloudinary_upload_url(url: str) -> str | None:
         pass
     return None
 
-def _summarize_sentences(text, k=6):
-    sents = re.split(r'(?<=[.!?])\s+', (text or "").strip())
-    sents = [s.strip() for s in sents if len(s.strip())>20]
-    # 중복 제거
-    sents = list(dict.fromkeys(sents))
-    head = sents[:max(2, k//2)]
-    mid = sents[len(sents)//2 : len(sents)//2 + (k - len(head))]
-    pick = (head + mid)[:k]
-    return " ".join(pick)
-
-def _to_korean(text):
-    # 최종 fallback 번역 (GCP 먼저, 없으면 Papago(if credentials present), 없으면 empty)
-    if not text:
-        return ""
-    # 1) GCP
-    res = translate_to_ko(text)
-    if res:
-        return res
-    # 2) Papago fallback (환경변수 PAPAGO_CLIENT_ID / PAPAGO_CLIENT_SECRET 필요)
+def _is_image_valid(url: str, timeout: int = 5) -> bool:
+    if not url:
+        return False
     try:
-        pid = os.getenv("PAPAGO_CLIENT_ID")
-        psec = os.getenv("PAPAGO_CLIENT_SECRET")
-        if pid and psec:
-            r = requests.post("https://openapi.naver.com/v1/papago/n2mt",
-                              headers={"X-Naver-Client-Id": pid, "X-Naver-Client-Secret": psec},
-                              data={"source":"en","target":"ko","text":text}, timeout=10)
-            j = r.json()
-            return (j.get("message") or {}).get("result",{}).get("translatedText") or ""
+        r = requests.head(url, timeout=timeout, allow_redirects=True, headers=HEADERS)
+        if r.status_code >= 400:
+            return False
+        ctype = r.headers.get("Content-Type", "")
+        return ctype.startswith("image")
     except Exception:
-        pass
-    return ""
+        return False
 
-def pick_hero_and_gallery(crawled: list[dict], max_gallery=6):
-    imgs = [(it.get("image") or "").strip() for it in (crawled or []) if (it.get("image") or "").strip()]
-    if not imgs:
-        og = _og_image_from_sources(crawled)
-        if og:
-            imgs.append(og)
-    out = []
-    for u in imgs[: max_gallery + 1]:
-        cdn = _cloudinary_upload_url(u)
-        out.append(cdn or u)
-    hero = out[0] if out else ""
-    gallery = out[1: max_gallery + 1] if len(out) > 1 else []
-    return hero, gallery
-
-def _ensure_product_images(cards: list, crawled_sources: list) -> list:
+def _ensure_product_images(cards: List[Dict], crawled_sources: List[Dict]) -> List[Dict]:
     if not cards:
         return []
-    og_img = None
-    for s in crawled_sources or []:
-        og = (s.get("og") or {})
-        if og.get("image"):
-            og_img = og["image"]
-            break
-
+    og_img = _og_image_from_sources(crawled_sources) or ""
     fixed = []
     for it in cards:
+        it = dict(it)  # copy
         img = (it.get("image") or "").strip()
-        if not img and og_img:
-            cdn = _cloudinary_upload_url(og_img) or og_img
-            it["image"] = cdn
-        elif img:
-            try:
-                r = requests.head(img, timeout=5, allow_redirects=True)
-                if r.status_code >= 400 and og_img:
-                    cdn = _cloudinary_upload_url(og_img) or og_img
-                    it["image"] = cdn
-            except Exception:
-                # network 실패 시 fallback
-                if og_img:
-                    it["image"] = _cloudinary_upload_url(og_img) or og_img
-        # ensure minimal fields
+        # try cloudinary -> validate -> fallback to og
+        if img:
+            if not _is_image_valid(img) and og_img:
+                img = og_img
+        else:
+            img = og_img or ""
+        if img:
+            cdn = _cloudinary_upload_url(img)
+            it["image"] = cdn or img
+        else:
+            it["image"] = it.get("image") or "https://via.placeholder.com/220x160?text=No+Image"
+        # ensure title
         if not it.get("title"):
             it["title"] = "추천 제품"
+        # ensure btn text
+        if not it.get("btn_text"):
+            it["btn_text"] = "상세보기" if it.get("url") else "자세히 보기"
         fixed.append(it)
     return fixed
 
-def build_post(category: str, cfg: dict):
+def _summarize_sentences(text: str, k: int = 6) -> str:
+    if not text:
+        return ""
+    sents = re.split(r'(?<=[.!?])\s+', text.strip())
+    sents = [s.strip() for s in sents if len(s.strip()) > 20]
+    # dedupe keeping order
+    seen = set()
+    uniq = []
+    for s in sents:
+        key = re.sub(r'\s+',' ', s).strip()
+        if key not in seen:
+            seen.add(key)
+            uniq.append(key)
+    sents = uniq
+    if not sents:
+        return ""
+    head_count = max(2, k // 2)
+    head = sents[:head_count]
+    mid_start = len(sents) // 2
+    mid = sents[mid_start: mid_start + (k - len(head))]
+    pick = (head + mid)[:k]
+    return " ".join(pick)
+
+# --- main build_post ---
+def build_post(category: str, cfg: Optional[Dict] = None) -> Dict:
     cat = (category or "auto").strip().lower()
 
-    # 크롤링
+    # crawler attempt
     try:
         from crawler.generic_crawler import crawl_sources as _crawl
         from crawler.generic_crawler import run as _crawl_run
     except Exception:
-        def _crawl(x): return []
+        def _crawl(_x): return []
         def _crawl_run(*args, **kw): return []
 
-    crawled = _crawl(cat) or []
+    crawled = []
+    try:
+        crawled = _crawl(cat) or []
+    except Exception as e:
+        logger.debug("crawl_sources failed: %s", e)
     if len(crawled) < 8:
         crawled += (_fallback_crawl_run(_crawl_run, None, max_pages=80, min_chars=800, require_img=True) or [])
 
+    # aggregate text
     all_text = "\n".join([(it.get("text") or _textify(it.get("html"))) for it in crawled])
     summary_en = _brief(_summarize_sentences(all_text, k=12), 1200) if all_text else ""
-    # 번역 시도 및 fallback 처리
     summary_kr = _to_korean(summary_en) or ""
     if not summary_kr:
-        # fallback: 간단한 문장 조합
-        summary_kr = "요약: " + (summary_en[:800] + "…" if summary_en else "")
+        # fallback: prepend marker and use truncated english summary
+        if summary_en:
+            summary_kr = "원문 요약(영문): " + (summary_en[:800] + "…") if len(summary_en) > 800 else "원문 요약(영문): " + summary_en
+        else:
+            summary_kr = ""
 
-    # 핵심 포인트 추출 (중복 제거)
+    # key points
     key_points = []
     for s in re.split(r'(?<=[.!?])\s+', all_text):
         s = s.strip()
@@ -278,10 +311,10 @@ def build_post(category: str, cfg: dict):
         if len(key_points) >= 12:
             break
 
+    # deep links
     def _snippet(txt):
         t = re.sub(r"\s+"," ", txt or "").strip()
         return (t[:140]+"…") if len(t)>140 else t
-
     deep_links = []
     for it in crawled[:12]:
         t = (it.get("title") or "").strip()
@@ -290,17 +323,47 @@ def build_post(category: str, cfg: dict):
         if u and t:
             deep_links.append({"title": t, "url": u, "snippet": sn})
 
-    hero_image_url, gallery = pick_hero_and_gallery(crawled, max_gallery=6)
+    hero_image_url, gallery = pick_hero_and_gallery(crawled:=crawled, max_gallery=6)
     final_title = _auto_title(cat, [it.get("title") for it in crawled])
     region = os.getenv("REGION") or "KR"
 
-    # 추천제품: 외부 recommend function 사용
-    raw_products = _recommend_products(cat, crawled, topic={"title": final_title}, region=region, limit=8)
+    # products via services.recommender (external) or fallback
+    try:
+        raw_products = _recommend_products(cat, crawled, topic={"title": final_title}, region=region, limit=8)
+    except Exception as e:
+        logger.debug("external recommend failed: %s", e)
+        raw_products = []
+
+    # fallback heuristic if empty
+    if not raw_products:
+        # simple heuristic: use crawled items that have images or product-like URL
+        cand = []
+        for it in crawled:
+            title = it.get("title") or ""
+            url = it.get("url")
+            img = it.get("image") or (it.get("og") or {}).get("image") or _first_img_src(it.get("html") or "")
+            score = 0
+            if img: score += 2
+            if url and ("/product" in url or "buy" in url or "product" in title.lower()): score += 2
+            if title and final_title and final_title.lower() in title.lower(): score += 3
+            if score > 0:
+                cand.append({
+                    "title": title or "추천 제품",
+                    "image": img or "",
+                    "url": url,
+                    "src": (it.get("domain") or (url or "").split("/")[2] if url else "shop"),
+                    "review": (it.get("text") or _textify(it.get("html") or ""))[:120] if (it.get("text") or it.get("html")) else ""
+                })
+            if len(cand) >= 8:
+                break
+        raw_products = cand
+
     product_cards = _ensure_product_images(raw_products or [], crawled)
 
-    # post_url 전달: cfg가 publish 후의 값을 넘기면 템플릿에 반영
+    # prepare post_url from cfg if provided (deploy_all will pass blogger/wp url to re-render)
     post_url = (cfg or {}).get("post_url")
 
+    # render template
     html_out = env.get_template("base.html").render(
         title=final_title,
         category=cat,
@@ -318,6 +381,7 @@ def build_post(category: str, cfg: dict):
         post_url=post_url
     )
 
+    # anchorize headings and cleanup
     html_out = _auto_anchorize_headings(html_out)
     html_out = re.sub(r'<a[^>]*>\s*(<img[^>]+>)\s*</a>', r'\1', html_out, flags=re.IGNORECASE|re.DOTALL)
 
@@ -326,10 +390,27 @@ def build_post(category: str, cfg: dict):
         "html": html_out,
         "hero_image_url": hero_image_url,
         "product_cards": product_cards,
-        "post_url": post_url
+        "post_url": post_url,
+        "summary_en": summary_en,
+        "summary_kr": summary_kr
     }
 
-# 간단한 텍스트 길이 체크 유틸 (외부에서 재사용 가능)
+# helper reuse
+def pick_hero_and_gallery(crawled: List[Dict], max_gallery: int = 6):
+    imgs = [(it.get("image") or "").strip() for it in (crawled or []) if (it.get("image") or "").strip()]
+    if not imgs:
+        og = _og_image_from_sources(crawled)
+        if og:
+            imgs.append(og)
+    out = []
+    for u in imgs[: max_gallery + 1]:
+        cdn = _cloudinary_upload_url(u)
+        out.append(cdn or u)
+    hero = out[0] if out else ""
+    gallery = out[1: max_gallery + 1] if len(out) > 1 else []
+    return hero, gallery
+
+# small helper text len
 def _text_len(html: str) -> int:
     try:
         return len(BS(html or "", "html.parser").get_text(" ", strip=True))
@@ -337,8 +418,8 @@ def _text_len(html: str) -> int:
         return 0
 
 if __name__ == "__main__":
-    post = build_post(os.getenv("CATEGORY") or "auto", {})
+    p = build_post(os.getenv("CATEGORY") or "auto", {})
     LMIN = int(os.getenv("MIN_HTML_TEXT_LEN", "900"))
-    if _text_len(post["html"]) < LMIN:
-        raise SystemExit(f"LEN_GUARD: text_len={_text_len(post['html'])} < {LMIN}")
-    print("[OK] build_post:", post["title"], "| hero:", post.get("hero_image_url"))
+    if _text_len(p["html"]) < LMIN:
+        raise SystemExit(f"LEN_GUARD: text_len={_text_len(p['html'])} < {LMIN}")
+    print("[OK] build_post:", p["title"], "| hero:", p.get("hero_image_url"))
