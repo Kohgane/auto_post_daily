@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-import os, re, logging, random
+import os, re, logging, random, base64, json, urllib.parse
 from datetime import datetime
 from typing import List, Dict, Tuple
 from bs4 import BeautifulSoup as BS
@@ -34,6 +34,15 @@ def _first_img_src_from_html(html: str) -> str | None:
         pass
     return None
 
+def _cloud_fetch(u: str) -> str:
+    """Use Cloudinary fetch proxy if configured, to make remote images robust."""
+    cloud = os.getenv("CLOUDINARY_CLOUD_NAME", "").strip()
+    if not (cloud and u and u.startswith(("http://", "https://"))):
+        return u
+    enc = urllib.parse.quote(u, safe="")
+    # auto format/quality, strip metadata
+    return f"https://res.cloudinary.com/{cloud}/image/fetch/f_auto,q_auto,fl_force_strip/{enc}"
+
 def summarize_text(text: str, sentences: int = 8) -> str:
     text = (_textify(text) or "").strip()
     if not text:
@@ -66,13 +75,21 @@ def summarize_text(text: str, sentences: int = 8) -> str:
     return " ".join(parts[:sentences])[:1200]
 
 def translate_ko(text: str) -> str:
+    """GCP_CREDENTIALS_JSON_B64 → google.oauth2.service_account 사용, Papago fallback, 최종 보장."""
     text = (text or "").strip()
     if not text:
         return ""
-    # Google Cloud (if available)
+    # Google Cloud (service account via B64)
     try:
         from google.cloud import translate_v2 as translate  # type: ignore
-        client = translate.Client()
+        from google.oauth2 import service_account  # type: ignore
+        b64 = os.getenv("GCP_CREDENTIALS_JSON_B64", "").strip()
+        if b64:
+            data = json.loads(base64.b64decode(b64))
+            creds = service_account.Credentials.from_service_account_info(data)
+            client = translate.Client(credentials=creds)
+        else:
+            client = translate.Client()
         res = client.translate(text, target_language="ko")
         ko = res.get("translatedText") or ""
         if ko:
@@ -88,7 +105,7 @@ def translate_ko(text: str) -> str:
                 "https://openapi.naver.com/v1/papago/n2mt",
                 headers={"X-Naver-Client-Id": pid, "X-Naver-Client-Secret": psec},
                 data={"source": "en", "target": "ko", "text": text},
-                timeout=10,
+                timeout=12,
             )
             j = r.json()
             ko = (j.get("message", {}) or {}).get("result", {}).get("translatedText", "")
@@ -96,13 +113,15 @@ def translate_ko(text: str) -> str:
                 return ko
     except Exception as e:
         logger.info(f"[TRANS] Papago fail: {e}")
-    # Final fallback
+    # Final fallback (보장)
     base = text[:720]
-    return f"자동 한글 요약: {base}…" if base else ""
+    return f"자동 한글 요약: {base}…" if base else "자동 한글 요약: (원문이 충분하지 않습니다.)"
 
 NEWS_DOMAINS = ("arstechnica", "theverge", "wired", "techcrunch", "tomshardware", "coindesk", "cointelegraph")
 PRODUCT_HINTS = ("amazon.", "coupang", "store", "shop", "buy.", "cart", "smartstore", "bestbuy", "newegg", "bhphotovideo")
-PRODUCT_TITLE_KEYWORDS = ("phone", "iphone", "galaxy", "pixel", "samsung", "xiaomi", "oneplus", "tv", "headphone", "earbuds", "charger", "ssd", "nvme", "camera", "dslr", "mirrorless", "lens", "monitor", "webcam")
+PRODUCT_TITLE_KEYWORDS = ("phone", "iphone", "galaxy", "pixel", "samsung", "xiaomi", "oneplus",
+                          "tv", "headphone", "earbuds", "charger", "ssd", "nvme", "camera", "dslr",
+                          "mirrorless", "lens", "monitor", "webcam", "streamer", "set-top")
 
 def classify_link(url: str | None) -> str:
     u = (url or "").lower()
@@ -118,37 +137,34 @@ def build_cards(crawled: List[Dict], limit: int = 6) -> Tuple[List[Dict], Dict[s
     cards = []
     stats = {"product": 0, "article": 0, "source": 0}
 
-    # First pass: product-first by title keywords
+    # 1) product-first by title keywords
     for it in crawled:
-        title = (it.get("product") or it.get("title") or it.get("og_title") or "").lower()
+        title_lc = (it.get("product") or it.get("title") or it.get("og_title") or "").lower()
         url = it.get("url")
         img = it.get("image") or it.get("og_image") or ""
-        if not (img and isinstance(img, str) and img.startswith(("http://", "https://"))):
-            img = ""
-        is_product_by_title = any(kw in title for kw in PRODUCT_TITLE_KEYWORDS)
+        is_product_by_title = any(kw in title_lc for kw in PRODUCT_TITLE_KEYWORDS)
         if is_product_by_title:
             btn = "구매하기"
             stats["product"] += 1
             review_src = _textify(it.get("text") or it.get("html") or "")[:90]
-            cards.append({"title": it.get("title") or it.get("product") or "추천 제품",
-                          "image": img or "https://via.placeholder.com/220x160?text=No+Image",
-                          "url": url,
-                          "btn_text": btn,
-                          "review": review_src})
+            cards.append({
+                "title": it.get("title") or it.get("product") or "추천 제품",
+                "image": _cloud_fetch(img) if img else "https://via.placeholder.com/220x160?text=No+Image",
+                "url": url,
+                "btn_text": btn,
+                "review": review_src
+            })
 
-    # Second pass: remaining items (articles/sources)
+    # 2) remaining: article/source
     for it in crawled:
         if len(cards) >= limit:
             break
-        # avoid duplicating same url/title
         u = it.get("url") or ""
-        if any(c.get("url") == u for c in cards if u):
+        if u and any(c.get("url") == u for c in cards):
             continue
-        title = it.get("title") or ""
+        title = it.get("title") or "추천"
         url = it.get("url")
         img = it.get("image") or it.get("og_image") or ""
-        if not (img and isinstance(img, str) and img.startswith(("http://", "https://"))):
-            img = ""
         btn = classify_link(url)
         if btn == "구매하기":
             stats["product"] += 1
@@ -157,25 +173,28 @@ def build_cards(crawled: List[Dict], limit: int = 6) -> Tuple[List[Dict], Dict[s
         else:
             stats["source"] += 1
         review_src = _textify(it.get("text") or it.get("html") or "")[:90]
-        cards.append({"title": title or "추천", "image": img or "https://via.placeholder.com/220x160?text=No+Image",
-                      "url": url, "btn_text": btn, "review": review_src})
+        cards.append({
+            "title": title,
+            "image": _cloud_fetch(img) if img else "https://via.placeholder.com/220x160?text=No+Image",
+            "url": url, "btn_text": btn, "review": review_src
+        })
 
-    # If still short, inject topic placeholders using top keywords
+    # 3) Shortage → topic placeholders
     if len(cards) < limit:
-        # build keyword pool from crawled titles
-        keywords = []
+        # simple keyword pool from titles
+        words = []
         for it in crawled:
-            txt = (it.get("title") or "") + " " + (it.get("text") or "")
-            for w in re.findall(r"[A-Za-z0-9]{3,}", txt):
-                keywords.append(w.lower())
+            words += re.findall(r"[A-Za-z0-9]{3,}", (it.get("title") or "") + " " + (it.get("text") or ""))
         from collections import Counter
-        kwc = [k for k,_ in Counter(keywords).most_common(10)]
-        idx = 0
+        kwc = [k for k,_ in Counter([w.lower() for w in words]).most_common(10)] or ["tech"]
         while len(cards) < limit:
-            kw = kwc[idx % len(kwc)] if kwc else "product"
-            cards.append({"title": f"{kw.title()} 관련 추천", "image": f"https://via.placeholder.com/220x160?text={kw}", "url": None, "btn_text": "기사보기", "review": ""})
+            kw = kwc[len(cards) % len(kwc)]
+            cards.append({
+                "title": f"{kw.title()} 추천",
+                "image": f"https://via.placeholder.com/220x160?text={urllib.parse.quote(kw)}",
+                "url": None, "btn_text": "기사보기", "review": ""
+            })
             stats["article"] += 1
-            idx += 1
 
     return cards[:limit], stats
 
@@ -187,7 +206,8 @@ def build_article_html(crawled: List[Dict], min_plain_chars: int = 1200) -> Tupl
         txt = _textify(it.get("text") or it.get("html") or "")
         if not txt:
             continue
-        chunk = f"<h2>{title}</h2><p>{txt}</p>"
+        # p.jump → 커서/클릭 처리용
+        chunk = f"<h2>{title}</h2><p class='jump'>{txt}</p>"
         parts.append(chunk)
         total_plain += len(txt)
         if total_plain >= min_plain_chars:
@@ -195,10 +215,7 @@ def build_article_html(crawled: List[Dict], min_plain_chars: int = 1200) -> Tupl
 
     body = "\n".join(parts)
     if total_plain < min_plain_chars:
-        extra = "<h2>관련 링크</h2><ul>"
-        for it in crawled[:6]:
-            extra += f"<li>{_textify(it.get('title') or '')}</li>"
-        extra += "</ul>"
+        extra = "<h2>관련 링크</h2><ul>" + "".join(f"<li>{_textify(it.get('title') or '')}</li>" for it in crawled[:6]) + "</ul>"
         body = body + "\n" + extra
         total_plain = len(_textify(body))
     return body, total_plain
@@ -208,16 +225,17 @@ def select_hero(crawled: List[Dict]) -> Tuple[str, str]:
         for k in ("og_image", "image"):
             img = it.get(k)
             if img and isinstance(img, str) and img.startswith(("http://", "https://")):
-                return img, k
+                return _cloud_fetch(img), k
         first_img = _first_img_src_from_html(it.get("html") or "")
         if first_img:
-            return first_img, "first_img_in_html"
+            return _cloud_fetch(first_img), "first_img_in_html"
     return "https://via.placeholder.com/800x400?text=No+Image", "placeholder"
 
 def build_post(category: str, cfg: dict):
     cat = (category or "auto").strip().lower()
     logger.info(f"[BUILD_POST] category={cat}")
 
+    # Crawl
     try:
         from crawler.generic_crawler import crawl_sources as _crawl  # type: ignore
     except Exception:
@@ -236,13 +254,11 @@ def build_post(category: str, cfg: dict):
         summary_kr = f"자동 한글 요약: {base}…" if base else "자동 한글 요약: (원문이 충분하지 않습니다.)"
 
     article_html, sections_plain_len = build_article_html(crawled, min_plain_chars=1200)
-
     hero_url, hero_reason = select_hero(crawled)
-
     cards, stats = build_cards(crawled, limit=6)
 
     post_url = (cfg or {}).get("post_url")
-    hero_click = os.getenv("WP_HERO_CLICK", "true").lower() == "true"  # enable hero click by default per request
+    hero_click = os.getenv("WP_HERO_CLICK", "true").lower() == "true"
 
     html_out = env.get_template("base.html").render(
         title=main_title,
@@ -265,7 +281,6 @@ def build_post(category: str, cfg: dict):
         "SECTIONS_TOTAL_LEN": sections_plain_len,
         "CARDS_STATS": stats,
     }
-
     logger.info(f"[META] {meta}")
 
     return {
