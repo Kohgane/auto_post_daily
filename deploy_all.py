@@ -77,7 +77,8 @@ def main():
                 wp_app  = os.getenv("WP_APP_PASSWORD")
                 wp_xmlrpc = os.getenv("WP_XMLRPC_URL") or os.getenv("WP_XMLRPC_ENDPOINT")
                 wp_pass = os.getenv("WP_PASSWORD")
-                wp_status = os.getenv("WP_POST_STATUS", "draft").strip().lower()  # 기본 draft
+                # default publish (per request). Can be overridden by env WP_POST_STATUS
+                wp_status = os.getenv("WP_POST_STATUS", "publish").strip().lower()
 
                 rest_success = False
                 if wp_site and wp_user and wp_app:
@@ -92,7 +93,7 @@ def main():
                         rest_success = True
                         wp_len = _text_len(html_out_wp)
 
-                        # anchors 절대화 업데이트 (draft에서도 가능)
+                        # post_url 주입 후 update (anchors absolute)
                         if wp_link and wp_post_id:
                             new_post = build_post(category, {"post_url": wp_link}) or {}
                             new_html_wp = replace_adsense_with_shortcode(strip_scripts(new_post.get("html") or html_out_wp))
@@ -134,7 +135,8 @@ def main():
                 blogger_refresh_token = os.getenv("BLOGGER_REFRESH_TOKEN")
                 blog_id = os.getenv("BLOGGER_BLOG_ID")
                 blogger_publish_flag = (os.getenv("BLOGGER_PUBLISH", "true").lower() == "true")
-                blogger_draft = os.getenv("BLOGGER_DRAFT", "true").lower() == "true"  # 기본 true
+                # default false => publish publicly by default per request
+                blogger_draft = os.getenv("BLOGGER_DRAFT", "false").lower() == "true"
                 logs.append(f"[DBG] BLOGGER_REFRESH_TOKEN length: {len(blogger_refresh_token) if blogger_refresh_token else '0'}")
 
                 if blog_id and blogger_publish_flag:
@@ -178,23 +180,23 @@ def main():
             header,
             f"Category: {category}",
             f"Title: {post.get('title','-')}",
-            f"WP (draft): {wp_link}",
-            f"Blogger (draft): {blogger_link}",
+            f"WP (status={os.getenv('WP_POST_STATUS','publish')}): {wp_link}",
+            f"Blogger (draft={os.getenv('BLOGGER_DRAFT','false')}): {blogger_link}",
             f"[Len] WP={wp_len} / Blogger={blog_len}",
         ]
         if logs:
             lines.append("ConsoleLog:")
-            lines += logs[-16:]  # 최근 16줄
+            lines += logs[-20:]  # 최근 20줄
         if errors:
             lines.append("Errors:")
             lines += [f" - {e}" for e in errors]
 
         try:
             if ok:
-                print("[Notify] ✅ AutoPoster Success (draft mode)")
+                print("[Notify] ✅ AutoPoster Success (publish mode)")
                 notify_success(lines)
             else:
-                print("[Notify] ❌ AutoPoster FAILED (draft mode)")
+                print("[Notify] ❌ AutoPoster FAILED")
                 notify_error(lines)
         except Exception as ne:
             print("[Notify] ERROR", ne, file=sys.stderr)
