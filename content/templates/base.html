@@ -20,9 +20,14 @@
   </style>
 </head>
 <body>
+{% set ABS_POST_URL = post_url or '__POST_URL__' %}
 {% if hero_image_url %}
 <div class="hero">
-  <img src="{{ hero_image_url }}" alt="{{ title }}">
+  {% if hero_click %}
+    <a href="{{ ABS_POST_URL }}"><img src="{{ hero_image_url }}" alt="{{ title }}"></a>
+  {% else %}
+    <img src="{{ hero_image_url }}" alt="{{ title }}">
+  {% endif %}
 </div>
 {% endif %}
 
