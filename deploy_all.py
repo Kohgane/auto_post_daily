@@ -39,7 +39,6 @@ def main():
                 category = rot[datetime.now().weekday() % len(rot)]
                 logs.append(f"[DBG] auto-rotated category => {category}")
 
-        # 본문 생성
         from content.generators import build_post
         post = build_post(category, {}) or {}
         if "html" not in post or not post["html"]:
@@ -58,7 +57,6 @@ def main():
         if wp_len < min_len: errors.append(f"LEN_GUARD: wp_text_len={wp_len} < {min_len}")
         if blog_len < min_len: errors.append(f"LEN_GUARD: blogger_text_len={blog_len} < {min_len}")
 
-        # Debug meta logs
         meta = post.get("meta") or {}
         if meta:
             logs.append(f"[META] HERO={meta.get('HERO')} ({meta.get('HERO_SRC')})")
@@ -70,14 +68,13 @@ def main():
         if not APPLY:
             logs.append("[DBG] APPLY=false → publish skipped")
         else:
-            # ----------- WordPress (REST → XML-RPC Fallback) -----------
+            # WordPress publish (default: publish)
             try:
                 wp_site = os.getenv("WP_SITE_URL")
                 wp_user = os.getenv("WP_USERNAME")
                 wp_app  = os.getenv("WP_APP_PASSWORD")
                 wp_xmlrpc = os.getenv("WP_XMLRPC_URL") or os.getenv("WP_XMLRPC_ENDPOINT")
                 wp_pass = os.getenv("WP_PASSWORD")
-                # default publish (per request). Can be overridden by env WP_POST_STATUS
                 wp_status = os.getenv("WP_POST_STATUS", "publish").strip().lower()
 
                 rest_success = False
@@ -93,7 +90,6 @@ def main():
                         rest_success = True
                         wp_len = _text_len(html_out_wp)
 
-                        # post_url 주입 후 update (anchors absolute)
                         if wp_link and wp_post_id:
                             new_post = build_post(category, {"post_url": wp_link}) or {}
                             new_html_wp = replace_adsense_with_shortcode(strip_scripts(new_post.get("html") or html_out_wp))
@@ -105,7 +101,6 @@ def main():
 
                     except Exception as e:
                         logs.append(f"[WP REST API ERROR] {e}")
-                        # REST 실패시 XML-RPC로 백업
                         if "Not Acceptable" in str(e) or "406" in str(e) or "403" in str(e) or not rest_success:
                             if wp_xmlrpc and wp_user and wp_pass:
                                 try:
@@ -128,14 +123,13 @@ def main():
                 logs.append(f"[WP global error] {e}")
                 errors.append(f"WP: {e}")
 
-            # ----------- Blogger -----------
+            # Blogger publish (default: publish)
             try:
                 blogger_client_id = os.getenv("BLOGGER_CLIENT_ID")
                 blogger_client_secret = os.getenv("BLOGGER_CLIENT_SECRET")
                 blogger_refresh_token = os.getenv("BLOGGER_REFRESH_TOKEN")
                 blog_id = os.getenv("BLOGGER_BLOG_ID")
                 blogger_publish_flag = (os.getenv("BLOGGER_PUBLISH", "true").lower() == "true")
-                # default false => publish publicly by default per request
                 blogger_draft = os.getenv("BLOGGER_DRAFT", "false").lower() == "true"
                 logs.append(f"[DBG] BLOGGER_REFRESH_TOKEN length: {len(blogger_refresh_token) if blogger_refresh_token else '0'}")
 
@@ -186,7 +180,7 @@ def main():
         ]
         if logs:
             lines.append("ConsoleLog:")
-            lines += logs[-20:]  # 최근 20줄
+            lines += logs[-20:]
         if errors:
             lines.append("Errors:")
             lines += [f" - {e}" for e in errors]
