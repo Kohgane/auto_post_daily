@@ -26,7 +26,6 @@ def _first_img_src_from_html(html: str) -> str | None:
         im = soup.find("img")
         if not im:
             return None
-        # common image attributes
         for k in ("src", "data-src", "data-lazy", "data-original"):
             v = im.get(k)
             if v and isinstance(v, str) and v.startswith(("http://", "https://")):
@@ -101,23 +100,9 @@ def translate_ko(text: str) -> str:
     base = text[:720]
     return f"자동 한글 요약: {base}…" if base else ""
 
-def select_hero(crawled: List[Dict]) -> Tuple[str, str]:
-    """
-    Return (hero_url, reason)
-    Priority: og_image -> image -> first <img> in html -> placeholder
-    """
-    for it in crawled:
-        for k in ("og_image", "image"):
-            img = it.get(k)
-            if img and isinstance(img, str) and img.startswith(("http://", "https://")):
-                return img, f"{k}"
-        first_img = _first_img_src_from_html(it.get("html") or "")
-        if first_img:
-            return first_img, "first_img_in_html"
-    return "https://via.placeholder.com/800x400?text=No+Image", "placeholder"
-
 NEWS_DOMAINS = ("arstechnica", "theverge", "wired", "techcrunch", "tomshardware", "coindesk", "cointelegraph")
 PRODUCT_HINTS = ("amazon.", "coupang", "store", "shop", "buy.", "cart", "smartstore", "bestbuy", "newegg", "bhphotovideo")
+PRODUCT_TITLE_KEYWORDS = ("phone", "iphone", "galaxy", "pixel", "samsung", "xiaomi", "oneplus", "tv", "headphone", "earbuds", "charger", "ssd", "nvme", "camera", "dslr", "mirrorless", "lens", "monitor", "webcam")
 
 def classify_link(url: str | None) -> str:
     u = (url or "").lower()
@@ -132,12 +117,38 @@ def classify_link(url: str | None) -> str:
 def build_cards(crawled: List[Dict], limit: int = 6) -> Tuple[List[Dict], Dict[str, int]]:
     cards = []
     stats = {"product": 0, "article": 0, "source": 0}
+
+    # First pass: product-first by title keywords
     for it in crawled:
-        title = it.get("product") or it.get("title") or it.get("og_title") or "추천"
-        img = it.get("image") or it.get("og_image") or ""
-        if not (img and img.startswith(("http://", "https://"))):
-            img = "https://via.placeholder.com/220x160?text=No+Image"
+        title = (it.get("product") or it.get("title") or it.get("og_title") or "").lower()
         url = it.get("url")
+        img = it.get("image") or it.get("og_image") or ""
+        if not (img and isinstance(img, str) and img.startswith(("http://", "https://"))):
+            img = ""
+        is_product_by_title = any(kw in title for kw in PRODUCT_TITLE_KEYWORDS)
+        if is_product_by_title:
+            btn = "구매하기"
+            stats["product"] += 1
+            review_src = _textify(it.get("text") or it.get("html") or "")[:90]
+            cards.append({"title": it.get("title") or it.get("product") or "추천 제품",
+                          "image": img or "https://via.placeholder.com/220x160?text=No+Image",
+                          "url": url,
+                          "btn_text": btn,
+                          "review": review_src})
+
+    # Second pass: remaining items (articles/sources)
+    for it in crawled:
+        if len(cards) >= limit:
+            break
+        # avoid duplicating same url/title
+        u = it.get("url") or ""
+        if any(c.get("url") == u for c in cards if u):
+            continue
+        title = it.get("title") or ""
+        url = it.get("url")
+        img = it.get("image") or it.get("og_image") or ""
+        if not (img and isinstance(img, str) and img.startswith(("http://", "https://"))):
+            img = ""
         btn = classify_link(url)
         if btn == "구매하기":
             stats["product"] += 1
@@ -146,27 +157,30 @@ def build_cards(crawled: List[Dict], limit: int = 6) -> Tuple[List[Dict], Dict[s
         else:
             stats["source"] += 1
         review_src = _textify(it.get("text") or it.get("html") or "")[:90]
-        cards.append({"title": title, "image": img, "url": url, "btn_text": btn, "review": review_src})
+        cards.append({"title": title or "추천", "image": img or "https://via.placeholder.com/220x160?text=No+Image",
+                      "url": url, "btn_text": btn, "review": review_src})
 
-    # guarantee at least 6
+    # If still short, inject topic placeholders using top keywords
     if len(cards) < limit:
-        need = limit - len(cards)
-        for _ in range(need):
-            cards.append({
-                "title": "추천 기사",
-                "image": "https://via.placeholder.com/220x160?text=News",
-                "url": None,
-                "btn_text": "기사보기",
-                "review": "",
-            })
+        # build keyword pool from crawled titles
+        keywords = []
+        for it in crawled:
+            txt = (it.get("title") or "") + " " + (it.get("text") or "")
+            for w in re.findall(r"[A-Za-z0-9]{3,}", txt):
+                keywords.append(w.lower())
+        from collections import Counter
+        kwc = [k for k,_ in Counter(keywords).most_common(10)]
+        idx = 0
+        while len(cards) < limit:
+            kw = kwc[idx % len(kwc)] if kwc else "product"
+            cards.append({"title": f"{kw.title()} 관련 추천", "image": f"https://via.placeholder.com/220x160?text={kw}", "url": None, "btn_text": "기사보기", "review": ""})
             stats["article"] += 1
+            idx += 1
+
     return cards[:limit], stats
 
 def build_article_html(crawled: List[Dict], min_plain_chars: int = 1200) -> Tuple[str, int]:
-    """
-    Build a rich article body using crawled texts. Ensure minimum plain text length.
-    """
-    parts: List[str] = []
+    parts = []
     total_plain = 0
     for idx, it in enumerate(crawled):
         title = it.get("title") or f"섹션 {idx+1}"
@@ -180,18 +194,30 @@ def build_article_html(crawled: List[Dict], min_plain_chars: int = 1200) -> Tupl
             break
 
     body = "\n".join(parts)
-    # If still short, duplicate short summary bullets
     if total_plain < min_plain_chars:
-        extra = f"<h2>요약 보강</h2><ul>" + "".join(f"<li>{_textify(it.get('title') or '')}</li>" for it in crawled[:6]) + "</ul>"
+        extra = "<h2>관련 링크</h2><ul>"
+        for it in crawled[:6]:
+            extra += f"<li>{_textify(it.get('title') or '')}</li>"
+        extra += "</ul>"
         body = body + "\n" + extra
         total_plain = len(_textify(body))
     return body, total_plain
+
+def select_hero(crawled: List[Dict]) -> Tuple[str, str]:
+    for it in crawled:
+        for k in ("og_image", "image"):
+            img = it.get(k)
+            if img and isinstance(img, str) and img.startswith(("http://", "https://")):
+                return img, k
+        first_img = _first_img_src_from_html(it.get("html") or "")
+        if first_img:
+            return first_img, "first_img_in_html"
+    return "https://via.placeholder.com/800x400?text=No+Image", "placeholder"
 
 def build_post(category: str, cfg: dict):
     cat = (category or "auto").strip().lower()
     logger.info(f"[BUILD_POST] category={cat}")
 
-    # Crawl sources
     try:
         from crawler.generic_crawler import crawl_sources as _crawl  # type: ignore
     except Exception:
@@ -199,10 +225,8 @@ def build_post(category: str, cfg: dict):
     crawled = _crawl(cat) or []
     logger.info(f"[BUILD_POST] crawled count={len(crawled)}")
 
-    # Title: original article title (first item)
     main_title = crawled[0].get("title") if crawled else f"{cat.capitalize()}"
 
-    # Summaries
     all_texts = [_textify(it.get("text") or it.get("html") or "") for it in crawled]
     all_text = "\n".join([t for t in all_texts if t]).strip()
     summary_en = summarize_text(all_text, sentences=8) if all_text else ""
@@ -211,21 +235,21 @@ def build_post(category: str, cfg: dict):
         base = summary_en[:720] if summary_en else ""
         summary_kr = f"자동 한글 요약: {base}…" if base else "자동 한글 요약: (원문이 충분하지 않습니다.)"
 
-    # Article body
     article_html, sections_plain_len = build_article_html(crawled, min_plain_chars=1200)
 
-    # Hero image (non-clickable in template)
     hero_url, hero_reason = select_hero(crawled)
 
-    # Cards
     cards, stats = build_cards(crawled, limit=6)
 
     post_url = (cfg or {}).get("post_url")
+    hero_click = os.getenv("WP_HERO_CLICK", "true").lower() == "true"  # enable hero click by default per request
+
     html_out = env.get_template("base.html").render(
         title=main_title,
         category=cat,
         date_str=datetime.now().strftime("%Y-%m-%d"),
         hero_image_url=hero_url,
+        hero_click=hero_click,
         summary_en=summary_en,
         summary_kr=summary_kr,
         article_html=article_html,
@@ -233,7 +257,6 @@ def build_post(category: str, cfg: dict):
         post_url=post_url
     )
 
-    # meta for logging
     meta = {
         "SUMMARY_EN_LEN": len(summary_en or ""),
         "SUMMARY_KR_LEN": len(summary_kr or ""),
