@@ -10,6 +10,9 @@ env = Environment(loader=FileSystemLoader(TEMPLATE_DIR))
 logger = logging.getLogger("generators")
 logger.setLevel(os.getenv("LOG_LEVEL", "INFO"))
 
+# ------------------------------------------------------
+# Utils
+# ------------------------------------------------------
 def _textify(html_or_text: str) -> str:
     if not html_or_text:
         return ""
@@ -17,6 +20,23 @@ def _textify(html_or_text: str) -> str:
         return BS(html_or_text, "html.parser").get_text(" ", strip=True)
     except Exception:
         return str(html_or_text)
+
+def _strip_code_blocks(html_or_text: str) -> str:
+    """Remove markdown/code blocks (```...```, <pre><code>...</code></pre>) from content."""
+    if not html_or_text:
+        return ""
+    s = str(html_or_text)
+    # remove fenced code blocks ```...```
+    s = re.sub(r"```[\s\S]*?```", " ", s)
+    # remove inline code `code`
+    s = re.sub(r"`[^`]+`", " ", s)
+    # remove <pre><code>...</code></pre>
+    s = re.sub(r"<pre[^>]*><code[^>]*>[\s\S]*?</code></pre>", " ", s, flags=re.I)
+    # remove <code>...</code>
+    s = re.sub(r"<code[^>]*>[\s\S]*?</code>", " ", s, flags=re.I)
+    # collapse whitespace
+    s = re.sub(r"\s+", " ", s).strip()
+    return s
 
 def _first_img_src_from_html(html: str) -> str | None:
     if not html:
@@ -35,14 +55,16 @@ def _first_img_src_from_html(html: str) -> str | None:
     return None
 
 def _cloud_fetch(u: str) -> str:
-    """Use Cloudinary fetch proxy if configured, to make remote images robust."""
+    """Use Cloudinary fetch proxy if configured, to stabilize remote images."""
     cloud = os.getenv("CLOUDINARY_CLOUD_NAME", "").strip()
     if not (cloud and u and u.startswith(("http://", "https://"))):
         return u
     enc = urllib.parse.quote(u, safe="")
-    # auto format/quality, strip metadata
     return f"https://res.cloudinary.com/{cloud}/image/fetch/f_auto,q_auto,fl_force_strip/{enc}"
 
+# ------------------------------------------------------
+# Summarize / Translate (guaranteed)
+# ------------------------------------------------------
 def summarize_text(text: str, sentences: int = 8) -> str:
     text = (_textify(text) or "").strip()
     if not text:
@@ -75,11 +97,11 @@ def summarize_text(text: str, sentences: int = 8) -> str:
     return " ".join(parts[:sentences])[:1200]
 
 def translate_ko(text: str) -> str:
-    """GCP_CREDENTIALS_JSON_B64 → google.oauth2.service_account 사용, Papago fallback, 최종 보장."""
+    """GCP_CREDENTIALS_JSON_B64 → google service account, Papago fallback, final guarantee."""
     text = (text or "").strip()
     if not text:
         return ""
-    # Google Cloud (service account via B64)
+    # Google Cloud
     try:
         from google.cloud import translate_v2 as translate  # type: ignore
         from google.oauth2 import service_account  # type: ignore
@@ -96,11 +118,11 @@ def translate_ko(text: str) -> str:
             return ko
     except Exception as e:
         logger.info(f"[TRANS] GCP fail: {e}")
-    # Papago fallback
+    # Papago
     try:
         pid, psec = os.getenv("PAPAGO_CLIENT_ID"), os.getenv("PAPAGO_CLIENT_SECRET")
         if pid and psec:
-            import requests  # lazy import
+            import requests
             r = requests.post(
                 "https://openapi.naver.com/v1/papago/n2mt",
                 headers={"X-Naver-Client-Id": pid, "X-Naver-Client-Secret": psec},
@@ -113,15 +135,20 @@ def translate_ko(text: str) -> str:
                 return ko
     except Exception as e:
         logger.info(f"[TRANS] Papago fail: {e}")
-    # Final fallback (보장)
+    # Final guarantee
     base = text[:720]
     return f"자동 한글 요약: {base}…" if base else "자동 한글 요약: (원문이 충분하지 않습니다.)"
 
+# ------------------------------------------------------
+# Recommendation
+# ------------------------------------------------------
 NEWS_DOMAINS = ("arstechnica", "theverge", "wired", "techcrunch", "tomshardware", "coindesk", "cointelegraph")
 PRODUCT_HINTS = ("amazon.", "coupang", "store", "shop", "buy.", "cart", "smartstore", "bestbuy", "newegg", "bhphotovideo")
-PRODUCT_TITLE_KEYWORDS = ("phone", "iphone", "galaxy", "pixel", "samsung", "xiaomi", "oneplus",
-                          "tv", "headphone", "earbuds", "charger", "ssd", "nvme", "camera", "dslr",
-                          "mirrorless", "lens", "monitor", "webcam", "streamer", "set-top")
+PRODUCT_TITLE_KEYWORDS = (
+    "phone", "iphone", "galaxy", "pixel", "samsung", "xiaomi", "oneplus",
+    "tv", "headphone", "earbuds", "charger", "ssd", "nvme", "camera", "dslr",
+    "mirrorless", "lens", "monitor", "webcam", "streamer", "set-top", "steam", "deck"
+)
 
 def classify_link(url: str | None) -> str:
     u = (url or "").lower()
@@ -146,7 +173,7 @@ def build_cards(crawled: List[Dict], limit: int = 6) -> Tuple[List[Dict], Dict[s
         if is_product_by_title:
             btn = "구매하기"
             stats["product"] += 1
-            review_src = _textify(it.get("text") or it.get("html") or "")[:90]
+            review_src = _strip_code_blocks(_textify(it.get("text") or it.get("html") or ""))[:90]
             cards.append({
                 "title": it.get("title") or it.get("product") or "추천 제품",
                 "image": _cloud_fetch(img) if img else "https://via.placeholder.com/220x160?text=No+Image",
@@ -172,7 +199,7 @@ def build_cards(crawled: List[Dict], limit: int = 6) -> Tuple[List[Dict], Dict[s
             stats["article"] += 1
         else:
             stats["source"] += 1
-        review_src = _textify(it.get("text") or it.get("html") or "")[:90]
+        review_src = _strip_code_blocks(_textify(it.get("text") or it.get("html") or ""))[:90]
         cards.append({
             "title": title,
             "image": _cloud_fetch(img) if img else "https://via.placeholder.com/220x160?text=No+Image",
@@ -181,7 +208,6 @@ def build_cards(crawled: List[Dict], limit: int = 6) -> Tuple[List[Dict], Dict[s
 
     # 3) Shortage → topic placeholders
     if len(cards) < limit:
-        # simple keyword pool from titles
         words = []
         for it in crawled:
             words += re.findall(r"[A-Za-z0-9]{3,}", (it.get("title") or "") + " " + (it.get("text") or ""))
@@ -198,12 +224,16 @@ def build_cards(crawled: List[Dict], limit: int = 6) -> Tuple[List[Dict], Dict[s
 
     return cards[:limit], stats
 
+# ------------------------------------------------------
+# Article building
+# ------------------------------------------------------
 def build_article_html(crawled: List[Dict], min_plain_chars: int = 1200) -> Tuple[str, int]:
     parts = []
     total_plain = 0
     for idx, it in enumerate(crawled):
-        title = it.get("title") or f"섹션 {idx+1}"
-        txt = _textify(it.get("text") or it.get("html") or "")
+        title = _strip_code_blocks(it.get("title") or f"섹션 {idx+1}")
+        raw = it.get("text") or it.get("html") or ""
+        txt = _strip_code_blocks(_textify(raw))
         if not txt:
             continue
         # p.jump → 커서/클릭 처리용
@@ -215,7 +245,7 @@ def build_article_html(crawled: List[Dict], min_plain_chars: int = 1200) -> Tupl
 
     body = "\n".join(parts)
     if total_plain < min_plain_chars:
-        extra = "<h2>관련 링크</h2><ul>" + "".join(f"<li>{_textify(it.get('title') or '')}</li>" for it in crawled[:6]) + "</ul>"
+        extra = "<h2>관련 링크</h2><ul>" + "".join(f"<li>{_strip_code_blocks(_textify(it.get('title') or ''))}</li>" for it in crawled[:6]) + "</ul>"
         body = body + "\n" + extra
         total_plain = len(_textify(body))
     return body, total_plain
@@ -231,6 +261,9 @@ def select_hero(crawled: List[Dict]) -> Tuple[str, str]:
             return _cloud_fetch(first_img), "first_img_in_html"
     return "https://via.placeholder.com/800x400?text=No+Image", "placeholder"
 
+# ------------------------------------------------------
+# Orchestrate
+# ------------------------------------------------------
 def build_post(category: str, cfg: dict):
     cat = (category or "auto").strip().lower()
     logger.info(f"[BUILD_POST] category={cat}")
@@ -243,9 +276,9 @@ def build_post(category: str, cfg: dict):
     crawled = _crawl(cat) or []
     logger.info(f"[BUILD_POST] crawled count={len(crawled)}")
 
-    main_title = crawled[0].get("title") if crawled else f"{cat.capitalize()}"
+    main_title = _strip_code_blocks(crawled[0].get("title")) if crawled else f"{cat.capitalize()}"
 
-    all_texts = [_textify(it.get("text") or it.get("html") or "") for it in crawled]
+    all_texts = [_strip_code_blocks(_textify(it.get("text") or it.get("html") or "")) for it in crawled]
     all_text = "\n".join([t for t in all_texts if t]).strip()
     summary_en = summarize_text(all_text, sentences=8) if all_text else ""
     summary_kr = translate_ko(summary_en) if summary_en else ""
