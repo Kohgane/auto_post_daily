@@ -5,186 +5,46 @@ from typing import List, Dict, Tuple
 from bs4 import BeautifulSoup as BS
 from jinja2 import Environment, FileSystemLoader
 
+# Import enhanced modules
+from utils.summarize_enhanced import generate_summary_with_fallback, enrich_content_sections
+from utils.images_enhanced import select_hero_image, extract_content_images
+from utils.products_enhanced import generate_product_recommendations
+
 TEMPLATE_DIR = os.path.join(os.path.dirname(__file__), "templates")
 env = Environment(loader=FileSystemLoader(TEMPLATE_DIR))
 logger = logging.getLogger("generators")
 logger.setLevel(os.getenv("LOG_LEVEL", "INFO"))
 
-# Feature flags
-FEATURE_ENRICH_SECTIONS = os.getenv("FEATURE_ENRICH_SECTIONS", "true").lower() == "true"
-FEATURE_RECOMMEND_CLASSIFY = os.getenv("FEATURE_RECOMMEND_CLASSIFY", "true").lower() == "true"
-
 def _textify(html):
-    """Convert HTML to plain text"""
-    try: 
-        return BS(html or "", "html.parser").get_text(" ", strip=True)
-    except Exception: 
-        return html or ""
+    try: return BS(html or "", "html.parser").get_text(" ", strip=True)
+    except Exception: return html or ""
 
-def translate_ko(text: str) -> str:
-    """
-    Translate English text to Korean using GCP → Papago → fallback pipeline.
-    Always returns non-empty string.
-    """
-    if not text:
-        return "자동 한글 요약: (내용 없음)"
-    
-    # Try GCP Translate
-    try:
-        from google.cloud import translate_v2 as translate
-        client = translate.Client()
-        result = client.translate(text, target_language="ko")
-        translated = result.get("translatedText", "")
-        if translated:
-            return translated
-    except Exception as e:
-        logger.debug(f"GCP translate failed: {e}")
-    
-    # Try Papago
-    try:
-        pid = os.getenv("PAPAGO_CLIENT_ID")
-        psec = os.getenv("PAPAGO_CLIENT_SECRET")
-        if pid and psec:
-            r = requests.post(
-                "https://openapi.naver.com/v1/papago/n2mt",
-                headers={"X-Naver-Client-Id": pid, "X-Naver-Client-Secret": psec},
-                data={"source": "en", "target": "ko", "text": text[:2000]},
-                timeout=10
-            )
-            if r.ok:
-                j = r.json()
-                translated = j.get("message", {}).get("result", {}).get("translatedText", "")
-                if translated:
-                    return translated
-    except Exception as e:
-        logger.debug(f"Papago translate failed: {e}")
-    
-    # Fallback: prefix with Korean label and truncate
-    truncated = text[:720] + ("…" if len(text) > 720 else "")
-    return f"자동 한글 요약: {truncated}"
 
-def summarize_text(text: str, sentences: int = 8, max_chars: int = 1200) -> str:
-    """
-    Summarize text using LLM → TextRank → fallback pipeline.
-    Always returns non-empty string.
-    """
-    if not text:
-        return ""
+def extract_keywords(crawled_items: list, max_keywords: int = 8) -> list:
+    """Extract relevant keywords from crawled content."""
+    all_text = " ".join([
+        item.get("title", "") + " " + (item.get("text", "") or "")[:500]
+        for item in crawled_items
+    ])
     
-    # Try LLM if available
-    openai_key = os.getenv("OPENAI_API_KEY")
-    if openai_key:
-        try:
-            import openai
-            openai.api_key = openai_key
-            resp = openai.ChatCompletion.create(
-                model="gpt-4o-mini",
-                messages=[
-                    {"role": "system", "content": "Summarize the following content in 6-10 sentences, focusing on key points."},
-                    {"role": "user", "content": text[:6000]}
-                ],
-                max_tokens=600,
-                temperature=0.3,
-            )
-            summary = resp["choices"][0]["message"]["content"].strip()
-            if summary:
-                return summary[:max_chars]
-        except Exception as e:
-            logger.debug(f"LLM summarization failed: {e}")
+    # Simple keyword extraction
+    words = re.findall(r'\b[A-Za-z]{4,}\b', all_text.lower())
     
-    # Try TextRank
-    try:
-        from sumy.parsers.plaintext import PlaintextParser
-        from sumy.nlp.tokenizers import Tokenizer
-        from sumy.summarizers.text_rank import TextRankSummarizer
-        
-        parser = PlaintextParser.from_string(text, Tokenizer("english"))
-        summarizer = TextRankSummarizer()
-        sents = summarizer(parser.document, sentences)
-        summary = " ".join(str(s) for s in sents)
-        if len(summary) > 300:
-            return summary[:max_chars]
-    except Exception as e:
-        logger.debug(f"TextRank summarization failed: {e}")
+    # Stop words to exclude
+    stop_words = set(['this', 'that', 'with', 'from', 'have', 'more', 'will', 'been', 'said', 'they'])
     
-    # Fallback: first N sentences trimmed to max_chars
-    lines = [l.strip() for l in text.split("\n") if len(l.strip()) > 20]
-    if lines:
-        summary = "\n".join(lines[:sentences])
-        return summary[:max_chars]
+    # Count word frequency
+    word_freq = {}
+    for word in words:
+        if word not in stop_words:
+            word_freq[word] = word_freq.get(word, 0) + 1
     
-    # Last resort: just truncate
-    return text[:max_chars]
-
-def select_hero(crawled: list) -> tuple:
-    """
-    Select hero image with priority: og_image → image → first <img> in html → placeholder.
-    Returns (url, source_description) tuple.
-    """
-    if not crawled:
-        return ("https://via.placeholder.com/800x400?text=No+Image", "placeholder")
+    # Sort by frequency and return top keywords
+    sorted_words = sorted(word_freq.items(), key=lambda x: x[1], reverse=True)
+    keywords = [word for word, _ in sorted_words[:max_keywords]]
     
-    # Priority 1: og_image
-    for it in crawled:
-        img = it.get("og_image", "")
-        if img and (img.startswith("http://") or img.startswith("https://")):
-            return (img, "og_image")
-    
-    # Priority 2: image field
-    for it in crawled:
-        img = it.get("image", "")
-        if img and (img.startswith("http://") or img.startswith("https://")):
-            return (img, "image field")
-    
-    # Priority 3: first <img> in html
-    for it in crawled:
-        html = it.get("html") or it.get("text", "")
-        if html:
-            try:
-                soup = BS(html, "html.parser")
-                img_tag = soup.find("img")
-                if img_tag and img_tag.get("src"):
-                    src = img_tag["src"]
-                    if src.startswith("http://") or src.startswith("https://"):
-                        return (src, "first img tag")
-            except Exception:
-                pass
-    
-    # Priority 4: placeholder
-    return ("https://via.placeholder.com/800x400?text=No+Image", "placeholder")
-
-def classify_link(url: str) -> str:
-    """
-    Classify link type and return appropriate button text.
-    Returns: "구매하기" (product), "기사보기" (article/news), or "출처" (source).
-    """
-    if not url:
-        return "출처"
-    
-    if not FEATURE_RECOMMEND_CLASSIFY:
-        return "상세보기"
-    
-    # Extract domain
-    try:
-        if "://" in url:
-            domain = url.split("/")[2].lower()
-        else:
-            domain = url.split("/")[0].lower()
-    except Exception:
-        return "출처"
-    
-    # Product sites
-    product_keywords = ["amazon", "coupang", "store", "shop", "buy", "ebay", "gmarket"]
-    if any(kw in domain for kw in product_keywords):
-        return "구매하기"
-    
-    # News/article sites
-    article_keywords = ["news", "arstechnica", "verge", "techcrunch", "wired", "engadget", 
-                       "cnet", "blog", "medium", "substack", "nytimes", "theguardian"]
-    if any(kw in domain for kw in article_keywords):
-        return "기사보기"
-    
-    return "출처"
+    logger.debug(f"[KEYWORDS] Extracted: {keywords}")
+    return keywords
 
 def build_cards(crawled: list, limit: int = 6) -> list:
     """
@@ -279,44 +139,74 @@ def build_sections(crawled: list, min_chars: int = 1200) -> tuple:
 
 def build_post(category: str, cfg: dict):
     """
-    Main orchestration function to build a complete post.
-    Returns dict with title, html, hero_image_url, and other metadata.
+    Build a comprehensive blog post with enhanced features:
+    - Guaranteed Korean summary
+    - Rich content sections (1200+ chars each)
+    - Intelligent product recommendations (minimum 6)
+    - Proper hero image selection
+    - Comprehensive logging
     """
     cat = (category or "auto").strip().lower()
-    logger.info(f"[BUILD_POST] category={cat}")
+    logger.info(f"[BUILD_POST] ========== Starting build for category: {cat} ==========")
     
     try:
         from crawler.generic_crawler import crawl_sources as _crawl  # type: ignore
     except Exception:
         def _crawl(x): return []
     
+    # Crawl sources
     crawled = _crawl(cat) or []
-    logger.info(f"[BUILD_POST] crawled count={len(crawled)}")
+    logger.info(f"[BUILD_POST] Crawled {len(crawled)} sources")
     
-    # Use first crawled article original title (no suffix)
-    main_title = crawled[0].get("title", "뉴스 기사") if crawled else "뉴스 기사"
+    if not crawled:
+        logger.warning("[BUILD_POST] No crawled content available, using fallback")
+        crawled = [{
+            "title": f"Latest {cat.title()} News",
+            "text": f"Explore the latest developments in {cat}.",
+            "url": "#",
+            "image": f"https://source.unsplash.com/1600x900/?{cat}"
+        }]
     
-    # Build sections with enrichment
-    all_text, sections_total_len, enrich_log = build_sections(crawled, min_chars=1200)
-    for log_line in enrich_log:
-        logger.info(f"[ENRICH] {log_line}")
+    # Extract main title
+    main_title = crawled[0].get("title") if crawled else f"뉴스 기사: {cat.title()}"
+    logger.info(f"[BUILD_POST] Main title: {main_title}")
     
-    # Generate summaries with guaranteed non-empty output
-    summary_en = summarize_text(all_text, sentences=8, max_chars=1200)
-    if not summary_en and all_text:
-        summary_en = all_text[:1200]
+    # Generate summaries with guaranteed Korean output
+    summary_en, summary_kr = generate_summary_with_fallback(
+        crawled, 
+        min_chars=1200, 
+        target_sentences=8
+    )
+    logger.info(f"[BUILD_POST] Summary EN: {len(summary_en)} chars")
+    logger.info(f"[BUILD_POST] Summary KR: {len(summary_kr)} chars")
+    logger.info(f"[BUILD_POST] Summary KR preview: {summary_kr[:100]}...")
     
-    summary_kr = translate_ko(summary_en)
+    # Create rich content sections
+    content_sections = enrich_content_sections(crawled, min_sections=3)
+    total_content_chars = sum(s.get("char_count", 0) for s in content_sections)
+    logger.info(f"[BUILD_POST] Created {len(content_sections)} content sections, total {total_content_chars} chars")
     
-    logger.info(f"[SUMMARY] EN_LEN={len(summary_en)}, KR_LEN={len(summary_kr)}")
-    logger.info(f"[SECTIONS] TOTAL_LEN={sections_total_len}")
+    # Extract keywords for image selection
+    keywords = extract_keywords(crawled, max_keywords=8)
     
-    # Select hero image
-    hero_image_url, hero_source = select_hero(crawled)
-    logger.info(f"[HERO] url={hero_image_url}, source={hero_source}")
+    # Select hero image with proper fallback
+    hero_image_url = select_hero_image(crawled, category=cat, keywords=keywords)
+    logger.info(f"[BUILD_POST] Hero image: {hero_image_url}")
     
-    # Build recommendation cards
-    product_cards = build_cards(crawled, limit=6)
+    # Generate product recommendations
+    product_cards = generate_product_recommendations(
+        crawled,
+        category=cat,
+        min_count=6,
+        max_count=6
+    )
+    logger.info(f"[BUILD_POST] Generated {len(product_cards)} product recommendations")
+    for idx, card in enumerate(product_cards[:3]):
+        logger.info(f"[BUILD_POST]   Card {idx+1}: {card['title'][:40]} -> {card['btn_text']}")
+    
+    # Extract content images
+    content_images = extract_content_images(crawled, max_images=5)
+    logger.info(f"[BUILD_POST] Extracted {len(content_images)} content images")
     
     # Render template
     post_url = (cfg or {}).get("post_url")
@@ -330,12 +220,22 @@ def build_post(category: str, cfg: dict):
         hero_click=hero_click,
         summary_en=summary_en,
         summary_kr=summary_kr,
-        article_html=article_html,
-        product_cards=cards,
+        content_sections=content_sections,
+        product_cards=product_cards,
+        content_images=content_images,
         post_url=post_url
     )
     
-    logger.info("[BUILD_POST] render complete.")
+    logger.info(f"[BUILD_POST] ========== Build complete ==========")
+    logger.info(f"[BUILD_POST] Final stats:")
+    logger.info(f"[BUILD_POST]   - Title: {main_title}")
+    logger.info(f"[BUILD_POST]   - Hero image: {hero_image_url[:60]}...")
+    logger.info(f"[BUILD_POST]   - Summary EN: {len(summary_en)} chars")
+    logger.info(f"[BUILD_POST]   - Summary KR: {len(summary_kr)} chars")
+    logger.info(f"[BUILD_POST]   - Content sections: {len(content_sections)}")
+    logger.info(f"[BUILD_POST]   - Total content: {total_content_chars} chars")
+    logger.info(f"[BUILD_POST]   - Product cards: {len(product_cards)}")
+    logger.info(f"[BUILD_POST]   - Content images: {len(content_images)}")
     
     return {
         "title": main_title,
@@ -344,6 +244,16 @@ def build_post(category: str, cfg: dict):
         "product_cards": cards,
         "summary_en": summary_en,
         "summary_kr": summary_kr,
+        "content_sections": content_sections,
+        "content_images": content_images,
         "post_url": post_url,
-        "sections_total_len": sections_total_len
+        "stats": {
+            "crawled_count": len(crawled),
+            "summary_en_length": len(summary_en),
+            "summary_kr_length": len(summary_kr),
+            "content_sections": len(content_sections),
+            "total_content_chars": total_content_chars,
+            "product_count": len(product_cards),
+            "content_images_count": len(content_images),
+        }
     }

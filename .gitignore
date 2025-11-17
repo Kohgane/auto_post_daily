@@ -16,8 +16,6 @@ parts/
 sdist/
 var/
 wheels/
-pip-wheel-metadata/
-share/python-wheels/
 *.egg-info/
 .installed.cfg
 *.egg
@@ -27,9 +25,8 @@ MANIFEST
 venv/
 ENV/
 env/
-.venv
 
-# IDEs
+# IDE
 .vscode/
 .idea/
 *.swp
@@ -40,15 +37,22 @@ env/
 .DS_Store
 Thumbs.db
 
+# Logs
+*.log
+
 # Environment variables
 .env
 .env.local
 
-# Logs
-*.log
-logs/
-
 # Temporary files
-tmp/
-temp/
+/tmp/
 *.tmp
+
+# Test outputs
+htmlcov/
+.coverage
+.pytest_cache/
+
+# Build artifacts
+posts/
+content/output/
