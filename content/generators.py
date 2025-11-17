@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-import os, re, requests, logging, random
+import os, re, logging, random, base64, json, urllib.parse
 from datetime import datetime
+from typing import List, Dict, Tuple
 from bs4 import BeautifulSoup as BS
 from jinja2 import Environment, FileSystemLoader
 
@@ -285,7 +286,7 @@ def build_post(category: str, cfg: dict):
     logger.info(f"[BUILD_POST] category={cat}")
     
     try:
-        from crawler.generic_crawler import crawl_sources as _crawl
+        from crawler.generic_crawler import crawl_sources as _crawl  # type: ignore
     except Exception:
         def _crawl(x): return []
     
@@ -319,14 +320,18 @@ def build_post(category: str, cfg: dict):
     
     # Render template
     post_url = (cfg or {}).get("post_url")
+    hero_click = os.getenv("WP_HERO_CLICK", "true").lower() == "true"
+
     html_out = env.get_template("base.html").render(
         title=main_title,
         category=cat,
         date_str=datetime.now().strftime("%Y-%m-%d"),
-        hero_image_url=hero_image_url,
+        hero_image_url=hero_url,
+        hero_click=hero_click,
         summary_en=summary_en,
         summary_kr=summary_kr,
-        product_cards=product_cards,
+        article_html=article_html,
+        product_cards=cards,
         post_url=post_url
     )
     
@@ -335,8 +340,8 @@ def build_post(category: str, cfg: dict):
     return {
         "title": main_title,
         "html": html_out,
-        "hero_image_url": hero_image_url,
-        "product_cards": product_cards,
+        "hero_image_url": hero_url,
+        "product_cards": cards,
         "summary_en": summary_en,
         "summary_kr": summary_kr,
         "post_url": post_url,

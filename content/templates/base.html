@@ -16,6 +16,8 @@
     .card .btn{display:inline-block;padding:8px 10px;border:1px solid #1976d2;border-radius:8px;background:#fff;color:#1976d2;cursor:pointer;}
     h2 a, h3 a {cursor:pointer;text-decoration:none;color:inherit;}
     .review {font-size:13px;color:#374151;margin:6px 0;}
+    article img {max-width:100%; height:auto; border-radius:8px;}
+    article p.jump {cursor:pointer;}
   </style>
 </head>
 <body>
@@ -26,15 +28,26 @@
   <img src="{{ hero_image_url }}" alt="{{ title }}">
 </div>
 {% endif %}
+
 <h1>{{ title }}</h1>
 <p><em>{{ date_str }} · {{ category }}</em></p>
-<!-- SUMMARY SECTION -->
+
+<!-- 요약 (한글 먼저 고정, 그 다음 영어) -->
 {% if summary_en or summary_kr %}
 <h2 class="section"><a href="#anc-summary">요약 Summary</a></h2>
-{% if summary_en %}<p>{{ summary_en }}</p>{% endif %}
 {% if summary_kr %}<p>{{ summary_kr }}</p>{% endif %}
+{% if summary_en %}<p>{{ summary_en }}</p>{% endif %}
 {% endif %}
-<!-- 추천 제품/기사 영역 -->
+
+<!-- 본문 하이라이트 (크롤 기반) -->
+{% if article_html %}
+<h2 class="section"><a href="#anc-article">본문 하이라이트</a></h2>
+<article id="anc-article">
+  {{ article_html | safe }}
+</article>
+{% endif %}
+
+<!-- 추천 영역 -->
 {% if product_cards and product_cards|length > 0 %}
 <a name="anc-products" id="anc-products"></a>
 <h2 class="section"><a href="#anc-products">추천 제품/기사/출처</a></h2>
@@ -61,10 +74,16 @@
 {% endfor %}
 </div>
 {% endif %}
+
 <script>
+  // 섹션 헤딩 앵커 클릭 이동
   document.querySelectorAll('h2.section a, h3.section a').forEach(function(a){
     a.style.cursor = 'pointer';
     a.onclick = function(){location.hash = this.getAttribute('href');}
+  });
+  // 문단 jump 클릭 시 본문 앵커로 이동(블로거/워드프레스 공통)
+  document.querySelectorAll('article p.jump').forEach(function(p){
+    p.onclick = function(){ location.hash = '#anc-article'; };
   });
 </script>
 </body>

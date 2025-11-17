@@ -39,7 +39,6 @@ def main():
                 category = rot[datetime.now().weekday() % len(rot)]
                 logs.append(f"[DBG] auto-rotated category => {category}")
 
-        # 본문 생성
         from content.generators import build_post
         post = build_post(category, {}) or {}
         if "html" not in post or not post["html"]:
@@ -64,18 +63,26 @@ def main():
         if wp_len < min_len: errors.append(f"LEN_GUARD: wp_text_len={wp_len} < {min_len}")
         if blog_len < min_len: errors.append(f"LEN_GUARD: blogger_text_len={blog_len} < {min_len}")
 
+        meta = post.get("meta") or {}
+        if meta:
+            logs.append(f"[META] HERO={meta.get('HERO')} ({meta.get('HERO_SRC')})")
+            logs.append(f"[META] SUMMARY_EN_LEN={meta.get('SUMMARY_EN_LEN')} SUMMARY_KR_LEN={meta.get('SUMMARY_KR_LEN')}")
+            logs.append(f"[META] SECTIONS_TOTAL_LEN={meta.get('SECTIONS_TOTAL_LEN')}")
+            cs = meta.get("CARDS_STATS") or {}
+            logs.append(f"[META] CARDS(product/article/source)={cs.get('product',0)}/{cs.get('article',0)}/{cs.get('source',0)}")
+
         if not APPLY:
             logs.append("[DBG] APPLY=false → publish skipped")
         else:
-            # ----------- WordPress 자동 게시 (REST → XML-RPC Fallback) -----------
+            # WordPress publish (default: publish)
             try:
                 wp_site = os.getenv("WP_SITE_URL")
                 wp_user = os.getenv("WP_USERNAME")
                 wp_app  = os.getenv("WP_APP_PASSWORD")
                 wp_xmlrpc = os.getenv("WP_XMLRPC_URL") or os.getenv("WP_XMLRPC_ENDPOINT")
                 wp_pass = os.getenv("WP_PASSWORD")
+                wp_status = os.getenv("WP_POST_STATUS", "publish").strip().lower()
 
-                # 1차: REST API 방식
                 rest_success = False
                 if wp_site and wp_user and wp_app:
                     try:
@@ -85,20 +92,21 @@ def main():
                         )
                         wp_link = (res_wp or {}).get("link") or "-"
                         wp_post_id = (res_wp or {}).get("id")
-                        logs.append(f"[WP] Posted via REST: {wp_link}")
+                        logs.append(f"[WP] Posted via REST (status={wp_status}): {wp_link}")
                         rest_success = True
                         wp_len = _text_len(html_out_wp)
 
-                        # post_url 주입 후 update
                         if wp_link and wp_post_id:
                             new_post = build_post(category, {"post_url": wp_link}) or {}
                             new_html_wp = replace_adsense_with_shortcode(strip_scripts(new_post.get("html") or html_out_wp))
-                            wp_update_post(wp_site, wp_user, wp_app, wp_post_id, post["title"], new_html_wp)
-                            logs.append(f"[WP] Updated post with absolute anchors: {wp_link}")
+                            try:
+                                wp_update_post(wp_site, wp_user, wp_app, wp_post_id, post["title"], new_html_wp)
+                                logs.append(f"[WP] Updated post with absolute anchors: {wp_link}")
+                            except Exception as ue:
+                                logs.append(f"[WP update error] {ue}")
 
                     except Exception as e:
                         logs.append(f"[WP REST API ERROR] {e}")
-                        # REST 실패시 XML-RPC로 백업
                         if "Not Acceptable" in str(e) or "406" in str(e) or "403" in str(e) or not rest_success:
                             logs.append("[WP] REST failed, falling back to XML-RPC (draft status may not be enforced)")
                             if wp_xmlrpc and wp_user and wp_pass:
@@ -107,7 +115,7 @@ def main():
                                         wp_xmlrpc, wp_user, wp_pass, post["title"], html_out_wp
                                     )
                                     wp_link = getattr(res_rpc, "link", "-")
-                                    logs.append(f"[WP] Posted via XML-RPC: {wp_link}")
+                                    logs.append("[WP] Posted via XML-RPC (draft status may not be enforced)")
                                 except Exception as ee:
                                     logs.append(f"[WP XML-RPC ERROR] {ee}")
                                     errors.append(f"WP XML-RPC: {ee}")
@@ -122,13 +130,14 @@ def main():
                 logs.append(f"[WP global error] {e}")
                 errors.append(f"WP: {e}")
 
-            # ----------- Blogger 자동 게시 -----------
+            # Blogger publish (default: publish)
             try:
                 blogger_client_id = os.getenv("BLOGGER_CLIENT_ID")
                 blogger_client_secret = os.getenv("BLOGGER_CLIENT_SECRET")
                 blogger_refresh_token = os.getenv("BLOGGER_REFRESH_TOKEN")
                 blog_id = os.getenv("BLOGGER_BLOG_ID")
                 blogger_publish_flag = (os.getenv("BLOGGER_PUBLISH", "true").lower() == "true")
+                blogger_draft = os.getenv("BLOGGER_DRAFT", "false").lower() == "true"
                 logs.append(f"[DBG] BLOGGER_REFRESH_TOKEN length: {len(blogger_refresh_token) if blogger_refresh_token else '0'}")
 
                 if blog_id and blogger_publish_flag:
@@ -140,7 +149,7 @@ def main():
                     blog_url = (res_b or {}).get("url") or (res_b or {}).get("selfLink") or None
                     blog_len = _text_len(html_out_blogger)
                     blogger_link = blog_url or "-"
-                    logs.append(f"[Blogger] Posted: {blog_url} id:{blog_post_id}")
+                    logs.append(f"[Blogger] Posted (draft={blogger_draft}): {blog_url} id:{blog_post_id}")
 
                     if not blog_url and blog_post_id:
                         from publishers.blogger_v3 import _service
@@ -153,18 +162,6 @@ def main():
                             except Exception: pass
                         blogger_link = blog_url or blogger_link
                         logs.append(f"[Blogger] Fetched URL after get(): {blog_url}")
-
-                    # post_url 주입 후 절대앵커 update
-                    if blog_url and blog_post_id:
-                        try:
-                            new_post = build_post(category, {"post_url": blog_url}) or {}
-                            new_html_blogger = strip_scripts(new_post.get("html") or html_out_blogger)
-                            fixed_html = absolutize_anchors(new_html_blogger, blog_url)
-                            blogger_update(blog_id, blog_post_id, fixed_html, title=post["title"], labels=[category] if category else None)
-                            logs.append(f"[Blogger] Updated (anchors absolute): {blog_url}")
-                        except Exception as eb:
-                            logs.append(f"[Blogger] Update error: {eb}")
-                            errors.append(f"Blogger update: {eb}")
 
                 else:
                     if not blog_id: errors.append("Blogger: BLOGGER_BLOG_ID missing")
@@ -184,16 +181,20 @@ def main():
             header,
             f"Category: {category}",
             f"Title: {post.get('title','-')}",
-            f"WP: {wp_link}",
-            f"Blogger: {blogger_link}",
+            f"WP (status={os.getenv('WP_POST_STATUS','publish')}): {wp_link}",
+            f"Blogger (draft={os.getenv('BLOGGER_DRAFT','false')}): {blogger_link}",
             f"[Len] WP={wp_len} / Blogger={blog_len}",
         ]
-        if logs: lines.append("ConsoleLog:"); lines += logs[-12:]  # 최근 12줄 콘솔로그
-        if errors: lines.append("Errors:"); lines += [f" - {e}" for e in errors]
+        if logs:
+            lines.append("ConsoleLog:")
+            lines += logs[-20:]
+        if errors:
+            lines.append("Errors:")
+            lines += [f" - {e}" for e in errors]
 
         try:
             if ok:
-                print("[Notify] ✅ AutoPoster Success")
+                print("[Notify] ✅ AutoPoster Success (publish mode)")
                 notify_success(lines)
             else:
                 print("[Notify] ❌ AutoPoster FAILED")
