@@ -1,14 +1,19 @@
 # -*- coding: utf-8 -*-
 import base64
 import json
+import os
 import requests
 from urllib.parse import urlparse
 from io import BytesIO
 
-def publish(site_url, username, app_password, title, html, status="publish", hero_image_url=None):
+def publish(site_url, username, app_password, title, html, status=None, hero_image_url=None):
     """
     워드프레스 REST API로 새로운 포스트 게시(생성)
+    status: defaults to WP_POST_STATUS env var, or "draft" if not set
     """
+    if status is None:
+        status = os.getenv("WP_POST_STATUS", "draft")
+    
     url = f"{site_url}/wp-json/wp/v2/posts"
     auth = (username, app_password)
     payload = {

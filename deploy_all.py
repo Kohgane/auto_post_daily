@@ -45,6 +45,12 @@ def main():
             logs.append("[ERROR] build_post returned empty")
             raise RuntimeError("BUILD_RETURN_EMPTY")
 
+        # Log structured data
+        logs.append(f"[HERO] {post.get('hero_image_url', 'N/A')}")
+        logs.append(f"[SUMMARY_EN_LEN] {len(post.get('summary_en', ''))}")
+        logs.append(f"[SUMMARY_KR_LEN] {len(post.get('summary_kr', ''))}")
+        logs.append(f"[SECTIONS_TOTAL_LEN] {post.get('sections_total_len', 0)}")
+
         html_raw = post["html"]
         html_out_wp = replace_adsense_with_shortcode(strip_scripts(html_raw))
         html_out_blogger = strip_scripts(html_raw)
@@ -82,7 +88,7 @@ def main():
                     try:
                         res_wp = wp_publish(
                             wp_site, wp_user, wp_app, post["title"],
-                            html_out_wp, status=wp_status, hero_image_url=post.get("hero_image_url")
+                            html_out_wp, hero_image_url=post.get("hero_image_url")
                         )
                         wp_link = (res_wp or {}).get("link") or "-"
                         wp_post_id = (res_wp or {}).get("id")
@@ -102,6 +108,7 @@ def main():
                     except Exception as e:
                         logs.append(f"[WP REST API ERROR] {e}")
                         if "Not Acceptable" in str(e) or "406" in str(e) or "403" in str(e) or not rest_success:
+                            logs.append("[WP] REST failed, falling back to XML-RPC (draft status may not be enforced)")
                             if wp_xmlrpc and wp_user and wp_pass:
                                 try:
                                     res_rpc = wp_xmlrpc_publish(
@@ -136,7 +143,7 @@ def main():
                 if blog_id and blogger_publish_flag:
                     res_b = blogger_publish(
                         blog_id, post["title"], html_out_blogger,
-                        is_draft=blogger_draft, labels=[category] if category else None
+                        labels=[category] if category else None
                     )
                     blog_post_id = (res_b or {}).get("id")
                     blog_url = (res_b or {}).get("url") or (res_b or {}).get("selfLink") or None
