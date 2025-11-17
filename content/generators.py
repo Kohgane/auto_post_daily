@@ -5,255 +5,359 @@ from typing import List, Dict, Tuple
 from bs4 import BeautifulSoup as BS
 from jinja2 import Environment, FileSystemLoader
 
-# Import enhanced modules
-from utils.summarize_enhanced import generate_summary_with_fallback, enrich_content_sections
-from utils.images_enhanced import select_hero_image, extract_content_images
-from utils.products_enhanced import generate_product_recommendations
-
 TEMPLATE_DIR = os.path.join(os.path.dirname(__file__), "templates")
 env = Environment(loader=FileSystemLoader(TEMPLATE_DIR))
 logger = logging.getLogger("generators")
 logger.setLevel(os.getenv("LOG_LEVEL", "INFO"))
 
-def _textify(html):
-    try: return BS(html or "", "html.parser").get_text(" ", strip=True)
-    except Exception: return html or ""
+# ------------------------------------------------------
+# Utils
+# ------------------------------------------------------
+def _textify(html_or_text: str) -> str:
+    if not html_or_text:
+        return ""
+    try:
+        return BS(html_or_text, "html.parser").get_text(" ", strip=True)
+    except Exception:
+        return str(html_or_text)
 
+def _strip_code_blocks(html_or_text: str) -> str:
+    """Remove markdown/code blocks (```...```, <pre><code>...</code></pre>) from content."""
+    if not html_or_text:
+        return ""
+    s = str(html_or_text)
+    # remove fenced code blocks ```...```
+    s = re.sub(r"```[\s\S]*?```", " ", s)
+    # remove inline code `code`
+    s = re.sub(r"`[^`]+`", " ", s)
+    # remove <pre><code>...</code></pre>
+    s = re.sub(r"<pre[^>]*><code[^>]*>[\s\S]*?</code></pre>", " ", s, flags=re.I)
+    # remove <code>...</code>
+    s = re.sub(r"<code[^>]*>[\s\S]*?</code>", " ", s, flags=re.I)
+    # collapse whitespace
+    s = re.sub(r"\s+", " ", s).strip()
+    return s
 
-def extract_keywords(crawled_items: list, max_keywords: int = 8) -> list:
-    """Extract relevant keywords from crawled content."""
-    all_text = " ".join([
-        item.get("title", "") + " " + (item.get("text", "") or "")[:500]
-        for item in crawled_items
-    ])
-    
-    # Simple keyword extraction
-    words = re.findall(r'\b[A-Za-z]{4,}\b', all_text.lower())
-    
-    # Stop words to exclude
-    stop_words = set(['this', 'that', 'with', 'from', 'have', 'more', 'will', 'been', 'said', 'they'])
-    
-    # Count word frequency
-    word_freq = {}
-    for word in words:
-        if word not in stop_words:
-            word_freq[word] = word_freq.get(word, 0) + 1
-    
-    # Sort by frequency and return top keywords
-    sorted_words = sorted(word_freq.items(), key=lambda x: x[1], reverse=True)
-    keywords = [word for word, _ in sorted_words[:max_keywords]]
-    
-    logger.debug(f"[KEYWORDS] Extracted: {keywords}")
-    return keywords
+def _first_img_src_from_html(html: str) -> str | None:
+    if not html:
+        return None
+    try:
+        soup = BS(html, "html.parser")
+        im = soup.find("img")
+        if not im:
+            return None
+        for k in ("src", "data-src", "data-lazy", "data-original"):
+            v = im.get(k)
+            if v and isinstance(v, str) and v.startswith(("http://", "https://")):
+                return v
+    except Exception:
+        pass
+    return None
 
-def build_cards(crawled: list, limit: int = 6) -> list:
-    """
-    Build recommendation cards from crawled items.
-    Returns list of card dicts with guaranteed minimum of 'limit' cards.
-    """
-    cards = []
-    product_count = 0
-    article_count = 0
-    source_count = 0
-    
-    for it in crawled:
-        title = it.get("product") or it.get("title") or "추천 항목"
-        image = it.get("image") or it.get("og_image") or "https://via.placeholder.com/220x160?text=No+Image"
-        url = it.get("url")
-        
-        # Ensure image has valid URL
-        if not image or not (image.startswith("http://") or image.startswith("https://")):
-            image = "https://via.placeholder.com/220x160?text=No+Image"
-        
-        btn_text = classify_link(url)
-        
-        # Count by type
-        if btn_text == "구매하기":
-            product_count += 1
-        elif btn_text == "기사보기":
-            article_count += 1
+def _cloud_fetch(u: str) -> str:
+    """Use Cloudinary fetch proxy if configured, to stabilize remote images."""
+    cloud = os.getenv("CLOUDINARY_CLOUD_NAME", "").strip()
+    if not (cloud and u and u.startswith(("http://", "https://"))):
+        return u
+    enc = urllib.parse.quote(u, safe="")
+    return f"https://res.cloudinary.com/{cloud}/image/fetch/f_auto,q_auto,fl_force_strip/{enc}"
+
+# ------------------------------------------------------
+# Summarize / Translate (guaranteed)
+# ------------------------------------------------------
+def summarize_text(text: str, sentences: int = 8) -> str:
+    text = (_textify(text) or "").strip()
+    if not text:
+        return ""
+    # Try LLM if available
+    if os.getenv("OPENAI_API_KEY"):
+        try:
+            import openai  # type: ignore
+            openai.api_key = os.getenv("OPENAI_API_KEY")
+            resp = openai.ChatCompletion.create(
+                model="gpt-4o-mini",
+                messages=[
+                    {"role": "system", "content": "한국어 친화 요약가. 6~10문장 핵심 요약."},
+                    {"role": "user", "content": text[:6000]},
+                ],
+                max_tokens=600,
+                temperature=0.3,
+            )
+            out = resp["choices"][0]["message"]["content"].strip()
+            if out:
+                return out
+        except Exception as e:
+            logger.info(f"[SUMM] LLM fail: {e}")
+
+    # Fallback: naive sentence slice
+    parts = re.split(r'(?<=[.!?])\s+', text)
+    parts = [p.strip() for p in parts if len(p.strip()) > 25]
+    if not parts:
+        return text[:1200]
+    return " ".join(parts[:sentences])[:1200]
+
+def translate_ko(text: str) -> str:
+    """GCP_CREDENTIALS_JSON_B64 → google service account, Papago fallback, final guarantee."""
+    text = (text or "").strip()
+    if not text:
+        return ""
+    # Google Cloud
+    try:
+        from google.cloud import translate_v2 as translate  # type: ignore
+        from google.oauth2 import service_account  # type: ignore
+        b64 = os.getenv("GCP_CREDENTIALS_JSON_B64", "").strip()
+        if b64:
+            data = json.loads(base64.b64decode(b64))
+            creds = service_account.Credentials.from_service_account_info(data)
+            client = translate.Client(credentials=creds)
         else:
-            source_count += 1
-        
-        # Extract review text (first 90 chars)
-        review_text = it.get("product_desc") or it.get("text") or it.get("html") or ""
-        review = _textify(review_text)[:90]
-        
-        cards.append({
-            "title": title[:100],  # Limit title length
-            "image": image,
-            "url": url,
-            "btn_text": btn_text,
-            "review": review
-        })
-    
-    # Ensure minimum cards with placeholders
-    while len(cards) < limit:
-        cards.append({
-            "title": "추천 콘텐츠",
-            "image": "https://via.placeholder.com/220x160?text=Content",
-            "url": None,
-            "btn_text": "기사보기",
-            "review": ""
-        })
-        article_count += 1
-    
-    logger.info(f"[CARDS] Total={len(cards[:limit])}, Product={product_count}, Article={article_count}, Source={source_count}")
-    
-    return cards[:limit]
+            client = translate.Client()
+        res = client.translate(text, target_language="ko")
+        ko = res.get("translatedText") or ""
+        if ko:
+            return ko
+    except Exception as e:
+        logger.info(f"[TRANS] GCP fail: {e}")
+    # Papago
+    try:
+        pid, psec = os.getenv("PAPAGO_CLIENT_ID"), os.getenv("PAPAGO_CLIENT_SECRET")
+        if pid and psec:
+            import requests
+            r = requests.post(
+                "https://openapi.naver.com/v1/papago/n2mt",
+                headers={"X-Naver-Client-Id": pid, "X-Naver-Client-Secret": psec},
+                data={"source": "en", "target": "ko", "text": text},
+                timeout=12,
+            )
+            j = r.json()
+            ko = (j.get("message", {}) or {}).get("result", {}).get("translatedText", "")
+            if ko:
+                return ko
+    except Exception as e:
+        logger.info(f"[TRANS] Papago fail: {e}")
+    # Final guarantee
+    base = text[:720]
+    return f"자동 한글 요약: {base}…" if base else "자동 한글 요약: (원문이 충분하지 않습니다.)"
 
-def build_sections(crawled: list, min_chars: int = 1200) -> tuple:
-    """
-    Build content sections with guaranteed minimum character count.
-    Returns (sections_html, total_chars, enrichment_log) tuple.
-    """
-    all_texts = []
+# ------------------------------------------------------
+# Recommendation
+# ------------------------------------------------------
+NEWS_DOMAINS = ("arstechnica", "theverge", "wired", "techcrunch", "tomshardware", "coindesk", "cointelegraph")
+PRODUCT_HINTS = ("amazon.", "coupang", "store", "shop", "buy.", "cart", "smartstore", "bestbuy", "newegg", "bhphotovideo")
+PRODUCT_TITLE_KEYWORDS = (
+    "phone", "iphone", "galaxy", "pixel", "samsung", "xiaomi", "oneplus",
+    "tv", "headphone", "earbuds", "charger", "ssd", "nvme", "camera", "dslr",
+    "mirrorless", "lens", "monitor", "webcam", "streamer", "set-top", "steam", "deck"
+)
+
+def classify_link(url: str | None) -> str:
+    u = (url or "").lower()
+    if not u:
+        return "출처"
+    if any(h in u for h in PRODUCT_HINTS):
+        return "구매하기"
+    if any(d in u for d in NEWS_DOMAINS) or ("news" in u):
+        return "기사보기"
+    return "출처"
+
+def _construct_amazon_search_link(title: str) -> str:
+    q = urllib.parse.quote_plus(title or "product")
+    return f"https://www.amazon.com/s?k={q}"
+
+def _construct_coupang_search_link(title: str) -> str:
+    q = urllib.parse.quote_plus(title or "상품")
+    return f"https://www.coupang.com/np/search?q={q}"
+
+def build_cards(crawled: List[Dict], limit: int = 6) -> Tuple[List[Dict], Dict[str, int]]:
+    cards = []
+    stats = {"product": 0, "article": 0, "source": 0}
+
+    # 1) product-first by title keywords
     for it in crawled:
-        text = _textify(it.get("text") or it.get("html") or "")
-        if text:
-            all_texts.append(text)
-    
-    all_text = "\n\n".join(all_texts)
-    total_chars = len(all_text)
-    enrichment_log = []
-    
-    if FEATURE_ENRICH_SECTIONS and total_chars < min_chars:
-        enrichment_log.append(f"Initial chars: {total_chars}, target: {min_chars}")
-        
-        # Augment by repeating bullet summaries
-        attempts = 0
-        while total_chars < min_chars and attempts < 3:
-            for it in crawled[:5]:  # Use first 5 items
-                text = _textify(it.get("text") or it.get("html") or "")
-                if text:
-                    bullet = f"• {text[:200]}...\n"
-                    all_text += "\n" + bullet
-                    total_chars = len(all_text)
-                    if total_chars >= min_chars:
-                        break
-            attempts += 1
-        
-        enrichment_log.append(f"After enrichment: {total_chars} chars, attempts: {attempts}")
-    
-    return (all_text, total_chars, enrichment_log)
+        title_lc = (it.get("product") or it.get("title") or it.get("og_title") or "").lower()
+        url = it.get("url")
+        img = it.get("image") or it.get("og_image") or ""
+        is_product_by_title = any(kw in title_lc for kw in PRODUCT_TITLE_KEYWORDS)
+        if is_product_by_title:
+            # find buy_link if present
+            buy_link = it.get("buy_link") or it.get("affiliate") or it.get("affiliate_link")
+            final_url = None
+            if buy_link and isinstance(buy_link, str) and buy_link.startswith("http"):
+                final_url = buy_link
+            elif url and any(h in (url or "").lower() for h in PRODUCT_HINTS):
+                final_url = url
+            else:
+                # fallback to amazon/coupang search
+                if "coupang" in os.getenv("REGION", "").lower() or "kr" in os.getenv("REGION", "").lower():
+                    final_url = _construct_coupang_search_link(it.get("title") or "")
+                else:
+                    final_url = _construct_amazon_search_link(it.get("title") or "")
+            stats["product"] += 1
+            review_src = _strip_code_blocks(_textify(it.get("text") or it.get("html") or ""))[:90]
+            cards.append({
+                "title": it.get("title") or it.get("product") or "추천 제품",
+                "image": _cloud_fetch(img) if img else "https://via.placeholder.com/220x160?text=No+Image",
+                "url": final_url,
+                "btn_text": "구매하기",
+                "review": review_src
+            })
 
+    # 2) remaining: article/source
+    for it in crawled:
+        if len(cards) >= limit:
+            break
+        u = it.get("url") or ""
+        if u and any(c.get("url") == u for c in cards):
+            continue
+        title = it.get("title") or "추천"
+        url = it.get("url")
+        img = it.get("image") or it.get("og_image") or ""
+        btn = classify_link(url)
+        if btn == "구매하기":
+            # if classify says product but url points to article, try to find buy_link
+            buy_link = it.get("buy_link") or it.get("affiliate") or it.get("affiliate_link")
+            if buy_link and isinstance(buy_link, str) and buy_link.startswith("http"):
+                url = buy_link
+            else:
+                # keep as article if cannot find buy link
+                btn = "기사보기"
+                stats["article"] += 1
+        elif btn == "기사보기":
+            stats["article"] += 1
+        else:
+            stats["source"] += 1
+        review_src = _strip_code_blocks(_textify(it.get("text") or it.get("html") or ""))[:90]
+        cards.append({
+            "title": title,
+            "image": _cloud_fetch(img) if img else "https://via.placeholder.com/220x160?text=No+Image",
+            "url": url, "btn_text": btn, "review": review_src
+        })
+
+    # 3) Shortage → topic placeholders
+    if len(cards) < limit:
+        words = []
+        for it in crawled:
+            words += re.findall(r"[A-Za-z0-9]{3,}", (it.get("title") or "") + " " + (it.get("text") or ""))
+        from collections import Counter
+        kwc = [k for k,_ in Counter([w.lower() for w in words]).most_common(10)] or ["tech"]
+        while len(cards) < limit:
+            kw = kwc[len(cards) % len(kwc)]
+            cards.append({
+                "title": f"{kw.title()} 추천",
+                "image": f"https://via.placeholder.com/220x160?text={urllib.parse.quote(kw)}",
+                "url": None, "btn_text": "기사보기", "review": ""
+            })
+            stats["article"] += 1
+
+    return cards[:limit], stats
+
+# ------------------------------------------------------
+# Article building (with up to 1-2 images inline)
+# ------------------------------------------------------
+def build_article_html(crawled: List[Dict], min_plain_chars: int = 1200) -> Tuple[str, int]:
+    parts = []
+    total_plain = 0
+    imgs_added = 0
+    for idx, it in enumerate(crawled):
+        title = _strip_code_blocks(it.get("title") or f"섹션 {idx+1}")
+        raw = it.get("text") or it.get("html") or ""
+        txt = _strip_code_blocks(_textify(raw))
+        if not txt:
+            continue
+        # insert an image from this item if available, up to 2
+        img_tag = ""
+        if imgs_added < 2:
+            img_src = it.get("og_image") or it.get("image") or _first_img_src_from_html(it.get("html") or "")
+            if img_src:
+                img_tag = f"<p><img src='{_cloud_fetch(img_src)}' alt='{title}'></p>"
+                imgs_added += 1
+        # p.jump is non-clickable; used for styling only
+        chunk = f"<h2>{title}</h2>{img_tag}<p class='jump'>{txt}</p>"
+        parts.append(chunk)
+        total_plain += len(txt)
+        if total_plain >= min_plain_chars:
+            break
+
+    body = "\n".join(parts)
+    if total_plain < min_plain_chars:
+        extra = "<h2>관련 링크</h2><ul>" + "".join(f"<li>{_strip_code_blocks(_textify(it.get('title') or ''))}</li>" for it in crawled[:6]) + "</ul>"
+        body = body + "\n" + extra
+        total_plain = len(_textify(body))
+    return body, total_plain
+
+def select_hero(crawled: List[Dict]) -> Tuple[str, str]:
+    for it in crawled:
+        for k in ("og_image", "image"):
+            img = it.get(k)
+            if img and isinstance(img, str) and img.startswith(("http://", "https://")):
+                return _cloud_fetch(img), k
+        first_img = _first_img_src_from_html(it.get("html") or "")
+        if first_img:
+            return _cloud_fetch(first_img), "first_img_in_html"
+    return "https://via.placeholder.com/800x400?text=No+Image", "placeholder"
+
+# ------------------------------------------------------
+# Orchestrate
+# ------------------------------------------------------
 def build_post(category: str, cfg: dict):
-    """
-    Build a comprehensive blog post with enhanced features:
-    - Guaranteed Korean summary
-    - Rich content sections (1200+ chars each)
-    - Intelligent product recommendations (minimum 6)
-    - Proper hero image selection
-    - Comprehensive logging
-    """
     cat = (category or "auto").strip().lower()
-    logger.info(f"[BUILD_POST] ========== Starting build for category: {cat} ==========")
-    
+    logger.info(f"[BUILD_POST] category={cat}")
+
+    # Crawl
     try:
         from crawler.generic_crawler import crawl_sources as _crawl  # type: ignore
     except Exception:
         def _crawl(x): return []
-    
-    # Crawl sources
     crawled = _crawl(cat) or []
-    logger.info(f"[BUILD_POST] Crawled {len(crawled)} sources")
-    
-    if not crawled:
-        logger.warning("[BUILD_POST] No crawled content available, using fallback")
-        crawled = [{
-            "title": f"Latest {cat.title()} News",
-            "text": f"Explore the latest developments in {cat}.",
-            "url": "#",
-            "image": f"https://source.unsplash.com/1600x900/?{cat}"
-        }]
-    
-    # Extract main title
-    main_title = crawled[0].get("title") if crawled else f"뉴스 기사: {cat.title()}"
-    logger.info(f"[BUILD_POST] Main title: {main_title}")
-    
-    # Generate summaries with guaranteed Korean output
-    summary_en, summary_kr = generate_summary_with_fallback(
-        crawled, 
-        min_chars=1200, 
-        target_sentences=8
-    )
-    logger.info(f"[BUILD_POST] Summary EN: {len(summary_en)} chars")
-    logger.info(f"[BUILD_POST] Summary KR: {len(summary_kr)} chars")
-    logger.info(f"[BUILD_POST] Summary KR preview: {summary_kr[:100]}...")
-    
-    # Create rich content sections
-    content_sections = enrich_content_sections(crawled, min_sections=3)
-    total_content_chars = sum(s.get("char_count", 0) for s in content_sections)
-    logger.info(f"[BUILD_POST] Created {len(content_sections)} content sections, total {total_content_chars} chars")
-    
-    # Extract keywords for image selection
-    keywords = extract_keywords(crawled, max_keywords=8)
-    
-    # Select hero image with proper fallback
-    hero_image_url = select_hero_image(crawled, category=cat, keywords=keywords)
-    logger.info(f"[BUILD_POST] Hero image: {hero_image_url}")
-    
-    # Generate product recommendations
-    product_cards = generate_product_recommendations(
-        crawled,
-        category=cat,
-        min_count=6,
-        max_count=6
-    )
-    logger.info(f"[BUILD_POST] Generated {len(product_cards)} product recommendations")
-    for idx, card in enumerate(product_cards[:3]):
-        logger.info(f"[BUILD_POST]   Card {idx+1}: {card['title'][:40]} -> {card['btn_text']}")
-    
-    # Extract content images
-    content_images = extract_content_images(crawled, max_images=5)
-    logger.info(f"[BUILD_POST] Extracted {len(content_images)} content images")
-    
-    # Render template
+    logger.info(f"[BUILD_POST] crawled count={len(crawled)}")
+
+    main_title = _strip_code_blocks(crawled[0].get("title")) if crawled else f"{cat.capitalize()}"
+
+    all_texts = [_strip_code_blocks(_textify(it.get("text") or it.get("html") or "")) for it in crawled]
+    all_text = "\n".join([t for t in all_texts if t]).strip()
+    summary_en = summarize_text(all_text, sentences=8) if all_text else ""
+    summary_kr = translate_ko(summary_en) if summary_en else ""
+    if not summary_kr:
+        base = summary_en[:720] if summary_en else ""
+        summary_kr = f"자동 한글 요약: {base}…" if base else "자동 한글 요약: (원문이 충분하지 않습니다.)"
+
+    article_html, sections_plain_len = build_article_html(crawled, min_plain_chars=1200)
+    hero_image_url, hero_reason = select_hero(crawled)  # consistent variable name
+    cards, stats = build_cards(crawled, limit=6)
+
     post_url = (cfg or {}).get("post_url")
-    hero_click = os.getenv("WP_HERO_CLICK", "true").lower() == "true"
+    hero_click = os.getenv("WP_HERO_CLICK", "false").lower() == "true"  # default false now per request
 
     html_out = env.get_template("base.html").render(
         title=main_title,
         category=cat,
         date_str=datetime.now().strftime("%Y-%m-%d"),
-        hero_image_url=hero_url,
+        hero_image_url=hero_image_url,
         hero_click=hero_click,
         summary_en=summary_en,
         summary_kr=summary_kr,
-        content_sections=content_sections,
-        product_cards=product_cards,
-        content_images=content_images,
+        article_html=article_html,
+        product_cards=cards,
         post_url=post_url
     )
-    
-    logger.info(f"[BUILD_POST] ========== Build complete ==========")
-    logger.info(f"[BUILD_POST] Final stats:")
-    logger.info(f"[BUILD_POST]   - Title: {main_title}")
-    logger.info(f"[BUILD_POST]   - Hero image: {hero_image_url[:60]}...")
-    logger.info(f"[BUILD_POST]   - Summary EN: {len(summary_en)} chars")
-    logger.info(f"[BUILD_POST]   - Summary KR: {len(summary_kr)} chars")
-    logger.info(f"[BUILD_POST]   - Content sections: {len(content_sections)}")
-    logger.info(f"[BUILD_POST]   - Total content: {total_content_chars} chars")
-    logger.info(f"[BUILD_POST]   - Product cards: {len(product_cards)}")
-    logger.info(f"[BUILD_POST]   - Content images: {len(content_images)}")
-    
+
+    meta = {
+        "SUMMARY_EN_LEN": len(summary_en or ""),
+        "SUMMARY_KR_LEN": len(summary_kr or ""),
+        "HERO": hero_image_url,
+        "HERO_SRC": hero_reason,
+        "SECTIONS_TOTAL_LEN": sections_plain_len,
+        "CARDS_STATS": stats,
+    }
+    logger.info(f"[META] {meta}")
+
     return {
         "title": main_title,
         "html": html_out,
-        "hero_image_url": hero_url,
+        "hero_image_url": hero_image_url,
         "product_cards": cards,
         "summary_en": summary_en,
         "summary_kr": summary_kr,
-        "content_sections": content_sections,
-        "content_images": content_images,
         "post_url": post_url,
-        "stats": {
-            "crawled_count": len(crawled),
-            "summary_en_length": len(summary_en),
-            "summary_kr_length": len(summary_kr),
-            "content_sections": len(content_sections),
-            "total_content_chars": total_content_chars,
-            "product_count": len(product_cards),
-            "content_images_count": len(content_images),
-        }
+        "meta": meta,
     }
