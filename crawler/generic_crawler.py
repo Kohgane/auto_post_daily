@@ -22,6 +22,31 @@ DEFAULT_DOMAINS = [
     "wired.com","engadget.com","cnet.com","digitaltrends.com",
 ]
 
+# snippet: extract buy_link and product info from page
+from bs4 import BeautifulSoup as BS
+import re, requests, json
+
+def extract_product_snippet(html, base_url):
+    soup = BS(html, "html.parser")
+    # 1) JSON-LD structured data
+    for script in soup.find_all("script", type="application/ld+json"):
+        try:
+            data = json.loads(script.string or "{}")
+            if isinstance(data, dict):
+                if data.get("@type") in ("Product",):
+                    offers = data.get("offers") or {}
+                    link = offers.get("url") or data.get("url")
+                    if link:
+                        return {"title": data.get("name"), "buy_link": link, "price": offers.get("price")}
+        except Exception:
+            pass
+    # 2) scan for anchor links pointing to shopping sites
+    for a in soup.find_all("a", href=True):
+        href = a['href']
+        if any(k in href for k in ("amazon.", "coupang", "smartstore", "bestbuy", "newegg")):
+            return {"title": a.get_text(strip=True) or None, "buy_link": href}
+    return {}
+
 def _get(url, timeout=12):
     try:
         r = requests.get(url, headers=UA, timeout=timeout, allow_redirects=True)
