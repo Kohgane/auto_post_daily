@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-import os, re, requests, logging, random
+import os, re, logging, random, base64, json, urllib.parse
 from datetime import datetime
+from typing import List, Dict, Tuple
 from bs4 import BeautifulSoup as BS
 from jinja2 import Environment, FileSystemLoader
 
@@ -45,6 +46,97 @@ def extract_keywords(crawled_items: list, max_keywords: int = 8) -> list:
     logger.debug(f"[KEYWORDS] Extracted: {keywords}")
     return keywords
 
+def build_cards(crawled: list, limit: int = 6) -> list:
+    """
+    Build recommendation cards from crawled items.
+    Returns list of card dicts with guaranteed minimum of 'limit' cards.
+    """
+    cards = []
+    product_count = 0
+    article_count = 0
+    source_count = 0
+    
+    for it in crawled:
+        title = it.get("product") or it.get("title") or "추천 항목"
+        image = it.get("image") or it.get("og_image") or "https://via.placeholder.com/220x160?text=No+Image"
+        url = it.get("url")
+        
+        # Ensure image has valid URL
+        if not image or not (image.startswith("http://") or image.startswith("https://")):
+            image = "https://via.placeholder.com/220x160?text=No+Image"
+        
+        btn_text = classify_link(url)
+        
+        # Count by type
+        if btn_text == "구매하기":
+            product_count += 1
+        elif btn_text == "기사보기":
+            article_count += 1
+        else:
+            source_count += 1
+        
+        # Extract review text (first 90 chars)
+        review_text = it.get("product_desc") or it.get("text") or it.get("html") or ""
+        review = _textify(review_text)[:90]
+        
+        cards.append({
+            "title": title[:100],  # Limit title length
+            "image": image,
+            "url": url,
+            "btn_text": btn_text,
+            "review": review
+        })
+    
+    # Ensure minimum cards with placeholders
+    while len(cards) < limit:
+        cards.append({
+            "title": "추천 콘텐츠",
+            "image": "https://via.placeholder.com/220x160?text=Content",
+            "url": None,
+            "btn_text": "기사보기",
+            "review": ""
+        })
+        article_count += 1
+    
+    logger.info(f"[CARDS] Total={len(cards[:limit])}, Product={product_count}, Article={article_count}, Source={source_count}")
+    
+    return cards[:limit]
+
+def build_sections(crawled: list, min_chars: int = 1200) -> tuple:
+    """
+    Build content sections with guaranteed minimum character count.
+    Returns (sections_html, total_chars, enrichment_log) tuple.
+    """
+    all_texts = []
+    for it in crawled:
+        text = _textify(it.get("text") or it.get("html") or "")
+        if text:
+            all_texts.append(text)
+    
+    all_text = "\n\n".join(all_texts)
+    total_chars = len(all_text)
+    enrichment_log = []
+    
+    if FEATURE_ENRICH_SECTIONS and total_chars < min_chars:
+        enrichment_log.append(f"Initial chars: {total_chars}, target: {min_chars}")
+        
+        # Augment by repeating bullet summaries
+        attempts = 0
+        while total_chars < min_chars and attempts < 3:
+            for it in crawled[:5]:  # Use first 5 items
+                text = _textify(it.get("text") or it.get("html") or "")
+                if text:
+                    bullet = f"• {text[:200]}...\n"
+                    all_text += "\n" + bullet
+                    total_chars = len(all_text)
+                    if total_chars >= min_chars:
+                        break
+            attempts += 1
+        
+        enrichment_log.append(f"After enrichment: {total_chars} chars, attempts: {attempts}")
+    
+    return (all_text, total_chars, enrichment_log)
+
 def build_post(category: str, cfg: dict):
     """
     Build a comprehensive blog post with enhanced features:
@@ -58,7 +150,7 @@ def build_post(category: str, cfg: dict):
     logger.info(f"[BUILD_POST] ========== Starting build for category: {cat} ==========")
     
     try:
-        from crawler.generic_crawler import crawl_sources as _crawl
+        from crawler.generic_crawler import crawl_sources as _crawl  # type: ignore
     except Exception:
         def _crawl(x): return []
     
@@ -118,11 +210,14 @@ def build_post(category: str, cfg: dict):
     
     # Render template
     post_url = (cfg or {}).get("post_url")
+    hero_click = os.getenv("WP_HERO_CLICK", "true").lower() == "true"
+
     html_out = env.get_template("base.html").render(
         title=main_title,
         category=cat,
         date_str=datetime.now().strftime("%Y-%m-%d"),
-        hero_image_url=hero_image_url,
+        hero_image_url=hero_url,
+        hero_click=hero_click,
         summary_en=summary_en,
         summary_kr=summary_kr,
         content_sections=content_sections,
@@ -145,8 +240,8 @@ def build_post(category: str, cfg: dict):
     return {
         "title": main_title,
         "html": html_out,
-        "hero_image_url": hero_image_url,
-        "product_cards": product_cards,
+        "hero_image_url": hero_url,
+        "product_cards": cards,
         "summary_en": summary_en,
         "summary_kr": summary_kr,
         "content_sections": content_sections,

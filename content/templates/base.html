@@ -31,9 +31,11 @@
 {% set ABS_POST_URL = post_url or '__POST_URL__' %}
 {% if hero_image_url %}
 <div class="hero">
+  <!-- Hero image is NOT clickable as requested -->
   <img src="{{ hero_image_url }}" alt="{{ title }}">
 </div>
 {% endif %}
+
 <h1>{{ title }}</h1>
 <p><em>{{ date_str }} · {{ category }}</em></p>
 
@@ -85,6 +87,7 @@
   </div>
 </div>
 {% endif %}
+
 <script>
   // Enhanced click functionality for section headers
   document.addEventListener('DOMContentLoaded', function() {
@@ -126,6 +129,10 @@
     if (heroImg) {
       heroImg.style.cursor = 'default';
     }
+  });
+  // 문단 jump 클릭 시 본문 앵커로 이동(블로거/워드프레스 공통)
+  document.querySelectorAll('article p.jump').forEach(function(p){
+    p.onclick = function(){ location.hash = '#anc-article'; };
   });
 </script>
 </body>
