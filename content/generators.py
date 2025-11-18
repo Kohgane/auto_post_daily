@@ -117,13 +117,19 @@ def translate_ko(text: str) -> str:
     return f"자동 한글 요약: {base}…" if base else "자동 한글 요약: (원문이 충분하지 않습니다.)"
 
 # ---------------- Recommendation ----------------
-NEWS_DOMAINS = ("arstechnica", "theverge", "wired", "techcrunch", "tomshardware", "coindesk", "cointelegraph")
+NEWS_DOMAINS = (
+    "arstechnica", "theverge", "wired", "techcrunch", "tomshardware", 
+    "coindesk", "cointelegraph", "engadget", "cnet", "medium.com", 
+    "ycombinator.com", "blog"  # Added blog for generic blog domains
+)
 PRODUCT_HINTS = (
     "amazon.", "coupang", "store", "shop", "buy.", "cart", "smartstore", 
     "bestbuy", "newegg", "bhphotovideo", "store.naver",
     # Fashion domains
     "billys-tokyo.com", "size.co.uk", "stockx.com", "ebay.com", 
-    "rakuten.co.jp", "mercari.com"
+    "rakuten.co.jp", "mercari.com",
+    # Additional shopping domains
+    "gmarket", "11st", "auction"
 )
 
 PRODUCT_TITLE_KEYWORDS = (
