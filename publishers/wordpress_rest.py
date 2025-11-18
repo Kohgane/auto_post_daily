@@ -1,61 +1,67 @@
 # -*- coding: utf-8 -*-
-import base64
-import json
-import os
-import requests
-from urllib.parse import urlparse
-from io import BytesIO
+"""
+Simple WordPress REST helper: upload media and publish post with featured_media.
+Requires WP_APP_PASSWORD (application password) for the user.
+"""
+import os, base64, requests, mimetypes
+from urllib.parse import urljoin
 
-def publish(site_url, username, app_password, title, html, status=None, hero_image_url=None):
-    """
-    워드프레스 REST API로 새로운 포스트 게시(생성)
-    status: defaults to WP_POST_STATUS env var, or "draft" if not set
-    """
-    if status is None:
-        status = os.getenv("WP_POST_STATUS", "draft")
-    
-    url = f"{site_url}/wp-json/wp/v2/posts"
-    auth = (username, app_password)
-    payload = {
-        "title": title,
-        "content": html,
-        "status": status,
-    }
-    if hero_image_url:
-        payload["hero_image_url"] = hero_image_url
-    r = requests.post(url, auth=auth, json=payload)
-    if not r.ok:
-        raise RuntimeError(f"WP REST publish failed: {r.text}")
-    return r.json()
+def _basic_auth_header(user: str, app_password: str) -> dict:
+    token = base64.b64encode(f"{user}:{app_password}".encode()).decode()
+    return {"Authorization": f"Basic {token}"}
 
-def update_post(site_url, username, app_password, post_id, title, html):
+def upload_media_and_get_id(wp_site: str, wp_user: str, wp_app: str, image_url: str, timeout: int = 30) -> int | None:
     """
-    워드프레스 REST API로 포스트 본문/타이틀 갱신 (권한 필요)
+    Download an image from image_url and upload to WP media endpoint.
+    Returns media ID or None on failure.
     """
-    url = f"{site_url}/wp-json/wp/v2/posts/{post_id}"
-    auth = (username, app_password)
-    payload = {
-        "title": title,
-        "content": html
-    }
-    r = requests.post(url, auth=auth, json=payload)
-    if not r.ok:
-        raise RuntimeError(f"WP REST update_post failed: {r.text}")
-    return r.json()
-
-def _auth_headers(username, app_password):
-    token = base64.b64encode(f"{username}:{app_password}".encode()).decode("ascii")
-    return {"Authorization": f"Basic {token}", "Accept": "application/json", "User-Agent": "auto_post_daily/wordpress_rest"}
-
-def _upload_media_from_url(site_url, username, app_password, image_url):
-    if not image_url: return None
     try:
-        r = requests.get(image_url, timeout=20); r.raise_for_status()
-        name = (urlparse(image_url).path.split("/")[-1] or "image.jpg")
-        media_api = site_url.rstrip("/") + "/wp-json/wp/v2/media"
-        h = _auth_headers(username, app_password)
-        h.update({"Content-Disposition": f'attachment; filename="{name}"', "Content-Type": "image/jpeg"})
-        r2 = requests.post(media_api, headers=h, data=r.content, timeout=30); r2.raise_for_status()
-        return (r2.json() or {}).get("id")
-    except Exception:
+        if not (wp_site and wp_user and wp_app and image_url):
+            return None
+        r = requests.get(image_url, timeout=15)
+        r.raise_for_status()
+        content = r.content
+        # determine filename and mime
+        filename = image_url.split("/")[-1].split("?")[0][:60] or "image.jpg"
+        mime_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
+        headers = _basic_auth_header(wp_user, wp_app)
+        headers.update({
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Content-Type": mime_type
+        })
+        media_url = urljoin(wp_site.rstrip("/"), "/wp-json/wp/v2/media")
+        res = requests.post(media_url, headers=headers, data=content, timeout=timeout)
+        res.raise_for_status()
+        j = res.json()
+        return j.get("id")
+    except Exception as e:
+        # fail quietly; caller can log
+        print(f"[WP media upload error] {e}")
         return None
+
+def publish(wp_site: str, wp_user: str, wp_app: str, title: str, html: str, status: str = "publish", hero_image_url: str | None = None) -> dict:
+    """
+    Publish a post via WP REST API. If hero_image_url provided, try to upload it and set featured_media.
+    Returns response JSON (or empty dict on error).
+    """
+    try:
+        if not (wp_site and wp_user and wp_app):
+            raise RuntimeError("WP env missing")
+        headers = _basic_auth_header(wp_user, wp_app)
+        post_payload = {
+            "title": title,
+            "content": html,
+            "status": status
+        }
+        # upload hero image as media and set featured_media
+        if hero_image_url:
+            media_id = upload_media_and_get_id(wp_site, wp_user, wp_app, hero_image_url)
+            if media_id:
+                post_payload["featured_media"] = media_id
+        post_url = urljoin(wp_site.rstrip("/"), "/wp-json/wp/v2/posts")
+        resp = requests.post(post_url, headers=headers, json=post_payload, timeout=30)
+        resp.raise_for_status()
+        return resp.json()
+    except Exception as e:
+        print(f"[WP publish error] {e}")
+        return {}
