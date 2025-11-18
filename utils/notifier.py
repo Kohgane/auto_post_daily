@@ -1,27 +1,45 @@
 # -*- coding: utf-8 -*-
-import os, requests
+"""
+Simple notifier for success/failure via Slack Webhook or Telegram.
+If no credentials, falls back to console print.
+"""
+import os, json, textwrap, requests
 
-def _send(text: str):
-    bot = os.getenv("TELEGRAM_BOT_TOKEN")
-    chat = os.getenv("TELEGRAM_CHAT_ID")
-    if not (bot and chat): return
-    try:
-        requests.post(
-            f"https://api.telegram.org/bot{bot}/sendMessage",
-            json={"chat_id": chat, "text": text[:4096], "disable_web_page_preview": True},
-            timeout=8
-        )
-    except Exception as e:
-        print("[Notify] Telegram POST failed:", e)
+def _to_text(lines: list[str]) -> str:
+    return "\n".join(lines)
 
-def notify_success(lines):
-    msg = "✅ AutoPoster Success\n" + "\n".join(lines)
-    msg += f"\n\n[Len] WP={os.getenv('LAST_WP_LEN','?')} / Blogger={os.getenv('LAST_BLOGGER_LEN','?')}"
-    _send(msg)
+def notify_success(lines: list[str]):
+    _send("success", lines)
 
-def notify_error(lines):
-    if os.getenv("NOTIFY_SENT") == "1":
-        return
-    os.environ["NOTIFY_SENT"] = "1"
-    msg = "❌ AutoPoster FAILED\n" + "\n".join(lines[-40:])
-    _send(msg)
+def notify_error(lines: list[str]):
+    _send("error", lines)
+
+def _send(level: str, lines: list[str]):
+    text = _to_text(lines)
+    sent = False
+
+    # Slack
+    slack_url = os.getenv("SLACK_WEBHOOK_URL") or os.getenv("NOTIFY_SLACK_WEBHOOK")
+    if slack_url:
+        try:
+            payload = {"text": text}
+            r = requests.post(slack_url, data=json.dumps(payload), headers={"Content-Type":"application/json"}, timeout=10)
+            r.raise_for_status()
+            sent = True
+        except Exception as e:
+            print(f"[Notify:Slack] {e}")
+
+    # Telegram
+    tg_token = os.getenv("TELEGRAM_BOT_TOKEN")
+    tg_chat  = os.getenv("TELEGRAM_CHAT_ID")
+    if tg_token and tg_chat:
+        try:
+            url = f"https://api.telegram.org/bot{tg_token}/sendMessage"
+            r = requests.post(url, data={"chat_id": tg_chat, "text": text}, timeout=10)
+            r.raise_for_status()
+            sent = True
+        except Exception as e:
+            print(f"[Notify:Telegram] {e}")
+
+    if not sent:
+        print("[Notify:FALLBACK]\n" + text)
