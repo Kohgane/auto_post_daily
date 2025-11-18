@@ -1,27 +1,31 @@
 # -*- coding: utf-8 -*-
 """
-Generic crawler helper (simplified). This file supplies a product-snippet extractor
-and example crawl_sources wrapper that should be integrated into your crawler flow.
+Generic crawler helper.
+Provide extract_product_snippet(html, base_url=None) to extract product/buy links.
+Integrate this into your crawl_sources() implementation after fetching each article page.
 """
 from bs4 import BeautifulSoup as BS
-import re, json, requests
+import json
 
 def extract_product_snippet(html: str, base_url: str = None) -> dict:
     """
-    Extract product-related snippet (title, buy_link, price, image) from given HTML.
-    Returns dict or empty dict.
+    Extract product snippet (title, buy_link, price, image) from HTML.
+    Order:
+      1) JSON-LD schema.org Product (offers.url, image, price)
+      2) OpenGraph fallback (og:title, og:image)
+      3) Anchor to known shopping domains (amazon, coupang, smartstore, bestbuy, newegg)
     """
     if not html:
         return {}
     try:
         soup = BS(html, "html.parser")
-        # 1) JSON-LD structured data
+        # 1) JSON-LD
         for script in soup.find_all("script", type="application/ld+json"):
             try:
                 raw = script.string or ""
                 data = json.loads(raw)
-                candidates = data if isinstance(data, list) else [data]
-                for item in candidates:
+                items = data if isinstance(data, list) else [data]
+                for item in items:
                     if not isinstance(item, dict):
                         continue
                     typ = item.get("@type") or item.get("type")
@@ -42,25 +46,36 @@ def extract_product_snippet(html: str, base_url: str = None) -> dict:
                         return {"title": name, "buy_link": link, "price": price, "image": image}
             except Exception:
                 continue
-
-        # 2) OpenGraph meta fallback
+        # 2) OG fallback
         og_title = soup.find('meta', property='og:title')
         og_image = soup.find('meta', property='og:image')
         title = og_title.get('content') if og_title else None
         image = og_image.get('content') if og_image else None
-
-        # 3) scan anchor tags for known shopping domains
+        # 3) Anchors to shops
         for a in soup.find_all('a', href=True):
             href = a['href']
             if any(k in href.lower() for k in ('amazon.', 'coupang', 'smartstore', 'store.naver', 'bestbuy', 'newegg')):
                 text = a.get_text(strip=True) or title
                 return {"title": text, "buy_link": href, "image": image}
-
         return {}
     except Exception as e:
         print(f"[extract_product_snippet error] {e}")
         return {}
 
-# Example: integrate this into your crawl_sources implementation.
-# In your existing crawler, when you fetch each article page, call extract_product_snippet(html, url)
-# and if present, set item['buy_link'] and item['product'] accordingly.
+"""
+Integration note (example):
+def crawl_sources(category: str) -> list[dict]:
+    items = []
+    ... # seed list, fetch list pages, collect article URLs
+    for url in article_urls:
+        html = fetch(url)
+        item = parse_article_to_item(html, url)  # your existing logic
+        snippet = extract_product_snippet(html, url)
+        if snippet:
+            if snippet.get('buy_link'): item['buy_link'] = snippet['buy_link']
+            if snippet.get('title'): item['product'] = snippet['title']
+            if snippet.get('price'): item['price'] = snippet['price']
+            if snippet.get('image') and not item.get('image'): item['image'] = snippet['image']
+        items.append(item)
+    return items
+"""
