@@ -51,10 +51,15 @@ def extract_product_snippet(html: str, base_url: str = None) -> dict:
         og_image = soup.find('meta', property='og:image')
         title = og_title.get('content') if og_title else None
         image = og_image.get('content') if og_image else None
-        # 3) Anchors to shops
+        # 3) Anchors to shops (expanded list)
         for a in soup.find_all('a', href=True):
             href = a['href']
-            if any(k in href.lower() for k in ('amazon.', 'coupang', 'smartstore', 'store.naver', 'bestbuy', 'newegg')):
+            shop_domains = (
+                'amazon.', 'coupang', 'smartstore', 'store.naver', 'bestbuy', 'newegg', 
+                'bhphotovideo', 'billys-tokyo.com', 'size.co.uk', 'stockx.com', 
+                'ebay.com', 'rakuten.co.jp', 'mercari.com'
+            )
+            if any(k in href.lower() for k in shop_domains):
                 text = a.get_text(strip=True) or title
                 return {"title": text, "buy_link": href, "image": image}
         return {}

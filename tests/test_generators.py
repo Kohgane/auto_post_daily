@@ -38,7 +38,7 @@ class TestHeroSelection(unittest.TestCase):
         ]
         hero_url, source = select_hero(crawled)
         self.assertEqual(hero_url, "https://example.com/img.jpg")
-        self.assertEqual(source, "image field")
+        self.assertEqual(source, "image")
     
     def test_select_hero_html_img_fallback(self):
         """Test that first <img> in HTML is third priority"""
@@ -47,7 +47,7 @@ class TestHeroSelection(unittest.TestCase):
         ]
         hero_url, source = select_hero(crawled)
         self.assertEqual(hero_url, "https://example.com/html.jpg")
-        self.assertEqual(source, "first img tag")
+        self.assertEqual(source, "first_img_in_html")
     
     def test_select_hero_placeholder_fallback(self):
         """Test that placeholder is used when nothing else available"""
@@ -151,7 +151,7 @@ class TestCardBuilding(unittest.TestCase):
         crawled = [
             {"title": "Article 1", "url": "https://example.com/1", "image": "https://example.com/img1.jpg"}
         ]
-        cards = build_cards(crawled, limit=6)
+        cards, stats = build_cards(crawled, limit=6)
         self.assertEqual(len(cards), 6)
     
     def test_build_cards_extracts_review(self):
@@ -160,7 +160,7 @@ class TestCardBuilding(unittest.TestCase):
             {"title": "Article", "url": "https://example.com", 
              "text": "A" * 200, "image": "https://example.com/img.jpg"}
         ]
-        cards = build_cards(crawled, limit=1)
+        cards, stats = build_cards(crawled, limit=1)
         self.assertLessEqual(len(cards[0]["review"]), 90)
     
     def test_build_cards_validates_images(self):
@@ -168,7 +168,7 @@ class TestCardBuilding(unittest.TestCase):
         crawled = [
             {"title": "Article", "url": "https://example.com", "image": "invalid"}
         ]
-        cards = build_cards(crawled, limit=1)
+        cards, stats = build_cards(crawled, limit=1)
         self.assertTrue(cards[0]["image"].startswith("https://"))
     
     def test_build_cards_classification(self):
@@ -177,9 +177,11 @@ class TestCardBuilding(unittest.TestCase):
             {"title": "Product", "url": "https://amazon.com/item", "image": "https://example.com/img.jpg"},
             {"title": "Article", "url": "https://news.com/story", "image": "https://example.com/img.jpg"}
         ]
-        cards = build_cards(crawled, limit=2)
+        cards, stats = build_cards(crawled, limit=2)
         self.assertEqual(cards[0]["btn_text"], "구매하기")
+        # Article cards should be non-clickable (url=None), but still have btn_text
         self.assertEqual(cards[1]["btn_text"], "기사보기")
+        self.assertIsNone(cards[1]["url"])  # Article card should not be clickable
 
 
 class TestSectionBuilding(unittest.TestCase):

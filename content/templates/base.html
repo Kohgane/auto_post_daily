@@ -48,21 +48,23 @@
 <div class="cards">
 {% for p in product_cards %}
   <div class="card">
-    {% if p.url and p.image %}
+    {% if p.is_clickable and p.url and p.image %}
       <a class="card-img" href="{{ p.url }}" target="_blank" rel="noopener noreferrer"><img src="{{ p.image }}" alt="{{ p.title }}"></a>
     {% elif p.image %}
       <img src="{{ p.image }}" alt="{{ p.title }}">
     {% endif %}
     <h4>
-      {% if p.url %}
+      {% if p.is_clickable and p.url %}
         <a href="{{ p.url }}" target="_blank" rel="noopener noreferrer">{{ p.title }}</a>
       {% else %}
         {{ p.title }}
       {% endif %}
     </h4>
     {% if p.review %}<p class="review">{{ p.review }}</p>{% endif %}
-    {% if p.url %}
+    {% if p.is_clickable and p.url %}
       <a class="btn" href="{{ p.url }}" target="_blank" rel="noopener noreferrer">{{ p.btn_text or "상세보기" }}</a>
+    {% elif p.btn_text %}
+      <span class="btn" style="cursor:default;opacity:0.6;">{{ p.btn_text }}</span>
     {% endif %}
   </div>
 {% endfor %}
