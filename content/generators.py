@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-import os, re, logging, base64, json, urllib.parse
+import os, re, logging, urllib.parse
 from datetime import datetime
 from typing import List, Dict, Tuple
 from bs4 import BeautifulSoup as BS
@@ -56,43 +56,18 @@ def summarize_text(text: str, sentences: int = 8) -> str:
     return " ".join(parts[:sentences])[:1200]
 
 def translate_ko(text: str) -> str:
-    text = (text or "").strip()
-    if not text: return ""
-    # Google Cloud if available
+    """Use the new production-ready translation pipeline"""
     try:
-        from google.cloud import translate_v2 as translate  # type: ignore
-        from google.oauth2 import service_account            # type: ignore
-        b64 = os.getenv("GCP_CREDENTIALS_JSON_B64", "").strip()
-        if b64:
-            data = json.loads(base64.b64decode(b64))
-            creds = service_account.Credentials.from_service_account_info(data)
-            client = translate.Client(credentials=creds)
-        else:
-            client = translate.Client()
-        res = client.translate(text, target_language="ko")
-        ko = res.get("translatedText") or ""
-        if ko: return ko
+        from utils.translate_pipeline import translate_ko as pipeline_translate
+        return pipeline_translate(text)
     except Exception as e:
-        logger.info(f"[TRANS] GCP fail: {e}")
-    # Papago fallback
-    try:
-        pid, psec = os.getenv("PAPAGO_CLIENT_ID"), os.getenv("PAPAGO_CLIENT_SECRET")
-        if pid and psec:
-            import requests
-            r = requests.post(
-                "https://openapi.naver.com/v1/papago/n2mt",
-                headers={"X-Naver-Client-Id": pid, "X-Naver-Client-Secret": psec},
-                data={"source": "en", "target": "ko", "text": text},
-                timeout=12,
-            )
-            j = r.json()
-            ko = (j.get("message", {}) or {}).get("result", {}).get("translatedText", "")
-            if ko: return ko
-    except Exception as e:
-        logger.info(f"[TRANS] Papago fail: {e}")
-    # Final fallback
-    base = text[:720]
-    return f"자동 한글 요약: {base}…" if base else "자동 한글 요약: (원문이 충분하지 않습니다.)"
+        logger.error(f"[TRANS] Pipeline failed: {e}")
+        # Emergency fallback
+        text = (text or "").strip()
+        if not text:
+            return ""
+        base = text[:720]
+        return f"자동 한글 요약: {base}…" if base else "자동 한글 요약: (원문이 충분하지 않습니다.)"
 
 # ---------------- Recommendation ----------------
 NEWS_DOMAINS = ("arstechnica", "theverge", "wired", "techcrunch", "tomshardware", "coindesk", "cointelegraph")
