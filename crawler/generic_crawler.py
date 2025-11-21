@@ -97,3 +97,54 @@ After fetching a page, call:
           item['image'] = snippet['image']
   item['extra_text'] = extract_additional_text(page_html)
 """
+
+def crawl_sources(category: str, limit: int = 8) -> list:
+    """
+    Main entry point for crawling sources based on category.
+    Uses generic_news crawler with category-specific feed URLs.
+    
+    Args:
+        category: Category name (e.g., 'tech', 'crypto', 'fashion')
+        limit: Maximum number of items to return
+        
+    Returns:
+        List of crawled items with title, url, html, text, og_image
+    """
+    try:
+        from content.category_config import BASE_SOURCES
+        from crawler.generic_news import crawl_sources as news_crawl
+        
+        # Get feed URLs for this category
+        seeds = BASE_SOURCES.get(category.lower(), [])
+        
+        if not seeds:
+            # If no specific sources, return empty
+            print(f"[crawl_sources] No sources configured for category: {category}")
+            return []
+        
+        # Use generic_news crawler
+        results = news_crawl(seeds, limit=limit)
+        
+        # Enrich with product snippets if available
+        for item in results:
+            if item.get("html"):
+                snippet = extract_product_snippet(item["html"])
+                if snippet:
+                    if snippet.get("buy_link"):
+                        item["buy_link"] = snippet["buy_link"]
+                    if snippet.get("title") and not item.get("title"):
+                        item["title"] = snippet["title"]
+                    if snippet.get("price"):
+                        item["price"] = snippet["price"]
+                    if snippet.get("image") and not item.get("og_image"):
+                        item["og_image"] = snippet["image"]
+                
+                # Add extra text if not already present
+                if not item.get("text"):
+                    item["extra_text"] = extract_additional_text(item["html"])
+        
+        return results
+        
+    except Exception as e:
+        print(f"[crawl_sources] Error: {e}")
+        return []

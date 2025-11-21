@@ -198,7 +198,27 @@ def build_post(category, cfg=None, enrich=False):
         from crawler.generic_crawler import crawl_sources as _crawl
     except:
         def _crawl(x): return []
+    
     crawled = _crawl(cat) or []
+    
+    # If no crawled data, use dynamic content generation as fallback
+    if not crawled:
+        try:
+            from content_dynamic import build_dynamic_body_bilingual
+            t_en, b_en, t_ko, b_ko, seed_kw, img_q = build_dynamic_body_bilingual(cat)
+            
+            # Create synthetic crawled items from dynamic content
+            crawled = [{
+                "title": t_en,
+                "text": b_en[:1000],
+                "html": b_en,
+                "url": f"https://example.com/{cat}",
+                "og_image": None,
+                "extra_text": b_ko[:500]
+            }]
+        except Exception as e:
+            print(f"[build_post] Dynamic content generation failed: {e}")
+    
     min_chars = int(os.getenv("CRAWL_MIN_CHARS","800"))
     # Collect raw text
     texts = [_strip_code(_textify(it.get("text") or it.get("html") or it.get("extra_text") or "")) for it in crawled]
