@@ -53,8 +53,29 @@ def extract_open_graph(html: str, url: str) -> dict:
     ogt = soup.find("meta", property="og:title")
     ogi = soup.find("meta", property="og:image")
     ogd = soup.find("meta", property="og:description")
+    
+    # Better title extraction with multiple fallbacks
+    title = None
+    if ogt:
+        title = ogt.get("content")
+    if not title:
+        # Try <title> tag
+        title_tag = soup.find("title")
+        if title_tag:
+            title = title_tag.get_text(strip=True)
+    if not title:
+        # Try first h1
+        h1 = soup.find("h1")
+        if h1:
+            title = h1.get_text(strip=True)
+    if not title:
+        # Last resort: extract domain name instead of full URL
+        from urllib.parse import urlparse
+        parsed = urlparse(url)
+        title = parsed.netloc or url
+    
     return {
-        "title": (ogt.get("content") if ogt else None) or url,
+        "title": title,
         "image": (ogi.get("content") if ogi else None),
         "desc":  (ogd.get("content") if ogd else None) or ""
     }
@@ -69,12 +90,28 @@ def crawl_sources(seeds: list[str], limit: int = 8, env_prefix: str = "") -> lis
             hrefs = find_article_links(listing, base, limit=3)
             time.sleep(0.3 + random.random()*0.4)
             if not hrefs:
-                out.append({"url": base, "html": listing})
+                # Extract title and metadata even for listing page
+                og = extract_open_graph(listing, base)
+                out.append({
+                    "url": base, 
+                    "html": listing,
+                    "title": og["title"],
+                    "og_image": og["image"],
+                    "text": summarize_html(listing)
+                })
                 continue
             for h in hrefs:
                 try:
                     art = _fetch(h)
-                    out.append({"url": h, "html": art})
+                    # Extract title and metadata for each article
+                    og = extract_open_graph(art, h)
+                    out.append({
+                        "url": h, 
+                        "html": art,
+                        "title": og["title"],
+                        "og_image": og["image"],
+                        "text": summarize_html(art)
+                    })
                     if len(out) >= limit: break
                     time.sleep(0.3 + random.random()*0.4)
                 except Exception:

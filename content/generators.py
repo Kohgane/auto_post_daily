@@ -111,17 +111,23 @@ def _synthetic_paragraphs(cat, crawled):
     return " ".join(f"{i+1}. {t}." for i,t in enumerate(titles[:12]))
 
 def _article_sections(crawled, min_plain):
-    parts = []; total = 0; imgs = 0
+    from slugify import slugify
+    parts = []; total = 0; imgs = 0; section_id = 0
     for it in crawled:
         raw = it.get("text") or it.get("html") or it.get("extra_text") or ""
         txt = _strip_code(_textify(raw))
         if not txt: continue
         title = _strip_code(it.get("title") or "섹션")
+        
+        # Generate ID for anchor navigation
+        section_id += 1
+        anchor_id = slugify(title[:50]) or f"section-{section_id}"
+        
         img_src = None
         if imgs < 2:
             img_src = it.get("og_image") or it.get("image") or _meta_img(it.get("html") or "") or _first_img(it.get("html") or "")
         img_tag = f"<p><img src='{_cloud(_crop_if_needed(img_src))}' alt='{title}'></p>" if img_src else ""
-        parts.append(f"<h2>{title}</h2>{img_tag}<p>{txt}</p>")
+        parts.append(f"<h2 id='{anchor_id}'>{title}</h2>{img_tag}<p>{txt}</p>")
         total += len(txt)
         imgs += 1 if img_src else 0
         if total >= min_plain: break
@@ -160,8 +166,9 @@ def build_cards(crawled: List[Dict], limit=6):
         if len(cards) >= limit: break
         title = it.get("title") or "추천"
         if any(c["title"] == title for c in cards): continue
+        url = it.get("url")
         img = it.get("image") or it.get("og_image") or _meta_img(it.get("html") or "")
-        btn = classify(it.get("url"))
+        btn = classify(url)
         if btn == "기사보기":
             stats["article"] += 1
         else:
@@ -170,7 +177,7 @@ def build_cards(crawled: List[Dict], limit=6):
         cards.append({
             "title": title,
             "image": _cloud(img) if img else "https://via.placeholder.com/220x160?text=No+Image",
-            "url": None,
+            "url": url,  # Include the URL for all cards
             "btn_text": btn,
             "review": review_src
         })
@@ -228,8 +235,27 @@ def build_post(category, cfg=None, enrich=False):
     if not hero:
         hero = "https://via.placeholder.com/800x400?text=No+Image"
     cards, stats = build_cards(crawled, limit=6)
+    
+    # Generate better title
+    post_title = f"{cat.capitalize()}"
+    if crawled and crawled[0].get("title"):
+        first_title = _strip_code(crawled[0].get("title"))
+        # Avoid using domain names as titles
+        if first_title and not any(x in first_title.lower() for x in [".com", ".org", ".net", "http"]):
+            post_title = first_title
+        elif len(crawled) > 1 and crawled[1].get("title"):
+            post_title = _strip_code(crawled[1].get("title"))
+    
+    # Build source citations list
+    sources = []
+    for it in crawled:
+        url = it.get("url")
+        title = _strip_code(it.get("title") or "")
+        if url and title and url not in [s["url"] for s in sources]:
+            sources.append({"url": url, "title": title})
+    
     html_out = env.get_template("base.html").render(
-        title=_strip_code(crawled[0].get("title")) if crawled else f"{cat}",
+        title=post_title,
         category=cat,
         date_str=datetime.now().strftime("%Y-%m-%d"),
         hero_image_url=hero,
@@ -237,6 +263,7 @@ def build_post(category, cfg=None, enrich=False):
         summary_kr=summary_kr,
         article_html=article_html,
         product_cards=cards,
+        sources=sources,
         post_url=None
     )
     meta = {
@@ -248,7 +275,7 @@ def build_post(category, cfg=None, enrich=False):
         "CARDS_STATS": stats
     }
     return {
-        "title": _strip_code(crawled[0].get("title")) if crawled else f"{cat}",
+        "title": post_title,
         "html": html_out,
         "hero_image_url": hero,
         "product_cards": cards,
