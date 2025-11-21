@@ -8,7 +8,7 @@ from publishers.wordpress_xmlrpc import publish as wp_xmlrpc_publish
 from publishers.blogger_v3 import publish as blogger_publish
 from slugify import slugify # WP URL Fix
 
-# === [Ultimate Fix V3] Dependencies ===
+# === [Ultimate Fix V3.1] Dependencies ===
 try:
     import openai
     import trafilatura
@@ -35,10 +35,10 @@ def clean_title(title):
     title = title.replace('"', '').replace("'", "").strip()
     return title
 
-# === 2. Source Expansion (Billy's, Size? added) ===
+# === 2. Source Expansion (Billy's, Size?, Coindesk added) ===
 
 def get_feed_url(category):
-    """카테고리별 5배 더 많은 소스 + 요청하신 패션 사이트 추가"""
+    """카테고리별 5배 더 많은 소스 + 요청하신 패션 사이트 + Coindesk 추가"""
     feeds = {
         "tech": [
             "https://arstechnica.com/feed/", "https://techcrunch.com/feed/", 
@@ -54,11 +54,21 @@ def get_feed_url(category):
         ],
         "economy": [
             "https://www.cnbc.com/id/100003114/device/rss/rss.html",
-            "https://feeds.bloomberg.com/markets/news.rss"
+            "https://feeds.bloomberg.com/markets/news.rss",
+            "https://www.coindesk.com/arc/outboundfeeds/rss/" # Coindesk 추가
         ]
     }
-    # Default to tech if category not found
-    cat_feeds = feeds.get(category, feeds["tech"])
+    
+    # Handle Coindesk specifically if passed as category
+    if "coindesk" in category.lower():
+        return "https://www.coindesk.com/arc/outboundfeeds/rss/"
+
+    # Default logic
+    cat_key = "tech"
+    if "fashion" in category or "style" in category: cat_key = "fashion"
+    elif "economy" in category or "finance" in category or "money" in category: cat_key = "economy"
+    
+    cat_feeds = feeds.get(cat_key, feeds["tech"])
     return random.choice(cat_feeds)
 
 def find_source_url_smart(html_raw, category):
@@ -122,7 +132,7 @@ def regenerate_content_v3(current_html, category):
 
     # LLM
     api_key = os.getenv("OPENAI_API_KEY")
-    if not openai or not api_key: return current_html, "No API Key"
+    if not openai or not api_key: return current_html, "No API Key", source_url
 
     client = openai.OpenAI(api_key=api_key)
     
@@ -198,7 +208,7 @@ def regenerate_content_v3(current_html, category):
 def main():
     errors, logs = [], []
     wp_link, blog_link = "-", "-"
-    print("!!! AUTO POSTER V3 STARTED !!!")
+    print("!!! AUTO POSTER V3.1 STARTED !!!")
     
     try:
         category = os.getenv("CATEGORY", "auto").strip()
@@ -206,11 +216,13 @@ def main():
             wl = os.getenv("CRAWL_WHITELIST", "").split(",")
             if wl and wl[0]: category = wl[0].strip()
 
+        logs.append(f"Category: {category}")
         from content.generators import build_post
         post = build_post(category, {}) or {}
 
         # --- V3 Regeneration ---
         new_html, new_title, source_url = regenerate_content_v3(post.get("html", ""), category)
+        logs.append(f"Source: {source_url}")
         
         # Images
         hero_img = find_best_image_stealth(post.get("html"), source_url)
@@ -245,6 +257,7 @@ def main():
                 res = wp_publish(wp_site, wp_user, wp_app, post["title"], wp_html, status="publish", hero_image_url=hero_img, slug=slug)
                 wp_link = res.get("link", "-")
                 print(f"WP Success: {wp_link}")
+                logs.append(f"WP: OK")
         except Exception as e:
             print(f"WP Fail: {e}")
             errors.append(f"WP: {e}")
@@ -256,15 +269,28 @@ def main():
                 res = blogger_publish(blog_id, post["title"], wp_html, is_draft=False, labels=[category])
                 blog_link = res.get("url", "-")
                 print(f"Blogger Success: {blog_link}")
+                logs.append(f"Blogger: OK")
         except Exception as e:
             errors.append(f"Blogger: {e}")
 
     except Exception:
-        print(traceback.format_exc())
+        err = traceback.format_exc()
+        print(err)
         errors.append("Crash")
+        logs.append(str(err))
     finally:
         ok = len(errors) == 0
-        msg = ["✅ Success" if ok else "❌ Fail", f"Title: {post.get('title')}", f"WP: {wp_link}", f"Blog: {blog_link}"]
+        # [LOGGING RESTORED]
+        msg = [
+            "✅ Success" if ok else "❌ Fail", 
+            f"Title: {post.get('title')}", 
+            f"WP: {wp_link}", 
+            f"Blog: {blog_link}",
+            "--- Log ---",
+            *logs[-10:], # Show last 10 logs
+        ]
+        if errors: msg.append(f"Err: {errors}")
+        
         try: notify_success(msg) if ok else notify_error(msg)
         except: pass
         sys.exit(0 if ok else 1)
