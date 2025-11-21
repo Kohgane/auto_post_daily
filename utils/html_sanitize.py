@@ -31,6 +31,39 @@ def replace_adsense_with_shortcode(src: str) -> str:
     return re.sub(r"<ins class=\"adsbygoogle\".*?</ins>\s*", "[adsense]", src,
                   flags=re.IGNORECASE|re.DOTALL)
 
+def insert_adsense_between_sections(src: str, interval: int = 3) -> str:
+    """
+    Insert [adsense] shortcodes between content sections.
+    
+    Args:
+        src: HTML content
+        interval: Insert ad after every N sections (default: 3)
+    
+    Returns:
+        HTML with adsense shortcodes inserted
+    """
+    if not src:
+        return ""
+    
+    # Split by h2 tags to find sections
+    parts = re.split(r'(<h2[^>]*>.*?</h2>)', src, flags=re.IGNORECASE|re.DOTALL)
+    
+    result = []
+    section_count = 0
+    
+    for i, part in enumerate(parts):
+        result.append(part)
+        
+        # Check if this is an h2 tag
+        if re.match(r'<h2[^>]*>.*?</h2>', part, re.IGNORECASE|re.DOTALL):
+            section_count += 1
+            
+            # Insert adsense after every interval sections
+            if section_count > 0 and section_count % interval == 0 and i < len(parts) - 1:
+                result.append("\n[adsense]\n")
+    
+    return "".join(result)
+
 def sanitize_html(src: str) -> str:
     if not src:
         return ""
