@@ -6,6 +6,8 @@ from utils.notifier import notify_success, notify_error
 from publishers.wordpress_rest import publish as wp_publish
 from publishers.wordpress_xmlrpc import publish as wp_xmlrpc_publish
 from publishers.blogger_v3 import publish as blogger_publish
+from fake_useragent import UserAgent
+import feedparser
 
 # === [Ultimate Fix] Dependencies ===
 try:
@@ -83,42 +85,27 @@ def find_source_url_smart(html_raw, category):
         pass
     return None
 
-def find_best_image_stealth(html_raw, source_url, category):
-    """Anti-Bot을 뚫고 진짜 og:image를 가져온다"""
-    # 1. Existing Image?
-    soup = BS(html_raw, "html.parser")
-    if soup.find("img"):
-        src = soup.find("img")["src"]
-        if "http" in src and "placeholder" not in src: return src
+# [변경] 이미지 찾기 로직 강화 (실패 시 무조건 AI 이미지)
+def find_best_image_robust(html_raw, source_url, category):
+    # 1. Try Stealth Scrape (Real Image)
+    real_img = find_best_image_stealth(html_raw, source_url, category)
+    if real_img and "pollinations" not in real_img:
+        return real_img
+    
+    # 2. Fallback to AI Image (Always succeed)
+    keywords = category.split('.')[0] if category else "technology"
+    # Randomize style to avoid boredom
+    style = random.choice(["cinematic", "futuristic", "minimalist", "cyberpunk"])
+    return f"https://image.pollinations.ai/prompt/{keywords}%20{style}%20high%20quality%204k"
 
-    # 2. Stealth Scrape
-    if source_url:
-        try:
-            print(f"[Image] Stealth scraping {source_url}...")
-            r = requests.get(source_url, headers=get_random_header(), timeout=10)
-            if r.status_code == 200:
-                meta_soup = BS(r.text, "html.parser")
-                og = meta_soup.find("meta", property="og:image")
-                if og and og.get("content"):
-                    print(f"[Image] Found Real OG: {og['content']}")
-                    return og['content']
-        except Exception as e:
-            print(f"[Image] Scraping error: {e}")
-
-    # 3. AI Fallback
-    keywords = category.split('.')[0] if category else "news"
-    return f"https://image.pollinations.ai/prompt/{keywords}%20technology%20realistic%204k"
-
-# === 3. The Core: Content Regeneration ===
-
-def regenerate_content_full(current_html, category):
+def regenerate_content_v2(current_html, category):
     """
-    [한글 심층 분석] + [영어 원문 보존] 구조로 재탄생
+    V2: 영어 원문 노출 + 한글 심층 분석(접기) + 제품 추천 + 풍성한 내용
     """
     source_url = find_source_url_smart(current_html, category)
     full_text = ""
     
-    # Step 1: Deep Crawl
+    # Deep Crawl
     if source_url and trafilatura:
         try:
             downloaded = trafilatura.fetch_url(source_url)
@@ -129,69 +116,98 @@ def regenerate_content_full(current_html, category):
     if not full_text:
         full_text = BS(current_html, "html.parser").get_text()
 
-    # Step 2: LLM Rewrite
+    # LLM Generation
     api_key = os.getenv("OPENAI_API_KEY")
-    if not openai or not api_key:
-        return current_html, "No API Key"
+    if not openai or not api_key: return current_html, "No API Key"
 
     try:
         client = openai.OpenAI(api_key=api_key)
+        
+        # Prompt: Massive Content + Product Recommendations
         prompt = f"""
-        You are a professional IT/Tech editor.
-        Rewrite the source text into a generic, high-quality Korean blog post.
+        You are an expert tech editor.
+        Task: Create a comprehensive blog post based on the source text.
         
-        **Structure:**
-        1. **Title:** Catchy, Clickbait-style (No quotes, No Markdown).
-        2. **Introduction:** 3-4 sentences hooking the reader.
-        3. **Main Analysis:** Deep dive with <h2> subtitles.
-        4. **Conclusion:** Summary and future outlook.
+        **Section 1: English Summary (Visible)**
+        - Summarize the key points in English (3-4 paragraphs).
         
-        **Rules:**
-        - Language: Fluent Korean.
-        - Length: Minimum 1500 characters.
-        - Do NOT output the Title inside the body. Output only the body HTML.
-        
+        **Section 2: Korean Deep Dive (Hidden Details)**
+        - Translate and expand the content into Korean.
+        - MUST be very detailed (min 3000 characters).
+        - Structure:
+            1. **심층 분석 (Deep Analysis):** Explain the technology/event in depth.
+            2. **장단점 및 비평 (Pros/Cons):** Critical view.
+            3. **관련 제품 추천 (Recommendations):** Suggest 5-6 related product categories or items (generic names) that readers might buy. Format as a list.
+            4. **결론 (Conclusion).**
+            
         **Source:**
         {full_text[:8000]}
         """
         
-        # Title Generation Separate to avoid Markdown issues
+        response = client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[{"role": "user", "content": prompt}],
+            max_tokens=3500
+        )
+        content = response.choices[0].message.content
+        
+        # Title Generation
         title_resp = client.chat.completions.create(
             model="gpt-4o-mini",
-            messages=[{"role": "user", "content": f"Create a provocative Korean blog title for this text (No markdown, just text): {full_text[:500]}"}]
+            messages=[{"role": "user", "content": f"Create a natural, engaging Korean blog title for this topic (No quotes, No markdown): {full_text[:500]}"}]
         )
         new_title = clean_title(title_resp.choices[0].message.content)
 
-        # Body Generation
-        body_resp = client.chat.completions.create(
-            model="gpt-4o-mini",
-            messages=[{"role": "user", "content": prompt}]
-        )
-        new_korean_body = body_resp.choices[0].message.content
-
-        # Step 3: Assemble Hybrid Content
-        final_html = f"""
-        <div class='korean-content'>
-            {new_korean_body}
+        # Parse LLM Output (Simple Split or just formatting)
+        # We assume LLM follows order. We will wrap Korean part in details manually if LLM didn't.
+        # But to be safe, let's ask LLM to format HTML directly? 
+        # Actually, let's do it via Python string manipulation for reliability.
+        
+        # Let's simplify: Just ask LLM to output HTML directly with specific tags.
+        
+        html_prompt = f"""
+        Rewrite the above content into HTML format.
+        
+        Structure:
+        <div class='english-summary'>
+           (English Summary Here)
         </div>
-        <hr style="margin: 30px 0; border: 0; border-top: 1px solid #eee;">
-        <div class='original-content'>
-            <details>
-                <summary style="cursor:pointer; font-weight:bold; color:#555;">🔻 영어 원문 요약 보기 (English Context)</summary>
-                <blockquote style="font-size: 0.9em; color: #666; background: #f9f9f9; padding: 15px; border-left: 3px solid #ccc;">
-                    {full_text[:1500]}... <br>
-                    <a href="{source_url}" target="_blank">[Read Full Article]</a>
-                </blockquote>
-            </details>
+        
+        <details open> 
+           <summary style="cursor:pointer; font-size:1.2em; font-weight:bold; color:#0073aa; margin: 20px 0;">
+               👉 한국어 심층 분석 및 추천 제품 보기 (Click to Expand)
+           </summary>
+           <div class='korean-deep-dive'>
+               (Korean Content Here - Min 3000 chars)
+               (Include 5-6 Product Recommendations List)
+           </div>
+        </details>
+        
+        <div class='source-link' style="margin-top:30px; font-size:0.9em; color:#888;">
+           Source: <a href="{source_url}" target="_blank">{source_url}</a>
         </div>
         """
         
+        # Chained call for HTML formatting
+        html_resp = client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[
+                {"role": "user", "content": prompt},
+                {"role": "assistant", "content": content},
+                {"role": "user", "content": html_prompt}
+            ]
+        )
+        final_html = html_resp.choices[0].message.content
+        
+        # Clean markdown code blocks if any
+        final_html = final_html.replace("```html", "").replace("```", "")
+
         return final_html, new_title
 
     except Exception as e:
         print(f"[Regen Error] {e}")
         return current_html, None
-
+        
 # === Main Entry Point ===
 
 def main():
