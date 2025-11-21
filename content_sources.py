@@ -15,16 +15,18 @@
 """
 
 import requests, random, re, xml.etree.ElementTree as ET
+from crawler.universal_crawler import UniversalCrawler
 
 HEADERS = {"User-Agent": "MyAutoPosterBot/1.0 (+https://example.com)"}
 
 # -------------------------
 # Google News RSS (Tech/Economy/Crypto/Fashion/Coffee/KBeauty/Photography)
 # -------------------------
-def fetch_news_articles(keyword: str, limit: int = 3) -> list[dict]:
+def fetch_news_articles(keyword: str, limit: int = 3, deep_crawl: bool = True, timeout: int = 15) -> list[dict]:
     """
     구글 뉴스 RSS에서 keyword 관련 기사 추출
-    반환: [{title, link, desc}, ...]
+    deep_crawl=True이면 각 링크를 universal crawler로 전체 내용 수집
+    반환: [{title, link, desc, text, images, ...}, ...]
     """
     url = f"https://news.google.com/rss/search?q={keyword}"
     results = []
@@ -34,23 +36,48 @@ def fetch_news_articles(keyword: str, limit: int = 3) -> list[dict]:
             root = ET.fromstring(r.text)
             items = root.findall(".//item")
             picks = random.sample(items, k=min(limit, len(items)))
+            
+            # Initialize crawler if deep crawling is enabled
+            crawler = UniversalCrawler(timeout=timeout) if deep_crawl else None
+            
             for p in picks:
-                results.append({
+                link = p.findtext("link") or "#"
+                article = {
                     "title": p.findtext("title") or "",
-                    "link": p.findtext("link") or "#",
+                    "link": link,
                     "desc": p.findtext("description") or ""
-                })
-    except Exception:
-        pass
+                }
+                
+                # If deep_crawl is enabled, fetch full content
+                if deep_crawl and link != "#":
+                    try:
+                        crawled = crawler.crawl_url(link)
+                        if crawled.get("success"):
+                            # Add full content to article
+                            article["text"] = crawled.get("text", "")
+                            article["summary"] = crawled.get("summary") or article["desc"]
+                            article["main_image"] = crawled.get("main_image")
+                            article["images"] = crawled.get("images", [])
+                            article["keywords"] = crawled.get("keywords", [])
+                            # Use crawled title if RSS title is empty or generic
+                            if not article["title"] or crawled.get("title"):
+                                article["title"] = crawled.get("title", article["title"])
+                    except Exception as e:
+                        print(f"[fetch_news_articles] Error crawling {link}: {e}")
+                
+                results.append(article)
+    except Exception as e:
+        print(f"[fetch_news_articles] Error: {e}")
     return results
 
 # -------------------------
 # Travel (Wikivoyage)
 # -------------------------
-def fetch_travel_articles(city: str, limit: int = 3) -> list[dict]:
+def fetch_travel_articles(city: str, limit: int = 3, deep_crawl: bool = True, timeout: int = 15) -> list[dict]:
     """
     특정 도시 이름으로 구글 뉴스에서 여행 관련 기사 추출
-    반환: [{title, link, desc}, ...]
+    deep_crawl=True이면 각 링크를 universal crawler로 전체 내용 수집
+    반환: [{title, link, desc, text, images, ...}, ...]
     """
     keyword = f"{city} travel"
     url = f"https://news.google.com/rss/search?q={keyword}"
@@ -61,14 +88,36 @@ def fetch_travel_articles(city: str, limit: int = 3) -> list[dict]:
             root = ET.fromstring(r.text)
             items = root.findall(".//item")
             picks = random.sample(items, k=min(limit, len(items)))
+            
+            # Initialize crawler if deep crawling is enabled
+            crawler = UniversalCrawler(timeout=timeout) if deep_crawl else None
+            
             for p in picks:
-                results.append({
+                link = p.findtext("link") or "#"
+                article = {
                     "title": p.findtext("title") or "",
-                    "link": p.findtext("link") or "#",
+                    "link": link,
                     "desc": p.findtext("description") or ""
-                })
-    except Exception:
-        pass
+                }
+                
+                # If deep_crawl is enabled, fetch full content
+                if deep_crawl and link != "#":
+                    try:
+                        crawled = crawler.crawl_url(link)
+                        if crawled.get("success"):
+                            article["text"] = crawled.get("text", "")
+                            article["summary"] = crawled.get("summary") or article["desc"]
+                            article["main_image"] = crawled.get("main_image")
+                            article["images"] = crawled.get("images", [])
+                            article["keywords"] = crawled.get("keywords", [])
+                            if crawled.get("title"):
+                                article["title"] = crawled.get("title", article["title"])
+                    except Exception as e:
+                        print(f"[fetch_travel_articles] Error crawling {link}: {e}")
+                
+                results.append(article)
+    except Exception as e:
+        print(f"[fetch_travel_articles] Error: {e}")
     return results
 
 # -------------------------
@@ -174,7 +223,11 @@ def fetch_goodreads_review(book_title: str) -> str:
 # -------------------------
 # Fashion (Vogue RSS)
 # -------------------------
-def fetch_fashion_news(limit: int = 3) -> list[dict]:
+def fetch_fashion_news(limit: int = 3, deep_crawl: bool = True, timeout: int = 15) -> list[dict]:
+    """
+    Vogue RSS에서 패션 뉴스 추출
+    deep_crawl=True이면 각 링크를 universal crawler로 전체 내용 수집
+    """
     url = "https://www.vogue.com/rss"
     results = []
     try:
@@ -183,20 +236,46 @@ def fetch_fashion_news(limit: int = 3) -> list[dict]:
             root = ET.fromstring(r.text)
             items = root.findall(".//item")
             picks = random.sample(items, k=min(limit, len(items)))
+            
+            # Initialize crawler if deep crawling is enabled
+            crawler = UniversalCrawler(timeout=timeout) if deep_crawl else None
+            
             for p in picks:
-                results.append({
+                link = p.findtext("link") or "#"
+                article = {
                     "title": p.findtext("title") or "",
-                    "link": p.findtext("link") or "#",
+                    "link": link,
                     "desc": p.findtext("description") or ""
-                })
-    except Exception:
-        pass
+                }
+                
+                # If deep_crawl is enabled, fetch full content
+                if deep_crawl and link != "#":
+                    try:
+                        crawled = crawler.crawl_url(link)
+                        if crawled.get("success"):
+                            article["text"] = crawled.get("text", "")
+                            article["summary"] = crawled.get("summary") or article["desc"]
+                            article["main_image"] = crawled.get("main_image")
+                            article["images"] = crawled.get("images", [])
+                            article["keywords"] = crawled.get("keywords", [])
+                            if crawled.get("title"):
+                                article["title"] = crawled.get("title", article["title"])
+                    except Exception as e:
+                        print(f"[fetch_fashion_news] Error crawling {link}: {e}")
+                
+                results.append(article)
+    except Exception as e:
+        print(f"[fetch_fashion_news] Error: {e}")
     return results
 
 # -------------------------
 # Coffee (Daily Coffee News RSS)
 # -------------------------
-def fetch_coffee_news(limit: int = 3) -> list[dict]:
+def fetch_coffee_news(limit: int = 3, deep_crawl: bool = True, timeout: int = 15) -> list[dict]:
+    """
+    Daily Coffee News RSS에서 커피 뉴스 추출
+    deep_crawl=True이면 각 링크를 universal crawler로 전체 내용 수집
+    """
     url = "https://dailycoffeenews.com/feed/"
     results = []
     try:
@@ -205,20 +284,46 @@ def fetch_coffee_news(limit: int = 3) -> list[dict]:
             root = ET.fromstring(r.text)
             items = root.findall(".//item")
             picks = random.sample(items, k=min(limit, len(items)))
+            
+            # Initialize crawler if deep crawling is enabled
+            crawler = UniversalCrawler(timeout=timeout) if deep_crawl else None
+            
             for p in picks:
-                results.append({
+                link = p.findtext("link") or "#"
+                article = {
                     "title": p.findtext("title") or "",
-                    "link": p.findtext("link") or "#",
+                    "link": link,
                     "desc": p.findtext("description") or ""
-                })
-    except Exception:
-        pass
+                }
+                
+                # If deep_crawl is enabled, fetch full content
+                if deep_crawl and link != "#":
+                    try:
+                        crawled = crawler.crawl_url(link)
+                        if crawled.get("success"):
+                            article["text"] = crawled.get("text", "")
+                            article["summary"] = crawled.get("summary") or article["desc"]
+                            article["main_image"] = crawled.get("main_image")
+                            article["images"] = crawled.get("images", [])
+                            article["keywords"] = crawled.get("keywords", [])
+                            if crawled.get("title"):
+                                article["title"] = crawled.get("title", article["title"])
+                    except Exception as e:
+                        print(f"[fetch_coffee_news] Error crawling {link}: {e}")
+                
+                results.append(article)
+    except Exception as e:
+        print(f"[fetch_coffee_news] Error: {e}")
     return results
 
 # -------------------------
 # Korean Beauty (Allure Korea RSS)
 # -------------------------
-def fetch_kbeauty_news(limit: int = 3) -> list[dict]:
+def fetch_kbeauty_news(limit: int = 3, deep_crawl: bool = True, timeout: int = 15) -> list[dict]:
+    """
+    Allure Korea RSS에서 K-뷰티 뉴스 추출
+    deep_crawl=True이면 각 링크를 universal crawler로 전체 내용 수집
+    """
     url = "https://www.allurekorea.com/feed/"
     results = []
     try:
@@ -227,20 +332,46 @@ def fetch_kbeauty_news(limit: int = 3) -> list[dict]:
             root = ET.fromstring(r.text)
             items = root.findall(".//item")
             picks = random.sample(items, k=min(limit, len(items)))
+            
+            # Initialize crawler if deep crawling is enabled
+            crawler = UniversalCrawler(timeout=timeout) if deep_crawl else None
+            
             for p in picks:
-                results.append({
+                link = p.findtext("link") or "#"
+                article = {
                     "title": p.findtext("title") or "",
-                    "link": p.findtext("link") or "#",
+                    "link": link,
                     "desc": p.findtext("description") or ""
-                })
-    except Exception:
-        pass
+                }
+                
+                # If deep_crawl is enabled, fetch full content
+                if deep_crawl and link != "#":
+                    try:
+                        crawled = crawler.crawl_url(link)
+                        if crawled.get("success"):
+                            article["text"] = crawled.get("text", "")
+                            article["summary"] = crawled.get("summary") or article["desc"]
+                            article["main_image"] = crawled.get("main_image")
+                            article["images"] = crawled.get("images", [])
+                            article["keywords"] = crawled.get("keywords", [])
+                            if crawled.get("title"):
+                                article["title"] = crawled.get("title", article["title"])
+                    except Exception as e:
+                        print(f"[fetch_kbeauty_news] Error crawling {link}: {e}")
+                
+                results.append(article)
+    except Exception as e:
+        print(f"[fetch_kbeauty_news] Error: {e}")
     return results
 
 # -------------------------
 # Photography (PetaPixel RSS)
 # -------------------------
-def fetch_photography_news(limit: int = 3) -> list[dict]:
+def fetch_photography_news(limit: int = 3, deep_crawl: bool = True, timeout: int = 15) -> list[dict]:
+    """
+    PetaPixel RSS에서 사진 뉴스 추출
+    deep_crawl=True이면 각 링크를 universal crawler로 전체 내용 수집
+    """
     url = "https://petapixel.com/feed/"
     results = []
     try:
@@ -249,12 +380,34 @@ def fetch_photography_news(limit: int = 3) -> list[dict]:
             root = ET.fromstring(r.text)
             items = root.findall(".//item")
             picks = random.sample(items, k=min(limit, len(items)))
+            
+            # Initialize crawler if deep crawling is enabled
+            crawler = UniversalCrawler(timeout=timeout) if deep_crawl else None
+            
             for p in picks:
-                results.append({
+                link = p.findtext("link") or "#"
+                article = {
                     "title": p.findtext("title") or "",
-                    "link": p.findtext("link") or "#",
+                    "link": link,
                     "desc": p.findtext("description") or ""
-                })
-    except Exception:
-        pass
+                }
+                
+                # If deep_crawl is enabled, fetch full content
+                if deep_crawl and link != "#":
+                    try:
+                        crawled = crawler.crawl_url(link)
+                        if crawled.get("success"):
+                            article["text"] = crawled.get("text", "")
+                            article["summary"] = crawled.get("summary") or article["desc"]
+                            article["main_image"] = crawled.get("main_image")
+                            article["images"] = crawled.get("images", [])
+                            article["keywords"] = crawled.get("keywords", [])
+                            if crawled.get("title"):
+                                article["title"] = crawled.get("title", article["title"])
+                    except Exception as e:
+                        print(f"[fetch_photography_news] Error crawling {link}: {e}")
+                
+                results.append(article)
+    except Exception as e:
+        print(f"[fetch_photography_news] Error: {e}")
     return results
