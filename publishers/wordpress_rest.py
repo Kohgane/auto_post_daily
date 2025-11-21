@@ -43,10 +43,18 @@ def upload_media_and_get_id(wp_site, wp_user, wp_app, image_url, timeout=30):
         print(f"[WP media upload error] {e}")
         return None
 
-def publish(wp_site, wp_user, wp_app, title, html, status="publish", hero_image_url=None):
+def publish(wp_site, wp_user, wp_app, title, html, status="publish", hero_image_url=None, slug=None):
+    """
+    [Updated] Accepts 'slug' parameter for clean URLs.
+    """
     try:
         headers = _basic_auth_header(wp_user, wp_app)
         payload = {"title": title, "content": html, "status": status}
+        
+        # Add Slug if provided
+        if slug:
+            payload["slug"] = slug
+
         media_id = None
         if hero_image_url:
             media_id = upload_media_and_get_id(wp_site, wp_user, wp_app, hero_image_url)
@@ -54,6 +62,7 @@ def publish(wp_site, wp_user, wp_app, title, html, status="publish", hero_image_
                 payload["featured_media"] = media_id
             else:
                 print("[WP] Warning: featured_media upload failed; posting without it.")
+        
         post_url = urljoin(wp_site.rstrip("/"), "/wp-json/wp/v2/posts")
         resp = requests.post(post_url, headers=headers, json=payload, timeout=30)
         resp.raise_for_status()
