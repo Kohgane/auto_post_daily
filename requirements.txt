@@ -26,3 +26,5 @@ openai>=1.0.0
 packaging>=23.2
 google-cloud-translate>=2.0.3
 bleach>=6.0.0
+fake-useragent>=1.4.0
+
