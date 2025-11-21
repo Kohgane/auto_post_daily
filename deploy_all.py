@@ -50,7 +50,7 @@ def generate_coupang_deeplink(keyword):
 
 def generate_amazon_link(keyword):
     """아마존 파트너 태그 부착"""
-    tag = os.getenv("AMAZON_PARTNER_TAG", "") 
+    tag = os.getenv("AMAZON_PARTNER_TAG") or os.getenv("AMAZON_ASSOC_TAG", "")
     base = f"https://www.amazon.com/s?k={keyword}"
     return f"{base}&tag={tag}" if tag else base
 
@@ -171,7 +171,7 @@ def regenerate_content_v4_2(current_html, category):
     raw_body = resp.choices[0].message.content
     
     # 4. Title (Strict)
-    t_resp = client.chat.completions.create(model="gpt-4o-mini", messages=[{"role":"user", "content":f"Output ONLY a catchy Korean title for this text. Do NOT include 'Title:' prefix. Text: {full_text[:500]}"}])
+    t_resp = client.chat.completions.create(model="gpt-4o-mini", messages=[{"role":"user", "content":f"Output ONLY the Korean title. Do not include prefixes like 'Title:'. Do not include summary. Text: {full_text[:500]}"}])
     new_title = clean_title(t_resp.choices[0].message.content)
 
     # 5. HTML Conversion
@@ -242,6 +242,7 @@ def main():
             raw_cat = os.getenv("WP_CATEGORY_ID", "")
             if not raw_cat.strip(): raw_cat = "1" # Default to 1 if empty
             cat_ids = [int(x.strip()) for x in raw_cat.split(",") if x.strip().isdigit()]
+            if not cat_ids: cat_ids = [1]  # Ensure default if parsing results in empty list
             
             if wp_site:
                 slug = slugify(post["title"], allow_unicode=True)
