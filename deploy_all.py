@@ -8,7 +8,7 @@ from publishers.wordpress_xmlrpc import publish as wp_xmlrpc_publish
 from publishers.blogger_v3 import publish as blogger_publish
 from slugify import slugify 
 
-# === [Ultimate Fix V3.5] ===
+# === [Ultimate Fix V4.0] ===
 try:
     import openai
     import trafilatura
@@ -79,12 +79,33 @@ def find_best_image_stealth(html_raw, source_url):
 def generate_ai_image(prompt_text):
     return f"https://image.pollinations.ai/prompt/{prompt_text}%20high%20quality%20realistic%204k%20{random.randint(1,9999)}"
 
-def regenerate_content_v3_5(current_html, category):
-    source_url = find_source_url_smart(current_html, category)
-    if not source_url: return current_html, None, None
+def inject_adsense_markers(html):
+    """Replaces [AD] markers with actual AdSense code placeholder or shortcode"""
+    # If you use a plugin like 'Ad Inserter', you might not need raw JS.
+    # But here is a generic responsive unit.
+    ad_code = """
+    <div style="margin: 30px 0; text-align:center;">
+        <!-- AutoPoster Ad -->
+        <ins class="adsbygoogle"
+             style="display:block"
+             data-ad-client="ca-pub-XXXXXXXXXXXXXXXX"
+             data-ad-slot="1234567890"
+             data-ad-format="auto"
+             data-full-width-responsive="true"></ins>
+        <script>
+             (adsbygoogle = window.adsbygoogle || []).push({});
+        </script>
+    </div>
+    """
+    # For now, we use a placeholder that WP plugins can target, or basic script
+    if "[AD]" in html:
+        return html.replace("[AD]", ad_code)
+    return html
 
+def regenerate_content_v4(current_html, category):
+    source_url = find_source_url_smart(current_html, category)
     full_text = ""
-    if trafilatura:
+    if source_url and trafilatura:
         try:
             d = trafilatura.fetch_url(source_url)
             if d: full_text = trafilatura.extract(d, include_comments=False)
@@ -97,53 +118,62 @@ def regenerate_content_v3_5(current_html, category):
     
     client = openai.OpenAI(api_key=api_key)
     
-    # PROMPT: Massive content, Product Images, Link Restrictions
+    # PROMPT: Structure Change, Coupang/Amazon Links, Ad Markers
     prompt = f"""
-    Rewrite this into an EXTREMELY DETAILED blog post (min 8000 chars).
+    You are a professional tech blogger. Write a MASSIVE blog post (min 10,000 characters).
     
-    **Rules:**
-    1. **No links in body text** EXCEPT for Product Recommendations and Source.
-    2. **Structure:**
-       - English Summary (Visible)
-       - Korean Deep Dive (Hidden details)
-       - **Product Recommendations**: List 5 items.
-         For each item, generate this HTML EXACTLY:
-         <div class='product-item' style='margin-bottom:20px; text-align:center;'>
-            <a href='https://www.google.com/search?q=BUY+PRODUCT_NAME' target='_blank'>
-               <img src='https://image.pollinations.ai/prompt/PRODUCT_NAME%20minimalist%20product%20photo' style='width:80%; border-radius:10px; box-shadow:0 4px 8px rgba(0,0,0,0.1);'>
+    **Structure Rules:**
+    1. **Main Body (Korean Deep Dive):**
+       - Start with a strong hook.
+       - Write 3-4 extremely detailed chapters explaining the news.
+       - **Insert the marker '[AD]' between every chapter.** (Important!)
+    
+    2. **Product Recommendations (Shopping Links):**
+       - Suggest 5 related products.
+       - **MUST** use this HTML format for each:
+         <div class='product-item' style='border:1px solid #eee; padding:15px; margin:10px 0; border-radius:10px; text-align:center;'>
+            <a href='https://www.coupang.com/np/search?component=&q=PRODUCT_NAME' target='_blank' style='text-decoration:none;'>
+               <img src='https://image.pollinations.ai/prompt/PRODUCT_NAME%20product%20photo' style='width:150px; height:150px; object-fit:cover; border-radius:10px;'>
+               <br><h4 style='margin:10px 0; color:#333;'>PRODUCT_NAME (Click to Buy)</h4>
             </a>
-            <br>
-            <b>PRODUCT_NAME</b><br>
-            <small>Click image to search</small>
+            <a href='https://www.amazon.com/s?k=PRODUCT_NAME' target='_blank' style='font-size:0.8em; color:#0073aa;'>Search on Amazon</a>
          </div>
+    
+    3. **English Summary (Conclusion):**
+       - Place this at the VERY END.
+       - 3 paragraph summary.
     
     **Source Text:**
     {full_text[:15000]}
     """
     
     try:
-        # 1. Generate Body
+        # 1. Generate Content
         resp = client.chat.completions.create(model="gpt-4o-mini", messages=[{"role":"user", "content":prompt}])
         raw = resp.choices[0].message.content
         
         # 2. Generate Title
-        t_resp = client.chat.completions.create(model="gpt-4o-mini", messages=[{"role":"user", "content":f"Clickbait Korean Title: {full_text[:500]}"}])
+        t_resp = client.chat.completions.create(model="gpt-4o-mini", messages=[{"role":"user", "content":f"Create a viral Korean title: {full_text[:500]}"}])
         new_title = clean_title(t_resp.choices[0].message.content)
 
-        # 3. HTML Formatting
+        # 3. HTML Formatting (Simple wrapper, content is already HTML-ish from prompt)
+        # We just wrap it to ensure validity
         html_prompt = f"""
-        Convert to HTML:
-        <div class='english-summary'>...</div>
-        <details><summary>👉 한국어 심층 분석 (클릭)</summary>... (Insert Product HTMLs here) ...</details>
+        Wrap this content in a <div>. Ensure the Product HTML remains exactly as requested.
+        Replace any markdown like **bold** with <b>tags</b>.
         
-        Keep the product HTML exactly as generated previously.
-        Text: {raw}
+        Content:
+        {raw}
         """
         h_resp = client.chat.completions.create(model="gpt-4o-mini", messages=[{"role":"user", "content":html_prompt}])
         final_html = h_resp.choices[0].message.content.replace("```html","").replace("```","")
         
-        # 4. Source Link Fix
-        final_html += f"<div style='margin-top:30px; color:#888;'>Source: <a href='{source_url}' target='_blank'>{source_url}</a></div>"
+        # 4. AdSense Injection
+        final_html = inject_adsense_markers(final_html)
+        
+        # 5. Source Link (Valid Check)
+        if source_url and source_url.startswith("http"):
+            final_html += f"<div style='margin-top:50px; padding-top:20px; border-top:1px solid #ccc; font-size:0.8em; color:#888;'>Source: <a href='{source_url}' target='_blank' rel='nofollow'>{source_url}</a></div>"
         
         return final_html, new_title, source_url
     except Exception as e:
@@ -153,7 +183,7 @@ def regenerate_content_v3_5(current_html, category):
 def main():
     errors, logs = [], []
     wp_link, blog_link = "-", "-"
-    print("!!! V3.5 STARTED !!!")
+    print("!!! V4.0 STARTED !!!")
     
     try:
         category = os.getenv("CATEGORY", "auto").strip()
@@ -161,22 +191,24 @@ def main():
             wl = os.getenv("CRAWL_WHITELIST", "").split(",")
             if wl and wl[0]: category = wl[0].strip()
         
+        logs.append(f"Category: {category}")
+        
         from content.generators import build_post
         post = build_post(category, {}) or {}
         
-        new_html, new_title, source_url = regenerate_content_v3_5(post.get("html",""), category)
+        new_html, new_title, source_url = regenerate_content_v4(post.get("html",""), category)
+        logs.append(f"Regen Done. Source: {source_url}")
         
         hero_img = find_best_image_stealth(post.get("html"), source_url)
         if not hero_img: hero_img = generate_ai_image(category)
         
-        # Clickable Hero (Safe)
-        link_target = source_url if source_url and source_url.startswith("http") else "#"
+        # Hero Image (Clean, Clickable, No Text Below)
+        link_target = source_url if (source_url and source_url.startswith("http")) else "#"
         hero_html = f"""
-        <div style="text-align:center; margin-bottom:20px;">
-            <a href="{link_target}" target="_blank" style="display:block;">
-                <img src="{hero_img}" style="width:100%; max-width:800px; border-radius:10px;" alt="Hero">
+        <div style="margin-bottom:30px;">
+            <a href="{link_target}" target="_blank" style="cursor:pointer; display:block;">
+                <img src="{hero_img}" style="width:100%; max-width:800px; border-radius:10px; box-shadow:0 5px 15px rgba(0,0,0,0.1);" alt="Featured">
             </a>
-            <p><a href="{link_target}" target="_blank" style="text-decoration:none; color:#555;">📸 이미지 클릭 시 원문 이동</a></p>
         </div>
         """
         post["html"] = hero_html + new_html
@@ -185,24 +217,24 @@ def main():
         
         wp_html = strip_scripts(post["html"])
 
-        # WP Publish with Category
+        # WP Publish
         try:
             wp_site = os.getenv("WP_SITE_URL"); wp_user = os.getenv("WP_USERNAME")
             wp_app = os.getenv("WP_APP_PASSWORD")
-            # Fetch Category ID from Env (Default: 1)
             cat_ids = [int(x) for x in os.getenv("WP_CATEGORY_ID", "1").split(",")]
             
             if wp_site and wp_user:
                 slug = slugify(post["title"], allow_unicode=True)
-                print(f"Posting to WP (Cats: {cat_ids})...")
+                print(f"Posting WP (Slug: {slug})...")
                 res = wp_publish(wp_site, wp_user, wp_app, post["title"], wp_html, 
                                hero_image_url=hero_img, slug=slug, categories=cat_ids)
                 wp_link = res.get("link", "-")
                 print(f"WP Success: {wp_link}")
-                logs.append("WP: OK")
+                logs.append(f"WP Link: {wp_link}")
         except Exception as e:
             print(f"WP Fail: {e}")
             errors.append(f"WP: {e}")
+            logs.append(f"WP Err: {e}")
 
         # Blogger
         try:
@@ -211,15 +243,27 @@ def main():
                 res = blogger_publish(bid, post["title"], wp_html, is_draft=False, labels=[category])
                 blog_link = res.get("url", "-")
                 print(f"Blogger Success: {blog_link}")
+                logs.append(f"Blogger Link: {blog_link}")
         except Exception as e:
             errors.append(f"Blogger: {e}")
+            logs.append(f"Blog Err: {e}")
 
     except Exception:
+        err = traceback.format_exc()
+        print(err)
         errors.append("Crash")
-        print(traceback.format_exc())
+        logs.append(f"Crash: {err}")
     finally:
         ok = len(errors) == 0
-        msg = ["✅ Success" if ok else "❌ Fail", f"Title: {post.get('title')}", f"WP: {wp_link}", f"Blog: {blog_link}"]
+        # LOGS INCLUDED IN BOTH SUCCESS AND FAIL
+        msg = [
+            "✅ Success" if ok else "❌ Fail", 
+            f"Title: {post.get('title')}", 
+            f"WP: {wp_link}", 
+            f"Blog: {blog_link}",
+            "\n--- Execution Logs ---",
+            *logs[-15:], # Last 15 lines
+        ]
         if errors: msg.append(f"Err: {errors}")
         try: notify_success(msg) if ok else notify_error(msg)
         except: pass
