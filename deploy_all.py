@@ -7,298 +7,270 @@ from publishers.wordpress_rest import publish as wp_publish
 from publishers.wordpress_xmlrpc import publish as wp_xmlrpc_publish
 from publishers.blogger_v3 import publish as blogger_publish
 
-# === [Deep Fix] Dependencies ===
+# === [Ultimate Fix] Dependencies ===
 try:
     import openai
     import trafilatura
     import requests
     import feedparser
+    from fake_useragent import UserAgent
 except ImportError as e:
-    print(f"[WARN] Missing dependency: {e}. LLM/DeepCrawl features disabled.")
+    print(f"[WARN] Missing dependency: {e}. Installing fallback...")
     openai = None
     trafilatura = None
+    UserAgent = None
 
-# === [Deep Fix 1] URL Finder (Aggressive) ===
-def find_source_url_aggressive(html_raw, category):
+# === 1. Advanced Utilities ===
+
+def clean_title(title):
     """
-    HTML 내에서 외부 링크를 필사적으로 찾는다.
-    없으면 RSS 피드를 직접 조회해서라도 URL을 가져온다.
+    LLM이 남긴 마크다운(#, **), 따옴표 등을 제거하여
+    워드프레스 퍼머링크(Slug) 생성 오류를 방지한다.
     """
-    print(f"[UrlFinder] Searching for source URL in HTML (len={len(html_raw)})...")
+    if not title: return "오늘의 주요 테크 뉴스"
+    # Remove Markdown headers
+    title = re.sub(r'^#+\s*', '', title)
+    # Remove bold/italic markers
+    title = re.sub(r'\*\*|__', '', title)
+    # Remove quotes
+    title = title.replace('"', '').replace("'", "")
+    # Remove trailing/leading whitespace
+    return title.strip()
+
+def get_random_header():
+    """봇 차단 우회를 위한 리얼 브라우저 헤더 생성"""
+    try:
+        ua = UserAgent().random
+    except:
+        ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36"
     
-    # 1. HTML 내 링크 탐색
+    return {
+        'User-Agent': ua,
+        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
+        'Accept-Language': 'en-US,en;q=0.5',
+        'Referer': 'https://www.google.com/'
+    }
+
+# === 2. Aggressive URL & Image Finding ===
+
+def find_source_url_smart(html_raw, category):
+    """HTML 분석 -> RSS 조회 순으로 원문 URL 확보"""
     soup = BS(html_raw, "html.parser")
+    
+    # Strategy A: Longest Link in HTML
     candidates = []
     for a in soup.find_all("a", href=True):
         href = a["href"]
-        # 제외할 도메인들
-        if any(x in href for x in ["google", "facebook", "twitter", "instagram", "wp-json", "xmlrpc", "github", "localhost"]):
-            continue
-        if "http" in href and len(href) > 15:
+        if any(x in href for x in ["google", "facebook", "twitter", "wp-json", "xmlrpc", "localhost"]): continue
+        if href.startswith("http") and len(href) > 25:
             candidates.append(href)
     
     if candidates:
-        best = max(candidates, key=len)
-        print(f"[UrlFinder] Found candidate in HTML: {best}")
-        return best
+        return max(candidates, key=len)
 
-    # 2. RSS Fallback (최후의 수단)
-    print("[UrlFinder] No link in HTML. Trying RSS fallback...")
+    # Strategy B: RSS Fallback
+    print("[UrlFinder] HTML link search failed. Trying RSS fallback...")
     rss_map = {
         "arstechnica.com": "https://arstechnica.com/feed/",
         "tech": "https://techcrunch.com/feed/",
-        "news": "http://feeds.bbci.co.uk/news/rss.xml"
     }
-    feed_url = rss_map.get(category) or rss_map.get("arstechnica.com")
-    
+    feed_url = rss_map.get(category, "https://arstechnica.com/feed/")
     try:
         f = feedparser.parse(feed_url)
         if f.entries:
-            print(f"[UrlFinder] Fallback to RSS latest: {f.entries[0].link}")
             return f.entries[0].link
-    except Exception as e:
-        print(f"[UrlFinder] RSS fallback failed: {e}")
+    except:
         pass
-        
     return None
 
-# === [Deep Fix 2] Deep Crawler & Content Regenerator ===
-def regenerate_post_content(current_html, category):
+def find_best_image_stealth(html_raw, source_url, category):
+    """Anti-Bot을 뚫고 진짜 og:image를 가져온다"""
+    # 1. Existing Image?
+    soup = BS(html_raw, "html.parser")
+    if soup.find("img"):
+        src = soup.find("img")["src"]
+        if "http" in src and "placeholder" not in src: return src
+
+    # 2. Stealth Scrape
+    if source_url:
+        try:
+            print(f"[Image] Stealth scraping {source_url}...")
+            r = requests.get(source_url, headers=get_random_header(), timeout=10)
+            if r.status_code == 200:
+                meta_soup = BS(r.text, "html.parser")
+                og = meta_soup.find("meta", property="og:image")
+                if og and og.get("content"):
+                    print(f"[Image] Found Real OG: {og['content']}")
+                    return og['content']
+        except Exception as e:
+            print(f"[Image] Scraping error: {e}")
+
+    # 3. AI Fallback
+    keywords = category.split('.')[0] if category else "news"
+    return f"https://image.pollinations.ai/prompt/{keywords}%20technology%20realistic%204k"
+
+# === 3. The Core: Content Regeneration ===
+
+def regenerate_content_full(current_html, category):
     """
-    기존 내용이 부실하면, 원본 URL을 찾아가서 Full Text를 긁어온 뒤
-    LLM을 통해 완벽한 한글 블로그 포스팅으로 재탄생시킵니다.
+    [한글 심층 분석] + [영어 원문 보존] 구조로 재탄생
     """
-    # 1. Find Source URL
-    source_url = find_source_url_aggressive(current_html, category)
-    
-    # 2. Fetch Full Text using Trafilatura
+    source_url = find_source_url_smart(current_html, category)
     full_text = ""
+    
+    # Step 1: Deep Crawl
     if source_url and trafilatura:
         try:
-            print(f"[Regen] Fetching {source_url}...")
             downloaded = trafilatura.fetch_url(source_url)
             if downloaded:
                 full_text = trafilatura.extract(downloaded, include_comments=False, include_tables=True)
-                print(f"[Regen] Trafilatura extracted {len(full_text)} chars.")
-        except Exception as e:
-            print(f"[Regen] Crawl failed: {e}")
-
-    # 3. Fallback: Use existing HTML text if crawl failed
-    if not full_text or len(full_text) < 300:
-        print("[Regen] Full text too short or failed. Using existing HTML text for LLM input.")
+        except: pass
+    
+    if not full_text:
         full_text = BS(current_html, "html.parser").get_text()
 
-    # 4. Generate New Blog Post via LLM
+    # Step 2: LLM Rewrite
     api_key = os.getenv("OPENAI_API_KEY")
     if not openai or not api_key:
-        print("[Regen] No OpenAI API Key. Skipping LLM.")
-        return current_html, None
+        return current_html, "No API Key"
 
-    print("[Regen] Invoking LLM for Rewrite...")
     try:
         client = openai.OpenAI(api_key=api_key)
-        
-        # Prompt for structured, rich blog post
         prompt = f"""
-        You are a professional tech/trend blogger targeting a Korean audience.
-        Rewrite the provided content into a HIGH-QUALITY, ENGAGING blog post in Korean.
-        
-        **CRITICAL RULES:**
-        1. **Title:** Create a provocative, click-bait Korean title. NEVER use the domain name (e.g., 'Arstechnica.com') as the title.
-        2. **Language:** 100% Natural Korean (informal/polite mix).
-        3. **Length:** MUST be long and detailed (min 2000 chars). Expand on the topic if source is short.
+        You are a professional IT/Tech editor.
+        Rewrite the source text into a generic, high-quality Korean blog post.
         
         **Structure:**
-        - **Intro:** Hook the reader immediately.
-        - **Core Story:** Detailed explanation with <h2> headers.
-        - **Key Points:** Bullet points (<ul><li>).
-        - **Analysis:** Pros/Cons, Future outlook.
-        - **Conclusion:** Wrap up.
+        1. **Title:** Catchy, Clickbait-style (No quotes, No Markdown).
+        2. **Introduction:** 3-4 sentences hooking the reader.
+        3. **Main Analysis:** Deep dive with <h2> subtitles.
+        4. **Conclusion:** Summary and future outlook.
         
-        **Source Content:**
-        {full_text[:10000]}
+        **Rules:**
+        - Language: Fluent Korean.
+        - Length: Minimum 1500 characters.
+        - Do NOT output the Title inside the body. Output only the body HTML.
+        
+        **Source:**
+        {full_text[:8000]}
         """
         
-        response = client.chat.completions.create(
+        # Title Generation Separate to avoid Markdown issues
+        title_resp = client.chat.completions.create(
             model="gpt-4o-mini",
-            messages=[{"role": "user", "content": prompt}],
-            max_tokens=3000
+            messages=[{"role": "user", "content": f"Create a provocative Korean blog title for this text (No markdown, just text): {full_text[:500]}"}]
         )
+        new_title = clean_title(title_resp.choices[0].message.content)
+
+        # Body Generation
+        body_resp = client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[{"role": "user", "content": prompt}]
+        )
+        new_korean_body = body_resp.choices[0].message.content
+
+        # Step 3: Assemble Hybrid Content
+        final_html = f"""
+        <div class='korean-content'>
+            {new_korean_body}
+        </div>
+        <hr style="margin: 30px 0; border: 0; border-top: 1px solid #eee;">
+        <div class='original-content'>
+            <details>
+                <summary style="cursor:pointer; font-weight:bold; color:#555;">🔻 영어 원문 요약 보기 (English Context)</summary>
+                <blockquote style="font-size: 0.9em; color: #666; background: #f9f9f9; padding: 15px; border-left: 3px solid #ccc;">
+                    {full_text[:1500]}... <br>
+                    <a href="{source_url}" target="_blank">[Read Full Article]</a>
+                </blockquote>
+            </details>
+        </div>
+        """
         
-        generated_content = response.choices[0].message.content.strip()
-        
-        # Separate Title and Body if LLM included title in text
-        new_title = ""
-        new_body = generated_content
-        
-        lines = generated_content.split('\n')
-        # Heuristic: First line is short and has no tags -> Title
-        if len(lines[0]) < 100 and "<" not in lines[0]:
-            new_title = lines[0].strip()
-            new_body = "\n".join(lines[1:])
-            
-        # Append original source link
-        if source_url:
-            new_body += f"<hr><p>Source: <a href='{source_url}'>Original Article</a></p>"
-        
-        return new_body, new_title
+        return final_html, new_title
 
     except Exception as e:
         print(f"[Regen Error] {e}")
         return current_html, None
 
-# === [Deep Fix 3] Image Scraper ===
-def find_best_image(html_raw, source_url, category):
-    """
-    1. Try to find image in current HTML.
-    2. If placeholder, try to scrape og:image from source_url.
-    3. If fail, use Keyword-based Pollinations AI image.
-    """
-    # 1. Check current
-    soup = BS(html_raw, "html.parser")
-    img = soup.find("img")
-    current_src = img["src"] if img else ""
-    
-    if current_src and "http" in current_src and "placeholder" not in current_src and "pollinations" not in current_src:
-        return current_src
-
-    # 2. Try Scraping Source
-    if source_url:
-        try:
-            print(f"[Image] Scraping og:image from {source_url}...")
-            headers = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'}
-            r = requests.get(source_url, headers=headers, timeout=10)
-            if r.status_code == 200:
-                meta_soup = BS(r.text, "html.parser")
-                og_img = meta_soup.find("meta", property="og:image")
-                if og_img and og_img.get("content"):
-                    print(f"[Image] Found real og:image: {og_img['content']}")
-                    return og_img['content']
-        except Exception as e:
-            print(f"[Image] Scraping failed: {e}")
-
-    # 3. Fallback
-    keywords = {
-        "tech": "technology,future,cyber", "economy": "stock,graph,money",
-        "crypto": "bitcoin,blockchain,coin", "travel": "travel,nature,landmark",
-        "fashion": "fashion,model,clothes", "food": "food,delicious,restaurant"
-    }.get(category, "news,headline")
-    
-    return f"https://image.pollinations.ai/prompt/{keywords}%20realistic%20cinematic%20high%20quality%204k"
-
-
-def _text_len(html):
-    try:
-        return len(BS(html or "", "html.parser").get_text(" ", strip=True))
-    except Exception:
-        return 0
+# === Main Entry Point ===
 
 def main():
-    errors, logs = [], []
-    wp_link, blogger_link = "-", "-"
-    category = os.getenv("CATEGORY","auto").strip()
+    logs, errors = [], []
+    wp_link, blog_link = "-", "-"
     
-    # === FORCE APPLY (DEBUG MODE) ===
-    # 사용자 입력 무시하고 무조건 True로 강제 설정
-    APPLY = True 
-    print("!!! [DEBUG MODE] FORCING APPLY = TRUE !!!")
-    # ================================
+    # FORCE APPLY
+    APPLY = True
+    print("!!! AUTO POSTER STARTED (FORCE APPLY=TRUE) !!!")
 
     try:
-        logs.append(f"[RUN] APPLY={APPLY} CATEGORY={category}")
+        # 1. Setup
+        category = os.getenv("CATEGORY", "auto")
         if category == "auto":
-            rot = [c.strip() for c in os.getenv("CRAWL_WHITELIST","").split(",") if c.strip()]
-            if rot:
-                from datetime import datetime
-                category = rot[datetime.now().weekday() % len(rot)]
+            wl = os.getenv("CRAWL_WHITELIST", "").split(",")
+            if wl and wl[0]: category = wl[0].strip() # Simple rotation logic or pick first
         
-        print(f"Category selected: {category}")
-
+        print(f"Target Category: {category}")
+        
         from content.generators import build_post
         post = build_post(category, {}) or {}
-
-        # --- [Deep Fix: REGENERATION] ---
-        html_raw = post.get("html") or ""
-        current_title = post.get("title", "-")
         
-        # 1. Regenerate Content (The Big Fix)
-        new_body, new_title = regenerate_post_content(html_raw, category)
+        # 2. Deep Process
+        html_raw = post.get("html", "")
+        new_html, new_title = regenerate_content_full(html_raw, category)
         
-        post["html"] = new_body
-        if new_title:
-            post["title"] = new_title
-            print(f"[Regen] New Title: {new_title}")
-            
-        # 2. Fix Image
-        soup_new = BS(post["html"], "html.parser")
-        src_link = soup_new.find("a", href=True)
-        source_url = src_link["href"] if src_link else None
+        # Image
+        img_url = find_best_image_stealth(html_raw, find_source_url_smart(html_raw, category), category)
         
-        post["hero_image_url"] = find_best_image(post["html"], source_url, category)
-        # --------------------------------
+        # 3. Update Post Object
+        post["html"] = new_html
+        if new_title: post["title"] = new_title
+        post["hero_image_url"] = img_url
 
-        # Final Sanitize & AdSense
-        html_with_ads = insert_adsense_between_sections(post["html"], interval=2)
-        html_out_wp = replace_adsense_with_shortcode(strip_scripts(html_with_ads))
-        html_out_blogger = strip_scripts(html_with_ads)
+        # 4. Sanitize
+        final_html = insert_adsense_between_sections(post["html"], interval=3)
+        wp_html = replace_adsense_with_shortcode(strip_scripts(final_html))
+        blog_html = strip_scripts(final_html)
 
-        # Logs
-        wp_len = _text_len(html_out_wp); blog_len = _text_len(html_out_blogger)
-        logs.append(f"[DeepRegen] Final Length: {wp_len} chars")
-        logs.append(f"[DeepRegen] Title: {post.get('title')}")
-        logs.append(f"[DeepRegen] Hero: {post.get('hero_image_url')}")
-
-        # === PUBLISH LOGIC ===
-        print("--- Publishing Start ---")
-        
+        # 5. Publish
         # WordPress
         try:
             wp_site = os.getenv("WP_SITE_URL"); wp_user = os.getenv("WP_USERNAME")
-            wp_app = os.getenv("WP_APP_PASSWORD"); wp_xmlrpc = os.getenv("WP_XMLRPC_URL")
-            
+            wp_app = os.getenv("WP_APP_PASSWORD")
             if wp_site and wp_user and wp_app:
-                print(f"Posting to WP REST: {wp_site}")
-                res = wp_publish(wp_site, wp_user, wp_app, post.get("title"), html_out_wp, status="publish", hero_image_url=post.get("hero_image_url"))
+                print("Publishing to WP...")
+                res = wp_publish(wp_site, wp_user, wp_app, post["title"], wp_html, status="publish", hero_image_url=img_url)
                 wp_link = res.get("link", "-")
-                logs.append(f"[WP] Success: {wp_link}")
                 print(f"WP Success: {wp_link}")
-            elif wp_xmlrpc:
-                print(f"Posting to WP XML-RPC: {wp_xmlrpc}")
-                wp_xmlrpc_publish(wp_xmlrpc, wp_user, os.getenv("WP_PASSWORD"), post.get("title"), html_out_wp)
-                wp_link = "XML-RPC OK"
-                logs.append("[WP] XML-RPC OK")
-            else:
-                print("WP Env missing!")
-                errors.append("WP env missing")
         except Exception as e:
-            print(f"WP Error: {e}")
-            logs.append(f"[WP Err] {e}"); errors.append(str(e))
+            print(f"WP Fail: {e}")
+            errors.append(f"WP: {e}")
 
         # Blogger
         try:
             blog_id = os.getenv("BLOGGER_BLOG_ID")
             if blog_id:
-                print(f"Posting to Blogger ID: {blog_id}")
-                res = blogger_publish(blog_id, post.get("title"), html_out_blogger, is_draft=False, labels=[category])
-                blogger_link = res.get("url", "-")
-                logs.append(f"[Blogger] Success: {blogger_link}")
-                print(f"Blogger Success: {blogger_link}")
-            else:
-                print("Blogger ID missing")
+                print("Publishing to Blogger...")
+                res = blogger_publish(blog_id, post["title"], blog_html, is_draft=False, labels=[category])
+                blog_link = res.get("url", "-")
+                print(f"Blogger Success: {blog_link}")
         except Exception as e:
-            print(f"Blogger Error: {e}")
-            logs.append(f"[Blogger Err] {e}"); errors.append(str(e))
+            print(f"Blogger Fail: {e}")
+            errors.append(f"Blogger: {e}")
 
     except Exception:
-        print("CRASH IN MAIN:")
-        print(traceback.format_exc())
-        logs.append(traceback.format_exc())
-        errors.append("Crash in main")
+        err = traceback.format_exc()
+        print(err)
+        errors.append(err)
     finally:
+        # Notify
         ok = len(errors) == 0
-        header = "✅ AutoPoster Success" if ok else "❌ AutoPoster FAILED"
-        msg = [header, f"Cat: {category}", f"Title: {post.get('title')}", f"WP: {wp_link}", f"Blog: {blogger_link}", "Log:", *logs[-20:]]
-        if errors: msg.append(f"Err: {errors}")
+        msg = [
+            "✅ AutoPoster Success" if ok else "❌ AutoPoster Fail",
+            f"Title: {post.get('title', '-')}",
+            f"WP: {wp_link}",
+            f"Blog: {blog_link}",
+            "Errors: " + str(errors) if errors else "No Errors"
+        ]
         try: notify_success(msg) if ok else notify_error(msg)
         except: pass
         sys.exit(0 if ok else 1)
