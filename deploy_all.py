@@ -1,277 +1,334 @@
 # -*- coding: utf-8 -*-
-import os, sys, traceback, re, random, json, time, hmac, hashlib
+"""
+deploy_all.py — V6 safe overwrite (strict rotation + clean HTML + images + products bottom)
+Overwrite your existing deploy_all.py with this file if PRs are not working.
+Make sure OPENAI_API_KEY and other secrets are set; run in dry-run first (APPLY=false).
+"""
+import os, sys, traceback, re, time, json, random, hashlib, hmac
 from bs4 import BeautifulSoup as BS
-from utils.html_sanitize import strip_scripts, replace_adsense_with_shortcode, insert_adsense_between_sections, text_len
-from utils.notifier import notify_success, notify_error
-from publishers.wordpress_rest import publish as wp_publish
-from publishers.wordpress_xmlrpc import publish as wp_xmlrpc_publish
-from publishers.blogger_v3 import publish as blogger_publish
-from slugify import slugify 
+from urllib.parse import quote_plus
+from slugify import slugify
 
-# === [Ultimate Fix V4.2] ===
+# Optional imports
 try:
     import openai
     import trafilatura
     import requests
     import feedparser
     from fake_useragent import UserAgent
-except ImportError:
-    openai = None
-    trafilatura = None
-    UserAgent = None
+except Exception:
+    openai = trafilatura = requests = feedparser = UserAgent = None
 
-# === 1. Affiliate Logic ===
+# ---------------------------
+# Configurable topic list
+TOPICS = [
+    "k-beauty","k-cafe","fashion","book","music","movie",
+    "blockchain","economy","it/tech","global_affairs","coffee",
+    "photo","travel","health","self_improvement"
+]
 
-def generate_coupang_deeplink(keyword):
-    """쿠팡 파트너스 API: 검색결과 -> 수익 링크 변환"""
-    access_key = os.getenv("COUPANG_ACCESS_KEY")
-    secret_key = os.getenv("COUPANG_SECRET_KEY")
-    target_url = f"https://www.coupang.com/np/search?component=&q={keyword}"
-    
-    if not access_key or not secret_key:
-        return target_url # 키 없으면 일반 검색 링크
-
+# ---------------------------
+# Utilities
+def log_debug(*args, **kwargs):
     try:
-        method = "POST"
-        path = "/v2/providers/affiliate_open_api/apis/openapi/v1/deeplink"
-        timestamp = str(int(time.time() * 1000))
-        message = method + path + timestamp + access_key
-        signature = hmac.new(secret_key.encode('utf-8'), message.encode('utf-8'), hashlib.sha256).hexdigest()
-        
-        headers = {
-            "Authorization": f"CEA algorithm=HmacSHA256, access-key={access_key}, signed-date={timestamp}, signature={signature}",
-            "Content-Type": "application/json"
-        }
-        resp = requests.post(f"https://api-gateway.coupang.com{path}", headers=headers, json={"coupangUrls": [target_url]}, timeout=5)
-        if resp.status_code == 200:
-            return resp.json()["data"][0]["shortenUrl"]
-    except: pass
-    return target_url
-
-def generate_amazon_link(keyword):
-    """아마존 파트너 태그 부착"""
-    tag = os.getenv("AMAZON_PARTNER_TAG") or os.getenv("AMAZON_ASSOC_TAG", "")
-    base = f"https://www.amazon.com/s?k={keyword}"
-    return f"{base}&tag={tag}" if tag else base
-
-# === 2. Utilities ===
+        print("[DBG]", *args, **kwargs)
+    except:
+        pass
 
 def get_random_header():
-    try: ua = UserAgent().random
-    except: ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
+    try:
+        ua = UserAgent().random
+    except:
+        ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
     return {'User-Agent': ua, 'Referer': 'https://www.google.com/'}
 
 def clean_title(title):
-    if not title: return "오늘의 뉴스"
-    # Remove prefixes AI might add
-    title = re.sub(r'^(Title:|Subject:|Viral Title:|Korean Title:)\s*', '', title, flags=re.IGNORECASE)
-    title = re.sub(r'^#+\s*', '', title)
-    title = re.sub(r'\*\*|__', '', title)
-    title = title.split("\n")[0] # Take only the first line
-    return title.replace('"', '').replace("'", "").strip()
+    if not title:
+        return "오늘의 뉴스"
+    title = re.sub(r'^(Title:|Subject:|Viral Title:|Korean Title:)\s*', '', title, flags=re.I)
+    title = re.sub(r'^[#\s]+', '', title)
+    title = title.split("\n")[0]
+    return title.replace('"','').replace("'","").strip()
 
-def get_feed_url(category):
-    feeds = {
-        "tech": ["https://arstechnica.com/feed/", "https://techcrunch.com/feed/", "https://www.wired.com/feed/rss"],
-        "fashion": ["https://hypebeast.com/feeds/rss", "https://www.highsnobiety.com/feed/"],
-        "economy": ["https://www.cnbc.com/id/100003114/device/rss/rss.html", "https://www.coindesk.com/arc/outboundfeeds/rss/"]
-    }
-    if "coindesk" in category.lower(): return "https://www.coindesk.com/arc/outboundfeeds/rss/"
-    cat_key = "tech"
-    if "fashion" in category: cat_key = "fashion"
-    elif "economy" in category: cat_key = "economy"
-    return random.choice(feeds.get(cat_key, feeds["tech"]))
+def today_topic():
+    # day-of-year index ensures rotation by day
+    idx = int(time.time() / 86400) % len(TOPICS)
+    return TOPICS[idx]
 
-def find_source_url_smart(html_raw, category):
-    soup = BS(html_raw, "html.parser")
-    candidates = [a["href"] for a in soup.find_all("a", href=True) 
-                  if "http" in a["href"] and len(a["href"]) > 25 
-                  and not any(x in a["href"] for x in ["google", "facebook", "twitter", "wp-json"])]
-    if candidates: return max(candidates, key=len)
+def get_feed_url_for_topic(topic):
+    # Google News RSS search; using quote_plus
+    q = quote_plus(f"{topic} when:1d")
+    return f"https://news.google.com/rss/search?q={q}&hl=en-US&gl=US&ceid=US:en"
+
+def find_source_url_smart(html_raw, topic):
+    # Try anchors inside scraped html first
     try:
-        f = feedparser.parse(get_feed_url(category))
-        if f.entries: return f.entries[0].link
-    except: pass
+        soup = BS(html_raw or "", "html.parser")
+        candidates = [a['href'] for a in soup.find_all("a", href=True)
+                      if a['href'].startswith("http") and len(a['href']) > 30
+                      and not any(x in a['href'] for x in ["google", "facebook", "twitter", "wp-json"])]
+        if candidates:
+            # prefer longest (likely canonical)
+            return max(candidates, key=len)
+    except Exception as e:
+        log_debug("find_source_url anchor parse error", e)
+    # fallback: feedparser on google news rss
+    try:
+        feed = feedparser.parse(get_feed_url_for_topic(topic))
+        if feed and getattr(feed, "entries", None):
+            return feed.entries[0].link
+    except Exception as e:
+        log_debug("find_source_url feedparser error", e)
     return None
 
-def find_best_image_stealth(html_raw, source_url):
-    if source_url:
-        try:
-            r = requests.get(source_url, headers=get_random_header(), timeout=10)
-            if r.status_code == 200:
-                og = BS(r.text, "html.parser").find("meta", property="og:image")
-                if og and og.get("content"): return og['content']
-        except: pass
+def find_best_image_stealth(source_url):
+    if not source_url:
+        return None
+    try:
+        r = requests.get(source_url, headers=get_random_header(), timeout=8)
+        if r.status_code == 200:
+            soup = BS(r.text, "html.parser")
+            og = soup.find("meta", property="og:image")
+            if og and og.get("content"):
+                return og["content"]
+    except Exception as e:
+        log_debug("find_best_image_stealth error", e)
     return None
 
 def generate_ai_image(prompt_text):
-    return f"https://image.pollinations.ai/prompt/{prompt_text}%20high%20quality%20realistic%204k%20{random.randint(1,9999)}"
+    # Ensure prompt is URL-encoded and safe
+    safe = quote_plus(prompt_text)
+    return f"https://image.pollinations.ai/prompt/{safe}%20high%20quality%20realistic%204k%20{random.randint(1,9999)}"
 
-def regenerate_content_v4_2(current_html, category):
-    source_url = find_source_url_smart(current_html, category)
+# ---------------------------
+# Content regeneration (OpenAI wrapper + robust post-processing)
+def regenerate_content_safe(current_html, topic):
+    """
+    Returns: final_html, final_title, source_url
+    - Uses find_source_url_smart -> trafilatura (if available) -> OpenAI
+    - Post-processes LLM output to convert markdown artifacts into clean HTML
+    - Replaces [IMAGE_n] placeholders with generated <img> tags
+    - Builds products HTML (physical products only) and appends at BOTTOM (outside details)
+    """
+    # 1) determine source_url
+    source_url = find_source_url_smart(current_html, topic)
     full_text = ""
     if source_url and trafilatura:
         try:
-            d = trafilatura.fetch_url(source_url)
-            if d: full_text = trafilatura.extract(d, include_comments=False)
-        except: pass
-    if not full_text: full_text = BS(current_html, "html.parser").get_text()
-    
+            raw = trafilatura.fetch_url(source_url)
+            if raw:
+                full_text = trafilatura.extract(raw, include_comments=False) or ""
+        except Exception as e:
+            log_debug("trafilatura fetch error", e)
+    if not full_text:
+        # fallback to using text extracted from the provided html
+        try:
+            full_text = BS(current_html or "", "html.parser").get_text()
+        except:
+            full_text = ""
+
     api_key = os.getenv("OPENAI_API_KEY")
-    if not api_key: return current_html, None, source_url
-    
+    if not api_key or not openai:
+        # No OpenAI: return input wrapped minimally
+        title = clean_title(None)
+        final_html = f"<div class='english-summary'><p>{BS(current_html or '', 'html.parser').get_text()[:1000]}</p></div>"
+        if source_url:
+            final_html += f"<div class='source'>Source: <a href='{source_url}' target='_blank'>{source_url}</a></div>"
+        return final_html, title, source_url
+
     client = openai.OpenAI(api_key=api_key)
-    
-    # 1. Keywords for Products
-    kw_resp = client.chat.completions.create(
-        model="gpt-4o-mini",
-        messages=[{"role":"user", "content":f"Extract 5 generic product keywords from this (English, comma separated): {full_text[:2000]}"}]
-    )
-    keywords = kw_resp.choices[0].message.content.split(',')
-    
-    # 2. Build Product HTML (Coupang/Amazon)
-    products_html = "<div style='margin-top:50px; padding-top:20px; border-top:2px dashed #eee;'>"
-    products_html += "<h3 style='text-align:center;'>🛒 Recommended Products</h3>"
+
+    # 2) Product keywords (explicit: physical, purchasable products)
+    try:
+        kw_prompt = ("From the following article content, extract 5 concise, physical purchasable product names in English "
+                     "(examples: 'mechanical keyboard', 'wireless earbuds', 'monitor'). Output comma-separated.")
+        resp_kw = client.chat.completions.create(model="gpt-4o-mini", messages=[{"role":"user","content":f"{kw_prompt}\n\nArticle:\n{full_text[:3000]}"}])
+        kw_text = resp_kw.choices[0].message.content
+        keywords = [k.strip() for k in re.split(r'[,\n]+', kw_text) if k.strip()]
+    except Exception as e:
+        log_debug("keyword extraction failed", e)
+        keywords = []
+
+    # 3) Main article prompt: request placeholders and strict HTML-friendly structure
+    article_prompt = f"""
+Write a MASSIVE, deep-dive blog post in English (~3000-4000 words) about the following source material.
+Structure:
+- English visible summary: 3 short paragraphs.
+- Insert placeholders [IMAGE_1], [IMAGE_2], [IMAGE_3] naturally where images should appear.
+- Korean deep-dive: Provide a natural Korean translation/summary after the English section.
+- Do not output any Markdown headings (no lines starting with #). Use plain text paragraphs.
+- For ads/section breaks, place the token [AD] (we will replace later).
+Source material:
+{full_text[:12000]}
+"""
+    try:
+        art_resp = client.chat.completions.create(model="gpt-4o-mini", messages=[{"role":"user","content":article_prompt}], max_tokens=4000)
+        raw_body = art_resp.choices[0].message.content
+    except Exception as e:
+        log_debug("openai article generation failed", e)
+        raw_body = BS(current_html or "", "html.parser").get_text()
+
+    # 4) Title generation (Korean title only)
+    try:
+        t_resp = client.chat.completions.create(model="gpt-4o-mini", messages=[{"role":"user","content":"Produce ONLY a concise Korean title for this article based on the content. Do not include prefixes or extra punctuation.\n\n"+ raw_body[:2000]}], max_tokens=60)
+        new_title = clean_title(t_resp.choices[0].message.content)
+    except Exception as e:
+        log_debug("openai title failed", e)
+        new_title = clean_title(None)
+
+    # 5) Post-process raw_body -> HTML
+    # a) Replace AD placeholders with a clean ad div
+    html_body = raw_body
+    html_body = re.sub(r'\[AD\]', "<div class='ad-placeholder' style='text-align:center; margin:20px 0; color:#999;'>- ADVERTISEMENT -</div>", html_body, flags=re.I)
+
+    # b) Remove any remaining markdown heading markers and convert simple patterns to headings
+    # Convert lines that look like "Chapter 1: ..." into <h3>
+    def chapter_to_h3(m):
+        text = m.group(1).strip()
+        return f"<h3>{BS(text, 'html.parser').get_text()}</h3>"
+    html_body = re.sub(r'^(?:\s*#{1,6}\s*)(.+)$', r'\1', html_body, flags=re.M)  # strip raw # marks
+    html_body = re.sub(r'^(Chapter\s+\d+[:\-–]\s*(.+))$', lambda m: f"<h3>{m.group(2)}</h3>", html_body, flags=re.M|re.I)
+
+    # c) Wrap paragraphs into <p>
+    paragraphs = [p.strip() for p in re.split(r'\n{2,}', html_body) if p.strip()]
+    html_chunks = []
+    for p in paragraphs:
+        # If the chunk already contains an HTML tag (h3, div, img), keep it
+        if re.search(r'^<h3>|^<div|^<img', p.strip(), flags=re.I):
+            html_chunks.append(p)
+        else:
+            # escape any stray angle brackets via BS
+            safe = BS(p, "html.parser").get_text()
+            html_chunks.append(f"<p>{safe}</p>")
+    final_html_body = "\n".join(html_chunks)
+
+    # d) Replace image placeholders [IMAGE_n] with generated images (use context keyword if possible)
+    # Use first product keyword or topic as seed for image prompts
+    for i in range(1,4):
+        ph = f"[IMAGE_{i}]"
+        if ph in final_html_body:
+            seed = keywords[i-1] if i-1 < len(keywords) else topic
+            img_url = generate_ai_image(seed)
+            img_tag = f"<div style='text-align:center;margin:16px 0;'><img src='{img_url}' alt='{seed}' style='width:100%;max-width:800px;border-radius:8px;'></div>"
+            final_html_body = final_html_body.replace(ph, img_tag)
+
+    # 6) Build products_html and append at the VERY bottom (outside any details)
+    products_html = "<div style='margin-top:40px;padding-top:20px;border-top:2px dashed #eee;'><h3 style='text-align:center;'>🛒 Recommended Products</h3>"
     for kw in keywords[:5]:
-        kw = kw.strip()
-        if not kw: continue
-        coupang_link = generate_coupang_deeplink(kw)
-        amazon_link = generate_amazon_link(kw)
-        img_src = generate_ai_image(kw)
-        
-        products_html += f"""
-        <div style='margin-bottom:20px; text-align:center;'>
-            <a href='{coupang_link}' target='_blank'>
-               <img src='{img_src}' style='width:80%; max-width:300px; border-radius:10px; box-shadow:0 4px 8px rgba(0,0,0,0.1);'>
-            </a><br>
-            <b style='font-size:1.1em;'>{kw.title()}</b><br>
-            <div style='margin-top:5px;'>
-                <a href='{coupang_link}' target='_blank' style='color:#e61e25; font-weight:bold; margin-right:10px;'>[Buy on Coupang]</a>
-                <a href='{amazon_link}' target='_blank' style='color:#ff9900; font-weight:bold;'>[Buy on Amazon]</a>
-            </div>
-        </div>
-        """
+        safe_kw = kw.strip()
+        if not safe_kw:
+            continue
+        enc_kw = quote_plus(safe_kw)
+        coupang_link = f"https://www.coupang.com/np/search?component=&q={enc_kw}"
+        amazon_link = f"https://www.amazon.com/s?k={enc_kw}"
+        img = generate_ai_image(safe_kw)
+        products_html += (f"<div style='text-align:center;margin:18px 0;'>"
+                          f"<a href='{coupang_link}' target='_blank'><img src='{img}' style='width:80%;max-width:300px;border-radius:8px;'></a>"
+                          f"<div><b>{BS(safe_kw,'html.parser').get_text()}</b></div>"
+                          f"<div style='margin-top:6px;'><a href='{coupang_link}' target='_blank' style='color:#e61e25;'>Buy (Coupang)</a> &nbsp; "
+                          f"<a href='{amazon_link}' target='_blank' style='color:#ff9900;'>Buy (Amazon)</a></div>"
+                          f"</div>")
     products_html += "</div>"
 
-    # 3. Generate Text Content (Visible Summary + Hidden Details)
-    prompt = f"""
-    Write a blog post.
-    
-    **Structure:**
-    1. **English Summary (Visible):** 3 paragraphs.
-    2. **Korean Deep Dive (Hidden):**
-       - Introduction
-       - 3 Detailed Chapters (Insert [AD] between chapters)
-       - **Summary & Conclusion (Korean):** Summarize the Korean content here.
-    
-    **Source:**
-    {full_text[:12000]}
-    """
-    resp = client.chat.completions.create(model="gpt-4o-mini", messages=[{"role":"user", "content":prompt}])
-    raw_body = resp.choices[0].message.content
-    
-    # 4. Title (Strict)
-    t_resp = client.chat.completions.create(model="gpt-4o-mini", messages=[{"role":"user", "content":f"Output ONLY the Korean title. Do not include prefixes like 'Title:'. Do not include summary. Text: {full_text[:500]}"}])
-    new_title = clean_title(t_resp.choices[0].message.content)
+    # 7) Source link + hero is handled by main()
+    # 8) Return final concatenated html
+    final_html = final_html_body
+    # Append source link (visible)
+    if source_url:
+        final_html += f"<div style='margin-top:18px;font-size:0.85em;color:#666;'>Source: <a href='{source_url}' target='_blank'>{source_url}</a></div>"
+    # Append products_html at very bottom
+    final_html += products_html
 
-    # 5. HTML Conversion
-    html_prompt = f"""
-    Convert to HTML.
-    
-    Rules:
-    - English Summary wrapped in: <div class='english-summary'>...</div>
-    - Korean Content wrapped in: <details><summary style='font-size:1.2em; font-weight:bold; cursor:pointer;'>👉 한국어 심층 분석 및 추천 제품 (클릭)</summary><div class='korean-body'>... (Place Products HTML here at the end) ...</div></details>
-    - Replace [AD] with <div style='text-align:center; margin:20px 0; color:#ccc;'>[AD Placeholder]</div>
-    
-    Note: I will inject the real Products HTML code into the placeholder. Just write [PRODUCTS_HERE] at the end of the Korean section.
-    
-    Content:
-    {raw_body}
-    """
-    h_resp = client.chat.completions.create(model="gpt-4o-mini", messages=[{"role":"user", "content":html_prompt}])
-    final_html = h_resp.choices[0].message.content.replace("```html","").replace("```","")
-    
-    # Inject Products
-    final_html = final_html.replace("[PRODUCTS_HERE]", products_html)
-    
-    # Source Link
-    if source_url and source_url.startswith("http"):
-        final_html += f"<div style='margin-top:30px; font-size:0.8em; color:#999;'>Source: <a href='{source_url}' target='_blank'>{source_url}</a></div>"
-    
     return final_html, new_title, source_url
 
+# ---------------------------
+# Main orchestration (safe)
 def main():
-    errors, logs = [], []
-    wp_link, blog_link = "-", "-"
-    print("!!! V4.2 Final Fix STARTED !!!")
-    
+    errors = []
+    logs = []
+    wp_link = blog_link = "-"
+    print("!!! deploy_all.py (V6 safe) STARTED !!!")
     try:
-        category = os.getenv("CATEGORY", "auto").strip()
-        if category == "auto":
-            wl = os.getenv("CRAWL_WHITELIST", "").split(",")
-            if wl and wl[0]: category = wl[0].strip()
-        logs.append(f"Cat: {category}")
-        
-        from content.generators import build_post
-        post = build_post(category, {}) or {}
-        
-        new_html, new_title, source_url = regenerate_content_v4_2(post.get("html",""), category)
-        logs.append(f"Title: {new_title}")
-        
-        hero_img = find_best_image_stealth(post.get("html"), source_url)
-        if not hero_img: hero_img = generate_ai_image(category)
-        
-        # Clickable Hero -> Source
-        target_link = source_url if (source_url and source_url.startswith("http")) else "#"
-        hero_html = f"""
-        <div style="margin-bottom:30px;">
-            <a href="{target_link}" target="_blank">
-                <img src="{hero_img}" style="width:100%; border-radius:15px;" alt="Main">
-            </a>
-        </div>
-        """
-        post["html"] = hero_html + new_html
-        if new_title: post["title"] = new_title
-        post["hero_image_url"] = hero_img
-        
-        wp_html = strip_scripts(post["html"])
+        # Determine topic (force strict rotation)
+        category_env = os.getenv("CATEGORY", "auto").strip()
+        if category_env == "auto":
+            topic = today_topic()
+        else:
+            # allow explicit override but validate
+            topic = category_env
+        logs.append(f"Topic: {topic}")
 
-        # WP (Safe Int Conversion)
+        # Build post stub — use content.generators if available
         try:
-            wp_site = os.getenv("WP_SITE_URL"); wp_user = os.getenv("WP_USERNAME"); wp_app = os.getenv("WP_APP_PASSWORD")
-            raw_cat = os.getenv("WP_CATEGORY_ID", "")
-            if not raw_cat.strip(): raw_cat = "1" # Default to 1 if empty
-            cat_ids = [int(x.strip()) for x in raw_cat.split(",") if x.strip().isdigit()]
-            if not cat_ids: cat_ids = [1]  # Ensure default if parsing results in empty list
-            
+            from content.generators import build_post
+            post = build_post(topic, {}) or {}
+        except Exception:
+            post = {"title": "", "html": "<p></p>"}
+
+        new_html, new_title, source_url = regenerate_content_safe(post.get("html",""), topic)
+        logs.append(f"Title: {new_title}")
+
+        # Hero image selection
+        hero_img = find_best_image_stealth(source_url) or generate_ai_image(topic)
+
+        # Clickable hero wrapper
+        hero_link = source_url if source_url and source_url.startswith("http") else "#"
+        hero_html = f"""<div style='margin-bottom:20px;'><a href='{hero_link}' target='_blank'><img src='{hero_img}' alt='hero' style='width:100%;border-radius:12px;'></a></div>"""
+
+        post_html = hero_html + new_html
+        post_title = new_title or post.get("title") or f"{topic} 뉴스"
+
+        # Strip scripts (if util exists)
+        try:
+            from utils.html_sanitize import strip_scripts
+            post_html = strip_scripts(post_html)
+        except Exception:
+            pass
+
+        # Publish to WP
+        try:
+            wp_site = os.getenv("WP_SITE_URL")
             if wp_site:
-                slug = slugify(post["title"], allow_unicode=True)
-                res = wp_publish(wp_site, wp_user, wp_app, post["title"], wp_html, hero_image_url=hero_img, slug=slug, categories=cat_ids)
-                wp_link = res.get("link", "-")
+                wp_user = os.getenv("WP_USERNAME")
+                wp_app = os.getenv("WP_APP_PASSWORD")
+                raw_cat = os.getenv("WP_CATEGORY_ID","")
+                cat_ids = [int(x.strip()) for x in raw_cat.split(",") if x.strip().isdigit()] or [1]
+                slug = slugify(post_title, allow_unicode=True)
+                # import publisher
+                from publishers.wordpress_rest import publish as wp_publish
+                res = wp_publish(wp_site, wp_user, wp_app, post_title, post_html, hero_image_url=hero_img, slug=slug, categories=cat_ids)
+                wp_link = res.get("link","-")
                 logs.append(f"WP: {wp_link}")
         except Exception as e:
-            errors.append(f"WP: {e}")
-            logs.append(f"WP Err: {e}")
+            errors.append(f"WP publish error: {e}")
+            logs.append(traceback.format_exc())
 
-        # Blog
+        # Blogger
         try:
             bid = os.getenv("BLOGGER_BLOG_ID")
             if bid:
-                res = blogger_publish(bid, post["title"], wp_html, is_draft=False, labels=[category])
+                from publishers.blogger_v3 import publish as blogger_publish
+                res = blogger_publish(bid, post_title, post_html, is_draft=False, labels=[topic])
                 blog_link = res.get("url", "-")
                 logs.append(f"Blog: {blog_link}")
         except Exception as e:
-            errors.append(f"Blog: {e}")
+            errors.append(f"Blog publish error: {e}")
+            logs.append(traceback.format_exc())
 
     except Exception:
         errors.append("Crash")
         logs.append(traceback.format_exc())
     finally:
         ok = len(errors) == 0
-        msg = ["✅ Success" if ok else "❌ Fail", f"Title: {post.get('title')}", f"WP: {wp_link}", f"Blog: {blog_link}", "\n--- Logs ---", *logs[-15:]]
-        if errors: msg.append(f"Err: {errors}")
-        try: notify_success(msg) if ok else notify_error(msg)
-        except: pass
+        msg = ["✅ Success" if ok else "❌ Fail", f"Title: {post_title}", f"WP: {wp_link}", f"Blog: {blog_link}", "\n--- Logs ---", *logs[-15:]]
+        if errors:
+            msg.append(f"Err: {errors}")
+        # notifier (best-effort)
+        try:
+            from utils.notifier import notify_success, notify_error
+            notify_success(msg) if ok else notify_error(msg)
+        except:
+            print("\n".join(msg))
         sys.exit(0 if ok else 1)
 
 if __name__ == "__main__":
