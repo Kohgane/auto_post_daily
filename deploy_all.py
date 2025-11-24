@@ -302,12 +302,18 @@ SOURCE:
             name = cafe.get("name","").strip()
             addr = cafe.get("address","")
             maps = cafe.get("maps_link","")
-            cafes_html += (f"<div style='text-align:center;margin:12px 0;'><b>{BS(name,'html.parser').get_text()}</b><br>"
-                          f"<div style='font-size:0.95em;color:#555;margin-top:6px;'>{BS(cafe.get('note',''),'html.parser').get_text() if cafe.get('note') else ''}</div>"
-                          f"{f'<div style=\"font-size:0.9em;color:#666;\">{addr}</div>' if addr else ''}"
-                          f"{f'<div><a href=\"{maps}\" target=\"_blank\">View on map</a></div>' if maps else ''}"
-                          f"</div>")
-        cafes_html += "</div>"
+            cafes_html += (
+                f"<div style='text-align:center;margin:12px 0;'>"
+                f"<b>{BS(name, 'html.parser').get_text()}</b><br>"
+                f"<div style='font-size:0.95em;color:#555;margin-top:6px;'>"
+                    f"{BS(cafe.get('note',''), 'html.parser').get_text() if cafe.get('note') else ''}"
+                f"</div>"
+                f"{('<div style=\"font-size:0.9em;color:#666;\">' + addr + '</div>') if addr else ''}"
+                f"{('<div><a href=\"' + maps + '\" target=\"_blank\">View on map</a></div>') if maps else ''}"
+                f"</div>"
+            )
+
+            cafes_html += "</div>"
 
     # 10) Compose final html: final_html_body + source link + cafes_html + products_html
     out_html = final_html_body
