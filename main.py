@@ -26,8 +26,11 @@ def main():
         Notifier.send_slack(slack_webhook, "No articles crawled!")
         return
 
-    # Generate dynamic title
-    generated_title = generate_summary_title([article["title"] for article in data["articles"]])
+    # Generate dynamic title with English and Korean
+    generated_title = generate_summary_title(
+        [article["title"] for article in data["articles"]],
+        language="en-ko"
+    )
 
     # Generate post content
     builder = PostBuilder(template_path="templates/post_template.html")
