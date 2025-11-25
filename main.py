@@ -21,21 +21,22 @@ def main():
     crawler = UnifiedCrawler(coupang_keys=coupang_keys)
     data = crawler.crawl(article_urls, product_query="best laptops")
 
+    if not data["articles"]:
+        Notifier.send_slack(slack_webhook, "No articles crawled!")
+        return
+
     # Generate post content
     builder = PostBuilder(template_path="templates/post_template.html")
     post_content = builder.build({
-        "title": "Daily Post",
+        "title": data["articles"][0]["title"],
         "content": data["articles"][0]["content"],
         "articles": data["articles"],
         "products": data["products"]
     })
 
-    # Notify success
-    try:
-        Notifier.send_slack(slack_webhook, "New post created successfully!")
-        Notifier.send_telegram(telegram_bot_token, telegram_chat_id, "New post available.")
-    except Exception as e:
-        print(f"Notification failed: {e}")
+    # Send notifications
+    Notifier.send_slack(slack_webhook, "Post successfully generated!")
+    Notifier.send_telegram(telegram_bot_token, telegram_chat_id, "A new post is live!")
 
 if __name__ == "__main__":
     main()
