@@ -1,8 +1,9 @@
-def generate_summary_title(article_titles):
+def generate_summary_title(article_titles, language="en-ko"):
     """
-    Generate a summary title from a list of article titles.
+    Generate a summary title mixing English and Korean.
     """
-    # Example logic: Use the most relevant title from the articles
-    if article_titles:
-        return f"{article_titles[0]} 등 {len(article_titles)}개의 제목 종합"  # Example dynamic logic
+    # Example: Use the most relevant title from the articles
+    if language == "en-ko" and article_titles:
+        primary_title = article_titles[0]
+        return f"{primary_title} - 우리가 주목한 트렌드"  # Example dynamic logic
     return "Dynamic Blog Title"
