@@ -3,6 +3,7 @@ from dotenv import load_dotenv
 from crawler.unified_crawler import UnifiedCrawler
 from posts.build_post import PostBuilder
 from utils.notification import Notifier
+from utils.title_generator import generate_summary_title
 
 load_dotenv()
 
@@ -19,20 +20,19 @@ def main():
 
     # Crawl data
     crawler = UnifiedCrawler(coupang_keys=coupang_keys)
-    data = crawler.crawl(article_urls, product_query="fashion shoes")
-    
-    # Validate crawled data
+    data = crawler.crawl(article_urls, product_query="fashion")
+
     if not data["articles"]:
         Notifier.send_slack(slack_webhook, "No articles crawled!")
         return
 
-    # Update content to reflect current year dynamically
-    data["articles"][0]["title"] = data["articles"][0]["title"].replace("2023", "2025")
+    # Generate dynamic title
+    generated_title = generate_summary_title([article["title"] for article in data["articles"]])
 
     # Generate post content
     builder = PostBuilder(template_path="templates/post_template.html")
     post_content = builder.build({
-        "title": data["articles"][0]["title"],
+        "title": generated_title,
         "content": data["articles"][0]["content"],
         "image": data["articles"][0].get("image", "https://via.placeholder.com/150"),
         "articles": data["articles"],
@@ -41,8 +41,8 @@ def main():
 
     # Send notifications
     try:
-        Notifier.send_slack(slack_webhook, f"Post successfully generated: {data['articles'][0]['title']}")
-        Notifier.send_telegram(telegram_bot_token, telegram_chat_id, f"New post available: {data['articles'][0]['title']}")
+        Notifier.send_slack(slack_webhook, f"Post generated: {generated_title}")
+        Notifier.send_telegram(telegram_bot_token, telegram_chat_id, f"A new post is ready: {generated_title}")
     except Exception as e:
         print(f"Notification failed: {e}")
 
