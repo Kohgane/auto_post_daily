@@ -181,11 +181,7 @@ def regenerate_content_v6(current_html, topic):
         f"Article:\n{article_text[:4000]}"
     )
     try:
-        resp_kw = client.chat.completions.create(
-            model="gpt-4o-mini",
-            messages=[{"role":"user","content":kw_prompt}],
-            max_tokens=200
-        )
+        resp_kw = client.chat.completions.create(model="gpt-4o-mini", messages=[{"role":"user","content":kw_prompt}], max_tokens=200)
         kw_text = resp_kw.choices[0].message.content
         keywords = [k.strip() for k in re.split(r'[,\n]+', kw_text) if k.strip()]
     except Exception as e:
@@ -193,6 +189,7 @@ def regenerate_content_v6(current_html, topic):
         keywords = []
 
     # 5) Build main article prompt with strict format (HTML-only + JSON block at end)
+    # Ask LLM for: HTML fragment, placeholders [IMAGE_1]..[IMAGE_3], Korean translation section, and final JSON code-fenced metadata
     article_prompt = f"""
 You are an expert content writer. Using the SOURCE provided, generate a MASSIVE, deep-dive blog post in English (aim ~3000-4000 words in the main English summary) and then a Korean deep-dive translation section. STRICT RULES:
 - OUTPUT ONLY valid HTML fragments (no markdown tokens like '#' or triple backticks as part of HTML).
@@ -212,11 +209,7 @@ SOURCE:
 {article_text[:12000]}
 """
     try:
-        art_resp = client.chat.completions.create(
-            model="gpt-4o-mini",
-            messages=[{"role":"user","content":article_prompt}],
-            max_tokens=6000
-        )
+        art_resp = client.chat.completions.create(model="gpt-4o-mini", messages=[{"role":"user","content":article_prompt}], max_tokens=6000)
         raw_body = art_resp.choices[0].message.content
     except Exception as e:
         log("openai article generation error", e)
@@ -228,11 +221,13 @@ SOURCE:
     if json_match:
         try:
             json_meta = json.loads(json_match.group(1))
+            # remove the JSON block from raw_body
             raw_body = raw_body[:json_match.start()].strip()
         except Exception as e:
             log("json parse error", e)
             json_meta = {}
     else:
+        # try looser extraction: last {...} occurrence
         loose = re.search(r"(\{\s*\"title_ko\".*\})\s*$", raw_body, flags=re.S)
         if loose:
             try:
@@ -241,22 +236,15 @@ SOURCE:
             except Exception as e:
                 log("loose json parse failed", e)
 
-    # 7) Post-process body
+    # 7) Post-process body: replace [AD] with ad div, strip markdown headings, convert "Chapter X:" lines to <h3>, wrap paragraphs
     body = raw_body
-    body = re.sub(
-        r'\[AD\]',
-        "<div class='ad-placeholder' style='text-align:center;margin:20px 0;color:#999;'>- ADVERTISEMENT -</div>",
-        body,
-        flags=re.I
-    )
+    body = re.sub(r'\[AD\]', "<div class='ad-placeholder' style='text-align:center;margin:20px 0;color:#999;'>- ADVERTISEMENT -</div>", body, flags=re.I)
+    # strip raw leading '#' marks
     body = re.sub(r'^\s*#{1,6}\s*', '', body, flags=re.M)
-    body = re.sub(
-        r'^(Chapter\s+\d+[:\-–]\s*)(.+)$',
-        lambda m: f"<h3>{m.group(2).strip()}</h3>",
-        body,
-        flags=re.I | re.M
-    )
+    # convert lines like "Chapter 1: Title" to <h3>Title</h3>
+    body = re.sub(r'^(Chapter\s+\d+[:\-–]\s*)(.+)$', lambda m: f"<h3>{m.group(2).strip()}</h3>", body, flags=re.I|re.M)
 
+    # split into paragraphs by double newline and ensure <p> wrapping
     paragraphs = [p.strip() for p in re.split(r'\n{2,}', body) if p.strip()]
     html_chunks = []
     for p in paragraphs:
@@ -267,13 +255,15 @@ SOURCE:
             html_chunks.append(f"<p>{safe}</p>")
     final_html_body = "\n".join(html_chunks)
 
-    # 8) Replace image placeholders
+    # 8) Replace image placeholders (tolerant variants)
+    # recognize [IMAGE_1], [IMAGE-1], [image_1], etc.
     for i in range(1, 4):
         patterns = [fr'\[IMAGE_{i}\]', fr'\[IMAGE-{i}\]', fr'\[IMAGE {i}\]', fr'\[image_{i}\]', fr'\[image-{i}\]']
         replaced = False
         for pat in patterns:
             if re.search(pat, final_html_body, flags=re.I):
                 seed = None
+                # prefer product keyword seed, else topic, else 'photo'
                 try:
                     seed = (json_meta.get("product_keywords", [])[i-1]) if json_meta.get("product_keywords") else None
                 except:
@@ -281,88 +271,57 @@ SOURCE:
                 if not seed:
                     seed = topic
                 img_url = generate_ai_image(seed)
-                img_tag = (
-                    "<div style='text-align:center;margin:16px 0;'>"
-                    f"<img src='{img_url}' alt='{seed}' "
-                    "style='width:100%;max-width:800px;border-radius:8px;'>"
-                    "</div>"
-                )
+                img_tag = f"<div style='text-align:center;margin:16px 0;'><img src='{img_url}' alt='{seed}' style='width:100%;max-width:800px;border-radius:8px;'></div>"
                 final_html_body = re.sub(pat, img_tag, final_html_body, flags=re.I)
                 replaced = True
         if not replaced:
+            # nothing to replace, optionally append image at reasonable location (skip to keep original)
             pass
 
-    # 9) Build products_html and cafes_html
+    # 9) Build products_html and cafes_html from json_meta if available (append at bottom outside any details)
     products_html = ""
     cafes_html = ""
-
     if json_meta.get("product_keywords"):
-        products_html = (
-            "<div style='margin-top:40px;padding-top:20px;border-top:2px dashed #eee;'>"
-            "<h3 style='text-align:center;'>🛒 Recommended Products</h3>"
-        )
+        products_html = "<div style='margin-top:40px;padding-top:20px;border-top:2px dashed #eee;'><h3 style='text-align:center;'>🛒 Recommended Products</h3>"
         for kw in json_meta.get("product_keywords", [])[:5]:
             enc = quote_plus(kw)
             img = generate_ai_image(kw)
             coupang_link = f"https://www.coupang.com/np/search?component=&q={enc}"
             amazon_link = f"https://www.amazon.com/s?k={enc}"
-            products_html += (
-                "<div style='text-align:center;margin:18px 0;'>"
-                f"<a href='{coupang_link}' target='_blank'>"
-                f"<img src='{img}' style='width:80%;max-width:300px;border-radius:8px;'>"
-                "</a>"
-                f"<div><b>{BS(kw,'html.parser').get_text()}</b></div>"
-                "<div style='margin-top:6px;'>"
-                f"<a href='{coupang_link}' target='_blank' style='color:#e61e25;'>Buy (Coupang)</a> &nbsp;"
-                f"<a href='{amazon_link}' target='_blank' style='color:#ff9900;'>Buy (Amazon)</a>"
-                "</div>"
-                "</div>"
-            )
+            products_html += (f"<div style='text-align:center;margin:18px 0;'>"
+                              f"<a href='{coupang_link}' target='_blank'><img src='{img}' style='width:80%;max-width:300px;border-radius:8px;'></a>"
+                              f"<div><b>{BS(kw,'html.parser').get_text()}</b></div>"
+                              f"<div style='margin-top:6px;'><a href='{coupang_link}' target='_blank' style='color:#e61e25;'>Buy (Coupang)</a> &nbsp;"
+                              f"<a href='{amazon_link}' target='_blank' style='color:#ff9900;'>Buy (Amazon)</a></div>"
+                              f"</div>")
         products_html += "</div>"
 
     if json_meta.get("recommended_cafes"):
-        cafes_html = (
-            "<div style='margin-top:40px;padding-top:20px;border-top:2px dashed #eee;'>"
-            "<h3 style='text-align:center;'>📍 Recommended Cafes</h3>"
-        )
+        cafes_html = "<div style='margin-top:40px;padding-top:20px;border-top:2px dashed #eee;'><h3 style='text-align:center;'>📍 Recommended Cafes</h3>"
         for cafe in json_meta.get("recommended_cafes", [])[:5]:
             name = cafe.get("name","").strip()
-            note = cafe.get("note","")
             addr = cafe.get("address","")
             maps = cafe.get("maps_link","")
-
-            name_text = BS(name, 'html.parser').get_text()
-            note_text = BS(note, 'html.parser').get_text() if note else ""
-            addr_html = f"<div style='font-size:0.9em;color:#666;'>{addr}</div>" if addr else ""
-            maps_html = (
-                f"<div><a href='{maps}' target='_blank'>View on map</a></div>"
-                if maps else ""
-            )
-
-            cafes_html += (
-                "<div style='text-align:center;margin:12px 0;'>"
-                f"<b>{name_text}</b><br>"
-                f"<div style='font-size:0.95em;color:#555;margin-top:6px;'>{note_text}</div>"
-                f"{addr_html}"
-                f"{maps_html}"
-                "</div>"
-            )
+            cafes_html += (f"<div style='text-align:center;margin:12px 0;'><b>{BS(name,'html.parser').get_text()}</b><br>"
+                          f"<div style='font-size:0.95em;color:#555;margin-top:6px;'>{BS(cafe.get('note',''),'html.parser').get_text() if cafe.get('note') else ''}</div>"
+                          f"{f'<div style=\"font-size:0.9em;color:#666;\">{addr}</div>' if addr else ''}"
+                          f"{f'<div><a href=\"{maps}\" target=\"_blank\">View on map</a></div>' if maps else ''}"
+                          f"</div>")
         cafes_html += "</div>"
 
-    # 10) Compose final html
+    # 10) Compose final html: final_html_body + source link + cafes_html + products_html
     out_html = final_html_body
     if source_url:
-        out_html += (
-            "<div style='margin-top:18px;font-size:0.85em;color:#666;'>"
-            f"Source: <a href='{source_url}' target='_blank'>{source_url}</a>"
-            "</div>"
-        )
+        out_html += f"<div style='margin-top:18px;font-size:0.85em;color:#666;'>Source: <a href='{source_url}' target='_blank'>{source_url}</a></div>"
+    # cafes & products ALWAYS appended at bottom (outside details)
     if cafes_html:
         out_html += cafes_html
     if products_html:
         out_html += products_html
 
+    # determine title
     title = json_meta.get("title_ko") if json_meta.get("title_ko") else clean_title(None)
+
     return out_html, title, source_url
 
 # -------------------------
@@ -371,44 +330,39 @@ def main():
     errors = []
     logs = []
     wp_link = blog_link = "-"
-    post_title = "(unknown)"
     print("!!! deploy_all.py (V6.1) STARTED !!!")
     try:
+        # category selection
         env_cat = os.getenv("CATEGORY", "auto").strip()
         if env_cat == "auto":
             topic = today_topic()
         else:
             topic = env_cat if env_cat in TOPICS else today_topic()
         logs.append(f"Topic: {topic}")
-
+        # build post stub
         try:
             from content.generators import build_post
             post = build_post(topic, {}) or {}
         except Exception:
             post = {"title":"", "html":""}
-
         new_html, new_title, source_url = regenerate_content_v6(post.get("html",""), topic)
         logs.append(f"Title: {new_title}")
-
+        # hero image
         hero_img = find_og_image(source_url) or generate_ai_image(topic)
         hero_link = source_url if source_url and source_url.startswith("http") else "#"
-        hero_html = (
-            "<div style='margin-bottom:20px;'>"
-            f"<a href='{hero_link}' target='_blank'>"
-            f"<img src='{hero_img}' alt='hero' style='width:100%;border-radius:12px;'>"
-            "</a>"
-            "</div>"
-        )
+        hero_html = f"<div style='margin-bottom:20px;'><a href='{hero_link}' target='_blank'><img src='{hero_img}' alt='hero' style='width:100%;border-radius:12px;'></a></div>"
         post_html = hero_html + new_html
         post_title = new_title or post.get("title") or topic
-
+        # strip scripts if util exists
         try:
             from utils.html_sanitize import strip_scripts
             post_html = strip_scripts(post_html)
         except Exception:
             pass
 
+        # dry-run vs apply
         apply_flag = os.getenv("APPLY", "false").lower() == "true"
+        # when not applying, write local artifact for inspection
         slug = slugify(post_title, allow_unicode=True)[:120]
         out_dir = "out"
         os.makedirs(out_dir, exist_ok=True)
@@ -430,22 +384,12 @@ def main():
                     raw_cat = os.getenv("WP_CATEGORY_ID","")
                     cat_ids = [int(x.strip()) for x in raw_cat.split(",") if x.strip().isdigit()] or [1]
                     from publishers.wordpress_rest import publish as wp_publish
-                    res = wp_publish(
-                        wp_site,
-                        wp_user,
-                        wp_app,
-                        post_title,
-                        post_html,
-                        hero_image_url=hero_img,
-                        slug=slug,
-                        categories=cat_ids
-                    )
+                    res = wp_publish(wp_site, wp_user, wp_app, post_title, post_html, hero_image_url=hero_img, slug=slug, categories=cat_ids)
                     wp_link = res.get("link","-")
                     logs.append(f"WP: {wp_link}")
             except Exception as e:
                 errors.append(f"WP publish error: {e}")
                 logs.append(traceback.format_exc())
-
             # publish to Blogger if configured
             try:
                 bid = os.getenv("BLOGGER_BLOG_ID")
@@ -463,16 +407,10 @@ def main():
         logs.append(traceback.format_exc())
     finally:
         ok = len(errors) == 0
-        msg = [
-            "✅ Success" if ok else "❌ Fail",
-            f"Title: {post_title}",
-            f"WP: {wp_link}",
-            f"Blog: {blog_link}",
-            "\n--- Logs ---",
-            *logs[-30:]
-        ]
+        msg = ["✅ Success" if ok else "❌ Fail", f"Title: {post_title}", f"WP: {wp_link}", f"Blog: {blog_link}", "\n--- Logs ---", *logs[-30:]]
         if errors:
             msg.append(f"Err: {errors}")
+        # notifier best effort
         try:
             from utils.notifier import notify_success, notify_error
             notify_success(msg) if ok else notify_error(msg)
