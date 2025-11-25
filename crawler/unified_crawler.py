@@ -1,48 +1,49 @@
 from .base_crawler import BaseCrawler
-import requests
 
 class UnifiedCrawler(BaseCrawler):
     """
-    Unified crawler for articles and products.
+    Enhanced Unified Crawler with error handling and retries.
     """
-    def __init__(self, coupang_keys=None):
+    def __init__(self, coupang_keys=None, min_content_length=300, allow_no_image=False):
         self.coupang_keys = coupang_keys
+        self.min_content_length = min_content_length
+        self.allow_no_image = allow_no_image
 
     def crawl_articles(self, url_list):
         """
-        Crawl multiple articles from a list of URLs.
+        Enhanced crawling with validation for contents and images.
         """
         articles = []
         for url in url_list:
             try:
                 html = self.fetch_html(url)
                 soup = self.parse_html(html)
+
+                # Extract content
+                title = soup.title.string.strip() if soup.title else "Untitled"
+                content = " ".join(p.text.strip() for p in soup.find_all('p') if p.text.strip())
+                image = soup.find('img')['src'] if soup.find('img') else None
+                source = url
+
+                # Validate content
+                if len(content) < self.min_content_length:
+                    print(f"Skipped: Content too short for URL {url}")
+                    continue
+                if not self.allow_no_image and not image:
+                    print(f"Skipped: No image found for URL {url}")
+                    continue
+
+                # Add to articles list
                 articles.append({
-                    "title": soup.title.string.strip() if soup.title else "Untitled",
-                    "content": " ".join(p.text.strip() for p in soup.find_all('p')),
-                    "image": soup.find('img')['src'] if soup.find('img') else "",
-                    "url": url,
+                    "title": title,
+                    "content": content,
+                    "image": image,
+                    "source": source
                 })
+
             except Exception as e:
                 print(f"Failed to crawl article {url}: {e}")
         return articles
-
-    def fetch_coupang_products(self, query):
-        """
-        Fetch product information from Coupang API.
-        """
-        headers = {"Authorization": f"Bearer {self.coupang_keys['access']}"}
-        url = f"https://api.coupang.com/v2/providers/openapi/apis/api/v1/products?query={query}"
-        response = requests.get(url, headers=headers).json()
-        
-        return [
-            {
-                "name": item["productName"],
-                "price": item["productPrice"],
-                "image": item["productImage"],
-                "link": item["productUrl"]
-            } for item in response.get("data", [])
-        ]
 
     def crawl(self, article_urls, product_query):
         return {
