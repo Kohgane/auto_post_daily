@@ -38,13 +38,22 @@ class UnifiedCrawler(BaseCrawler):
                 articles.append({
                     "title": title,
                     "content": content,
-                    "image": image or "",
+                    "image": self._normalize_image_url(image, source),
                     "source": source
                 })
 
             except Exception as e:
                 print(f"Failed to crawl article {url}: {e}")
         return articles
+
+    def _normalize_image_url(self, image_url, base_url):
+        """
+        Normalize relative image URLs to absolute URLs.
+        """
+        if image_url.startswith("http"):
+            return image_url
+        from urllib.parse import urljoin
+        return urljoin(base_url, image_url)
 
     def fetch_coupang_products(self, query):
         """
