@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-deploy_all.py — V6.1 patched: improved title extraction + rotation debug
+deploy_all.py — V6.1 patched (syntax-fix for f-strings)
 Overwrite existing deploy_all.py with this file for copy/paste.
 Run local dry-run first: APPLY=false
 """
@@ -329,12 +329,16 @@ SOURCE:
             img = generate_ai_image(kw)
             coupang_link = f"https://www.coupang.com/np/search?component=&q={enc}"
             amazon_link = f"https://www.amazon.com/s?k={enc}"
-            products_html += (f"<div style='text-align:center;margin:18px 0;'>"
-                              f"<a href='{coupang_link}' target='_blank'><img src='{img}' style='width:80%;max-width:300px;border-radius:8px;'></a>"
-                              f"<div><b>{BS(kw,'html.parser').get_text()}</b></div>"
-                              f"<div style='margin-top:6px;'><a href='{coupang_link}' target='_blank' style='color:#e61e25;'>Buy (Coupang)</a> &nbsp;"
-                              f"<a href='{amazon_link}' target='_blank' style='color:#ff9900;'>Buy (Amazon)</a></div>"
-                              f"</div>")
+            # build product block safely
+            prod_block = (
+                "<div style='text-align:center;margin:18px 0;'>"
+                f"<a href='{coupang_link}' target='_blank'><img src='{img}' style='width:80%;max-width:300px;border-radius:8px;'></a>"
+                f"<div><b>{BS(kw,'html.parser').get_text()}</b></div>"
+                f"<div style='margin-top:6px;'><a href='{coupang_link}' target='_blank' style='color:#e61e25;'>Buy (Coupang)</a> &nbsp;"
+                f"<a href='{amazon_link}' target='_blank' style='color:#ff9900;'>Buy (Amazon)</a></div>"
+                "</div>"
+            )
+            products_html += prod_block
         products_html += "</div>"
 
     if json_meta.get("recommended_cafes"):
@@ -344,11 +348,19 @@ SOURCE:
             addr = cafe.get("address","")
             maps = cafe.get("maps_link","")
             note = cafe.get("note","")
-            cafes_html += (f"<div style='text-align:center;margin:12px 0;'><b>{BS(name,'html.parser').get_text()}</b><br>"
-                          f"<div style='font-size:0.95em;color:#555;margin-top:6px;'>{BS(note,'html.parser').get_text() if note else ''}</div>"
-                          f"{f'<div style=\"font-size:0.9em;color:#666;\">{addr}</div>' if addr else ''}"
-                          f"{f'<div><a href=\"{maps}\" target=\"_blank\">View on map</a></div>' if maps else ''}"
-                          f"</div>")
+            # build address and maps parts separately (avoid nested f-string escapes)
+            addr_html = f"<div style='font-size:0.9em;color:#666;'>{addr}</div>" if addr else ""
+            maps_html = f"<div><a href='{maps}' target='_blank'>View on map</a></div>" if maps else ""
+            note_html = f"<div style='font-size:0.95em;color:#555;margin-top:6px;'>{BS(note,'html.parser').get_text()}</div>" if note else ""
+            cafe_block = (
+                "<div style='text-align:center;margin:12px 0;'>"
+                f"<b>{BS(name,'html.parser').get_text()}</b><br>"
+                f"{note_html}"
+                f"{addr_html}"
+                f"{maps_html}"
+                "</div>"
+            )
+            cafes_html += cafe_block
         cafes_html += "</div>"
 
     out_html = final_html_body
