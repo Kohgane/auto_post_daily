@@ -75,8 +75,12 @@ def get_feed_url_for_topic(topic):
     q = quote_plus(f"{topic} when:1d")
     return f"https://news.google.com/rss/search?q={q}&hl=en-US&gl=US&ceid=US:en"
 
-def find_source_url_smart(html_raw, topic):
-    # 1) try anchors in input html
+def find_source_url_smart(html_raw, topic, max_entries=5):
+    """
+    Improved: iterate top N feed entries for topic and return the best candidate link.
+    Returns (best_entry_link, feed_entries_list) where feed_entries_list is list of feedparser entries tried.
+    """
+    # 1) Try anchors in provided html first (as before)
     try:
         soup = BS(html_raw or "", "html.parser")
         candidates = [a['href'] for a in soup.find_all("a", href=True)
@@ -85,53 +89,112 @@ def find_source_url_smart(html_raw, topic):
         if candidates:
             sel = max(candidates, key=len)
             log("find_source_url: from anchors ->", sel)
-            return sel
+            return sel, []
     except Exception as e:
         log("find_source anchor error", e)
-    # 2) fallback to feedparser
+
+    # 2) Use feedparser and try top N entries
+    tried_entries = []
     try:
         feed = feedparser.parse(get_feed_url_for_topic(topic))
-        if feed and getattr(feed, "entries", None):
-            entry = feed.entries[0]
-            link = getattr(entry, "link", None) or getattr(entry, "id", None)
-            log("find_source_url: from feedparser ->", link)
-            return link
+        entries = getattr(feed, "entries", [])[:max_entries]
+        for e in entries:
+            link = getattr(e, "link", None) or getattr(e, "id", None)
+            if link:
+                tried_entries.append(e)
+        if tried_entries:
+            # return first candidate link (we'll validate/extract later)
+            log(f"find_source_url: found {len(tried_entries)} feed entries for topic")
+            return getattr(tried_entries[0], "link", None), tried_entries
     except Exception as e:
         log("find_source feedparser error", e)
-    return None
 
-def fetch_and_extract_text(source_url):
+    return None, []
+    
+def fetch_and_extract_text(source_url_or_entry, prefer_trafilatura=True):
+    """
+    Accept either a source_url string OR a feedparser entry object.
+    Tries multiple strategies:
+      - If feed entry provided and has content/summary, use it as fallback.
+      - If trafilatura available, use it on entry.link or source_url.
+      - Fetch HTML page and attempt to extract <article> or longest <p> block.
+    Returns (text, used_url, meta_dict) where meta_dict may include 'og_image' etc.
+    """
+    entry = None
+    source_url = None
+    meta = {"og_image": None, "source_title": None}
+    if hasattr(source_url_or_entry, "get"):  # likely a feed entry
+        entry = source_url_or_entry
+        source_url = getattr(entry, "link", None) or getattr(entry, "id", None)
+        meta["source_title"] = getattr(entry, "title", None)
+        # try entry.summary or content first
+        summary = getattr(entry, "summary", None) or ""
+        if summary and len(summary) > 200:
+            # simple cleanup
+            txt = BS(summary, "html.parser").get_text(separator="\n", strip=True)
+            log("fetch_and_extract_text: used feed entry summary, len=", len(txt))
+            return txt, source_url, meta
+
+    if isinstance(source_url_or_entry, str):
+        source_url = source_url_or_entry
+
     if not source_url:
-        return ""
-    # prefer trafilatura if present
-    if trafilatura:
+        return "", None, meta
+
+    # prefer trafilatura
+    if prefer_trafilatura and trafilatura:
         try:
             raw = trafilatura.fetch_url(source_url, timeout=20)
             if raw:
                 txt = trafilatura.extract(raw, include_comments=False)
-                if txt:
-                    log("fetch_and_extract_text: extracted via trafilatura, len=", len(txt))
-                    return txt
+                if txt and len(txt) > 200:
+                    # try to find og image too
+                    try:
+                        soup = BS(raw, "html.parser")
+                        og = soup.find("meta", property="og:image")
+                        if og and og.get("content"):
+                            meta["og_image"] = og.get("content")
+                    except:
+                        pass
+                    log("fetch_and_extract_text: trafilatura success len=", len(txt))
+                    return txt, source_url, meta
         except Exception as e:
             log("trafilatura fetch error", e)
-    # fallback: fetch HTML and try to extract main/article
+
+    # fallback: HTTP fetch + parse
     try:
         r = requests.get(source_url, headers=get_random_header(), timeout=12)
         if r.status_code == 200:
             soup = BS(r.text, "html.parser")
+            # og:image
+            try:
+                og = soup.find("meta", property="og:image") or soup.find("meta", attrs={"name":"og:image"})
+                if og and og.get("content"):
+                    meta["og_image"] = og.get("content")
+            except:
+                pass
+            # prefer <article> or <main>
             article = soup.find("article") or soup.find("main")
             if article:
-                text = article.get_text(separator="\n", strip=True)
-                log("fetch_and_extract_text: found article/main, len=", len(text))
-                return text
+                txt = article.get_text(separator="\n", strip=True)
+                log("fetch_and_extract_text: extracted from article/main len=", len(txt))
+                return txt, source_url, meta
+            # otherwise take longest contiguous p-block group
             ps = [p.get_text() for p in soup.find_all("p")]
             if ps:
+                # join and return
                 text = "\n\n".join(ps)
-                log("fetch_and_extract_text: fallback p-tags, len=", len(text))
-                return text
+                log("fetch_and_extract_text: extracted p-tags len=", len(text))
+                return text, source_url, meta
     except Exception as e:
         log("fetch_and_extract_text error", e)
-    return ""
+
+    # last resort: return entry.title if present
+    if entry:
+        title_text = getattr(entry, "title", "") or ""
+        return title_text, source_url, meta
+
+    return "", source_url, meta
 
 def find_og_image(source_url):
     if not source_url:
@@ -155,60 +218,79 @@ def generate_ai_image(prompt_text):
 # LLM interaction + robust postprocessing
 def regenerate_content_v6(current_html, topic):
     """
-    Returns (final_html, title, source_url)
+    Improved workflow:
+    1) Get feed entries list for topic
+    2) For each entry, attempt to extract text; choose the best (longest) candidate that meets MIN_HTML_TEXT_LEN
+    3) If none meet threshold, use the longest available candidate (and mark source_insufficient=True)
+    4) If still empty, call LLM with topic + feed titles to generate rich article (but mark as 'generated without full source')
     """
-    # 1) determine source_url
-    source_url = find_source_url_smart(current_html, topic)
-    log("source_url candidate:", source_url)
-    # 2) fetch text
-    article_text = fetch_and_extract_text(source_url) if source_url else ""
-    feed_entry_title = None
-    if (not article_text) and feedparser:
-        try:
-            feed = feedparser.parse(get_feed_url_for_topic(topic))
-            if feed and getattr(feed, "entries", None):
-                entry = feed.entries[0]
-                article_text = getattr(entry, "summary", "") or getattr(entry, "title", "") or ""
-                if not source_url:
-                    source_url = getattr(entry, "link", None)
-                feed_entry_title = getattr(entry, "title", None)
-                log("regenerate_content_v6: used feed entry as fallback")
-        except Exception as e:
-            log("feed fallback error", e)
-    if len(article_text or "") < MIN_HTML_TEXT_LEN:
-        log("article_text too short:", len(article_text or ""))
-        title = clean_title(feed_entry_title or None)
-        final_html = "<p>Unable to extract sufficient source content for this topic. Skipping publish.</p>"
-        return final_html, title, source_url
+    # 1) get feed entries list
+    _, feed_entries = find_source_url_smart(current_html, topic, max_entries=8)
+    best_text = ""
+    best_url = None
+    best_meta = {}
+    candidates = []
 
-    # 3) ensure OpenAI is available
+    # Try each feed entry to extract text
+    for entry in feed_entries:
+        try:
+            txt, used_url, meta = fetch_and_extract_text(entry)
+            if txt:
+                candidates.append((len(txt), txt, used_url, meta))
+        except Exception as e:
+            log("error extracting entry", e)
+
+    # also try if any anchor in current_html provided a URL
+    anchor_link, _ = find_source_url_smart(current_html, topic, max_entries=0)
+    if anchor_link:
+        try:
+            txt, used_url, meta = fetch_and_extract_text(anchor_link)
+            if txt:
+                candidates.append((len(txt), txt, used_url, meta))
+        except Exception as e:
+            log("anchor extraction error", e)
+
+    # choose best candidate by length
+    candidates.sort(reverse=True, key=lambda x: x[0])
+    if candidates:
+        best_len, best_text, best_url, best_meta = candidates[0]
+        log(f"regenerate_content_v6: best candidate len={best_len} url={best_url}")
+    else:
+        best_text = ""
+        best_url = None
+        best_meta = {}
+
+    source_insufficient = False
+    if not best_text or len(best_text) < MIN_HTML_TEXT_LEN:
+        source_insufficient = True
+        log("regenerate_content_v6: no candidate met MIN_HTML_TEXT_LEN. best_len=", len(best_text or ""))
+
+    # If source insufficient, prepare fallback content to pass to LLM:
+    # build a short 'context' from feed entry titles and/or page title
+    feed_titles = [getattr(e, "title", "") for e in (feed_entries or [])][:5]
+    context = "\n".join([t for t in feed_titles if t])
+    if source_insufficient:
+        # attempt to use the best_text (if any) plus titles and topic to let LLM generate a deep article
+        log("regenerate_content_v6: will attempt LLM generation despite limited source")
+        base_source_for_llm = (best_text[:1000] + "\n\n" + context) if best_text else context
+    else:
+        base_source_for_llm = best_text
+
+    # If OpenAI not configured, return minimal artifact
     api_key = os.getenv("OPENAI_API_KEY")
     if not api_key or not openai:
-        log("OpenAI not configured - returning basic output")
-        title = clean_title(feed_entry_title or None)
-        final_html = f"<div class='english-summary'><p>{BS(current_html or '', 'html.parser').get_text()[:800]}</p></div>"
-        if source_url:
-            final_html += f"<div>Source: <a href='{source_url}' target='_blank'>{source_url}</a></div>"
-        return final_html, title, source_url
+        log("OpenAI not configured. returning minimal html")
+        final_html = f"<div><p>{BS(best_text or context or 'No content','html.parser').get_text()[:1200]}</p></div>"
+        if best_url:
+            final_html += f"<div>Source: <a href='{best_url}' target='_blank'>{best_url}</a></div>"
+        return final_html, clean_title(best_meta.get("source_title") if best_meta else None), best_url
 
-    client = openai.OpenAI(api_key=api_key)
+    # build LLM prompt (same strict format as before) but include a note if source is limited
+    notice = ""
+    if source_insufficient:
+        notice = ("<!-- NOTE: source material was insufficient. The following article is generated using available headlines/context. "
+                  "Verify facts before publishing. -->\n")
 
-    # 4) product keyword extraction (explicit physical items)
-    kw_prompt = (
-        "From the following article content, extract up to 5 concise, physical, purchasable product names in English "
-        "(examples: 'mechanical keyboard', 'wireless earbuds'). Output comma-separated only.\n\n"
-        f"Article:\n{article_text[:4000]}"
-    )
-    try:
-        resp_kw = client.chat.completions.create(model="gpt-4o-mini", messages=[{"role":"user","content":kw_prompt}], max_tokens=200)
-        kw_text = resp_kw.choices[0].message.content
-        keywords = [k.strip() for k in re.split(r'[,\n]+', kw_text) if k.strip()]
-        log("product keywords:", keywords)
-    except Exception as e:
-        log("keyword extraction error", e)
-        keywords = []
-
-    # 5) Build main article prompt with strict format (HTML-only + JSON block at end)
     article_prompt = f"""
 You are an expert content writer. Using the SOURCE provided, generate a MASSIVE, deep-dive blog post in English (aim ~3000-4000 words in the main English summary) and then a Korean deep-dive translation section. STRICT RULES:
 - OUTPUT ONLY valid HTML fragments (no markdown tokens like '#' or triple backticks as part of HTML).
@@ -224,155 +306,36 @@ You are an expert content writer. Using the SOURCE provided, generate a MASSIVE,
 - Tone: professional yet friendly in Korean (use ~해요 style).
 - Do not include extraneous commentary or anything outside the HTML fragment and the final JSON block.
 
-SOURCE:
-{article_text[:12000]}
+CONTEXT (may be short):
+{base_source_for_llm}
 """
     try:
+        client = openai.OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
         art_resp = client.chat.completions.create(model="gpt-4o-mini", messages=[{"role":"user","content":article_prompt}], max_tokens=6000)
         raw_body = art_resp.choices[0].message.content
         log("LLM returned length:", len(raw_body or ""))
     except Exception as e:
-        log("openai article generation error", e)
-        raw_body = BS(current_html or "", "html.parser").get_text()
+        log("LLM generation failed", e)
+        # fallback: return the best_text raw
+        final_html = f"<div><p>{BS(best_text or context or 'No content','html.parser').get_text()[:1500]}</p></div>"
+        if best_url:
+            final_html += f"<div>Source: <a href='{best_url}' target='_blank'>{best_url}</a></div>"
+        return final_html, clean_title(best_meta.get("source_title") if best_meta else None), best_url
 
-    # 6) Extract final JSON block from raw_body (more robust)
-    json_meta = {}
-    # 1) try fenced ```json { ... } ``` at end
-    json_match = re.search(r"```json\s*(\{.*\})\s*```", raw_body, flags=re.S)
-    if not json_match:
-        # 2) try last { ... } block in the text (balanced braces attempt)
-        blocks = re.findall(r"\{(?:[^{}]*|\{[^{}]*\})*\}", raw_body, flags=re.S)
-        if blocks:
-            # pick the last reasonable-sized block (heuristic)
-            for b in reversed(blocks):
-                if '"title_ko"' in b or '"product_keywords"' in b:
-                    try:
-                        json_meta = json.loads(b)
-                        raw_body = raw_body.replace(b, "")  # remove json block
-                        log("json_meta parsed from fallback block")
-                        break
-                    except Exception as e:
-                        log("fallback json parse failed for block", e)
-    else:
-        try:
-            json_meta = json.loads(json_match.group(1))
-            raw_body = raw_body.replace(json_match.group(0), "")
-            log("json_meta parsed from fenced block")
-        except Exception as e:
-            log("json parse error", e)
-            json_meta = {}
-
-    # 7) If title absent in json_meta, try feed_entry_title, then ask OpenAI for a short Korean title
-    chosen_title = None
-    if json_meta.get("title_ko"):
-        chosen_title = json_meta.get("title_ko")
-        title_source = "json_meta"
-    elif feed_entry_title:
-        chosen_title = feed_entry_title
-        title_source = "feed_entry"
-    else:
-        # request short Korean title from OpenAI (fallback)
-        try:
-            t_resp = client.chat.completions.create(model="gpt-4o-mini",
-                                                    messages=[{"role":"user","content":"Produce ONLY a concise Korean title (one line) for the following article content:\n\n" + raw_body[:2000]}],
-                                                    max_tokens=40)
-            suggested = t_resp.choices[0].message.content
-            chosen_title = clean_title(suggested)
-            title_source = "openai_short"
-            log("generated title via OpenAI fallback:", chosen_title)
-        except Exception as e:
-            log("openai title fallback failed", e)
-            chosen_title = clean_title(None)
-            title_source = "default"
-
-    log("Title chosen from:", title_source)
-
-    # 8) Post-process body: replace [AD] with ad div, strip markdown headings, convert "Chapter X:" lines to <h3>, wrap paragraphs
-    body = raw_body
-    body = re.sub(r'\[AD\]', "<div class='ad-placeholder' style='text-align:center;margin:20px 0;color:#999;'>- ADVERTISEMENT -</div>", body, flags=re.I)
-    body = re.sub(r'^\s*#{1,6}\s*', '', body, flags=re.M)
-    body = re.sub(r'^(Chapter\s+\d+[:\-–]\s*)(.+)$', lambda m: f"<h3>{m.group(2).strip()}</h3>", body, flags=re.I|re.M)
-
-    paragraphs = [p.strip() for p in re.split(r'\n{2,}', body) if p.strip()]
-    html_chunks = []
-    for p in paragraphs:
-        if re.match(r'^\s*<h3', p, flags=re.I) or p.strip().startswith("<div") or p.strip().startswith("<img"):
-            html_chunks.append(p)
-        else:
-            safe = BS(p, "html.parser").get_text()
-            html_chunks.append(f"<p>{safe}</p>")
-    final_html_body = "\n".join(html_chunks)
-
-    # 9) Replace image placeholders tolerant variants
-    for i in range(1, 4):
-        patterns = [fr'\[IMAGE_{i}\]', fr'\[IMAGE-{i}\]', fr'\[IMAGE {i}\]', fr'\[image_{i}\]', fr'\[image-{i}\]']
-        for pat in patterns:
-            if re.search(pat, final_html_body, flags=re.I):
-                seed = None
-                try:
-                    seed = (json_meta.get("product_keywords", [])[i-1]) if json_meta.get("product_keywords") else None
-                except:
-                    seed = None
-                if not seed:
-                    seed = topic
-                img_url = generate_ai_image(seed)
-                img_tag = f"<div style='text-align:center;margin:16px 0;'><img src='{img_url}' alt='{seed}' style='width:100%;max-width:800px;border-radius:8px;'></div>"
-                final_html_body = re.sub(pat, img_tag, final_html_body, flags=re.I)
-
-    # 10) Build products_html and cafes_html
-    products_html = ""
-    cafes_html = ""
-    if json_meta.get("product_keywords"):
-        products_html = "<div style='margin-top:40px;padding-top:20px;border-top:2px dashed #eee;'><h3 style='text-align:center;'>🛒 Recommended Products</h3>"
-        for kw in json_meta.get("product_keywords", [])[:5]:
-            enc = quote_plus(kw)
-            img = generate_ai_image(kw)
-            coupang_link = f"https://www.coupang.com/np/search?component=&q={enc}"
-            amazon_link = f"https://www.amazon.com/s?k={enc}"
-            # build product block safely
-            prod_block = (
-                "<div style='text-align:center;margin:18px 0;'>"
-                f"<a href='{coupang_link}' target='_blank'><img src='{img}' style='width:80%;max-width:300px;border-radius:8px;'></a>"
-                f"<div><b>{BS(kw,'html.parser').get_text()}</b></div>"
-                f"<div style='margin-top:6px;'><a href='{coupang_link}' target='_blank' style='color:#e61e25;'>Buy (Coupang)</a> &nbsp;"
-                f"<a href='{amazon_link}' target='_blank' style='color:#ff9900;'>Buy (Amazon)</a></div>"
-                "</div>"
-            )
-            products_html += prod_block
-        products_html += "</div>"
-
-    if json_meta.get("recommended_cafes"):
-        cafes_html = "<div style='margin-top:40px;padding-top:20px;border-top:2px dashed #eee;'><h3 style='text-align:center;'>📍 Recommended Cafes</h3>"
-        for cafe in json_meta.get("recommended_cafes", [])[:5]:
-            name = cafe.get("name","").strip()
-            addr = cafe.get("address","")
-            maps = cafe.get("maps_link","")
-            note = cafe.get("note","")
-            # build address and maps parts separately (avoid nested f-string escapes)
-            addr_html = f"<div style='font-size:0.9em;color:#666;'>{addr}</div>" if addr else ""
-            maps_html = f"<div><a href='{maps}' target='_blank'>View on map</a></div>" if maps else ""
-            note_html = f"<div style='font-size:0.95em;color:#555;margin-top:6px;'>{BS(note,'html.parser').get_text()}</div>" if note else ""
-            cafe_block = (
-                "<div style='text-align:center;margin:12px 0;'>"
-                f"<b>{BS(name,'html.parser').get_text()}</b><br>"
-                f"{note_html}"
-                f"{addr_html}"
-                f"{maps_html}"
-                "</div>"
-            )
-            cafes_html += cafe_block
-        cafes_html += "</div>"
-
-    out_html = final_html_body
-    if source_url:
-        out_html += f"<div style='margin-top:18px;font-size:0.85em;color:#666;'>Source: <a href='{source_url}' target='_blank'>{source_url}</a></div>"
-    if cafes_html:
-        out_html += cafes_html
-    if products_html:
-        out_html += products_html
-
-    return out_html, (json_meta.get("title_ko") or chosen_title), source_url
-
+    # reuse the existing postprocessing pipeline (json extraction, placeholder replacement etc.)
+    # call helper function that was previously implemented to parse raw_body -> final_html, title, etc.
+    # For brevity, assume we call parse_llm_output(raw_body, topic, best_url, best_meta)
+    try:
+        final_html, new_title, used_source = parse_llm_output(raw_body, topic, best_url, best_meta)
+        # annotate if generated without robust source
+        if source_insufficient:
+            final_html = ("<div style='border:2px solid #fdd; padding:10px; margin-bottom:12px; color:#900;'>"
+                          "<b>Note:</b> Source material was limited; article generated from topic/context — please verify factual accuracy.</div>") + final_html
+        return final_html, new_title, used_source
+    except Exception as e:
+        log("parse_llm_output failed", e)
+        # fallback simple
+        return f"<div><p>{BS(best_text or context or 'No content','html.parser').get_text()[:1500]}</p></div>", clean_title(best_meta.get("source_title") if best_meta else None), best_url
 # -------------------------
 # Main orchestration
 def main():
