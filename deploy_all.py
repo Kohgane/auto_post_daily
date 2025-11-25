@@ -40,6 +40,42 @@ TOPICS = [
 MIN_HTML_TEXT_LEN = int(os.getenv("MIN_HTML_TEXT_LEN", "600"))  # permissive default for testing
 MAX_FEED_ENTRIES = int(os.getenv("MAX_FEED_ENTRIES", "8"))
 
+import requests
+
+def validate_image_url(url, timeout=8):
+    """
+    Check whether image URL responds and content-type is image/*.
+    Return True if OK, else False.
+    Also returns content-type.
+    """
+    if not url:
+        return False, None
+    try:
+        # try HEAD first
+        h = requests.head(url, timeout=timeout, headers=get_random_header(), allow_redirects=True)
+        if h.status_code == 200 and h.headers.get("content-type","").startswith("image"):
+            return True, h.headers.get("content-type")
+        # fallback to GET for services that block HEAD
+        g = requests.get(url, timeout=timeout, headers=get_random_header(), stream=True)
+        if g.status_code == 200:
+            ct = g.headers.get("content-type","")
+            if ct.startswith("image"):
+                return True, ct
+    except Exception as e:
+        log("[DBG-IMG] validate error", e, "url=", url)
+    return False, None
+
+def safe_image_tag(url, alt, link_target=None):
+    """
+    Validate, then return HTML for clickable image.
+    If validation fails, return None to indicate fallback.
+    """
+    ok, ctype = validate_image_url(url)
+    if ok:
+        target = link_target or url or "#"
+        return f"<div style='text-align:center;margin:16px 0;'><a href='{target}' target='_blank'><img src='{url}' alt='{alt}' style='width:100%;max-width:800px;border-radius:8px;'></a></div>"
+    return None
+
 def log(*args, **kwargs):
     try:
         print("[DBG]", *args, **kwargs)
@@ -53,13 +89,59 @@ def get_random_header():
         ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
     return {"User-Agent": ua, "Referer": "https://www.google.com/"}
 
-def clean_title(title):
-    if not title:
-        return "오늘의 뉴스"
-    title = re.sub(r'^(Title:|Subject:)\s*', '', title, flags=re.I)
-    title = re.sub(r'^[#\s]+', '', title)
-    title = title.split("\n")[0]
-    return title.replace('"', '').replace("'", "").strip()
+# 붙여넣기: deploy_all.py — add/replace function choose_final_title(...)
+def choose_final_title(json_meta, feed_entries, final_body):
+    """
+    Priority:
+      1) json_meta['title_ko']
+      2) Aggregate feed_entries titles -> ask OpenAI to synthesize a concise Korean title
+      3) Fallback to generated short title or topic
+    Adds debug logs with source.
+    """
+    try:
+        if json_meta and json_meta.get("title_ko"):
+            log("[DBG-TITLE] from json_meta")
+            return json_meta.get("title_ko"), "json_meta"
+        # collect candidate titles
+        titles = []
+        for e in (feed_entries or [])[:6]:
+            t = getattr(e, "title", None) or getattr(e, "summary", None) or ""
+            if t:
+                titles.append(BS(t, "html.parser").get_text().strip())
+        if titles:
+            # ask OpenAI to synthesize short Korean title from candidate titles
+            api_key = os.getenv("OPENAI_API_KEY")
+            if api_key and openai:
+                prompt = ("주어진 여러 기사 제목/요약에서 가장 적절하고 클릭 유도형의 한국어 제목 한 줄만 출력해주세요. "
+                          "길게 쓰지 말고 SEO-친화적, 자연스러운 블로거 스타일로 10~12단어 내외로 써주세요.\n\nTitles:\n" + "\n".join(titles[:6]))
+                try:
+                    client = openai.OpenAI(api_key=api_key)
+                    resp = client.chat.completions.create(model="gpt-4o-mini", messages=[{"role":"user","content":prompt}], max_tokens=32)
+                    title = clean_title(resp.choices[0].message.content)
+                    log("[DBG-TITLE] synthesized via OpenAI from feed titles")
+                    return title, "synthesized_from_feed"
+                except Exception as e:
+                    log("[DBG-TITLE] openai synth error", e)
+            # fallback: use the first feed title cleaned
+            fallback = clean_title(titles[0])
+            log("[DBG-TITLE] fallback to first feed title")
+            return fallback, "feed_first"
+        # as last resort, attempt to extract one-liner from final_body via OpenAI
+        api_key = os.getenv("OPENAI_API_KEY")
+        if api_key and openai and final_body:
+            try:
+                client = openai.OpenAI(api_key=api_key)
+                prompt2 = "이 HTML 본문을 요약해서 짧고 자연스러운 한국어 제목 한 줄만 출력하세요."
+                resp2 = client.chat.completions.create(model="gpt-4o-mini", messages=[{"role":"user","content":prompt2 + "\n\n" + BS(final_body,'html.parser').get_text()[:3000]}], max_tokens=32)
+                title2 = clean_title(resp2.choices[0].message.content)
+                log("[DBG-TITLE] synthesized via OpenAI from body")
+                return title2, "synthesized_from_body"
+            except Exception as e:
+                log("[DBG-TITLE] openai title-from-body error", e)
+        return None, "default"
+    except Exception as e:
+        log("[DBG-TITLE] choose_final_title error", e)
+        return None, "error"
 
 def sanitize_title_year(title):
     """Simple heuristic: update/remove year tokens so titles don't look outdated."""
@@ -181,25 +263,27 @@ def fetch_and_extract_text(item):
     return "", url, meta
 
 # LLM polish Korean helper
+# deploy_all.py — replace polish_korean_section with enhanced prompt
 def polish_korean_section(korean_html_fragment):
     api_key = os.getenv("OPENAI_API_KEY")
     if not api_key or not openai:
         return korean_html_fragment
     try:
         prompt = (
-            "다음 한국어 본문을 자연스럽고 친근한 블로거 말투(~해요)로 다듬어 주세요. "
-            "문장 흐름을 자연스럽게 하고 불필요한 직역투를 제거하세요. "
-            "원문 내용과 의미를 바꾸지 마세요. 출력은 HTML(단락이 <p>로 감싸진)로만 주세요.\n\n"
-            + korean_html_fragment
+            "다음 한국어 본문을 자연스럽고 친근한 블로거 말투(~해요)로 다듬고, 문장 흐름을 부드럽게 다듬어 주세요. "
+            "불필요한 직역투, 반복, 어색한 표현을 제거하고 한글 문장 어순/조사 표현을 자연스럽게 고쳐주세요. "
+            "출력은 HTML 형식(단락은 <p>로 감싸짐)만 허용합니다.\n\n" + korean_html_fragment
         )
         client = openai.OpenAI(api_key=api_key)
-        resp = client.chat.completions.create(model="gpt-4o-mini", messages=[{"role":"user","content":prompt}], max_tokens=600)
+        resp = client.chat.completions.create(model="gpt-4o-mini", messages=[{"role":"user","content":prompt}], max_tokens=800)
         polished = resp.choices[0].message.content
         polished = polished.replace("```","")
+        log("[DBG-POLISH] polished korean length:", len(polished))
         return polished
-    except Exception:
+    except Exception as e:
+        log("[DBG-POLISH] polish error", e)
         return korean_html_fragment
-
+     
 # Parse LLM output robustly
 def parse_llm_output(raw_body, topic, fallback_source_url, fallback_meta):
     """
@@ -242,10 +326,11 @@ def parse_llm_output(raw_body, topic, fallback_source_url, fallback_meta):
     final_html_body = "\n".join(html_chunks)
 
     # Replace image placeholders and make them clickable (link -> fallback_source_url if present)
-    for i in range(1, 4):
+    for i in range(1,4):
         patterns = [fr'\[IMAGE_{i}\]', fr'\[IMAGE-{i}\]', fr'\[IMAGE {i}\]', fr'\[image_{i}\]', fr'\[image-{i}\]']
         for pat in patterns:
             if re.search(pat, final_html_body, flags=re.I):
+                # seed prefer product keyword else topic
                 seed = None
                 try:
                     seed = (json_meta.get("product_keywords", [])[i-1]) if json_meta.get("product_keywords") else None
@@ -253,9 +338,35 @@ def parse_llm_output(raw_body, topic, fallback_source_url, fallback_meta):
                     seed = None
                 if not seed:
                     seed = topic
-                img_url = generate_ai_image(seed)
-                link_target = fallback_source_url or "#"
-                img_tag = "<div style='text-align:center;margin:16px 0;'><a href='" + link_target + "' target='_blank'><img src='" + img_url + "' alt='" + seed + "' style='width:100%;max-width:800px;border-radius:8px;'></a></div>"
+                # if json_meta provided an image_url field for this product, try that first
+                possible_img_urls = []
+                # example: json_meta may include product_images list
+                if json_meta.get("product_images") and len(json_meta.get("product_images")) >= i:
+                    possible_img_urls.append(json_meta["product_images"][i-1])
+                # also try og image from fallback_meta if present
+                if fallback_meta and fallback_meta.get("og_image"):
+                    possible_img_urls.append(fallback_meta.get("og_image"))
+                # try each possible url, validate
+                img_tag = None
+                for cand in possible_img_urls:
+                    if cand:
+                        ok, _ = validate_image_url(cand)
+                        if ok:
+                            img_tag = safe_image_tag(cand, seed, link_target=fallback_source_url or cand)
+                            log("[DBG-IMG] used candidate image", cand)
+                            break
+                # if no valid candidate, use generated pollinations image but validate pollinations
+                if not img_tag:
+                    gen = generate_ai_image(seed)
+                    ok, _ = validate_image_url(gen)
+                    if ok:
+                        img_tag = safe_image_tag(gen, seed, link_target=fallback_source_url or gen)
+                        log("[DBG-IMG] used generated image", gen)
+                    else:
+                        # last resort: just insert non-clickable img src to avoid empty slot
+                        img_tag = f"<div style='text-align:center;margin:16px 0;'><img src='{gen}' alt='{seed}' style='width:100%;max-width:800px;border-radius:8px;'></div>"
+                        log("[DBG-IMG] pollinations failed validation, still embedding", gen)
+                # replace all variants
                 final_html_body = re.sub(pat, img_tag, final_html_body, flags=re.I)
 
     # Products filtering by topic heuristics
@@ -315,6 +426,41 @@ def parse_llm_output(raw_body, topic, fallback_source_url, fallback_meta):
         pass
 
     return final_html_body, final_title, json_meta, cafes_html, products_html
+
+# deploy_all.py — inside product filtering logic (parse_llm_output or later)
+def filter_product_keywords_by_topic(keywords, topic):
+    topic_lower = topic.lower()
+    allowed = []
+    # small black/white list heuristic for 'fashion' domain
+    fashion_tokens = ["shoe","shoes","boot","boots","sneaker","sneakers","dress","coat","jacket","jean","jeans","bag","handbag","purse","belt","hat","shirt","pants","trouser","skirt"]
+    for kw in keywords:
+        k = kw.lower()
+        if topic_lower in ["fashion","k-beauty","k-cafe"]:  # adapt per topic family
+            if any(tok in k for tok in fashion_tokens) or topic_lower in k:
+                allowed.append(kw)
+        else:
+            # generic: allow if contains common product words
+            if any(x in k for x in ["earbud","headphone","keyboard","monitor","camera","blender","chair","mattress","shampoo","moisturizer"]):
+                allowed.append(kw)
+    return allowed
+
+# If allowed is empty, attempt re-extraction:
+def reextract_products_with_topic_constraint(content_text, topic, max_try=1):
+    api_key = os.getenv("OPENAI_API_KEY")
+    if not api_key or not openai:
+        return []
+    try:
+        prompt = (f"From the following content, extract up to 5 PHYSICAL purchasable product keywords strictly relevant to the topic '{topic}'. "
+                  "Return comma-separated English keywords only.\n\nContent:\n" + content_text[:3000])
+        client = openai.OpenAI(api_key=api_key)
+        resp = client.chat.completions.create(model="gpt-4o-mini", messages=[{"role":"user","content":prompt}], max_tokens=200)
+        kw_text = resp.choices[0].message.content
+        kws = [k.strip() for k in re.split(r'[,\n]+', kw_text) if k.strip()]
+        log("[DBG-PROD] re-extracted product keywords:", kws)
+        return kws
+    except Exception as e:
+        log("[DBG-PROD] reextract error", e)
+        return []
 
 # Fallback LLM generation if no robust source
 def fallback_generate_by_topic(topic, feed_titles):
