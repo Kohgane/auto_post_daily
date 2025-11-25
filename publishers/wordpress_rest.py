@@ -1,20 +1,48 @@
 # -*- coding: utf-8 -*-
 """
-publishers/wordpress_rest.py — enhanced WP REST publisher with robust media upload and fallback.
-Overwrite or merge upload_media_and_get_id and publish into your existing file.
+publishers/wordpress_rest.py — enhanced WP REST publisher with robust media upload and Cloudinary fallback.
+Copy/paste OVERWRITE your existing publishers/wordpress_rest.py (or merge the functions).
 """
 import os
 import requests
 import base64
 import json
 import time
+import mimetypes
+
+def cloudinary_upload_if_configured(image_url, r_content=None):
+    cloud_name = os.getenv("CLOUDINARY_CLOUD_NAME")
+    api_key = os.getenv("CLOUDINARY_API_KEY")
+    api_secret = os.getenv("CLOUDINARY_API_SECRET")
+    if not (cloud_name and api_key and api_secret):
+        print("[CLOUDINARY] credentials missing, skipping cloudinary fallback")
+        return None
+    try:
+        upload_url = f"https://api.cloudinary.com/v1_1/{cloud_name}/image/upload"
+        timestamp = int(time.time())
+        if r_content:
+            files = {"file": ("upload.jpg", r_content)}
+            payload = {"timestamp": str(timestamp)}
+            resp = requests.post(upload_url, data=payload, files=files, auth=(api_key, api_secret), timeout=30)
+        else:
+            payload = {"file": image_url, "timestamp": str(timestamp)}
+            resp = requests.post(upload_url, data=payload, auth=(api_key, api_secret), timeout=30)
+        if resp.status_code in (200,201):
+            j = resp.json()
+            url = j.get("secure_url") or j.get("url")
+            print(f"[CLOUDINARY] uploaded fallback url={url}")
+            return url
+        else:
+            print(f"[CLOUDINARY] upload failed status={resp.status_code} text={resp.text[:200]}")
+            return None
+    except Exception as e:
+        print(f"[CLOUDINARY] exception: {e}")
+        return None
 
 def upload_media_and_get_id(wp_site, wp_user, wp_app_password, image_url, filename=None):
     """
-    Attempts to upload a remote image to WordPress media library and returns media ID.
-    If WP upload fails and Cloudinary credentials are present, uploads to Cloudinary and returns URL (no ID).
-    If all fail, returns None and caller should still publish using external image URL.
-    Detailed logging included.
+    Download image, detect content-type, upload to WP media endpoint.
+    Returns media_id (int) on success, or Cloudinary URL string on fallback, or None.
     """
     try:
         if not image_url:
@@ -22,21 +50,22 @@ def upload_media_and_get_id(wp_site, wp_user, wp_app_password, image_url, filena
             return None
         print(f"[WP_MEDIA] Downloading image: {image_url}")
         r = requests.get(image_url, timeout=15, headers={'User-Agent':'Mozilla/5.0'})
-        if r.status_code != 200:
+        if r.status_code != 200 or not r.content:
             print(f"[WP_MEDIA] Failed to download image {image_url} status={r.status_code}")
-            # fallback: try cloudinary if creds exist
             return cloudinary_upload_if_configured(image_url, r_content=None)
         content = r.content
+        ctype = r.headers.get('content-type') or mimetypes.guess_type(image_url)[0] or "image/jpeg"
+        ext = mimetypes.guess_extension(ctype) or ".jpg"
         if not filename:
-            filename = f"img_{int(time.time())}.jpg"
+            filename = f"img_{int(time.time())}{ext}"
         media_endpoint = wp_site.rstrip("/") + "/wp-json/wp/v2/media"
-        auth = base64.b64encode((wp_user + ':' + wp_app_password).encode()).decode()
+        auth_header = base64.b64encode((wp_user + ':' + wp_app_password).encode()).decode()
         headers = {
             "Content-Disposition": f'attachment; filename="{filename}"',
-            "Authorization": f"Basic {auth}",
-            "Content-Type": "image/jpeg"
+            "Authorization": f"Basic {auth_header}",
+            "Content-Type": ctype
         }
-        print(f"[WP_MEDIA] Uploading to {media_endpoint} filename={filename} size={len(content)}")
+        print(f"[WP_MEDIA] Uploading to {media_endpoint} filename={filename} size={len(content)} ctype={ctype}")
         resp = requests.post(media_endpoint, headers=headers, data=content, timeout=30)
         print(f"[WP_MEDIA] upload response status={resp.status_code}")
         try:
@@ -56,59 +85,52 @@ def upload_media_and_get_id(wp_site, wp_user, wp_app_password, image_url, filena
         print(f"[WP_MEDIA] Exception uploading media: {e}")
         return cloudinary_upload_if_configured(image_url, r_content=None)
 
-def cloudinary_upload_if_configured(image_url, r_content=None):
-    """
-    Optional fallback: upload binary to Cloudinary (if credentials present).
-    Returns a URL string (not media ID) when successful, else None.
-    """
-    cloud_name = os.getenv("CLOUDINARY_CLOUD_NAME")
-    api_key = os.getenv("CLOUDINARY_API_KEY")
-    api_secret = os.getenv("CLOUDINARY_API_SECRET")
-    if not (cloud_name and api_key and api_secret):
-        print("[CLOUDINARY] credentials missing, skipping cloudinary fallback")
-        return None
-    try:
-        upload_url = f"https://api.cloudinary.com/v1_1/{cloud_name}/image/upload"
-        timestamp = int(time.time())
-        # if we have binary content, use it; else give Cloudinary the remote URL
-        data = {}
-        files = None
-        if r_content:
-            files = {"file": ("upload.jpg", r_content)}
-            payload = {"timestamp": str(timestamp)}
-            # unsigned/simple approach may be okay for quick fallback; else build signature
-            resp = requests.post(upload_url, data=payload, files=files, auth=(api_key, api_secret), timeout=30)
-        else:
-            payload = {"file": image_url, "timestamp": str(timestamp)}
-            resp = requests.post(upload_url, data=payload, auth=(api_key, api_secret), timeout=30)
-        if resp.status_code in (200,201):
-            j = resp.json()
-            url = j.get("secure_url") or j.get("url")
-            print(f"[CLOUDINARY] uploaded fallback url={url}")
-            return url
-        else:
-            print(f"[CLOUDINARY] upload failed status={resp.status_code} text={resp.text[:200]}")
-            return None
-    except Exception as e:
-        print(f"[CLOUDINARY] exception: {e}")
-        return None
+def ensure_featured_media(wp_site, wp_user, wp_app_password, image_url):
+    res = upload_media_and_get_id(wp_site, wp_user, wp_app_password, image_url)
+    if isinstance(res, int):
+        return res
+    if isinstance(res, str) and res.startswith("http"):
+        try:
+            print("[WP_MEDIA] Re-downloading cloudinary URL to get media id:", res)
+            r = requests.get(res, timeout=15, headers={'User-Agent':'Mozilla/5.0'})
+            if r.status_code == 200 and r.content:
+                content = r.content
+                ctype = r.headers.get('content-type') or "image/jpeg"
+                ext = mimetypes.guess_extension(ctype) or ".jpg"
+                filename = f"img_{int(time.time())}{ext}"
+                media_endpoint = wp_site.rstrip("/") + "/wp-json/wp/v2/media"
+                auth_header = base64.b64encode((wp_user + ':' + wp_app_password).encode()).decode()
+                headers = {
+                    "Content-Disposition": f'attachment; filename="{filename}"',
+                    "Authorization": f"Basic {auth_header}",
+                    "Content-Type": ctype
+                }
+                resp = requests.post(media_endpoint, headers=headers, data=content, timeout=30)
+                try:
+                    j = resp.json()
+                except Exception:
+                    j = {}
+                if resp.status_code in (200,201):
+                    media_id = j.get("id")
+                    print("[WP_MEDIA] Uploaded cloudinary image to WP id=", media_id)
+                    return media_id
+                else:
+                    print("[WP_MEDIA] WP upload of cloudinary image failed", resp.status_code, resp.text[:300])
+        except Exception as e:
+            print("[WP_MEDIA] Exception re-downloading cloudinary:", e)
+    return None
 
 def publish(wp_site, wp_user, wp_app_password, title, html, hero_image_url=None, slug=None, categories=None):
     """
-    Publish wrapper. If hero_image_url uploads to WP media and returns id, attach as featured_media.
-    If cloudinary fallback returned URL string, we set featured_media not set (but HTML contains image URL).
+    Publish wrapper: tries to attach featured_media (ID) if possible.
+    Returns result dict with 'link' and debug info.
     """
     result = {"link":"-"}
     try:
         featured_id = None
-        featured_url = None
         if hero_image_url:
-            upload_res = upload_media_and_get_id(wp_site, wp_user, wp_app_password, hero_image_url)
-            # upload_res may be int (media ID) or str (cloudinary URL) or None
-            if isinstance(upload_res, int):
-                featured_id = upload_res
-            elif isinstance(upload_res, str):
-                featured_url = upload_res
+            # try to ensure media id (WP preferred, Cloudinary fallback)
+            featured_id = ensure_featured_media(wp_site, wp_user, wp_app_password, hero_image_url)
         data = {
             "title": title,
             "content": html,
@@ -134,14 +156,8 @@ def publish(wp_site, wp_user, wp_app_password, title, html, hero_image_url=None,
             result["id"] = j.get("id")
             result["response"] = j
             print(f"[WP_PUBLISH] Published: {result['link']}")
-            # If we used featured_url (cloudinary), optionally update post meta to set thumbnail HTML or featured_media via media endpoint
-            if featured_url and result.get("id"):
-                try:
-                    post_id = result["id"]
-                    # set _thumbnail_id is only possible with media id; otherwise embed image in content already
-                    print(f"[WP_PUBLISH] Note: used external featured_url (no media id) - featured image not attached as media id")
-                except Exception as e:
-                    print("[WP_PUBLISH] post-update error", e)
+            if featured_id is None:
+                print("[WP_PUBLISH] Note: no featured_media id assigned (used external image URL)")
         else:
             print(f"[WP_PUBLISH] Publish failed status={resp.status_code} body={resp.text[:400]}")
             result["error"] = resp.text
