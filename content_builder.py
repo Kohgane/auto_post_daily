@@ -1,26 +1,19 @@
 from jinja2 import Template
 
-def build_post(data, template_path="templates/post_template.html"):
+class ContentBuilder:
     """
-    Builds the post content using Jinja2 templates.
-
-    Args:
-        data (dict): The data containing article, product, and metadata.
-        template_path (str): Path to the Jinja2 template file.
-
-    Returns:
-        str: Rendered HTML content.
+    Builds content dynamically using Jinja2 templates.
     """
-    with open(template_path, 'r') as file:
-        template = Template(file.read())
-    return template.render(data)
+    def __init__(self, template_path):
+        self.template_path = template_path
 
-# Example
-if __name__ == "__main__":
-    test_data = {
-        "title": "Sample Post",
-        "content": "This is a sample content for the blog post.",
-        "products": [{"name": "Sample Product", "price": "$10.99", "link": "#"}],
-    }
-    html = build_post(test_data)
-    print(html)
+    def load_template(self):
+        with open(self.template_path, 'r') as file:
+            return Template(file.read())
+
+    def build(self, data):
+        """
+        Build the content based on the provided data and template.
+        """
+        template = self.load_template()
+        return template.render(data)
