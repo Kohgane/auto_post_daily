@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """
-deploy_all.py — V6.1 patched (syntax-fix for f-strings)
-Overwrite existing deploy_all.py with this file for copy/paste.
-Run local dry-run first: APPLY=false
+deploy_all.py — V6.1 Debug-Fallback patch
+Replace your current deploy_all.py with this file (copy & paste).
+Run with APPLY=false locally first.
 """
 import os
 import sys
@@ -15,7 +15,7 @@ from urllib.parse import quote_plus
 from bs4 import BeautifulSoup as BS
 from slugify import slugify
 
-# Optional libs (best-effort imports)
+# Best-effort imports
 try:
     import openai
     import trafilatura
@@ -25,16 +25,14 @@ try:
 except Exception:
     openai = trafilatura = requests = feedparser = UserAgent = None
 
-# -------------------------
 # CONFIG
 TOPICS = [
     "k-beauty","k-cafe","fashion","book","music","movie",
     "blockchain","economy","it/tech","global_affairs","coffee",
     "photo","travel","health","self_improvement"
 ]
-MIN_HTML_TEXT_LEN = int(os.getenv("MIN_HTML_TEXT_LEN", "900"))
-IMAGE_PLACEHOLDERS = ["[IMAGE_1]", "[IMAGE_2]", "[IMAGE_3]"]
-# -------------------------
+MIN_HTML_TEXT_LEN = int(os.getenv("MIN_HTML_TEXT_LEN", "600"))  # lowered to be more permissive
+MAX_FEED_ENTRIES = 8
 
 def log(*args, **kwargs):
     try:
@@ -57,315 +55,425 @@ def clean_title(title):
     title = title.split("\n")[0]
     return title.replace('"', '').replace("'", "").strip()
 
-# --- Rotation with debug & optional simulation offset ---
 def today_topic():
-    # Optional rotation offset for local testing: specify ROTATION_OFFSET (days)
     offset_env = os.getenv("ROTATION_OFFSET")
     try:
         offset = int(offset_env) if offset_env is not None else 0
     except:
         offset = 0
-    # Use UTC day index to avoid local TZ surprises
     day_index = int((time.time() + offset * 86400) / 86400)
     idx = day_index % len(TOPICS)
-    log(f"Rotation debug: now_ts={int(time.time())} offset_days={offset} day_index={day_index} idx={idx} topic={TOPICS[idx]}")
+    log("Rotation debug:", "ts=", int(time.time()), "offset_days=", offset, "day_index=", day_index, "idx=", idx, "topic=", TOPICS[idx])
     return TOPICS[idx]
 
 def get_feed_url_for_topic(topic):
     q = quote_plus(f"{topic} when:1d")
     return f"https://news.google.com/rss/search?q={q}&hl=en-US&gl=US&ceid=US:en"
 
-def find_source_url_smart(html_raw, topic, max_entries=5):
-    """
-    Improved: iterate top N feed entries for topic and return the best candidate link.
-    Returns (best_entry_link, feed_entries_list) where feed_entries_list is list of feedparser entries tried.
-    """
-    # 1) Try anchors in provided html first (as before)
-    try:
-        soup = BS(html_raw or "", "html.parser")
-        candidates = [a['href'] for a in soup.find_all("a", href=True)
-                      if a['href'].startswith("http") and len(a['href']) > 30
-                      and not any(x in a['href'] for x in ["google", "facebook", "twitter", "wp-json"])]
-        if candidates:
-            sel = max(candidates, key=len)
-            log("find_source_url: from anchors ->", sel)
-            return sel, []
-    except Exception as e:
-        log("find_source anchor error", e)
-
-    # 2) Use feedparser and try top N entries
-    tried_entries = []
+# --- improved source finding & extraction ---
+def fetch_feed_entries(topic, max_entries=MAX_FEED_ENTRIES):
+    if not feedparser:
+        log("feedparser not installed")
+        return []
     try:
         feed = feedparser.parse(get_feed_url_for_topic(topic))
         entries = getattr(feed, "entries", [])[:max_entries]
-        for e in entries:
-            link = getattr(e, "link", None) or getattr(e, "id", None)
-            if link:
-                tried_entries.append(e)
-        if tried_entries:
-            # return first candidate link (we'll validate/extract later)
-            log(f"find_source_url: found {len(tried_entries)} feed entries for topic")
-            return getattr(tried_entries[0], "link", None), tried_entries
+        log("Fetched feed entries:", len(entries))
+        return entries
     except Exception as e:
-        log("find_source feedparser error", e)
+        log("feedparser parse error", e)
+        return []
 
-    return None, []
-    
-def fetch_and_extract_text(source_url_or_entry, prefer_trafilatura=True):
+def fetch_and_extract_text(item):
     """
-    Accept either a source_url string OR a feedparser entry object.
-    Tries multiple strategies:
-      - If feed entry provided and has content/summary, use it as fallback.
-      - If trafilatura available, use it on entry.link or source_url.
-      - Fetch HTML page and attempt to extract <article> or longest <p> block.
-    Returns (text, used_url, meta_dict) where meta_dict may include 'og_image' etc.
+    Accept either feed entry (object) or URL string.
+    Returns (text, used_url, meta)
+    meta may contain og_image and source_title
     """
-    entry = None
-    source_url = None
     meta = {"og_image": None, "source_title": None}
-    if hasattr(source_url_or_entry, "get"):  # likely a feed entry
-        entry = source_url_or_entry
-        source_url = getattr(entry, "link", None) or getattr(entry, "id", None)
+    entry = None
+    url = None
+    if hasattr(item, "get"):  # probable feed entry
+        entry = item
+        url = getattr(entry, "link", None) or getattr(entry, "id", None)
         meta["source_title"] = getattr(entry, "title", None)
-        # try entry.summary or content first
         summary = getattr(entry, "summary", None) or ""
-        if summary and len(summary) > 200:
-            # simple cleanup
+        if summary and len(BS(summary, "html.parser").get_text()) > 200:
             txt = BS(summary, "html.parser").get_text(separator="\n", strip=True)
-            log("fetch_and_extract_text: used feed entry summary, len=", len(txt))
-            return txt, source_url, meta
+            log("Using feed entry.summary len=", len(txt))
+            return txt, url, meta
 
-    if isinstance(source_url_or_entry, str):
-        source_url = source_url_or_entry
+    if isinstance(item, str):
+        url = item
 
-    if not source_url:
+    if not url:
         return "", None, meta
 
-    # prefer trafilatura
-    if prefer_trafilatura and trafilatura:
+    # try trafilatura
+    if trafilatura:
         try:
-            raw = trafilatura.fetch_url(source_url, timeout=20)
+            raw = trafilatura.fetch_url(url, timeout=20)
             if raw:
                 txt = trafilatura.extract(raw, include_comments=False)
                 if txt and len(txt) > 200:
-                    # try to find og image too
+                    # try to find og:image from raw HTML
                     try:
                         soup = BS(raw, "html.parser")
                         og = soup.find("meta", property="og:image")
                         if og and og.get("content"):
                             meta["og_image"] = og.get("content")
-                    except:
+                    except Exception:
                         pass
-                    log("fetch_and_extract_text: trafilatura success len=", len(txt))
-                    return txt, source_url, meta
+                    log("trafilatura extracted len=", len(txt))
+                    return txt, url, meta
         except Exception as e:
-            log("trafilatura fetch error", e)
+            log("trafilatura error", e)
 
-    # fallback: HTTP fetch + parse
+    # fallback: fetch HTML and parse
     try:
-        r = requests.get(source_url, headers=get_random_header(), timeout=12)
-        if r.status_code == 200:
-            soup = BS(r.text, "html.parser")
-            # og:image
-            try:
-                og = soup.find("meta", property="og:image") or soup.find("meta", attrs={"name":"og:image"})
-                if og and og.get("content"):
-                    meta["og_image"] = og.get("content")
-            except:
-                pass
-            # prefer <article> or <main>
-            article = soup.find("article") or soup.find("main")
-            if article:
-                txt = article.get_text(separator="\n", strip=True)
-                log("fetch_and_extract_text: extracted from article/main len=", len(txt))
-                return txt, source_url, meta
-            # otherwise take longest contiguous p-block group
-            ps = [p.get_text() for p in soup.find_all("p")]
-            if ps:
-                # join and return
-                text = "\n\n".join(ps)
-                log("fetch_and_extract_text: extracted p-tags len=", len(text))
-                return text, source_url, meta
-    except Exception as e:
-        log("fetch_and_extract_text error", e)
-
-    # last resort: return entry.title if present
-    if entry:
-        title_text = getattr(entry, "title", "") or ""
-        return title_text, source_url, meta
-
-    return "", source_url, meta
-
-def find_og_image(source_url):
-    if not source_url:
-        return None
-    try:
-        r = requests.get(source_url, headers=get_random_header(), timeout=10)
+        r = requests.get(url, headers=get_random_header(), timeout=12)
         if r.status_code == 200:
             soup = BS(r.text, "html.parser")
             og = soup.find("meta", property="og:image") or soup.find("meta", attrs={"name":"og:image"})
             if og and og.get("content"):
-                return og.get("content")
+                meta["og_image"] = og.get("content")
+            article = soup.find("article") or soup.find("main")
+            if article:
+                txt = article.get_text(separator="\n", strip=True)
+                log("Extracted article/main len=", len(txt))
+                return txt, url, meta
+            # fallback: longest p group
+            ps = [p.get_text() for p in soup.find_all("p")]
+            if ps:
+                text = "\n\n".join(ps)
+                log("Extracted from p-tags len=", len(text))
+                return text, url, meta
     except Exception as e:
-        log("find_og_image error", e)
-    return None
+        log("HTTP fetch error", e)
 
+    # last resort: use entry.title if available
+    if entry:
+        title_text = getattr(entry, "title", "") or ""
+        return title_text, url, meta
+
+    return "", url, meta
+
+# --- parse LLM output helper (robust) ---
+def parse_llm_output(raw_body, topic, fallback_source_url, fallback_meta):
+    """
+    Parse raw LLM output:
+    - extract final JSON block (fenced ```json ... ``` or last {...} containing title_ko)
+    - remove JSON block from body
+    - replace [AD], strip markdown markers, convert Chapter -> h3, wrap paragraphs
+    - replace [IMAGE_*] placeholders with generated images
+    - build products_html and cafes_html from json_meta
+    Returns (final_html, final_title, used_source_url)
+    """
+    if not raw_body:
+        raw_body = ""
+
+    # Extract JSON metadata
+    json_meta = {}
+    # try fenced block first
+    m = re.search(r"```json\s*(\{.*?\})\s*```", raw_body, flags=re.S)
+    if m:
+        try:
+            json_meta = json.loads(m.group(1))
+            raw_body = raw_body.replace(m.group(0), "")
+        except Exception as e:
+            log("JSON parse error (fenced):", e)
+            json_meta = {}
+    else:
+        # try last {...} block that contains title_ko
+        blocks = re.findall(r"\{(?:[^{}]*|\{[^{}]*\})*\}", raw_body, flags=re.S)
+        for b in reversed(blocks):
+            if '"title_ko"' in b or '"product_keywords"' in b:
+                try:
+                    json_meta = json.loads(b)
+                    raw_body = raw_body.replace(b, "")
+                    break
+                except Exception:
+                    continue
+
+    # Post-process body text
+    body = raw_body
+    body = re.sub(r'\[AD\]', "<div class='ad-placeholder' style='text-align:center;margin:20px 0;color:#999;'>- ADVERTISEMENT -</div>", body, flags=re.I)
+    body = re.sub(r'^\s*#{1,6}\s*', '', body, flags=re.M)
+    body = re.sub(r'^(Chapter\s+\d+[:\-–]\s*)(.+)$', lambda m: "<h3>" + m.group(2).strip() + "</h3>", body, flags=re.I|re.M)
+
+    paragraphs = [p.strip() for p in re.split(r'\n{2,}', body) if p.strip()]
+    html_chunks = []
+    for p in paragraphs:
+        if re.match(r'^\s*<h3', p, flags=re.I) or p.strip().startswith("<div") or p.strip().startswith("<img"):
+            html_chunks.append(p)
+        else:
+            safe = BS(p, "html.parser").get_text()
+            html_chunks.append("<p>" + safe + "</p>")
+    final_html_body = "\n".join(html_chunks)
+
+    # Replace image placeholders
+    for i in range(1, 4):
+        patterns = [fr'\[IMAGE_{i}\]', fr'\[IMAGE-{i}\]', fr'\[IMAGE {i}\]', fr'\[image_{i}\]', fr'\[image-{i}\]']
+        for pat in patterns:
+            if re.search(pat, final_html_body, flags=re.I):
+                seed = None
+                try:
+                    seed = (json_meta.get("product_keywords", [])[i-1]) if json_meta.get("product_keywords") else None
+                except:
+                    seed = None
+                if not seed:
+                    seed = topic
+                img_url = generate_ai_image(seed)
+                img_tag = "<div style='text-align:center;margin:16px 0;'><img src='" + img_url + "' alt='" + seed + "' style='width:100%;max-width:800px;border-radius:8px;'></div>"
+                final_html_body = re.sub(pat, img_tag, final_html_body, flags=re.I)
+
+    # Build products_html and cafes_html
+    products_html = ""
+    cafes_html = ""
+    if json_meta.get("product_keywords"):
+        parts = []
+        parts.append("<div style='margin-top:40px;padding-top:20px;border-top:2px dashed #eee;'><h3 style='text-align:center;'>🛒 Recommended Products</h3>")
+        for kw in json_meta.get("product_keywords", [])[:5]:
+            enc = quote_plus(kw)
+            img = generate_ai_image(kw)
+            coupang_link = "https://www.coupang.com/np/search?component=&q=" + enc
+            amazon_link = "https://www.amazon.com/s?k=" + enc
+            parts.append("<div style='text-align:center;margin:18px 0;'>")
+            parts.append("<a href='" + coupang_link + "' target='_blank'><img src='" + img + "' style='width:80%;max-width:300px;border-radius:8px;'></a>")
+            parts.append("<div><b>" + BS(kw, "html.parser").get_text() + "</b></div>")
+            parts.append("<div style='margin-top:6px;'><a href='" + coupang_link + "' target='_blank' style='color:#e61e25;'>Buy (Coupang)</a> &nbsp;")
+            parts.append("<a href='" + amazon_link + "' target='_blank' style='color:#ff9900;'>Buy (Amazon)</a></div>")
+            parts.append("</div>")
+        parts.append("</div>")
+        products_html = "\n".join(parts)
+
+    if json_meta.get("recommended_cafes"):
+        parts = []
+        parts.append("<div style='margin-top:40px;padding-top:20px;border-top:2px dashed #eee;'><h3 style='text-align:center;'>📍 Recommended Cafes</h3>")
+        for cafe in json_meta.get("recommended_cafes", [])[:5]:
+            name = cafe.get("name","").strip()
+            addr = cafe.get("address","")
+            maps = cafe.get("maps_link","")
+            note = cafe.get("note","")
+            parts.append("<div style='text-align:center;margin:12px 0;'>")
+            parts.append("<b>" + BS(name, "html.parser").get_text() + "</b><br>")
+            if note:
+                parts.append("<div style='font-size:0.95em;color:#555;margin-top:6px;'>" + BS(note, "html.parser").get_text() + "</div>")
+            if addr:
+                parts.append("<div style='font-size:0.9em;color:#666;'>" + addr + "</div>")
+            if maps:
+                parts.append("<div><a href='" + maps + "' target='_blank'>View on map</a></div>")
+            parts.append("</div>")
+        parts.append("</div>")
+        cafes_html = "\n".join(parts)
+
+    # Choose title
+    title = None
+    if json_meta.get("title_ko"):
+        title = json_meta.get("title_ko")
+    else:
+        title = None
+
+    return final_html_body, title, json_meta, cafes_html, products_html
+
+# --- small utility: ensure we always produce at least some content ---
+def fallback_generate_by_topic(topic, feed_titles):
+    """
+    If we can't extract, ask OpenAI to produce a safe but substantial article using topic+feed_titles.
+    Returns raw_body (string).
+    """
+    api_key = os.getenv("OPENAI_API_KEY")
+    if not api_key or not openai:
+        # produce simple template
+        header = "Generated summary for topic: " + topic + "\n\n"
+        for t in feed_titles[:5]:
+            header += "- " + t + "\n"
+        header += "\nThis is an automatically generated summary due to missing source content."
+        return header
+    try:
+        prompt = ("Using the following topic and headlines, write a detailed blog article (English summary + Korean deep-dive). "
+                  "Insert placeholders [IMAGE_1],[IMAGE_2],[IMAGE_3] and at the end include a JSON block with title_ko, recommended_cafes (if applicable), and product_keywords. "
+                  "Tone: friendly professional. Headlines:\n" + "\n".join(feed_titles[:8]) + "\n\nTopic: " + topic)
+        client = openai.OpenAI(api_key=api_key)
+        resp = client.chat.completions.create(model="gpt-4o-mini", messages=[{"role":"user","content":prompt}], max_tokens=4500)
+        return resp.choices[0].message.content
+    except Exception as e:
+        log("fallback_generate_by_topic error", e)
+        return "Auto-generated summary for " + topic
+
+# --- generate image helper ---
 def generate_ai_image(prompt_text):
     safe = quote_plus(prompt_text)
-    return f"https://image.pollinations.ai/prompt/{safe}%20high%20quality%20realistic%204k%20{random.randint(1,9999)}"
+    return "https://image.pollinations.ai/prompt/" + safe + "%20high%20quality%20realistic%204k%20" + str(random.randint(1,9999))
 
-# -------------------------
-# LLM interaction + robust postprocessing
+# --- MAIN regeneration flow (improved using above helpers) ---
 def regenerate_content_v6(current_html, topic):
-    """
-    Improved workflow:
-    1) Get feed entries list for topic
-    2) For each entry, attempt to extract text; choose the best (longest) candidate that meets MIN_HTML_TEXT_LEN
-    3) If none meet threshold, use the longest available candidate (and mark source_insufficient=True)
-    4) If still empty, call LLM with topic + feed titles to generate rich article (but mark as 'generated without full source')
-    """
-    # 1) get feed entries list
-    _, feed_entries = find_source_url_smart(current_html, topic, max_entries=8)
+    # 1) fetch feed entries
+    entries = fetch_feed_entries(topic, max_entries=MAX_FEED_ENTRIES)
+    candidates = []
+    feed_titles = []
+    for e in entries:
+        try:
+            txt, url, meta = fetch_and_extract_text(e)
+            if txt:
+                candidates.append((len(txt), txt, url, meta))
+            feed_titles.append(getattr(e, "title", "") or "")
+        except Exception as ex:
+            log("entry extract exception", ex)
+
+    # also check anchors from current_html
+    try:
+        soup = BS(current_html or "", "html.parser")
+        anchors = [a['href'] for a in soup.find_all("a", href=True) if a['href'].startswith("http")]
+        for a in anchors[:3]:
+            try:
+                txt, url, meta = fetch_and_extract_text(a)
+                if txt:
+                    candidates.append((len(txt), txt, url, meta))
+            except Exception:
+                pass
+    except Exception:
+        pass
+
+    # choose best candidate
+    candidates.sort(reverse=True, key=lambda x: x[0])
+    best_len = 0
     best_text = ""
     best_url = None
     best_meta = {}
-    candidates = []
-
-    # Try each feed entry to extract text
-    for entry in feed_entries:
-        try:
-            txt, used_url, meta = fetch_and_extract_text(entry)
-            if txt:
-                candidates.append((len(txt), txt, used_url, meta))
-        except Exception as e:
-            log("error extracting entry", e)
-
-    # also try if any anchor in current_html provided a URL
-    anchor_link, _ = find_source_url_smart(current_html, topic, max_entries=0)
-    if anchor_link:
-        try:
-            txt, used_url, meta = fetch_and_extract_text(anchor_link)
-            if txt:
-                candidates.append((len(txt), txt, used_url, meta))
-        except Exception as e:
-            log("anchor extraction error", e)
-
-    # choose best candidate by length
-    candidates.sort(reverse=True, key=lambda x: x[0])
     if candidates:
         best_len, best_text, best_url, best_meta = candidates[0]
-        log(f"regenerate_content_v6: best candidate len={best_len} url={best_url}")
+        log("Best candidate chosen len=", best_len, "url=", best_url)
     else:
-        best_text = ""
-        best_url = None
-        best_meta = {}
+        log("No candidates extracted from feed entries/anchors")
 
     source_insufficient = False
-    if not best_text or len(best_text) < MIN_HTML_TEXT_LEN:
+    if not best_text or best_len < MIN_HTML_TEXT_LEN:
         source_insufficient = True
-        log("regenerate_content_v6: no candidate met MIN_HTML_TEXT_LEN. best_len=", len(best_text or ""))
+        log("Source insufficient: best_len=", best_len, "MIN_HTML_TEXT_LEN=", MIN_HTML_TEXT_LEN)
 
-    # If source insufficient, prepare fallback content to pass to LLM:
-    # build a short 'context' from feed entry titles and/or page title
-    feed_titles = [getattr(e, "title", "") for e in (feed_entries or [])][:5]
-    context = "\n".join([t for t in feed_titles if t])
+    # If insufficient, force fallback generation using feed_titles
     if source_insufficient:
-        # attempt to use the best_text (if any) plus titles and topic to let LLM generate a deep article
-        log("regenerate_content_v6: will attempt LLM generation despite limited source")
-        base_source_for_llm = (best_text[:1000] + "\n\n" + context) if best_text else context
+        raw_body = fallback_generate_by_topic(topic, feed_titles)
+        # record that fallback generation used
+        generated_flag = True
     else:
-        base_source_for_llm = best_text
+        # attempt to call LLM to produce final article using best_text as source
+        api_key = os.getenv("OPENAI_API_KEY")
+        if not api_key or not openai:
+            raw_body = best_text
+            generated_flag = False
+        else:
+            article_prompt = ("You are an expert writer. Using the SOURCE provided, produce an HTML fragment "
+                              "with placeholders [IMAGE_1],[IMAGE_2],[IMAGE_3], and at the end include a JSON block (```json {...}```) "
+                              "with title_ko, recommended_cafes, product_keywords. Tone: friendly professional.\n\nSOURCE:\n" + best_text[:12000])
+            try:
+                client = openai.OpenAI(api_key=api_key)
+                art_resp = client.chat.completions.create(model="gpt-4o-mini", messages=[{"role":"user","content":article_prompt}], max_tokens=6000)
+                raw_body = art_resp.choices[0].message.content or ""
+                generated_flag = True
+            except Exception as e:
+                log("LLM article generation error", e)
+                raw_body = best_text or fallback_generate_by_topic(topic, feed_titles)
+                generated_flag = True
 
-    # If OpenAI not configured, return minimal artifact
-    api_key = os.getenv("OPENAI_API_KEY")
-    if not api_key or not openai:
-        log("OpenAI not configured. returning minimal html")
-        final_html = f"<div><p>{BS(best_text or context or 'No content','html.parser').get_text()[:1200]}</p></div>"
-        if best_url:
-            final_html += f"<div>Source: <a href='{best_url}' target='_blank'>{best_url}</a></div>"
-        return final_html, clean_title(best_meta.get("source_title") if best_meta else None), best_url
+    # parse raw_body to final html
+    final_body, title_from_json, json_meta, cafes_html, products_html = parse_llm_output(raw_body, topic, best_url, best_meta)
+    # choose title fallback order
+    new_title = None
+    if title_from_json:
+        new_title = title_from_json
+        title_source = "json"
+    elif best_meta.get("source_title"):
+        new_title = best_meta.get("source_title")
+        title_source = "feed_title"
+    else:
+        # ask OpenAI for short Korean title if possible
+        api_key = os.getenv("OPENAI_API_KEY")
+        if api_key and openai:
+            try:
+                client = openai.OpenAI(api_key=api_key)
+                t_resp = client.chat.completions.create(model="gpt-4o-mini", messages=[{"role":"user","content":"Produce ONLY a concise Korean title for the following content:\n\n" + (final_body[:2000] if final_body else topic)}], max_tokens=40)
+                new_title = clean_title(t_resp.choices[0].message.content)
+                title_source = "openai_fallback"
+            except Exception as e:
+                log("openai title fallback error", e)
+                new_title = clean_title(None)
+                title_source = "default"
+        else:
+            new_title = clean_title(None)
+            title_source = "default"
 
-    # build LLM prompt (same strict format as before) but include a note if source is limited
-    notice = ""
-    if source_insufficient:
-        notice = ("<!-- NOTE: source material was insufficient. The following article is generated using available headlines/context. "
-                  "Verify facts before publishing. -->\n")
+    log("Title chosen from:", title_source, "title=", new_title)
 
-    article_prompt = f"""
-You are an expert content writer. Using the SOURCE provided, generate a MASSIVE, deep-dive blog post in English (aim ~3000-4000 words in the main English summary) and then a Korean deep-dive translation section. STRICT RULES:
-- OUTPUT ONLY valid HTML fragments (no markdown tokens like '#' or triple backticks as part of HTML).
-- Insert EXACT placeholders: [IMAGE_1], [IMAGE_2], [IMAGE_3] where images should appear.
-- Insert token [AD] where an ad/section break should be (we will replace later).
-- At the VERY END, include a JSON object inside a triple-backtick fenced block (```json ... ```). The JSON must be exactly:
-  {{
-    "title_ko": "<Korean title>",
-    "recommended_cafes": [ {{ "name": "...", "address": "...", "maps_link": "..." }} ], 
-    "product_keywords": ["..."]
-  }}
-- For topics 'k-cafe' or 'travel', include a 'Recommended cafes' subsection in English with 3 cafes (name, 1-line note, address if available).
-- Tone: professional yet friendly in Korean (use ~해요 style).
-- Do not include extraneous commentary or anything outside the HTML fragment and the final JSON block.
+    # Compose final HTML: include debug banner at top so artifact shows what happened
+    dbg_lines = []
+    dbg_lines.append("Topic: " + topic)
+    dbg_lines.append("Chosen source url: " + (best_url or "None"))
+    dbg_lines.append("Source insufficient: " + str(source_insufficient))
+    dbg_lines.append("Title source: " + title_source)
+    dbg_banner = "<div style='border:2px solid #888;padding:8px;margin-bottom:12px;background:#f7f7f7;font-size:0.9em;'>" + "<br>".join([BS(x, "html.parser").get_text() for x in dbg_lines]) + "</div>"
 
-CONTEXT (may be short):
-{base_source_for_llm}
-"""
-    try:
-        client = openai.OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
-        art_resp = client.chat.completions.create(model="gpt-4o-mini", messages=[{"role":"user","content":article_prompt}], max_tokens=6000)
-        raw_body = art_resp.choices[0].message.content
-        log("LLM returned length:", len(raw_body or ""))
-    except Exception as e:
-        log("LLM generation failed", e)
-        # fallback: return the best_text raw
-        final_html = f"<div><p>{BS(best_text or context or 'No content','html.parser').get_text()[:1500]}</p></div>"
-        if best_url:
-            final_html += f"<div>Source: <a href='{best_url}' target='_blank'>{best_url}</a></div>"
-        return final_html, clean_title(best_meta.get("source_title") if best_meta else None), best_url
+    out_html = dbg_banner + final_body
+    if cafes_html:
+        out_html += cafes_html
+    if products_html:
+        out_html += products_html
+    if best_url:
+        out_html += "<div style='margin-top:10px;font-size:0.85em;color:#666;'>Source: <a href='" + best_url + "' target='_blank'>" + best_url + "</a></div>"
 
-    # reuse the existing postprocessing pipeline (json extraction, placeholder replacement etc.)
-    # call helper function that was previously implemented to parse raw_body -> final_html, title, etc.
-    # For brevity, assume we call parse_llm_output(raw_body, topic, best_url, best_meta)
-    try:
-        final_html, new_title, used_source = parse_llm_output(raw_body, topic, best_url, best_meta)
-        # annotate if generated without robust source
-        if source_insufficient:
-            final_html = ("<div style='border:2px solid #fdd; padding:10px; margin-bottom:12px; color:#900;'>"
-                          "<b>Note:</b> Source material was limited; article generated from topic/context — please verify factual accuracy.</div>") + final_html
-        return final_html, new_title, used_source
-    except Exception as e:
-        log("parse_llm_output failed", e)
-        # fallback simple
-        return f"<div><p>{BS(best_text or context or 'No content','html.parser').get_text()[:1500]}</p></div>", clean_title(best_meta.get("source_title") if best_meta else None), best_url
-# -------------------------
-# Main orchestration
+    return out_html, new_title, best_url
+
+# --- MAIN ---
 def main():
     errors = []
     logs = []
     wp_link = blog_link = "-"
-    print("!!! deploy_all.py (V6.1 patched) STARTED !!!")
+    print("!!! deploy_all.py (V6.1 debug-fallback) STARTED !!!")
     try:
-        # category selection
         env_cat = os.getenv("CATEGORY", "auto").strip()
         if env_cat == "auto":
             topic = today_topic()
         else:
             topic = env_cat if env_cat in TOPICS else today_topic()
-        logs.append(f"Topic: {topic}")
-        # build post stub
+        logs.append("Topic: " + topic)
+
         try:
             from content.generators import build_post
             post = build_post(topic, {}) or {}
         except Exception:
-            post = {"title":"", "html":""}
+            post = {"title": "", "html": ""}
+
         new_html, new_title, source_url = regenerate_content_v6(post.get("html",""), topic)
-        logs.append(f"Title: {new_title}")
+        logs.append("Title: " + (new_title or ""))
         # hero image
-        hero_img = find_og_image(source_url) or generate_ai_image(topic)
+        hero_img = None
+        try:
+            hero_img = None
+            if source_url:
+                hero_img = None
+                # attempt OG image find via HTTP
+                try:
+                    r = requests.get(source_url, headers=get_random_header(), timeout=10)
+                    if r.status_code == 200:
+                        soup = BS(r.text, "html.parser")
+                        og = soup.find("meta", property="og:image") or soup.find("meta", attrs={"name":"og:image"})
+                        if og and og.get("content"):
+                            hero_img = og.get("content")
+                except Exception as e:
+                    log("hero image HTTP check error", e)
+            if not hero_img:
+                hero_img = generate_ai_image(topic)
+        except Exception as e:
+            log("hero image selection error", e)
+            hero_img = generate_ai_image(topic)
+
         hero_link = source_url if source_url and source_url.startswith("http") else "#"
-        hero_html = f"<div style='margin-bottom:20px;'><a href='{hero_link}' target='_blank'><img src='{hero_img}' alt='hero' style='width:100%;border-radius:12px;'></a></div>"
+        hero_html = "<div style='margin-bottom:20px;'><a href='" + hero_link + "' target='_blank'><img src='" + hero_img + "' alt='hero' style='width:100%;border-radius:12px;'></a></div>"
         post_html = hero_html + new_html
-        post_title = new_title or post.get("title") or topic
-        # strip scripts if util exists
+        post_title = (new_title or post.get("title") or topic)
+
+        # Strip scripts if util exists
         try:
             from utils.html_sanitize import strip_scripts
             post_html = strip_scripts(post_html)
@@ -377,16 +485,15 @@ def main():
         slug = slugify(post_title, allow_unicode=True)[:120]
         out_dir = "out"
         os.makedirs(out_dir, exist_ok=True)
-        filename = os.path.join(out_dir, f"{slug or 'post'}.html")
+        filename = os.path.join(out_dir, (slug or "post") + ".html")
         with open(filename, "w", encoding="utf-8") as f:
-            f.write(f"<!-- Title: {post_title} -->\n")
+            f.write("<!-- Title: " + post_title + " -->\n")
             f.write(post_html)
-        logs.append(f"Generated artifact: {filename}")
+        logs.append("Generated artifact: " + filename)
 
         if not apply_flag:
             logs.append("APPLY=false -> dry-run, skipping publish")
         else:
-            # publish to WP
             try:
                 wp_site = os.getenv("WP_SITE_URL")
                 if wp_site:
@@ -397,20 +504,20 @@ def main():
                     from publishers.wordpress_rest import publish as wp_publish
                     res = wp_publish(wp_site, wp_user, wp_app, post_title, post_html, hero_image_url=hero_img, slug=slug, categories=cat_ids)
                     wp_link = res.get("link","-")
-                    logs.append(f"WP: {wp_link}")
+                    logs.append("WP: " + wp_link)
             except Exception as e:
-                errors.append(f"WP publish error: {e}")
+                errors.append("WP publish error: " + str(e))
                 logs.append(traceback.format_exc())
-            # publish to Blogger if configured
+
             try:
                 bid = os.getenv("BLOGGER_BLOG_ID")
                 if bid:
                     from publishers.blogger_v3 import publish as blogger_publish
                     res = blogger_publish(bid, post_title, post_html, is_draft=False, labels=[topic])
                     blog_link = res.get("url","-")
-                    logs.append(f"Blog: {blog_link}")
+                    logs.append("Blog: " + blog_link)
             except Exception as e:
-                errors.append(f"Blog publish error: {e}")
+                errors.append("Blog publish error: " + str(e))
                 logs.append(traceback.format_exc())
 
     except Exception:
@@ -418,10 +525,9 @@ def main():
         logs.append(traceback.format_exc())
     finally:
         ok = len(errors) == 0
-        msg = ["✅ Success" if ok else "❌ Fail", f"Title: {post_title}", f"WP: {wp_link}", f"Blog: {blog_link}", "\n--- Logs ---", *logs[-30:]]
+        msg = ["✅ Success" if ok else "❌ Fail", "Title: " + (post_title if 'post_title' in locals() else "N/A"), "WP: " + wp_link, "Blog: " + blog_link, "\n--- Logs ---"] + logs[-40:]
         if errors:
-            msg.append(f"Err: {errors}")
-        # notifier best effort
+            msg.append("Err: " + str(errors))
         try:
             from utils.notifier import notify_success, notify_error
             notify_success(msg) if ok else notify_error(msg)
