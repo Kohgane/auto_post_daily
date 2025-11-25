@@ -16,7 +16,15 @@ class PostBuilder:
 
     def build(self, data):
         """
-        Render content using the template and data.
+        Render the post content with fallback values.
         """
+        if not data.get("content"):
+            data["content"] = "본문 내용을 가져오지 못했습니다. 다른 링크를 참고해주세요."
+        if not data.get("image"):
+            data["image"] = "https://via.placeholder.com/150"  # Placeholder 이미지 사용
+        if not data.get("products"):
+            data["products"] = []
+
+        # Rendering 템플릿
         template = self.load_template()
         return template.render(data)
