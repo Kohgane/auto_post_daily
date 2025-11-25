@@ -1,4 +1,5 @@
 from .base_crawler import BaseCrawler
+import requests
 
 class UnifiedCrawler(BaseCrawler):
     """
@@ -37,13 +38,30 @@ class UnifiedCrawler(BaseCrawler):
                 articles.append({
                     "title": title,
                     "content": content,
-                    "image": image,
+                    "image": image or "",
                     "source": source
                 })
 
             except Exception as e:
                 print(f"Failed to crawl article {url}: {e}")
         return articles
+
+    def fetch_coupang_products(self, query):
+        """
+        Fetch product information from Coupang API.
+        """
+        headers = {"Authorization": f"Bearer {self.coupang_keys['access']}"}
+        url = f"https://api.coupang.com/v2/providers/openapi/apis/api/v1/products?query={query}"
+        response = requests.get(url, headers=headers).json()
+        
+        return [
+            {
+                "name": item["productName"],
+                "price": item["productPrice"],
+                "image": item["productImage"],
+                "link": item["productUrl"]
+            } for item in response.get("data", [])
+        ]
 
     def crawl(self, article_urls, product_query):
         return {
