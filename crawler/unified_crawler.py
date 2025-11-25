@@ -3,7 +3,7 @@ import requests
 
 class UnifiedCrawler(BaseCrawler):
     """
-    Enhanced Unified Crawler with error handling and retries.
+    Enhanced Unified Crawler with improved product filtering and link normalization.
     """
     def __init__(self, coupang_keys=None, min_content_length=300, allow_no_image=False):
         self.coupang_keys = coupang_keys
@@ -12,7 +12,7 @@ class UnifiedCrawler(BaseCrawler):
 
     def crawl_articles(self, url_list):
         """
-        Enhanced crawling with validation for contents and images.
+        Article crawling with validation and link formatting.
         """
         articles = []
         for url in url_list:
@@ -46,30 +46,24 @@ class UnifiedCrawler(BaseCrawler):
                 print(f"Failed to crawl article {url}: {e}")
         return articles
 
-    def _normalize_image_url(self, image_url, base_url):
-        """
-        Normalize relative image URLs to absolute URLs.
-        """
-        if image_url.startswith("http"):
-            return image_url
-        from urllib.parse import urljoin
-        return urljoin(base_url, image_url)
-
     def fetch_coupang_products(self, query):
         """
-        Fetch product information from Coupang API.
+        Product fetching for Coupang with topic filtering.
         """
         headers = {"Authorization": f"Bearer {self.coupang_keys['access']}"}
         url = f"https://api.coupang.com/v2/providers/openapi/apis/api/v1/products?query={query}"
         response = requests.get(url, headers=headers).json()
-        
+
+        # Filter to include only relevant categories
         return [
             {
                 "name": item["productName"],
                 "price": item["productPrice"],
                 "image": item["productImage"],
                 "link": item["productUrl"]
-            } for item in response.get("data", [])
+            }
+            for item in response.get("data", [])
+            if "fashion" in item["productName"].lower()  # Filter for "fashion"
         ]
 
     def crawl(self, article_urls, product_query):
@@ -77,3 +71,14 @@ class UnifiedCrawler(BaseCrawler):
             "articles": self.crawl_articles(article_urls),
             "products": self.fetch_coupang_products(product_query)
         }
+
+    def _normalize_image_url(self, image_url, base_url):
+        """
+        Normalize relative image URLs to absolute URLs.
+        """
+        if not image_url:
+            return None
+        if image_url.startswith("http"):
+            return image_url
+        from urllib.parse import urljoin
+        return urljoin(base_url, image_url)
