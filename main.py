@@ -1,41 +1,41 @@
 import os
 from dotenv import load_dotenv
-from crawler.article_crawler import ArticleCrawler
-from crawler.product_crawler import ProductCrawler
-from content_builder import ContentBuilder
-from utils import send_notification
+from crawler.unified_crawler import UnifiedCrawler
+from posts.build_post import PostBuilder
+from utils.notification import Notifier
 
 load_dotenv()
 
 def main():
     # Load configurations
-    whitelist = os.getenv("CRAWL_WHITELIST").split(",")
+    article_urls = os.getenv("CRAWL_URLS").split(",")
     coupang_keys = {
         "access": os.getenv("COUPANG_ACCESS_KEY"),
         "secret": os.getenv("COUPANG_SECRET_KEY")
     }
+    slack_webhook = os.getenv("SLACK_WEBHOOK_URL")
+    telegram_bot_token = os.getenv("TELEGRAM_BOT_TOKEN")
+    telegram_chat_id = os.getenv("TELEGRAM_CHAT_ID")
+    
+    # Crawl data
+    crawler = UnifiedCrawler(coupang_keys=coupang_keys)
+    data = crawler.crawl(article_urls, product_query="best laptops")
 
-    # Fetch Articles
-    article_crawler = ArticleCrawler()
-    articles = [article_crawler.fetch_article(url) for url in whitelist]
-
-    # Fetch Products
-    product_crawler = ProductCrawler(coupang_keys=coupang_keys, amazon_keys={})
-    products = product_crawler.fetch_combined_products(keyword="laptops")
-
-    # Build Content
-    builder = ContentBuilder(template_path="templates/post_template.html")
+    # Generate post content
+    builder = PostBuilder(template_path="templates/post_template.html")
     post_content = builder.build({
-        "title": articles[0]["title"],
-        "content": articles[0]["content"],
-        "products": products
+        "title": "Daily Post",
+        "content": data["articles"][0]["content"],
+        "articles": data["articles"],
+        "products": data["products"]
     })
 
-    # Notify (Optional)
+    # Notify success
     try:
-        send_notification(method="slack", webhook=os.getenv("SLACK_WEBHOOK_URL"), message="Post created!")
+        Notifier.send_slack(slack_webhook, "New post created successfully!")
+        Notifier.send_telegram(telegram_bot_token, telegram_chat_id, "New post available.")
     except Exception as e:
-        print(f"Failed to send notification: {str(e)}")
+        print(f"Notification failed: {e}")
 
 if __name__ == "__main__":
     main()
