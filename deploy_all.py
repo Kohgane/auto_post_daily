@@ -160,35 +160,66 @@ def fetch_and_extract_text(item):
         return t, url, meta
     return "", url, meta
 
+# Replace/insert these functions into deploy_all.py
+
+import mimetypes
+
 def validate_image_url(url, timeout=8):
+    """
+    - Returns (True, content_type) if url is reachable and content-type starts with 'image' AND is https.
+    - If URL is http only, treat as invalid (will be uploaded to Cloudinary or replaced).
+    """
     if not url:
         return False, None
     try:
+        # prefer HEAD
         h = requests.head(url, timeout=timeout, headers=get_random_header(), allow_redirects=True)
-        if h.status_code == 200 and h.headers.get("content-type","").startswith("image"):
-            return True, h.headers.get("content-type")
+        if h.status_code == 200:
+            ct = h.headers.get("content-type","")
+            scheme = url.split(":",1)[0].lower() if ":" in url else ""
+            if ct.startswith("image") and scheme == "https":
+                return True, ct
+            # if HEAD shows image but scheme is http, try GET to double-check
+        # fallback GET
         g = requests.get(url, timeout=timeout, headers=get_random_header(), stream=True)
         if g.status_code == 200:
             ct = g.headers.get("content-type","")
-            if ct.startswith("image"):
+            scheme = url.split(":",1)[0].lower() if ":" in url else ""
+            if ct.startswith("image") and scheme == "https":
                 return True, ct
     except Exception as e:
-        log("[DBG-IMG] validate error", e, "url=", url)
+        log("[DBG-IMG] validate_image_url error", e, "url=", url)
     return False, None
 
-def generate_ai_image(prompt_text):
-    safe = quote_plus(prompt_text)
-    return f"https://image.pollinations.ai/prompt/{safe}%20high%20quality%20realistic%204k%20{random.randint(1,9999)}"
-
-def safe_image_tag(url, alt, link_target=None):
-    ok, _ = validate_image_url(url)
+def safe_image_tag(url, alt, link_target=None, require_https=True):
+    """
+    Validate url and return clickable <a><img></a> HTML.
+    If url invalid and Cloudinary creds exist, upload remote image to Cloudinary and return that.
+    If still invalid, return None (caller should fallback to generated image).
+    """
+    ok, ctype = validate_image_url(url)
     if ok:
         tgt = link_target or url or "#"
-        # include rel to avoid opener/window issues
         return f"<div style='text-align:center;margin:16px 0;'><a href='{tgt}' target='_blank' rel='noopener noreferrer'><img src='{url}' alt='{alt}' style='width:100%;max-width:800px;border-radius:8px;'></a></div>"
+    # try Cloudinary fallback (if credentials present)
+    cloud_url = None
+    try:
+        from publishers.wordpress_rest import cloudinary_upload_if_configured
+        cloud_url = cloudinary_upload_if_configured(url, r_content=None)
+    except Exception as e:
+        log("[DBG-IMG] cloudinary helper not available or error", e)
+    if cloud_url:
+        ok2, _ = validate_image_url(cloud_url)
+        if ok2:
+            tgt = link_target or cloud_url or "#"
+            return f"<div style='text-align:center;margin:16px 0;'><a href='{tgt}' target='_blank' rel='noopener noreferrer'><img src='{cloud_url}' alt='{alt}' style='width:100%;max-width:800px;border-radius:8px;'></a></div>"
     return None
 
 def make_images_absolute(html, source_url=None):
+    """
+    Convert relative src (starting with / or //) to absolute using source_url origin.
+    Also ensures scheme present.
+    """
     if not html or not source_url:
         return html
     try:
@@ -201,10 +232,38 @@ def make_images_absolute(html, source_url=None):
                 img['src'] = parsed.scheme + ":" + src
             elif src.startswith("/"):
                 img['src'] = origin + src
+            # ensure https scheme if possible: if http, try to convert to https
+            if img['src'].startswith("http://"):
+                img['src'] = img['src'].replace("http://","https://",1)
         return str(soup)
     except Exception as e:
         log("[DBG-IMG] make_images_absolute error", e)
         return html
+
+def reextract_products_with_topic_constraint(content_text, topic):
+    """
+    If extracted product_keywords are not topic-relevant, call OpenAI to re-extract with strict constraint.
+    Returns list of keywords (English).
+    """
+    api_key = os.getenv("OPENAI_API_KEY")
+    if not api_key or not openai:
+        return []
+    try:
+        prompt = (f"From the content below, extract up to 5 physical purchasable product keywords strictly relevant to '{topic}'. "
+                  "Return comma-separated English keywords only. Do NOT include generic concepts.\n\nContent:\n" + content_text[:3500])
+        client = openai.OpenAI(api_key=api_key)
+        resp = client.chat.completions.create(model="gpt-4o-mini", messages=[{"role":"user","content":prompt}], max_tokens=200)
+        kw_text = resp.choices[0].message.content
+        kws = [k.strip() for k in re.split(r'[,\n]+', kw_text) if k.strip()]
+        log("[DBG-PROD] re-extracted product keywords:", kws)
+        return kws
+    except Exception as e:
+        log("[DBG-PROD] reextract error", e)
+        return []
+
+def generate_ai_image(prompt_text):
+    safe = quote_plus(prompt_text)
+    return f"https://image.pollinations.ai/prompt/{safe}%20high%20quality%20realistic%204k%20{random.randint(1,9999)}"
 
 def polish_korean_section(korean_html_fragment):
     api_key = os.getenv("OPENAI_API_KEY")
