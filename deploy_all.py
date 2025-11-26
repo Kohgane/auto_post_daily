@@ -1,25 +1,22 @@
 # -*- coding: utf-8 -*-
 """
-deploy_all.py — V7.0: Robust content pipeline
-- Bilingual title (EN — natural KO)
-- Feed-first extraction with multi-entry fallback
-- LLM generation when source insufficient (HTML-only + JSON metadata)
-- Robust parsing, image validation (HTTPS + content-type), Cloudinary fallback, Pollinations generation
-- Products/cafes filtering + topic-constrained re-extraction
-- Polish Korean section via LLM
-- Dry-run support: writes out/{slug}.html and logs [DBG-*]
-Usage (dry-run first):
-  APPLY=false OPENAI_API_KEY=... python deploy_all.py
-Required (recommended) libs:
-  pip install openai trafilatura feedparser requests beautifulsoup4 lxml html5lib python-slugify fake-useragent
-Environment variables (examples):
-  APPLY=false
-  OPENAI_API_KEY=...
-  WP_SITE_URL=...
-  WP_USERNAME=...
-  WP_APP_PASSWORD=...
-  CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET (optional)
-  BLOGGER_BLOG_ID (optional)
+deploy_all.py — V7.1 (complete)
+- Two-step LLM: generate English article first, then Korean polishing
+- Bilingual title: EN — natural KO (synthesized from EN)
+- Feed-first multi-entry extraction, trafilatura + HTTP fallbacks
+- Robust parse of LLM JSON metadata
+- Image validation (HTTPS + image content-type), Pollinations generation, Cloudinary fallback via publishers module
+- Products/cafes filtering and topic-constrained re-extraction
+- WP publish dry-run support (writes out/{slug}.html). APPLY=true to publish.
+- Detailed [DBG-*] logging and debug banner in artifacts
+Usage:
+  - Install dependencies: pip install openai trafilatura feedparser requests beautifulsoup4 lxml html5lib python-slugify fake-useragent
+  - Set environment variables (for dry-run, only OPENAI_API_KEY recommended):
+      APPLY=false
+      OPENAI_API_KEY=...
+      CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET (if available)
+      WP_SITE_URL, WP_USERNAME, WP_APP_PASSWORD (only for APPLY=true)
+  - Run: python deploy_all.py
 """
 import os
 import sys
@@ -33,7 +30,7 @@ from urllib.parse import quote_plus, urlparse
 from bs4 import BeautifulSoup as BS
 from slugify import slugify
 
-# Optional third-party imports (best-effort)
+# Optional imports
 try:
     import openai
     import trafilatura
@@ -55,7 +52,7 @@ MAX_FEED_ENTRIES = int(os.getenv("MAX_FEED_ENTRIES", "8"))
 IMAGE_PLACEHOLDERS = ["[IMAGE_1]","[IMAGE_2]","[IMAGE_3]"]
 
 # -------------------------
-# Utilities & logging
+# Utilities
 def log(*args, **kwargs):
     try:
         print("[DBG]", *args, **kwargs)
@@ -107,7 +104,7 @@ def today_topic():
     offset = int(os.getenv("ROTATION_OFFSET") or "0")
     day_index = int((time.time() + offset*86400) / 86400)
     idx = day_index % len(TOPICS)
-    log("Rotation debug: ts=", int(time.time()), "offset=", offset, "idx=", idx, "topic=", TOPICS[idx])
+    log("[DBG-TOPIC] ts=", int(time.time()), "offset=", offset, "idx=", idx, "topic=", TOPICS[idx])
     return TOPICS[idx]
 
 def get_feed_url_for_topic(topic):
@@ -115,25 +112,24 @@ def get_feed_url_for_topic(topic):
     return f"https://news.google.com/rss/search?q={q}&hl=en-US&gl=US&ceid=US:en"
 
 # -------------------------
-# Feed & extraction
+# Feed extraction
 def fetch_feed_entries(topic, max_entries=MAX_FEED_ENTRIES):
     if not feedparser:
-        log("feedparser not available")
+        log("[DBG-FEED] feedparser not available")
         return []
     try:
-        feed = feedparser.parse(get_feed_url_for_topic(topic))
-        entries = getattr(feed, "entries", [])[:max_entries]
-        log("Fetched feed entries:", len(entries))
+        f = feedparser.parse(get_feed_url_for_topic(topic))
+        entries = getattr(f, "entries", [])[:max_entries]
+        log("[DBG-FEED] entries fetched:", len(entries))
         return entries
     except Exception as e:
-        log("feedparser parse error", e)
+        log("[DBG-FEED] parse error", e)
         return []
 
 def fetch_and_extract_text(item):
     """
-    Accept a feed entry object or a URL string.
-    Return (text, used_url, meta_dict)
-    meta_dict may include 'og_image' and 'source_title'
+    item: feed entry object or URL string
+    returns: text, used_url, meta dict (og_image, source_title)
     """
     meta = {"og_image": None, "source_title": None}
     entry = None
@@ -145,16 +141,13 @@ def fetch_and_extract_text(item):
         summary = getattr(entry, "summary", None) or ""
         if summary and len(BS(summary, "html.parser").get_text()) > 200:
             txt = BS(summary, "html.parser").get_text(separator="\n", strip=True)
-            log("Using feed entry.summary len=", len(txt))
+            log("[DBG-EXTRACT] using entry.summary len=", len(txt))
             return txt, url, meta
-
     if isinstance(item, str):
         url = item
-
     if not url:
         return "", None, meta
-
-    # Try trafilatura if available
+    # trafilatura
     if trafilatura:
         try:
             raw = trafilatura.fetch_url(url, timeout=20)
@@ -168,12 +161,11 @@ def fetch_and_extract_text(item):
                             meta["og_image"] = og.get("content")
                     except:
                         pass
-                    log("trafilatura extracted len=", len(txt))
+                    log("[DBG-EXTRACT] trafilatura len=", len(txt))
                     return txt, url, meta
         except Exception as e:
-            log("trafilatura error", e)
-
-    # Fallback: fetch page and extract <article> / <main> / p-tags
+            log("[DBG-EXTRACT] trafilatura error", e)
+    # HTTP fallback
     try:
         r = requests.get(url, headers=get_random_header(), timeout=12)
         if r.status_code == 200:
@@ -184,32 +176,31 @@ def fetch_and_extract_text(item):
             article = soup.find("article") or soup.find("main")
             if article:
                 txt = article.get_text(separator="\n", strip=True)
-                log("Extracted article/main len=", len(txt))
+                log("[DBG-EXTRACT] article/main len=", len(txt))
                 return txt, url, meta
             ps = [p.get_text() for p in soup.find_all("p")]
             if ps:
                 text = "\n\n".join(ps)
-                log("Extracted p-tags len=", len(text))
+                log("[DBG-EXTRACT] p-tags len=", len(text))
                 return text, url, meta
     except Exception as e:
-        log("HTTP fetch error", e)
-
+        log("[DBG-EXTRACT] http error", e)
+    # last resort: entry title
     if entry:
         title_text = getattr(entry, "title", "") or ""
         return title_text, url, meta
-
     return "", url, meta
 
 # -------------------------
-# Image helpers (HTTPS-only validation preferred)
+# Image helpers
 def validate_image_url(url, timeout=8):
     """
-    Return (True, content_type) if URL is reachable and content-type starts with image and url is https.
+    Return (True, content_type) if reachable and content-type image AND URL scheme is https.
     """
     if not url:
         return False, None
     try:
-        # HEAD may be blocked — try HEAD then GET
+        # HEAD then GET fallback
         try:
             h = requests.head(url, timeout=timeout, headers=get_random_header(), allow_redirects=True)
             if h.status_code == 200:
@@ -226,7 +217,7 @@ def validate_image_url(url, timeout=8):
             if ct and ct.startswith("image") and scheme == "https":
                 return True, ct
     except Exception as e:
-        log("validate_image_url error", e, "url=", url)
+        log("[DBG-IMG] validate error", e, "url=", url)
     return False, None
 
 def generate_ai_image(prompt_text):
@@ -238,7 +229,7 @@ def safe_image_tag(url, alt, link_target=None):
     if ok:
         tgt = link_target or url or "#"
         return f"<div style='text-align:center;margin:16px 0;'><a href='{tgt}' target='_blank' rel='noopener noreferrer'><img src='{url}' alt='{alt}' style='width:100%;max-width:800px;border-radius:8px;'></a></div>"
-    # If invalid, attempt Cloudinary fallback (handled in publisher module)
+    # cloudinary fallback via publisher helper
     try:
         from publishers.wordpress_rest import cloudinary_upload_if_configured
         cloud_url = cloudinary_upload_if_configured(url, r_content=None)
@@ -264,16 +255,15 @@ def make_images_absolute(html, source_url=None):
                 img['src'] = parsed.scheme + ":" + src
             elif src.startswith("/"):
                 img['src'] = origin + src
-            # try upgrading http -> https
             if img.get("src","").startswith("http://"):
                 img['src'] = img['src'].replace("http://","https://",1)
         return str(soup)
     except Exception as e:
-        log("make_images_absolute error", e)
+        log("[DBG-IMG] make_images_absolute error", e)
         return html
 
 # -------------------------
-# LLM helpers: keywords extraction, polish, fallback
+# LLM helpers & product extraction
 def extract_product_keywords_from_text(article_text):
     api_key = os.getenv("OPENAI_API_KEY")
     if not api_key or not openai:
@@ -285,10 +275,10 @@ def extract_product_keywords_from_text(article_text):
         resp = client.chat.completions.create(model="gpt-4o-mini", messages=[{"role":"user","content":prompt}], max_tokens=200)
         kw_text = resp.choices[0].message.content
         kw_list = [k.strip() for k in re.split(r'[,\n]+', kw_text) if k.strip()]
-        log("extracted product keywords:", kw_list)
+        log("[DBG-PROD] extracted:", kw_list)
         return kw_list
     except Exception as e:
-        log("product extraction error", e)
+        log("[DBG-PROD] extract error", e)
         return []
 
 def reextract_products_with_topic_constraint(content_text, topic):
@@ -302,10 +292,10 @@ def reextract_products_with_topic_constraint(content_text, topic):
         resp = client.chat.completions.create(model="gpt-4o-mini", messages=[{"role":"user","content":prompt}], max_tokens=200)
         kw_text = resp.choices[0].message.content
         kws = [k.strip() for k in re.split(r'[,\n]+', kw_text) if k.strip()]
-        log("re-extracted product keywords:", kws)
+        log("[DBG-PROD] re-extracted:", kws)
         return kws
     except Exception as e:
-        log("reextract error", e)
+        log("[DBG-PROD] reextract error", e)
         return []
 
 def polish_korean_section(korean_html_fragment):
@@ -313,52 +303,48 @@ def polish_korean_section(korean_html_fragment):
     if not api_key or not openai:
         return korean_html_fragment
     try:
-        prompt = ("다음 한국어 본문을 자연스럽고 친근한 블로거 말투(~해요)로 다듬어 주세요. 문장 흐름을 자연스럽게 하고 불필요한 직역투를 제거하세요. "
-                  "원문 의미를 바꾸지 말고, 출력은 HTML(<p>...</p>)만 허용하세요.\n\n" + korean_html_fragment)
+        prompt = ("다음 한국어 본문을 자연스럽고 친근한 블로거 말투(~해요)로 다듬어 주세요. "
+                  "문장 흐름을 자연스럽게 하고 불필요한 직역투를 제거하세요. 출력은 HTML(<p>..</p>)로만 해주세요.\n\n" + korean_html_fragment)
         client = openai.OpenAI(api_key=api_key)
         resp = client.chat.completions.create(model="gpt-4o-mini", messages=[{"role":"user","content":prompt}], max_tokens=800)
         polished = resp.choices[0].message.content.replace("```","")
-        log("polished Korean length:", len(polished))
+        log("[DBG-POLISH] len=", len(polished))
         return polished
     except Exception as e:
-        log("polish_korean_section error", e)
+        log("[DBG-POLISH] error", e)
         return korean_html_fragment
 
 # -------------------------
-# Parse LLM output robustly
+# Parse LLM output (robust JSON parse and HTML cleanup)
 def parse_llm_output(raw_body, topic, fallback_source_url, fallback_meta):
-    """
-    Input: raw LLM text (HTML fragment + final JSON block)
-    Output: final_html_body, final_title (KO if present), json_meta dict, cafes_html, products_html
-    """
     if not raw_body:
         raw_body = ""
     json_meta = {}
-    # 1) Try fenced JSON
+    # fenced JSON extraction
     m = re.search(r"```json\s*(\{.*?\})\s*```", raw_body, flags=re.S)
     if m:
         try:
             json_meta = json.loads(m.group(1))
             raw_body = raw_body.replace(m.group(0), "")
-            log("json_meta parsed (fenced)")
+            log("[DBG-LLM] json_meta parsed (fenced)")
         except Exception as e:
-            log("json parse error fenced", e)
+            log("[DBG-LLM] json parse fenced error", e)
             json_meta = {}
     else:
-        # 2) try last {...} block containing expected keys
+        # last {...} block search
         blocks = re.findall(r"\{(?:[^{}]|\{[^{}]*\})*\}", raw_body, flags=re.S)
         for b in reversed(blocks):
-            if '"title_ko"' in b or '"product_keywords"' in b:
+            if '"product_keywords"' in b or '"recommended_cafes"' in b or '"title_ko"' in b:
                 try:
                     json_meta = json.loads(b)
                     raw_body = raw_body.replace(b, "")
-                    log("json_meta parsed (loose)")
+                    log("[DBG-LLM] json_meta parsed (loose)")
                     break
                 except Exception:
                     continue
 
-    # 3) Clean body: replace [AD], strip '#', treat chapters
-    body = re.sub(r'\[AD\]', "<div class='ad-placeholder' style='text-align:center;margin:20px 0;color:#999;'>- ADVERTISEMENT -</div>", raw_body, flags=re.I)
+    # html cleanup: AD, headings, paragraphs
+    body = re.sub(r'\[AD\]', "<div class='ad' style='text-align:center;margin:20px 0;color:#999;'>- AD -</div>", raw_body, flags=re.I)
     body = re.sub(r'^\s*#{1,6}\s*', '', body, flags=re.M)
     body = re.sub(r'^(Chapter\s+\d+[:\-–]\s*)(.+)$', lambda m: "<h3>" + m.group(2).strip() + "</h3>", body, flags=re.I|re.M)
     paragraphs = [p.strip() for p in re.split(r'\n{2,}', body) if p.strip()]
@@ -371,7 +357,7 @@ def parse_llm_output(raw_body, topic, fallback_source_url, fallback_meta):
             chunks.append("<p>" + safe + "</p>")
     final_html_body = "\n".join(chunks)
 
-    # 4) Replace image placeholders robustly
+    # image placeholders: try candidate images -> Pollinations -> Cloudinary
     for i in range(1,4):
         patterns = [fr'\[IMAGE_{i}\]', fr'\[IMAGE-{i}\]', fr'\[IMAGE {i}\]', fr'\[image_{i}\]', fr'\[image-{i}\]']
         for pat in patterns:
@@ -394,38 +380,44 @@ def parse_llm_output(raw_body, topic, fallback_source_url, fallback_meta):
                     tag = safe_image_tag(cand, seed, link_target=fallback_source_url or cand)
                     if tag:
                         img_tag = tag
-                        log("used candidate image", cand)
+                        log("[DBG-IMG] used candidate image", cand)
                         break
                 if not img_tag:
                     gen = generate_ai_image(seed)
                     tag = safe_image_tag(gen, seed, link_target=fallback_source_url or gen)
                     if tag:
                         img_tag = tag
-                        log("used generated image", gen)
+                        log("[DBG-IMG] used generated image", gen)
                     else:
                         img_tag = f"<div style='text-align:center;margin:16px 0;'><a href='{fallback_source_url or gen}' target='_blank' rel='noopener noreferrer'><img src='{gen}' alt='{seed}' style='width:100%;max-width:800px;border-radius:8px;'></a></div>"
-                        log("embedded unvalidated generated image", gen)
+                        log("[DBG-IMG] embedded unvalidated gen image", gen)
                 final_html_body = re.sub(pat, img_tag, final_html_body, flags=re.I)
 
-    # 5) Build products_html (filter by topic)
+    # products HTML (filter and possibly re-extract)
     products_html = ""
-    if json_meta.get("product_keywords"):
-        # topic-aware filtering heuristics (simple)
-        t_lower = topic.lower()
-        fashion_tokens = ["shoe","shoes","boot","boots","sneaker","sneakers","dress","coat","jacket","jean","jeans","bag","handbag","purse","belt","hat","shirt","pants","trouser","skirt"]
-        filtered = []
-        for kw in json_meta.get("product_keywords", []):
-            k = kw.lower()
-            if t_lower in ["fashion","k-beauty"]:
-                if any(tok in k for tok in fashion_tokens) or t_lower in k:
-                    filtered.append(kw)
-            else:
-                # allow generic electronics/household heuristics
-                if any(x in k for x in ["earbud","headphone","camera","monitor","keyboard","mattress","blender"]):
-                    filtered.append(kw)
-        if not filtered:
-            filtered = json_meta.get("product_keywords", [])[:3]
-            log("product filtering removed all items; fallback to top-3", filtered)
+    product_keywords = json_meta.get("product_keywords", []) if isinstance(json_meta.get("product_keywords", []), list) else []
+    # topic-aware filtering
+    t_lower = topic.lower()
+    fashion_tokens = ["shoe","shoes","boot","boots","sneaker","sneakers","dress","coat","jacket","jean","jeans","bag","handbag","purse","belt","hat","shirt","pants","trouser","skirt"]
+    filtered = []
+    for kw in product_keywords:
+        k = kw.lower()
+        if t_lower in ["fashion","k-beauty"]:
+            if any(tok in k for tok in fashion_tokens) or t_lower in k:
+                filtered.append(kw)
+        else:
+            if any(x in k for x in ["earbud","headphone","camera","monitor","keyboard","mattress","blender"]):
+                filtered.append(kw)
+    if not filtered and product_keywords:
+        # re-extract with topic constraint
+        re_kw = reextract_products_with_topic_constraint(BS(final_html_body, "html.parser").get_text(), topic)
+        if re_kw:
+            filtered = re_kw
+            log("[DBG-PROD] re-extracted:", filtered)
+        else:
+            filtered = product_keywords[:3]
+            log("[DBG-PROD] fallback to top-3:", filtered)
+    if filtered:
         parts = ["<div style='margin-top:40px;padding-top:20px;border-top:2px dashed #eee;'><h3 style='text-align:center;'>🛒 Recommended Products</h3>"]
         for kw in filtered[:5]:
             enc = quote_plus(kw)
@@ -440,7 +432,7 @@ def parse_llm_output(raw_body, topic, fallback_source_url, fallback_meta):
         parts.append("</div>")
         products_html = "\n".join(parts)
 
-    # 6) Cafes section (robust)
+    # cafes_html (robust)
     cafes_html = ""
     if json_meta.get("recommended_cafes"):
         parts = ["<div style='margin-top:40px;padding-top:20px;border-top:2px dashed #eee;'><h3 style='text-align:center;'>📍 Recommended Cafes</h3>"]
@@ -462,74 +454,78 @@ def parse_llm_output(raw_body, topic, fallback_source_url, fallback_meta):
                     parts.append("<div><a href='" + maps + "' target='_blank' rel='noopener noreferrer'>View on map</a></div>")
                 parts.append("</div>")
             except Exception as e:
-                log("cafe parse error", e, "item=", cafe)
+                log("[DBG-CAFE] cafe parse error", e, "item=", cafe)
                 continue
         parts.append("</div>")
         cafes_html = "\n".join(parts)
 
-    final_title = json_meta.get("title_ko") if json_meta.get("title_ko") else None
+    final_title = json_meta.get("title_ko") if isinstance(json_meta.get("title_ko"), str) else None
 
-    # Polish Korean if Hangul present
+    # Polish Korean if present
     try:
         if re.search(r'[\uac00-\ud7a3]', final_html_body):
             final_html_body = polish_korean_section(final_html_body)
     except Exception as e:
-        log("polish exception", e)
+        log("[DBG-POLISH] exception", e)
 
     return final_html_body, final_title, json_meta, cafes_html, products_html
 
 # -------------------------
-# If feed extraction fails, fallback LLM generation using headlines
+# Fallback generator (headlines -> article)
 def fallback_generate_by_topic(topic, feed_titles):
     api_key = os.getenv("OPENAI_API_KEY")
     if not api_key or not openai:
-        header = "Generated summary for topic: " + topic + "\n\n"
+        s = "Generated summary for topic: " + topic + "\n\n"
         for t in feed_titles[:5]:
-            header += "- " + t + "\n"
-        header += "\nAuto-generated due to missing source."
-        return header
+            s += "- " + t + "\n"
+        s += "\nAuto-generated due to missing source."
+        return s
     try:
         prompt = ("Using the following topic and headlines, write a detailed blog article (English summary + Korean deep-dive). "
-                  "Insert placeholders [IMAGE_1],[IMAGE_2],[IMAGE_3] and at the end include a JSON block with title_ko, recommended_cafes, product_keywords. "
+                  "Insert placeholders [IMAGE_1],[IMAGE_2],[IMAGE_3] and include a final JSON block with product_keywords and recommended_cafes. "
                   "Tone: friendly professional.\n\nHeadlines:\n" + "\n".join(feed_titles[:8]) + "\n\nTopic: " + topic)
         client = openai.OpenAI(api_key=api_key)
         resp = client.chat.completions.create(model="gpt-4o-mini", messages=[{"role":"user","content":prompt}], max_tokens=4500)
         return resp.choices[0].message.content
     except Exception as e:
-        log("fallback generation error", e)
+        log("[DBG-FALLBACK] error", e)
         return "Auto-generated summary for " + topic
 
 # -------------------------
-# Synthesise bilingual title: EN (feed) + natural KO via LLM
-def synthesize_bilingual_title(feed_entries, body_html, topic):
+# Title synthesis: EN (feed) + natural KO
+def synthesize_bilingual_title(feed_entries, en_body_html, topic, json_ko=None):
+    # EN title: prefer feed entry title
     en_title = None
     for e in (feed_entries or []):
-        if getattr(e, "title", None):
-            en_title = BS(getattr(e, "title"), "html.parser").get_text().strip()
+        t = getattr(e, "title", None)
+        if t:
+            en_title = BS(t, "html.parser").get_text().strip()
             break
+    # if none, try generate short en title from en_body_html
     api_key = os.getenv("OPENAI_API_KEY")
-    if not en_title and api_key and openai and body_html:
+    if not en_title and api_key and openai and en_body_html:
         try:
             client = openai.OpenAI(api_key=api_key)
             prompt = "Give a concise English headline (short) for this article content:"
-            resp = client.chat.completions.create(model="gpt-4o-mini", messages=[{"role":"user","content":prompt + "\n\n" + BS(body_html, "html.parser").get_text()[:2000]}], max_tokens=32)
+            resp = client.chat.completions.create(model="gpt-4o-mini", messages=[{"role":"user","content":prompt + "\n\n" + BS(en_body_html,'html.parser').get_text()[:2000]}], max_tokens=32)
             en_title = resp.choices[0].message.content.strip()
-            log("generated English title via OpenAI")
+            log("[DBG-TITLE] generated English title")
         except Exception as e:
-            log("en title generation error", e)
+            log("[DBG-TITLE] en gen error", e)
     if not en_title:
         en_title = "Today's News"
 
-    ko_title = None
-    if api_key and openai:
+    # KO title: prefer json_ko if provided; else generate natural KO from en_title
+    ko_title = json_ko if json_ko else None
+    if not ko_title and api_key and openai:
         try:
             client = openai.OpenAI(api_key=api_key)
             prompt2 = (f"Given this English headline:\n\n{en_title}\n\nCreate a natural, attractive Korean headline suitable for a blog post (do NOT translate literally; make it sound like a Korean blogger's headline, ~해요 tone). One short line only.")
             resp2 = client.chat.completions.create(model="gpt-4o-mini", messages=[{"role":"user","content":prompt2}], max_tokens=32)
             ko_title = clean_title(resp2.choices[0].message.content)
-            log("generated Korean title via OpenAI")
+            log("[DBG-TITLE] generated Korean title")
         except Exception as e:
-            log("ko title generation error", e)
+            log("[DBG-TITLE] ko gen error", e)
     if not ko_title:
         ko_title = clean_title(en_title)
 
@@ -539,19 +535,19 @@ def synthesize_bilingual_title(feed_entries, body_html, topic):
     return combined, en_title, ko_title
 
 # -------------------------
-# Pre-publish debug helper
+# Pre-publish debug
 def pre_publish_debug(title, html):
     try:
         txt = BS(html, "html.parser").get_text()[:1000].strip()
-        log("PRE-PUBLISH: Title:", title)
-        log("PRE-PUBLISH: Text snippet:", txt[:400].replace("\n"," "))
+        log("[DBG-PRE] Title:", title)
+        log("[DBG-PRE] Text snippet:", txt[:400].replace("\n"," "))
         img_count = len(BS(html, "html.parser").find_all("img"))
-        log("PRE-PUBLISH: Images found:", img_count)
+        log("[DBG-PRE] Images found:", img_count)
         if not txt or len(txt) < 200:
-            log("PRE-PUBLISH: WARNING: content text length small:", len(txt))
+            log("[DBG-PRE] WARNING: content length small:", len(txt))
         return True
     except Exception as e:
-        log("pre_publish_debug error", e)
+        log("[DBG-PRE] debug error", e)
         return True
 
 # -------------------------
@@ -561,20 +557,19 @@ def main():
     logs = []
     wp_link = blog_link = "-"
     final_title = "N/A"
-    print("!!! deploy_all.py V7.0 STARTED !!!")
+    print("!!! deploy_all.py V7.1 STARTED !!!")
     try:
         env_cat = os.getenv("CATEGORY", "auto").strip()
         topic = today_topic() if env_cat == "auto" else (env_cat if env_cat in TOPICS else today_topic())
         logs.append(f"Topic: {topic}")
 
-        # fetch initial stub post if generator exists
         try:
             from content.generators import build_post
             post = build_post(topic, {}) or {}
         except Exception:
             post = {"title":"", "html":""}
 
-        # 1) Collect candidate sources
+        # gather feed entries
         feed_entries = fetch_feed_entries(topic, max_entries=MAX_FEED_ENTRIES)
         candidates = []
         feed_titles = []
@@ -585,9 +580,9 @@ def main():
                     candidates.append((len(txt), txt, url, meta))
                 feed_titles.append(getattr(e, "title", "") or "")
             except Exception as ex:
-                log("entry extract exception", ex)
+                log("[DBG-FEED] entry extract exception", ex)
 
-        # also try anchors in post stub
+        # anchors in stub
         try:
             soup = BS(post.get("html","") or "", "html.parser")
             anchors = [a['href'] for a in soup.find_all("a", href=True) if a['href'].startswith("http")]
@@ -605,58 +600,89 @@ def main():
         best_len = best_text = best_url = best_meta = None
         if candidates:
             best_len, best_text, best_url, best_meta = candidates[0]
-            log("Best candidate chosen len=", best_len, "url=", best_url)
+            log("[DBG-CAND] best_len=", best_len, "best_url=", best_url)
         else:
-            log("No candidates extracted from feed/anchors")
+            log("[DBG-CAND] no candidates found")
 
         source_insufficient = False
         if not best_text or (best_len or 0) < MIN_HTML_TEXT_LEN:
             source_insufficient = True
-            log("Source insufficient:", best_len, "MIN_HTML_TEXT_LEN=", MIN_HTML_TEXT_LEN)
+            log("[DBG-CAND] source insufficient: best_len=", best_len, "MIN=", MIN_HTML_TEXT_LEN)
 
-        # 2) If insufficient, fallback generate; else ask LLM to create structured HTML+JSON
+        # Two-step LLM generation if needed
+        used_source = None
+        raw_body = ""
+        json_meta = {}
+        en_raw = ""
         if source_insufficient:
             raw_body = fallback_generate_by_topic(topic, feed_titles)
             used_source = None
+            log("[DBG-FALLBACK] used fallback generation")
         else:
             api_key = os.getenv("OPENAI_API_KEY")
             if api_key and openai:
+                client = openai.OpenAI(api_key=api_key)
+                # 1) EN article generation
+                en_prompt = (
+                    "You are an expert content writer. Using the SOURCE material, write a detailed English article HTML fragment. "
+                    "STRICT: Output only HTML fragments (no markdown). Insert EXACT placeholders [IMAGE_1],[IMAGE_2],[IMAGE_3]. "
+                    "Insert [AD] where ads should appear. At the VERY END include a JSON object in fenced ```json ... ``` containing only: {\"product_keywords\": [...], \"recommended_cafes\": [...]}."
+                    "Make the English section long and rich. SOURCE_START\n" + (best_text[:12000] if best_text else "") + "\nSOURCE_END"
+                )
                 try:
-                    article_prompt = (
-                        "You are an expert content writer. Using the SOURCE provided, produce a MASSIVE deep-dive blog post (English summary + Korean deep-dive). "
-                        "STRICT: Output only HTML fragments (no markdown). Insert placeholders [IMAGE_1],[IMAGE_2],[IMAGE_3] where images should go. Use [AD] for ad breaks. "
-                        "At the VERY END include a JSON block (```json {\"title_ko\":..., \"product_keywords\": [...], \"recommended_cafes\": [...]} ```). "
-                        "Tone: professional yet friendly (~해요).")
-                    client = openai.OpenAI(api_key=api_key)
-                    art_resp = client.chat.completions.create(model="gpt-4o-mini", messages=[{"role":"user","content":article_prompt + "\n\nSOURCE:\n" + best_text[:12000]}], max_tokens=6000)
-                    raw_body = art_resp.choices[0].message.content or ""
-                    used_source = best_url
+                    art_resp = client.chat.completions.create(model="gpt-4o-mini", messages=[{"role":"user","content":en_prompt}], max_tokens=6000)
+                    en_raw = art_resp.choices[0].message.content or ""
+                    log("[DBG-LLM] EN article length:", len(en_raw or ""))
                 except Exception as e:
-                    log("LLM article generation error", e)
-                    raw_body = best_text or fallback_generate_by_topic(topic, feed_titles)
-                    used_source = best_url
+                    log("[DBG-LLM] EN generation failed", e)
+                    en_raw = best_text or ""
+                # extract JSON from en_raw
+                m = re.search(r"```json\s*(\{.*?\})\s*```", en_raw, flags=re.S)
+                if m:
+                    try:
+                        json_meta = json.loads(m.group(1))
+                        en_raw = en_raw.replace(m.group(0), "")
+                        log("[DBG-LLM] json_meta from EN")
+                    except Exception as e:
+                        log("[DBG-LLM] json parse EN error", e)
+                        json_meta = {}
+                # 2) KO generation from EN
+                ko_html = ""
+                try:
+                    ko_prompt = ("Translate and rewrite the following English article into natural, friendly Korean blog style (~해요). "
+                                 "Preserve meaning; output only HTML paragraphs (<p>...</p>). EN_START\n" + en_raw[:14000] + "\nEN_END")
+                    ko_resp = client.chat.completions.create(model="gpt-4o-mini", messages=[{"role":"user","content":ko_prompt}], max_tokens=2500)
+                    ko_html = ko_resp.choices[0].message.content or ""
+                    log("[DBG-LLM] KO length:", len(ko_html or ""))
+                except Exception as e:
+                    log("[DBG-LLM] KO generation failed", e)
+                    ko_html = ""
+                # compose raw_body
+                raw_body = en_raw + ("\n\n" + ko_html if ko_html else "")
+                used_source = best_url
             else:
-                raw_body = best_text or fallback_generate_by_topic(topic, feed_titles)
+                raw_body = best_text or ""
                 used_source = best_url
 
-        # 3) Parse LLM output
-        final_body, title_from_json, json_meta, cafes_html, products_html = parse_llm_output(raw_body, topic, used_source, best_meta or {})
+        # Parse LLM output into HTML body, title_ko, metadata
+        final_body, title_from_json, parsed_json, cafes_html, products_html = parse_llm_output(raw_body, topic, used_source, best_meta or {})
+        # Merge parsed_json into json_meta precedence
+        for k, v in (parsed_json or {}).items():
+            json_meta.setdefault(k, v)
 
-        # 4) Synthesize bilingual title (EN + natural KO)
-        combined_title, en_title, ko_title = synthesize_bilingual_title(feed_entries, final_body, topic)
-        # allow JSON-provided KO to override KO half if present
-        if title_from_json:
-            # create combined as EN — JSON_KO (but ensure dedupe)
-            combined_title = f"{en_title} — {title_from_json}" if en_title else f"{title_from_json}"
-            combined_title = dedupe_combined_title(combined_title)
+        # Synthesize bilingual title (EN from feed or generated; KO prefers json title_ko or generated from EN)
+        combined_title, en_title, ko_title = synthesize_bilingual_title(feed_entries, en_raw or final_body, topic, json_ko=title_from_json)
+        final_title = combined_title or "오늘의 뉴스"
 
-        final_title = sanitize_title_year(combined_title or "오늘의 뉴스")
-        log("Final title:", final_title)
-
-        # 5) Compose post HTML: hero + body + sections + source
+        # Compose hero image (prefer best_meta og > parsed meta og > generate)
         hero_img = None
         if best_meta and best_meta.get("og_image"):
             hero_img = best_meta.get("og_image")
+        if not hero_img and parsed_json.get("product_images"):
+            # use first product image if exists
+            prod_imgs = parsed_json.get("product_images") if isinstance(parsed_json.get("product_images"), list) else []
+            if prod_imgs:
+                hero_img = prod_imgs[0]
         if used_source:
             try:
                 r = requests.get(used_source, headers=get_random_header(), timeout=10)
@@ -664,14 +690,14 @@ def main():
                     soup = BS(r.text, "html.parser")
                     og = soup.find("meta", property="og:image") or soup.find("meta", attrs={"name":"og:image"})
                     if og and og.get("content"):
-                        hero_img = og.get("content")
+                        hero_img = hero_img or og.get("content")
             except Exception:
                 pass
         if not hero_img:
             hero_img = generate_ai_image(topic)
         ok, _ = validate_image_url(hero_img)
         if not ok:
-            # try Cloudinary via publisher fallback or generate again
+            # try generate or cloud fallback via publisher later
             hero_img = generate_ai_image(topic)
 
         hero_link = used_source or best_url or "#"
@@ -685,24 +711,24 @@ def main():
         if used_source:
             post_html += f"<div style='margin-top:10px;font-size:0.85em;color:#666;'>Source: <a href='{used_source}' target='_blank' rel='noopener noreferrer'>{used_source}</a></div>"
 
-        # make images absolute so Blogger/WP can load them
+        # make images absolute and ensure https
         post_html = make_images_absolute(post_html, used_source or best_url)
 
-        # strip scripts (if util exists)
+        # HTML sanitization if available
         try:
             from utils.html_sanitize import strip_scripts
             post_html = strip_scripts(post_html)
         except Exception:
             pass
 
-        # debug banner + artifact
+        # Debug artifact
+        final_title = sanitize_title_year(final_title)
+        slug = slugify(final_title, allow_unicode=True)[:120]
         dbg_banner = ("<div style='border:2px solid #888;padding:8px;margin-bottom:12px;background:#f7f7f7;'>"
                       f"Topic: {topic}<br>Source insufficient: {source_insufficient}<br>Used source: {used_source or best_url or 'None'}<br>Title: {final_title}</div>")
         out_html = dbg_banner + post_html
 
-        # write artifact
-        apply_flag = os.getenv("APPLY","false").lower() == "true"
-        slug = slugify(final_title, allow_unicode=True)[:120]
+        # Write artifact (dry-run)
         out_dir = "out"; os.makedirs(out_dir, exist_ok=True)
         filename = os.path.join(out_dir, f"{slug or 'post'}.html")
         with open(filename, "w", encoding="utf-8") as f:
@@ -711,10 +737,11 @@ def main():
         logs.append("Generated artifact: " + filename)
         pre_publish_debug(final_title, out_html)
 
+        # Publish if APPLY=true
+        apply_flag = os.getenv("APPLY","false").lower() == "true"
         if not apply_flag:
             logs.append("APPLY=false -> dry-run, skipping publish")
         else:
-            # publish to WP
             try:
                 wp_site = os.getenv("WP_SITE_URL")
                 if wp_site:
@@ -728,8 +755,6 @@ def main():
                     logs.append("WP: " + wp_link)
             except Exception as e:
                 errors.append("WP publish error: " + str(e)); logs.append(traceback.format_exc())
-
-            # publish to Blogger if configured
             try:
                 bid = os.getenv("BLOGGER_BLOG_ID")
                 if bid:
