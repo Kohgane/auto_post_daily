@@ -32,6 +32,111 @@ try:
 except Exception:
     openai = trafilatura = requests = feedparser = UserAgent = None
 
+# (붙여넣기용) deploy_all.py 상단에 추가하거나 별도 모듈로 저장 후 import 하세요.
+import time, json, re
+
+# ---------- Telegram helper (plain text 안전 전송)
+def send_telegram_notification(title, body_text, success=True, max_len=3800):
+    """
+    안전한 Telegram 알림: parse_mode 없이 전송하여 Markdown 파싱 오류 방지.
+    TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID 필요.
+    """
+    try:
+        import requests, os
+        bot = os.getenv("TELEGRAM_BOT_TOKEN")
+        chat = os.getenv("TELEGRAM_CHAT_ID")
+        if not bot or not chat:
+            # 미설정시 로깅만
+            print("[NOTIFY] Telegram not configured")
+            return False
+        status_emoji = "✅" if success else "❌"
+        full = f"{status_emoji} {title}\n\n{body_text}"
+        if len(full) > max_len:
+            full = full[:max_len-200] + "\n\n...[truncated]"
+        url = f"https://api.telegram.org/bot{bot}/sendMessage"
+        payload = {"chat_id": chat, "text": full}  # parse_mode 생략 -> plain text
+        r = requests.post(url, json=payload, timeout=10)
+        if r.status_code == 200:
+            print("[NOTIFY] Telegram sent")
+            return True
+        else:
+            print("[NOTIFY] Telegram failed:", r.status_code, (r.text or "")[:400])
+            return False
+    except Exception as e:
+        print("[NOTIFY] Exception sending telegram:", e)
+        return False
+
+# alias (기존 코드가 notify_telegram 호출하면 그대로 동작)
+def notify_telegram(title, body_text, success=True):
+    return send_telegram_notification(title, body_text, success)
+
+# ---------- trafilatura 안전 호출 래퍼
+def safe_trafilatura_fetch(url):
+    """
+    trafilatura.fetch_url 사용 시 버전 차이로 인한 인자 문제를 우회하고,
+    실패시 requests.get 으로 대체하여 HTML을 반환하도록 함.
+    반환: (raw_html_string or None)
+    """
+    try:
+        import trafilatura
+        # 시도 1: 최신 사용법 (fetch_url(url) 또는 trafilatura.fetch_url(url, ...)
+        try:
+            raw = trafilatura.fetch_url(url)
+            if raw:
+                return raw
+        except TypeError:
+            # 어떤 버전은 시그니처가 다름, 다시 시도 without kwargs
+            try:
+                raw = trafilatura.fetch_url(url)
+                return raw
+            except Exception:
+                pass
+    except Exception:
+        pass
+    # fallback: requests.get
+    try:
+        import requests
+        resp = requests.get(url, timeout=12, headers={"User-Agent":"Mozilla/5.0"})
+        if resp.status_code == 200:
+            return resp.text
+    except Exception as e:
+        print("[TRAFILATURA-FALLBACK] requests fetch error:", e)
+    return None
+
+# ---------- OpenAI 안전 호출 래퍼 (지수 백오프 + 폴백)
+def safe_openai_chat(create_fn, model="gpt-4o-mini", messages=None, max_tokens=1500, retries=3, backoff_base=2):
+    """
+    create_fn : 함수 핸들(예: client.chat.completions.create) — deploy_all.py의 기존 사용 패턴에 맞춰 전달하세요.
+    이 래퍼는 429 등 rate limit 에 대해 재시도(backoff)를 수행하고, 실패 시 None 반환.
+    사용 예:
+      result = safe_openai_chat(client.chat.completions.create, model="gpt-4o-mini", messages=[...], max_tokens=2000)
+      if result is None: fallback logic...
+    반환: create_fn(...) 의 성공 결과 (object) 또는 None(on permanent failure)
+    """
+    import time
+    delay = 1
+    for attempt in range(1, retries+1):
+        try:
+            # 실제 호출
+            resp = create_fn(model=model, messages=messages, max_tokens=max_tokens)
+            return resp
+        except Exception as e:
+            s = str(e)
+            # rate limit 감지: 'Rate limit' 또는 429 등 문자열 포함 검사
+            if "Rate limit" in s or "rate limit" in s or "429" in s or "RateLimit" in s:
+                print(f"[LLM] Rate limit during OpenAI call (attempt {attempt}/{retries}): {s[:200]}")
+                if attempt == retries:
+                    print("[LLM] Max retries reached; returning None")
+                    return None
+                time.sleep(delay)
+                delay *= backoff_base
+                continue
+            else:
+                # 기타 에러는 재시도하지 않고 None 반환(혹은 필요시 raise)
+                print("[LLM] unexpected error:", e)
+                return None
+    return None
+
 # -------------------------
 # Config: 더 많은 피드 항목을 모아 풍성한 본문 생성
 TOPICS = ["k-beauty","k-cafe","fashion","book","music","movie","blockchain","economy","it/tech","global_affairs","coffee","photo","travel","health","self_improvement"]
