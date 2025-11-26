@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 publishers/wordpress_rest.py — enhanced WP REST publisher with robust media upload and Cloudinary fallback.
-Overwrite your existing publishers/wordpress_rest.py with this file or merge functions.
+Overwrite existing file or merge functions.
 """
 import os, requests, base64, json, time, mimetypes
 
@@ -128,20 +128,29 @@ def publish(wp_site, wp_user, wp_app_password, title, html, hero_image_url=None,
             data["featured_media"] = featured_id
         endpoint = wp_site.rstrip("/") + "/wp-json/wp/v2/posts"
         print(f"[WP_PUBLISH] Posting to {endpoint} title={title[:80]}")
-        resp = requests.post(endpoint, auth=(wp_user, wp_app_password), json=data, timeout=30)
+        headers = {"Accept": "application/json"}
+        resp = requests.post(endpoint, auth=(wp_user, wp_app_password), json=data, headers=headers, timeout=30)
         print(f"[WP_PUBLISH] status={resp.status_code}")
+        if resp.status_code not in (200,201):
+            text_snip = resp.text[:2000]
+            print(f"[WP_PUBLISH] RESPONSE BODY (snippet 2000): {text_snip}")
+            if resp.status_code in (429, 500, 502, 503, 504):
+                print("[WP_PUBLISH] Transient error detected, retrying once after short delay")
+                time.sleep(2)
+                resp = requests.post(endpoint, auth=(wp_user, wp_app_password), json=data, headers=headers, timeout=30)
+                print(f"[WP_PUBLISH] retry status={resp.status_code}")
         try:
             j = resp.json()
         except Exception as e:
-            print(f"[WP_PUBLISH] json parse failed: {e} text_snippet={resp.text[:300]}")
-            return result
+            j = {}
+            print(f"[WP_PUBLISH] json parse failed: {e} text_snip={resp.text[:800]}")
         if resp.status_code in (200,201):
             result["link"] = j.get("link","-"); result["id"] = j.get("id"); result["response"] = j
             print(f"[WP_PUBLISH] Published: {result['link']}")
             if featured_id is None:
                 print("[WP_PUBLISH] Note: no featured_media id assigned (used external image URL or fallback)")
         else:
-            print(f"[WP_PUBLISH] Publish failed status={resp.status_code} body={resp.text[:400]}")
+            print(f"[WP_PUBLISH] Publish final failed status={resp.status_code} body={resp.text[:2000]}")
             result["error"] = resp.text
     except Exception as e:
         print(f"[WP_PUBLISH] Exception publishing: {e}")
