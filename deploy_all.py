@@ -66,63 +66,148 @@ def merge_titles(en_title, ko_title):
     components = set([en_title.strip(), ko_title.strip()])
     return " | ".join(components)
 
-def notify_telegram(msg):
-    """
-    Send Telegram notification about success or failure.
-    """
-    try:
-        bot_token = os.getenv("TELEGRAM_BOT_TOKEN")
-        chat_id = os.getenv("TELEGRAM_CHAT_ID")
-        if not bot_token or not chat_id:
-            log("[NOTIFY] Telegram not configured; skipping.")
-            return
-        url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
-        response = requests.post(url, json={"chat_id": chat_id, "text": msg})
-        if response.ok:
-            log("[NOTIFY] Telegram notification sent successfully.")
-        else:
-            log("[NOTIFY] Failed to send Telegram notification:", response.text)
-    except Exception as e:
-        log("[NOTIFY ERROR]:", e)
+# ---- Insert / Replace these helper functions into your deploy_all.py ----
+import requests, json
 
+# 1) WP preflight: if APPLY=true, require WP_* creds and run quick auth test.
 def check_wp_preflight_or_abort():
+    """
+    Call this when APPLY=true just before attempting publish.
+    Raises Exception on failure (so publish won't attempt and logs will show the reason).
+    """
+    apply_flag = os.getenv("APPLY", "false").lower() == "true"
+    if not apply_flag:
+        # dry-run: skip
+        return True
     wp_site = os.getenv("WP_SITE_URL")
     wp_user = os.getenv("WP_USERNAME")
     wp_pass = os.getenv("WP_APP_PASSWORD")
-    if not wp_site or not wp_user or not wp_pass:
-        log("[WP_PREFLIGHT] Missing WP credentials or site URL. Aborting publish. Set WP_SITE_URL, WP_USERNAME, WP_APP_PASSWORD.")
-        raise Exception("WP preflight failed: missing credentials")
+    if not (wp_site and wp_user and wp_pass):
+        msg = "[WP_PREFLIGHT] Missing WP_SITE_URL or WP_USERNAME or WP_APP_PASSWORD environment variables."
+        log(msg)
+        raise Exception(msg)
     try:
-        r = requests.get(wp_site.rstrip("/") + "/wp-json", timeout=12)
+        url = wp_site.rstrip("/") + "/wp-json"
+        r = requests.get(url, timeout=12)
         log("[WP_PREFLIGHT] GET /wp-json status=", r.status_code)
         if r.status_code >= 400:
-            log("[WP_PREFLIGHT] WP /wp-json returned error:", r.status_code, (r.text or "")[:400])
-            raise Exception("WP preflight failed: /wp-json not accessible")
-        # quick auth test (create draft)
-        test = {"title":"preflight test","content":"preflight","status":"draft"}
-        rp = requests.post(wp_site.rstrip("/") + "/wp-json/wp/v2/posts", auth=(wp_user, wp_pass), json=test, timeout=15)
+            raise Exception(f"WP /wp-json returned status {r.status_code}: {r.text[:800]}")
+        # quick auth test: create a draft post and then delete it (best-effort)
+        test_payload = {"title":"preflight test","content":"preflight check","status":"draft"}
+        rp = requests.post(wp_site.rstrip("/") + "/wp-json/wp/v2/posts", auth=(wp_user, wp_pass), json=test_payload, timeout=15)
         log("[WP_PREFLIGHT] auth test status=", rp.status_code)
         if rp.status_code in (200,201):
-            log("[WP_PREFLIGHT] auth test succeeded; cleaning up if necessary.")
             try:
                 jid = rp.json().get("id")
                 if jid:
-                    # delete the test post (set to draft and trash if possible)
+                    # try deleting the test post to avoid clutter (best-effort)
                     try:
-                        requests.delete(wp_site.rstrip("/") + f"/wp-json/wp/v2/posts/{jid}?force=true", auth=(wp_user, wp_pass), timeout=10)
-                        log("[WP_PREFLIGHT] test post deleted id=", jid)
+                        requests.delete(wp_site.rstrip("/") + f"/wp-json/wp/v2/posts/{jid}?force=true", auth=(wp_user, wp_pass), timeout=8)
+                        log("[WP_PREFLIGHT] test post removed id=", jid)
                     except Exception:
                         pass
             except Exception:
                 pass
             return True
         else:
-            log("[WP_PREFLIGHT] auth test failed status:", rp.status_code, (rp.text or "")[:800])
-            raise Exception("WP preflight failed: auth test failed")
+            raise Exception(f"WP auth test failed: status={rp.status_code} resp={(rp.text or '')[:1200]}")
     except Exception as e:
-        log("[WP_PREFLIGHT] Exception during preflight:", e)
+        log("[WP_PREFLIGHT] Exception:", e)
         raise
 
+# 2) Telegram notifier (send essential logs). Set TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID to enable.
+def send_telegram_notification(title, body_text, success=True, max_len=3900):
+    """
+    Send a concise message to Telegram with title and body_text.
+    Requires TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in env.
+    Truncates body_text if too long.
+    """
+    bot = os.getenv("TELEGRAM_BOT_TOKEN")
+    chat = os.getenv("TELEGRAM_CHAT_ID")
+    if not bot or not chat:
+        log("[NOTIFY] Telegram not configured (TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID missing).")
+        return False
+    try:
+        status_emoji = "✅" if success else "❌"
+        full = f"{status_emoji} {title}\n\n{body_text}"
+        if len(full) > max_len:
+            full = full[:max_len-200] + "\n\n...[truncated]"
+        url = f"https://api.telegram.org/bot{bot}/sendMessage"
+        payload = {"chat_id": chat, "text": full, "parse_mode": "MarkdownV2"}
+        r = requests.post(url, json=payload, timeout=10)
+        if r.status_code == 200:
+            log("[NOTIFY] Telegram sent")
+            return True
+        else:
+            log("[NOTIFY] Telegram failed:", r.status_code, r.text[:400])
+            return False
+    except Exception as e:
+        log("[NOTIFY] Exception sending telegram:", e)
+        return False
+
+# 3) Improved KO polish prompt (replace existing polish_korean_section)
+def polish_korean_section(korean_html_fragment):
+    """
+    Stronger, more natural Korean polish for blog style (~해요).
+    Uses a multi-step instruction to avoid stiff literal translation.
+    """
+    api_key = os.getenv("OPENAI_API_KEY")
+    if not api_key or not openai:
+        return korean_html_fragment
+    try:
+        # Keep the prompt concise but force blogger tone and natural flow.
+        prompt = (
+            "다음은 블로그용 한국어 본문(HTML 단락)이에요. 내용을 훼손하지 않으면서, "
+            "자연스럽고 친근한 블로거 말투(‘~해요’체)로 문장을 다듬어 주세요. "
+            "어색한 직역투를 없애고, 핵심 문장들을 더 명확하게 연결해 주세요. "
+            "문맥상 불필요한 반복은 제거하고, 필요하면 한국 독자에게 이해되도록 간단한 연결 문장을 추가하세요. "
+            "아래 입력의 형식과 구조(단락 구분)는 유지하되, 출력은 HTML로, 단락은 <p>...</p>로만 감싸진 형태로 주세요.\n\n"
+            + korean_html_fragment
+        )
+        client = openai.OpenAI(api_key=api_key)
+        resp = client.chat.completions.create(model="gpt-4o-mini", messages=[{"role":"user","content":prompt}], max_tokens=1200)
+        polished = resp.choices[0].message.content
+        polished = polished.replace("```","")
+        log("[POLISH] KO polished len=", len(polished))
+        return polished
+    except Exception as e:
+        log("[POLISH] exception:", e)
+        return korean_html_fragment
+
+# 4) Stronger ko-title generator (replace or call instead of prior cheap prompt)
+def generate_ko_title_from_en(en_title):
+    """
+    Given an English headline, produce a natural Korean headline (not literal).
+    """
+    api_key = os.getenv("OPENAI_API_KEY")
+    if not api_key or not openai:
+        return en_title
+    try:
+        client = openai.OpenAI(api_key=api_key)
+        prompt = (
+            f"다음 영어 제목을 본문으로 삼아 한국어 블로그에 어울리는 '자연스럽고 클릭을 유도하는' 한 줄 제목을 만들어 주세요. "
+            f"직역하지 말고 한국 독자에게 매력적으로 들리게 표현하세요. 영어 제목:\n\n{en_title}\n\n"
+            "한 줄만 출력하세요."
+        )
+        resp = client.chat.completions.create(model="gpt-4o-mini", messages=[{"role":"user","content":prompt}], max_tokens=32)
+        ko_title = clean_title(resp.choices[0].message.content)
+        log("[TITLE] KO title generated:", ko_title)
+        return ko_title
+    except Exception as e:
+        log("[TITLE] KO generation error:", e)
+        return en_title
+
+# 5) Hook points / integration notes:
+# - Call check_wp_preflight_or_abort() immediately before WP publish (only when APPLY=true).
+# - Replace existing polish_korean_section and KO-title generation with the above stronger functions.
+# - Call send_telegram_notification(title, body_text, success) at the end of run (both success and failure) with:
+#    title = final post title or "deploy_all.py failure"
+#    body_text = include concise lines: Topic, final_title, used_source, EN_len, KO_len, images_used_list, WP_publish_status (if tried) and WP response snippet (200-800 chars)
+# Example body_text (assemble and pass to notifier):
+# body_text = f"Topic: {topic}\nFinal title: {final_title}\nUsed source: {used_source}\nEN length: {len_en}\nKO length: {len_ko}\nImages: {images_list}\nWP status: {wp_status}\nWP resp snippet: {wp_resp[:800]}"
+
+# -------------------------------------------------------------------------
+# End of insert block
 # -------------------------
 # Core Workflow
 def main():
