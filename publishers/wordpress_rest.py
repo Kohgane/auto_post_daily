@@ -1,50 +1,56 @@
 # -*- coding: utf-8 -*-
 """
-publishers/wordpress_rest.py — V7.2
-- cloudinary_upload_if_configured(image_url, r_content=None)
-- upload_media_and_get_id: tries WP upload, returns media id or cloud URL fallback
-- ensure_featured_media: ensures WP media id; if cloud URL returned, re-download & upload to WP to get media id
-- publish: post creation with retry and detailed logging
+publishers/wordpress_rest.py — V7.4 통합 (Cloudinary 폴백, WP media/featured handling, publish retry)
+- cloudinary_upload_if_configured: Cloudinary 계정이 설정되어 있으면 URL 또는 바이너리로 업로드
+- upload_media_and_get_id: WP에 미디어 업로드 시도, 실패시 Cloudinary 폴백
+- ensure_featured_media: Cloudinary URL을 WP에 다시 업로드해서 media id 확보 시도
+- publish: WP post 생성(필요시 featured_media 지정), 5xx/429에 대해 1회 재시도, 상세 resp.text 로그
 """
-import os, requests, base64, json, time, mimetypes
+import os
+import requests
+import base64
+import json
+import time
+import mimetypes
 
 def cloudinary_upload_if_configured(image_url, r_content=None):
     cloud_name = os.getenv("CLOUDINARY_CLOUD_NAME")
     api_key = os.getenv("CLOUDINARY_API_KEY")
     api_secret = os.getenv("CLOUDINARY_API_SECRET")
     if not (cloud_name and api_key and api_secret):
-        print("[CLOUDINARY] missing creds")
+        print("[CLOUDINARY] credentials missing, skipping cloudinary fallback")
         return None
     try:
         upload_url = f"https://api.cloudinary.com/v1_1/{cloud_name}/image/upload"
+        timestamp = int(time.time())
         if r_content:
             files = {"file": ("upload.jpg", r_content)}
-            payload = {}
+            payload = {"timestamp": str(timestamp)}
             resp = requests.post(upload_url, data=payload, files=files, auth=(api_key, api_secret), timeout=30)
         else:
-            payload = {"file": image_url}
+            payload = {"file": image_url, "timestamp": str(timestamp)}
             resp = requests.post(upload_url, data=payload, auth=(api_key, api_secret), timeout=30)
         if resp.status_code in (200,201):
             j = resp.json()
             url = j.get("secure_url") or j.get("url")
-            print("[CLOUDINARY] uploaded:", url)
+            print(f"[CLOUDINARY] uploaded fallback url={url}")
             return url
         else:
-            print("[CLOUDINARY] failed:", resp.status_code, resp.text[:300])
+            print(f"[CLOUDINARY] upload failed status={resp.status_code} text={resp.text[:200]}")
             return None
     except Exception as e:
-        print("[CLOUDINARY] exception:", e)
+        print(f"[CLOUDINARY] exception: {e}")
         return None
 
 def upload_media_and_get_id(wp_site, wp_user, wp_app_password, image_url, filename=None):
     try:
         if not image_url:
-            print("[WP_MEDIA] No image_url")
+            print("[WP_MEDIA] No image_url provided")
             return None
-        print("[WP_MEDIA] Downloading:", image_url)
+        print(f"[WP_MEDIA] Downloading image: {image_url}")
         r = requests.get(image_url, timeout=15, headers={'User-Agent':'Mozilla/5.0'})
         if r.status_code != 200 or not r.content:
-            print("[WP_MEDIA] download failed, trying Cloudinary")
+            print(f"[WP_MEDIA] Failed to download image {image_url} status={r.status_code}")
             return cloudinary_upload_if_configured(image_url, r_content=None)
         content = r.content
         ctype = r.headers.get('content-type') or mimetypes.guess_type(image_url)[0] or "image/jpeg"
@@ -53,22 +59,29 @@ def upload_media_and_get_id(wp_site, wp_user, wp_app_password, image_url, filena
             filename = f"img_{int(time.time())}{ext}"
         media_endpoint = wp_site.rstrip("/") + "/wp-json/wp/v2/media"
         auth_header = base64.b64encode((wp_user + ':' + wp_app_password).encode()).decode()
-        headers = {"Content-Disposition": f'attachment; filename="{filename}"', "Authorization": f"Basic {auth_header}", "Content-Type": ctype}
-        print("[WP_MEDIA] Uploading to WP media endpoint", media_endpoint)
+        headers = {
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Authorization": f"Basic {auth_header}",
+            "Content-Type": ctype
+        }
+        print(f"[WP_MEDIA] Uploading to {media_endpoint} filename={filename} size={len(content)} ctype={ctype}")
         resp = requests.post(media_endpoint, headers=headers, data=content, timeout=30)
-        print("[WP_MEDIA] status=", resp.status_code)
+        print(f"[WP_MEDIA] upload response status={resp.status_code}")
         try:
-            j = resp.json(); print("[WP_MEDIA] keys=", list(j.keys()))
+            j = resp.json()
+            print(f"[WP_MEDIA] response keys={list(j.keys())}")
         except Exception as e:
-            print("[WP_MEDIA] parse json failed", e, resp.text[:300])
+            print(f"[WP_MEDIA] failed to parse json: {e} text_snippet={resp.text[:400]}")
             return cloudinary_upload_if_configured(image_url, r_content=content)
         if resp.status_code in (200,201):
-            media_id = j.get("id"); print("[WP_MEDIA] Uploaded media id=", media_id); return media_id
+            media_id = j.get("id")
+            print(f"[WP_MEDIA] Uploaded media id={media_id} src={j.get('source_url')}")
+            return media_id
         else:
-            print("[WP_MEDIA] upload failed status=", resp.status_code, resp.text[:400])
+            print(f"[WP_MEDIA] Upload failed: status={resp.status_code} body={resp.text[:400]}")
             return cloudinary_upload_if_configured(image_url, r_content=content)
     except Exception as e:
-        print("[WP_MEDIA] exception uploading media:", e)
+        print(f"[WP_MEDIA] Exception uploading media: {e}")
         return cloudinary_upload_if_configured(image_url, r_content=None)
 
 def ensure_featured_media(wp_site, wp_user, wp_app_password, image_url):
@@ -77,7 +90,7 @@ def ensure_featured_media(wp_site, wp_user, wp_app_password, image_url):
         return res
     if isinstance(res, str) and res.startswith("http"):
         try:
-            print("[WP_MEDIA] trying re-download of cloud URL to get media id:", res)
+            print("[WP_MEDIA] Re-downloading cloudinary URL to get media id:", res)
             r = requests.get(res, timeout=15, headers={'User-Agent':'Mozilla/5.0'})
             if r.status_code == 200 and r.content:
                 content = r.content
@@ -86,18 +99,24 @@ def ensure_featured_media(wp_site, wp_user, wp_app_password, image_url):
                 filename = f"img_{int(time.time())}{ext}"
                 media_endpoint = wp_site.rstrip("/") + "/wp-json/wp/v2/media"
                 auth_header = base64.b64encode((wp_user + ':' + wp_app_password).encode()).decode()
-                headers = {"Content-Disposition": f'attachment; filename="{filename}"', "Authorization": f"Basic {auth_header}", "Content-Type": ctype}
+                headers = {
+                    "Content-Disposition": f'attachment; filename="{filename}"',
+                    "Authorization": f"Basic {auth_header}",
+                    "Content-Type": ctype
+                }
                 resp = requests.post(media_endpoint, headers=headers, data=content, timeout=30)
                 try:
                     j = resp.json()
                 except Exception:
                     j = {}
                 if resp.status_code in (200,201):
-                    media_id = j.get("id"); print("[WP_MEDIA] Uploaded cloud image to WP id=", media_id); return media_id
+                    media_id = j.get("id")
+                    print("[WP_MEDIA] Uploaded cloudinary image to WP id=", media_id)
+                    return media_id
                 else:
                     print("[WP_MEDIA] WP upload of cloud image failed", resp.status_code, resp.text[:300])
         except Exception as e:
-            print("[WP_MEDIA] re-download exception", e)
+            print("[WP_MEDIA] Exception re-downloading cloud image:", e)
     return None
 
 def publish(wp_site, wp_user, wp_app_password, title, html, hero_image_url=None, slug=None, categories=None):
@@ -106,33 +125,38 @@ def publish(wp_site, wp_user, wp_app_password, title, html, hero_image_url=None,
         featured_id = None
         if hero_image_url:
             featured_id = ensure_featured_media(wp_site, wp_user, wp_app_password, hero_image_url)
-        data = {"title": title, "content": html, "status": "publish" if os.getenv("APPLY","false") == "true" else "draft"}
+        data = {
+            "title": title,
+            "content": html,
+            "status": "publish" if os.getenv("APPLY","false") == "true" else "draft"
+        }
         if slug: data["slug"] = slug
         if categories: data["categories"] = categories
-        if featured_id:
-            data["featured_media"] = featured_id
+        if featured_id: data["featured_media"] = featured_id
         endpoint = wp_site.rstrip("/") + "/wp-json/wp/v2/posts"
-        print("[WP_PUBLISH] posting to", endpoint)
+        print(f"[WP_PUBLISH] Posting to {endpoint} title={title[:80]}")
         headers = {"Accept": "application/json"}
         resp = requests.post(endpoint, auth=(wp_user, wp_app_password), json=data, headers=headers, timeout=30)
-        print("[WP_PUBLISH] status=", resp.status_code)
+        print(f"[WP_PUBLISH] status={resp.status_code}")
         if resp.status_code not in (200,201):
-            print("[WP_PUBLISH] response snippet:", resp.text[:2000])
-            if resp.status_code in (429,500,502,503,504):
+            text_snip = resp.text[:2000]; print(f"[WP_PUBLISH] RESPONSE BODY (snippet): {text_snip}")
+            if resp.status_code in (429, 500, 502, 503, 504):
+                print("[WP_PUBLISH] Transient error, retrying once")
                 time.sleep(2)
                 resp = requests.post(endpoint, auth=(wp_user, wp_app_password), json=data, headers=headers, timeout=30)
-                print("[WP_PUBLISH] retry status=", resp.status_code)
+                print(f"[WP_PUBLISH] retry status={resp.status_code}")
         try:
             j = resp.json()
         except Exception as e:
-            j = {}; print("[WP_PUBLISH] json parse failed", e, resp.text[:800])
+            j = {}; print(f"[WP_PUBLISH] json parse failed: {e} text_snip={resp.text[:800]}")
         if resp.status_code in (200,201):
             result["link"] = j.get("link","-"); result["id"] = j.get("id"); result["response"] = j
-            print("[WP_PUBLISH] Published:", result["link"])
+            print(f"[WP_PUBLISH] Published: {result['link']}")
             if featured_id is None:
-                print("[WP_PUBLISH] Note: no featured_media id assigned")
+                print("[WP_PUBLISH] Note: no featured_media id assigned (used external image URL or fallback)")
         else:
-            print("[WP_PUBLISH] publish final failed", resp.status_code, resp.text[:2000]); result["error"] = resp.text
+            print(f"[WP_PUBLISH] Publish final failed status={resp.status_code} body={resp.text[:2000]}")
+            result["error"] = resp.text
     except Exception as e:
-        print("[WP_PUBLISH] exception publishing", e)
+        print(f"[WP_PUBLISH] Exception publishing: {e}")
     return result
