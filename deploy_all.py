@@ -85,6 +85,44 @@ def notify_telegram(msg):
     except Exception as e:
         log("[NOTIFY ERROR]:", e)
 
+def check_wp_preflight_or_abort():
+    wp_site = os.getenv("WP_SITE_URL")
+    wp_user = os.getenv("WP_USERNAME")
+    wp_pass = os.getenv("WP_APP_PASSWORD")
+    if not wp_site or not wp_user or not wp_pass:
+        log("[WP_PREFLIGHT] Missing WP credentials or site URL. Aborting publish. Set WP_SITE_URL, WP_USERNAME, WP_APP_PASSWORD.")
+        raise Exception("WP preflight failed: missing credentials")
+    try:
+        r = requests.get(wp_site.rstrip("/") + "/wp-json", timeout=12)
+        log("[WP_PREFLIGHT] GET /wp-json status=", r.status_code)
+        if r.status_code >= 400:
+            log("[WP_PREFLIGHT] WP /wp-json returned error:", r.status_code, (r.text or "")[:400])
+            raise Exception("WP preflight failed: /wp-json not accessible")
+        # quick auth test (create draft)
+        test = {"title":"preflight test","content":"preflight","status":"draft"}
+        rp = requests.post(wp_site.rstrip("/") + "/wp-json/wp/v2/posts", auth=(wp_user, wp_pass), json=test, timeout=15)
+        log("[WP_PREFLIGHT] auth test status=", rp.status_code)
+        if rp.status_code in (200,201):
+            log("[WP_PREFLIGHT] auth test succeeded; cleaning up if necessary.")
+            try:
+                jid = rp.json().get("id")
+                if jid:
+                    # delete the test post (set to draft and trash if possible)
+                    try:
+                        requests.delete(wp_site.rstrip("/") + f"/wp-json/wp/v2/posts/{jid}?force=true", auth=(wp_user, wp_pass), timeout=10)
+                        log("[WP_PREFLIGHT] test post deleted id=", jid)
+                    except Exception:
+                        pass
+            except Exception:
+                pass
+            return True
+        else:
+            log("[WP_PREFLIGHT] auth test failed status:", rp.status_code, (rp.text or "")[:800])
+            raise Exception("WP preflight failed: auth test failed")
+    except Exception as e:
+        log("[WP_PREFLIGHT] Exception during preflight:", e)
+        raise
+
 # -------------------------
 # Core Workflow
 def main():
