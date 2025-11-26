@@ -1,9 +1,17 @@
 # -*- coding: utf-8 -*-
 """
-publishers/wordpress_rest.py — enhanced WP REST publisher with robust media upload and Cloudinary fallback.
-Overwrite existing file or merge functions.
+publishers/wordpress_rest.py — V7.0: WP media upload & publish helper with Cloudinary fallback.
+- upload_media_and_get_id: downloads image, detects content-type, uploads to WP media endpoint.
+- cloudinary_upload_if_configured: optional fallback that returns secure_url.
+- ensure_featured_media: try to get WP media id; if cloudinary was used, re-download and upload to WP to get id.
+- publish: post the WP post, attach featured_media if media id available; retry once on transient errors and log response bodies.
 """
-import os, requests, base64, json, time, mimetypes
+import os
+import requests
+import base64
+import json
+import time
+import mimetypes
 
 def cloudinary_upload_if_configured(image_url, r_content=None):
     cloud_name = os.getenv("CLOUDINARY_CLOUD_NAME")
@@ -35,6 +43,12 @@ def cloudinary_upload_if_configured(image_url, r_content=None):
         return None
 
 def upload_media_and_get_id(wp_site, wp_user, wp_app_password, image_url, filename=None):
+    """
+    Returns:
+      - int media_id on success,
+      - str cloudinary_url when cloudinary fallback used,
+      - None on final failure.
+    """
     try:
         if not image_url:
             print("[WP_MEDIA] No image_url provided")
@@ -81,6 +95,7 @@ def ensure_featured_media(wp_site, wp_user, wp_app_password, image_url):
     if isinstance(res, int):
         return res
     if isinstance(res, str) and res.startswith("http"):
+        # Try to download cloudinary url and upload to WP to get a media id
         try:
             print("[WP_MEDIA] Re-downloading cloudinary URL to get media id:", res)
             r = requests.get(res, timeout=15, headers={'User-Agent':'Mozilla/5.0'})
@@ -112,6 +127,9 @@ def ensure_featured_media(wp_site, wp_user, wp_app_password, image_url):
     return None
 
 def publish(wp_site, wp_user, wp_app_password, title, html, hero_image_url=None, slug=None, categories=None):
+    """
+    Publish wrapper with retry and detailed logging.
+    """
     result = {"link":"-"}
     try:
         featured_id = None
@@ -122,8 +140,10 @@ def publish(wp_site, wp_user, wp_app_password, title, html, hero_image_url=None,
             "content": html,
             "status": "publish" if os.getenv("APPLY","false") == "true" else "draft"
         }
-        if slug: data["slug"] = slug
-        if categories: data["categories"] = categories
+        if slug:
+            data["slug"] = slug
+        if categories:
+            data["categories"] = categories
         if featured_id:
             data["featured_media"] = featured_id
         endpoint = wp_site.rstrip("/") + "/wp-json/wp/v2/posts"
@@ -145,7 +165,9 @@ def publish(wp_site, wp_user, wp_app_password, title, html, hero_image_url=None,
             j = {}
             print(f"[WP_PUBLISH] json parse failed: {e} text_snip={resp.text[:800]}")
         if resp.status_code in (200,201):
-            result["link"] = j.get("link","-"); result["id"] = j.get("id"); result["response"] = j
+            result["link"] = j.get("link","-")
+            result["id"] = j.get("id")
+            result["response"] = j
             print(f"[WP_PUBLISH] Published: {result['link']}")
             if featured_id is None:
                 print("[WP_PUBLISH] Note: no featured_media id assigned (used external image URL or fallback)")
