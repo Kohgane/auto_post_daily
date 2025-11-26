@@ -327,11 +327,14 @@ def parse_llm_output(raw_body, topic, fallback_source_url, fallback_meta):
             safe = BS(p, "html.parser").get_text()
             chunks.append("<p>" + safe + "</p>")
     final_html_body = "\n".join(chunks)
-    # image placeholders
+    # In parse_llm_output, replace the image placeholder handling with the following block:
+
+    # image placeholders (robust)
     for i in range(1,4):
         patterns = [fr'\[IMAGE_{i}\]', fr'\[IMAGE-{i}\]', fr'\[IMAGE {i}\]', fr'\[image_{i}\]', fr'\[image-{i}\]']
         for pat in patterns:
             if re.search(pat, final_html_body, flags=re.I):
+                # pick seed
                 seed = None
                 try:
                     seed = (json_meta.get("product_keywords", [])[i-1]) if json_meta.get("product_keywords") else None
@@ -339,29 +342,32 @@ def parse_llm_output(raw_body, topic, fallback_source_url, fallback_meta):
                     seed = None
                 if not seed:
                     seed = topic
+                # candidate URLs from json_meta or fallback_meta
                 cand_urls = []
                 if json_meta.get("product_images") and len(json_meta.get("product_images")) >= i:
                     cand_urls.append(json_meta["product_images"][i-1])
                 if fallback_meta and fallback_meta.get("og_image"):
                     cand_urls.append(fallback_meta.get("og_image"))
+                # try candidates
                 img_tag = None
                 for cand in cand_urls:
                     if not cand: continue
-                    ok, _ = validate_image_url(cand)
-                    if ok:
-                        img_tag = safe_image_tag(cand, seed, link_target=fallback_source_url or cand)
-                        log("[DBG-IMG] used candidate image", cand)
+                    tag = safe_image_tag(cand, seed, link_target=fallback_source_url or cand)
+                    if tag:
+                        img_tag = tag
                         break
+                # try generated image (pollinations)
                 if not img_tag:
                     gen = generate_ai_image(seed)
-                    ok, _ = validate_image_url(gen)
-                    if ok:
-                        img_tag = safe_image_tag(gen, seed, link_target=fallback_source_url or gen)
-                        log("[DBG-IMG] used generated image", gen)
+                    tag = safe_image_tag(gen, seed, link_target=fallback_source_url or gen)
+                    if tag:
+                        img_tag = tag
                     else:
+                        # embed generated regardless (some UAs will render)
                         img_tag = f"<div style='text-align:center;margin:16px 0;'><a href='{fallback_source_url or gen}' target='_blank' rel='noopener noreferrer'><img src='{gen}' alt='{seed}' style='width:100%;max-width:800px;border-radius:8px;'></a></div>"
-                        log("[DBG-IMG] pollinations unvalidated embedded", gen)
+                        log("[DBG-IMG] embedded unvalidated generated image", gen)
                 final_html_body = re.sub(pat, img_tag, final_html_body, flags=re.I)
+              
     # products
     products_html = ""
     if json_meta.get("product_keywords"):
