@@ -158,9 +158,28 @@ def safe_openai_chat(create_fn, model, messages, max_tokens=1500, retries=3, bac
 
 # -------------------------
 # Image helpers (validate, cloudinary fallback, generate)
+def check_wp_preflight_or_abort():
+    """Check that WP credentials are configured. Raise RuntimeError if not."""
+    wp_site = os.getenv("WP_SITE_URL")
+    wp_user = os.getenv("WP_USERNAME")
+    wp_pass = os.getenv("WP_APP_PASSWORD")
+    missing = []
+    if not wp_site:
+        missing.append("WP_SITE_URL")
+    if not wp_user:
+        missing.append("WP_USERNAME")
+    if not wp_pass:
+        missing.append("WP_APP_PASSWORD")
+    if missing:
+        raise RuntimeError(f"WP preflight failed: missing {', '.join(missing)}")
+    log("[WP-PREFLIGHT] OK")
+
 def validate_image_url(url, timeout=8):
     if not url:
         return False, None
+    # Trust pollinations.ai URLs without validation
+    if "pollinations.ai" in url:
+        return True, "image/png"
     try:
         try:
             h = requests.head(url, timeout=timeout, headers=get_random_header(), allow_redirects=True)
@@ -585,7 +604,8 @@ def main():
             api_key = os.getenv("OPENAI_API_KEY")
             if api_key and openai:
                 client = openai.OpenAI(api_key=api_key)
-                en_prompt = ("You are an expert writer. Using the AGGREGATED SOURCE below, produce a long, in-depth English article HTML fragment. "
+                en_prompt = ("You are an expert writer. Using the AGGREGATED SOURCE below, produce a rich, detailed, and comprehensive English article HTML fragment. "
+                             "Include thorough explanations, analysis, and context to make the content highly informative and engaging. "
                              "Insert placeholders [IMAGE_1],[IMAGE_2],[IMAGE_3] and [AD] where appropriate. End with a fenced JSON containing product_keywords and recommended_cafes. AGG_SOURCE_START\n"
                              + aggregated_source[:40000] + "\nAGG_SOURCE_END")
                 resp = safe_openai_chat(client.chat.completions.create, model="gpt-4o-mini", messages=[{"role":"user","content":en_prompt}], max_tokens=14000)
@@ -609,7 +629,11 @@ def main():
                         log("[LLM] json parse err", e); json_meta={}
                 ko_html = ""
                 ko_prompt = ("Translate & rewrite the following English article into very natural, friendly Korean blog style (~해요). "
-                             "Also add a brief Korean summary and a conclusion. Output only HTML paragraphs (<p>...</p>). EN_START\n" + en_raw[:32000] + "\nEN_END")
+                             "Structure the output with the following sections in order:\n"
+                             "1. ## 한국어 번역 - Full Korean translation of the article\n"
+                             "2. ## 요약 - A brief Korean summary of the key points\n"
+                             "3. ## 결론 - A Korean conclusion with final thoughts\n"
+                             "Output only HTML paragraphs (<p>...</p>) with <h2> for section headers. EN_START\n" + en_raw[:32000] + "\nEN_END")
                 resp3 = safe_openai_chat(client.chat.completions.create, model="gpt-4o-mini", messages=[{"role":"user","content":ko_prompt}], max_tokens=4000)
                 if resp3:
                     ko_html = resp3.choices[0].message.content or ""
