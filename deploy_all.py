@@ -29,7 +29,7 @@ except Exception:
 TOPICS = ["k-beauty","k-cafe","fashion","book","music","movie","blockchain",
           "economy","it/tech","global_affairs","coffee","photo","travel","health","self_improvement"]
 MIN_HTML_TEXT_LEN = int(os.getenv("MIN_HTML_TEXT_LEN","900"))
-MAX_FEED_ENTRIES = int(os.getenv("MAX_FEED_ENTRIES","36"))  # 기본 집계 수(환경변수로 조정)
+MAX_FEED_ENTRIES = int(os.getenv("MAX_FEED_ENTRIES","60"))  # 기본 집계 수(환경변수로 조정)
 IMAGE_PLACEHOLDERS = ["[IMAGE_1]","[IMAGE_2]","[IMAGE_3]"]
 AD_PLACEHOLDER = "<div class='ad-placeholder' style='text-align:center;margin:18px 0;'>[AD_SLOT]</div>"
 
@@ -84,6 +84,20 @@ def today_topic():
 def get_feed_url_for_topic(topic):
     q = quote_plus(f"{topic} when:7d")
     return f"https://news.google.com/rss/search?q={q}&hl=en-US&gl=US&ceid=US:en"
+
+# -------------------------
+# WP Preflight check
+def check_wp_preflight_or_abort():
+    """Check if WP credentials are set. Raise exception if not."""
+    wp_site = os.getenv("WP_SITE_URL")
+    wp_user = os.getenv("WP_USERNAME")
+    wp_pass = os.getenv("WP_APP_PASSWORD")
+    if not wp_site or not wp_user or not wp_pass:
+        missing = []
+        if not wp_site: missing.append("WP_SITE_URL")
+        if not wp_user: missing.append("WP_USERNAME")
+        if not wp_pass: missing.append("WP_APP_PASSWORD")
+        raise RuntimeError(f"Missing required WordPress environment variables: {', '.join(missing)}")
 
 # -------------------------
 # Telegram (plain text; 최종에 한 번만 전송)
@@ -609,7 +623,8 @@ def main():
                         log("[LLM] json parse err", e); json_meta={}
                 ko_html = ""
                 ko_prompt = ("Translate & rewrite the following English article into very natural, friendly Korean blog style (~해요). "
-                             "Also add a brief Korean summary and a conclusion. Output only HTML paragraphs (<p>...</p>). EN_START\n" + en_raw[:32000] + "\nEN_END")
+                             "Then, add a separate '📝 요약' (Summary) section and a '💡 결론' (Conclusion) section at the end. "
+                             "Output only HTML paragraphs (<p>...</p>, <h3>...</h3>). EN_START\n" + en_raw[:32000] + "\nEN_END")
                 resp3 = safe_openai_chat(client.chat.completions.create, model="gpt-4o-mini", messages=[{"role":"user","content":ko_prompt}], max_tokens=4000)
                 if resp3:
                     ko_html = resp3.choices[0].message.content or ""
