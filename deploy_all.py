@@ -548,18 +548,23 @@ def check_wp_preflight_or_abort():
     if missing:
         raise RuntimeError(f"WP preflight failed: missing environment variables: {', '.join(missing)}")
     
-    # Optionally validate credentials by checking the WP REST API endpoint
-    try:
-        url = wp_site.rstrip("/") + "/wp-json"
-        r = requests.get(url, timeout=15)
-        if r.status_code != 200:
-            log(f"[WP-PREFLIGHT] REST API returned status {r.status_code}")
-            # Don't abort on non-200, just log warning - site might still work
-    except Exception as e:
-        log(f"[WP-PREFLIGHT] Could not reach WP REST API: {e}")
-        # Don't abort on connection error, just log warning
-    
-    log("[WP-PREFLIGHT] Credentials validated successfully")
+    # Validate credentials by checking the WP REST API users/me endpoint with Basic Auth
+    if requests:
+        try:
+            url = wp_site.rstrip("/") + "/wp-json/wp/v2/users/me"
+            r = requests.get(url, auth=(wp_user, wp_pass), timeout=15)
+            if r.status_code == 200:
+                log("[WP-PREFLIGHT] Credentials validated successfully")
+            elif r.status_code == 401:
+                log(f"[WP-PREFLIGHT] Authentication failed (401): check WP_USERNAME and WP_APP_PASSWORD")
+            else:
+                log(f"[WP-PREFLIGHT] REST API returned status {r.status_code}")
+                # Don't abort on non-200, just log warning - site might still work
+        except Exception as e:
+            log(f"[WP-PREFLIGHT] Could not reach WP REST API: {e}")
+            # Don't abort on connection error, just log warning
+    else:
+        log("[WP-PREFLIGHT] requests module not available, skipping connectivity check")
 
 # -------------------------
 # Main
