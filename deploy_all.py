@@ -532,7 +532,7 @@ def check_wp_preflight_or_abort():
     required = ["WP_SITE_URL", "WP_USERNAME", "WP_APP_PASSWORD"]
     missing = [k for k in required if not os.getenv(k)]
     if missing:
-        raise Exception(f"Missing WP credentials: {', '.join(missing)}")
+        raise Exception(f"Missing required WordPress environment variables: {', '.join(missing)}. Please set these before running with APPLY=true.")
     log("[WP] Preflight check passed")
 
 # -------------------------
