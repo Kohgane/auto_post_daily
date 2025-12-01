@@ -548,6 +548,13 @@ def pre_publish_debug(title, html):
 # The file includes publish(...) and cloudinary_upload_if_configured(...) as before.
 
 # -------------------------
+# WP preflight check
+def check_wp_preflight_or_abort():
+    required = ["WP_SITE_URL", "WP_USERNAME", "WP_APP_PASSWORD"]
+    missing = [k for k in required if not os.getenv(k)]
+    if missing:
+        raise Exception(f"Missing required WordPress environment variables: {', '.join(missing)}. Please set these before running with APPLY=true.")
+    log("[WP] Preflight check passed")
 # WP Preflight check
 def check_wp_preflight_or_abort():
     """
@@ -700,6 +707,11 @@ def main():
                              "After the translation, add a distinct 'Summary' (요약) section with bullet points, and finally a 'Conclusion' (결론) section. "
                              "Output ONLY HTML paragraphs. EN_START\n" + en_raw[:32000] + "\nEN_END")
                 ko_prompt = ("Translate & rewrite the following English article into very natural, friendly Korean blog style (~해요). "
+                             "Structure the output as follows:\n"
+                             "1. **Translation**: A natural Korean translation of the article in HTML paragraphs (<p>...</p>).\n"
+                             "2. **Summary**: A separate section titled \"<h3>📝 요약</h3>\" with a bullet-point summary using <ul><li>...</li></ul>.\n"
+                             "3. **Conclusion**: A separate section titled \"<h3>💡 결론</h3>\" with a concluding paragraph.\n"
+                             "Tone should remain friendly (~해요). Output only HTML. EN_START\n" + en_raw[:32000] + "\nEN_END")
                              "Structure the output with the following sections in order:\n"
                              "1. ## 한국어 번역 - Full Korean translation of the article\n"
                              "2. ## 요약 - A brief Korean summary of the key points\n"
