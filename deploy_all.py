@@ -30,6 +30,7 @@ TOPICS = ["k-beauty","k-cafe","fashion","book","music","movie","blockchain",
           "economy","it/tech","global_affairs","coffee","photo","travel","health","self_improvement"]
 MIN_HTML_TEXT_LEN = int(os.getenv("MIN_HTML_TEXT_LEN","900"))
 MAX_FEED_ENTRIES = int(os.getenv("MAX_FEED_ENTRIES","60"))  # 기본 집계 수(환경변수로 조정)
+MAX_FEED_ENTRIES = int(os.getenv("MAX_FEED_ENTRIES","50"))  # 기본 집계 수(환경변수로 조정)
 IMAGE_PLACEHOLDERS = ["[IMAGE_1]","[IMAGE_2]","[IMAGE_3]"]
 AD_PLACEHOLDER = "<div class='ad-placeholder' style='text-align:center;margin:18px 0;'>[AD_SLOT]</div>"
 
@@ -158,6 +159,7 @@ def safe_openai_chat(create_fn, model, messages, max_tokens=1500, retries=3, bac
 
 # -------------------------
 # Image helpers (validate, cloudinary fallback, generate)
+def validate_image_url(url, timeout=10):
 def check_wp_preflight_or_abort():
     """Check that WP credentials are configured. Raise RuntimeError if not."""
     wp_site = os.getenv("WP_SITE_URL")
@@ -553,6 +555,64 @@ def check_wp_preflight_or_abort():
     if missing:
         raise Exception(f"Missing required WordPress environment variables: {', '.join(missing)}. Please set these before running with APPLY=true.")
     log("[WP] Preflight check passed")
+# WP Preflight check
+def check_wp_preflight_or_abort():
+    """
+    Validate WordPress credentials (WP_SITE_URL, WP_USERNAME, WP_APP_PASSWORD) before attempting to publish.
+    Raises RuntimeError if credentials are missing or invalid.
+# WordPress preflight check
+def check_wp_preflight_or_abort():
+    """
+    Check if WP_SITE_URL, WP_USERNAME, and WP_APP_PASSWORD environment variables are set.
+    Raises RuntimeError if any required credentials are missing.
+    """
+    wp_site = os.getenv("WP_SITE_URL")
+    wp_user = os.getenv("WP_USERNAME")
+    wp_pass = os.getenv("WP_APP_PASSWORD")
+    
+    missing = []
+    if not wp_site:
+        missing.append("WP_SITE_URL")
+    if not wp_user:
+        missing.append("WP_USERNAME")
+    if not wp_pass:
+        missing.append("WP_APP_PASSWORD")
+    
+    if missing:
+        raise RuntimeError(f"WP preflight failed: missing environment variables: {', '.join(missing)}")
+    
+    # Validate credentials by checking the WP REST API users/me endpoint with Basic Auth
+    if requests:
+        try:
+            url = wp_site.rstrip("/") + "/wp-json/wp/v2/users/me"
+            r = requests.get(url, auth=(wp_user, wp_pass), timeout=15)
+            if r.status_code == 200:
+                log("[WP-PREFLIGHT] Credentials validated successfully")
+            elif r.status_code == 401:
+                log(f"[WP-PREFLIGHT] Authentication failed (401): check WP_USERNAME and WP_APP_PASSWORD")
+            else:
+                log(f"[WP-PREFLIGHT] REST API returned status {r.status_code}")
+                # Don't abort on non-200, just log warning - site might still work
+        except Exception as e:
+            log(f"[WP-PREFLIGHT] Could not reach WP REST API: {e}")
+            # Don't abort on connection error, just log warning
+    else:
+        log("[WP-PREFLIGHT] requests module not available, skipping connectivity check")
+        raise RuntimeError(f"Missing WordPress credentials: {', '.join(missing)}. Cannot publish without these environment variables.")
+    
+    log("[WP-PREFLIGHT] All credentials present")
+# WP preflight check
+def check_wp_preflight_or_abort():
+    """Verify WP_SITE_URL, WP_USERNAME, and WP_APP_PASSWORD env vars are set."""
+    missing = []
+    if not os.getenv("WP_SITE_URL"):
+        missing.append("WP_SITE_URL")
+    if not os.getenv("WP_USERNAME"):
+        missing.append("WP_USERNAME")
+    if not os.getenv("WP_APP_PASSWORD"):
+        missing.append("WP_APP_PASSWORD")
+    if missing:
+        raise RuntimeError(f"WP preflight failed: missing {', '.join(missing)}. Set these environment variables.")
 
 # -------------------------
 # Main
@@ -637,6 +697,15 @@ def main():
                     except Exception as e:
                         log("[LLM] json parse err", e); json_meta={}
                 ko_html = ""
+                ko_prompt = ("Translate & rewrite the following English article into very natural, friendly Korean blog style (~해요 tone). "
+                             "The output must strictly follow this structure:\n"
+                             "1. First, the full translated article in natural Korean (~해요 style).\n"
+                             "2. Then a '## 요약' (Summary) section summarizing the key points.\n"
+                             "3. Finally a '## 결론' (Conclusion) section with your final thoughts.\n"
+                             "Output only HTML paragraphs (<p>...</p>) and headings (<h2>...</h2>). EN_START\n" + en_raw[:32000] + "\nEN_END")
+                ko_prompt = ("Translate the following English article into a natural, friendly Korean blog post (~해요 style). "
+                             "After the translation, add a distinct 'Summary' (요약) section with bullet points, and finally a 'Conclusion' (결론) section. "
+                             "Output ONLY HTML paragraphs. EN_START\n" + en_raw[:32000] + "\nEN_END")
                 ko_prompt = ("Translate & rewrite the following English article into very natural, friendly Korean blog style (~해요). "
                              "Structure the output as follows:\n"
                              "1. **Translation**: A natural Korean translation of the article in HTML paragraphs (<p>...</p>).\n"
@@ -694,7 +763,7 @@ def main():
             except Exception:
                 pass
         if not hero_img: hero_img = ensure_uploaded_image_data_from_generated(topic, variant="hero")
-        hero_link = used_source or best_url or "#"
+        hero_link = used_source or best_url or hero_img or "#"
         hero_html = f"<div style='margin-bottom:20px;'><a href='{hero_link}' target='_blank' rel='noopener noreferrer'><img src='{hero_img}' alt='hero' style='width:100%;border-radius:12px;'></a></div>"
         post_html = hero_html + final_body
         if cafes_html: post_html += cafes_html
