@@ -10,6 +10,26 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')
 import deploy_all
 
 
+@pytest.fixture(autouse=True)
+def clean_wp_env_vars():
+    """Fixture to save and restore WP environment variables for each test."""
+    # Save original values
+    original_vars = {
+        'WP_SITE_URL': os.environ.get('WP_SITE_URL'),
+        'WP_USERNAME': os.environ.get('WP_USERNAME'),
+        'WP_APP_PASSWORD': os.environ.get('WP_APP_PASSWORD'),
+    }
+    
+    yield
+    
+    # Restore original values
+    for key, value in original_vars.items():
+        if value is None:
+            os.environ.pop(key, None)
+        else:
+            os.environ[key] = value
+
+
 class TestCheckWpPreflightOrAbort:
     """Test WordPress preflight check function"""
     
