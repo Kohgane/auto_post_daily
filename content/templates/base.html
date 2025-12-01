@@ -4,95 +4,439 @@
   <meta charset="utf-8">
   <title>{{ title }}</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
+
   <style>
-    body { font: 400 16px/1.6 system-ui; color: #111; margin: 0; padding: 16px; }
-    a { color:#1563da; text-decoration:none; }
-    .hero {margin:0 0 16px 0;}
-    .hero img {width:100%; height:auto; border-radius:12px; cursor:default;}
-    .cards {display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;}
-    .card {border:1px solid #e5e7eb;border-radius:12px;padding:12px;background:#fff;}
-    .card img {width:100%;height:160px;object-fit:cover;border-radius:10px;display:block;cursor:pointer;}
-    .card h4 {margin:8px 0 6px 0;}
-    .card h4 a{color:inherit;text-decoration:none;}
-    .card .btn{display:inline-block;padding:8px 10px;border:1px solid #1563da;border-radius:8px;background:#fff;color:#1563da;cursor:pointer;}
-    h2, h3 {margin-top:20px;cursor:pointer;scroll-margin-top:20px;}
-    h2:hover, h3:hover {color:#1563da;}
-    .review {font-size:13px;color:#374151;margin:6px 0;}
-    article img {max-width:100%; height:auto; border-radius:8px; cursor:default;}
-    article p {cursor:default;}
-    .sources {margin-top:40px;padding-top:20px;border-top:2px solid #e5e7eb;}
-    .sources h2 {margin-top:0;}
-    .sources ul {list-style:disc;padding-left:20px;}
-    .sources li {margin:8px 0;}
-    html {scroll-behavior:smooth;}
+    :root {
+      --bg: #050509;
+      --bg-soft: #0b0b12;
+      --bg-soft-2: #10101a;
+      --fg: #f5f5ff;
+      --muted: #9b9bb5;
+      --accent: #ff3cac;
+      --accent-2: #50e3c2;
+      --accent-3: #8b5cff;
+      --border-subtle: rgba(255, 255, 255, 0.08);
+      --radius-lg: 18px;
+      --radius-xl: 26px;
+      --shadow-soft: 0 18px 45px rgba(0, 0, 0, 0.85);
+      --shadow-card: 0 14px 32px rgba(0, 0, 0, 0.9);
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      font: 400 16px/1.7 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: radial-gradient(circle at top left, #141428 0, #050509 45%, #000000 100%);
+      color: var(--fg);
+    }
+
+    a {
+      color: var(--accent-2);
+      text-decoration: none;
+    }
+
+    a:hover {
+      text-decoration: underline;
+      text-decoration-style: dotted;
+    }
+
+    /* 래퍼 */
+    .page {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 24px 16px 64px;
+    }
+
+    /* 히어로 이미지 카드 */
+    .hero {
+      margin: 0 0 22px 0;
+      border-radius: var(--radius-xl);
+      border: 1px solid var(--border-subtle);
+      overflow: hidden;
+      background: radial-gradient(circle at top left, rgba(255, 60, 172, 0.18), rgba(11, 11, 18, 0.96));
+      box-shadow: var(--shadow-soft);
+    }
+
+    .hero-inner {
+      position: relative;
+    }
+
+    .hero-inner::before {
+      content: "";
+      position: absolute;
+      inset: -40%;
+      background:
+        radial-gradient(circle at 0% 0%, rgba(255, 60, 172, 0.35), transparent 60%),
+        radial-gradient(circle at 100% 0%, rgba(80, 227, 194, 0.22), transparent 60%);
+      opacity: 0.35;
+      mix-blend-mode: screen;
+      pointer-events: none;
+    }
+
+    .hero img {
+      width: 100%;
+      height: auto;
+      display: block;
+      border-radius: var(--radius-xl);
+      position: relative;
+      z-index: 1;
+      cursor: default;
+    }
+
+    /* 카드 공통 */
+    .card {
+      background: radial-gradient(circle at top left, rgba(255, 60, 172, 0.12), rgba(16, 16, 26, 0.98));
+      border-radius: var(--radius-xl);
+      border: 1px solid var(--border-subtle);
+      box-shadow: var(--shadow-card);
+      padding: 20px 20px 18px;
+      position: relative;
+      overflow: hidden;
+      margin-bottom: 16px;
+    }
+
+    .card::before {
+      content: "";
+      position: absolute;
+      inset: -40%;
+      background:
+        radial-gradient(circle at 0% 0%, rgba(255, 60, 172, 0.28), transparent 60%),
+        radial-gradient(circle at 100% 0%, rgba(80, 227, 194, 0.16), transparent 60%),
+        radial-gradient(circle at 50% 100%, rgba(139, 92, 255, 0.2), transparent 65%);
+      opacity: 0.2;
+      mix-blend-mode: screen;
+      pointer-events: none;
+    }
+
+    .card-inner {
+      position: relative;
+      z-index: 1;
+    }
+
+    /* 포스트 헤더 */
+    .post-header {
+      margin-bottom: 12px;
+    }
+
+    .post-title {
+      font-size: clamp(1.7rem, 2.6vw, 2.1rem);
+      line-height: 1.18;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      margin: 0 0 6px 0;
+    }
+
+    .post-title span.highlight {
+      background: linear-gradient(120deg, var(--accent), var(--accent-2), var(--accent-3));
+      -webkit-background-clip: text;
+      color: transparent;
+      text-shadow: 0 0 18px rgba(255, 60, 172, 0.4);
+    }
+
+    .post-meta {
+      font-size: 0.84rem;
+      color: var(--muted);
+      margin: 0;
+    }
+
+    /* 섹션 타이틀 */
+    .section-title {
+      font-size: 1.02rem;
+      margin: 0 0 10px 0;
+      text-transform: uppercase;
+      letter-spacing: 0.16em;
+      color: rgba(220, 220, 255, 0.9);
+    }
+
+    .section-title:hover {
+      color: var(--accent-2);
+      cursor: pointer;
+    }
+
+    /* 본문 */
+    .post-body {
+      font-size: 0.96rem;
+      line-height: 1.8;
+      color: var(--muted);
+    }
+
+    .post-body p {
+      margin: 0 0 1.1em 0;
+      cursor: default;
+    }
+
+    .post-body h2,
+    .post-body h3 {
+      margin-top: 1.6em;
+      margin-bottom: 0.6em;
+      color: var(--fg);
+      scroll-margin-top: 20px;
+      cursor: pointer;
+    }
+
+    .post-body h2:hover,
+    .post-body h3:hover {
+      color: var(--accent);
+    }
+
+    .post-body ul,
+    .post-body ol {
+      margin: 0 0 1em 0;
+      padding-left: 1.2em;
+    }
+
+    /* 요약 섹션 */
+    .summary-block {
+      font-size: 0.95rem;
+      color: var(--muted);
+    }
+
+    .summary-block p {
+      margin: 0 0 0.9em 0;
+    }
+
+    /* 카드 그리드 (추천 상품/기사) */
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 12px;
+    }
+
+    .card-item {
+      border-radius: var(--radius-lg);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 10px 10px 12px;
+      background: radial-gradient(circle at top left, rgba(139, 92, 255, 0.18), rgba(5, 5, 12, 0.96));
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.9);
+      font-size: 0.86rem;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .card-item img {
+      width: 100%;
+      height: 160px;
+      object-fit: cover;
+      border-radius: 12px;
+      display: block;
+      cursor: pointer;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.9);
+    }
+
+    .card-item h4 {
+      margin: 6px 0 2px 0;
+      font-size: 0.92rem;
+    }
+
+    .card-item h4 a {
+      color: var(--fg);
+      text-decoration: none;
+    }
+
+    .card-item h4 a:hover {
+      color: var(--accent-2);
+    }
+
+    .review {
+      font-size: 0.8rem;
+      color: rgba(200, 200, 230, 0.9);
+      margin: 2px 0 6px 0;
+    }
+
+    .btn {
+      display: inline-block;
+      padding: 7px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--accent-2);
+      background: rgba(5, 5, 9, 0.9);
+      color: var(--accent-2);
+      cursor: pointer;
+      font-size: 0.8rem;
+      text-decoration: none;
+      margin-top: 4px;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.9);
+      transition: all 0.16s ease-out;
+    }
+
+    .btn:hover {
+      transform: translateY(-1px);
+      box-shadow:
+        0 10px 26px rgba(0, 0, 0, 1),
+        0 0 14px rgba(80, 227, 194, 0.7);
+      border-color: rgba(255, 255, 255, 0.6);
+    }
+
+    .btn-buy {
+      color: #e61e25;
+      border-color: #e61e25;
+    }
+
+    .btn-article {
+      color: #10b981;
+      border-color: #10b981;
+    }
+
+    .btn-neutral {
+      color: #9ca3af;
+      border-color: #6b7280;
+    }
+
+    /* 출처 섹션 */
+    .sources {
+      margin-top: 8px;
+    }
+
+    .sources ul {
+      list-style: disc;
+      padding-left: 20px;
+      margin: 0;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+
+    .sources li {
+      margin: 6px 0;
+    }
+
+    .sources a {
+      color: var(--accent-2);
+    }
+
+    /* 기사 내부 이미지 (article_html 안) */
+    article img {
+      max-width: 100%;
+      height: auto;
+      border-radius: 12px;
+      cursor: default;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.85);
+      display: block;
+      margin: 10px auto 14px;
+    }
+
+    article p {
+      cursor: default;
+    }
+
+    /* 반응형 */
+    @media (max-width: 600px) {
+      .page {
+        padding: 18px 12px 48px;
+      }
+
+      .card {
+        padding: 16px 14px 14px;
+      }
+
+      .card-item {
+        padding: 9px 9px 11px;
+      }
+    }
   </style>
 </head>
 <body>
-{% if hero_image_url %}
-<div class="hero">
-  <img src="{{ hero_image_url }}" alt="{{ title }}">
-</div>
-{% endif %}
+  <div class="page">
 
-<h1>{{ title }}</h1>
-<p><em>{{ date_str }} · {{ category }}</em></p>
-
-{% if summary_en or summary_kr %}
-<h2>요약 Summary</h2>
-{% if summary_kr %}<p>{{ summary_kr }}</p>{% endif %}
-{% if summary_en %}<p>{{ summary_en }}</p>{% endif %}
-{% endif %}
-
-{% if article_html %}
-<h2>본문 하이라이트</h2>
-<article>
-  {{ article_html | safe }}
-</article>
-{% endif %}
-
-{% if product_cards and product_cards|length > 0 %}
-<h2 id="recommendations">추천 제품/기사/출처</h2>
-<div class="cards">
-{% for p in product_cards %}
-  <div class="card">
-    {# 모든 카드 이미지를 클릭 가능하게 #}
-    {% if p.url and p.image %}
-      <a class="card-img" href="{{ p.url }}" target="_blank" rel="noopener noreferrer"><img src="{{ p.image }}" alt="{{ p.title }}" loading="lazy"></a>
-    {% elif p.image %}
-      <img src="{{ p.image }}" alt="{{ p.title }}" loading="lazy">
+    {% if hero_image_url %}
+    <div class="hero">
+      <div class="hero-inner">
+        <img src="{{ hero_image_url }}" alt="{{ title }}">
+      </div>
+    </div>
     {% endif %}
 
-    <h4>
-      {% if p.url %}
-        <a href="{{ p.url }}" target="_blank" rel="noopener noreferrer">{{ p.title }}</a>
-      {% else %}
-        {{ p.title }}
-      {% endif %}
-    </h4>
+    <!-- 헤더 카드 -->
+    <div class="card">
+      <div class="card-inner post-header">
+        <h1 class="post-title">
+          <span class="highlight">{{ title }}</span>
+        </h1>
+        <p class="post-meta"><em>{{ date_str }} · {{ category }}</em></p>
+      </div>
+    </div>
 
-    {% if p.review %}<p class="review">{{ p.review }}</p>{% endif %}
-
-    {% if p.btn_text == '구매하기' and p.url %}
-      <a class="btn" href="{{ p.url }}" target="_blank" rel="noopener noreferrer">구매하기</a>
-    {% elif p.btn_text == '기사보기' and p.url %}
-      <a class="btn" href="{{ p.url }}" target="_blank" rel="noopener noreferrer" style="color:#059669;border-color:#059669;">기사보기</a>
-    {% elif p.url %}
-      <a class="btn" href="{{ p.url }}" target="_blank" rel="noopener noreferrer" style="color:#6b7280;border-color:#6b7280;">{{ p.btn_text }}</a>
+    {% if summary_en or summary_kr %}
+    <!-- 요약 -->
+    <div class="card">
+      <div class="card-inner summary-block">
+        <h2 class="section-title">요약 Summary</h2>
+        {% if summary_kr %}<p>{{ summary_kr }}</p>{% endif %}
+        {% if summary_en %}<p>{{ summary_en }}</p>{% endif %}
+      </div>
+    </div>
     {% endif %}
+
+    {% if article_html %}
+    <!-- 본문 -->
+    <div class="card">
+      <div class="card-inner">
+        <h2 class="section-title">본문 하이라이트</h2>
+        <article class="post-body">
+          {{ article_html | safe }}
+        </article>
+      </div>
+    </div>
+    {% endif %}
+
+    {% if product_cards and product_cards|length > 0 %}
+    <!-- 추천 제품/기사/출처 카드 -->
+    <div class="card">
+      <div class="card-inner">
+        <h2 id="recommendations" class="section-title">추천 제품/기사/출처</h2>
+        <div class="cards">
+        {% for p in product_cards %}
+          <div class="card-item">
+            {# 카드 이미지는 가능한 한 클릭 가능하게 유지 #}
+            {% if p.url and p.image %}
+              <a class="card-img" href="{{ p.url }}" target="_blank" rel="noopener noreferrer">
+                <img src="{{ p.image }}" alt="{{ p.title }}" loading="lazy">
+              </a>
+            {% elif p.image %}
+              <img src="{{ p.image }}" alt="{{ p.title }}" loading="lazy">
+            {% endif %}
+
+            <h4>
+              {% if p.url %}
+                <a href="{{ p.url }}" target="_blank" rel="noopener noreferrer">{{ p.title }}</a>
+              {% else %}
+                {{ p.title }}
+              {% endif %}
+            </h4>
+
+            {% if p.review %}<p class="review">{{ p.review }}</p>{% endif %}
+
+            {% if p.btn_text == '구매하기' and p.url %}
+              <a class="btn btn-buy" href="{{ p.url }}" target="_blank" rel="noopener noreferrer">구매하기</a>
+            {% elif p.btn_text == '기사보기' and p.url %}
+              <a class="btn btn-article" href="{{ p.url }}" target="_blank" rel="noopener noreferrer">기사보기</a>
+            {% elif p.url %}
+              <a class="btn btn-neutral" href="{{ p.url }}" target="_blank" rel="noopener noreferrer">{{ p.btn_text }}</a>
+            {% endif %}
+          </div>
+        {% endfor %}
+        </div>
+      </div>
+    </div>
+    {% endif %}
+
+    {% if sources and sources|length > 0 %}
+    <!-- 출처 리스트 -->
+    <div class="card sources">
+      <div class="card-inner">
+        <h2 id="sources" class="section-title">출처 (Sources)</h2>
+        <ul>
+        {% for src in sources %}
+          <li><a href="{{ src.url }}" target="_blank" rel="noopener noreferrer">{{ src.title }}</a></li>
+        {% endfor %}
+        </ul>
+      </div>
+    </div>
+    {% endif %}
+
   </div>
-{% endfor %}
-</div>
-{% endif %}
-
-{% if sources and sources|length > 0 %}
-<div class="sources">
-  <h2 id="sources">출처 (Sources)</h2>
-  <ul>
-  {% for src in sources %}
-    <li><a href="{{ src.url }}" target="_blank" rel="noopener noreferrer">{{ src.title }}</a></li>
-  {% endfor %}
-  </ul>
-</div>
-{% endif %}
 </body>
 </html>
