@@ -179,7 +179,7 @@ def validate_image_url(url, timeout=8):
         return False, None
     # Trust pollinations.ai URLs without validation
     if "pollinations.ai" in url:
-        return True, "image/png"
+        return True, "image/*"
     try:
         try:
             h = requests.head(url, timeout=timeout, headers=get_random_header(), allow_redirects=True)
