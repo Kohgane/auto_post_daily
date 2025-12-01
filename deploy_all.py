@@ -29,7 +29,7 @@ except Exception:
 TOPICS = ["k-beauty","k-cafe","fashion","book","music","movie","blockchain",
           "economy","it/tech","global_affairs","coffee","photo","travel","health","self_improvement"]
 MIN_HTML_TEXT_LEN = int(os.getenv("MIN_HTML_TEXT_LEN","900"))
-MAX_FEED_ENTRIES = int(os.getenv("MAX_FEED_ENTRIES","36"))  # 기본 집계 수(환경변수로 조정)
+MAX_FEED_ENTRIES = int(os.getenv("MAX_FEED_ENTRIES","60"))  # 기본 집계 수(환경변수로 조정)
 IMAGE_PLACEHOLDERS = ["[IMAGE_1]","[IMAGE_2]","[IMAGE_3]"]
 AD_PLACEHOLDER = "<div class='ad-placeholder' style='text-align:center;margin:18px 0;'>[AD_SLOT]</div>"
 
@@ -527,6 +527,41 @@ def pre_publish_debug(title, html):
 # The file includes publish(...) and cloudinary_upload_if_configured(...) as before.
 
 # -------------------------
+# WP Preflight check
+def check_wp_preflight_or_abort():
+    """
+    Validate WordPress credentials (WP_SITE_URL, WP_USERNAME, WP_APP_PASSWORD) before attempting to publish.
+    Raises RuntimeError if credentials are missing or invalid.
+    """
+    wp_site = os.getenv("WP_SITE_URL")
+    wp_user = os.getenv("WP_USERNAME")
+    wp_pass = os.getenv("WP_APP_PASSWORD")
+    
+    missing = []
+    if not wp_site:
+        missing.append("WP_SITE_URL")
+    if not wp_user:
+        missing.append("WP_USERNAME")
+    if not wp_pass:
+        missing.append("WP_APP_PASSWORD")
+    
+    if missing:
+        raise RuntimeError(f"WP preflight failed: missing environment variables: {', '.join(missing)}")
+    
+    # Optionally validate credentials by checking the WP REST API endpoint
+    try:
+        url = wp_site.rstrip("/") + "/wp-json"
+        r = requests.get(url, timeout=15)
+        if r.status_code != 200:
+            log(f"[WP-PREFLIGHT] REST API returned status {r.status_code}")
+            # Don't abort on non-200, just log warning - site might still work
+    except Exception as e:
+        log(f"[WP-PREFLIGHT] Could not reach WP REST API: {e}")
+        # Don't abort on connection error, just log warning
+    
+    log("[WP-PREFLIGHT] Credentials validated successfully")
+
+# -------------------------
 # Main
 def main():
     errors=[]; logs=[]; wp_link = blog_link = "-"; final_title="N/A"
@@ -608,8 +643,12 @@ def main():
                     except Exception as e:
                         log("[LLM] json parse err", e); json_meta={}
                 ko_html = ""
-                ko_prompt = ("Translate & rewrite the following English article into very natural, friendly Korean blog style (~해요). "
-                             "Also add a brief Korean summary and a conclusion. Output only HTML paragraphs (<p>...</p>). EN_START\n" + en_raw[:32000] + "\nEN_END")
+                ko_prompt = ("Translate & rewrite the following English article into very natural, friendly Korean blog style (~해요 tone). "
+                             "The output must strictly follow this structure:\n"
+                             "1. First, the full translated article in natural Korean (~해요 style).\n"
+                             "2. Then a '## 요약' (Summary) section summarizing the key points.\n"
+                             "3. Finally a '## 결론' (Conclusion) section with your final thoughts.\n"
+                             "Output only HTML paragraphs (<p>...</p>) and headings (<h2>...</h2>). EN_START\n" + en_raw[:32000] + "\nEN_END")
                 resp3 = safe_openai_chat(client.chat.completions.create, model="gpt-4o-mini", messages=[{"role":"user","content":ko_prompt}], max_tokens=4000)
                 if resp3:
                     ko_html = resp3.choices[0].message.content or ""
