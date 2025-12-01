@@ -29,7 +29,7 @@ except Exception:
 TOPICS = ["k-beauty","k-cafe","fashion","book","music","movie","blockchain",
           "economy","it/tech","global_affairs","coffee","photo","travel","health","self_improvement"]
 MIN_HTML_TEXT_LEN = int(os.getenv("MIN_HTML_TEXT_LEN","900"))
-MAX_FEED_ENTRIES = int(os.getenv("MAX_FEED_ENTRIES","36"))  # 기본 집계 수(환경변수로 조정)
+MAX_FEED_ENTRIES = int(os.getenv("MAX_FEED_ENTRIES","50"))  # 기본 집계 수(환경변수로 조정)
 IMAGE_PLACEHOLDERS = ["[IMAGE_1]","[IMAGE_2]","[IMAGE_3]"]
 AD_PLACEHOLDER = "<div class='ad-placeholder' style='text-align:center;margin:18px 0;'>[AD_SLOT]</div>"
 
@@ -158,7 +158,7 @@ def safe_openai_chat(create_fn, model, messages, max_tokens=1500, retries=3, bac
 
 # -------------------------
 # Image helpers (validate, cloudinary fallback, generate)
-def validate_image_url(url, timeout=8):
+def validate_image_url(url, timeout=10):
     if not url:
         return False, None
     try:
@@ -527,6 +527,20 @@ def pre_publish_debug(title, html):
 # The file includes publish(...) and cloudinary_upload_if_configured(...) as before.
 
 # -------------------------
+# WP preflight check
+def check_wp_preflight_or_abort():
+    """Verify WP_SITE_URL, WP_USERNAME, and WP_APP_PASSWORD env vars are set."""
+    missing = []
+    if not os.getenv("WP_SITE_URL"):
+        missing.append("WP_SITE_URL")
+    if not os.getenv("WP_USERNAME"):
+        missing.append("WP_USERNAME")
+    if not os.getenv("WP_APP_PASSWORD"):
+        missing.append("WP_APP_PASSWORD")
+    if missing:
+        raise RuntimeError(f"WP preflight failed: missing {', '.join(missing)}. Set these environment variables.")
+
+# -------------------------
 # Main
 def main():
     errors=[]; logs=[]; wp_link = blog_link = "-"; final_title="N/A"
@@ -656,7 +670,7 @@ def main():
             except Exception:
                 pass
         if not hero_img: hero_img = ensure_uploaded_image_data_from_generated(topic, variant="hero")
-        hero_link = used_source or best_url or "#"
+        hero_link = used_source or best_url or hero_img or "#"
         hero_html = f"<div style='margin-bottom:20px;'><a href='{hero_link}' target='_blank' rel='noopener noreferrer'><img src='{hero_img}' alt='hero' style='width:100%;border-radius:12px;'></a></div>"
         post_html = hero_html + final_body
         if cafes_html: post_html += cafes_html
