@@ -29,7 +29,7 @@ except Exception:
 TOPICS = ["k-beauty","k-cafe","fashion","book","music","movie","blockchain",
           "economy","it/tech","global_affairs","coffee","photo","travel","health","self_improvement"]
 MIN_HTML_TEXT_LEN = int(os.getenv("MIN_HTML_TEXT_LEN","900"))
-MAX_FEED_ENTRIES = int(os.getenv("MAX_FEED_ENTRIES","36"))  # 기본 집계 수(환경변수로 조정)
+MAX_FEED_ENTRIES = int(os.getenv("MAX_FEED_ENTRIES","60"))  # 기본 집계 수(환경변수로 조정)
 IMAGE_PLACEHOLDERS = ["[IMAGE_1]","[IMAGE_2]","[IMAGE_3]"]
 AD_PLACEHOLDER = "<div class='ad-placeholder' style='text-align:center;margin:18px 0;'>[AD_SLOT]</div>"
 
@@ -527,6 +527,15 @@ def pre_publish_debug(title, html):
 # The file includes publish(...) and cloudinary_upload_if_configured(...) as before.
 
 # -------------------------
+# WP preflight check
+def check_wp_preflight_or_abort():
+    required = ["WP_SITE_URL", "WP_USERNAME", "WP_APP_PASSWORD"]
+    missing = [k for k in required if not os.getenv(k)]
+    if missing:
+        raise Exception(f"Missing WP credentials: {', '.join(missing)}")
+    log("[WP] Preflight check passed")
+
+# -------------------------
 # Main
 def main():
     errors=[]; logs=[]; wp_link = blog_link = "-"; final_title="N/A"
@@ -609,7 +618,11 @@ def main():
                         log("[LLM] json parse err", e); json_meta={}
                 ko_html = ""
                 ko_prompt = ("Translate & rewrite the following English article into very natural, friendly Korean blog style (~해요). "
-                             "Also add a brief Korean summary and a conclusion. Output only HTML paragraphs (<p>...</p>). EN_START\n" + en_raw[:32000] + "\nEN_END")
+                             "Structure the output as follows:\n"
+                             "1. **Translation**: A natural Korean translation of the article in HTML paragraphs (<p>...</p>).\n"
+                             "2. **Summary**: A separate section titled \"<h3>📝 요약</h3>\" with a bullet-point summary using <ul><li>...</li></ul>.\n"
+                             "3. **Conclusion**: A separate section titled \"<h3>💡 결론</h3>\" with a concluding paragraph.\n"
+                             "Tone should remain friendly (~해요). Output only HTML. EN_START\n" + en_raw[:32000] + "\nEN_END")
                 resp3 = safe_openai_chat(client.chat.completions.create, model="gpt-4o-mini", messages=[{"role":"user","content":ko_prompt}], max_tokens=4000)
                 if resp3:
                     ko_html = resp3.choices[0].message.content or ""
