@@ -30,6 +30,7 @@ TOPICS = ["k-beauty","k-cafe","fashion","book","music","movie","blockchain",
           "economy","it/tech","global_affairs","coffee","photo","travel","health","self_improvement"]
 MIN_HTML_TEXT_LEN = int(os.getenv("MIN_HTML_TEXT_LEN","900"))
 MAX_FEED_ENTRIES = int(os.getenv("MAX_FEED_ENTRIES","60"))  # 기본 집계 수(환경변수로 조정)
+MAX_FEED_ENTRIES = int(os.getenv("MAX_FEED_ENTRIES","50"))  # 기본 집계 수(환경변수로 조정)
 IMAGE_PLACEHOLDERS = ["[IMAGE_1]","[IMAGE_2]","[IMAGE_3]"]
 AD_PLACEHOLDER = "<div class='ad-placeholder' style='text-align:center;margin:18px 0;'>[AD_SLOT]</div>"
 
@@ -158,9 +159,29 @@ def safe_openai_chat(create_fn, model, messages, max_tokens=1500, retries=3, bac
 
 # -------------------------
 # Image helpers (validate, cloudinary fallback, generate)
+def validate_image_url(url, timeout=10):
+def check_wp_preflight_or_abort():
+    """Check that WP credentials are configured. Raise RuntimeError if not."""
+    wp_site = os.getenv("WP_SITE_URL")
+    wp_user = os.getenv("WP_USERNAME")
+    wp_pass = os.getenv("WP_APP_PASSWORD")
+    missing = []
+    if not wp_site:
+        missing.append("WP_SITE_URL")
+    if not wp_user:
+        missing.append("WP_USERNAME")
+    if not wp_pass:
+        missing.append("WP_APP_PASSWORD")
+    if missing:
+        raise RuntimeError(f"WP preflight failed: missing {', '.join(missing)}")
+    log("[WP-PREFLIGHT] OK")
+
 def validate_image_url(url, timeout=8):
     if not url:
         return False, None
+    # Trust pollinations.ai URLs without validation
+    if "pollinations.ai" in url:
+        return True, "image/*"
     try:
         try:
             h = requests.head(url, timeout=timeout, headers=get_random_header(), allow_redirects=True)
@@ -532,6 +553,11 @@ def check_wp_preflight_or_abort():
     """
     Validate WordPress credentials (WP_SITE_URL, WP_USERNAME, WP_APP_PASSWORD) before attempting to publish.
     Raises RuntimeError if credentials are missing or invalid.
+# WordPress preflight check
+def check_wp_preflight_or_abort():
+    """
+    Check if WP_SITE_URL, WP_USERNAME, and WP_APP_PASSWORD environment variables are set.
+    Raises RuntimeError if any required credentials are missing.
     """
     wp_site = os.getenv("WP_SITE_URL")
     wp_user = os.getenv("WP_USERNAME")
@@ -565,6 +591,21 @@ def check_wp_preflight_or_abort():
             # Don't abort on connection error, just log warning
     else:
         log("[WP-PREFLIGHT] requests module not available, skipping connectivity check")
+        raise RuntimeError(f"Missing WordPress credentials: {', '.join(missing)}. Cannot publish without these environment variables.")
+    
+    log("[WP-PREFLIGHT] All credentials present")
+# WP preflight check
+def check_wp_preflight_or_abort():
+    """Verify WP_SITE_URL, WP_USERNAME, and WP_APP_PASSWORD env vars are set."""
+    missing = []
+    if not os.getenv("WP_SITE_URL"):
+        missing.append("WP_SITE_URL")
+    if not os.getenv("WP_USERNAME"):
+        missing.append("WP_USERNAME")
+    if not os.getenv("WP_APP_PASSWORD"):
+        missing.append("WP_APP_PASSWORD")
+    if missing:
+        raise RuntimeError(f"WP preflight failed: missing {', '.join(missing)}. Set these environment variables.")
 
 # -------------------------
 # Main
@@ -625,7 +666,8 @@ def main():
             api_key = os.getenv("OPENAI_API_KEY")
             if api_key and openai:
                 client = openai.OpenAI(api_key=api_key)
-                en_prompt = ("You are an expert writer. Using the AGGREGATED SOURCE below, produce a long, in-depth English article HTML fragment. "
+                en_prompt = ("You are an expert writer. Using the AGGREGATED SOURCE below, produce a rich, detailed, and comprehensive English article HTML fragment. "
+                             "Include thorough explanations, analysis, and context to make the content highly informative and engaging. "
                              "Insert placeholders [IMAGE_1],[IMAGE_2],[IMAGE_3] and [AD] where appropriate. End with a fenced JSON containing product_keywords and recommended_cafes. AGG_SOURCE_START\n"
                              + aggregated_source[:40000] + "\nAGG_SOURCE_END")
                 resp = safe_openai_chat(client.chat.completions.create, model="gpt-4o-mini", messages=[{"role":"user","content":en_prompt}], max_tokens=14000)
@@ -654,6 +696,15 @@ def main():
                              "2. Then a '## 요약' (Summary) section summarizing the key points.\n"
                              "3. Finally a '## 결론' (Conclusion) section with your final thoughts.\n"
                              "Output only HTML paragraphs (<p>...</p>) and headings (<h2>...</h2>). EN_START\n" + en_raw[:32000] + "\nEN_END")
+                ko_prompt = ("Translate the following English article into a natural, friendly Korean blog post (~해요 style). "
+                             "After the translation, add a distinct 'Summary' (요약) section with bullet points, and finally a 'Conclusion' (결론) section. "
+                             "Output ONLY HTML paragraphs. EN_START\n" + en_raw[:32000] + "\nEN_END")
+                ko_prompt = ("Translate & rewrite the following English article into very natural, friendly Korean blog style (~해요). "
+                             "Structure the output with the following sections in order:\n"
+                             "1. ## 한국어 번역 - Full Korean translation of the article\n"
+                             "2. ## 요약 - A brief Korean summary of the key points\n"
+                             "3. ## 결론 - A Korean conclusion with final thoughts\n"
+                             "Output only HTML paragraphs (<p>...</p>) with <h2> for section headers. EN_START\n" + en_raw[:32000] + "\nEN_END")
                 resp3 = safe_openai_chat(client.chat.completions.create, model="gpt-4o-mini", messages=[{"role":"user","content":ko_prompt}], max_tokens=4000)
                 if resp3:
                     ko_html = resp3.choices[0].message.content or ""
@@ -700,7 +751,7 @@ def main():
             except Exception:
                 pass
         if not hero_img: hero_img = ensure_uploaded_image_data_from_generated(topic, variant="hero")
-        hero_link = used_source or best_url or "#"
+        hero_link = used_source or best_url or hero_img or "#"
         hero_html = f"<div style='margin-bottom:20px;'><a href='{hero_link}' target='_blank' rel='noopener noreferrer'><img src='{hero_img}' alt='hero' style='width:100%;border-radius:12px;'></a></div>"
         post_html = hero_html + final_body
         if cafes_html: post_html += cafes_html
