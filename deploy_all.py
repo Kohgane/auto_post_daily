@@ -29,7 +29,7 @@ except Exception:
 TOPICS = ["k-beauty","k-cafe","fashion","book","music","movie","blockchain",
           "economy","it/tech","global_affairs","coffee","photo","travel","health","self_improvement"]
 MIN_HTML_TEXT_LEN = int(os.getenv("MIN_HTML_TEXT_LEN","900"))
-MAX_FEED_ENTRIES = int(os.getenv("MAX_FEED_ENTRIES","36"))  # 기본 집계 수(환경변수로 조정)
+MAX_FEED_ENTRIES = int(os.getenv("MAX_FEED_ENTRIES","60"))  # 기본 집계 수(환경변수로 조정)
 IMAGE_PLACEHOLDERS = ["[IMAGE_1]","[IMAGE_2]","[IMAGE_3]"]
 AD_PLACEHOLDER = "<div class='ad-placeholder' style='text-align:center;margin:18px 0;'>[AD_SLOT]</div>"
 
@@ -527,6 +527,30 @@ def pre_publish_debug(title, html):
 # The file includes publish(...) and cloudinary_upload_if_configured(...) as before.
 
 # -------------------------
+# WordPress preflight check
+def check_wp_preflight_or_abort():
+    """
+    Check if WP_SITE_URL, WP_USERNAME, and WP_APP_PASSWORD environment variables are set.
+    Raises RuntimeError if any required credentials are missing.
+    """
+    wp_site = os.getenv("WP_SITE_URL")
+    wp_user = os.getenv("WP_USERNAME")
+    wp_pass = os.getenv("WP_APP_PASSWORD")
+    
+    missing = []
+    if not wp_site:
+        missing.append("WP_SITE_URL")
+    if not wp_user:
+        missing.append("WP_USERNAME")
+    if not wp_pass:
+        missing.append("WP_APP_PASSWORD")
+    
+    if missing:
+        raise RuntimeError(f"Missing WordPress credentials: {', '.join(missing)}. Cannot publish without these environment variables.")
+    
+    log("[WP-PREFLIGHT] All credentials present")
+
+# -------------------------
 # Main
 def main():
     errors=[]; logs=[]; wp_link = blog_link = "-"; final_title="N/A"
@@ -608,8 +632,9 @@ def main():
                     except Exception as e:
                         log("[LLM] json parse err", e); json_meta={}
                 ko_html = ""
-                ko_prompt = ("Translate & rewrite the following English article into very natural, friendly Korean blog style (~해요). "
-                             "Also add a brief Korean summary and a conclusion. Output only HTML paragraphs (<p>...</p>). EN_START\n" + en_raw[:32000] + "\nEN_END")
+                ko_prompt = ("Translate the following English article into a natural, friendly Korean blog post (~해요 style). "
+                             "After the translation, add a distinct 'Summary' (요약) section with bullet points, and finally a 'Conclusion' (결론) section. "
+                             "Output ONLY HTML paragraphs. EN_START\n" + en_raw[:32000] + "\nEN_END")
                 resp3 = safe_openai_chat(client.chat.completions.create, model="gpt-4o-mini", messages=[{"role":"user","content":ko_prompt}], max_tokens=4000)
                 if resp3:
                     ko_html = resp3.choices[0].message.content or ""
