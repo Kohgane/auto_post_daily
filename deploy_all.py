@@ -1,11 +1,9 @@
 # -*- coding: utf-8 -*-
 """
-deploy_all.py — V9.4 (The Real Final Fix)
-- Images: Validates URLs before use. Falls back to stable placeholders if AI gen fails.
-- WP: Forces date to 'past' to prevent 'Scheduled' ghost posts.
-- Content: Uses RSS Summary fallback if Trafilatura fails (prevents thin content).
-- Links: Robustly wraps Text & Images in Source Links.
-- Telegram: Single notification with extended logs.
+deploy_all.py — V9.5 (Crash Fixed & WP Visibility Boost)
+- FIX: Defined missing 'clean_title' function to prevent NameError.
+- FIX: WP Date set to 60 mins ago to ensure instant visibility (avoids 'Scheduled' status).
+- FIX: Added cache-buster to WP links in logs to help verifying in Chrome.
 """
 
 import os
@@ -59,6 +57,18 @@ def log(*args, **kwargs):
 def get_header():
     try: return {"User-Agent": UserAgent().random}
     except: return {"User-Agent": "Mozilla/5.0"}
+
+def clean_title(t):
+    """Cleans up title string from LLM artifacts."""
+    if not t: return "Daily News Update"
+    # Remove "Title:" prefixes often output by LLMs
+    t = re.sub(r'^(Title:|Subject:)\s*', '', t, flags=re.I)
+    # Remove hashtags
+    t = re.sub(r'^[#\s]+', '', t)
+    # Take first line only
+    t = t.split("\n")[0]
+    # Strip quotes
+    return t.strip('"\' ')
 
 def today_topic():
     offset = int(os.getenv("ROTATION_OFFSET") or "0")
@@ -318,11 +328,12 @@ def make_text_clickable(html, target_url):
 # 7. MAIN LOGIC
 # ---------------------------------------------------------------------------
 def main():
-    print("!!! V9.4 START !!!")
+    print("!!! V9.5 START !!!")
     logs = []
     success = False
     wp_link = "-"
     blog_link = "-"
+    final_title = "N/A"
     
     try:
         # 1. Env Check
@@ -395,8 +406,8 @@ def main():
             wp_pass = os.getenv("WP_APP_PASSWORD")
             
             if wp_site and wp_user:
-                # FIX: Set date to past to ensure visibility
-                past_date = (datetime.utcnow() - timedelta(minutes=10)).isoformat()
+                # FIX: Set date to 60 mins ago to ensure it's not "Scheduled" (Ghost Post Fix)
+                past_date = (datetime.utcnow() - timedelta(minutes=60)).isoformat()
                 
                 res = wp_publish(
                     wp_site, wp_user, wp_pass,
@@ -404,10 +415,12 @@ def main():
                     hero_image_url=hero_url,
                     slug=slug,
                     categories=[1],
-                    date_gmt=past_date,  # Critical Fix for Ghost Posts
+                    date_gmt=past_date,  # Force Past Date
                     status='publish'
                 )
-                wp_link = res.get("link", "-")
+                # Add cache buster to link for logs so user sees fresh content
+                base_link = res.get("link", "-")
+                wp_link = f"{base_link}?t={int(time.time())}" 
                 logs.append(f"WP: {wp_link}")
             
             # Blogger
@@ -432,7 +445,7 @@ def main():
         
     finally:
         msg_body = "\n".join(logs[-10:]) # Last 10 lines
-        notify_telegram(f"[{'SUCCESS' if success else 'FAIL'}] Deploy V9.4", msg_body, success)
+        notify_telegram(f"[{'SUCCESS' if success else 'FAIL'}] Deploy V9.5", msg_body, success)
         sys.exit(0 if success else 1)
 
 if __name__ == "__main__":
