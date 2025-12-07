@@ -157,9 +157,52 @@ def safe_openai_chat(create_fn, model, messages, max_tokens=1500, retries=3, bac
                 return None
     return None
 
+# ====== Replace the duplicated/corrupt blocks with the following canonical implementations ======
+# 1) A safe validate_image_url implementation (replace any empty/invalid validate_image_url def)
+# 2) A single canonical check_wp_preflight_or_abort (remove all other duplicates and leave this one)
+#
+# Instructions (summary): Delete the old duplicated blocks (first occurrence of def check_wp_preflight_or_abort()
+# up to the line just before `def main()`), then paste this entire snippet in their place.
+#
+# --- START OF REPLACEMENT SNIPPET ---
 # -------------------------
 # Image helpers (validate, cloudinary fallback, generate)
-def validate_image_url(url, timeout=10):
+def validate_image_url(url, timeout=8):
+    """
+    Validate an image URL. Returns (ok:bool, content_type:str or None).
+    - Requires HTTPS and Content-Type starting with image/.
+    - Best-effort: HEAD then GET fallback, tolerant to failures.
+    """
+    try:
+        if not url:
+            return False, None
+        # quick-trust for known host used in this project (optional)
+        if "pollinations.ai" in url:
+            return True, "image/*"
+        scheme = url.split(":", 1)[0].lower() if ":" in url else ""
+        if scheme != "https":
+            return False, None
+        # HEAD first
+        try:
+            r = requests.head(url, timeout=timeout, headers=get_random_header(), allow_redirects=True)
+            if r.status_code == 200:
+                ct = r.headers.get("content-type", "")
+                if ct and ct.startswith("image"):
+                    return True, ct
+        except Exception:
+            # try GET as fallback
+            pass
+        try:
+            r = requests.get(url, timeout=timeout, headers=get_random_header(), stream=True, allow_redirects=True)
+            if r.status_code == 200:
+                ct = r.headers.get("content-type", "")
+                if ct and ct.startswith("image"):
+                    return True, ct
+        except Exception:
+            pass
+    except Exception:
+        pass
+    return False, None
 # -------------------------
 # WP preflight check (single, canonical definition)
 def check_wp_preflight_or_abort():
@@ -191,3 +234,7 @@ def check_wp_preflight_or_abort():
     else:
         log("[WP-PREFLIGHT] requests module not available, skipping connectivity check")
     log("[WP-PREFLIGHT] All credentials present")
+# --- END OF REPLACEMENT SNIPPET ---
+#
+# After applying this, ensure you remove any other duplicate def check_wp_preflight_or_abort definitions remaining in the file.
+# Also, later unify ko_prompt assignments (only one ko_prompt should remain). See the ko_prompt canonical snippet below.
