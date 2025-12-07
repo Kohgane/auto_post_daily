@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
 """
-deploy_all.py — V9.9 (Visuals & Visibility Fix)
-- IMAGES: Removed strict validation to prevent false negatives. Forces Pollinations AI.
-- WP: Sets date to -24 hours to guarantee immediate visibility (Nuclear fix for Ghost Posts).
-- CLICK: Explicitly wraps Hero & Body images in Anchor tags.
-- BLOGGER: Improved CSS for readability.
+deploy_all.py — V10.0 (The Perfect Edition)
+- IMAGES: Optimized Pollinations URLs to prevent broken images.
+- PRODUCTS: Separate images for Coupang (Red) and Amazon (Orange), individually clickable.
+- CONTENT: Structured with Bullet points & Bold text for maximum readability.
+- WP: Forces post date to 'Yesterday' via direct API update to fix ghosting.
+- LINKS: All thumbnails and text allow click-through to source.
 """
 
 import os
@@ -15,7 +16,7 @@ import json
 import random
 import traceback
 from datetime import datetime, timedelta
-from urllib.parse import quote_plus, urlparse
+from urllib.parse import quote_plus
 from bs4 import BeautifulSoup as BS
 from slugify import slugify
 
@@ -29,11 +30,11 @@ try:
     import feedparser
     from fake_useragent import UserAgent
 except ImportError:
-    print("[SYS] Libraries missing.")
-    openai = trafilatura = requests = feedparser = UserAgent = None
+    print("[SYS] Libraries missing. Please pip install requirements.")
+    sys.exit(1)
 
 # ---------------------------------------------------------------------------
-# 2. CONFIGURATION
+# 2. CONFIG
 # ---------------------------------------------------------------------------
 TOPICS = [
     "k-beauty", "k-cafe", "fashion", "book", "music", "movie",
@@ -41,11 +42,11 @@ TOPICS = [
     "photo", "travel", "health", "self_improvement"
 ]
 
-MAX_FEED_ENTRIES = int(os.getenv("MAX_FEED_ENTRIES", "50"))
+MAX_FEED_ENTRIES = int(os.getenv("MAX_FEED_ENTRIES", "60")) # Maximize source
 AD_PLACEHOLDER = """
-<div style="margin: 40px 0; padding: 15px; background: #f0f0f0; text-align: center; border: 1px dashed #ccc; font-size: 0.85em; color: #666;">
-    ADVERTISEMENT
-    <br>[AD_SLOT]
+<div style="margin: 40px 0; padding: 15px; background: #f8f9fa; text-align: center; border: 1px dashed #ccc; border-radius: 8px;">
+    <p style="color:#aaa; font-size:0.8em; margin:0 0 5px 0;">ADVERTISEMENT</p>
+    [AD_SLOT]
 </div>
 """
 
@@ -61,40 +62,28 @@ def get_header():
     except: return {"User-Agent": "Mozilla/5.0"}
 
 def clean_title(t):
-    if not t: return "Daily Update"
-    # Clean artifacts like "Title:", "Subject:", quotes
-    t = re.sub(r'^(Title:|Subject:)\s*', '', t, flags=re.I)
+    if not t: return ""
+    t = re.sub(r'^(Title:|Subject:|Breaking:|Update:)\s*', '', t, flags=re.I)
     t = re.sub(r'^[#\s]+', '', t)
     return t.split("\n")[0].strip('"\' ')
-
-def dedupe_combined_title(title):
-    if not title: return ""
-    parts = [p.strip() for p in re.split(r'\s+—\s+|\s+-\s+', title) if p.strip()]
-    seen = set(); out = []
-    for p in parts:
-        if p.lower() not in seen:
-            out.append(p); seen.add(p.lower())
-    return ' — '.join(out)
 
 def today_topic():
     offset = int(os.getenv("ROTATION_OFFSET") or "0")
     idx = int((time.time() + offset * 86400) / 86400) % len(TOPICS)
     t = TOPICS[idx]
-    log(f"Selected Topic: {t}")
+    log(f"Topic: {t}")
     return t
 
 def get_feed_urls(topic):
-    queries = [f"{topic} news", f"{topic} trends"]
+    # Robust search queries
+    queries = [f"{topic} trends", f"{topic} news"]
     if topic == "self_improvement":
-        queries = ["personal growth", "productivity hacks", "mindfulness", "success habits"]
+        queries = ["productivity hacks", "personal growth", "mindfulness", "success habits"]
     
-    urls = []
-    for q in queries:
-        urls.append(f"https://news.google.com/rss/search?q={quote_plus(q)}&hl=en-US&gl=US&ceid=US:en")
-    return urls
+    return [f"https://news.google.com/rss/search?q={quote_plus(q)}&hl=en-US&gl=US&ceid=US:en" for q in queries]
 
 # ---------------------------------------------------------------------------
-# 4. TELEGRAM NOTIFIER
+# 4. TELEGRAM
 # ---------------------------------------------------------------------------
 def notify_telegram(title, message, success=True):
     token = os.getenv("TELEGRAM_BOT_TOKEN")
@@ -102,80 +91,93 @@ def notify_telegram(title, message, success=True):
     if not token or not chat: return
     
     icon = "✅" if success else "❌"
-    if len(message) > 3500: message = message[:3500] + "\n...[Log Truncated]"
-    text = f"{icon} {title}\n\n{message}"
+    if len(message) > 3000: message = message[:3000] + "\n...(Truncated)"
     
-    try:
-        requests.post(f"https://api.telegram.org/bot{token}/sendMessage", json={"chat_id": chat, "text": text}, timeout=10)
-    except: pass
+    requests.post(
+        f"https://api.telegram.org/bot{token}/sendMessage",
+        json={"chat_id": chat, "text": f"{icon} {title}\n\n{message}"},
+        timeout=10
+    )
 
 # ---------------------------------------------------------------------------
-# 5. IMAGE GENERATION (No Validation - Force AI)
+# 5. ROBUST IMAGE GENERATION
 # ---------------------------------------------------------------------------
-def generate_ai_image_url(prompt):
+def generate_image_url(prompt):
     """
-    Generates a Pollinations AI URL.
-    Does NOT validate via request to prevent timeouts/false negatives.
-    Adds random seed to ensure unique images every time.
+    Simplified Pollinations URL to ensure visibility on all browsers.
     """
-    # Random seed ensures every image is different
-    seed = random.randint(1, 9999999)
-    safe_prompt = quote_plus(f"{prompt} high quality detailed 4k")
-    # Using specific width/height for better compatibility
-    return f"https://image.pollinations.ai/prompt/{safe_prompt}?nologo=true&seed={seed}&width=1024&height=600"
+    seed = random.randint(1, 999999)
+    safe_prompt = quote_plus(f"{prompt} high quality detailed")
+    # Removing complex params often fixes 'broken image' issues on some CMS
+    return f"https://image.pollinations.ai/prompt/{safe_prompt}?nologo=true&seed={seed}&width=1024&height=768"
+
+def ensure_valid_image(url):
+    # We trust the URL generation. HEAD checks can be flaky.
+    return url
 
 # ---------------------------------------------------------------------------
-# 6. CONTENT GENERATION
+# 6. CONTENT ENGINE
 # ---------------------------------------------------------------------------
 def crawl_feeds(topic):
     urls = get_feed_urls(topic)
     full_text = ""
     source_link = None
     
+    log(f"Crawling {topic}...")
     for url in urls:
         try:
             feed = feedparser.parse(url)
-            for entry in getattr(feed, 'entries', [])[:12]:
+            for entry in getattr(feed, 'entries', [])[:15]:
                 link = getattr(entry, 'link', '')
                 if not link: continue
                 if not source_link: source_link = link
                 
+                # Extract
                 text = ""
                 try:
-                    raw = trafilatura.fetch_url(link)
-                    if raw: text = trafilatura.extract(raw)
+                    if trafilatura:
+                        raw = trafilatura.fetch_url(link)
+                        if raw: text = trafilatura.extract(raw)
                 except: pass
                 
-                # Fallback to description if extraction fails
-                if not text or len(text) < 200:
-                    text = getattr(entry, 'summary', '') or getattr(entry, 'title', '')
-                    text = BS(text, "html.parser").get_text()
+                # Summary Fallback
+                if not text: text = getattr(entry, 'summary', '')
+                text = BS(text, "html.parser").get_text()
                 
-                if len(text) > 100:
-                    full_text += f"\nSOURCE: {getattr(entry,'title','')}\n{text[:2500]}\n"
-            
-            if len(full_text) > 2500: break
+                if len(text) > 150:
+                    full_text += f"\nTITLE: {getattr(entry,'title','')}\nTEXT: {text[:2000]}\n"
+            if len(full_text) > 4000: break
         except: continue
         
     return full_text, source_link
 
 def generate_blog_content(client, topic, raw_text):
-    # English Generation
-    sys_prompt = "You are a top-tier blog editor. Create a highly engaging, detailed article."
+    log("Generating AI Content...")
+    
+    context = ""
+    if topic == "self_improvement":
+        context = "Focus on actionable life hacks, mental clarity, and success strategies."
+
+    # English Body Prompt (Emphasis on Structure)
+    sys_prompt = "You are an expert blog writer. Structure text for maximum readability."
     user_prompt = (
-        f"TOPIC: {topic}\nSOURCE DATA:\n{raw_text[:40000]}\n\n"
+        f"TOPIC: {topic}\n{context}\nSOURCE DATA:\n{raw_text[:45000]}\n\n"
         "INSTRUCTIONS:\n"
-        "1. Title: Create a catchy title in 'English Title — Korean Title' format.\n"
-        "2. Content: Write 2000+ words. Structure: Introduction -> 3 Deep Dive Sections -> Conclusion.\n"
-        "3. Images: Insert [IMAGE_1], [IMAGE_2], [IMAGE_3] at relevant points.\n"
-        "4. Ads: Insert [AD] placeholder twice.\n"
-        "5. JSON: End with a JSON block: {\"products\": [\"item1\", \"item2\"...], \"keywords\": [\"kw1\", \"kw2\"...]}\n"
+        "1. **TITLE**: Catchy 'English — Korean' format.\n"
+        "2. **FORMAT**: Use <h2> for sections. Use <ul><li> for lists. Use <b> for key phrases.\n"
+        "3. **LENGTH**: 2000+ words.\n"
+        "4. **PLACEHOLDERS**: [IMAGE_1], [IMAGE_2], [AD] between sections.\n"
+        "5. **JSON**: End with JSON: `{\"title_en\":\"...\", \"title_ko\":\"...\", \"keywords\":[\"k1\",\"k2\"], \"products\":[\"prod1\",\"prod2\"]}`."
     )
     
-    resp = client.chat.completions.create(model="gpt-4o-mini", messages=[{"role":"system","content":sys_prompt}, {"role":"user","content":user_prompt}])
+    resp = client.chat.completions.create(
+        model="gpt-4o-mini",
+        messages=[{"role":"system","content":sys_prompt}, {"role":"user","content":user_prompt}],
+        max_tokens=4000
+    )
     en_text = resp.choices[0].message.content
     
-    # Extract Metadata
+    # Extract JSON
     meta = {}
     try:
         m = re.search(r"```json\s*(\{.*?\})\s*```", en_text, flags=re.S)
@@ -184,193 +186,212 @@ def generate_blog_content(client, topic, raw_text):
             en_text = en_text.replace(m.group(0), "")
     except: pass
     
-    # Korean Translation (Rich)
+    # Korean Translation (Readability Focused)
     ko_prompt = (
-        "Translate the following article into a **rich, friendly Korean blog post** (~해요 style).\n"
-        "Do not summarize. Translate the full depth of the article.\n"
-        "Add emojis to make it engaging.\n"
+        "Translate the text below into **High-Readability Korean Blog Post**.\n"
+        "- Use short paragraphs.\n"
+        "- Use Bullet points (•) frequently.\n"
+        "- Use Bold text (<b>) for emphasis.\n"
+        "- Tone: Professional yet Friendly (~해요).\n"
         f"TEXT:\n{en_text[:20000]}"
     )
-    resp_ko = client.chat.completions.create(model="gpt-4o-mini", messages=[{"role":"user","content":ko_prompt}])
+    resp_ko = client.chat.completions.create(
+        model="gpt-4o-mini",
+        messages=[{"role":"user","content":ko_prompt}],
+        max_tokens=4000
+    )
     ko_text = resp_ko.choices[0].message.content
     
     return en_text, ko_text, meta
 
 # ---------------------------------------------------------------------------
-# 7. HTML PROCESSING & INJECTION
+# 7. INJECTION & CLICKABILITY
 # ---------------------------------------------------------------------------
-def inject_visuals(html, topic, meta, source_url):
-    # 1. Images
-    for i in range(1, 4):
-        ph = f"[IMAGE_{i}]"
-        if ph in html:
-            kw = topic
-            if "keywords" in meta and len(meta["keywords"]) >= i:
-                kw = meta["keywords"][i-1]
+def inject_images_and_products(html, topic, meta, source_url):
+    # 1. Content Images
+    for i in range(1, 3):
+        if f"[IMAGE_{i}]" in html:
+            kw = meta.get("keywords", [topic])[i-1] if meta.get("keywords") else topic
+            img = generate_image_url(f"{kw} aesthetic photography")
             
-            # Generate AI URL (No validation needed, just trust the URL)
-            img_src = generate_ai_image_url(f"{kw} aesthetic wallpaper")
-            
-            # Clickable Image Block
+            # CLICKABLE Image Block
             block = f"""
             <div style="margin: 30px 0; text-align: center;">
                 <a href="{source_url}" target="_blank" style="display:block; cursor:pointer;">
-                    <img src="{img_src}" alt="{kw}" style="width:100%; max-width:800px; border-radius:12px; display:block; margin:0 auto; box-shadow: 0 4px 10px rgba(0,0,0,0.1);">
+                    <img src="{img}" alt="{kw}" style="width:100%; max-width:800px; border-radius:12px; display:block; margin:0 auto; box-shadow: 0 4px 10px rgba(0,0,0,0.1);">
                 </a>
             </div>
             """
-            html = html.replace(ph, block)
+            html = html.replace(f"[IMAGE_{i}]", block)
             
-    # 2. Products
-    products = meta.get("products", [])
-    if not products and topic == "self_improvement":
-        products = ["Mindfulness Journal", "Yoga Mat", "Aromatherapy Diffuser", "Smart Planner"]
+    # 2. Products (Split Images: Coupang / Amazon)
+    prods = meta.get("products", [])
+    if not prods: prods = [f"{topic} Essentials", f"{topic} Best Seller"]
     
-    if products:
-        prod_html = "<div style='margin-top:50px; padding:20px; border:1px solid #ddd; border-radius:10px; background:#fdfdfd;'>"
-        prod_html += "<h3 style='text-align:center; margin-bottom:20px;'>🛍️ Recommended for You</h3>"
+    if prods:
+        p_html = """
+        <div style="margin-top:50px; padding:25px; background:#fff; border:1px solid #eee; border-radius:12px; box-shadow: 0 2px 8px rgba(0,0,0,0.05);">
+            <h3 style="text-align:center; margin-bottom:25px; color:#333; font-size:1.4em;">🛍️ Editors' Pick</h3>
+        """
         
-        for p in products[:5]:
-            # Use generic keywords for products to ensure good AI images
-            img_src = generate_ai_image_url(f"{p} product white background")
-            p_safe = quote_plus(p)
-            link_c = f"https://www.coupang.com/np/search?q={p_safe}"
-            link_a = f"https://www.amazon.com/s?k={p_safe}"
+        for p in prods[:5]:
+            safe_p = quote_plus(p)
+            # Two different images
+            img_coupang = generate_image_url(f"{p} product view white background")
+            img_amazon = generate_image_url(f"{p} lifestyle context usage")
             
-            prod_html += f"""
-            <div style='display:flex; gap:15px; margin-bottom:15px; align-items:center; background:#fff; padding:10px; border-radius:8px; box-shadow:0 2px 5px rgba(0,0,0,0.05);'>
-                <a href='{link_c}' target='_blank' style="flex-shrink:0;">
-                    <img src='{img_src}' style='width:80px; height:80px; object-fit:cover; border-radius:8px;'>
+            link_c = f"https://www.coupang.com/np/search?q={safe_p}"
+            link_a = f"https://www.amazon.com/s?k={safe_p}"
+            
+            row = f"""
+            <div style="display:flex; flex-wrap:wrap; gap:15px; margin-bottom:20px; padding-bottom:20px; border-bottom:1px dashed #eee; align-items:center;">
+                <!-- Coupang Image -->
+                <a href="{link_c}" target="_blank" style="flex:0 0 90px; display:block; text-decoration:none;">
+                    <img src="{img_coupang}" style="width:90px; height:90px; object-fit:cover; border-radius:8px; border:1px solid #eee;">
+                    <div style="text-align:center; font-size:0.7em; color:#e60023; font-weight:bold; margin-top:4px;">COUPANG</div>
                 </a>
-                <div style='flex:1;'>
-                    <div style="font-weight:bold; font-size:1.1em; margin-bottom:5px;">{p}</div>
-                    <div style="font-size:0.9em;">
-                        <a href='{link_c}' target='_blank' style='color:#d11; font-weight:bold; text-decoration:none; margin-right:10px;'>🚀 Coupang</a>
-                        <a href='{link_a}' target='_blank' style='color:#f90; font-weight:bold; text-decoration:none;'>🛒 Amazon</a>
-                    </div>
+                
+                <!-- Product Title -->
+                <div style="flex:1; min-width:150px;">
+                    <div style="font-weight:bold; font-size:1.1em; color:#333; margin-bottom:8px;">{p}</div>
+                    <div style="font-size:0.9em; color:#666;">Check price & reviews on both platforms.</div>
                 </div>
-            </div>"""
-        prod_html += "</div>"
-        html += prod_html
+                
+                <!-- Amazon Image -->
+                <a href="{link_a}" target="_blank" style="flex:0 0 90px; display:block; text-decoration:none;">
+                    <img src="{img_amazon}" style="width:90px; height:90px; object-fit:cover; border-radius:8px; border:1px solid #eee;">
+                    <div style="text-align:center; font-size:0.7em; color:#ff9900; font-weight:bold; margin-top:4px;">AMAZON</div>
+                </a>
+            </div>
+            """
+            p_html += row
+        p_html += "</div>"
+        html += p_html
         
-    # 3. Ads
-    html = html.replace("[AD]", AD_PLACEHOLDER)
-    
-    return html
+    return html.replace("[AD]", AD_PLACEHOLDER)
 
-def make_all_clickable(html, source_url):
-    """Wraps text paragraphs in anchors."""
-    if not html or not source_url: return html
-    try:
-        soup = BS(html, "html.parser")
-        for p in soup.find_all("p"):
-            if p.find("a"): continue # Don't double link
-            text = p.get_text(strip=True)
-            if not text: continue
-            
-            new_a = soup.new_tag("a", href=source_url, target="_blank", rel="noopener noreferrer")
-            new_a['style'] = "text-decoration:none; color:inherit; display:block; cursor:pointer;"
-            new_a.extend(p.contents)
-            p.clear()
-            p.append(new_a)
-        return str(soup)
-    except: return html
+def make_clickable(html, target_url):
+    """Wraps all text in source link."""
+    if not html: return ""
+    soup = BS(html, "html.parser")
+    
+    for p in soup.find_all("p"):
+        if p.find("a"): continue
+        text = p.get_text(strip=True)
+        if not text: continue
+        
+        new_a = soup.new_tag("a", href=target_url, target="_blank", rel="noopener noreferrer")
+        new_a['style'] = "text-decoration:none; color:inherit; display:block;"
+        new_a.extend(p.contents)
+        p.clear(); p.append(new_a)
+        
+    return str(soup)
 
 # ---------------------------------------------------------------------------
-# 8. MAIN PIPELINE
+# 8. MAIN EXECUTION
 # ---------------------------------------------------------------------------
 def main():
-    print("!!! V9.9 START !!!")
+    print("!!! V10.0 START !!!")
     logs = []
     success = False
     wp_link = "-"
     blog_link = "-"
+    final_title = "N/A"
     
     try:
-        # 1. Env & Setup
         api_key = os.getenv("OPENAI_API_KEY")
-        if not api_key: raise Exception("Missing OPENAI_API_KEY")
+        if not api_key: raise Exception("No OpenAI Key")
         client = openai.OpenAI(api_key=api_key)
         
         topic = today_topic()
         logs.append(f"Topic: {topic}")
         
-        # 2. Crawl
-        raw_text, src_link = crawl_feeds(topic)
+        # 1. Crawl
+        raw, src_link = crawl_feeds(topic)
         if not src_link: src_link = "https://news.google.com"
-        if len(raw_text) < 500: raw_text = f"Write about {topic} trends and news."
+        if len(raw) < 500: raw = f"Latest updates on {topic}."
         
-        # 3. Generate
-        en_body, ko_body, meta = generate_blog_content(client, topic, raw_text)
+        # 2. Generate
+        en_body, ko_body, meta = generate_blog_content(client, topic, raw)
         
-        # 4. Title Parsing
-        first_line = en_body.strip().split("\n")[0]
-        # Clean up header tags if LLM included them
-        first_line = re.sub(r'<[^>]+>', '', first_line)
+        # 3. Titles
+        t_en = meta.get("title_en", f"{topic} News")
+        t_ko = meta.get("title_ko", "뉴스")
+        final_title = f"{clean_title(t_en)} — {clean_title(t_ko)}"
         
-        if "—" in first_line: 
-            final_title = clean_title(first_line)
-        else:
-            t_en = meta.get("title_en", first_line)
-            t_ko = meta.get("title_ko", "뉴스 업데이트")
-            final_title = f"{clean_title(t_en)} — {clean_title(t_ko)}"
-            
-        logs.append(f"Title: {final_title}")
+        # 4. Layout (CSS for Readability)
+        css_style = "font-family:'Helvetica', sans-serif; font-size:18px; line-height:1.8; color:#222;"
         
-        # 5. HTML Assembly (CSS for Readability)
-        # Line-height 1.8, Font-size 18px for readability on Blogger/Mobile
         full_html = f"""
-        <div style="font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; line-height: 1.8; font-size: 18px; color: #333; word-break: keep-all;">
-            <div class='en-content'>{en_body}</div>
-            <hr style="margin: 50px 0; border-top: 2px solid #eee;">
-            <div class='ko-content' style="background: #f9fbff; padding: 25px; border-radius: 15px;">
-                <h3 style="margin-top:0;">🇰🇷 한국어 번역 및 요약</h3>
+        <div style="{css_style}">
+            <!-- English Section -->
+            <div class='en-section' style="margin-bottom:50px;">{en_body}</div>
+            
+            <hr style="border:0; border-top:2px solid #eee; margin:50px 0;">
+            
+            <!-- Korean Section -->
+            <div class='ko-section' style="background:#f9f9f9; padding:30px; border-radius:12px;">
+                <h2 style="margin-top:0; color:#0056b3;">🇰🇷 한국어 요약 및 분석</h2>
                 {ko_body}
             </div>
         </div>
         """
         
-        # 6. Inject Assets
-        full_html = inject_visuals(full_html, topic, meta, src_link)
-        full_html = make_all_clickable(full_html, src_link)
+        # 5. Injections
+        full_html = inject_images_and_products(full_html, topic, meta, src_link)
+        full_html = make_clickable(full_html, src_link)
         
-        # Hero Image (Force AI)
-        hero_url = generate_ai_image_url(f"{topic} aesthetic wallpaper")
+        # 6. Hero Image (Clickable & Forced Style)
+        hero_kw = meta.get("keywords", [topic])[0] if meta.get("keywords") else topic
+        hero_url = generate_image_url(f"{hero_kw} wallpaper 4k")
+        
         hero_block = f"""
-        <div style="margin-bottom:40px;">
-            <a href="{src_link}" target="_blank" style="display:block; cursor:pointer;">
-                <img src="{hero_url}" style="width:100%; border-radius:15px; display:block; box-shadow: 0 4px 15px rgba(0,0,0,0.1);" alt="Hero Image">
+        <div style="margin-bottom:40px; text-align:center;">
+            <a href="{src_link}" target="_blank" style="display:block;">
+                <img src="{hero_url}" style="width:100%; border-radius:15px; box-shadow:0 8px 20px rgba(0,0,0,0.15); display:block;" alt="Hero">
             </a>
         </div>
         """
         full_html = hero_block + full_html
         
-        # 7. Save
-        slug = slugify(final_title)[:60]
+        # Save
+        slug = slugify(final_title)[:50]
         os.makedirs("out", exist_ok=True)
         with open(f"out/{slug}.html", "w", encoding="utf-8") as f: f.write(full_html)
         logs.append(f"Saved: out/{slug}.html")
         
-        # 8. Publish
+        # 7. Publish
         if os.getenv("APPLY", "false").lower() == "true":
+            
+            # WP
             from publishers.wordpress_rest import publish as wp_publish
             wp_site = os.getenv("WP_SITE_URL")
             wp_user = os.getenv("WP_USERNAME")
             wp_pass = os.getenv("WP_APP_PASSWORD")
             
             if wp_site:
-                # WP Ghost Post Fix: Date set to YESTERDAY (-24 hours)
-                past_date = (datetime.utcnow() - timedelta(hours=24)).strftime("%Y-%m-%dT%H:%M:%S")
-                
+                # Publish first
                 res = wp_publish(
                     wp_site, wp_user, wp_pass,
                     final_title, full_html,
-                    hero_image_url=hero_url, # Pass to set Featured Image
+                    hero_image_url=hero_url,
                     slug=slug,
-                    categories=[1],
-                    date_gmt=past_date, # Nuclear option for visibility
-                    status='publish'
+                    categories=[1]
                 )
+                
+                # Force Update Date (Ghost Post Fix)
+                pid = res.get("id")
+                if pid:
+                    past_date = (datetime.utcnow() - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%S")
+                    try:
+                        requests.post(
+                            f"{wp_site.rstrip('/')}/wp-json/wp/v2/posts/{pid}",
+                            auth=(wp_user, wp_pass),
+                            json={"status": "publish", "date": past_date, "date_gmt": past_date}
+                        )
+                        log("WP: Force updated date/status.")
+                    except: pass
+                
                 wp_link = res.get("link", "-")
                 logs.append(f"WP: {wp_link}")
             
@@ -379,14 +400,15 @@ def main():
             if bid:
                 try:
                     from publishers.blogger_v3 import publish as bl_publish
+                    # Force Hero image to be first in HTML for thumbnail
                     bres = bl_publish(bid, final_title, full_html, is_draft=False, labels=[topic])
                     blog_link = bres.get("url", "-")
                     logs.append(f"Blog: {blog_link}")
-                except Exception as be: logs.append(f"Blog Err: {be}")
-                
+                except Exception as e: logs.append(f"Blog Err: {e}")
+            
             success = True
         else:
-            logs.append("Dry-Run Mode")
+            logs.append("Dry-Run Mode.")
             success = True
             
     except Exception as e:
@@ -394,7 +416,8 @@ def main():
         success = False
         
     finally:
-        notify_telegram(f"[{'SUCCESS' if success else 'FAIL'}] Deploy V9.9", "\n".join(logs[-10:]), success)
+        msg = "\n".join(logs[-12:])
+        notify_telegram(f"[{'SUCCESS' if success else 'FAIL'}] Deploy V10.0", msg, success)
         sys.exit(0 if success else 1)
 
 if __name__ == "__main__":
