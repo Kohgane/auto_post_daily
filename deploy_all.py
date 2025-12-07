@@ -1,11 +1,10 @@
 # -*- coding: utf-8 -*-
 """
-deploy_all.py — V10.1 (The Revolution)
-- KO: "Power Blogger" Persona for natural, fluent Korean writing.
-- WP: Direct API implementation (Bypassing helper files) to force immediate visibility.
-- IMG: No-Referrer policy to fix Blogger broken images.
-- SHOP: Dual-image layout (Coupang/Amazon) for products.
-- LINK: Strong anchor wrapping for all elements.
+deploy_all.py — V10.2 (Natural Flow & Visual Fix)
+- CONTENT: Removed "Summary" headers. Enforces natural, essay-style writing.
+- IMAGES: Added 'referrerpolicy' and simplified URLs to force display.
+- LINKS: Hero image and text heavily wrapped in source links.
+- WP: Sends both 'date' and 'date_gmt' as yesterday to fix ghosting.
 """
 
 import os
@@ -15,7 +14,6 @@ import re
 import json
 import random
 import traceback
-import base64
 from datetime import datetime, timedelta
 from urllib.parse import quote_plus
 from bs4 import BeautifulSoup as BS
@@ -43,11 +41,11 @@ TOPICS = [
     "photo", "travel", "health", "self_improvement"
 ]
 
-MAX_FEED_ENTRIES = int(os.getenv("MAX_FEED_ENTRIES", "50"))
+MAX_FEED_ENTRIES = 60
 AD_PLACEHOLDER = """
-<div style="margin: 50px 0; padding: 20px; background: #f9f9f9; text-align: center; border: 1px solid #eee; border-radius: 8px;">
-    <span style="font-size: 12px; color: #aaa;">SPONSORED</span><br>
-    [AD_SLOT]
+<div style="margin: 50px 0; padding: 20px; background: #fafafa; text-align: center; border-top: 1px solid #eee; border-bottom: 1px solid #eee; font-size: 0.8rem; color: #aaa;">
+    ADVERTISEMENT
+    <br>[AD_SLOT]
 </div>
 """
 
@@ -63,8 +61,8 @@ def get_header():
     except: return {"User-Agent": "Mozilla/5.0"}
 
 def clean_title(t):
-    if not t: return "Daily Update"
-    t = re.sub(r'^(Title:|Subject:|Breaking:)\s*', '', t, flags=re.I)
+    if not t: return ""
+    t = re.sub(r'^(Title:|Subject:|Breaking:|Update:)\s*', '', t, flags=re.I)
     t = re.sub(r'^[#\s]+', '', t)
     return t.split("\n")[0].strip('"\' ')
 
@@ -72,13 +70,14 @@ def today_topic():
     offset = int(os.getenv("ROTATION_OFFSET") or "0")
     idx = int((time.time() + offset * 86400) / 86400) % len(TOPICS)
     t = TOPICS[idx]
-    log(f"Selected Topic: {t}")
+    log(f"Topic: {t}")
     return t
 
 def get_feed_urls(topic):
     queries = [f"{topic} trends", f"{topic} news"]
     if topic == "self_improvement":
-        queries = ["personal growth", "mindfulness", "productivity hacks"]
+        queries = ["productivity habits", "psychology of success", "mindfulness", "personal growth"]
+    
     return [f"https://news.google.com/rss/search?q={quote_plus(q)}&hl=en-US&gl=US&ceid=US:en" for q in queries]
 
 # ---------------------------------------------------------------------------
@@ -90,31 +89,34 @@ def notify_telegram(title, message, success=True):
     if not token or not chat: return
     
     icon = "✅" if success else "❌"
-    if len(message) > 3000: message = message[:3000] + "\n...(Log Truncated)"
+    if len(message) > 3000: message = message[:3000] + "\n...(Truncated)"
     
-    text = f"{icon} {title}\n\n{message}"
-    try:
-        requests.post(f"https://api.telegram.org/bot{token}/sendMessage", json={"chat_id": chat, "text": text}, timeout=10)
-    except: pass
+    requests.post(
+        f"https://api.telegram.org/bot{token}/sendMessage",
+        json={"chat_id": chat, "text": f"{icon} {title}\n\n{message}"},
+        timeout=10
+    )
 
 # ---------------------------------------------------------------------------
-# 5. IMAGES (Direct AI Generation)
+# 5. IMAGE GENERATION (Maximum Compatibility)
 # ---------------------------------------------------------------------------
-def generate_ai_image_url(prompt):
-    seed = random.randint(1, 9999999)
-    safe_prompt = quote_plus(f"{prompt} high quality realistic")
-    # Pollinations URL
+def generate_image_url(prompt):
+    # Remove special chars that might break URLs
+    clean_prompt = re.sub(r'[^\w\s]', '', prompt)[:100]
+    seed = random.randint(1, 999999)
+    safe_prompt = quote_plus(f"{clean_prompt} high quality aesthetic")
+    # Fixed dimensions, simple params
     return f"https://image.pollinations.ai/prompt/{safe_prompt}?nologo=true&seed={seed}&width=1024&height=600"
 
 # ---------------------------------------------------------------------------
-# 6. CONTENT GENERATION
+# 6. CONTENT ENGINE
 # ---------------------------------------------------------------------------
 def crawl_feeds(topic):
     urls = get_feed_urls(topic)
     full_text = ""
     source_link = None
     
-    log("Crawling...")
+    log(f"Crawling {topic}...")
     for url in urls:
         try:
             feed = feedparser.parse(url)
@@ -123,7 +125,6 @@ def crawl_feeds(topic):
                 if not link: continue
                 if not source_link: source_link = link
                 
-                title = getattr(entry, 'title', '')
                 text = ""
                 try:
                     if trafilatura:
@@ -131,38 +132,40 @@ def crawl_feeds(topic):
                         if raw: text = trafilatura.extract(raw)
                 except: pass
                 
-                if not text: 
-                    text = getattr(entry, 'summary', '')
-                    text = BS(text, "html.parser").get_text()
+                if not text: text = getattr(entry, 'summary', '')
+                text = BS(text, "html.parser").get_text()
                 
                 if len(text) > 100:
-                    full_text += f"\nSOURCE: {title}\nCONTENT: {text[:2000]}\n"
-            if len(full_text) > 3000: break
+                    full_text += f"\nTITLE: {getattr(entry,'title','')}\nTEXT: {text[:2500]}\n"
+            if len(full_text) > 5000: break
         except: continue
         
     return full_text, source_link
 
 def generate_blog_content(client, topic, raw_text):
-    log("Generating LLM Content...")
+    log("Generating Content...")
     
-    # 1. English Structure
-    sys_prompt = "You are a world-class blog editor."
+    # English Generation
+    sys_prompt = "You are a sophisticated lifestyle columnist. Write with depth, nuance, and flow."
     user_prompt = (
-        f"TOPIC: {topic}\nSOURCE:\n{raw_text[:45000]}\n\n"
+        f"TOPIC: {topic}\nSOURCE DATA:\n{raw_text[:45000]}\n\n"
         "INSTRUCTIONS:\n"
-        "1. Write a structured blog post (Intro -> 3 Body Sections -> Conclusion).\n"
-        "2. Length: 2000+ words.\n"
-        "3. Insert [IMAGE_1], [IMAGE_2], [IMAGE_3], [AD] placeholders.\n"
-        "4. End with JSON: {\"title_en\":\"...\", \"title_ko\":\"...\", \"products\":[\"prod1\",\"prod2\"], \"keywords\":[\"kw1\",\"kw2\"]}\n"
+        "1. **TITLE**: Elegant 'English — Korean' title. Avoid 'Daily News'.\n"
+        "2. **TONE**: Insightful, reflective, and practical. Not robotic.\n"
+        "3. **STRUCTURE**: Narrative flow. Use <h3> for subheadings.\n"
+        "4. **LENGTH**: 2000+ words.\n"
+        "5. **PLACEHOLDERS**: Insert [IMAGE_1], [IMAGE_2] naturally.\n"
+        "6. **JSON**: End with `{\"title_en\":\"...\", \"title_ko\":\"...\", \"keywords\":[\"k1\"...], \"products\":[\"p1\"...]}`."
     )
     
     resp = client.chat.completions.create(
-        model="gpt-4o-mini", 
-        messages=[{"role":"system","content":sys_prompt}, {"role":"user","content":user_prompt}]
+        model="gpt-4o-mini",
+        messages=[{"role":"system","content":sys_prompt}, {"role":"user","content":user_prompt}],
+        max_tokens=4000
     )
     en_text = resp.choices[0].message.content
     
-    # JSON Extract
+    # Extract JSON
     meta = {}
     try:
         m = re.search(r"```json\s*(\{.*?\})\s*```", en_text, flags=re.S)
@@ -171,79 +174,87 @@ def generate_blog_content(client, topic, raw_text):
             en_text = en_text.replace(m.group(0), "")
     except: pass
     
-    # 2. Korean Rewrite (Natural Persona)
+    # Korean Translation (Natural Flow)
     ko_prompt = (
-        "Rewrite the following article as a **Native Korean Power Blogger**.\n"
-        "DO NOT translate literally. Use natural, fluent Korean (Example: ~했어요, ~인 것 같아요).\n"
-        "Add emotion, empathy, and professional insights.\n"
-        "Make paragraphs short and readable.\n"
+        "Translate the text below into **Natural, Sophisticated Korean**.\n"
+        "- **DO NOT** use headers like 'Summary' or 'Conclusion' or 'Power Blogger Review'.\n"
+        "- Write it as a continuous, flowing essay or column.\n"
+        "- Use a polite, engaging tone (~해요).\n"
+        "- Translate the full meaning, not just a summary.\n"
         f"TEXT:\n{en_text[:25000]}"
     )
-    
     resp_ko = client.chat.completions.create(
         model="gpt-4o-mini",
-        messages=[{"role":"user","content":ko_prompt}]
+        messages=[{"role":"user","content":ko_prompt}],
+        max_tokens=4000
     )
     ko_text = resp_ko.choices[0].message.content
     
     return en_text, ko_text, meta
 
 # ---------------------------------------------------------------------------
-# 7. HTML FORMATTING & INJECTION
+# 7. INJECTION & FORMATTING
 # ---------------------------------------------------------------------------
 def inject_visuals(html, topic, meta, source_url):
-    # 1. Images (AI)
-    for i in range(1, 4):
+    # 1. Images (Unique per slot)
+    for i in range(1, 3):
         if f"[IMAGE_{i}]" in html:
-            kw = topic
-            if "keywords" in meta and len(meta["keywords"]) >= i:
-                kw = meta["keywords"][i-1]
+            kw = meta.get("keywords", [topic])[i-1] if meta.get("keywords") else topic
+            img = generate_image_url(f"{kw} photography")
             
-            img_src = generate_ai_image_url(f"{kw} aesthetic wallpaper")
-            
-            # Clickable Image Block (No-Referrer for Blogger)
+            # Clickable Block with referrerpolicy
             block = f"""
             <div style="margin: 40px 0; text-align: center;">
                 <a href="{source_url}" target="_blank" style="display:block; cursor:pointer;">
-                    <img src="{img_src}" alt="{kw}" referrerpolicy="no-referrer" style="width:100%; max-width:800px; border-radius:15px; box-shadow: 0 4px 20px rgba(0,0,0,0.1); display:block; margin:0 auto;">
+                    <img src="{img}" alt="{kw}" style="width:100%; max-width:800px; border-radius:10px; display:block; margin:0 auto; box-shadow: 0 8px 20px rgba(0,0,0,0.1);" referrerpolicy="no-referrer">
                 </a>
             </div>
             """
             html = html.replace(f"[IMAGE_{i}]", block)
             
-    # 2. Products (Dual Image: Coupang & Amazon)
+    # 2. Products (Separate Images)
     prods = meta.get("products", [])
-    if not prods and topic == "self_improvement": prods = ["Mindfulness Journal", "Yoga Mat"]
+    if not prods: prods = [f"{topic} Essentials"]
     
     if prods:
-        p_html = "<div style='margin-top:60px; padding:30px; background:#fff; border:1px solid #eee; border-radius:12px;'>"
-        p_html += "<h3 style='text-align:center; margin-bottom:30px; font-weight:bold; color:#333;'>🛍️ Editor's Pick</h3>"
+        p_html = """
+        <div style="margin-top:60px; padding:30px; background:#fff; border:1px solid #eee; border-radius:15px; box-shadow: 0 4px 15px rgba(0,0,0,0.03);">
+            <h3 style="text-align:center; margin-bottom:30px; color:#222; font-weight:700;">✨ Recommended Picks</h3>
+        """
         
         for p in prods[:5]:
-            # Separate images for visual distinction
-            img_c = generate_ai_image_url(f"{p} product shot red background")
-            img_a = generate_ai_image_url(f"{p} product shot orange background")
-            
             safe_p = quote_plus(p)
+            # Distinct images for variety
+            img_c = generate_image_url(f"{p} product view")
+            img_a = generate_image_url(f"{p} lifestyle context")
+            
             link_c = f"https://www.coupang.com/np/search?q={safe_p}"
             link_a = f"https://www.amazon.com/s?k={safe_p}"
             
             row = f"""
-            <div style="display:flex; flex-wrap:wrap; gap:20px; margin-bottom:25px; padding-bottom:20px; border-bottom:1px dashed #eee; align-items:center;">
-                <div style="flex:1; min-width:200px;">
-                    <div style="font-size:1.2em; font-weight:bold; margin-bottom:10px;">{p}</div>
-                    <p style="font-size:0.9em; color:#666;">Find the best deals for {p} on your favorite platforms below.</p>
+            <div style="display:flex; flex-wrap:wrap; gap:20px; margin-bottom:25px; padding-bottom:25px; border-bottom:1px solid #f5f5f5; align-items:center;">
+                
+                <!-- Coupang -->
+                <a href="{link_c}" target="_blank" style="text-decoration:none; flex:0 0 auto;">
+                    <div style="width:100px; height:100px; border-radius:10px; overflow:hidden; border:1px solid #eee; position:relative;">
+                        <img src="{img_c}" style="width:100%; height:100%; object-fit:cover;" referrerpolicy="no-referrer">
+                        <div style="position:absolute; bottom:0; width:100%; background:rgba(230,0,35,0.9); color:white; font-size:10px; text-align:center; padding:2px 0;">COUPANG</div>
+                    </div>
+                </a>
+
+                <!-- Info -->
+                <div style="flex:1; min-width:150px;">
+                    <div style="font-size:1.1rem; font-weight:bold; color:#333; margin-bottom:8px; line-height:1.3;">{p}</div>
+                    <div style="font-size:0.9rem; color:#666;">Check availability on both platforms.</div>
                 </div>
-                <div style="display:flex; gap:15px;">
-                    <a href="{link_c}" target="_blank" style="text-align:center; text-decoration:none;">
-                        <img src="{img_c}" referrerpolicy="no-referrer" style="width:80px; height:80px; object-fit:cover; border-radius:10px; border:2px solid #eee;">
-                        <div style="color:#d11; font-weight:bold; font-size:0.8em; margin-top:5px;">Coupang</div>
-                    </a>
-                    <a href="{link_a}" target="_blank" style="text-align:center; text-decoration:none;">
-                        <img src="{img_a}" referrerpolicy="no-referrer" style="width:80px; height:80px; object-fit:cover; border-radius:10px; border:2px solid #eee;">
-                        <div style="color:#f90; font-weight:bold; font-size:0.8em; margin-top:5px;">Amazon</div>
-                    </a>
-                </div>
+
+                <!-- Amazon -->
+                <a href="{link_a}" target="_blank" style="text-decoration:none; flex:0 0 auto;">
+                    <div style="width:100px; height:100px; border-radius:10px; overflow:hidden; border:1px solid #eee; position:relative;">
+                        <img src="{img_a}" style="width:100%; height:100%; object-fit:cover;" referrerpolicy="no-referrer">
+                        <div style="position:absolute; bottom:0; width:100%; background:rgba(255,153,0,0.9); color:white; font-size:10px; text-align:center; padding:2px 0;">AMAZON</div>
+                    </div>
+                </a>
             </div>
             """
             p_html += row
@@ -253,143 +264,127 @@ def inject_visuals(html, topic, meta, source_url):
     return html.replace("[AD]", AD_PLACEHOLDER)
 
 def make_text_clickable(html, source_url):
+    """Wraps text in links."""
     if not html: return ""
     try:
         soup = BS(html, "html.parser")
         for p in soup.find_all("p"):
             if p.find("a"): continue
-            if not p.get_text(strip=True): continue
+            text = p.get_text(strip=True)
+            if not text: continue
             
             new_a = soup.new_tag("a", href=source_url, target="_blank", rel="noopener noreferrer")
-            new_a['style'] = "text-decoration:none; color:inherit; display:block;"
+            new_a['style'] = "text-decoration:none; color:inherit; display:block; cursor:pointer;"
             new_a.extend(p.contents)
             p.clear(); p.append(new_a)
         return str(soup)
     except: return html
 
 # ---------------------------------------------------------------------------
-# 8. DIRECT WP PUBLISHER (Bypass Helper File)
-# ---------------------------------------------------------------------------
-def direct_wp_publish(site, user, pw, title, content, slug, hero_url):
-    """
-    Directly calls WP API to ensure correct status and date settings.
-    """
-    endpoint = f"{site.rstrip('/')}/wp-json/wp/v2/posts"
-    
-    # 1. Upload Hero Image (Direct)
-    featured_id = 0
-    try:
-        img_data = requests.get(hero_url).content
-        media_ep = f"{site.rstrip('/')}/wp-json/wp/v2/media"
-        headers = {
-            "Content-Disposition": f'attachment; filename="hero_{int(time.time())}.jpg"',
-            "Authorization": "Basic " + base64.b64encode(f"{user}:{pw}".encode()).decode(),
-            "Content-Type": "image/jpeg"
-        }
-        m_res = requests.post(media_ep, headers=headers, data=img_data, timeout=30)
-        if m_res.status_code == 201:
-            featured_id = m_res.json().get("id")
-    except: pass # Fallback: Post without featured image, but inline image is there
-    
-    # 2. Create Post (Past Date -> Immediate Publish)
-    past_date = (datetime.utcnow() - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%S")
-    
-    payload = {
-        "title": title,
-        "content": content,
-        "status": "publish",
-        "date": past_date,  # Local time override
-        "date_gmt": past_date,
-        "slug": slug,
-        "categories": [1],
-        "featured_media": featured_id
-    }
-    
-    headers = {
-        "Authorization": "Basic " + base64.b64encode(f"{user}:{pw}".encode()).decode(),
-        "Content-Type": "application/json"
-    }
-    
-    resp = requests.post(endpoint, headers=headers, json=payload, timeout=30)
-    
-    if resp.status_code in [200, 201]:
-        return resp.json().get("link")
-    else:
-        raise Exception(f"WP Publish Failed: {resp.text[:200]}")
-
-# ---------------------------------------------------------------------------
-# 9. MAIN
+# 8. MAIN PIPELINE
 # ---------------------------------------------------------------------------
 def main():
-    print("!!! V10.1 STARTED !!!")
+    print("!!! V10.2 START !!!")
     logs = []
     success = False
     wp_link = "-"
     blog_link = "-"
+    final_title = "N/A"
     
     try:
+        # Env
         api_key = os.getenv("OPENAI_API_KEY")
-        if not api_key: raise Exception("No API Key")
+        if not api_key: raise Exception("Missing OPENAI_API_KEY")
         client = openai.OpenAI(api_key=api_key)
         
         topic = today_topic()
         logs.append(f"Topic: {topic}")
         
-        # 1. Crawl
-        raw, src = crawl_feeds(topic)
-        if not src: src = "https://news.google.com"
-        if len(raw) < 500: raw = f"Latest trends in {topic}"
+        # Crawl
+        raw, src_link = crawl_feeds(topic)
+        if not src_link: src_link = "https://news.google.com"
+        if len(raw) < 500: raw = f"Insights about {topic}."
         
-        # 2. Generate
-        en, ko, meta = generate_blog_content(client, topic, raw)
+        # Generate
+        en_body, ko_body, meta = generate_blog_content(client, topic, raw)
         
-        t_en = meta.get("title_en", f"{topic} News")
-        t_ko = meta.get("title_ko", "최신 업데이트")
+        t_en = meta.get("title_en", f"{topic} Perspectives")
+        t_ko = meta.get("title_ko", "인사이트")
         final_title = f"{clean_title(t_en)} — {clean_title(t_ko)}"
+        logs.append(f"Title: {final_title}")
         
-        # 3. Assemble
-        wrapper_style = "font-family: 'Helvetica Neue', Helvetica, sans-serif; font-size: 18px; line-height: 1.8; color: #333; word-break: keep-all;"
+        # Assembly (High Readability CSS)
+        css = "font-family:'Pretendard', 'Apple SD Gothic Neo', sans-serif; font-size:18px; line-height:1.8; color:#333; word-break:keep-all;"
+        
         full_html = f"""
-        <div style="{wrapper_style}">
-            <div class='en'>{en}</div>
-            <hr style="margin: 50px 0; border-top: 2px solid #eee;">
-            <div class='ko' style="background: #f4faff; padding: 30px; border-radius: 15px;">
-                <h3 style="margin-top:0;">🇰🇷 파워블로거 요약</h3>
-                {ko}
+        <div style="{css}">
+            <div class='en-section' style="margin-bottom:60px;">{en_body}</div>
+            <hr style="border:0; border-top:1px solid #ddd; margin:60px 0;">
+            <div class='ko-section' style="padding:30px; background-color:#fdfdfd; border-radius:16px;">
+                <h3 style="margin-top:0; color:#444;">🇰🇷 한국어 인사이트</h3>
+                {ko_body}
             </div>
         </div>
         """
         
-        # 4. Inject & Link
-        full_html = inject_visuals(full_html, topic, meta, src)
-        full_html = make_text_clickable(full_html, src)
+        # Injections
+        full_html = inject_visuals(full_html, topic, meta, src_link)
+        full_html = make_text_clickable(full_html, src_link)
         
-        # Hero
-        hero_url = generate_ai_image_url(f"{topic} wallpaper")
-        full_html = f"""
-        <div style="margin-bottom:40px; text-align:center;">
-            <a href="{src}" target="_blank">
-                <img src="{hero_url}" referrerpolicy="no-referrer" style="width:100%; border-radius:15px; box-shadow:0 5px 15px rgba(0,0,0,0.2);">
+        # Hero Image (Top Priority)
+        hero_kw = meta.get("keywords", [topic])[0] if meta.get("keywords") else topic
+        hero_url = generate_image_url(f"{hero_kw} cinematic wallpaper")
+        
+        hero_block = f"""
+        <div style="margin-bottom:50px; text-align:center;">
+            <a href="{src_link}" target="_blank" style="display:block; cursor:pointer;">
+                <img src="{hero_url}" style="width:100%; border-radius:16px; display:block; box-shadow:0 10px 30px rgba(0,0,0,0.15);" alt="Hero" referrerpolicy="no-referrer">
             </a>
         </div>
-        """ + full_html
+        """
+        full_html = hero_block + full_html
         
-        # 5. Save
-        slug = slugify(final_title)[:60]
+        # Save
+        slug = slugify(final_title)[:50]
         os.makedirs("out", exist_ok=True)
         with open(f"out/{slug}.html", "w", encoding="utf-8") as f: f.write(full_html)
         logs.append(f"Saved: out/{slug}.html")
         
-        # 6. Publish
+        # Publish
         if os.getenv("APPLY", "false").lower() == "true":
-            # WP Direct
+            # WP
+            from publishers.wordpress_rest import publish as wp_publish
             wp_site = os.getenv("WP_SITE_URL")
             wp_user = os.getenv("WP_USERNAME")
             wp_pass = os.getenv("WP_APP_PASSWORD")
             
             if wp_site:
-                log("Publishing to WP (Direct)...")
-                wp_link = direct_wp_publish(wp_site, wp_user, wp_pass, final_title, full_html, slug, hero_url)
+                # Nuclear Option: Set date to yesterday
+                yesterday = (datetime.utcnow() - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%S")
+                
+                res = wp_publish(
+                    wp_site, wp_user, wp_pass,
+                    final_title, full_html,
+                    hero_image_url=hero_url,
+                    slug=slug,
+                    categories=[1],
+                    date=yesterday,
+                    date_gmt=yesterday,
+                    status='publish'
+                )
+                
+                # Force Update again just to be safe
+                if res.get("id"):
+                    pid = res["id"]
+                    try:
+                        requests.post(
+                            f"{wp_site.rstrip('/')}/wp-json/wp/v2/posts/{pid}",
+                            auth=(wp_user, wp_pass),
+                            json={"status": "publish", "date": yesterday, "date_gmt": yesterday}
+                        )
+                    except: pass
+                
+                wp_link = res.get("link", "-")
                 logs.append(f"WP: {wp_link}")
             
             # Blogger
@@ -400,11 +395,11 @@ def main():
                     bres = bl_publish(bid, final_title, full_html, is_draft=False, labels=[topic])
                     blog_link = bres.get("url", "-")
                     logs.append(f"Blog: {blog_link}")
-                except Exception as be: logs.append(f"Blog Err: {be}")
+                except Exception as e: logs.append(f"Blog Err: {e}")
                 
             success = True
         else:
-            logs.append("Dry-Run.")
+            logs.append("Dry-Run Mode.")
             success = True
             
     except Exception as e:
@@ -413,7 +408,7 @@ def main():
         
     finally:
         msg = "\n".join(logs[-12:])
-        notify_telegram(f"[{'SUCCESS' if success else 'FAIL'}] Deploy V10.1", msg, success)
+        notify_telegram(f"[{'SUCCESS' if success else 'FAIL'}] Deploy V10.2", msg, success)
         sys.exit(0 if success else 1)
 
 if __name__ == "__main__":
