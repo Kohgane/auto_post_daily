@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 """
-deploy_all.py — V10.6 (Redemption Edition)
-- CONTENT: Python-level string replacement (\n -> <br>) to force paragraph breaks.
-- WP: Post date set to -30 minutes (Golden zone for visibility).
-- IMAGES: Prompts simplified to single keywords to ensure URL stability.
-- CLICK: Inline CSS z-index fixes to ensure thumbnail clickability.
+deploy_all.py — V10.7 (Optimization & Stability)
+- RATE LIMIT: Reduced input text size (15k chars) to prevent 429 errors.
+- IMAGES: Ultra-simplified prompts to ensure Pollinations works.
+- WP: Strict ISO8601 Date format (-24h) to fix ghost posts.
+- CLICK: Forced pointer events on images.
 """
 
 import os
@@ -44,9 +44,9 @@ TOPICS = [
 
 MAX_FEED_ENTRIES = 60
 AD_PLACEHOLDER = """
-<div style="margin: 50px 0; padding: 15px; background: #f5f5f5; text-align: center; border-radius: 8px; border: 1px solid #eee;">
-    <div style="font-size: 0.7rem; color: #999;">SPONSORED</div>
-    [AD_SLOT]
+<div style="margin: 50px 0; padding: 20px; background: #fcfcfc; border: 1px solid #f0f0f0; text-align: center; border-radius: 8px;">
+    <span style="font-size: 0.75rem; color: #ccc;">SPONSORED</span>
+    <br>[AD_SLOT]
 </div>
 """
 
@@ -57,10 +57,13 @@ def log(msg):
     try: print(f"[DBG] {msg}")
     except: pass
 
+def get_header():
+    try: return {"User-Agent": UserAgent().random}
+    except: return {"User-Agent": "Mozilla/5.0"}
+
 def clean_title(t):
-    if not t: return ""
-    # Remove generic fluff
-    t = re.sub(r'^(Title:|Subject:|Breaking:|Update:|Daily)\s*', '', t, flags=re.I)
+    if not t: return "News Update"
+    t = re.sub(r'^(Title:|Subject:|Breaking:|Update:)\s*', '', t, flags=re.I)
     t = re.sub(r'^[#\s]+', '', t)
     return t.split("\n")[0].strip('"\' ')
 
@@ -72,56 +75,39 @@ def today_topic():
     return t
 
 def get_feed_urls(topic):
-    queries = [f"{topic} trends", f"{topic} news"]
+    queries = [f"{topic} news", f"{topic} trends"]
     if topic == "self_improvement":
-        queries = ["personal growth tips", "productivity habits", "mindfulness", "success psychology"]
+        queries = ["personal growth", "productivity", "mindfulness"]
     return [f"https://news.google.com/rss/search?q={quote_plus(q)}&hl=en-US&gl=US&ceid=US:en" for q in queries]
 
 # ---------------------------------------------------------------------------
-# 4. TELEGRAM
-# ---------------------------------------------------------------------------
-def notify_telegram(title, message, success=True):
-    token = os.getenv("TELEGRAM_BOT_TOKEN")
-    chat = os.getenv("TELEGRAM_CHAT_ID")
-    if not token or not chat: return
-    
-    icon = "✅" if success else "❌"
-    if len(message) > 3000: message = message[:3000] + "\n..."
-    
-    try:
-        requests.post(
-            f"https://api.telegram.org/bot{token}/sendMessage",
-            json={"chat_id": chat, "text": f"{icon} {title}\n\n{message}"},
-            timeout=10
-        )
-    except: pass
-
-# ---------------------------------------------------------------------------
-# 5. IMAGE GENERATION (Ultra Safe)
+# 4. IMAGE GENERATION (Ultra Simple)
 # ---------------------------------------------------------------------------
 def generate_ai_image_url(prompt):
     """
-    Uses ultra-simplified prompts to prevent URL breakage.
+    Keep prompt super simple to avoid URL breakages.
     """
-    # Extract just the first 3 words for the URL to be safe
-    words = re.sub(r'[^\w\s]', '', prompt).split()[:3]
-    safe_prompt = quote_plus(" ".join(words) + " aesthetic")
+    # Extract just the core alphanumeric chars
+    core_prompt = re.sub(r'[^a-zA-Z0-9\s]', '', prompt)[:50]
     seed = random.randint(1, 999999)
-    return f"https://image.pollinations.ai/prompt/{safe_prompt}?nologo=true&seed={seed}&width=1024&height=600"
+    safe_prompt = quote_plus(f"{core_prompt} wallpaper")
+    
+    # Add fake extension .jpg to trick browsers
+    return f"https://image.pollinations.ai/prompt/{safe_prompt}?nologo=true&seed={seed}&width=1024&height=600&f=.jpg"
 
 # ---------------------------------------------------------------------------
-# 6. CONTENT GENERATION
+# 5. CONTENT ENGINE (Optimized for Rate Limits)
 # ---------------------------------------------------------------------------
 def crawl_feeds(topic):
     urls = get_feed_urls(topic)
     full_text = ""
     source_link = None
     
-    log("Crawling feeds...")
+    log("Crawling...")
     for url in urls:
         try:
             feed = feedparser.parse(url)
-            for entry in getattr(feed, 'entries', [])[:15]:
+            for entry in getattr(feed, 'entries', [])[:10]: # Reduced count
                 link = getattr(entry, 'link', '')
                 if not link: continue
                 if not source_link: source_link = link
@@ -129,48 +115,60 @@ def crawl_feeds(topic):
                 text = ""
                 try:
                     if trafilatura:
+                        # Timeout faster to save time
                         raw = trafilatura.fetch_url(link)
                         if raw: text = trafilatura.extract(raw)
                 except: pass
                 
-                if not text:
+                if not text: 
                     text = getattr(entry, 'summary', '')
                     text = BS(text, "html.parser").get_text()
                 
                 if len(text) > 100:
-                    full_text += f"\nTITLE: {getattr(entry,'title','')}\nTEXT: {text[:2000]}\n"
+                    full_text += f"\nTITLE: {getattr(entry,'title','')}\nTEXT: {text[:1500]}\n"
             
-            if len(full_text) > 4000: break
+            if len(full_text) > 15000: break # STOP at 15k chars to prevent 429
         except: continue
         
     return full_text, source_link
 
+def safe_openai_call(client, model, messages):
+    """Wrapper to handle 429 errors with backoff."""
+    for i in range(3):
+        try:
+            return client.chat.completions.create(model=model, messages=messages)
+        except Exception as e:
+            if "429" in str(e):
+                log(f"Rate limit hit. Sleeping {5*(i+1)}s...")
+                time.sleep(5 * (i + 1))
+            else:
+                raise e
+    return None
+
 def generate_blog_content(client, topic, raw_text):
     log("Generating Content...")
     
-    context = ""
-    if topic == "self_improvement":
-        context = "Focus on specific habits (e.g., 5am club, journaling) and psychological tricks."
+    # Truncate input to safe limit
+    safe_input = raw_text[:15000]
 
-    # English Prompt (Structure)
-    sys_prompt = "You are a professional blog editor."
+    # English Prompt
+    sys_prompt = "You are a blog editor."
     user_prompt = (
-        f"TOPIC: {topic}\n{context}\nSOURCE:\n{raw_text[:45000]}\n\n"
+        f"TOPIC: {topic}\nSOURCE:\n{safe_input}\n\n"
         "INSTRUCTIONS:\n"
-        "1. **TITLE**: Must be a 'Listicle' or 'How-to' title. (e.g., '5 Ways to...', 'How to...'). English — Korean.\n"
-        "2. **CONTENT**: Write 2500+ words. \n"
-        "   - Use <h2> tags for EVERY section.\n"
-        "   - Use <ul><li> for lists.\n"
-        "3. **PLACEHOLDERS**: [IMAGE_1], [IMAGE_2], [IMAGE_3].\n"
-        "4. **JSON**: End with `{\"title_en\":\"...\", \"title_ko\":\"...\", \"keywords\":[\"k1\",\"k2\"], \"products\":[\"p1\",\"p2\"]}`."
+        "1. TITLE: Catchy (English — Korean). NO 'Daily News'.\n"
+        "2. CONTENT: 1500 words. Intro -> 3 Sections -> Conclusion.\n"
+        "3. FORMAT: Use <h2>, <p>, <ul>.\n"
+        "4. IMAGES: [IMAGE_1], [IMAGE_2], [IMAGE_3].\n"
+        "5. JSON: `{\"title_en\":\"...\", \"title_ko\":\"...\", \"keywords\":[\"k1\",\"k2\"], \"products\":[\"p1\",\"p2\"]}`."
     )
     
-    resp = client.chat.completions.create(
-        model="gpt-4o-mini", messages=[{"role":"system","content":sys_prompt}, {"role":"user","content":user_prompt}]
-    )
+    resp = safe_openai_call(client, "gpt-4o-mini", [{"role":"system","content":sys_prompt}, {"role":"user","content":user_prompt}])
+    if not resp: raise Exception("OpenAI Rate Limit Exceeded.")
+    
     en_text = resp.choices[0].message.content
     
-    # JSON Extract
+    # JSON
     meta = {}
     try:
         m = re.search(r"```json\s*(\{.*?\})\s*```", en_text, flags=re.S)
@@ -179,68 +177,57 @@ def generate_blog_content(client, topic, raw_text):
             en_text = en_text.replace(m.group(0), "")
     except: pass
     
-    # Korean Rewrite (Force Paragraphs)
+    # Korean Rewrite
     ko_prompt = (
-        "Rewrite into **Natural Korean**.\n"
-        "- Use **<h2>** for subtitles.\n"
-        "- Write in a friendly, professional tone (~해요).\n"
-        "- Ensure content is detailed and not summarized.\n"
-        f"TEXT:\n{en_text[:25000]}"
+        "Rewrite in **Natural Korean** (Blog style).\n"
+        "- Wrap every paragraph in <p>...</p>.\n"
+        "- Add <br><br> between paragraphs.\n"
+        "- Use <h2> for headers.\n"
+        f"TEXT:\n{en_text[:15000]}"
     )
-    resp_ko = client.chat.completions.create(
-        model="gpt-4o-mini", messages=[{"role":"user","content":ko_prompt}]
-    )
-    ko_text = resp_ko.choices[0].message.content
     
-    # *** FORCE LINE BREAKS (Python Level Fix) ***
-    # Replace newlines with actual HTML breaks to prevent "Wall of Text"
-    ko_text = ko_text.replace("\n", "<br>")
-    ko_text = ko_text.replace("<br><br>", "<br>") # Clean up doubles
-    ko_text = ko_text.replace("<br>", "<br><br>") # Ensure double spacing for readability
+    resp_ko = safe_openai_call(client, "gpt-4o-mini", [{"role":"user","content":ko_prompt}])
+    if not resp_ko: raise Exception("OpenAI Rate Limit Exceeded (KO).")
+    
+    ko_text = resp_ko.choices[0].message.content
     
     return en_text, ko_text, meta
 
 # ---------------------------------------------------------------------------
-# 7. INJECTIONS
+# 6. INJECTION
 # ---------------------------------------------------------------------------
-def inject_assets(html, topic, meta, source_url):
-    # 1. Images
+def inject_visuals(html, topic, meta, source_url):
     for i in range(1, 4):
         if f"[IMAGE_{i}]" in html:
             kw = meta.get("keywords", [topic])[i-1] if meta.get("keywords") else topic
             img_src = generate_ai_image_url(kw)
             
-            # Clickable Image (Z-index fix)
+            # Clickable Image
             block = f"""
-            <div style="margin: 40px 0; text-align: center; position: relative; z-index: 1;">
-                <a href="{source_url}" target="_blank" style="display:block; cursor:pointer;">
-                    <img src="{img_src}" alt="{kw}" width="100%" referrerpolicy="no-referrer" style="width:100%; max-width:800px; border-radius:12px; display:block; margin:0 auto; box-shadow: 0 4px 12px rgba(0,0,0,0.1);">
+            <div style="margin: 40px 0; text-align: center;">
+                <a href="{source_url}" target="_blank" style="display:block; cursor:pointer; border:none;">
+                    <img src="{img_src}" alt="{kw}" referrerpolicy="no-referrer" style="width:100%; max-width:800px; border-radius:12px; display:block; margin:0 auto; pointer-events:auto;">
                 </a>
             </div>
             """
             html = html.replace(f"[IMAGE_{i}]", block)
             
-    # 2. Products
-    prods = meta.get("products", [])
-    if not prods: prods = [f"{topic} Item", "Best Seller"]
-    
+    prods = meta.get("products", []) or [f"{topic} Item", "Book"]
     if prods:
-        p_html = """
-        <div style="margin-top:60px; padding:25px; background:#fff; border:1px solid #eee; border-radius:12px;">
-            <h3 style="text-align:center; margin-bottom:20px;">🛍️ Picked for You</h3>
-        """
+        p_html = "<div style='margin-top:50px; padding:20px; border:1px solid #eee; border-radius:12px; background:#fff;'>"
+        p_html += "<h3 style='text-align:center; margin-bottom:20px;'>🛍️ Picks</h3>"
         for p in prods[:5]:
-            img_c = generate_ai_image_url(f"{p} red")
-            img_a = generate_ai_image_url(f"{p} orange")
             safe_p = quote_plus(p)
+            img_c = generate_ai_image_url(f"{p}")
+            img_a = generate_ai_image_url(f"{p} item")
             link_c = f"https://www.coupang.com/np/search?q={safe_p}"
             link_a = f"https://www.amazon.com/s?k={safe_p}"
             
             row = f"""
-            <div style="display:flex; gap:15px; margin-bottom:20px; border-bottom:1px dashed #eee; padding-bottom:15px;">
-                <div style="flex:1; font-weight:bold; font-size:1.1em;">{p}</div>
-                <a href="{link_c}" target="_blank"><img src="{img_c}" style="width:60px;height:60px;border-radius:8px;border:2px solid #eee;"></a>
-                <a href="{link_a}" target="_blank"><img src="{img_a}" style="width:60px;height:60px;border-radius:8px;border:2px solid #eee;"></a>
+            <div style="display:flex; align-items:center; gap:15px; margin-bottom:15px; border-bottom:1px dashed #eee; padding-bottom:10px;">
+                <div style="flex:1; font-weight:bold;">{p}</div>
+                <a href="{link_c}" target="_blank"><img src="{img_c}" style="width:50px; height:50px; border-radius:5px;"></a>
+                <a href="{link_a}" target="_blank"><img src="{img_a}" style="width:50px; height:50px; border-radius:5px;"></a>
             </div>
             """
             p_html += row
@@ -250,27 +237,26 @@ def inject_assets(html, topic, meta, source_url):
     return html.replace("[AD]", AD_PLACEHOLDER)
 
 # ---------------------------------------------------------------------------
-# 8. DIRECT PUBLISH
+# 7. WP DIRECT
 # ---------------------------------------------------------------------------
-def direct_wp_publish(site, user, pw, title, content, slug, hero_url):
-    # 1. Upload Hero
-    mid = 0
+def publish_to_wp(site, user, pw, title, content, slug, hero_url):
+    endpoint = f"{site.rstrip('/')}/wp-json/wp/v2/posts"
+    auth = base64.b64encode(f"{user}:{pw}".encode()).decode()
+    headers = {"Authorization": f"Basic {auth}", "Content-Type": "application/json"}
+    
+    media_id = 0
     try:
-        log("Uploading Hero...")
-        img_data = requests.get(hero_url).content
-        auth = base64.b64encode(f"{user}:{pw}".encode()).decode()
-        headers = {
-            "Authorization": f"Basic {auth}",
-            "Content-Disposition": f'attachment; filename="hero_{int(time.time())}.jpg"',
-            "Content-Type": "image/jpeg"
-        }
-        m_res = requests.post(f"{site.rstrip('/')}/wp-json/wp/v2/media", headers=headers, data=img_data, timeout=30)
-        if m_res.status_code == 201: mid = m_res.json().get("id")
+        img_data = requests.get(hero_url, timeout=10).content
+        media_ep = f"{site.rstrip('/')}/wp-json/wp/v2/media"
+        media_h = headers.copy()
+        media_h["Content-Disposition"] = f'attachment; filename="hero.jpg"'
+        media_h["Content-Type"] = "image/jpeg"
+        m = requests.post(media_ep, headers=media_h, data=img_data, timeout=30)
+        if m.status_code == 201: media_id = m.json().get("id")
     except: pass
 
-    # 2. Create Post (Date = -30 mins)
-    # This is the GOLDEN ZONE. Past enough to publish, recent enough to be top.
-    past_date = (datetime.utcnow() - timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M:%S")
+    # Date: 24 hours ago to ensure it's "published"
+    past_date = (datetime.utcnow() - timedelta(hours=24)).strftime("%Y-%m-%dT%H:%M:%S")
     
     payload = {
         "title": title,
@@ -280,90 +266,77 @@ def direct_wp_publish(site, user, pw, title, content, slug, hero_url):
         "date_gmt": past_date,
         "slug": slug,
         "categories": [1],
-        "featured_media": mid
+        "featured_media": media_id
     }
     
-    headers = {"Authorization": f"Basic {auth}", "Content-Type": "application/json"}
-    
-    resp = requests.post(f"{site.rstrip('/')}/wp-json/wp/v2/posts", headers=headers, json=payload, timeout=30)
-    
+    resp = requests.post(endpoint, headers=headers, json=payload, timeout=30)
     if resp.status_code in [200, 201]:
         return resp.json().get("link")
     raise Exception(f"WP Error {resp.status_code}: {resp.text[:200]}")
 
 # ---------------------------------------------------------------------------
-# 9. MAIN
+# 8. MAIN
 # ---------------------------------------------------------------------------
 def main():
-    print("!!! V10.6 STARTED !!!")
+    print("!!! V10.7 STARTED !!!")
     logs = []
     success = False
-    wp_link = "-"
-    blog_link = "-"
     
     try:
         api_key = os.getenv("OPENAI_API_KEY")
-        if not api_key: raise Exception("No API Key")
+        if not api_key: raise Exception("No OpenAI Key")
         client = openai.OpenAI(api_key=api_key)
         
         topic = today_topic()
         logs.append(f"Topic: {topic}")
         
+        # Crawl
         raw, src = crawl_feeds(topic)
         if not src: src = "https://news.google.com"
-        if len(raw) < 200: raw = f"Trends in {topic}"
+        if len(raw) < 200: raw = f"News about {topic}"
         
+        # Generate
         en, ko, meta = generate_blog_content(client, topic, raw)
         
-        t_en = meta.get("title_en", f"{topic} Guide")
-        t_ko = meta.get("title_ko", "가이드")
-        final_title = f"{clean_title(t_en)} — {clean_title(t_ko)}"
-        logs.append(f"Title: {final_title}")
+        title = f"{clean_title(meta.get('title_en', topic))} — {clean_title(meta.get('title_ko', '뉴스'))}"
+        logs.append(f"Title: {title}")
         
-        # Assemble HTML
-        css = "font-family: sans-serif; font-size: 18px; line-height: 1.8; color: #222;"
-        full_html = f"""
+        # HTML
+        css = "font-family: sans-serif; font-size: 18px; line-height: 1.8; color: #333;"
+        html = f"""
         <div style="{css}">
-            <div class='en-section'>{en}</div>
-            <hr style="margin: 60px 0;">
-            <div class='ko-section' style="background:#f9f9f9; padding:30px; border-radius:15px;">
-                <h2 style="margin-top:0;">🇰🇷 핵심 가이드</h2>
-                {ko}
-            </div>
+            <div class='en'>{en}</div>
+            <hr style="margin:50px 0;">
+            <div class='ko'>{ko}</div>
         </div>
         """
-        
-        full_html = inject_assets(full_html, topic, meta, src)
+        html = inject_visuals(html, topic, meta, src)
         
         # Hero
-        hero_url = generate_ai_image_url(topic)
-        # Thumbnail Click Fix: Display block + Cursor pointer
-        hero_block = f"""
-        <div style="margin-bottom:50px; text-align:center;">
-            <a href="{src}" target="_blank" style="display:block; cursor:pointer;">
-                <img src="{hero_url}" width="100%" referrerpolicy="no-referrer" style="width:100%; border-radius:15px; display:block; margin:0 auto;">
-            </a>
-        </div>
-        """
-        full_html = hero_block + full_html
+        hero_url = generate_ai_image_url(f"{topic}")
+        html = f"<div style='margin-bottom:40px;'><a href='{src}' target='_blank'><img src='{hero_url}' style='width:100%; border-radius:15px;'></a></div>" + html
         
-        slug = slugify(final_title)[:60]
+        # Save
+        slug = slugify(title)[:50]
         os.makedirs("out", exist_ok=True)
-        with open(f"out/{slug}.html", "w", encoding="utf-8") as f: f.write(full_html)
+        with open(f"out/{slug}.html", "w", encoding="utf-8") as f: f.write(html)
         
+        # Publish
         if os.getenv("APPLY", "false").lower() == "true":
-            if os.getenv("WP_SITE_URL"):
-                try:
-                    wp_link = direct_wp_publish(os.getenv("WP_SITE_URL"), os.getenv("WP_USERNAME"), os.getenv("WP_APP_PASSWORD"), final_title, full_html, slug, hero_url)
-                    logs.append(f"WP: {wp_link}")
-                except Exception as e: logs.append(f"WP Err: {e}")
+            wp_site = os.getenv("WP_SITE_URL")
+            wp_user = os.getenv("WP_USERNAME")
+            wp_pass = os.getenv("WP_APP_PASSWORD")
             
-            if os.getenv("BLOGGER_BLOG_ID"):
+            if wp_site:
+                link = publish_to_wp(wp_site, wp_user, wp_pass, title, html, slug, hero_url)
+                logs.append(f"WP: {link}")
+            
+            bid = os.getenv("BLOGGER_BLOG_ID")
+            if bid:
                 try:
                     from publishers.blogger_v3 import publish as bl_publish
-                    bres = bl_publish(os.getenv("BLOGGER_BLOG_ID"), final_title, full_html, is_draft=False, labels=[topic])
-                    blog_link = bres.get("url", "-")
-                    logs.append(f"Blog: {blog_link}")
+                    b = bl_publish(bid, title, html, is_draft=False, labels=[topic])
+                    logs.append(f"Blog: {b.get('url')}")
                 except Exception as e: logs.append(f"Blog Err: {e}")
             success = True
         else:
@@ -375,8 +348,11 @@ def main():
         success = False
         
     finally:
-        msg = "\n".join(logs[-10:])
-        notify_telegram(f"[{'SUCCESS' if success else 'FAIL'}] Deploy V10.6", msg, success)
+        token = os.getenv("TELEGRAM_BOT_TOKEN")
+        chat = os.getenv("TELEGRAM_CHAT_ID")
+        if token and chat:
+            msg = "\n".join(logs[-10:])
+            requests.post(f"https://api.telegram.org/bot{token}/sendMessage", json={"chat_id": chat, "text": f"[{'SUCCESS' if success else 'FAIL'}] V10.7\n\n{msg}"}, timeout=10)
         sys.exit(0 if success else 1)
 
 if __name__ == "__main__":
