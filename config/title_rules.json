@@ -1,0 +1,192 @@
+{
+  "categories": {
+    "beauty": {
+      "keywords": ["skincare", "makeup", "cosmetics", "routine", "glow", "serum", "moisturizer", "cleanser"],
+      "patterns": {
+        "news": [
+          "{count} Beauty Trends You Need to Know",
+          "Latest Beauty Innovations in {month} {year}",
+          "Breaking: {topic} Takes Beauty Industry by Storm"
+        ],
+        "report": [
+          "Complete Guide to {topic} — {year} Edition",
+          "{topic} Analysis: What Works and What Doesn't",
+          "The Ultimate {topic} Breakdown"
+        ],
+        "review": [
+          "{topic} Review: Worth the Hype?",
+          "Testing {count} {topic} Products",
+          "Honest Take on {topic}"
+        ]
+      }
+    },
+    "cafe": {
+      "keywords": ["coffee", "cafe", "barista", "espresso", "latte", "brew", "beans", "roast"],
+      "patterns": {
+        "news": [
+          "{count} Cafes Opening in {location} This {month}",
+          "Coffee Trends Brewing in {year}",
+          "New {topic} Spot Alert"
+        ],
+        "report": [
+          "Best Cafes for {topic} — Complete List",
+          "Cafe Culture Guide: {location}",
+          "{topic} Scene Deep Dive"
+        ],
+        "review": [
+          "{topic} Cafe Review: Our Experience",
+          "Visiting {location}'s Hidden Gem Cafes",
+          "Is {topic} Worth Your Time?"
+        ]
+      }
+    },
+    "fashion": {
+      "keywords": ["style", "outfit", "trend", "fashion", "wardrobe", "designer", "streetwear", "luxury"],
+      "patterns": {
+        "news": [
+          "{count} Fashion Trends Dominating {year}",
+          "Breaking Fashion News: {topic}",
+          "{topic} Takes Over Fashion Week"
+        ],
+        "report": [
+          "Complete {topic} Style Guide",
+          "{year} Fashion Analysis: {topic}",
+          "Everything About {topic} Fashion"
+        ],
+        "review": [
+          "{topic} Collection Review",
+          "Testing {count} {topic} Items",
+          "Real Talk on {topic}"
+        ]
+      }
+    },
+    "movie": {
+      "keywords": ["film", "cinema", "director", "actor", "screenplay", "blockbuster", "indie", "series"],
+      "patterns": {
+        "news": [
+          "{count} Must-Watch Films in {month}",
+          "Breaking: {topic} Announcement",
+          "Latest from {topic}"
+        ],
+        "report": [
+          "{topic} Complete Breakdown",
+          "Film Analysis: {topic}",
+          "Everything You Need to Know About {topic}"
+        ],
+        "review": [
+          "{topic} Review: Worth Watching?",
+          "Our Take on {topic}",
+          "Honest {topic} Review"
+        ]
+      }
+    },
+    "music": {
+      "keywords": ["album", "artist", "track", "producer", "genre", "playlist", "concert", "release"],
+      "patterns": {
+        "news": [
+          "{count} Hot Releases This Week",
+          "Breaking: {topic} Drops New Album",
+          "Music News: {topic}"
+        ],
+        "report": [
+          "{topic} Complete Album Guide",
+          "Music Scene Analysis: {topic}",
+          "Deep Dive into {topic}"
+        ],
+        "review": [
+          "{topic} Album Review",
+          "Listening to {topic}: Our Thoughts",
+          "Is {topic} Worth Your Playlist?"
+        ]
+      }
+    },
+    "travel": {
+      "keywords": ["destination", "trip", "hotel", "flight", "itinerary", "adventure", "explore", "vacation"],
+      "patterns": {
+        "news": [
+          "{count} Destinations Trending in {month}",
+          "Travel Alert: {topic}",
+          "New Travel Options for {location}"
+        ],
+        "report": [
+          "Complete {location} Travel Guide",
+          "{topic} Itinerary Breakdown",
+          "Everything About Traveling to {location}"
+        ],
+        "review": [
+          "{location} Travel Review",
+          "Our {topic} Experience",
+          "Is {location} Worth the Trip?"
+        ]
+      }
+    },
+    "tech": {
+      "keywords": ["gadget", "software", "hardware", "AI", "app", "device", "innovation", "automation"],
+      "patterns": {
+        "news": [
+          "{count} Tech Innovations This {month}",
+          "Breaking: {topic} Revolutionizes Industry",
+          "Latest {topic} Updates"
+        ],
+        "report": [
+          "Complete {topic} Analysis",
+          "{topic} Deep Dive — {year}",
+          "Everything About {topic} Technology"
+        ],
+        "review": [
+          "{topic} Review: Is It Worth It?",
+          "Testing {topic}: Real Results",
+          "Honest {topic} Assessment"
+        ]
+      }
+    },
+    "economy": {
+      "keywords": ["market", "inflation", "GDP", "investment", "stock", "finance", "trade", "policy"],
+      "patterns": {
+        "news": [
+          "{count} Economic Indicators to Watch",
+          "Breaking Economic News: {topic}",
+          "Market Update: {topic}"
+        ],
+        "report": [
+          "{topic} Economic Analysis",
+          "Complete Market Breakdown: {topic}",
+          "{year} {topic} Outlook"
+        ],
+        "review": [
+          "{topic} Investment Review",
+          "Analyzing {topic} Performance",
+          "Is {topic} a Good Bet?"
+        ]
+      }
+    },
+    "blockchain": {
+      "keywords": ["crypto", "bitcoin", "ethereum", "DeFi", "NFT", "wallet", "token", "blockchain"],
+      "patterns": {
+        "news": [
+          "{count} Crypto Trends This Week",
+          "Breaking: {topic} Surges",
+          "Blockchain News: {topic}"
+        ],
+        "report": [
+          "Complete {topic} Guide",
+          "{topic} Analysis — {year}",
+          "Understanding {topic} Ecosystem"
+        ],
+        "review": [
+          "{topic} Project Review",
+          "Evaluating {topic}: Worth It?",
+          "Real Take on {topic}"
+        ]
+      }
+    }
+  },
+  "default_pattern": "{topic} — {month} {year} Update",
+  "subtitle_templates": {
+    "ko": [
+      "{topic} 핵심 정리",
+      "{month} {topic} 트렌드",
+      "실전 {topic} 가이드"
+    ]
+  }
+}

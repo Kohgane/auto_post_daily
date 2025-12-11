@@ -1,0 +1,78 @@
+{
+  "map_embeds": {
+    "enabled_categories": ["travel", "kcafes", "cafe"],
+    "providers": {
+      "google_maps": {
+        "embed_url": "https://www.google.com/maps/embed/v1/place?key={api_key}&q={lat},{lng}&zoom={zoom}",
+        "default_zoom": 15
+      },
+      "naver_maps": {
+        "link_url": "https://map.naver.com/v5/?c={lng},{lat},{zoom},0,0,0,dh",
+        "default_zoom": 16
+      }
+    },
+    "info_boxes": {
+      "travel": {
+        "fields": ["address", "hours", "tips", "transport"],
+        "template": "travel_info_box.html"
+      },
+      "cafe": {
+        "fields": ["address", "hours", "menu_highlights", "wifi"],
+        "template": "cafe_info_box.html"
+      }
+    }
+  },
+  "media_embeds": {
+    "movie": {
+      "providers": ["tmdb", "youtube"],
+      "tmdb": {
+        "enabled": true,
+        "api_base": "https://api.themoviedb.org/3",
+        "image_base": "https://image.tmdb.org/t/p/w500"
+      },
+      "youtube": {
+        "enabled": true,
+        "embed_template": "https://www.youtube.com/embed/{video_id}",
+        "autoplay": false,
+        "controls": true
+      }
+    },
+    "music": {
+      "providers": ["youtube", "spotify"],
+      "youtube": {
+        "enabled": true,
+        "embed_template": "https://www.youtube.com/embed/{video_id}",
+        "autoplay": false,
+        "controls": true
+      },
+      "spotify": {
+        "enabled": true,
+        "embed_template": "https://open.spotify.com/embed/track/{track_id}",
+        "theme": "0"
+      }
+    }
+  },
+  "product_cards": {
+    "priority_order": ["amazon", "coupang", "affiliate"],
+    "min_cards": 5,
+    "max_cards": 6,
+    "image_fallback": "https://placehold.co/400x300?text=Product",
+    "categories_with_products": [
+      "beauty",
+      "fashion",
+      "tech",
+      "photography",
+      "books",
+      "health",
+      "coffee"
+    ]
+  },
+  "image_requirements": {
+    "min_images": 3,
+    "max_images": 5,
+    "min_width": 640,
+    "min_height": 400,
+    "preferred_ratio": "16:9",
+    "formats": ["jpg", "jpeg", "png", "webp"]
+  }
+}

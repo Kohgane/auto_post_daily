@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 import os, json, requests
+from typing import List, Optional, Dict, Any
 
 def _to_text(lines):
     return "\n".join(lines)
@@ -13,14 +14,54 @@ def _retry_once(req_func):
     except Exception as e:
         raise e
 
-def notify_success(lines):
-    _send("success", lines)
+def notify_success(lines, metrics: Optional[Dict[str, Any]] = None):
+    """
+    Send success notification with optional metrics
+    
+    Args:
+        lines: List of message lines
+        metrics: Optional dict with keys: title, sections, cards, hero, links, alerts
+    """
+    _send("success", lines, metrics)
 
-def notify_error(lines):
-    _send("error", lines)
+def notify_error(lines, metrics: Optional[Dict[str, Any]] = None):
+    """
+    Send error notification with optional metrics
+    
+    Args:
+        lines: List of message lines
+        metrics: Optional dict with error details
+    """
+    _send("error", lines, metrics)
 
-def _send(level, lines):
-    text = _to_text(lines)
+def _send(level, lines, metrics: Optional[Dict[str, Any]] = None):
+    """
+    Send notification with optional metrics
+    
+    Args:
+        level: 'success' or 'error'
+        lines: List of message lines
+        metrics: Optional metrics dict with core log info
+    """
+    # Build message with metrics if provided
+    message_lines = list(lines)
+    
+    if metrics:
+        message_lines.append("\n--- Core Metrics ---")
+        if "title" in metrics:
+            message_lines.append(f"[TITLE] {metrics['title']}")
+        if "sections" in metrics:
+            message_lines.append(f"[SECTIONS] {metrics['sections']}")
+        if "cards" in metrics:
+            message_lines.append(f"[CARDS] {metrics['cards']}")
+        if "hero" in metrics:
+            message_lines.append(f"[HERO] {metrics['hero']}")
+        if "links" in metrics:
+            message_lines.append(f"[LINKS] {metrics['links']}")
+        if "alerts" in metrics and metrics['alerts']:
+            message_lines.append(f"[ALERT] {', '.join(metrics['alerts'])}")
+    
+    text = _to_text(message_lines)
     slack_url = os.getenv("SLACK_WEBHOOK_URL") or os.getenv("NOTIFY_SLACK_WEBHOOK")
     tg_token = os.getenv("TELEGRAM_BOT_TOKEN")
     tg_chat = os.getenv("TELEGRAM_CHAT_ID")
