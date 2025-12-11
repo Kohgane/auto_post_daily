@@ -43,12 +43,29 @@ jobs:
         env:
           WP_SITE_URL: ${{ secrets.WP_SITE_URL }}
           BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
+          GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
         run: |
           echo "WP_SITE_URL=$WP_SITE_URL"
           echo "BLOGGER_BLOG_ID=$BLOGGER_BLOG_ID"
+          
+          # Check WordPress endpoint
           if [ -n "$WP_SITE_URL" ]; then
             echo "Checking WP REST..."
             curl -sS -I "$WP_SITE_URL/wp-json/wp/v2" || true
+          fi
+          
+          # Validate optional API keys
+          if [ -n "$GOOGLE_MAPS_API_KEY" ]; then
+            echo "✓ Google Maps API key present (${#GOOGLE_MAPS_API_KEY} chars)"
+          else
+            echo "⚠ Google Maps API key not set (map embeds will be disabled)"
+          fi
+          
+          if [ -n "$SLACK_WEBHOOK_URL" ]; then
+            echo "✓ Slack webhook present"
+          else
+            echo "⚠ Slack webhook not set (Slack notifications disabled)"
           fi
 
       - name: Sanity env (Blogger)
@@ -83,44 +100,54 @@ jobs:
           # --- (디버그용) ---
           BLOGGER_REFRESH_TOKEN_LEN: ${{ secrets.BLOGGER_REFRESH_TOKEN }}
           BLOGGER_REFRESH_TOKEN_HEAD: ${{ secrets.BLOGGER_REFRESH_TOKEN }}
-          # 나머지 API 키들 그대로 유지
+          # API Keys
           GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
           TMDB_LIST_ID: ${{ secrets.TMDB_LIST_ID }}
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
           YOUTUBE_PLAYLIST_ID: ${{ secrets.YOUTUBE_PLAYLIST_ID }}
           GOOGLE_BOOKS_API_KEY: ${{ secrets.GOOGLE_BOOKS_API_KEY }}
-          APPLY: ${{ github.event_name == 'schedule' && 'true' || github.event.inputs.apply }}
-          ADSENSE_CLIENT: ${{ secrets.ADSENSE_CLIENT }}
-          ADSENSE_SLOT: ${{ secrets.ADSENSE_SLOT }}
-          CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
-          CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
-          CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
-          WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
-          WP_CATEGORY_ID: ${{ secrets.WP_CATEGORY_ID }}
-          WP_PASSWORD: ${{ secrets.WP_PASSWORD }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          # WordPress/Blogger
           WP_SITE_URL: ${{ secrets.WP_SITE_URL }}
           WP_USERNAME: ${{ secrets.WP_USERNAME }}
+          WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
+          WP_PASSWORD: ${{ secrets.WP_PASSWORD }}
+          WP_CATEGORY_ID: ${{ secrets.WP_CATEGORY_ID }}
           WP_XMLRPC_URL: ${{ secrets.WP_XMLRPC_URL }}
+          # Affiliate/Commerce
           AMAZON_ASSOC_TAG: ${{ secrets.AMAZON_ASSOC_TAG }}
           COUPANG_ACCESS_KEY: ${{ secrets.COUPANG_ACCESS_KEY }}
           COUPANG_SECRET_KEY: ${{ secrets.COUPANG_SECRET_KEY }}
+          # Cloudinary
+          CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
+          CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
+          CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
+          ADSENSE_CLIENT: ${{ secrets.ADSENSE_CLIENT }}
+          ADSENSE_SLOT: ${{ secrets.ADSENSE_SLOT }}
+          # Notifications
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          # Email
           EMAIL_TO: ${{ secrets.EMAIL_TO }}
-          GCP_CREDENTIALS_JSON_B64: ${{ secrets.GCP_CREDENTIALS_JSON_B64 }}
-          GCP_TOKEN_JSON_B64: ${{ secrets.GCP_TOKEN_JSON_B64 }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           SMTP_HOST: ${{ secrets.SMTP_HOST }}
           SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
           SMTP_PORT: ${{ secrets.SMTP_PORT }}
           SMTP_USERNAME: ${{ secrets.SMTP_USERNAME }}
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          # GCP
+          GCP_CREDENTIALS_JSON_B64: ${{ secrets.GCP_CREDENTIALS_JSON_B64 }}
+          GCP_TOKEN_JSON_B64: ${{ secrets.GCP_TOKEN_JSON_B64 }}
+          # Configuration
+          APPLY: ${{ github.event_name == 'schedule' && 'true' || github.event.inputs.apply }}
           CATEGORY: ${{ github.event.inputs.category || vars.CATEGORY || 'travel' }}
+          WP_HERO_CLICK: 'true'  # Enable clickable hero images
+          MIN_HTML_TEXT_LEN: '1200'  # Minimum content length (enforced by validator)
           CRAWL_MIN_CHARS: ${{ vars.CRAWL_MIN_CHARS }}
           CRAWL_REQUIRE_IMAGE: ${{ vars.CRAWL_REQUIRE_IMAGE }}
           CRAWL_WHITELIST: ${{ vars.CRAWL_WHITELIST }}
-          CRAWL_MAX_PAGES: '40'        # 소스당 최대 페이지 수(상향)
-          MIN_HTML_TEXT_LEN: '900'     # 게시 전 최종 본문 최소 텍스트(스크립트 제외)
+          CRAWL_MAX_PAGES: '40'
           CRYPTO_SELECT_MODE: ${{ vars.CRYPTO_SELECT_MODE }}
           CRYPTO_COIN_IDS: ${{ vars.CRYPTO_COIN_IDS }}
           CRYPTO_PROTOCOL_SLUGS: ${{ vars.CRYPTO_PROTOCOL_SLUGS }}
@@ -131,11 +158,13 @@ jobs:
           echo "[RUN] APPLY=$APPLY  CATEGORY=$CATEGORY"
           python deploy_all.py
 
-      - name: Upload HTML artifact
+      - name: Upload HTML and JSON artifacts
         uses: actions/upload-artifact@694cdabd8bdb0f10b2cea11669e1bf5453eed0a6  # v4.4.3
         with:
-          name: generated-post
-          path: out/*.html
+          name: generated-reports
+          path: |
+            out/*.html
+            out/*.json
 
       # 실패 알림 (원하면 SMTP 세팅해서 메일 발송)
       # - name: Send failure email
