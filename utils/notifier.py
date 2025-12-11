@@ -47,7 +47,8 @@ def _send(level, lines, metrics: Optional[Dict[str, Any]] = None):
     message_lines = list(lines)
     
     if metrics:
-        message_lines.append("\n--- Core Metrics ---")
+        message_lines.append("")  # Empty line separator
+        message_lines.append("--- Core Metrics ---")
         if "title" in metrics:
             message_lines.append(f"[TITLE] {metrics['title']}")
         if "sections" in metrics:

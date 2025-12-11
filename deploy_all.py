@@ -10,6 +10,9 @@ deploy_all.py — V14.0 (Enhanced Validation & Reporting)
 - WP: 'NOW' (UTC) date strategy for best visibility.
 """
 
+# Version constant
+DEPLOY_VERSION = "14.0"
+
 import os
 import sys
 import time
@@ -358,7 +361,7 @@ def direct_wp_publish(site, user, pw, title, content, slug, hero_url):
 # 9. MAIN
 # ---------------------------------------------------------------------------
 def main():
-    print("!!! V14.0 STARTED - Enhanced Validation & Reporting !!!")
+    print(f"!!! V{DEPLOY_VERSION} STARTED - Enhanced Validation & Reporting !!!")
     logs = []
     success = False
     start_time = time.time()
@@ -525,7 +528,7 @@ def main():
             try:
                 requests.post(
                     f"https://api.telegram.org/bot{token}/sendMessage",
-                    json={"chat_id": chat, "text": f"[{'SUCCESS' if success else 'FAIL'}] V14.0\n\n{msg}"},
+                    json={"chat_id": chat, "text": f"[{'SUCCESS' if success else 'FAIL'}] V{DEPLOY_VERSION}\n\n{msg}"},
                     timeout=10
                 )
             except:

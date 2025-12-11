@@ -229,8 +229,20 @@ class ContentValidator:
         Returns:
             HTML with Korean summary
         """
-        # Check if Korean section exists
-        if "한국어" in html_content or "Korean" in html_content:
+        # More robust Korean section detection - check for actual Korean text
+        has_korean_section = False
+        
+        # Check for Korean section header
+        if "한국어" in html_content or "🇰🇷" in html_content:
+            has_korean_section = True
+        
+        # Also check for substantial Korean text (Hangul characters)
+        import re
+        korean_chars = re.findall(r'[\uac00-\ud7a3]', html_content)
+        if len(korean_chars) > 50:  # At least 50 Korean characters
+            has_korean_section = True
+        
+        if has_korean_section:
             return html_content
         
         # Add Korean summary section

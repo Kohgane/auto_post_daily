@@ -4,6 +4,8 @@ Source Attribution Module - Standard blocks for external links and sources
 """
 from typing import List, Dict, Optional
 from urllib.parse import urlparse
+import re
+from bs4 import BeautifulSoup
 
 
 def create_image_source_notice(source_url: str) -> str:
@@ -256,9 +258,6 @@ def add_section_anchors(html_content: str, base_id: str = "section") -> str:
     Returns:
         HTML with added anchors
     """
-    import re
-    from bs4 import BeautifulSoup
-    
     soup = BeautifulSoup(html_content, "html.parser")
     
     # Find all h2 and h3 tags without IDs
@@ -281,8 +280,6 @@ def extract_section_titles(html_content: str) -> List[str]:
     Returns:
         List of section titles
     """
-    from bs4 import BeautifulSoup
-    
     soup = BeautifulSoup(html_content, "html.parser")
     titles = []
     
