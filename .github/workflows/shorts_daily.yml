@@ -8,12 +8,13 @@ on:
 jobs:
   run-shorts:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@<PUT_FULL_40_CHAR_COMMIT_SHA_FOR_V4_HERE>
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@<PUT_FULL_40_CHAR_COMMIT_SHA_FOR_V5_HERE>
         with:
           python-version: "3.11"
 
@@ -30,6 +31,7 @@ jobs:
       - name: Run Shorts generator
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
 
@@ -53,4 +55,17 @@ jobs:
 
           SHORTS_CATEGORIES: ${{ vars.SHORTS_CATEGORIES }}
         run: |
+          set -e
           python -m shorts.run_daily
+
+      - name: Telegram notify (always)
+        if: always()
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          MSG="[*SHORTS*] 워크플로 상태: ${JOB_STATUS}\nrepo: $GITHUB_REPOSITORY\nrun_id: $GITHUB_RUN_ID\nrun_url: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          curl -sS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            -H "Content-Type: application/json" \
+            -d "{\"chat_id\": \"${TELEGRAM_CHAT_ID}\", \"text\": \"${MSG}\" }"
