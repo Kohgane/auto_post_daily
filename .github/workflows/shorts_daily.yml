@@ -63,10 +63,24 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           JOB_STATUS: ${{ job.status }}
         run: |
-          LOG_SUMMARY=$(tail -n 80 run.log 2>/dev/null || echo "로그 파일 없음")
-          # Escape JSON special characters in log summary
-          LOG_SUMMARY_ESCAPED=$(echo "$LOG_SUMMARY" | sed 's/\\/\\\\/g' | sed 's/"/\\"/g' | sed ':a;N;$!ba;s/\n/\\n/g')
-          MSG="[*SHORTS*] 워크플로 상태: ${JOB_STATUS}\nrepo: ${GITHUB_REPOSITORY}\nrun_url: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}\n\n===== 실행 로그 (마지막 80줄) =====\n${LOG_SUMMARY_ESCAPED}"
+          # Get log summary, fallback to a clear message if file doesn't exist
+          if [ -f run.log ]; then
+            LOG_SUMMARY=$(tail -n 80 run.log)
+          else
+            LOG_SUMMARY="로그 파일이 생성되지 않음 (초기 단계에서 실패 가능성)"
+          fi
+          
+          # Use jq for proper JSON encoding
+          MSG=$(jq -n \
+            --arg status "$JOB_STATUS" \
+            --arg repo "$GITHUB_REPOSITORY" \
+            --arg run_url "https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
+            --arg logs "$LOG_SUMMARY" \
+            '{
+              chat_id: env.TELEGRAM_CHAT_ID,
+              text: ("[*SHORTS*] 워크플로 상태: \($status)\nrepo: \($repo)\nrun_url: \($run_url)\n\n===== 실행 로그 (마지막 80줄) =====\n\($logs)")
+            }')
+          
           curl -sS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
             -H "Content-Type: application/json" \
-            -d "{\"chat_id\": \"${TELEGRAM_CHAT_ID}\", \"text\": \"${MSG}\"}"
+            -d "$MSG"
