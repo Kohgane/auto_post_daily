@@ -13,18 +13,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2 pinned
 
-      - name: Set up Python
-        uses: actions/setup-python@34a895d68b32400547cb9681f321ab7de049c49e  # v5 pinned
-        with:
-          python-version: "3.11"
-
       - name: Install system deps
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg
+          sudo apt-get install -y ffmpeg python3.11 python3.11-venv
 
-      - name: Install Python deps
+      - name: Set up Python venv and install deps
         run: |
+          python3.11 -m venv .venv
+          source .venv/bin/activate
           pip install --upgrade pip
           pip install -r requirements.txt
 
@@ -55,17 +52,22 @@ jobs:
 
           SHORTS_CATEGORIES: ${{ vars.SHORTS_CATEGORIES }}
         run: |
-          set -e
+          source .venv/bin/activate
           python -m shorts.run_daily
 
-      - name: Telegram notify (always)
-        if: always()
+  notify:
+    runs-on: ubuntu-latest
+    needs: [run-shorts]
+    if: always()
+
+    steps:
+      - name: Send Telegram notification
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          JOB_STATUS: ${{ job.status }}
+          JOB_RESULT: ${{ needs.run-shorts.result }}
         run: |
-          MSG="[*SHORTS*] 워크플로 상태: ${JOB_STATUS}\nrepo: $GITHUB_REPOSITORY\nrun_id: $GITHUB_RUN_ID\nrun_url: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          MSG="[*SHORTS*] 워크플로 상태: ${JOB_RESULT}%0Arepo: ${GITHUB_REPOSITORY}%0Arun_url: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
           curl -sS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
             -H "Content-Type: application/json" \
-            -d "{\"chat_id\": \"${TELEGRAM_CHAT_ID}\", \"text\": \"${MSG}\" }"
+            -d "{\"chat_id\": \"${TELEGRAM_CHAT_ID}\", \"text\": \"${MSG}\"}"
