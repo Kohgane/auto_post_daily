@@ -66,6 +66,25 @@ jobs:
             exit 1
           fi
 
+      - name: Preflight token refresh (HTTP-only, no secrets logged)
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+        run: |
+          set -e
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" -X POST "https://oauth2.googleapis.com/token" \
+            -H "Content-Type: application/x-www-form-urlencoded" \
+            --data-urlencode "client_id=${YOUTUBE_CLIENT_ID}" \
+            --data-urlencode "client_secret=${YOUTUBE_CLIENT_SECRET}" \
+            --data-urlencode "refresh_token=${YOUTUBE_REFRESH_TOKEN}" \
+            --data-urlencode "grant_type=refresh_token" || true)
+          echo "[PRECHECK] token endpoint HTTP status: ${STATUS}"
+          if [ "${STATUS}" != "200" ]; then
+            echo "[PRECHECK] Refresh token + client_id/secret combination invalid. Reissue refresh token WITH THE SAME client_id/secret used here."
+            exit 1
+          fi
+
       - name: Run Shorts generator (upload -> save video_id)
         env:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
