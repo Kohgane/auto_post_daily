@@ -35,10 +35,12 @@ jobs:
           python3 -m pip install --upgrade pip
           python3 -m pip install -r requirements.txt
 
-      - name: Generate video (out/video.mp4)
+      - name: Generate video via FFmpeg (out/video.mp4)
         run: |
           set -euxo pipefail
-          python3 ./shorts/generate_video.py
+          mkdir -p out
+          ffmpeg -f lavfi -i color=c=black:s=720x1280:d=12 -f lavfi -i anullsrc=r=44100:cl=stereo -shortest \
+                 -c:v libx264 -pix_fmt yuv420p -r 24 -c:a aac -b:a 128k out/video.mp4
           ls -l out/ || true
 
       - name: Run Shorts generator (upload -> save video_id)
@@ -99,16 +101,16 @@ jobs:
         run: |
           set -e
           echo "[VALIDATE] target URL: ${URL}"
-          MAX_ATTEMPTS=10
+          ATTEMPTS=10
           SLEEP_SEC=30
           OK=0
           LAST=0
           ACTUAL_ATTEMPTS=0
-          for i in $(seq 1 ${MAX_ATTEMPTS}); do
+          for i in $(seq 1 ${ATTEMPTS}); do
             ACTUAL_ATTEMPTS=${i}
             STATUS=$(curl -s -o /dev/null -w "%{http_code}" -L "${URL}" || true)
             LAST=${STATUS}
-            echo "[VALIDATE] attempt ${i}/${MAX_ATTEMPTS} -> HTTP ${STATUS}"
+            echo "[VALIDATE] attempt ${i}/${ATTEMPTS} -> HTTP ${STATUS}"
             if [ "${STATUS}" = "200" ]; then
               OK=1
               break
