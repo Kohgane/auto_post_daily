@@ -25,25 +25,24 @@ jobs:
           python3 --version
           which python3
 
-      - name: Install system deps
+      - name: Install system deps (ffmpeg + fonts for KR/emoji)
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg
+          sudo apt-get install -y ffmpeg fonts-noto-cjk fonts-noto-color-emoji
 
       - name: Install Python deps
         run: |
           python3 -m pip install --upgrade pip
           python3 -m pip install -r requirements.txt
 
-      - name: Generate video via FFmpeg (out/video.mp4)
+      - name: Generate content-rich video (out/video.mp4)
+        env:
+          FONT_CJK: "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"
+          FONT_EMOJI: "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf"
         run: |
           set -euxo pipefail
-          mkdir -p out
-          ffmpeg -f lavfi -i color=c=black:s=720x1280:d=12 -f lavfi -i anullsrc=r=44100:cl=stereo -shortest \
-                 -c:v libx264 -pix_fmt yuv420p -r 24 -c:a aac -b:a 128k out/video.mp4
-          ls -l out/ || true
+          python3 -m shorts.generate_video
 
-      # NEW: 사전 점검 - 시크릿 존재 여부 확인
       - name: Preflight YouTube secrets
         env:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
@@ -54,17 +53,9 @@ jobs:
           missing=0
           for k in YOUTUBE_CLIENT_ID YOUTUBE_CLIENT_SECRET YOUTUBE_REFRESH_TOKEN; do
             v=$(printenv "$k")
-            if [ -z "$v" ]; then
-              echo "[PRECHECK] missing: $k"
-              missing=1
-            else
-              echo "[PRECHECK] $k present (length: ${#v})"
-            fi
+            if [ -z "$v" ]; then echo "[PRECHECK] missing: $k"; missing=1; else echo "[PRECHECK] $k present (length: ${#v})"; fi
           done
-          if [ "$missing" = "1" ]; then
-            echo "[PRECHECK] required YouTube secrets missing. Failing early."
-            exit 1
-          fi
+          if [ "$missing" = "1" ]; then echo "[PRECHECK] required YouTube secrets missing. Failing early."; exit 1; fi
 
       - name: Preflight token refresh (HTTP-only, no secrets logged)
         env:
@@ -80,10 +71,7 @@ jobs:
             --data-urlencode "refresh_token=${YOUTUBE_REFRESH_TOKEN}" \
             --data-urlencode "grant_type=refresh_token" || true)
           echo "[PRECHECK] token endpoint HTTP status: ${STATUS}"
-          if [ "${STATUS}" != "200" ]; then
-            echo "[PRECHECK] Refresh token + client_id/secret combination invalid. Reissue refresh token WITH THE SAME client_id/secret used here."
-            exit 1
-          fi
+          if [ "${STATUS}" != "200" ]; then echo "[PRECHECK] invalid refresh-token/client pair"; exit 1; fi
 
       - name: Run Shorts generator (upload -> save video_id)
         env:
@@ -145,26 +133,16 @@ jobs:
         run: |
           set -e
           echo "[VALIDATE] target URL: ${URL}"
-          ATTEMPTS=10
-          SLEEP_SEC=30
-          OK=0
-          LAST=0
+          ATTEMPTS=10; SLEEP_SEC=30; OK=0; LAST=0
           for i in $(seq 1 ${ATTEMPTS}); do
             STATUS=$(curl -s -o /dev/null -w "%{http_code}" -L "${URL}" || true)
-            LAST=${STATUS}
-            echo "[VALIDATE] attempt ${i}/${ATTEMPTS} -> HTTP ${STATUS}"
-            if [ "${STATUS}" = "200" ]; then
-              OK=1
-              break
-            fi
+            LAST=${STATUS}; echo "[VALIDATE] attempt ${i}/${ATTEMPTS} -> HTTP ${STATUS}"
+            if [ "${STATUS}" = "200" ]; then OK=1; break; fi
             sleep ${SLEEP_SEC}
           done
           echo "http_status=${LAST}" >> "$GITHUB_OUTPUT"
           echo "http_attempts=${ATTEMPTS}" >> "$GITHUB_OUTPUT"
-          if [ "${OK}" != "1" ]; then
-            echo "[VALIDATE] URL not accessible after retries. Failing."
-            exit 1
-          fi
+          if [ "${OK}" != "1" ]; then echo "[VALIDATE] URL not accessible after retries. Failing."; exit 1; fi
           echo "[VALIDATE] URL OK"
 
   notify:
