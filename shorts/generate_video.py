@@ -19,14 +19,13 @@ def extract_headlines(html_path: Path, max_items: int = 5) -> List[str]:
     texts: List[str] = []
     if html_path.is_file():
         html = html_path.read_text(encoding="utf-8", errors="ignore")
-        # 아주 단순한 추출: 헤더/리스트/문단에서 텍스트
         for tag in ["h1", "h2", "h3", "li", "p", "title"]:
             for m in re.findall(rf"<{tag}[^>]*>(.*?)</{tag}>", html, flags=re.I | re.S):
                 t = re.sub("<[^>]+>", "", m)
                 t = re.sub(r"\s+", " ", t).strip()
                 if t and 6 <= len(t) <= 120:
                     texts.append(t)
-        # 중복 제거
+        # dedupe
         seen = set()
         deduped = []
         for t in texts:
@@ -54,12 +53,9 @@ def format_ass_time(t: float) -> str:
     return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
 
 def build_ass(headlines: List[str], ass_path: Path, font_name: str = FALLBACK_FONT):
-    """
-    상단 중앙 정렬(Alignment=8), 페이드 인/아웃(\fad), 각 항목은 연속해서 시간 배치
-    """
     per = max(3.0, min(5.0, DURATION / max(1, len(headlines))))  # 한 항목당 표시 시간
     fade_ms = 500
-    margin_v = 160  # 상단에서 아래로 여백
+    margin_v = 160  # 상단 여백
 
     header = [
         "[Script Info]",
@@ -73,7 +69,6 @@ def build_ass(headlines: List[str], ass_path: Path, font_name: str = FALLBACK_FO
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
         "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, "
         "Alignment, MarginL, MarginR, MarginV, Encoding",
-        # 색상은 BGR&Alpha, Alignment=8(Top-Center), Outline=3, Shadow=0
         f"Style: Default,{font_name},48,&H00FFFFFF,&H000000FF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,3,0,8,10,10,{margin_v},1",
         "",
         "[Events]",
@@ -89,8 +84,7 @@ def build_ass(headlines: List[str], ass_path: Path, font_name: str = FALLBACK_FO
             end = DURATION
         s = format_ass_time(start)
         e = format_ass_time(end)
-        # 페이드 태그 + 상단 중앙 정렬은 스타일에서 처리, 줄바꿈은 \N
-        safe = text.replace("\n", r"\N")
+        safe = text.replace("\n", r"\N").replace("{", "(").replace("}", ")")
         dialogue = f"Dialogue: 0,{s},{e},Default,,0,0,0,,{{\\fad({fade_ms},{fade_ms})}}{safe}"
         lines.append(dialogue)
         t += per
@@ -100,19 +94,24 @@ def build_ass(headlines: List[str], ass_path: Path, font_name: str = FALLBACK_FO
     print("[ASS] overlay written:", ass_path)
 
 def build_narration(headlines: List[str], out_audio: Path):
-    # gTTS 있으면 한국어 내레이션, 없으면 무음 폴백
+    """
+    AAC 코덱을 사용하는 오디오만 생성(.m4a 컨테이너).
+    gTTS가 가능하면 TTS → .m4a, 아니면 무음 AAC .m4a로 폴백.
+    """
     try:
         from gtts import gTTS
         text = " ".join(headlines)
         tts = gTTS(text=text, lang="ko")
         tmp_mp3 = out_audio.with_suffix(".tmp.mp3")
         tts.save(str(tmp_mp3))
+        # MP3 → AAC(M4A) 변환
         subprocess.run([
             "ffmpeg", "-y",
             "-i", str(tmp_mp3),
             "-t", str(DURATION),
             "-af", "apad=pad_dur=10",
             "-c:a", "aac", "-b:a", "128k",
+            "-vn",
             str(out_audio)
         ], check=True)
         tmp_mp3.unlink(missing_ok=True)
@@ -124,6 +123,7 @@ def build_narration(headlines: List[str], out_audio: Path):
             "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo",
             "-t", str(DURATION),
             "-c:a", "aac", "-b:a", "128k",
+            "-vn",
             str(out_audio)
         ], check=True)
 
@@ -136,8 +136,8 @@ def main():
     headlines = extract_headlines(html_path, max_items=5)
     Path("artifacts/headlines.txt").write_text("\n".join(headlines), encoding="utf-8")
 
-    # 2) 내레이션 생성
-    audio_path = Path("artifacts/narration.mp3")
+    # 2) 내레이션 생성 (AAC in M4A)
+    audio_path = Path("artifacts/narration.m4a")
     build_narration(headlines, audio_path)
 
     # 3) ASS 자막 생성
