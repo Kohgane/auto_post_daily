@@ -3,7 +3,7 @@ name: Shorts Daily
 on:
   workflow_dispatch:
   schedule:
-    - cron: "30 22 * * *"  # 매일 UTC 22:30 = KST 07:30
+    - cron: "30 22 * * *"
 
 jobs:
   run-shorts:
@@ -18,12 +18,7 @@ jobs:
       http_attempts: ${{ steps.validate_http.outputs.http_attempts }}
     steps:
       - name: Checkout
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2 pinned
-
-      - name: Show Python version (runner default)
-        run: |
-          python3 --version
-          which python3
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
 
       - name: Install system deps (ffmpeg + fonts for KR/emoji)
         run: |
@@ -35,13 +30,33 @@ jobs:
           python3 -m pip install --upgrade pip
           python3 -m pip install -r requirements.txt
 
-      - name: Generate content-rich video (out/video.mp4)
+      - name: Generate product video (out/video.mp4)
         env:
-          FONT_CJK: "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"
-          FONT_EMOJI: "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf"
+          PYTHONPATH: ${{ github.workspace }}
         run: |
           set -euxo pipefail
-          python3 -m shorts.generate_video
+          # 제품 데이터가 없으면 예시 데이터를 생성
+          if [ ! -f out/product.json ]; then
+            mkdir -p out
+            cat > out/product.json << 'JSON'
+            {
+              "name": "HyperClean 무선 청소기",
+              "tagline": "강력한 흡입력, 초경량 설계",
+              "features": [
+                "초경량 1.2kg, 손목 부담 최소화",
+                "최대 45분 사용 가능한 배터리",
+                "먼지 감지 자동 파워 모드",
+                "간편한 원터치 먼지통 비우기",
+                "침구/틈새용 다양한 브러시 포함"
+              ],
+              "price": "₩129,000",
+              "cta_text": "지금 확인하고 혜택 받기",
+              "cta_url": "https://example.com/product/hyperclean",
+              "image_urls": []
+            }
+JSON
+          fi
+          python3 -m shorts.product_video
 
       - name: Preflight YouTube secrets
         env:
@@ -52,12 +67,11 @@ jobs:
           set -e
           missing=0
           for k in YOUTUBE_CLIENT_ID YOUTUBE_CLIENT_SECRET YOUTUBE_REFRESH_TOKEN; do
-            v=$(printenv "$k")
-            if [ -z "$v" ]; then echo "[PRECHECK] missing: $k"; missing=1; else echo "[PRECHECK] $k present (length: ${#v})"; fi
+            v=$(printenv "$k"); if [ -z "$v" ]; then echo "[PRECHECK] missing: $k"; missing=1; else echo "[PRECHECK] $k present (len: ${#v})"; fi
           done
           if [ "$missing" = "1" ]; then echo "[PRECHECK] required YouTube secrets missing. Failing early."; exit 1; fi
 
-      - name: Preflight token refresh (HTTP-only, no secrets logged)
+      - name: Preflight token refresh (HTTP-only)
         env:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
