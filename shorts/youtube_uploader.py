@@ -4,19 +4,27 @@ from googleapiclient.http import MediaFileUpload
 from google.oauth2.credentials import Credentials
 from google.auth.transport.requests import Request
 
+def _require_env(name: str) -> str:
+    v = os.getenv(name)
+    if not v:
+        raise RuntimeError(f"Missing environment variable: {name}")
+    return v
 
 def _youtube_upload_client():
+    client_id = _require_env("YOUTUBE_CLIENT_ID")
+    client_secret = _require_env("YOUTUBE_CLIENT_SECRET")
+    refresh_token = _require_env("YOUTUBE_REFRESH_TOKEN")
+
     creds = Credentials(
         token=None,
-        refresh_token=os.getenv("YOUTUBE_REFRESH_TOKEN"),
+        refresh_token=refresh_token,
         token_uri="https://oauth2.googleapis.com/token",
-        client_id=os.getenv("YOUTUBE_CLIENT_ID"),
-        client_secret=os.getenv("YOUTUBE_CLIENT_SECRET"),
+        client_id=client_id,
+        client_secret=client_secret,
         scopes=["https://www.googleapis.com/auth/youtube.upload"],
     )
     creds.refresh(Request())
     return build("youtube", "v3", credentials=creds, cache_discovery=False)
-
 
 def upload_video(file_path: str, title: str, description: str, privacy: str = "unlisted") -> str:
     if not os.path.isfile(file_path):
