@@ -8,9 +8,17 @@ on:
 jobs:
   run-shorts:
     runs-on: ubuntu-latest
+    outputs:
+      video_url: ${{ steps.build_url.outputs.video_url }}
+      video_id: ${{ steps.capture_id.outputs.video_id }}
+      privacy_status: ${{ steps.validate_api.outputs.privacy_status }}
+      upload_status: ${{ steps.validate_api.outputs.upload_status }}
+      processing_status: ${{ steps.validate_api.outputs.processing_status }}
+      http_status: ${{ steps.validate_http.outputs.http_status }}
+      http_attempts: ${{ steps.validate_http.outputs.http_attempts }}
     steps:
       - name: Checkout
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2 pinned
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2 pinned (정책 준수)
 
       - name: Show Python version (runner default)
         run: |
@@ -30,32 +38,87 @@ jobs:
       - name: Run Shorts generator
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-
-          COUPANG_PARTNERS_ACCESS_KEY: ${{ secrets.COUPANG_PARTNERS_ACCESS_KEY }}
-          COUPANG_PARTNERS_SECRET_KEY: ${{ secrets.COUPANG_PARTNERS_SECRET_KEY }}
-          COUPANG_PARTNERS_PARTNER_ID: ${{ secrets.COUPANG_PARTNERS_PARTNER_ID }}
-          COUPANG_PARTNERS_BASE_URL: ${{ secrets.COUPANG_PARTNERS_BASE_URL }}
-
-          AMAZON_PA_ACCESS_KEY: ${{ secrets.AMAZON_PA_ACCESS_KEY }}
-          AMAZON_PA_SECRET_KEY: ${{ secrets.AMAZON_PA_SECRET_KEY }}
-          AMAZON_PA_PARTNER_TAG: ${{ secrets.AMAZON_PA_PARTNER_TAG }}
-          AMAZON_PA_COUNTRY: ${{ secrets.AMAZON_PA_COUNTRY }}
-
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          YOUTUBE_PRIVACY: "unlisted"  # 외부 접근 권장
+        run: |
+          set -euxo pipefail
+          python3 ./shorts/run_daily.py
 
-          TTS_PROVIDER: ${{ vars.TTS_PROVIDER }}
-          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
-          ELEVENLABS_VOICE_ID: ${{ secrets.ELEVENLABS_VOICE_ID }}
-
-          SHORTS_CATEGORIES: ${{ vars.SHORTS_CATEGORIES }}
+      - name: Debug workspace
         run: |
           set -e
-          python3 ./shorts/run_daily.py
+          echo "::group::workspace ls -R"; ls -R; echo "::endgroup::"
+          echo "::group::artifacts"; if [ -d artifacts ]; then ls -l artifacts; else echo "no artifacts"; fi; echo "::endgroup::"
+
+      - name: Capture video_id (fail if missing)
+        id: capture_id
+        run: |
+          if [ -f artifacts/video_id.txt ]; then
+            VID="$(cat artifacts/video_id.txt | tr -d '[:space:]')"
+            echo "video_id=${VID}" >> "$GITHUB_OUTPUT"
+            echo "[CAPTURE] video_id: ${VID}"
+          else
+            echo "[CAPTURE] artifacts/video_id.txt missing; failing job."
+            exit 1
+          fi
+
+      - name: Build canonical watch URL
+        id: build_url
+        env:
+          VID: ${{ steps.capture_id.outputs.video_id }}
+        run: |
+          set -e
+          URL="https://www.youtube.com/watch?v=${VID}"
+          mkdir -p artifacts
+          echo "${URL}" > artifacts/video_url.txt
+          echo "video_url=${URL}" >> "$GITHUB_OUTPUT"
+          echo "[BUILD_URL] ${URL}"
+
+      - name: Validate with YouTube API (processing + privacy)
+        id: validate_api
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          VIDEO_ID: ${{ steps.capture_id.outputs.video_id }}
+        run: |
+          set -e
+          python3 ./shorts/validate_youtube.py
+
+      - name: Validate URL reachability (retry while processing)
+        id: validate_http
+        env:
+          URL: ${{ steps.build_url.outputs.video_url }}
+        run: |
+          set -e
+          echo "[VALIDATE] target URL: ${URL}"
+          MAX_ATTEMPTS=10
+          SLEEP_SEC=30
+          OK=0
+          LAST=0
+          ACTUAL_ATTEMPTS=0
+          for i in $(seq 1 ${MAX_ATTEMPTS}); do
+            ACTUAL_ATTEMPTS=${i}
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" -L "${URL}" || true)
+            LAST=${STATUS}
+            echo "[VALIDATE] attempt ${i}/${MAX_ATTEMPTS} -> HTTP ${STATUS}"
+            if [ "${STATUS}" = "200" ]; then
+              OK=1
+              break
+            fi
+            sleep ${SLEEP_SEC}
+          done
+          echo "http_status=${LAST}" >> "$GITHUB_OUTPUT"
+          echo "http_attempts=${ACTUAL_ATTEMPTS}" >> "$GITHUB_OUTPUT"
+          if [ "${OK}" != "1" ]; then
+            echo "[VALIDATE] URL not accessible after retries. Failing."
+            exit 1
+          fi
+          echo "[VALIDATE] URL OK"
 
   notify:
     runs-on: ubuntu-latest
@@ -69,8 +132,17 @@ jobs:
           JOB_RESULT: ${{ needs.run-shorts.result }}
           REPO: ${{ github.repository }}
           RUN_ID: ${{ github.run_id }}
+          VIDEO_URL: ${{ needs.run-shorts.outputs.video_url }}
+          VIDEO_ID: ${{ needs.run-shorts.outputs.video_id }}
+          PRIVACY: ${{ needs.run-shorts.outputs.privacy_status }}
+          UPLOAD: ${{ needs.run-shorts.outputs.upload_status }}
+          PROCESS: ${{ needs.run-shorts.outputs.processing_status }}
+          HTTP_STATUS: ${{ needs.run-shorts.outputs.http_status }}
+          HTTP_ATTEMPTS: ${{ needs.run-shorts.outputs.http_attempts }}
         run: |
-          MSG="[*SHORTS*] 워크플로 상태: ${JOB_RESULT}\nrepo: ${REPO}\nrun_id: ${RUN_ID}\nrun_url: https://github.com/${REPO}/actions/runs/${RUN_ID}"
-          curl -sS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+          VURL="${VIDEO_URL:-없음}"; VID="${VIDEO_ID:-없음}"
+          MSG="[*SHORTS*] 상태: ${JOB_RESULT}\nrepo: ${REPO}\nrun: https://github.com/${REPO}/actions/runs/${RUN_ID}\nvideo_id: ${VID}\nvideo_url: ${VURL}\nprivacy: ${PRIVACY:-알수없음}\nupload: ${UPLOAD:-알수없음}\nprocessing: ${PROCESS:-알수없음}\nhttp_status: ${HTTP_STATUS:-알수없음}\nhttp_attempts: ${HTTP_ATTEMPTS:-알수없음}"
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
             -H "Content-Type: application/json" \
-            -d "{\"chat_id\": \"${TELEGRAM_CHAT_ID}\", \"text\": \"${MSG}\" }"
+            -d "{\"chat_id\": \"${TELEGRAM_CHAT_ID}\", \"text\": \"${MSG}\" }" || true)
+          echo "[NOTIFY] Telegram HTTP status: ${STATUS}"
