@@ -1,173 +1,143 @@
-name: Shorts Daily
+import os
+import re
+import subprocess
+from pathlib import Path
+from typing import List
 
-on:
-  workflow_dispatch:
-  schedule:
-    - cron: "30 22 * * *"  # 매일 UTC 22:30 = KST 07:30
+# Config
+W = 720
+H = 1280
+DURATION = 18  # seconds
+FPS = 30
+BG_COLOR = "black"
+FONT_CANDIDATES = [
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/opentype/noto/NotoSansCJKJP-Regular.otf",
+    "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttf",
+]
+EMOJI_FONT = "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf"
 
-jobs:
-  run-shorts:
-    runs-on: ubuntu-latest
-    outputs:
-      video_url: ${{ steps.build_url.outputs.video_url }}
-      video_id: ${{ steps.capture_id.outputs.video_id }}
-      privacy_status: ${{ steps.validate_api.outputs.privacy_status }}
-      upload_status: ${{ steps.validate_api.outputs.upload_status }}
-      processing_status: ${{ steps.validate_api.outputs.processing_status }}
-      http_status: ${{ steps.validate_http.outputs.http_status }}
-      http_attempts: ${{ steps.validate_http.outputs.http_attempts }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2 pinned
+def find_font() -> str:
+    for f in FONT_CANDIDATES:
+        if os.path.isfile(f):
+            return f
+    # Fallback to system sans
+    return "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 
-      - name: Show Python version (runner default)
-        run: |
-          python3 --version
-          which python3
+def extract_headlines(html_path: Path, max_items: int = 5) -> List[str]:
+    text_lines: List[str] = []
+    if html_path.is_file():
+        html = html_path.read_text(encoding="utf-8", errors="ignore")
+        # crude extract: titles in <h1>, <h2>, <h3>, list items
+        for tag in ["h1", "h2", "h3", "li", "p"]:
+            for m in re.findall(rf"<{tag}[^>]*>(.*?)</{tag}>", html, flags=re.I | re.S):
+                t = re.sub("<[^>]+>", "", m)
+                t = re.sub(r"\s+", " ", t).strip()
+                if t and 6 <= len(t) <= 120:
+                    text_lines.append(t)
+        # dedupe
+        seen = set()
+        deduped = []
+        for t in text_lines:
+            if t not in seen:
+                seen.add(t)
+                deduped.append(t)
+        text_lines = deduped[:max_items]
+    if not text_lines:
+        text_lines = [
+            "오늘의 주요 소식 요약",
+            "자동 생성된 쇼츠 데모입니다.",
+            "콘텐츠 파이프라인 정상 작동 확인!",
+            "업로드/URL/검증/알림 전 단계 OK",
+            "좋아요와 구독 부탁드립니다 😊",
+        ][:max_items]
+    return text_lines
 
-      - name: Install system deps (ffmpeg + fonts for KR/emoji)
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg fonts-noto-cjk fonts-noto-color-emoji
+def build_narration(headlines: List[str], out_audio: Path):
+    try:
+        from gtts import gTTS
+    except Exception:
+        # no TTS, fallback to silent audio
+        subprocess.run([
+            "ffmpeg", "-y",
+            "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo",
+            "-t", str(DURATION),
+            "-c:a", "aac", "-b:a", "128k",
+            str(out_audio)
+        ], check=True)
+        return
+    text = " ".join(headlines)
+    tts = gTTS(text=text, lang="ko")
+    tmp_mp3 = out_audio.with_suffix(".tmp.mp3")
+    tts.save(str(tmp_mp3))
+    # pad/crop to match DURATION
+    subprocess.run([
+        "ffmpeg", "-y",
+        "-i", str(tmp_mp3),
+        "-t", str(DURATION),
+        "-af", "apad=pad_dur=10",
+        "-c:a", "aac", "-b:a", "128k",
+        str(out_audio)
+    ], check=True)
+    tmp_mp3.unlink(missing_ok=True)
 
-      - name: Install Python deps
-        run: |
-          python3 -m pip install --upgrade pip
-          python3 -m pip install -r requirements.txt
+def build_ffmpeg_overlay(headlines: List[str], fontfile: str) -> List[str]:
+    # Each headline shows for 3.5s with 0.5s fade-in/out
+    per = DURATION / max(1, len(headlines))
+    per = max(3.0, min(5.0, per))  # clamp
+    cmds = []
+    t0 = 0.5
+    for i, line in enumerate(headlines):
+        start = t0 + i * per
+        end = start + (per - 1.0)  # keep 0.5s fade out
+        draw = (
+            f"drawtext=fontfile='{fontfile}':text='{line.replace(':','\\:').replace(\"'\",\"\\\\'\")}':"
+            f"x=(w-text_w)/2:y=h*0.18+{i%3}*80:"
+            f"fontsize=48:fontcolor=white:bordercolor=black:borderw=3:"
+            f"alpha='if(between(t,{start},{start+0.5}), (t-{start})/0.5, "
+            f"if(between(t,{start+0.5},{end}), 1, "
+            f"if(between(t,{end},{end+0.5}), 1-((t-{end})/0.5), 0)))'"
+        )
+        cmds.append(draw)
+    # Footer
+    footer = (
+        f"drawtext=fontfile='{fontfile}':text='오늘의 쇼츠 · 자동 생성':"
+        f"x=(w-text_w)/2:y=h*0.85:fontsize=34:fontcolor=white@0.85:bordercolor=black:borderw=2:"
+        f"alpha='if(lt(t,0.3), t/0.3, 0.85)'"
+    )
+    cmds.append(footer)
+    return cmds
 
-      - name: Generate content-rich video (out/video.mp4)
-        env:
-          FONT_CJK: "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"
-          FONT_EMOJI: "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf"
-        run: |
-          set -euxo pipefail
-          python3 -m shorts.generate_video
+def main():
+    os.makedirs("out", exist_ok=True)
+    os.makedirs("artifacts", exist_ok=True)
+    html_path = Path("out/today-s-news.html")
+    fontfile = find_font()
+    headlines = extract_headlines(html_path, max_items=5)
+    Path("artifacts/headlines.txt").write_text("\n".join(headlines), encoding="utf-8")
 
-      - name: Preflight YouTube secrets
-        env:
-          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
-          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
-          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
-        run: |
-          set -e
-          missing=0
-          for k in YOUTUBE_CLIENT_ID YOUTUBE_CLIENT_SECRET YOUTUBE_REFRESH_TOKEN; do
-            v=$(printenv "$k")
-            if [ -z "$v" ]; then echo "[PRECHECK] missing: $k"; missing=1; else echo "[PRECHECK] $k present (length: ${#v})"; fi
-          done
-          if [ "$missing" = "1" ]; then echo "[PRECHECK] required YouTube secrets missing. Failing early."; exit 1; fi
+    audio_path = Path("artifacts/narration.mp3")
+    build_narration(headlines, audio_path)
 
-      - name: Preflight token refresh (HTTP-only, no secrets logged)
-        env:
-          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
-          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
-          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
-        run: |
-          set -e
-          STATUS=$(curl -s -o /dev/null -w "%{http_code}" -X POST "https://oauth2.googleapis.com/token" \
-            -H "Content-Type: application/x-www-form-urlencoded" \
-            --data-urlencode "client_id=${YOUTUBE_CLIENT_ID}" \
-            --data-urlencode "client_secret=${YOUTUBE_CLIENT_SECRET}" \
-            --data-urlencode "refresh_token=${YOUTUBE_REFRESH_TOKEN}" \
-            --data-urlencode "grant_type=refresh_token" || true)
-          echo "[PRECHECK] token endpoint HTTP status: ${STATUS}"
-          if [ "${STATUS}" != "200" ]; then echo "[PRECHECK] invalid refresh-token/client pair"; exit 1; fi
+    overlay_cmds = build_ffmpeg_overlay(headlines, fontfile)
+    filter_complex = ",".join(overlay_cmds)
 
-      - name: Run Shorts generator (upload -> save video_id)
-        env:
-          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
-          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
-          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
-          YOUTUBE_PRIVACY: "unlisted"
-          PYTHONPATH: ${{ github.workspace }}
-        run: |
-          set -euxo pipefail
-          python3 -m shorts.run_daily
+    # Build video
+    cmd = [
+        "ffmpeg", "-y",
+        "-f", "lavfi", "-i", f"color=c={BG_COLOR}:s={W}x{H}:d={DURATION}",
+        "-i", str(audio_path),
+        "-filter_complex", filter_complex,
+        "-shortest",
+        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", str(FPS),
+        "-c:a", "aac", "-b:a", "128k",
+        "out/video.mp4"
+    ]
+    subprocess.run(cmd, check=True)
+    print("[GEN] video built: out/video.mp4")
+    print("[GEN] headlines:")
+    for i, h in enumerate(headlines, 1):
+        print(f"  {i}. {h}")
 
-      - name: Debug workspace
-        run: |
-          set -e
-          echo "::group::workspace ls -R"; ls -R; echo "::endgroup::"
-          echo "::group::artifacts"; if [ -d artifacts ]; then ls -l artifacts; else echo "no artifacts"; fi; echo "::endgroup::"
-
-      - name: Capture video_id (fail if missing)
-        id: capture_id
-        run: |
-          if [ -f artifacts/video_id.txt ]; then
-            VID="$(cat artifacts/video_id.txt | tr -d '[:space:]')"
-            echo "video_id=${VID}" >> "$GITHUB_OUTPUT"
-            echo "[CAPTURE] video_id: ${VID}"
-          else
-            echo "[CAPTURE] artifacts/video_id.txt missing; failing job."
-            exit 1
-          fi
-
-      - name: Build canonical watch URL
-        id: build_url
-        env:
-          VID: ${{ steps.capture_id.outputs.video_id }}
-        run: |
-          set -e
-          URL="https://www.youtube.com/watch?v=${VID}"
-          mkdir -p artifacts
-          echo "${URL}" > artifacts/video_url.txt
-          echo "video_url=${URL}" >> "$GITHUB_OUTPUT"
-          echo "[BUILD_URL] ${URL}"
-
-      - name: Validate with YouTube API (processing + privacy)
-        id: validate_api
-        env:
-          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
-          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
-          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
-          VIDEO_ID: ${{ steps.capture_id.outputs.video_id }}
-          PYTHONPATH: ${{ github.workspace }}
-        run: |
-          set -e
-          python3 -m shorts.validate_youtube
-
-      - name: Validate URL reachability (retry while processing)
-        id: validate_http
-        env:
-          URL: ${{ steps.build_url.outputs.video_url }}
-        run: |
-          set -e
-          echo "[VALIDATE] target URL: ${URL}"
-          ATTEMPTS=10; SLEEP_SEC=30; OK=0; LAST=0
-          for i in $(seq 1 ${ATTEMPTS}); do
-            STATUS=$(curl -s -o /dev/null -w "%{http_code}" -L "${URL}" || true)
-            LAST=${STATUS}; echo "[VALIDATE] attempt ${i}/${ATTEMPTS} -> HTTP ${STATUS}"
-            if [ "${STATUS}" = "200" ]; then OK=1; break; fi
-            sleep ${SLEEP_SEC}
-          done
-          echo "http_status=${LAST}" >> "$GITHUB_OUTPUT"
-          echo "http_attempts=${ATTEMPTS}" >> "$GITHUB_OUTPUT"
-          if [ "${OK}" != "1" ]; then echo "[VALIDATE] URL not accessible after retries. Failing."; exit 1; fi
-          echo "[VALIDATE] URL OK"
-
-  notify:
-    runs-on: ubuntu-latest
-    needs: [run-shorts]
-    if: always()
-    steps:
-      - name: Telegram notify (always)
-        env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          JOB_RESULT: ${{ needs.run-shorts.result }}
-          REPO: ${{ github.repository }}
-          RUN_ID: ${{ github.run_id }}
-          VIDEO_URL: ${{ needs.run-shorts.outputs.video_url }}
-          VIDEO_ID: ${{ needs.run-shorts.outputs.video_id }}
-          PRIVACY: ${{ needs.run-shorts.outputs.privacy_status }}
-          UPLOAD: ${{ needs.run-shorts.outputs.upload_status }}
-          PROCESS: ${{ needs.run-shorts.outputs.processing_status }}
-          HTTP_STATUS: ${{ needs.run-shorts.outputs.http_status }}
-          HTTP_ATTEMPTS: ${{ needs.run-shorts.outputs.http_attempts }}
-        run: |
-          VURL="${VIDEO_URL:-없음}"; VID="${VIDEO_ID:-없음}"
-          MSG="[*SHORTS*] 상태: ${JOB_RESULT}\nrepo: ${REPO}\nrun: https://github.com/${REPO}/actions/runs/${RUN_ID}\nvideo_id: ${VID}\nvideo_url: ${VURL}\nprivacy: ${PRIVACY:-알수없음}\nupload: ${UPLOAD:-알수없음}\nprocessing: ${PROCESS:-알수없음}\nhttp_status: ${HTTP_STATUS:-알수없음}\nhttp_attempts: ${HTTP_ATTEMPTS:-알수없음}"
-          STATUS=$(curl -s -o /dev/null -w "%{http_code}" -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
-            -H "Content-Type: application/json" \
-            -d "{\"chat_id\": \"${TELEGRAM_CHAT_ID}\", \"text\": \"${MSG}\" }" || true)
-          echo "[NOTIFY] Telegram HTTP status: ${STATUS}"
+if __name__ == "__main__":
+    main()
