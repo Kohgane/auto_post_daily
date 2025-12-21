@@ -49,9 +49,12 @@ jobs:
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
           YOUTUBE_PRIVACY: "unlisted"
+          # 안전을 위해 패키지 탐색 경로에 워크스페이스 추가
+          PYTHONPATH: ${{ github.workspace }}
         run: |
           set -euxo pipefail
-          python3 ./shorts/run_daily.py
+          # 파일 실행 대신 모듈 실행(-m)으로 상대 임포트 문제 해결
+          python3 -m shorts.run_daily
 
       - name: Debug workspace
         run: |
@@ -90,9 +93,11 @@ jobs:
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
           VIDEO_ID: ${{ steps.capture_id.outputs.video_id }}
+          PYTHONPATH: ${{ github.workspace }}
         run: |
           set -e
-          python3 ./shorts/validate_youtube.py
+          # 검증 스크립트도 모듈 실행으로
+          python3 -m shorts.validate_youtube
 
       - name: Validate URL reachability (retry while processing)
         id: validate_http
@@ -105,9 +110,7 @@ jobs:
           SLEEP_SEC=30
           OK=0
           LAST=0
-          ACTUAL_ATTEMPTS=0
           for i in $(seq 1 ${ATTEMPTS}); do
-            ACTUAL_ATTEMPTS=${i}
             STATUS=$(curl -s -o /dev/null -w "%{http_code}" -L "${URL}" || true)
             LAST=${STATUS}
             echo "[VALIDATE] attempt ${i}/${ATTEMPTS} -> HTTP ${STATUS}"
@@ -118,7 +121,7 @@ jobs:
             sleep ${SLEEP_SEC}
           done
           echo "http_status=${LAST}" >> "$GITHUB_OUTPUT"
-          echo "http_attempts=${ACTUAL_ATTEMPTS}" >> "$GITHUB_OUTPUT"
+          echo "http_attempts=${ATTEMPTS}" >> "$GITHUB_OUTPUT"
           if [ "${OK}" != "1" ]; then
             echo "[VALIDATE] URL not accessible after retries. Failing."
             exit 1
