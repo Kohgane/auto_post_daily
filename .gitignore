@@ -56,3 +56,4 @@ htmlcov/
 # Build artifacts
 posts/
 content/output/
+artifacts/
