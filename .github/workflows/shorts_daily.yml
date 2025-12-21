@@ -96,14 +96,16 @@ jobs:
         run: |
           set -e
           echo "[VALIDATE] target URL: ${URL}"
-          ATTEMPTS=10
+          MAX_ATTEMPTS=10
           SLEEP_SEC=30
           OK=0
           LAST=0
-          for i in $(seq 1 ${ATTEMPTS}); do
+          ACTUAL_ATTEMPTS=0
+          for i in $(seq 1 ${MAX_ATTEMPTS}); do
+            ACTUAL_ATTEMPTS=${i}
             STATUS=$(curl -s -o /dev/null -w "%{http_code}" -L "${URL}" || true)
             LAST=${STATUS}
-            echo "[VALIDATE] attempt ${i}/${ATTEMPTS} -> HTTP ${STATUS}"
+            echo "[VALIDATE] attempt ${i}/${MAX_ATTEMPTS} -> HTTP ${STATUS}"
             if [ "${STATUS}" = "200" ]; then
               OK=1
               break
@@ -111,7 +113,7 @@ jobs:
             sleep ${SLEEP_SEC}
           done
           echo "http_status=${LAST}" >> "$GITHUB_OUTPUT"
-          echo "http_attempts=${ATTEMPTS}" >> "$GITHUB_OUTPUT"
+          echo "http_attempts=${ACTUAL_ATTEMPTS}" >> "$GITHUB_OUTPUT"
           if [ "${OK}" != "1" ]; then
             echo "[VALIDATE] URL not accessible after retries. Failing."
             exit 1
