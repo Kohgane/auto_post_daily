@@ -92,6 +92,7 @@ def pick_img_query(category: str, title: str, seed_kw: list[str] | None = None) 
         "economy":"chart trend",
         "crypto":"wallet graph",
         "health":"home workout",
+        "healthcare":"medical technology smart health device",
         "books":"reading desk",
         "fashion":"street style",
         "coffee":"coffee drip",
@@ -384,6 +385,112 @@ def _en_photography():
     kw = ["photography", "storytelling", "preset", "visual design"]
     return title, "\n".join(parts), kw
 
+def _ko_healthcare():
+    title = f"건강관리의 미래를 탐색하다: AHA의 2026 환경 스캔에서 얻은 통찰 ({_now_tag()})"
+    parts = []
+    parts.append(_p("미국병원협회(AHA)의 2026 환경 스캔 리포트를 바탕으로, 헬스케어 산업의 주요 트렌드와 실전 적용 가능한 인사이트를 정리했습니다. 디지털 헬스케어부터 예방의학, 개인화된 의료 서비스까지 — 미래 건강관리의 핵심을 파악하세요."))
+    
+    parts.append(_h2("1) 디지털 헬스케어 혁명"))
+    parts.append(_ul([
+        "AI 기반 진단 시스템 확산 — 영상의학, 병리학 분야 선도",
+        "원격의료(Telehealth) 일상화 — 만성질환 관리 중심",
+        "웨어러블 헬스 디바이스 — 실시간 바이탈 모니터링",
+        "전자건강기록(EHR) 상호운용성 향상으로 환자 중심 데이터 통합"
+    ]))
+    
+    parts.append(_h2("2) 예방의학과 웰빙 트렌드"))
+    parts.append(_ul([
+        "개인 맞춤형 건강검진 — 유전자 분석 기반 예방 프로그램",
+        "정신건강 케어 확대 — 디지털 치료제(DTx) 및 앱 기반 상담",
+        "영양관리 자동화 — AI 식단 추천 및 장내 마이크로바이옴 분석",
+        "운동처방 디지털화 — 스마트 피트니스 및 가상 트레이닝"
+    ]))
+    
+    parts.append(_h2("3) 헬스케어 접근성과 형평성"))
+    parts.append(_ul([
+        "소외지역 원격진료 확대 — 모바일 클리닉 및 5G 인프라 활용",
+        "다언어 의료 서비스 — AI 통역 시스템 도입",
+        "저비용 진단 키트 보급 — 가정용 자가진단 장비 확산",
+        "커뮤니티 기반 건강 프로그램 — 지역 맞춤형 예방 캠페인"
+    ]))
+    
+    parts.append(_h2("4) 데이터 보안과 윤리"))
+    parts.append(_ul([
+        "의료 데이터 암호화 표준 강화 — HIPAA 준수 및 블록체인 활용",
+        "환자 동의 관리 시스템 — 투명한 데이터 사용 정책",
+        "AI 알고리즘 공정성 검증 — 편향 방지 및 설명 가능한 AI",
+        "사이버 보안 투자 확대 — 랜섬웨어 대응 및 의료기관 보호"
+    ]))
+    
+    parts.append(_h2("5) 스마트 헬스 제품 추천"))
+    parts.append(_ul([
+        "Apple Watch Series 9 / Samsung Galaxy Watch 6 — 심박수, 혈중산소, ECG 측정",
+        "Fitbit Charge 6 — 스트레스 관리 및 수면 분석",
+        "Omron 혈압계 / 혈당 측정기 — 가정용 만성질환 관리",
+        "Philips 공기청정기 — 실내 공기질 개선으로 호흡기 건강",
+        "Theragun 마사지건 — 근육 회복 및 통증 완화",
+        "Lumen 대사 분석기 — 호흡 분석으로 개인 맞춤 영양 가이드"
+    ]))
+    
+    parts.append(_p("핵심: 미래 헬스케어는 '치료'에서 '예방과 개인화'로 전환됩니다. 데이터 기반 건강관리와 디지털 도구를 활용해 능동적으로 건강을 관리하세요."))
+    parts.append(_p(f"<small>출처: American Hospital Association (AHA) 2026 Environmental Scan Report | 최종 업데이트: {_now_tag()}</small>"))
+    
+    kw = ["healthcare", "AHA 2026", "digital health", "preventive medicine", "wellness", "smart health devices"]
+    return title, "\n".join(parts), kw
+
+def _en_healthcare():
+    title = f"Navigating the Future of Health Care: Insights from the AHA's 2026 Environmental Scan ({_now_tag()})"
+    parts = []
+    parts.append(_p("Based on the American Hospital Association's (AHA) 2026 Environmental Scan, this comprehensive guide explores the transformative trends reshaping healthcare delivery, preventive medicine, and patient-centered care. From digital health innovations to personalized wellness strategies, discover actionable insights for navigating the future of healthcare."))
+    
+    parts.append(_h2("1) Digital Health Revolution"))
+    parts.append(_ul([
+        "AI-powered diagnostic systems expanding across radiology and pathology",
+        "Telehealth normalization for chronic disease management",
+        "Wearable health devices enabling real-time vital sign monitoring",
+        "Enhanced EHR interoperability for seamless patient data integration"
+    ]))
+    
+    parts.append(_h2("2) Preventive Medicine & Wellness Trends"))
+    parts.append(_ul([
+        "Personalized health screenings based on genetic analysis",
+        "Mental health care expansion through Digital Therapeutics (DTx) and app-based counseling",
+        "Automated nutrition management via AI meal recommendations and microbiome analysis",
+        "Digitized exercise prescriptions with smart fitness and virtual training"
+    ]))
+    
+    parts.append(_h2("3) Healthcare Access & Equity"))
+    parts.append(_ul([
+        "Rural telehealth expansion through mobile clinics and 5G infrastructure",
+        "Multilingual medical services with AI interpretation systems",
+        "Low-cost diagnostic kit distribution for home-based testing",
+        "Community-driven health programs tailored to local needs"
+    ]))
+    
+    parts.append(_h2("4) Data Security & Ethics"))
+    parts.append(_ul([
+        "Strengthened medical data encryption standards with HIPAA compliance and blockchain",
+        "Patient consent management systems ensuring transparent data usage",
+        "AI algorithm fairness verification to prevent bias and ensure explainability",
+        "Increased cybersecurity investments for ransomware defense and hospital protection"
+    ]))
+    
+    parts.append(_h2("5) Smart Health Product Recommendations"))
+    parts.append(_ul([
+        "Apple Watch Series 9 / Samsung Galaxy Watch 6 — heart rate, SpO2, ECG tracking",
+        "Fitbit Charge 6 — stress management and sleep analysis",
+        "Omron blood pressure monitors / glucose meters — home chronic disease management",
+        "Philips air purifiers — indoor air quality improvement for respiratory health",
+        "Theragun massage guns — muscle recovery and pain relief",
+        "Lumen metabolic analyzer — breath analysis for personalized nutrition guidance"
+    ]))
+    
+    parts.append(_p("Key Takeaway: The future of healthcare shifts from reactive treatment to proactive prevention and personalization. Embrace data-driven health management and digital tools to take control of your wellness journey."))
+    parts.append(_p(f"<small>Source: American Hospital Association (AHA) 2026 Environmental Scan Report | Last Updated: {_now_tag()}</small>"))
+    
+    kw = ["healthcare", "AHA 2026", "digital health", "preventive medicine", "wellness", "smart health devices"]
+    return title, "\n".join(parts), kw
+
 def _ko_generic(cat):
     title = f"{cat} — 핵심만 빠르게 정리({datetime.utcnow().year})"
     body = "\n".join([
@@ -407,6 +514,8 @@ BUILDERS_KO.update({
     "kbeauty": _ko_kbeauty,
     "photography": _ko_photography,
     "economy": _ko_economy,
+    "healthcare": _ko_healthcare,
+    "health": _ko_healthcare,
 })
 
 BUILDERS_EN.update({
@@ -414,6 +523,8 @@ BUILDERS_EN.update({
     "kbeauty": _en_kbeauty,
     "photography": _en_photography,
     "economy": _en_economy,
+    "healthcare": _en_healthcare,
+    "health": _en_healthcare,
 })
 
 def ensure_rich_length(body_html: str, lang: str) -> str:

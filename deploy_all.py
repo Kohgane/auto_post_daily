@@ -44,7 +44,7 @@ except ImportError:
 TOPICS = [
     "k-beauty", "k-cafe", "fashion", "book", "music", "movie",
     "blockchain", "economy", "it/tech", "global_affairs", "coffee",
-    "photo", "travel", "health", "self_improvement"
+    "photo", "travel", "health", "healthcare", "self_improvement"
 ]
 
 AD_PLACEHOLDER = """

@@ -50,6 +50,16 @@ BASE_SOURCES = {
     "https://pitchfork.com/feed/",
     "https://www.rollingstone.com/music/music-news/feed/",
   ],
+  "healthcare": [
+    "https://www.healthcareitnews.com/rss.xml",
+    "https://www.modernhealthcare.com/rss",
+    "https://www.mobihealthnews.com/rss.xml",
+    "https://www.aha.org/news/rss",
+  ],
+  "health": [
+    "https://www.healthline.com/rss",
+    "https://www.medicalnewstoday.com/rss/news.xml",
+  ],
 }
 
 QUERY_BANK = {
@@ -61,4 +71,6 @@ QUERY_BANK = {
   "crypto":  ["on-chain","defi","staking","wallet","layer2","security"],
   "books":   ["reading list","summary","takeaways","서평"],
   "music":   ["review","list","guide","playlist","신보"],
+  "healthcare": ["digital health","telemedicine","AI diagnosis","wearable devices","preventive care","AHA trends","환자 중심","예방의학"],
+  "health": ["wellness","fitness","nutrition","mental health","workout","건강관리","운동","영양"],
 }
