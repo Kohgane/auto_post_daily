@@ -6,34 +6,22 @@ html5lib>=1.1
 google-api-python-client>=2.149.0
 google-auth>=2.35.0
 google-auth-oauthlib>=1.2.1
+google-auth-httplib2>=0.2.0
 readability-lxml>=0.8.1
 trafilatura>=1.6.3
 Jinja2>=3.1.4
-google-api-python-client>=2.147.0
 python-dotenv>=1.0.1
 cloudinary>=1.41.0
 tldextract>=5.1.2
-python-slugify
-google-auth
-google-auth-oauthlib
-requests>=2.31.0
-beautifulsoup4>=4.12.2
 python-slugify>=8.0.4
-google-api-python-client>=2.147.0
-google-auth-httplib2>=0.2.0
-oauth2client>=4.1.3 ; python_version < "3.12"  # (구형 런타임 대비)
+oauth2client>=4.1.3 ; python_version < "3.12"
 openai>=1.0.0
+pyyaml>=6.0.0
 packaging>=23.2
 google-cloud-translate>=2.0.3
 bleach>=6.0.0
 fake-useragent>=1.4.0
-openai
-pyyaml
-requests
-moviepy
-gTTS
-amazon-paapi5
-google-api-python-client
-google-auth
-google-auth-oauthlib
+moviepy>=1.0.3
+gTTS>=2.5.0
+amazon-paapi5>=1.0.0
 
