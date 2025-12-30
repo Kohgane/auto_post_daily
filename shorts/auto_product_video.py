@@ -27,8 +27,8 @@ def ass_header(font: str, title_size=64, sub_size=40, margin_v=130) -> str:
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
         "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, "
         "Alignment, MarginL, MarginR, MarginV, Encoding",
-        f"Style: Title,{font},{title_size},&H00FFFFFF,&H000000FF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,4,0,8,10,10,{margin_v},1",
-        f"Style: Sub,{font},{sub_size},&H00FFFFFF,&H000000FF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,3,0,2,10,10,80,1",
+        f"Style: Title,{font},{title_size},&H00FFFFFF,&H000000FF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,4,1,8,10,10,{margin_v},1",
+        f"Style: Sub,{font},{sub_size},&H00FFFFFF,&H000000FF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,4,1,2,10,10,80,1",
         "",
         "[Events]",
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
@@ -89,7 +89,7 @@ def scene_bg(ass_file: Path, dur: float, out_mp4: Path, variant: int = 0):
         "-r",str(FPS),"-c:v","libx264","-pix_fmt","yuv420p","-an",str(out_mp4)
     ], check=True)
 
-def try_tts(text: str, dur: float, out_m4a: Path):
+def try_tts(text: str, dur: float, out_m4a: Path) -> str:
     try:
         from gtts import gTTS
         tmp = out_m4a.with_suffix(".tmp.mp3")
@@ -97,19 +97,33 @@ def try_tts(text: str, dur: float, out_m4a: Path):
         subprocess.run(["ffmpeg","-y","-i",str(tmp),"-t",str(dur),"-af","apad=pad_dur=10","-c:a","aac","-b:a","128k","-vn",str(out_m4a)], check=True)
         tmp.unlink(missing_ok=True)
         print("[TTS] narration:", out_m4a)
+        return "tts"
     except Exception as e:
         print("[TTS] fallback silent:", e)
         subprocess.run(["ffmpeg","-y","-f","lavfi","-i","anullsrc=r=44100:cl=stereo","-t",str(dur),"-c:a","aac","-b:a","128k","-vn",str(out_m4a)], check=True)
+        return "silent"
 
 def concat_with_audio(clips: List[Path], audio: Path, out_mp4: Path):
-    lst = out_mp4.parent / "concat.txt"
-    lst.write_text("\n".join([f"file '{c.as_posix()}'" for c in clips])+"\n", encoding="utf-8")
+    # Fixed: use artifacts/concat.txt with absolute paths
+    lst = Path("artifacts/concat.txt")
+    # Resolve all paths to absolute
+    abs_clips = [c.resolve() for c in clips]
+    abs_audio = audio.resolve()
+    abs_out = out_mp4.resolve()
+    
+    # Write concat list with absolute paths
+    lst.write_text("\n".join([f"file '{c.as_posix()}'" for c in abs_clips])+"\n", encoding="utf-8")
+    print(f"[CONCAT] list file: {lst.resolve()}")
+    print(f"[CONCAT] clips: {len(abs_clips)}")
+    print(f"[CONCAT] audio: {abs_audio}")
+    print(f"[CONCAT] output: {abs_out}")
+    
     subprocess.run([
-        "ffmpeg","-y","-f","concat","-safe","0","-i",str(lst),
-        "-i",str(audio),"-shortest",
+        "ffmpeg","-y","-f","concat","-safe","0","-i",str(lst.resolve()),
+        "-i",str(abs_audio),"-shortest",
         "-c:v","libx264","-pix_fmt","yuv420p","-r",str(FPS),
         "-c:a","aac","-b:a","128k",
-        str(out_mp4)
+        str(abs_out)
     ], check=True)
 
 def main():
