@@ -213,13 +213,13 @@ jobs:
           VURL="${VIDEO_URL:-없음}"; VID="${VIDEO_ID:-없음}"
           # Minimal header + [CORE] logs
           MSG="[*SHORTS*] ${JOB_RESULT}
-repo: ${REPO}
-run: https://github.com/${REPO}/actions/runs/${RUN_ID}
-video_id: ${VID}
-video_url: ${VURL}
-
-[CORE]
-${CORE_TEXT:-no core logs}"
+          repo: ${REPO}
+          run: https://github.com/${REPO}/actions/runs/${RUN_ID}
+          video_id: ${VID}
+          video_url: ${VURL}
+          
+          [CORE]
+          ${CORE_TEXT:-no core logs}"
           
           # Escape for JSON (basic)
           MSG_JSON=$(echo -n "$MSG" | python3 -c "import sys, json; print(json.dumps(sys.stdin.read()))")
