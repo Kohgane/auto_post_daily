@@ -19,7 +19,7 @@ jobs:
       core_text: ${{ steps.core_out.outputs.core_text }}
     steps:
       - name: Checkout
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v6. 0 pinned
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v6. 0 pinned
 
       - name: Install system deps (ffmpeg + fonts for KR/emoji)
         run: |
@@ -140,7 +140,7 @@ jobs:
 
       - name: Upload core logs artifact
         if: always()
-        uses: actions/upload-artifact@34e114876b0b11c390a56381ad16ebd13914f8d5 # SHA pin
+        uses: actions/upload-artifact@2efc7c9bb6fdbe2f5ed8000cfa9aef7fade22a2b # SHA pin
         with:
           name: core-logs
           path: artifacts/core.log
