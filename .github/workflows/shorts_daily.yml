@@ -19,7 +19,7 @@ jobs:
       core_text: ${{ steps.core_out.outputs.core_text }}
     steps:
       - name: Checkout
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2 pinned
+        uses: actions/checkout@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2 pinned
 
       - name: Install system deps (ffmpeg + fonts for KR/emoji)
         run: |
