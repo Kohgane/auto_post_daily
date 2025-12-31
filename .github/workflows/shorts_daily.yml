@@ -90,21 +90,32 @@ jobs:
         if: always()
         run: |
           set -e
+          mkdir -p artifacts
+          
           if [ -f artifacts/build.log ]; then
-            # Extract core lines: [TTS], [CONCAT], [AUTO], [PRECHECK], [CAPTURE], errors, etc.
-            grep -E '\[(TTS|CONCAT|AUTO|PRECHECK|CAPTURE|BUILD_URL|VALIDATE|NOTIFY|ERROR|WARNING)\]|error|Error|ERROR|failed|Failed|FAILED' artifacts/build.log | head -n 200 > artifacts/core.log || true
+            # Extract core lines: [TTS], [CONCAT], [AUTO], [PRECHECK], [CAPTURE], errors, exceptions, tracebacks, etc.
+            grep -E '\[(TTS|CONCAT|AUTO|PRECHECK|CAPTURE|BUILD_URL|VALIDATE|NOTIFY|ERROR|WARNING|SHORTS)\]|error|Error|ERROR|failed|Failed|FAILED|Exception|exception|Traceback|traceback|returned non-zero exit status' artifacts/build.log | head -n 200 > artifacts/core.log || true
+            
+            # If grep found nothing, fallback to tail of entire build.log
+            if [ ! -s artifacts/core.log ]; then
+              echo "[CORE_LOGS] grep found nothing, falling back to tail -n 200 of build.log"
+              tail -n 200 artifacts/build.log > artifacts/core.log || true
+            fi
+            
             # Limit to 1500 characters
             if [ -s artifacts/core.log ]; then
               head -c 1500 artifacts/core.log > artifacts/core.log.tmp
               mv artifacts/core.log.tmp artifacts/core.log
               echo "[CORE_LOGS] extracted $(wc -l < artifacts/core.log) lines, $(wc -c < artifacts/core.log) chars"
             else
-              echo "[CORE_LOGS] no core lines found, creating empty core.log"
-              touch artifacts/core.log
+              # If still empty, add explicit fallback message
+              echo "[CORE] No standard log output found." > artifacts/core.log
+              echo "[CORE_LOGS] build.log was empty, added fallback message"
             fi
           else
-            echo "[CORE_LOGS] build.log not found, creating empty core.log"
-            touch artifacts/core.log
+            # build.log doesn't exist - this is a critical issue
+            echo "[CORE] build.log not found - video generation may have failed before logging started." > artifacts/core.log
+            echo "[CORE_LOGS] build.log not found, created fallback message"
           fi
 
       - name: Expose core logs
@@ -112,18 +123,20 @@ jobs:
         if: always()
         run: |
           set -e
-          if [ -f artifacts/core.log ]; then
+          if [ -f artifacts/core.log ] && [ -s artifacts/core.log ]; then
             CORE_TEXT=$(cat artifacts/core.log)
-            # Escape for GitHub output
-            CORE_TEXT="${CORE_TEXT//'%'/'%25'}"
-            CORE_TEXT="${CORE_TEXT//$'\n'/'%0A'}"
-            CORE_TEXT="${CORE_TEXT//$'\r'/'%0D'}"
-            echo "core_text=${CORE_TEXT}" >> "$GITHUB_OUTPUT"
-            echo "[CORE_OUT] exposed $(echo -n "$CORE_TEXT" | wc -c) chars"
           else
-            echo "core_text=" >> "$GITHUB_OUTPUT"
-            echo "[CORE_OUT] no core.log found"
+            # This should never happen due to fallback in core_logs step, but just in case
+            CORE_TEXT="[CORE] No core.log file generated."
+            echo "[CORE_OUT] WARNING: core.log missing or empty, using emergency fallback"
           fi
+          
+          # Escape for GitHub output
+          CORE_TEXT="${CORE_TEXT//'%'/'%25'}"
+          CORE_TEXT="${CORE_TEXT//$'\n'/'%0A'}"
+          CORE_TEXT="${CORE_TEXT//$'\r'/'%0D'}"
+          echo "core_text=${CORE_TEXT}" >> "$GITHUB_OUTPUT"
+          echo "[CORE_OUT] exposed $(echo -n "$CORE_TEXT" | wc -c) chars"
 
       - name: Upload core logs artifact
         if: always()
@@ -219,7 +232,7 @@ jobs:
           video_url: ${VURL}
           
           [CORE]
-          ${CORE_TEXT:-no core logs}"
+          ${CORE_TEXT:-[CORE] No core logs available (unexpected).}"
           
           # Escape for JSON (basic)
           MSG_JSON=$(echo -n "$MSG" | python3 -c "import sys, json; print(json.dumps(sys.stdin.read()))")

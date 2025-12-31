@@ -83,11 +83,15 @@ def scene_bg(ass_file: Path, dur: float, out_mp4: Path, variant: int = 0):
     src = f"testsrc2=size={W}x{H}:rate={FPS}"
     if variant % 2 == 1:
         src = f"smptebars=size={W}x{H}:rate={FPS}"
-    subprocess.run([
-        "ffmpeg","-y","-f","lavfi","-i",src,"-t",str(dur),
-        "-vf",f"boxblur=5:5,ass={ass_file}:fontsdir={FONTS_DIR},format=yuv420p",
-        "-r",str(FPS),"-c:v","libx264","-pix_fmt","yuv420p","-an",str(out_mp4)
-    ], check=True)
+    try:
+        subprocess.run([
+            "ffmpeg","-y","-f","lavfi","-i",src,"-t",str(dur),
+            "-vf",f"boxblur=5:5,ass={ass_file}:fontsdir={FONTS_DIR},format=yuv420p",
+            "-r",str(FPS),"-c:v","libx264","-pix_fmt","yuv420p","-an",str(out_mp4)
+        ], check=True)
+    except subprocess.CalledProcessError as e:
+        print(f"[ERROR] ffmpeg scene_bg failed: {e}")
+        raise
 
 def try_tts(text: str, dur: float, out_m4a: Path) -> str:
     try:
@@ -98,8 +102,14 @@ def try_tts(text: str, dur: float, out_m4a: Path) -> str:
         tmp.unlink(missing_ok=True)
         print("[TTS] narration:", out_m4a)
         return "tts"
+    except subprocess.CalledProcessError as e:
+        print(f"[TTS] ERROR: ffmpeg failed during TTS processing: {e}")
+        print("[TTS] fallback to silent audio")
+        subprocess.run(["ffmpeg","-y","-f","lavfi","-i","anullsrc=r=44100:cl=stereo","-t",str(dur),"-c:a","aac","-b:a","128k","-vn",str(out_m4a)], check=True)
+        return "silent"
     except Exception as e:
-        print("[TTS] fallback silent:", e)
+        print(f"[TTS] ERROR: {type(e).__name__}: {e}")
+        print("[TTS] fallback to silent audio")
         subprocess.run(["ffmpeg","-y","-f","lavfi","-i","anullsrc=r=44100:cl=stereo","-t",str(dur),"-c:a","aac","-b:a","128k","-vn",str(out_m4a)], check=True)
         return "silent"
 
@@ -111,6 +121,16 @@ def concat_with_audio(clips: List[Path], audio: Path, out_mp4: Path):
     abs_audio = audio.resolve()
     abs_out = out_mp4.resolve()
     
+    # Verify all clips exist
+    for i, clip in enumerate(abs_clips):
+        if not clip.exists():
+            print(f"[CONCAT] ERROR: clip {i} does not exist: {clip}")
+            raise FileNotFoundError(f"Clip file missing: {clip}")
+    
+    if not abs_audio.exists():
+        print(f"[CONCAT] ERROR: audio file does not exist: {abs_audio}")
+        raise FileNotFoundError(f"Audio file missing: {abs_audio}")
+    
     # Write concat list with absolute paths
     lst.write_text("\n".join([f"file '{c.as_posix()}'" for c in abs_clips])+"\n", encoding="utf-8")
     print(f"[CONCAT] list file: {lst.resolve()}")
@@ -118,15 +138,22 @@ def concat_with_audio(clips: List[Path], audio: Path, out_mp4: Path):
     print(f"[CONCAT] audio: {abs_audio}")
     print(f"[CONCAT] output: {abs_out}")
     
-    subprocess.run([
-        "ffmpeg","-y","-f","concat","-safe","0","-i",str(lst.resolve()),
-        "-i",str(abs_audio),"-shortest",
-        "-c:v","libx264","-pix_fmt","yuv420p","-r",str(FPS),
-        "-c:a","aac","-b:a","128k",
-        str(abs_out)
-    ], check=True)
+    try:
+        subprocess.run([
+            "ffmpeg","-y","-f","concat","-safe","0","-i",str(lst.resolve()),
+            "-i",str(abs_audio),"-shortest",
+            "-c:v","libx264","-pix_fmt","yuv420p","-r",str(FPS),
+            "-c:a","aac","-b:a","128k",
+            str(abs_out)
+        ], check=True)
+        print(f"[CONCAT] success: {abs_out}")
+    except subprocess.CalledProcessError as e:
+        print(f"[CONCAT] ERROR: ffmpeg concat failed with return code {e.returncode}")
+        print(f"[CONCAT] Command: {' '.join(e.cmd)}")
+        raise
 
 def main():
+    print("[AUTO] Starting product video generation")
     os.makedirs("out", exist_ok=True)
     os.makedirs("artifacts", exist_ok=True)
 
@@ -137,6 +164,10 @@ def main():
     cta_text = os.getenv("CTA_TEXT", "지금 확인하기")
     cta_url = os.getenv("CTA_URL", "")
 
+    print(f"[AUTO] Product: {name}")
+    print(f"[AUTO] Tagline: {tagline}")
+    print(f"[AUTO] Features: {len(features)} items")
+
     # durations
     intro_dur = 3.2
     hero_dur = 4.5
@@ -144,17 +175,22 @@ def main():
     price_dur = 4.2
     total = intro_dur + hero_dur + feat_dur + price_dur
 
+    print(f"[AUTO] Total duration: {total:.1f}s")
+
     # ASS
+    print("[AUTO] Building subtitle files...")
     ass_intro = Path("artifacts/intro.ass"); build_ass_intro(name, tagline, intro_dur, ass_intro)
     ass_feat  = Path("artifacts/features.ass"); build_ass_features(features, feat_dur, ass_feat)
     ass_price = Path("artifacts/price.ass"); build_ass_price(price, cta_text, cta_url, price_dur, ass_price)
 
     # Audio
+    print("[AUTO] Generating audio narration...")
     text_parts = [name, tagline] + features + ([f"가격 {price}"] if price else []) + ([cta_text] if cta_text else [])
     full_text = ". ".join([p for p in text_parts if p]) or "추천 제품 안내입니다."
     audio = Path("artifacts/narration.m4a"); try_tts(full_text, total, audio)
 
     # Scenes
+    print("[AUTO] Rendering video clips...")
     clips: List[Path] = []
     clip_intro = Path("artifacts/clip_intro.mp4"); scene_bg(ass_intro, intro_dur, clip_intro, 0); clips.append(clip_intro)
     clip_hero  = Path("artifacts/clip_hero.mp4"); scene_bg(ass_intro, hero_dur, clip_hero, 1); clips.append(clip_hero)
@@ -162,9 +198,17 @@ def main():
     clip_price = Path("artifacts/clip_price.mp4"); scene_bg(ass_price, price_dur, clip_price, 1); clips.append(clip_price)
 
     # Final
+    print("[AUTO] Concatenating final video...")
     out = Path("out/video.mp4")
     concat_with_audio(clips, audio, out)
-    print("[AUTO] product video built:", out)
+    print(f"[AUTO] Product video built successfully: {out}")
 
 if __name__ == "__main__":
-    main()
+    import sys
+    import traceback
+    try:
+        main()
+    except Exception as e:
+        print(f"[AUTO] FATAL ERROR: {type(e).__name__}: {e}")
+        traceback.print_exc()
+        sys.exit(1)
