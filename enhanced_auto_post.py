@@ -449,5 +449,20 @@ def main():
         return 1
 
 
+# ... (파일의 다른 부분은 그대로 둡니다) ...
+
 if __name__ == "__main__":
+    # ... (try 블록의 다른 부분은 그대로 둡니다) ...
+    try:
+        # ... (기존 로직) ...
+        result_message = f"[SUCCESS] V{BLOG_VERSION}\n\nTopic: {topic}\nTitle: {title_ko}\nWP: {wordpress_url}\nBlog: {blogger_url}"
+        
+        # 텔레그램 메시지 보내는 부분을 삭제하고, 결과만 터미널에 출력합니다.
+        # send_telegram_message(result_message) 
+        print(result_message)
+
+    except Exception as e:
+        error_message = f"[ERROR] V{BLOG_VERSION} in enhanced_auto_post.py: {e}"
+        # send_telegram_message(error_message)
+        print(error_message) # 에러도 터미널에 출력합니다.
     sys.exit(main())
