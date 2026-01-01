@@ -137,6 +137,43 @@ jobs:
           name: generated-post
           path: out/*.html
 
+      - name: Telegram notification
+        if: always()
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          JOB_STATUS: ${{ job.status }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          WORKFLOW: ${{ github.workflow }}
+        run: |
+          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
+            echo "[NOTIFY] Telegram credentials not set, skipping notification"
+            exit 0
+          fi
+          
+          if [ "$JOB_STATUS" = "success" ]; then
+            STATUS_ICON="✅"
+            STATUS_TEXT="성공"
+          else
+            STATUS_ICON="❌"
+            STATUS_TEXT="실패"
+          fi
+          
+          MSG="[*${WORKFLOW}*] ${STATUS_ICON} ${STATUS_TEXT}
+          
+          Repository: ${REPO}
+          Run: https://github.com/${REPO}/actions/runs/${RUN_ID}
+          Status: ${JOB_STATUS}"
+          
+          # Escape for JSON
+          MSG_JSON=$(echo -n "$MSG" | python3 -c "import sys, json; print(json.dumps(sys.stdin.read()))")
+          
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            -H "Content-Type: application/json" \
+            -d "{\"chat_id\": \"${TELEGRAM_CHAT_ID}\", \"text\": ${MSG_JSON}, \"parse_mode\": \"Markdown\" }" || true)
+          echo "[NOTIFY] Telegram HTTP status: ${STATUS}"
+
       # 실패 알림 (원하면 SMTP 세팅해서 메일 발송)
       # - name: Send failure email
       #   if: failure()
