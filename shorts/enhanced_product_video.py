@@ -12,17 +12,30 @@ import traceback
 from pathlib import Path
 from typing import List
 
-# Import our new modules
-from shorts.ai_storyline_generator import AIStorylineGenerator
-from shorts.cinematic_renderer import (
-    generate_gradient_background,
-    create_cinematic_title_overlay,
-    create_feature_cards_overlay,
-    create_cta_overlay,
-    render_scene_with_overlay,
-    concat_scenes
-)
-from shorts.video_quality_validator import VideoQualityValidator
+# Import our new modules - try relative imports first
+try:
+    from .ai_storyline_generator import AIStorylineGenerator
+    from .cinematic_renderer import (
+        generate_gradient_background,
+        create_cinematic_title_overlay,
+        create_feature_cards_overlay,
+        create_cta_overlay,
+        render_scene_with_overlay,
+        concat_scenes
+    )
+    from .video_quality_validator import VideoQualityValidator
+except ImportError:
+    # Fallback to absolute imports
+    from shorts.ai_storyline_generator import AIStorylineGenerator
+    from shorts.cinematic_renderer import (
+        generate_gradient_background,
+        create_cinematic_title_overlay,
+        create_feature_cards_overlay,
+        create_cta_overlay,
+        render_scene_with_overlay,
+        concat_scenes
+    )
+    from shorts.video_quality_validator import VideoQualityValidator
 
 
 def generate_enhanced_audio(text: str, duration: float, output_path: Path) -> str:
