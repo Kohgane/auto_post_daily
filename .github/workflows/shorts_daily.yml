@@ -32,19 +32,27 @@ jobs:
           python3 -m pip install --upgrade pip
           python3 -m pip install -r requirements.txt
 
-      - name: Generate product video (out/video.mp4) - immediate run
+      - name: Generate enhanced cinematic video with AI (out/video.mp4)
         env:
           PYTHONPATH: ${{ github.workspace }}
-          PRODUCT_NAME: "HyperClean 무선 청소기"
-          TAGLINE: "강력한 흡입력 · 초경량 설계"
-          FEATURES: "초경량 1.2kg|최대 45분 배터리|먼지 감지 자동 파워|원터치 먼지통|다양한 브러시 포함"
-          PRICE: "₩129,000"
-          CTA_TEXT: "지금 확인하고 혜택 받기"
-          CTA_URL: "https://example.com/product/hyperclean"
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          # Optional: Override AI-generated content with specific product
+          # PRODUCT_NAME: "HyperClean 무선 청소기"
+          # TAGLINE: "강력한 흡입력 · 초경량 설계"
+          # FEATURES: "초경량 1.2kg|최대 45분 배터리|먼지 감지 자동 파워|원터치 먼지통|다양한 브러시 포함"
+          # PRICE: "₩129,000"
+          # CTA_TEXT: "지금 확인하고 혜택 받기"
+          # CTA_URL: "https://example.com/product/hyperclean"
         run: |
           set -euxo pipefail
           mkdir -p artifacts
-          python3 -m shorts.auto_product_video 2>&1 | tee artifacts/build.log
+          echo "[BUILD] Using enhanced AI-powered video generator"
+          python3 -m shorts.enhanced_product_video 2>&1 | tee artifacts/build.log
+          echo "[BUILD] Fallback to basic generator if enhanced fails"
+          if [ ! -f out/video.mp4 ]; then
+            echo "[BUILD] Enhanced generator failed, using fallback"
+            python3 -m shorts.auto_product_video 2>&1 | tee -a artifacts/build.log
+          fi
 
       - name: Preflight YouTube secrets
         env:

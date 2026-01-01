@@ -57,3 +57,6 @@ htmlcov/
 posts/
 content/output/
 artifacts/
+out/video.mp4
+out/*.mp4
+out/*.m4a
