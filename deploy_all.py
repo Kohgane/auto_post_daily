@@ -352,6 +352,17 @@ def main():
         
         topic = today_topic()
         logs.append(f"Topic: {topic}")
+
+        # enhanced_auto_post.py 실행 및 결과 캡처
+        logs.append("Running enhanced_auto_post.py...")
+        result = subprocess.run(
+            ['python', 'enhanced_auto_post.py'],
+            capture_output=True,
+            text=True,
+            check=True
+        )
+        # 실행 결과를 logs에 추가
+        logs.append(result.stdout.strip())
         
         raw, src = crawl_feeds(topic)
         if not src: src = "https://news.google.com"
@@ -400,12 +411,19 @@ def main():
             success = True
             
     except Exception as e:
-        logs.append(f"CRASH: {traceback.format_exc()}")
+        logs.append(f"An error occurred in deploy_all.py: {e}")
         success = False
         
     finally:
         token = os.getenv("TELEGRAM_BOT_TOKEN")
         chat = os.getenv("TELEGRAM_CHAT_ID")
+        # 마지막에 logs에 쌓인 모든 내용을 하나의 메시지로 만들어 전송
+        if logs:
+            final_message = "\n\n".join(logs)
+            send_telegram_message(final_message)
+        else:
+            send_telegram_message("Job finished, but no logs were generated.")
+        
         if token and chat:
             msg = "\n".join(logs[-10:])
             try:
