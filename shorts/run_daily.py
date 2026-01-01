@@ -7,6 +7,36 @@ def save_video_id(video_id: str):
     with open("artifacts/video_id.txt", "w", encoding="utf-8") as f:
         f.write(video_id.strip())
 
+def save_upload_status(status: str, error_msg: str = ""):
+    """Save upload status for workflow tracking"""
+    os.makedirs("artifacts", exist_ok=True)
+    with open("artifacts/upload_status.txt", "w", encoding="utf-8") as f:
+        f.write(f"{status}\n")
+        if error_msg:
+            f.write(f"{error_msg}\n")
+
+def increment_failure_counter():
+    """Track the number of upload failures"""
+    counter_file = "artifacts/upload_failure_count.txt"
+    os.makedirs("artifacts", exist_ok=True)
+    
+    # Read existing count
+    count = 0
+    if os.path.isfile(counter_file):
+        try:
+            with open(counter_file, "r", encoding="utf-8") as f:
+                count = int(f.read().strip())
+        except (ValueError, IOError):
+            count = 0
+    
+    # Increment and save
+    count += 1
+    with open(counter_file, "w", encoding="utf-8") as f:
+        f.write(str(count))
+    
+    print(f"[SHORTS] Upload failure count: {count}")
+    return count
+
 def _load_uploader():
     # 1) 권장: 모듈 실행(-m) 시 정상
     try:
@@ -45,18 +75,44 @@ def main():
     privacy = os.getenv("YOUTUBE_PRIVACY", "unlisted")
 
     print(f"[SHORTS] Uploading to YouTube (privacy: {privacy})...")
-    video_id = upload_video(file_path=render_output_path, title=title, description=description, privacy=privacy)
-    if not video_id:
-        print("[SHORTS] ERROR: YouTube upload did not return a video ID")
-        raise RuntimeError("YouTube upload did not return a video ID")
+    
+    try:
+        video_id = upload_video(file_path=render_output_path, title=title, description=description, privacy=privacy)
+        if not video_id:
+            print("[SHORTS] ERROR: YouTube upload did not return a video ID")
+            save_upload_status("failed", "No video ID returned")
+            increment_failure_counter()
+            print("[SHORTS] Video file available for download as artifact")
+            return
 
-    save_video_id(video_id)
-    print(f"[SHORTS] Uploaded video_id: {video_id}")
-    print("[SHORTS] daily pipeline done")
+        save_video_id(video_id)
+        save_upload_status("success")
+        print(f"[SHORTS] Uploaded video_id: {video_id}")
+        print("[SHORTS] daily pipeline done")
+        
+    except Exception as upload_error:
+        error_type = type(upload_error).__name__
+        error_msg = str(upload_error)
+        
+        print(f"[SHORTS] ERROR: YouTube upload failed: {error_type}: {error_msg}")
+        
+        # Check if it's a quota/limit error
+        if "uploadLimitExceeded" in error_msg or "quotaExceeded" in error_msg:
+            failure_count = increment_failure_counter()
+            print(f"[SHORTS] YouTube upload limit exceeded (occurrence #{failure_count})")
+            print("[SHORTS] Video file will be available for download as GitHub Actions artifact")
+            save_upload_status("failed_quota", f"{error_type}: {error_msg}")
+        else:
+            print("[SHORTS] Unexpected upload error")
+            save_upload_status("failed_error", f"{error_type}: {error_msg}")
+        
+        # Don't raise - allow workflow to continue and upload artifact
+        print("[SHORTS] Pipeline continuing despite upload failure - video available as artifact")
 
 if __name__ == "__main__":
     try:
         main()
+        sys.exit(0)  # Exit successfully even if upload failed (video artifact will be available)
     except Exception as e:
         print(f"[SHORTS] FATAL ERROR: {type(e).__name__}: {e}")
         traceback.print_exc()

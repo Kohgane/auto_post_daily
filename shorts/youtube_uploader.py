@@ -59,5 +59,20 @@ def upload_video(file_path: str, title: str, description: str, privacy: str = "u
         print(f"[YOUTUBE] Upload successful, video_id: {video_id}")
         return video_id
     except Exception as e:
-        print(f"[YOUTUBE] ERROR: Upload failed: {type(e).__name__}: {e}")
+        error_type = type(e).__name__
+        error_msg = str(e)
+        print(f"[YOUTUBE] ERROR: Upload failed: {error_type}: {e}")
+        
+        # Log additional details for common errors
+        if "uploadLimitExceeded" in error_msg:
+            print("[YOUTUBE] ERROR DETAIL: Daily upload quota exceeded.")
+            print("[YOUTUBE] SOLUTION: Video will be saved as artifact for manual download.")
+        elif "quotaExceeded" in error_msg:
+            print("[YOUTUBE] ERROR DETAIL: API quota exceeded.")
+            print("[YOUTUBE] SOLUTION: Video will be saved as artifact for manual download.")
+        elif "forbidden" in error_msg.lower():
+            print("[YOUTUBE] ERROR DETAIL: Access forbidden - check credentials.")
+        elif "invalid" in error_msg.lower():
+            print("[YOUTUBE] ERROR DETAIL: Invalid request - check video format or metadata.")
+        
         raise

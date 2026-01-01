@@ -11,8 +11,9 @@ jobs:
     outputs:
       video_url: ${{ steps.build_url.outputs.video_url }}
       video_id: ${{ steps.capture_id.outputs.video_id }}
+      upload_status: ${{ steps.check_status.outputs.upload_status }}
+      failure_count: ${{ steps.check_status.outputs.failure_count }}
       privacy_status: ${{ steps.validate_api.outputs.privacy_status }}
-      upload_status: ${{ steps.validate_api.outputs.upload_status }}
       processing_status: ${{ steps.validate_api.outputs.processing_status }}
       http_status: ${{ steps.validate_http.outputs.http_status }}
       http_attempts: ${{ steps.validate_http.outputs.http_attempts }}
@@ -85,6 +86,39 @@ jobs:
           set -euxo pipefail
           python3 -m shorts.run_daily 2>&1 | tee -a artifacts/build.log
 
+      - name: Upload video artifact
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # SHA pin
+        with:
+          name: generated-video
+          path: out/video.mp4
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Check upload status
+        id: check_status
+        if: always()
+        run: |
+          set -e
+          if [ -f artifacts/upload_status.txt ]; then
+            STATUS=$(head -n 1 artifacts/upload_status.txt)
+            echo "upload_status=${STATUS}" >> "$GITHUB_OUTPUT"
+            echo "[CHECK] Upload status: ${STATUS}"
+            
+            # If there's a failure counter, output it
+            if [ -f artifacts/upload_failure_count.txt ]; then
+              COUNT=$(cat artifacts/upload_failure_count.txt)
+              echo "failure_count=${COUNT}" >> "$GITHUB_OUTPUT"
+              echo "[CHECK] Upload failure count: ${COUNT}"
+            else
+              echo "failure_count=0" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            echo "upload_status=unknown" >> "$GITHUB_OUTPUT"
+            echo "failure_count=0" >> "$GITHUB_OUTPUT"
+            echo "[CHECK] No upload status file found"
+          fi
+
       - name: Extract core logs
         id: core_logs
         if: always()
@@ -154,18 +188,20 @@ jobs:
 
       - name: Capture video_id (fail if missing)
         id: capture_id
+        if: steps.check_status.outputs.upload_status == 'success'
         run: |
           if [ -f artifacts/video_id.txt ]; then
             VID="$(cat artifacts/video_id.txt | tr -d '[:space:]')"
             echo "video_id=${VID}" >> "$GITHUB_OUTPUT"
             echo "[CAPTURE] video_id: ${VID}"
           else
-            echo "[CAPTURE] artifacts/video_id.txt missing; failing job."
+            echo "[CAPTURE] artifacts/video_id.txt missing; upload may have failed."
             exit 1
           fi
 
       - name: Build canonical watch URL
         id: build_url
+        if: steps.check_status.outputs.upload_status == 'success'
         env:
           VID: ${{ steps.capture_id.outputs.video_id }}
         run: |
@@ -178,6 +214,7 @@ jobs:
 
       - name: Validate with YouTube API (processing + privacy)
         id: validate_api
+        if: steps.check_status.outputs.upload_status == 'success'
         env:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
@@ -190,6 +227,7 @@ jobs:
 
       - name: Validate URL reachability (retry while processing)
         id: validate_http
+        if: steps.check_status.outputs.upload_status == 'success'
         env:
           URL: ${{ steps.build_url.outputs.video_url }}
         run: |
@@ -221,11 +259,32 @@ jobs:
           RUN_ID: ${{ github.run_id }}
           VIDEO_URL: ${{ needs.run-shorts.outputs.video_url }}
           VIDEO_ID: ${{ needs.run-shorts.outputs.video_id }}
+          UPLOAD_STATUS: ${{ needs.run-shorts.outputs.upload_status }}
+          FAILURE_COUNT: ${{ needs.run-shorts.outputs.failure_count }}
           CORE_TEXT: ${{ needs.run-shorts.outputs.core_text }}
         run: |
           VURL="${VIDEO_URL:-없음}"; VID="${VIDEO_ID:-없음}"
+          USTATUS="${UPLOAD_STATUS:-unknown}"
+          FCOUNT="${FAILURE_COUNT:-0}"
+          
+          # Build message based on upload status
+          if [ "${USTATUS}" = "success" ]; then
+            STATUS_MSG="✅ YouTube 업로드 성공"
+          elif [ "${USTATUS}" = "failed_quota" ]; then
+            STATUS_MSG="⚠️ YouTube 업로드 실패 (할당량 초과) - 발생 횟수: ${FCOUNT}회"
+            ARTIFACT_LINK="https://github.com/${REPO}/actions/runs/${RUN_ID}"
+            VURL="${ARTIFACT_LINK} (영상은 Artifacts에서 다운로드 가능)"
+          elif [ "${USTATUS}" = "failed_error" ]; then
+            STATUS_MSG="❌ YouTube 업로드 실패 (에러)"
+            ARTIFACT_LINK="https://github.com/${REPO}/actions/runs/${RUN_ID}"
+            VURL="${ARTIFACT_LINK} (영상은 Artifacts에서 다운로드 가능)"
+          else
+            STATUS_MSG="ℹ️ 업로드 상태 불명"
+          fi
+          
           # Minimal header + [CORE] logs
           MSG="[*SHORTS*] ${JOB_RESULT}
+          ${STATUS_MSG}
           repo: ${REPO}
           run: https://github.com/${REPO}/actions/runs/${RUN_ID}
           video_id: ${VID}
