@@ -26,6 +26,6 @@ fake-useragent>=1.4.0
 amazon-paapi5>=1.0.0
 gTTS>=2.5.1
 python-wordpress-xmlrpc>=2.3
-
+pytrends
 boto3
 deepl
