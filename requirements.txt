@@ -27,3 +27,5 @@ amazon-paapi5>=1.0.0
 gTTS>=2.5.1
 python-wordpress-xmlrpc>=2.3
 
+boto3
+deepl
