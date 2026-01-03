@@ -25,9 +25,7 @@ def escape_html(text):
     return html.escape(str(text))
 
 def send_telegram_message(bot_token, chat_id, message):
-    if not bot_token or not chat_id:
-        print("텔레그램 설정이 없어 알림을 건너뜁니다.")
-        return
+    if not bot_token or not chat_id: return
     max_len, url = 4096, f"https://api.telegram.org/bot{bot_token}/sendMessage"
     if len(message) > max_len: message = message[:max_len - 20] + "\n...(로그 잘림)..."
     payload = {'chat_id': chat_id, 'text': message, 'parse_mode': 'HTML'}
@@ -43,41 +41,35 @@ def load_config():
     with open(config_path, 'r', encoding='utf-8') as f:
         return yaml.safe_load(f)
 
-def get_latest_topic_from_rss():
+def get_latest_topic_from_rss(log_messages):
     url = "https://trends.google.com/trends/trendingsearches/daily/rss?geo=KR"
     headers = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/58.0.3029.110 Safari/537.3'}
+    fallback_topic = "최신 AI 기술 동향"
     try:
         response = requests.get(url, headers=headers, timeout=15)
         response.raise_for_status()
         feed = feedparser.parse(response.content)
         if feed.entries:
-            return feed.entries[0].title
+            latest_topic = feed.entries[0].title
+            log_messages.append(f"   - Google Trends 주제 가져오기 성공: {latest_topic}")
+            return latest_topic
         else:
             raise ValueError("RSS 피드가 비어있습니다.")
     except Exception as e:
-        print(f"   - ⚠️ Google Trends 주제 가져오기 실패: {e}")
-        print(f"   - 대체 주제를 사용합니다: 최신 AI 기술 동향")
-        return "최신 AI 기술 동향"
+        log_messages.append(f"   - ⚠️ Google Trends 주제 가져오기 실패: {e}")
+        log_messages.append(f"   - 대체 주제를 사용합니다: {fallback_topic}")
+        return fallback_topic
 
-# (이하 포스팅 유틸리티 함수들은 이전과 동일, 모델명만 변경)
-def generate_title_and_keywords(api_key, topic):
+def generate_text_with_openai(api_key, model, prompt, max_tokens=None):
+    """OpenAI 텍스트 생성을 위한 통합 함수"""
     client = OpenAI(api_key=api_key)
-    prompt = (f"'{topic}' 주제 블로그 포스트의 제목/키워드 생성. 형식: Title: [영문 제목]\nMain Keyword: [핵심 키워드 1개]\nSub Keywords: [서브 키워드 5개, 쉼표 구분]")
-    # 모델명을 gpt-4로 변경
-    response = client.chat.completions.create(model="gpt-4", messages=[{"role": "user", "content": prompt}], temperature=0.7)
-    lines = response.choices[0].message.content.strip().split('\n')
-    return (lines[0].replace('Title: ', '').strip(), lines[1].replace('Main Keyword: ', '').strip(), [kw.strip() for kw in lines[2].replace('Sub Keywords: ', '').split(',')])
-
-def generate_blog_content(api_key, topic, main_keyword, sub_keywords):
-    client = OpenAI(api_key=api_key)
-    prompt = (f"'{topic}'에 대한 SEO 최적화된 상세 블로그 포스트 작성 (언어: 한국어). 구조: 서론(1-2문단), 본론(h2 제목의 소주제 3개 이상, 각 2-3문단), 결론(1-2문단). 총 1500자 이상, HTML 형식.")
-    # 모델명을 gpt-4로 변경
-    response = client.chat.completions.create(model="gpt-4", messages=[{"role": "system", "content": "You are a professional SEO blog writer."}, {"role": "user", "content": prompt}], temperature=0.7, max_tokens=4000)
+    messages = [{"role": "user", "content": prompt}]
+    response = client.chat.completions.create(model=model, messages=messages, temperature=0.7, max_tokens=max_tokens)
     return response.choices[0].message.content
 
 def generate_image_with_dalle(api_key, prompt):
     client = OpenAI(api_key=api_key)
-    response = client.images.generate(model="dall-e-3", prompt=f"A visually stunning and professional blog post image about '{prompt}'. Cinematic, high detail.", size="1024x1024", quality="standard", n=1)
+    response = client.images.generate(model="dall-e-3", prompt=f"A visually stunning blog post image about '{prompt}'. Cinematic, high detail.", size="1024x1024", quality="standard", n=1)
     return response.data[0].url
 
 def upload_image_to_s3(image_url, bucket_name, object_name, region_name):
@@ -102,22 +94,33 @@ def main():
     log_messages = []
     is_successful = False
     config = {}
-    exit_code = 0
-
+    
     try:
         log_messages.append("✅ 1. 설정 로드")
         config = load_config()
         openai_api_key = os.getenv("OPENAI_API_KEY")
+        # config에서 모델 이름 읽어오기, 없으면 gpt-3.5-turbo를 기본값으로
+        openai_model = config.get("openai_model", "gpt-3.5-turbo")
+        log_messages.append(f"   - 사용할 OpenAI 모델: {openai_model}")
+        
         s3_bucket, s3_region = os.getenv("S3_BUCKET_NAME"), os.getenv("S3_REGION")
         
-        log_messages.append("✅ 2. 주제 선정 (from Google Trends RSS)")
-        topic = get_latest_topic_from_rss()
-        log_messages.append(f"   - 주제: {topic}")
+        log_messages.append("✅ 2. 주제 선정")
+        topic = get_latest_topic_from_rss(log_messages)
 
         log_messages.append("✅ 3. 콘텐츠 생성")
-        _, main_keyword, _ = generate_title_and_keywords(openai_api_key, topic)
-        body_html = generate_blog_content(openai_api_key, topic, main_keyword, [])
-        log_messages.append(f"   - 본문 생성 완료 (주제: {main_keyword})")
+        # 키워드 생성
+        keyword_prompt = (f"'{topic}' 주제 블로그 포스트의 제목/키워드 생성. 형식: Title: [영문 제목]\nMain Keyword: [핵심 키워드 1개]")
+        keyword_response = generate_text_with_openai(openai_api_key, openai_model, keyword_prompt)
+        lines = keyword_response.strip().split('\n')
+        title_en = lines[0].replace('Title: ', '').strip()
+        main_keyword = lines[1].replace('Main Keyword: ', '').strip()
+        log_messages.append(f"   - 키워드 생성 완료: {main_keyword}")
+        
+        # 본문 생성
+        content_prompt = (f"'{topic}'에 대한 SEO 최적화된 상세 블로그 포스트 작성 (언어: 한국어). 구조: 서론(1-2문단), 본론(h2 제목의 소주제 3개 이상, 각 2-3문단), 결론(1-2문단). 총 1500자 이상, HTML 형식.")
+        body_html = generate_text_with_openai(openai_api_key, openai_model, content_prompt, max_tokens=4000)
+        log_messages.append("   - 본문 생성 완료")
         
         log_messages.append("✅ 4. 대표 이미지 처리")
         featured_image_url = generate_image_with_dalle(openai_api_key, topic)
@@ -140,9 +143,8 @@ def main():
     except Exception:
         log_messages.append(f"\n🚨 <b>스크립트 실행 중 오류 발생:</b>\n<pre>{escape_html(traceback.format_exc())}</pre>")
         is_successful = False
-        exit_code = 1
     
-    # --- 최종 알림 전송 (try-except 블록 바깥에서 실행) ---
+    # --- 최종 알림 전송 (어떤 경우에도 마지막에 단 한번만 실행) ---
     header = "🎉 <b>Deploy posts</b> ✅ 성공" if is_successful else "🚨 <b>Deploy posts</b> ❌ 실패"
     version = config.get('blog_version', 'N/A') if config else "N/A"
     
@@ -158,7 +160,7 @@ def main():
     send_telegram_message(os.getenv("TELEGRAM_BOT_TOKEN"), os.getenv("TELEGRAM_CHAT_ID"), final_report)
 
     if not is_successful:
-        exit(exit_code)
+        exit(1)
 
 if __name__ == "__main__":
     main()
