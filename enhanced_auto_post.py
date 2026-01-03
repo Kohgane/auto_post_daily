@@ -16,19 +16,27 @@ from wordpress_xmlrpc.methods.posts import NewPost
 # .env 파일에서 환경 변수 로드
 load_dotenv()
 
+# --- GitHub Actions 환경을 위한 경로 설정 ---
+# 스크립트가 실행되는 위치를 기준으로 절대 경로를 만듭니다.
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+CONFIG_PATH = os.path.join(BASE_DIR, 'config.yaml')
+TRENDS_PATH = os.path.join(BASE_DIR, 'trends.yaml')
+
+
 # ==============================================================================
 # UTILS: 모든 유틸리티 함수를 이 파일 안에 직접 정의
 # ==============================================================================
 
 def load_config():
-    with open('config.yaml', 'r', encoding='utf-8') as f:
+    with open(CONFIG_PATH, 'r', encoding='utf-8') as f:
         return yaml.safe_load(f)
 
 def get_latest_topic():
-    with open('trends.yaml', 'r', encoding='utf-8') as f:
+    with open(TRENDS_PATH, 'r', encoding='utf-8') as f:
         trends = yaml.safe_load(f)
     return sorted(trends, key=lambda x: x['date'], reverse=True)[0]['topic']
 
+# (이하 나머지 모든 유틸리티 함수는 이전과 동일하게 유지됩니다)
 def generate_title_and_keywords(api_key, topic, model="gpt-4-turbo"):
     client = OpenAI(api_key=api_key)
     prompt = (f"'{topic}' 주제 블로그 포스트의 제목/키워드 생성. 형식: Title: [영문 제목]\nMain Keyword: [핵심 키워드 1개]\nSub Keywords: [서브 키워드 5개, 쉼표 구분]")
@@ -122,7 +130,7 @@ def post_to_blogger(blog_id, title, content):
     return f"https://placeholder-blog.blogspot.com/posted/{quote(title)}"
 
 # ==============================================================================
-# MAIN LOGIC
+# MAIN LOGIC (알림 기능 제거됨)
 # ==============================================================================
 
 def main():
@@ -166,14 +174,15 @@ def main():
         wp_url = post_to_wordpress(wp_conf['site_url'], os.getenv("WORDPRESS_USER"), os.getenv("WORDPRESS_PASSWORD"), title_ko, final_html) if wp_conf.get('enabled') else "#"
         bl_url = post_to_blogger(bl_conf['blog_id'], title_ko, final_html) if bl_conf.get('enabled') else "#"
         
-        print("\n🎉 *Deploy posts* ✅ 성공")
+        # 성공 로그를 표준 출력으로 명확하게 전달
+        print("\n🎉 [SUCCESS] Deploy posts successful!")
         print(f"V{config.get('blog_version', 'N/A')} - {topic}")
         print(f"WP: {wp_url}\nBlog: {bl_url}")
 
     except Exception as e:
         # 실패 시 에러를 출력하고 sys.exit(1)을 통해 deploy_all.py에 실패를 명확히 전달
-        print(f"\n🚨 *Deploy posts* ❌ 실패")
-        print(f"오류: {e}")
+        print(f"\n🚨 [ERROR] Deploy posts failed!")
+        print(f"Error details: {e}")
         traceback.print_exc()
         exit(1)
 
