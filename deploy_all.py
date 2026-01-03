@@ -11,7 +11,7 @@ from urllib.parse import quote
 import boto3
 from wordpress_xmlrpc import Client, WordPressPost
 from wordpress_xmlrpc.methods.posts import NewPost
-import feedparser # pytrends 대신 feedparser 사용
+import feedparser
 import html
 
 # .env 파일 로드
@@ -44,14 +44,30 @@ def load_config():
         return yaml.safe_load(f)
 
 def get_latest_topic_from_rss():
-    """Google Trends RSS 피드를 파싱하여 최신 트렌드 토픽을 가져옵니다."""
+    """
+    User-Agent를 추가하고, 실패 시 대체 주제를 사용하여 Google Trends 토픽을 가져옵니다.
+    """
+    log_messages = []
     url = "https://trends.google.com/trends/trendingsearches/daily/rss?geo=KR"
-    feed = feedparser.parse(url)
-    if not feed.entries:
-        raise Exception("Google Trends RSS 피드에서 항목을 찾을 수 없습니다.")
-    # 첫 번째 항목의 제목을 가져옵니다.
-    latest_topic = feed.entries[0].title
-    return latest_topic
+    headers = {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
+    }
+    fallback_topic = "최신 AI 기술 동향"
+    
+    try:
+        response = requests.get(url, headers=headers, timeout=15)
+        response.raise_for_status()
+        feed = feedparser.parse(response.content)
+        if feed.entries:
+            latest_topic = feed.entries[0].title
+            log_messages.append(f"   - Google Trends 주제 가져오기 성공: {latest_topic}")
+            return latest_topic, log_messages
+        else:
+            raise ValueError("RSS 피드가 비어있습니다.")
+    except Exception as e:
+        log_messages.append(f"   - ⚠️ Google Trends 주제 가져오기 실패: {e}")
+        log_messages.append(f"   - 대체 주제를 사용합니다: {fallback_topic}")
+        return fallback_topic, log_messages
 
 # (이하 포스팅 유틸리티 함수들은 이전과 동일)
 def generate_title_and_keywords(api_key, topic, model="gpt-4-turbo"):
@@ -93,7 +109,7 @@ def post_to_wordpress(site_url, user, pw, title, content):
 def main():
     log_messages = []
     is_successful = False
-    config = {} # config 변수 초기화
+    config = {}
     
     try:
         log_messages.append("✅ 1. 설정 로드")
@@ -102,8 +118,8 @@ def main():
         s3_bucket, s3_region = os.getenv("S3_BUCKET_NAME"), os.getenv("S3_REGION")
         
         log_messages.append("✅ 2. 주제 선정 (from Google Trends RSS)")
-        topic = get_latest_topic_from_rss()
-        log_messages.append(f"   - 주제: {topic}")
+        topic, topic_logs = get_latest_topic_from_rss()
+        log_messages.extend(topic_logs)
 
         log_messages.append("✅ 3. 콘텐츠 생성")
         _, main_keyword, _ = generate_title_and_keywords(openai_api_key, topic)
@@ -137,7 +153,6 @@ def main():
         # --- 최종 알림 전송 (단 한번만 실행됨) ---
         header = "🎉 <b>Deploy posts</b> ✅ 성공" if is_successful else "🚨 <b>Deploy posts</b> ❌ 실패"
         
-        # config 로드 실패에 대비
         version = config.get('blog_version', 'N/A') if config else "N/A"
         
         run_id, repo = os.getenv('GITHUB_RUN_ID'), os.getenv('GITHUB_REPOSITORY')
