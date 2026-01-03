@@ -12,7 +12,7 @@ import boto3
 from botocore.exceptions import NoCredentialsError
 from wordpress_xmlrpc import Client, WordPressPost
 from wordpress_xmlrpc.methods.posts import NewPost
-from pytrends.request import TrendReq # pytrends 라이브러리 직접 사용
+from pytrends.request import TrendReq
 import html
 
 # .env 파일에서 환경 변수 로드
@@ -46,9 +46,7 @@ def send_telegram_message(bot_token, chat_id, message):
     except requests.exceptions.RequestException as e:
         print(f"텔레그램 보고서 전송 실패: {e.response.text if e.response else e}")
 
-
 def load_config():
-    # GITHUB_WORKSPACE를 기준으로 config.yaml 경로를 잡습니다.
     workspace = os.getenv("GITHUB_WORKSPACE", ".")
     config_path = os.path.join(workspace, 'config.yaml')
     with open(config_path, 'r', encoding='utf-8') as f:
@@ -62,7 +60,7 @@ def get_latest_topic_from_trends():
         return trending_searches_df.iloc[0, 0]
     raise Exception("Google Trends에서 토픽을 가져오지 못했습니다.")
 
-# (이하 포스팅에 필요한 모든 유틸리티 함수들)
+# (이하 포스팅에 필요한 모든 유틸리티 함수들 - 이전과 동일)
 def generate_title_and_keywords(api_key, topic, model="gpt-4-turbo"):
     client = OpenAI(api_key=api_key)
     prompt = (f"'{topic}' 주제 블로그 포스트의 제목/키워드 생성. 형식: Title: [영문 제목]\nMain Keyword: [핵심 키워드 1개]\nSub Keywords: [서브 키워드 5개, 쉼표 구분]")
@@ -163,7 +161,15 @@ def main():
     log_messages = []
     is_successful = False
     
+    # 임시 stdio 캡처를 위해 변수 선언
+    original_stdout = sys.stdout
+    original_stderr = sys.stderr
+    captured_output = io.StringIO()
+
     try:
+        # 출력을 캡처 시작
+        sys.stdout = sys.stderr = captured_output
+
         log_messages.append("✅ 1. 설정 로드")
         config = load_config()
         openai_api_key = os.getenv("OPENAI_API_KEY")
@@ -208,11 +214,20 @@ def main():
         is_successful = True
 
     except Exception:
-        # 실패 시 전체 트레이스백을 로그에 추가
-        log_messages.append(f"\n🚨 <b>스크립트 실행 중 오류 발생:</b>\n<pre>{escape_html(traceback.format_exc())}</pre>")
+        # 실패 시 전체 트레이스백을 캡처
+        traceback_str = traceback.format_exc()
+        # 캡처된 출력에도 트레이스백을 추가
+        print(traceback_str)
         is_successful = False
     
     finally:
+        # 원래 stdout/stderr로 복원
+        sys.stdout = original_stdout
+        sys.stderr = original_stderr
+        
+        # 캡처된 모든 출력을 가져옴
+        full_log_output = captured_output.getvalue()
+        
         # --- 최종 알림 전송 ---
         header = "🎉 <b>Deploy posts</b> ✅ 성공" if is_successful else "🚨 <b>Deploy posts</b> ❌ 실패"
         
@@ -226,8 +241,8 @@ def main():
         if repo and run_id:
             info_line += f" | <a href='https://github.com/{repo}/actions/runs/{run_id}'>Actions 로그</a>"
 
-        # 최종 보고서 조합
-        final_report = f"{header}\n{info_line}\n\n" + "\n".join(f"<pre>{escape_html(log)}</pre>" if "✅" in log or "🚨" in log else log for log in log_messages)
+        # 최종 보고서 조합 (캡처된 모든 로그 포함)
+        final_report = f"{header}\n{info_line}\n\n--- 실행 로그 ---\n<pre>{escape_html(full_log_output)}</pre>"
         
         print("\n--- 최종 작업 보고서 ---\n" + final_report + "\n--------------------")
         send_telegram_message(os.getenv("TELEGRAM_BOT_TOKEN"), os.getenv("TELEGRAM_CHAT_ID"), final_report)
@@ -235,6 +250,9 @@ def main():
         # 실패 시 GitHub Actions를 실패로 종료
         if not is_successful:
             exit(1)
+
+import sys
+import io
 
 if __name__ == "__main__":
     main()
