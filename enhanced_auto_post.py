@@ -17,12 +17,13 @@ from wordpress_xmlrpc.methods.posts import NewPost
 load_dotenv()
 
 # --- GitHub Actions 환경을 위한 경로 설정 ---
-# GITHUB_WORKSPACE를 우선적으로 사용하고, 없으면 스크립트 위치를 기준으로 합니다.
-BASE_DIR = os.getenv('GITHUB_WORKSPACE', os.path.dirname(os.path.abspath(__file__)))
+# GITHUB_WORKSPACE를 기준으로 정확한 파일 경로를 지정합니다.
+BASE_DIR = os.getenv('GITHUB_WORKSPACE', '.')
 CONFIG_PATH = os.path.join(BASE_DIR, 'config.yaml')
-TRENDS_PATH = os.path.join(BASE_DIR, 'trends.yaml')
+# trends.yaml 파일의 정확한 경로를 지정합니다.
+TRENDS_PATH = os.path.join(BASE_DIR, 'google_trends', 'trends.yaml')
 
-# (이하 모든 유틸리티 함수는 이전과 동일)
+# (이하 모든 유틸리티 함수는 이전과 동일합니다)
 def load_config():
     with open(CONFIG_PATH, 'r', encoding='utf-8') as f:
         return yaml.safe_load(f)
@@ -32,6 +33,7 @@ def get_latest_topic():
         trends = yaml.safe_load(f)
     return sorted(trends, key=lambda x: x['date'], reverse=True)[0]['topic']
 
+# ... (이전과 동일한 나머지 유틸리티 함수들) ...
 def generate_title_and_keywords(api_key, topic, model="gpt-4-turbo"):
     client = OpenAI(api_key=api_key)
     prompt = (f"'{topic}' 주제 블로그 포스트의 제목/키워드 생성. 형식: Title: [영문 제목]\nMain Keyword: [핵심 키워드 1개]\nSub Keywords: [서브 키워드 5개, 쉼표 구분]")
@@ -125,7 +127,7 @@ def post_to_blogger(blog_id, title, content):
     return f"https://placeholder-blog.blogspot.com/posted/{quote(title)}"
 
 # ==============================================================================
-# MAIN LOGIC (텔레그램 알림 기능 없음)
+# MAIN LOGIC
 # ==============================================================================
 
 def main():
@@ -139,8 +141,8 @@ def main():
         topic = get_latest_topic()
         print(f"   - 주제: {topic}")
 
+        # (이하 로직은 동일)
         print("✅ 3. 콘텐츠 생성 ~ 8. 블로그 포스팅")
-        # (이하 모든 로직은 동일)
         _, main_keyword, sub_keywords = generate_title_and_keywords(openai_api_key, topic)
         body_html = generate_blog_content(openai_api_key, topic, main_keyword, sub_keywords)
         soup = BeautifulSoup(body_html, 'html.parser')
@@ -163,15 +165,12 @@ def main():
         wp_url = post_to_wordpress(wp_conf['site_url'], os.getenv("WORDPRESS_USER"), os.getenv("WORDPRESS_PASSWORD"), title_ko, final_html) if wp_conf.get('enabled') else "#"
         bl_url = post_to_blogger(bl_conf['blog_id'], title_ko, final_html) if bl_conf.get('enabled') else "#"
         
-        # 성공 시, 표준 출력으로만 결과를 알림
         print("\n🎉 [SUCCESS] All tasks completed successfully.")
         print(f"   - Topic: {topic}")
         print(f"   - WP URL: {wp_url}")
         print(f"   - Blogger URL: {bl_url}")
 
-    except Exception as e:
-        # 실패 시, 에러를 표준 에러(stderr)로 출력하고 exit(1)로 종료
-        # 이렇게 하면 부모 스크립트(deploy_all.py)가 실패를 명확히 인지할 수 있음
+    except Exception:
         traceback.print_exc()
         exit(1)
 
