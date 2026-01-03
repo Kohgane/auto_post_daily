@@ -190,28 +190,60 @@ def format_to_html(text):
             html += f"<p>{clean_p}</p>\n"
     return html
 
-def generate_blog_content(client, topic, raw_text):
-    log("Generating Content (Hybrid Mode)...")
-    
-    # English Generation
-    sys_prompt = "You are a professional blog editor."
-    user_prompt = (
-        f"TOPIC: {topic}\nSOURCE:\n{raw_text[:12000]}\n\n"
-        "INSTRUCTIONS:\n"
-        "1. TITLE: Catchy & Specific (English — Korean).\n"
-        "2. CONTENT: Write a long, rich blog post (2000 words). Intro -> 3 Sections -> Conclusion.\n"
-        "3. FORMAT: Double newlines between paragraphs. Use '##' for headers.\n"
-        "4. JSON: `{\"title_en\":\"...\", \"title_ko\":\"...\", \"keywords\":[\"k1\",\"k2\"], \"products\":[\"p1\",\"p2\"]}`."
-    )
-    
+# ... (파일의 다른 부분은 그대로 둡니다) ...
+
+def generate_blog_content(topic, blog_language, main_keyword, sub_keywords):
+    """
+    주어진 주제, 키워드, 언어로 블로그 포스트의 HTML 콘텐츠를 생성합니다.
+    구조적인 요청을 통해 품질 높은 콘텐츠를 생성하도록 프롬프트를 개선했습니다.
+    """
+    print(f"블로그 콘텐츠 생성 중... (언어: {blog_language})")
+
+    # 새로운 구조적 프롬프트
+    prompt = f"""
+    Please write a high-quality, detailed, and SEO-optimized blog post on the following topic.
+
+    **Topic:** "{topic}"
+    **Main Keyword:** "{main_keyword}"
+    **Sub Keywords:** "{', '.join(sub_keywords)}"
+    **Language:** "{blog_language}"
+
+    **The post MUST follow this structure strictly:**
+    1.  **Introduction (1-2 paragraphs):** Briefly introduce the topic and explain its importance or relevance to the reader.
+    2.  **Main Body (at least 3 distinct sub-sections):**
+        *   Each sub-section must start with an `<h2>` heading.
+        *   Each sub-section should explore a different aspect of the topic, using the provided sub-keywords.
+        *   Provide in-depth information, detailed explanations, or practical examples within each sub-section. Each should be at least 2-3 paragraphs long.
+    3.  **Conclusion (1-2 paragraphs):** Summarize the key points discussed in the main body and offer a final thought, takeaway, or call to action.
+
+    **Formatting Rules:**
+    *   Use HTML tags for formatting (e.g., `<h2>` for headings, `<p>` for paragraphs, `<strong>` for emphasis).
+    *   Ensure the entire article is well-organized, coherent, and provides real value to the reader.
+    *   The total length should be substantial, aiming for over 800 words.
+    *   The final output must be only the HTML content of the post, without any other text or explanation.
+    """
+
     try:
-        en_text = generate_text_hybrid(client, sys_prompt, user_prompt)
-    except:
-        # Final local fallback
-        log("CRITICAL: AI failed. Using Local Template.")
-        en_text = f"## Updates on {topic}\n\nWe are compiling the latest trends on {topic}. Check back soon.\n\n## Details\n\nMore info coming soon."
-        meta = {"title_en": f"{topic} News", "title_ko": "뉴스", "keywords":[topic], "products":[]}
-        return format_to_html(en_text), "<p>번역 준비중</p>", meta
+        response = openai.ChatCompletion.create(
+            model="gpt-4-turbo-preview",
+            messages=[
+                {"role": "system", "content": "You are a professional blog post writer who is an expert in SEO."},
+                {"role": "user", "content": prompt}
+            ],
+            temperature=0.7,
+            max_tokens=4000,
+            top_p=1.0,
+            frequency_penalty=0.0,
+            presence_penalty=0.0
+        )
+        content = response.choices[0].message['content'].strip()
+        print(f"블로그 콘텐츠 생성 완료 (언어: {blog_language})")
+        return content
+    except Exception as e:
+        print(f"Error generating blog content for {blog_language}: {e}")
+        return f"<p>Error generating content: {e}</p>"
+
+# ... (파일의 나머지 부분은 그대로 둡니다) ...
 
     # JSON Extract
     meta = {}
