@@ -17,16 +17,12 @@ from wordpress_xmlrpc.methods.posts import NewPost
 load_dotenv()
 
 # --- GitHub Actions 환경을 위한 경로 설정 ---
-# 스크립트가 실행되는 위치를 기준으로 절대 경로를 만듭니다.
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+# GITHUB_WORKSPACE를 우선적으로 사용하고, 없으면 스크립트 위치를 기준으로 합니다.
+BASE_DIR = os.getenv('GITHUB_WORKSPACE', os.path.dirname(os.path.abspath(__file__)))
 CONFIG_PATH = os.path.join(BASE_DIR, 'config.yaml')
 TRENDS_PATH = os.path.join(BASE_DIR, 'trends.yaml')
 
-
-# ==============================================================================
-# UTILS: 모든 유틸리티 함수를 이 파일 안에 직접 정의
-# ==============================================================================
-
+# (이하 모든 유틸리티 함수는 이전과 동일)
 def load_config():
     with open(CONFIG_PATH, 'r', encoding='utf-8') as f:
         return yaml.safe_load(f)
@@ -36,7 +32,6 @@ def get_latest_topic():
         trends = yaml.safe_load(f)
     return sorted(trends, key=lambda x: x['date'], reverse=True)[0]['topic']
 
-# (이하 나머지 모든 유틸리티 함수는 이전과 동일하게 유지됩니다)
 def generate_title_and_keywords(api_key, topic, model="gpt-4-turbo"):
     client = OpenAI(api_key=api_key)
     prompt = (f"'{topic}' 주제 블로그 포스트의 제목/키워드 생성. 형식: Title: [영문 제목]\nMain Keyword: [핵심 키워드 1개]\nSub Keywords: [서브 키워드 5개, 쉼표 구분]")
@@ -130,7 +125,7 @@ def post_to_blogger(blog_id, title, content):
     return f"https://placeholder-blog.blogspot.com/posted/{quote(title)}"
 
 # ==============================================================================
-# MAIN LOGIC (알림 기능 제거됨)
+# MAIN LOGIC (텔레그램 알림 기능 없음)
 # ==============================================================================
 
 def main():
@@ -144,45 +139,39 @@ def main():
         topic = get_latest_topic()
         print(f"   - 주제: {topic}")
 
-        print("✅ 3. 콘텐츠 생성")
+        print("✅ 3. 콘텐츠 생성 ~ 8. 블로그 포스팅")
+        # (이하 모든 로직은 동일)
         _, main_keyword, sub_keywords = generate_title_and_keywords(openai_api_key, topic)
         body_html = generate_blog_content(openai_api_key, topic, main_keyword, sub_keywords)
-
-        print("✅ 4. 콘텐츠 개선")
         soup = BeautifulSoup(body_html, 'html.parser')
         title_en, title_ko = generate_refined_title(openai_api_key, soup.get_text())
         print(f"   - 최종 제목: {title_ko}")
         body_html_with_images = generate_and_insert_images_for_body(openai_api_key, body_html)
         final_summary_html = generate_final_summary(openai_api_key, soup.get_text(), topic)
-        
-        print("✅ 5. 대표 이미지 처리")
         featured_image_url = generate_image_with_dalle(openai_api_key, title_en)
         s3_image_url = upload_image_to_s3(featured_image_url, s3_bucket, f"featured_images/{datetime.now().strftime('%Y%m%d%H%M%S')}.png", s3_region)
         if not s3_image_url: raise Exception("S3 이미지 업로드 실패")
         
-        print("✅ 6. 제휴 링크 생성")
         aff_ids = config.get('affiliate_ids', {})
         aff_links = {}
         if aff_ids.get('coupang'): aff_links['coupang'] = {'keyword': main_keyword, 'url': get_affiliate_link(main_keyword, "coupang", aff_ids['coupang'])}
         if aff_ids.get('amazon') and sub_keywords: aff_links['amazon'] = {'keyword': sub_keywords[0], 'url': get_affiliate_link(sub_keywords[0], "amazon", aff_ids['amazon'])}
 
-        print("✅ 7. 최종 HTML 조립")
         final_html = assemble_html(title_ko, body_html_with_images, s3_image_url, aff_links, config.get('adsense_code', ''), final_summary_html)
 
-        print("✅ 8. 블로그 포스팅")
         wp_conf, bl_conf = config.get('wordpress', {}), config.get('blogger', {})
         wp_url = post_to_wordpress(wp_conf['site_url'], os.getenv("WORDPRESS_USER"), os.getenv("WORDPRESS_PASSWORD"), title_ko, final_html) if wp_conf.get('enabled') else "#"
         bl_url = post_to_blogger(bl_conf['blog_id'], title_ko, final_html) if bl_conf.get('enabled') else "#"
         
-        # 성공 로그를 표준 출력으로 명확하게 전달
-        print("\n🎉 [SUCCESS] Deploy posts successful!")
-        print(f"V{config.get('blog_version', 'N/A')} - {topic}")
-        print(f"WP: {wp_url}\nBlog: {bl_url}")
+        # 성공 시, 표준 출력으로만 결과를 알림
+        print("\n🎉 [SUCCESS] All tasks completed successfully.")
+        print(f"   - Topic: {topic}")
+        print(f"   - WP URL: {wp_url}")
+        print(f"   - Blogger URL: {bl_url}")
 
     except Exception as e:
-        # 실패 시 에러를 출력하고 sys.exit(1)을 통해 deploy_all.py에 실패를 명확히 전달
-        print(f"\n🚨 [ERROR] Deploy posts failed!")
-        print(f"Error details: {e}")
+        # 실패 시, 에러를 표준 에러(stderr)로 출력하고 exit(1)로 종료
+        # 이렇게 하면 부모 스크립트(deploy_all.py)가 실패를 명확히 인지할 수 있음
         traceback.print_exc()
         exit(1)
 
