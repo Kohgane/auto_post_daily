@@ -52,6 +52,56 @@ class TestAIStorylineGenerator(unittest.TestCase):
         self.assertIn('features_narrations', script)
         self.assertIn('closing_narration', script)
         self.assertIn('cta_text', script)
+    
+    def test_all_categories_have_templates(self):
+        """Test that all 12 categories have complete templates"""
+        from shorts.ai_storyline_generator import AIStorylineGenerator
+        
+        gen = AIStorylineGenerator(openai_api_key=None)
+        
+        # All 12 categories that should be supported
+        categories = [
+            "스마트 홈 기기", "건강 관리 제품", "요리 도구", "운동 기구",
+            "뷰티 디바이스", "반려동물 용품", "학습 도구", "여행 액세서리",
+            "환경친화 제품", "수면 개선 제품", "시간 관리 도구", "스트레스 해소 제품"
+        ]
+        
+        for category in categories:
+            with self.subTest(category=category):
+                product = gen._generate_template_product(category, "테스트 테마")
+                
+                # Verify all required fields exist and are non-empty
+                self.assertIn('product_name', product)
+                self.assertIn('tagline', product)
+                self.assertIn('features', product)
+                self.assertIn('price_range', product)
+                self.assertIn('emotional_hook', product)
+                self.assertIn('problem_statement', product)
+                self.assertIn('solution_benefit', product)
+                self.assertIn('target_audience', product)
+                
+                # Verify non-empty values
+                self.assertTrue(product['product_name'])
+                self.assertTrue(product['tagline'])
+                self.assertEqual(len(product['features']), 5)
+                self.assertTrue(product['price_range'])
+    
+    def test_daily_topic_variation(self):
+        """Test that daily topic generation provides variation"""
+        from shorts.ai_storyline_generator import AIStorylineGenerator
+        
+        gen = AIStorylineGenerator(openai_api_key=None)
+        
+        # Generate multiple topics
+        products = []
+        for _ in range(15):
+            product = gen.generate_daily_product_topic()
+            products.append(product['product_name'])
+        
+        # Should have at least 5 unique products in 15 generations
+        unique_products = set(products)
+        self.assertGreaterEqual(len(unique_products), 5,
+                               f"Expected at least 5 unique products, got {len(unique_products)}")
 
 
 class TestCinematicRenderer(unittest.TestCase):
