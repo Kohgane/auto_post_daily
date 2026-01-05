@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: read
+  secrets: write
 
 jobs:
   deploy:
@@ -37,19 +38,46 @@ jobs:
           else
             pip install requests feedparser beautifulsoup4 lxml html5lib \
                         google-api-python-client google-auth google-auth-oauthlib \
-                         google-cloud-translate
+                        google-cloud-translate
           fi
-      - name: Sanity env & endpoint check
+
+      - name: Debug AWS Secrets
         env:
-          WP_SITE_URL: ${{ secrets.WP_SITE_URL }}
-          BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          S3_REGION: ${{ secrets.S3_REGION }}
+          S3_BUCKET_NAME: ${{ secrets.S3_BUCKET_NAME }}
         run: |
-          echo "WP_SITE_URL=$WP_SITE_URL"
-          echo "BLOGGER_BLOG_ID=$BLOGGER_BLOG_ID"
-          if [ -n "$WP_SITE_URL" ]; then
-            echo "Checking WP REST..."
-            curl -sS -I "$WP_SITE_URL/wp-json/wp/v2" || true
-          fi
+          echo "[DEBUG] AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:+SET}"
+          echo "[DEBUG] AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:+SET}"
+          echo "[DEBUG] S3_REGION: ${S3_REGION:+SET}"
+          echo "[DEBUG] S3_BUCKET_NAME: ${S3_BUCKET_NAME:+SET}"
+
+      - name: Reset AWS Environment Variables
+        run: |
+          echo "Clearing AWS Environment Variables cache..."
+          unset AWS_ACCESS_KEY_ID
+          unset AWS_SECRET_ACCESS_KEY
+          unset S3_REGION
+          unset S3_BUCKET_NAME
+
+      - name: Configure AWS CLI Credentials
+        run: |
+          mkdir -p ~/.aws
+          echo "[default]" > ~/.aws/credentials
+          echo "aws_access_key_id = ${{ secrets.AWS_ACCESS_KEY_ID }}" >> ~/.aws/credentials
+          echo "aws_secret_access_key = ${{ secrets.AWS_SECRET_ACCESS_KEY }}" >> ~/.aws/credentials
+
+      - name: Deploy & Publish
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          S3_REGION: ${{ secrets.S3_REGION }}
+          S3_BUCKET_NAME: ${{ secrets.S3_BUCKET_NAME }}
+          APPLY: ${{ github.event_name == 'schedule' && 'true' || github.event.inputs.apply }}
+        run: |
+          echo "[RUN] APPLY=$APPLY"
+          python deploy_all.py
 
       - name: Sanity env (Blogger)
         run: |
@@ -139,7 +167,7 @@ jobs:
           name: generated-post
           path: out/*.html
 
-      - name: Telegram notification
+      - name: Telegram Notification
         if: always()
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -168,12 +196,11 @@ jobs:
           Run: https://github.com/${REPO}/actions/runs/${RUN_ID}
           Status: ${JOB_STATUS}"
           
-          # Escape for JSON
           MSG_JSON=$(echo -n "$MSG" | python3 -c "import sys, json; print(json.dumps(sys.stdin.read()))")
           
-          STATUS=$(curl -s -o /dev/null -w "%{http_code}" -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" -X POST "https://api.telegram.org/bot${{ TELEGRAM_BOT_TOKEN }}/sendMessage" \
             -H "Content-Type: application/json" \
-            -d "{\"chat_id\": \"${TELEGRAM_CHAT_ID}\", \"text\": ${MSG_JSON}, \"parse_mode\": \"Markdown\" }" || true)
+            -d "{\"chat_id\": \"${TELEGRAM_CHAT_ID}\", \"text\": ${MSG_JSON}, \"parse_mode\": \"Markdown\" }")
           echo "[NOTIFY] Telegram HTTP status: ${STATUS}"
 
       # 실패 알림 (원하면 SMTP 세팅해서 메일 발송)
