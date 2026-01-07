@@ -37,7 +37,7 @@ def main():
     post_content = builder.build({
         "title": generated_title,
         "content": data["articles"][0]["content"],
-        "image": data["articles"][0].get("image", "https://via.placeholder.com/150"),
+        "image": data["articles"][0].get("image", "https://placekitten.com/200/300"),  # Updated to use alternate placeholder
         "articles": data["articles"],
         "products": data["products"]
     })
