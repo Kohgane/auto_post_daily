@@ -21,10 +21,10 @@ class PostBuilder:
         if not data.get("content"):
             data["content"] = "본문 내용을 가져오지 못했습니다. 다른 링크를 참고해주세요."
         if not data.get("image"):
-            data["image"] = "https://via.placeholder.com/150"  # Placeholder 이미지 사용
+            data["image"] = "https://placekitten.com/200/300"  # Updated fallback placeholder image
         if not data.get("products"):
             data["products"] = []
 
-        # Rendering 템플릿
+        # Rendering template
         template = self.load_template()
         return template.render(data)
