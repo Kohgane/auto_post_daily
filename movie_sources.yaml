@@ -1,7 +1,0 @@
-watcha_lists:
-  - https://pedia.watcha.com/ko-KR/users/3Bnvwn6kp0qPA/contents/movies/ratings
-
-# 왓챠 페이지가 일시적으로 파싱 안될 때 대비하는 수동 목록(선택)
-fallback_titles_file: movies.txt
-
-max_items_per_day: 1
