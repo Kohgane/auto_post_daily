@@ -1,10 +1,10 @@
 import os
 import requests
+from xmlrpc.client import ServerProxy, Error
 
 def get_access_token(refresh_token, client_id, client_secret):
     """
     Uses the refresh token to get a new access token.
-    Google OAuth2.0 token endpoint is used for this purpose.
     """
     url = "https://oauth2.googleapis.com/token"
     data = {
@@ -20,11 +20,9 @@ def get_access_token(refresh_token, client_id, client_secret):
             access_token = token_data.get("access_token")
             print("[INFO] Successfully obtained new access token.")
             return access_token
-        else:
-            print(f"[ERROR] Failed to refresh access token. Status Code: {response.status_code}, Response: {response.text}")
+        print(f"[ERROR] Failed to refresh access token. Status Code: {response.status_code}, Response: {response.text}")
     except Exception as e:
         print(f"[ERROR] Exception occurred while refreshing access token: {e}")
-    
     return None
 
 def create_content_for_post(category):
@@ -53,23 +51,20 @@ def save_html_content(category):
 
 def post_to_blogger(blog_id, title, content_path, token):
     """
-    Posts the generated HTML content to Blogger using its API.
+    Posts the generated content to Blogger using its API.
     """
     print(f"[INFO] Preparing to post content from {content_path} to Blogger.")
-    
-    # Read the HTML content from the saved file
     if not os.path.exists(content_path):
         print(f"[ERROR] Content file not found at {content_path}. Cannot post to Blogger.")
-        return
+        return False
 
     try:
         with open(content_path, 'r', encoding='utf-8') as f:
             content = f.read()
     except Exception as e:
-        print(f"[ERROR] Failed to read HTML content from {content_path}: {e}")
-        return
+        print(f"[ERROR] Failed to read content from {content_path}: {e}")
+        return False
 
-    # Blogger API endpoint and request data
     url = f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts/"
     headers = {
         'Authorization': f'Bearer {token}',
@@ -81,44 +76,87 @@ def post_to_blogger(blog_id, title, content_path, token):
         "title": title,
         "content": content
     }
-
-    # Send HTTP request to post the content
     try:
         response = requests.post(url, json=data, headers=headers)
         if response.status_code == 200:
             print(f"[INFO] Successfully posted to Blogger: {response.json()['id']}")
+            return True
         else:
             print(f"[ERROR] Failed to post to Blogger. Status Code: {response.status_code}, Response: {response.text}")
     except Exception as e:
-        print(f"[ERROR] An error occurred while posting to Blogger: {e}")
+        print(f"[ERROR] Exception occurred while posting to Blogger: {e}")
+    return False
+
+def post_to_wordpress(title, content_path, site_url, username, app_password):
+    """
+    Posts the generated content to WordPress using the XML-RPC API.
+    """
+    print(f"[INFO] Preparing to post content from {content_path} to WordPress.")
+    if not os.path.exists(content_path):
+        print(f"[ERROR] Content file not found at {content_path}. Cannot post to WordPress.")
+        return False
+
+    try:
+        with open(content_path, 'r', encoding='utf-8') as f:
+            content = f.read()
+    except Exception as e:
+        print(f"[ERROR] Failed to read content from {content_path}: {e}")
+        return False
+
+    rpc_url = f"{site_url}/xmlrpc.php"
+    blog = ServerProxy(rpc_url)
+    post_data = {
+        "title": title,
+        "description": content,
+        "post_status": "publish",
+        "terms_names": {
+            "category": ["Auto"],
+        }
+    }
+    try:
+        post_id = blog.metaWeblog.newPost('', username, app_password, post_data, True)
+        print(f"[INFO] Successfully posted to WordPress: {post_id}")
+        return True
+    except Error as e:
+        print(f"[ERROR] Failed to post to WordPress: {e}")
+    return False
 
 def main():
     """
-    Main workflow for generating content, saving it as HTML, and posting it to Blogger.
+    Main workflow for generating content and posting to Blogger and WordPress.
     """
-    # Load required environment variables
     category = "auto"
     blog_id = os.getenv("BLOGGER_BLOG_ID")
     client_id = os.getenv("BLOGGER_CLIENT_ID")
     client_secret = os.getenv("BLOGGER_CLIENT_SECRET")
     refresh_token = os.getenv("BLOGGER_REFRESH_TOKEN")
+    wp_site_url = os.getenv("WP_SITE_URL")
+    wp_username = os.getenv("WP_USERNAME")
+    wp_app_password = os.getenv("WP_APP_PASSWORD")
 
-    # Validate Blogger credentials
-    if not blog_id or not client_id or not client_secret or not refresh_token:
-        print("[ERROR] Missing required Blogger credentials (BLOGGER_BLOG_ID, BLOGGER_CLIENT_ID, BLOGGER_CLIENT_SECRET, BLOGGER_REFRESH_TOKEN). Exiting.")
+    # Validate credentials
+    blogger_valid = blog_id and client_id and client_secret and refresh_token
+    wordpress_valid = wp_site_url and wp_username and wp_app_password
+    if not blogger_valid or not wordpress_valid:
+        print("[ERROR] Missing required credentials for posting. Exiting.")
         return
 
-    # Obtain a new access token using the refresh token
+    # Refresh Blogger token
     access_token = get_access_token(refresh_token, client_id, client_secret)
     if not access_token:
-        print("[ERROR] Failed to obtain a new access token. Exiting.")
+        print("[ERROR] Could not obtain access token. Exiting.")
         return
 
     # Generate and save HTML content
     content_file = save_html_content(category)
-    if content_file:
-        # Post to Blogger
-        post_to_blogger(blog_id, f"Auto Post for {category}", content_file, access_token)
+    if not content_file:
+        print("[ERROR] Failed to generate HTML content. Exiting.")
+        return
+
+    # Post to Blogger and WordPress
+    post_title = f"Auto-Generated Post for {category}"
+    post_to_blogger(blog_id, post_title, content_file, access_token)
+    post_to_wordpress(post_title, content_file, wp_site_url, wp_username, wp_app_password)
 
 if __name__ == "__main__":
     main()
