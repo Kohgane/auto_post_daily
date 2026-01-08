@@ -11,9 +11,9 @@ DURATION = 18.0  # seconds
 FPS = 30
 BG_COLOR = "black"
 
-# Fonts Configuration
-FALLBACK_FONT = "Noto Sans CJK KR"  # This specifies the default fallback font
-FONTS_DIR = "/usr/share/fonts"  # Path to fonts directory for libass
+# Fonts
+FALLBACK_FONT = "Noto Sans CJK KR"  # fontconfig가 대체 폰트를 찾아줍니다
+FONTS_DIR = "/usr/share/fonts"      # libass가 폰트를 찾을 경로
 
 def extract_headlines(html_path: Path, max_items: int = 5) -> List[str]:
     texts: List[str] = []
@@ -25,7 +25,7 @@ def extract_headlines(html_path: Path, max_items: int = 5) -> List[str]:
                 t = re.sub(r"\s+", " ", t).strip()
                 if t and 6 <= len(t) <= 120:
                     texts.append(t)
-        # Deduplication
+        # dedupe
         seen = set()
         deduped = []
         for t in texts:
@@ -44,7 +44,7 @@ def extract_headlines(html_path: Path, max_items: int = 5) -> List[str]:
     return texts
 
 def format_ass_time(t: float) -> str:
-    # ASS 시간은 h:mm:ss.cs 형태로 생성된다
+    # ASS 시간은 h:mm:ss.cs(센티초) 형식
     if t < 0: t = 0
     h = int(t // 3600)
     m = int((t % 3600) // 60)
@@ -53,12 +53,9 @@ def format_ass_time(t: float) -> str:
     return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
 
 def build_ass(headlines: List[str], ass_path: Path, font_name: str = FALLBACK_FONT):
-    """
-    Generate an .ass subtitle script file
-    """
-    per = max(3.0, min(5.0, DURATION / max(1, len(headlines))))  # Time per item
+    per = max(3.0, min(5.0, DURATION / max(1, len(headlines))))  # 한 항목당 표시 시간
     fade_ms = 500
-    margin_v = 160  # Top margin
+    margin_v = 160  # 상단 여백
 
     header = [
         "[Script Info]",
@@ -69,5 +66,19 @@ def build_ass(headlines: List[str], ass_path: Path, font_name: str = FALLBACK_FO
         "ScaledBorderAndShadow: yes",
         "",
         "[V4+ Styles]",
-        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour",
+        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
+        "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, "
+        "Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
+        f"Style: Default,{font_name},60,&H00FFFFFF,&H000000FF,&H00000000,&H64000000,-1,0,0,0,100,100,0,1,1,1,3,4,20,20,20,1"
     ]
+
+    events = []
+    for i, headline in enumerate(headlines):
+        start = format_ass_time(i * per)
+        end = format_ass_time(i * per + per - fade_ms / 1000.0)
+        events.append(f"Dialogue: 0,{start},{end},Default,,0,0,0,,{headline}")
+
+    subs = "\n".join(header + ["", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text"] + events)
+    ass_path.write_text(subs, encoding="utf-8")
+
+# Additional functions or logic, if required, can be appended here
