@@ -1,6 +1,0 @@
-youtube_playlists:
-  - id: PLMwUU2tRkYTx8gAmLyL5-brAp_urdAz-0   # <= &si=... 제거한 순수 ID
-    max_items_per_day: 1
-
-# 선택: API 제한/오류 대비 백업 경로 (필요 없으면 지워도 됩니다)
-fallback_text_file: music_urls.txt
