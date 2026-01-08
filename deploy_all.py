@@ -5,22 +5,27 @@ from PIL import Image, ImageDraw, ImageFont
 import requests
 from io import BytesIO
 
+from PIL import Image, ImageDraw, ImageFont
+
 def generate_placeholder_image(output_path, text="Placeholder Image", size=(150, 150), color=(200, 200, 200)):
     """
     Generates a placeholder image using Pillow and saves it to the specified output path.
     """
-    img = Image.new("RGB", size, color)
+    img = Image.new("RGB", size, color)  # 배경 색상으로 이미지 생성
     draw = ImageDraw.Draw(img)
 
-    # Add text to the center of the image
+    # 텍스트 추가
     try:
-        font = ImageFont.load_default()
-        text_size = draw.textsize(text, font=font)
-        text_position = ((size[0] - text_size[0]) // 2, (size[1] - text_size[1]) // 2)
-        draw.text(text_position, text, fill="black", font=font)
+        font = ImageFont.load_default()  # 기본 폰트 로드
+        # 텍스트의 크기 계산: textbbox는 텍스트 경계 상자를 반환
+        text_bbox = draw.textbbox((0, 0), text, font=font)
+        text_width = text_bbox[2] - text_bbox[0]  # 텍스트의 너비
+        text_height = text_bbox[3] - text_bbox[1]  # 텍스트의 높이
+        text_position = ((size[0] - text_width) // 2, (size[1] - text_height) // 2)  # 중앙 정렬
+        draw.text(text_position, text, fill="black", font=font)  # 이미지에 텍스트 그리기
     except IOError:
         print("[WARNING] Could not load custom font. Using default settings.")
-    
+
     img.save(output_path)
     print(f"[INFO] Placeholder image generated at {output_path}")
 
