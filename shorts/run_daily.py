@@ -38,14 +38,14 @@ def increment_failure_counter():
     return count
 
 def _load_uploader():
-    # 1) 권장: 모듈 실행(-m) 시 정상
+    """Load uploader module dynamically"""
     try:
-        from .youtube_uploader import upload_video  # type: ignore
+        from .youtube_uploader import upload_video
         print("[SHORTS] Loaded uploader via relative import")
         return upload_video
     except Exception as e1:
         print(f"[SHORTS] Relative import failed: {e1}")
-        # 2) 파일 실행 컨텍스트 폴백: 같은 디렉터리에서 직접 로딩
+        # Try loading from the same directory context
         here = os.path.dirname(os.path.abspath(__file__))
         yp = os.path.join(here, "youtube_uploader.py")
         if os.path.isfile(yp):
@@ -62,8 +62,22 @@ def main():
     print("[SHORTS] daily pipeline start")
 
     render_output_path = "out/video.mp4"
+
+    # Ensure the output directory exists
+    os.makedirs("out", exist_ok=True)
+
     if not os.path.isfile(render_output_path):
         print(f"[SHORTS] ERROR: Rendered video not found at {render_output_path}")
+
+        # Debugging information
+        print("[SHORTS] Directory contents before error:")
+        out_dir_contents = os.listdir("out")
+        if not out_dir_contents:
+            print("  [SHORTS] 'out/' directory is empty.")
+        else:
+            print("  [SHORTS] Files in 'out/' directory:")
+            print("\n".join(out_dir_contents))
+        
         raise FileNotFoundError(f"Rendered video not found: {render_output_path}")
 
     print(f"[SHORTS] Found video file: {render_output_path}")
@@ -96,7 +110,6 @@ def main():
         
         print(f"[SHORTS] ERROR: YouTube upload failed: {error_type}: {error_msg}")
         
-        # Check if it's a quota/limit error
         if "uploadLimitExceeded" in error_msg or "quotaExceeded" in error_msg:
             failure_count = increment_failure_counter()
             print(f"[SHORTS] YouTube upload limit exceeded (occurrence #{failure_count})")
@@ -106,13 +119,13 @@ def main():
             print("[SHORTS] Unexpected upload error")
             save_upload_status("failed_error", f"{error_type}: {error_msg}")
         
-        # Don't raise - allow workflow to continue and upload artifact
+        # Allow workflow to continue to upload artifact
         print("[SHORTS] Pipeline continuing despite upload failure - video available as artifact")
 
 if __name__ == "__main__":
     try:
         main()
-        sys.exit(0)  # Exit successfully even if upload failed (video artifact will be available)
+        sys.exit(0)
     except Exception as e:
         print(f"[SHORTS] FATAL ERROR: {type(e).__name__}: {e}")
         traceback.print_exc()
