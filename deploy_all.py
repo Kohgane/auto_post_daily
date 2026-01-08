@@ -19,11 +19,81 @@ load_dotenv()
 # 유틸리티 함수
 # ==============================================================================
 
+import os
+import yaml
+
 def load_config():
-    workspace = os.getenv("GITHUB_WORKSPACE", ".")
-    config_path = os.path.join(workspace, 'config.yaml')
-    with open(config_path, 'r', encoding='utf-8') as f:
-        return yaml.safe_load(f)
+    """Load the configuration file if it exists, otherwise create it with default values."""
+    config_path = "./config.yaml"  # config.yaml 파일 경로
+
+    # 기본 설정값
+    default_config = {
+        "posts_dir": "posts",
+        "cloudinary": {
+            "enabled": False,
+            "cloud_name": "",
+            "api_key": "",
+            "api_secret": "",
+            "folder": "blog_uploads"
+        },
+        "ads": {
+            "adsense": {
+                "enabled": True,
+                "insert_after_paragraph": 2,
+                "code": "<!-- Google AdSense -->"
+            }
+        },
+        "coupang_notice": {
+            "enabled": True,
+            "notice_html": "<p>※ 본 글에는 제휴 링크가 포함되어 있습니다...</p>",
+            "common_links_enabled": True,
+            "common_key": "common",
+        },
+        "affiliates": {
+            "exclude_categories": ["music", "movies"],
+            "providers": {
+                "coupang": True,
+                "amazon": True
+            }
+        },
+        "openai_model": "gpt-3.5-turbo",
+        "wordpress": {
+            "enabled": True,
+            "method": "xmlrpc",
+            "site_url": "https://your-wordpress.com",
+            "xmlrpc_url": "https://your-wordpress.com/xmlrpc.php",
+            "username": "USERNAME",
+            "app_password": "APP_PASSWORD",
+            "default_status": "publish"
+        },
+        "tistory": {
+            "enabled": True,
+            "method": "semi",
+            "blog_name": "origination"
+        },
+        "blogger": {
+            "enabled": True,
+            "client_secrets_file": "credentials.json",
+            "token_file": "token.json",
+            "blog_id": "5496336964962791240",
+            "publish": False
+        },
+        "telegram": {
+            "enabled": True,
+            "bot_token": "YOUR_BOT_TOKEN",
+            "chat_id": "YOUR_CHAT_ID"
+        }
+    }
+
+    # 파일이 없을 경우 생성
+    if not os.path.exists(config_path):
+        with open(config_path, 'w', encoding='utf-8') as config_file:
+            yaml.dump(default_config, config_file, allow_unicode=True, default_flow_style=False)
+        print(f"[INFO] Default config.yaml created at {config_path}.")
+
+    # 파일 읽기
+    with open(config_path, 'r', encoding='utf-8') as config_file:
+        return yaml.safe_load(config_file)
 
 def log_debug_env():
     # 디버깅용 환경 변수 상태 출력
