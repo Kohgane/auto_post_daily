@@ -1,85 +1,89 @@
 import os
-import boto3
-from botocore.exceptions import NoCredentialsError, PartialCredentialsError
-from PIL import Image, ImageDraw, ImageFont
 import requests
-from io import BytesIO
 
-from PIL import Image, ImageDraw, ImageFont
-
-def generate_placeholder_image(output_path, text="Placeholder Image", size=(150, 150), color=(200, 200, 200)):
+def create_content_for_post(category):
     """
-    Generates a placeholder image using Pillow and saves it to the specified output path.
+    Generates HTML content for a given category.
     """
-    img = Image.new("RGB", size, color)  # 배경 색상으로 이미지 생성
-    draw = ImageDraw.Draw(img)
+    # 카테고리 기반으로 콘텐츠 생성
+    return f"<html><body><h1>Post for category: {category}</h1><p>This is your auto-generated post.</p></body></html>"
 
-    # 텍스트 추가
+def save_html_content(category):
+    """
+    Generates and saves HTML content to a file.
+    """
+    print(f"[INFO] Generating content for category: {category}")
+    generated_content = create_content_for_post(category)
+    output_dir = "out"  # 콘텐츠를 저장할 디렉토리
+    output_file = f"{output_dir}/post_{category}.html"  # 저장될 HTML 파일 이름
+    os.makedirs(output_dir, exist_ok=True)  # 경로가 없으면 생성
     try:
-        font = ImageFont.load_default()  # 기본 폰트 로드
-        # 텍스트의 크기 계산: textbbox는 텍스트 경계 상자를 반환
-        text_bbox = draw.textbbox((0, 0), text, font=font)
-        text_width = text_bbox[2] - text_bbox[0]  # 텍스트의 너비
-        text_height = text_bbox[3] - text_bbox[1]  # 텍스트의 높이
-        text_position = ((size[0] - text_width) // 2, (size[1] - text_height) // 2)  # 중앙 정렬
-        draw.text(text_position, text, fill="black", font=font)  # 이미지에 텍스트 그리기
-    except IOError:
-        print("[WARNING] Could not load custom font. Using default settings.")
+        with open(output_file, 'w', encoding='utf-8') as f:
+            f.write(generated_content)
+        print(f"[INFO] HTML content saved successfully at {output_file}")
+    except Exception as e:
+        print(f"[ERROR] Failed to save HTML content: {e}")
+        output_file = None
+    return output_file
 
-    img.save(output_path)
-    print(f"[INFO] Placeholder image generated at {output_path}")
-
-def upload_to_s3(file_path, bucket_name, object_key):
+def post_to_blogger(blog_id, title, content_path, token):
     """
-    Uploads a file to S3.
+    Posts the generated HTML content to Blogger using its API.
     """
-    s3 = boto3.client('s3')
-    try:
-        s3.upload_file(file_path, bucket_name, object_key)
-        print(f"[INFO] Uploaded {file_path} to S3: Bucket={bucket_name}, Object={object_key}")
-    except NoCredentialsError:
-        print("[ERROR] AWS credentials not configured properly.")
-    except PartialCredentialsError:
-        print("[ERROR] Incomplete AWS credentials configuration.")
-
-def upload_image_to_s3(source_url, bucket_name, object_key):
-    """
-    Downloads an image from a URL (or generates a placeholder if the URL fails),
-    then uploads it to an S3 bucket.
-    """
-    image_path = "/tmp/placeholder.png"  # Temporary local path for the generated image
+    print(f"[INFO] Preparing to post content from {content_path} to Blogger.")
+    
+    # HTML 파일 읽기
+    if not os.path.exists(content_path):
+        print(f"[ERROR] Content file not found at {content_path}. Cannot post to Blogger.")
+        return
 
     try:
-        # Attempt to download the image
-        response = requests.get(source_url, timeout=10)
-        response.raise_for_status()  # Raises an error for bad responses (4xx or 5xx)
-        img = Image.open(BytesIO(response.content))
-        img.save(image_path)
-        print(f"[INFO] Image downloaded and saved at {image_path}")
-    except (requests.exceptions.RequestException, IOError) as e:
-        print(f"[WARNING] Failed to download the image from {source_url}. Error: {e}")
-        # Fallback to generating a placeholder image
-        generate_placeholder_image(image_path)
+        with open(content_path, 'r', encoding='utf-8') as f:
+            content = f.read()  # 파일 내용 읽기
+    except Exception as e:
+        print(f"[ERROR] Failed to read HTML content from {content_path}: {e}")
+        return
 
-    # Upload the image to S3
-    upload_to_s3(image_path, bucket_name, object_key)
+    # Blogger API endpoint와 요청 데이터 구성
+    url = f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts/"
+    headers = {
+        'Authorization': f'Bearer {token}',
+        'Content-Type': 'application/json'
+    }
+    data = {
+        "kind": "blogger#post",
+        "blog": {"id": blog_id},
+        "title": title,
+        "content": content
+    }
+
+    # HTTP 요청 전송 (포스팅)
+    try:
+        response = requests.post(url, json=data, headers=headers)
+        if response.status_code == 200:
+            print(f"[INFO] Successfully posted to Blogger: {response.json()['id']}")
+        else:
+            print(f"[ERROR] Failed to post to Blogger. Status Code: {response.status_code}, Response: {response.text}")
+    except Exception as e:
+        print(f"[ERROR] An error occurred while posting to Blogger: {e}")
 
 def main():
     """
-    Main function to manage the workflow.
+    Main workflow for generating content, saving it as HTML, and posting it to Blogger.
     """
-    # Configuration
-    bucket_name = os.getenv("S3_BUCKET_NAME")
-    object_key = "featured_images/20260108080502.png"  # Example key
-    placeholder_url = "https://via.placeholder.com/150"
+    # 카테고리 및 블로거 API 관련 정보
+    category = "auto"  # 샘플 카테고리 설정
+    blog_id = os.getenv("BLOGGER_BLOG_ID")  # 환경 변수에서 Blogger Blog ID 가져오기
+    token = os.getenv("BLOGGER_REFRESH_TOKEN")  # 환경 변수에서 Blogger 인증 토큰 가져오기
 
-    # Ensure required environment variables are set
-    if not bucket_name:
-        print("[ERROR] S3 bucket name is not configured. Exiting.")
+    if not blog_id or not token:
+        print("[ERROR] Missing required Blogger credentials (BLOGGER_BLOG_ID or BLOGGER_REFRESH_TOKEN). Exiting.")
         return
 
-    # Upload image to S3 with fallback logic
-    upload_image_to_s3(placeholder_url, bucket_name, object_key)
+    # HTML 콘텐츠 생성 및 저장
+    content_file = save_html_content(category)
+    if content_file:
+        post_to_blogger(blog_id, f"Auto Post for {category}", content_file, token)
 
 if __name__ == "__main__":
     main()
