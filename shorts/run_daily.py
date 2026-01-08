@@ -14,83 +14,136 @@ def save_video_status(status: str, error_msg: str = ""):
             f.write(f"Error: {error_msg}\n")
 
 
-def generate_ai_video(api_key: str, output_file: str, description: str):
-    """Generate a video using an AI-powered video generator."""
-    try:
-        print("[SHORTS] Generating AI video through external API...")
+def validate_env_vars(*required_keys):
+    """Ensure all required environment variables are set."""
+    for key in required_keys:
+        if not os.getenv(key):
+            print(f"[SHORTS] WARNING: Required environment variable '{key}' is not set.")
+            return False
+    return True
 
-        # Example - RunwayML API payload
+
+def generate_video_with_runwayml(api_key: str, output_file: str, description: str):
+    """Generate video using RunwayML."""
+    try:
+        print("[SHORTS] Attempting video generation with RunwayML...")
         payload = {
             "text_prompt": description,
             "aspect_ratio": "16:9",
-            "duration": 10,  # 10 seconds
+            "duration": 10,
             "fps": 30
         }
-
-        headers = {
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-        }
-
+        headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
         response = requests.post(
-            "https://api.runwayml.com/v1/models/video-generator/run",  # Replace with actual endpoint
-            json=payload,
-            headers=headers,
+            "https://api.runwayml.com/v1/models/video-generator/run", json=payload, headers=headers
         )
-
         response.raise_for_status()
-
-        # Save the generated video
         video_url = response.json().get("video_url")
         if not video_url:
-            raise ValueError("Video URL not found in API response.")
+            raise ValueError("No video_url returned from RunwayML API")
 
-        print("[SHORTS] Downloading video from AI tool...")
         video_data = requests.get(video_url)
         video_data.raise_for_status()
-
         with open(output_file, "wb") as video_file:
             video_file.write(video_data.content)
-
-        print(f"[SHORTS] AI video successfully saved: {output_file}")
-
+        print("[SHORTS] Successfully generated video with RunwayML.")
+        return True
     except Exception as e:
-        print(f"[SHORTS] ERROR: Failed to generate video using AI tool. {type(e).__name__}: {e}")
-        save_video_status("failed", f"AI Generation Failure: {type(e).__name__}: {e}")
-        raise
+        print(f"[SHORTS] RunwayML generation failed: {type(e).__name__}: {e}")
+        return False
+
+
+def generate_video_with_krillai(api_key: str, output_file: str, description: str):
+    """Generate video using KrillAI."""
+    try:
+        print("[SHORTS] Attempting video generation with KrillAI...")
+        payload = {"prompt": description, "duration": 10, "fps": 30}
+        headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+        response = requests.post("https://api.krillai.com/video/generate", json=payload, headers=headers)
+        response.raise_for_status()
+        video_url = response.json().get("result").get("video_url")
+        if not video_url:
+            raise ValueError("No video_url returned from KrillAI API.")
+
+        video_data = requests.get(video_url)
+        video_data.raise_for_status()
+        with open(output_file, "wb") as video_file:
+            video_file.write(video_data.content)
+        print("[SHORTS] Successfully generated video with KrillAI.")
+        return True
+    except Exception as e:
+        print(f"[SHORTS] KrillAI generation failed: {type(e).__name__}: {e}")
+        return False
+
+
+def generate_video_with_huggingface(api_key: str, output_file: str, description: str):
+    """Generate video using Hugging Face."""
+    try:
+        print("[SHORTS] Attempting video generation with Hugging Face... (stub example)")
+        # HuggingFace API section can be integrated here
+        return False  # Stub logic for now
+    except Exception as e:
+        print(f"[SHORTS] Hugging Face generation failed: {type(e).__name__}: {e}")
+        return False
+
+
+def generate_video_with_openai(api_key: str, output_file: str, description: str):
+    """Generate video using OpenAI (DALL·E or GPT-driven stub)."""
+    try:
+        print("[SHORTS] Attempting video generation with OpenAI... (stub example)")
+        # OpenAI API section can be integrated here
+        return False  # Stub logic for now
+    except Exception as e:
+        print(f"[SHORTS] OpenAI generation failed: {type(e).__name__}: {e}")
+        return False
 
 
 def main():
     print("[SHORTS] Daily pipeline start")
     output_dir = "out"
     video_path = os.path.join(output_dir, "video.mp4")
-
-    # Ensure output directory exists
     os.makedirs(output_dir, exist_ok=True)
 
-    ai_api_key = os.getenv("AI_API_KEY", "")
-    if not ai_api_key:
-        print("[SHORTS] ERROR: AI_API_KEY is not set in the environment variables.")
-        save_video_status("failed", "Missing AI_API_KEY")
-        sys.exit(1)
+    # Description for video (from environment variable or default example)
+    description = os.getenv("VIDEO_DESCRIPTION", "This is a test video generated by AI tools.")
 
+    # Define tool priority (can be set via environment variables, e.g., "RunwayML,KrillAI")
+    tool_priority = os.getenv("AI_API_PRIORITY", "RunwayML,KrillAI,HuggingFace,OpenAI").split(",")
+    tool_functions = {
+        "RunwayML": generate_video_with_runwayml,
+        "KrillAI": generate_video_with_krillai,
+        "HuggingFace": generate_video_with_huggingface,
+        "OpenAI": generate_video_with_openai,
+    }
+
+    # Iterate through tools based on the priority order
+    for tool in tool_priority:
+        tool_function = tool_functions.get(tool)
+        if tool_function is None:
+            print(f"[SHORTS] Tool '{tool}' not recognized. Skipping.")
+            continue
+
+        api_key_env = f"{tool.upper()}_API_KEY"
+        if not validate_env_vars(api_key_env):
+            print(f"[SHORTS] Skipping '{tool}' due to missing API key.")
+            continue
+
+        api_key = os.getenv(api_key_env)
+        if tool_function(api_key=api_key, output_file=video_path, description=description):
+            save_video_status("success")
+            print(f"[SHORTS] Video generated with {tool}.")
+            return
+
+    # If no tool was successful
+    print("[SHORTS] ERROR: All video generation tools failed.")
+    save_video_status("failed", "All tools failed.")
+    sys.exit(1)
+
+
+if __name__ == "__main__":
     try:
-        # Video Description Example
-        description = os.getenv("VIDEO_DESCRIPTION", "이 비디오는 일일 자동화를 위한 예제 텍스트 영상입니다.")
-        print(f"[SHORTS] Generating video with description: '{description}'")
-
-        # Use AI API to generate a video
-        generate_ai_video(api_key=ai_api_key, output_file=video_path, description=description)
-
-        # If successful
-        save_video_status("success")
-        print("[SHORTS] Daily pipeline completed successfully.")
-
+        main()
     except Exception as e:
         print(f"[SHORTS] FATAL ERROR: {type(e).__name__}: {e}")
         traceback.print_exc()
         sys.exit(1)
-
-
-if __name__ == "__main__":
-    main()
