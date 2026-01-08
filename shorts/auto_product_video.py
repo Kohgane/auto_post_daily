@@ -1,12 +1,26 @@
 import os
 import subprocess
 from pathlib import Path
-from typing import List
 
-# Render config
-W, H, FPS = 720, 1280, 30
-FONTS_DIR = "/usr/share/fonts"
-FONT = "Noto Sans CJK KR"
+def build_subtitles(intro, duration: float, path: Path):
+    template = f"""
+    [Script Info]
+    ScriptType: v4.00+
+    Comment: Aegisub video
+    
+    [Events]
+    Dialogue: 0,0:00:00.00,0:00:{duration},Default,,0,0,0,,{intro}
+    """
+    path.write_text(template)
+
+def main():
+    intro = os.getenv("INTRO_TEXT", "No Intro Available yet.")
+    duration = float(os.getenv("DURATION", 15))
+    path = Path("artifacts") / "auto_intro.ass"
+    build_subtitles(intro, duration, path)
+
+if __name__ == "__main__":
+    main()
 
 def get_env_list(name: str, default: List[str]) -> List[str]:
     v = os.getenv(name, "")
