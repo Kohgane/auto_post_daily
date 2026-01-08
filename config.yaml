@@ -1,0 +1,66 @@
+# === Auto Post Daily — config.yaml ===
+# 설정 파일 - 필요한 서비스의 설정을 작성하세요.
+
+posts_dir: posts
+
+cloudinary:
+  enabled: false
+  cloud_name: ""
+  api_key: ""
+  api_secret: ""
+  folder: blog_uploads
+
+ads:
+  adsense:
+    enabled: true
+    insert_after_paragraph: 2
+    code: |
+      <!-- Google AdSense -->
+      <ins class="adsbygoogle" style="display:block"
+           data-ad-client="ca-pub-XXXX"
+           data-ad-slot="YYYY"
+           data-ad-format="auto"
+           data-full-width-responsive="true"></ins>
+      <script>(adsbygoogle=window.adsbygoogle||[]).push({});</script>
+
+coupang_notice:
+  enabled: true
+  notice_html: |
+    <p>※ 본 글에는 제휴 링크가 포함되어 있습니다. 이 링크를 통해 구매 시, 작성자는 일정 수수료를 받을 수 있습니다.</p>
+  common_links_enabled: true
+  common_key: "common"
+
+affiliates:
+  exclude_categories: ["music", "movies"]
+  providers:
+    coupang: true
+    amazon: true
+
+# 사용할 OpenAI 모델 이름 (gpt-4 접근 권한이 없다면 gpt-3.5-turbo 사용)
+openai_model: "gpt-3.5-turbo"
+
+wordpress:
+  enabled: true
+  method: xmlrpc
+  site_url: "https://your-site.wordpress.com"
+  xmlrpc_url: "https://your-site.wordpress.com/xmlrpc.php"
+  username: "USERNAME"
+  app_password: "APP_PASSWORD"
+  default_status: publish
+
+tistory:
+  enabled: true
+  method: semi
+  blog_name: "origination"
+
+blogger:
+  enabled: true
+  client_secrets_file: "credentials.json"
+  token_file: "token.json"
+  blog_id: "5496336964962791240"
+  publish: false
+
+telegram:
+  enabled: true
+  bot_token: "YOUR_BOT_TOKEN"
+  chat_id: "YOUR_CHAT_ID"
