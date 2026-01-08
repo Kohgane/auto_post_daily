@@ -11,55 +11,63 @@ DURATION = 18.0  # seconds
 FPS = 30
 BG_COLOR = "black"
 
-# Fonts
-FALLBACK_FONT = "Noto Sans CJK KR"  # fontconfig가 대체 폰트를 찾아줍니다
-FONTS_DIR = "/usr/share/fonts"      # libass가 폰트를 찾을 경로
+# Fonts Configuration
+FALLBACK_FONT = "Noto Sans CJK KR"  # This specifies the default fallback font
+FONTS_DIR = "/usr/share/fonts"  # Path to fonts directory for libass
 
 def extract_headlines(html_path: Path, max_items: int = 5) -> List[str]:
     texts: List[str] = []
     if html_path.is_file():
         html = html_path.read_text(encoding="utf-8", errors="ignore")
         for tag in ["h1", "h2", "h3", "li", "p", "title"]:
-            m = re.findall(rf"<{tag}[^>]*>(.*?)</{tag}>", html, flags=re.I | re.S)
-...
+            for m in re.findall(rf"<{tag}[^>]*>(.*?)</{tag}>", html, flags=re.I | re.S):
+                t = re.sub("<[^>]+>", "", m)
+                t = re.sub(r"\s+", " ", t).strip()
+                if t and 6 <= len(t) <= 120:
+                    texts.append(t)
+        # Deduplication
+        seen = set()
+        deduped = []
+        for t in texts:
+            if t not in seen:
+                seen.add(t)
+                deduped.append(t)
+        texts = deduped[:max_items]
+    if not texts:
+        texts = [
+            "오늘의 주요 소식 요약",
+            "자동 생성된 쇼츠의 콘텐츠 테스트",
+            "텍스트 오버레이와 내레이션 포함",
+            "업로드/URL/검증/알림 전부 통과!",
+            "좋아요와 구독 부탁드립니다 😊",
+        ][:max_items]
+    return texts
 
-(파일 전체내용은 위 [URL](https://github.com/Kohgane/auto_post_daily/blob/d9dd66d04fd525de6c33eed51f23f8d6107338e5/shorts/generate_video.py)에서 확인하세요.)
+def format_ass_time(t: float) -> str:
+    # ASS 시간은 h:mm:ss.cs 형태로 생성된다
+    if t < 0: t = 0
+    h = int(t // 3600)
+    m = int((t % 3600) // 60)
+    s = int(t % 60)
+    cs = int(round((t - int(t)) * 100))
+    return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
 
----
+def build_ass(headlines: List[str], ass_path: Path, font_name: str = FALLBACK_FONT):
+    """
+    Generate an .ass subtitle script file
+    """
+    per = max(3.0, min(5.0, DURATION / max(1, len(headlines))))  # Time per item
+    fade_ms = 500
+    margin_v = 160  # Top margin
 
-### **`shorts/enhanced_product_video.py`**
-```python name=shorts/enhanced_product_video.py url=https://github.com/Kohgane/auto_post_daily/blob/d9dd66d04fd525de6c33eed51f23f8d6107338e5/shorts/enhanced_product_video.py
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""
-Enhanced Product Video Generator
-Integrates AI storyline, cinematic rendering, and quality validation
-High-quality video production with movie/music video style
-"""
-...
-
-(파일 전체내용은 위 [URL](https://github.com/Kohgane/auto_post_daily/blob/d9dd66d04fd525de6c33eed51f23f8d6107338e5/shorts/enhanced_product_video.py)에서 확인하세요.)
-
----
-
-### **`shorts/video_quality_validator.py`**
-```python name=shorts/video_quality_validator.py url=https://github.com/Kohgane/auto_post_daily/blob/d9dd66d04fd525de6c33eed51f23f8d6107338e5/shorts/video_quality_validator.py
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""
-Video Quality Validation Module
-Automatically validates video quality: resolution, audio, bitrate, duration
-"""
-...
-
-(파일 전체내용은 위 [URL](https://github.com/Kohgane/auto_post_daily/blob/d9dd66d04fd525de6c33eed51f23f8d6107338e5/shorts/video_quality_validator.py)에서 확인하세요.)
-
----
-
-### **`shorts/auto_product_video.py`**
-```python name=shorts/auto_product_video.py url=https://github.com/Kohgane/auto_post_daily/blob/d9dd66d04fd525de6c33eed51f23f8d6107338e5/shorts/auto_product_video.py
-(전체 내용 요약 가능)
-
----
-
-각 코드 세부 내용과 URL을 참고하시고, 수정이 필요한 부분을 추가로 지정해주시면 바로 적용하겠습니다. 💻
+    header = [
+        "[Script Info]",
+        "ScriptType: v4.00+",
+        "PlayResX: 720",
+        "PlayResY: 1280",
+        "WrapStyle: 0",
+        "ScaledBorderAndShadow: yes",
+        "",
+        "[V4+ Styles]",
+        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour",
+    ]
