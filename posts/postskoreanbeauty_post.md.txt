@@ -1,8 +1,0 @@
----
-title: Korean Beauty Skincare Basics
-slug: korean-beauty-basics
-category: koreanbeauty
-tags: [skincare, beauty, kbeauty]
----
-
-K-뷰티 스킨케어 루틴 핵심을 정리합니다. (본문…)
