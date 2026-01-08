@@ -23,7 +23,7 @@ def send_telegram_message(token, chat_id, message):
 
 def get_access_token(refresh_token, client_id, client_secret):
     """
-    Refresh Blogger API access token using Refresh Token.
+    Refresh token for Blogger API.
     """
     url = "https://oauth2.googleapis.com/token"
     data = {
@@ -37,12 +37,12 @@ def get_access_token(refresh_token, client_id, client_secret):
         if response.status_code == 200:
             token_data = response.json()
             access_token = token_data.get("access_token")
-            print("[INFO] Successfully obtained a new access token.")
+            print("[INFO] Successfully obtained new access token.")
             return access_token
         else:
             print(f"[ERROR] Failed to refresh access token. Status Code: {response.status_code}, Response: {response.text}")
     except Exception as e:
-        print(f"[ERROR] Exception while refreshing access token: {e}")
+        print(f"[ERROR] Exception occurred while refreshing access token: {e}")
     return None
 
 def create_content_for_post(category):
@@ -63,7 +63,7 @@ def save_html_content(category):
     try:
         with open(output_file, "w", encoding="utf-8") as f:
             f.write(content)
-        print(f"[INFO] HTML content saved successfully at {output_file}")
+        print(f"[INFO] HTML content saved at {output_file}")
         return output_file
     except Exception as e:
         print(f"[ERROR] Failed to save HTML content: {e}")
@@ -71,9 +71,9 @@ def save_html_content(category):
 
 def post_to_blogger(blog_id, title, content_path, token):
     """
-    Posts the generated content to Blogger using its API.
+    Posts generated HTML content to Blogger.
     """
-    print(f"[INFO] Preparing to post content from {content_path} to Blogger.")
+    print(f"[INFO] Trying to post content from {content_path} to Blogger.")
     if not os.path.exists(content_path):
         print(f"[ERROR] Blogger: Content file not found at {content_path}")
         return False
@@ -98,22 +98,22 @@ def post_to_blogger(blog_id, title, content_path, token):
     }
     try:
         response = requests.post(url, json=data, headers=headers)
-        if response.status_code == 200:
+        if response.status_code == 200 and response.json().get("id"):
             print(f"[INFO] Successfully posted to Blogger: {response.json().get('id')}")
             return True
         else:
-            print(f"[ERROR] Blogger: Status: {response.status_code}, Response: {response.text}")
+            print(f"[ERROR] Blogger: API Response: {response.status_code}, {response.text}")
     except Exception as e:
-        print(f"[ERROR] Blogger: Exception occurred: {e}")
+        print(f"[ERROR] Blogger Exception: {e}")
     return False
 
 def post_to_wordpress(title, content_path, site_url, username, app_password):
     """
-    Posts the generated HTML content to WordPress using XML-RPC.
+    Posts generated HTML content to WordPress.
     """
-    print(f"[INFO] Preparing to post content from {content_path} to WordPress.")
+    print(f"[INFO] Trying to post content from {content_path} to WordPress.")
     if not os.path.exists(content_path):
-        print(f"[ERROR] WordPress: Content file not found at {content_path}")
+        print(f"[ERROR] WordPress: File not found at {content_path}")
         return False
 
     try:
@@ -124,8 +124,8 @@ def post_to_wordpress(title, content_path, site_url, username, app_password):
         return False
 
     rpc_url = f"{site_url}/xmlrpc.php"
-    blog = ServerProxy(rpc_url)
     try:
+        blog = ServerProxy(rpc_url)
         post_data = {
             "title": title,
             "description": content,
@@ -133,15 +133,15 @@ def post_to_wordpress(title, content_path, site_url, username, app_password):
             "post_status": "publish"
         }
         post_id = blog.metaWeblog.newPost("", username, app_password, post_data, True)
-        print(f"[INFO] Successfully posted to WordPress: Post ID {post_id}")
+        print(f"[INFO] Successfully posted to WordPress: {post_id}")
         return True
     except Error as e:
-        print(f"[ERROR] WordPress: {e}")
+        print(f"[ERROR] WordPress Exception: {e}")
     return False
 
 def main():
     """
-    Main workflow: Generate content and post to both Blogger and WordPress.
+    Main workflow for generating content and posting to Blogger and WordPress.
     """
     category = "auto"
     blog_id = os.getenv("BLOGGER_BLOG_ID")
@@ -154,35 +154,43 @@ def main():
     tg_token = os.getenv("TELEGRAM_BOT_TOKEN")
     tg_chat_id = os.getenv("TELEGRAM_CHAT_ID")
 
+    # Validate credentials
     blogger_valid = all([blog_id, client_id, client_secret, refresh_token])
     wordpress_valid = all([wp_site_url, wp_username, wp_app_password])
 
     if not blogger_valid or not wordpress_valid:
-        message = f"**❌ Deployment failed**\nMissing credentials for Blogger or WordPress."
+        message = f"**❌ Deployment failed:**\nMissing required credentials for Blogger or WordPress."
         send_telegram_message(tg_token, tg_chat_id, message)
-        print("[ERROR] Missing required credentials.")
         return
 
-    # Refresh Blogger access token
+    # Get new Blogger access token
     access_token = get_access_token(refresh_token, client_id, client_secret)
     if not access_token:
-        print("[ERROR] Failed to refresh blogger token - exiting.")
-        return
-
-    content_file = save_html_content(category)
-    if not content_file:
-        message = f"**❌ Deployment failed**\nFailed to generate content."
+        message = f"**❌ Deployment failed:**\nCould not refresh Blogger access token."
         send_telegram_message(tg_token, tg_chat_id, message)
         return
 
-    blogger_success = post_to_blogger(blog_id, f"Auto Post - {category}", content_file, access_token)
-    wordpress_success = post_to_wordpress(f"Auto Post - {category}", content_file, wp_site_url, wp_username, wp_app_password)
+    # Generate content
+    content_file = save_html_content(category)
+    if not content_file:
+        message = f"**❌ Deployment failed:**\nFailed to generate content file."
+        send_telegram_message(tg_token, tg_chat_id, message)
+        return
 
-    # Send success/failure notification
-    if blogger_success and wordpress_success:
-        message = f"**✅ Deployment succeeded**\nCategory: `{category}`\nContent posted to Blogger and WordPress!"
+    # Post to Blogger
+    post_title = f"Auto Post - {category}"
+    blogger_result = post_to_blogger(blog_id, post_title, content_file, access_token)
+
+    # Post to WordPress
+    wordpress_result = post_to_wordpress(post_title, content_file, wp_site_url, wp_username, wp_app_password)
+
+    # Prepare Telegram message
+    if blogger_result and wordpress_result:
+        message = f"**✅ Deployment succeeded:**\n- Blogger: Success\n- WordPress: Success"
     else:
-        message = f"**❌ Deployment failed**\nCategory: `{category}`\nBlogger: {'Success' if blogger_success else 'Failed'}\nWordPress: {'Success' if wordpress_success else 'Failed'}"
+        message = f"**❌ Deployment failed:**\n- Blogger: {'Success' if blogger_result else 'Failed'}\n- WordPress: {'Success' if wordpress_result else 'Failed'}"
+
+    # Send Telegram message once
     send_telegram_message(tg_token, tg_chat_id, message)
 
 if __name__ == "__main__":
