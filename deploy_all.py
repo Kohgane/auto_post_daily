@@ -1,160 +1,195 @@
+# -*- coding: utf-8 -*-
+"""
+Auto Post Daily - 메인 실행 파일
+개선 버전: 주제 로테이션, 대량 크롤링, AI 이미지, 강화된 알림
+"""
 import os
-import requests
+import sys
+import time
+import logging
+from datetime import datetime
 from dotenv import load_dotenv
 
-def send_telegram_message(token, chat_id, message):
-    """
-    Send a notification message to a Telegram chat using a bot.
-    (1회만 호출되도록 개선)
-    """
-    url = f"https://api.telegram.org/bot{token}/sendMessage"
-    data = {"chat_id": chat_id, "text": message, "parse_mode": "Markdown"}
-    try:
-        response = requests.post(url, json=data)
-        if response.status_code == 200:
-            print("[INFO] Telegram message sent successfully.")
-        else:
-            print(f"[ERROR] Telegram message failed: HTTP {response.status_code}, {response.json()}")
-    except Exception as e:
-        print(f"[ERROR] Exception while sending Telegram message: {e}")
+# 로깅 설정
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s"
+)
+logger = logging.getLogger("deploy_all")
 
-def create_and_save_content(category):
-    """
-    Generates HTML content for the specified category and saves it to a file.
-    """
-    print(f"[INFO] Generating content for category '{category}'.")
-    try:
-        content = f"<html><body><h1>Post for {category}</h1><p>Generated content for {category}.</p></body></html>"
-        output_dir = "out"
-        os.makedirs(output_dir, exist_ok=True)
-        output_file = f"{output_dir}/post_{category}.html"
-        with open(output_file, "w", encoding="utf-8") as file:
-            file.write(content)
-        print(f"[INFO] Content saved to {output_file}.")
-        return output_file
-    except Exception as e:
-        print(f"[ERROR] Failed to create/save content: {e}")
-        return None
+# 프로젝트 루트 추가
+sys.path.insert(0, os. path.dirname(os.path.abspath(__file__)))
 
-def post_to_wordpress(title, content_path, site_url, username, app_password):
-    """
-    Posts content to WordPress using the REST API.
-    """
-    print("[INFO] Attempting to post to WordPress...")
-    if not site_url:
-        return False, "WordPress site URL is not defined. Check WP_SITE_URL in environment variables."
-
-    if not os.path.exists(content_path):
-        error_message = f"Content file not found at path: {content_path}"
-        print(f"[ERROR] {error_message}")
-        return False, error_message
-
-    wp_api_url = f"{site_url}/wp-json/wp/v2/posts"
-    headers = {"Content-Type": "application/json"}
-    try:
-        with open(content_path, "r", encoding="utf-8") as file:
-            content = file.read()
-        payload = {"title": title, "content": content, "status": "publish"}
-        response = requests.post(wp_api_url, headers=headers, json=payload, auth=(username, app_password))
-        if response.status_code == 201:
-            print("[INFO] WordPress post successful.")
-            return True, response.json()
-        else:
-            print(f"[ERROR] WordPress API Error: {response.json()}")
-            return False, response.json()
-    except Exception as e:
-        print(f"[ERROR] Exception during WordPress post: {e}")
-        return False, {"error": str(e)}
-
-def get_blogger_access_token(client_id, client_secret, refresh_token):
-    """
-    Uses the stored refresh token to get a new access token for Blogger API.
-    """
-    print("[INFO] Requesting Blogger access token from Google OAuth endpoint...")
-    url = "https://oauth2.googleapis.com/token"
-    data = {
-        "client_id": client_id,
-        "client_secret": client_secret,
-        "refresh_token": refresh_token,
-        "grant_type": "refresh_token"
-    }
-    try:
-        response = requests.post(url, data=data)
-        result = response.json()
-        if "access_token" in result:
-            print("[INFO] Obtained Blogger access token.")
-            return result["access_token"]
-        else:
-            print(f"[ERROR] Access token error: {result}")
-            return None
-    except Exception as e:
-        print(f"[ERROR] Exception while getting Blogger access token: {e}")
-        return None
-
-def post_to_blogger(title, content, blog_id, client_id, client_secret, refresh_token):
-    """
-    Posts content to Blogger. Handles OAuth2 refresh/access token grant.
-    """
-    print("[INFO] Attempting to post to Blogger...")
-
-    access_token = get_blogger_access_token(client_id, client_secret, refresh_token)
-    if not access_token:
-        return False, "Failed to retrieve Blogger access token. Check OAuth credentials."
-
-    url = f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts/"
-    headers = {"Authorization": f"Bearer {access_token}", "Content-Type": "application/json"}
-    data = {"title": title, "content": content}
-
-    try:
-        response = requests.post(url, json=data, headers=headers)
-        if response.status_code in (200, 201):
-            print("[INFO] Blogger post successful.")
-            return True, response.json()
-        else:
-            print(f"[ERROR] Blogger API Error: {response.json()}")
-            return False, response.json()
-    except Exception as e:
-        print(f"[ERROR] Exception while posting to Blogger: {e}")
-        return False, {"error": str(e)}
 
 def main():
     """
-    Main workflow including WordPress and Blogger posting with Telegram notifications.
+    메인 워크플로우
     """
+    start_time = time. time()
     load_dotenv()
-
-    # 환경변수 불러오기
-    wp_site_url = os.getenv("WP_SITE_URL")
-    wp_username = os.getenv("WP_USERNAME")
-    wp_app_password = os.getenv("WP_APP_PASSWORD")
-    blogger_blog_id = os.getenv("BLOGGER_BLOG_ID")
-    blogger_client_id = os.getenv("BLOGGER_CLIENT_ID")
-    blogger_client_secret = os.getenv("BLOGGER_CLIENT_SECRET")
-    blogger_refresh_token = os.getenv("BLOGGER_REFRESH_TOKEN")
-    telegram_token = os.getenv("TELEGRAM_BOT_TOKEN")
-    telegram_chat_id = os.getenv("TELEGRAM_CHAT_ID")
-
-    category = "auto"
-    content_file = create_and_save_content(category)
-
-    # WordPress Posting
-    wp_success, wp_response = post_to_wordpress(
-        "Test Title", content_file, wp_site_url, wp_username, wp_app_password
-    )
-
-    # Blogger Posting (OAuth2 Access Token 선 발급 → Bearer로 사용)
-    blogger_success, blogger_response = post_to_blogger(
-        "Test Title", f"<html>Generated content for Blogger ({category})</html>",
-        blogger_blog_id, blogger_client_id, blogger_client_secret, blogger_refresh_token
-    )
-
-    # 단일 Telegram Notification
-    message = (
-        f"Deployment Results:\n"
-        f"- WordPress: {'✅ Success' if wp_success else '❌ Failed - ' + str(wp_response)}\n"
-        f"- Blogger: {'✅ Success' if blogger_success else '❌ Failed - ' + str(blogger_response)}"
-    )
-    send_telegram_message(telegram_token, telegram_chat_id, message)
-
-if __name__ == "__main__":
-    main()
+    
+    # 결과 추적
+    results = {
+        "topic":  None,
+        "wordpress": {"success": False, "message": "", "url": None},
+        "blogger":  {"success": False, "message": "", "url": None},
+        "crawl_stats": {"articles":  0, "products": 0, "images": 0},
+        "ai_image_stats":  {"kling": 0, "dalle":  0, "placeholder": 0},
+        "error": None,
+        "duration":  0
+    }
+    
+    try:
+        # 1. 오늘의 주제 선택
+        from config.topics import get_today_topic, get_topic_metadata
+        
+        # 환경변수로 주제 오버라이드 가능
+        topic = os.getenv("CATEGORY", "").strip() or get_today_topic()
+        results["topic"] = topic
+        
+        topic_meta = get_topic_metadata(topic)
+        logger.info(f"📌 Today's topic: {topic}")
+        logger.info(f"📋 Metadata: {topic_meta}")
+        
+        # 2. 크롤링 수행
+        from crawler.enhanced_crawler import crawl_for_topic
+        
+        articles, products = crawl_for_topic(topic)
+        results["crawl_stats"]["articles"] = len(articles)
+        results["crawl_stats"]["products"] = len(products)
+        
+        # 이미지 수 계산
+        total_images = sum(len(a. get("images", [])) for a in articles)
+        results["crawl_stats"]["images"] = total_images
+        
+        logger.info(f"📊 Crawled:  {len(articles)} articles, {len(products)} products, {total_images} images")
+        
+        # 3. AI 이미지 생성 (본문용 5-6개)
+        from services.ai_image import generate_topic_images
+        
+        # 키워드 추출
+        keywords = []
+        for art in articles[: 6]: 
+            title = art.get("title", "")
+            if title: 
+                keywords.append(title. split()[0] if title. split() else topic)
+        
+        if len(keywords) < 5:
+            keywords. extend([topic] * (5 - len(keywords)))
+        
+        ai_images = generate_topic_images(topic, keywords, count=6)
+        logger.info(f"🎨 Generated {len(ai_images)} AI images")
+        
+        # 4. 콘텐츠 생성
+        from content.generators import build_post
+        
+        # 크롤링 데이터 통합
+        crawled_data = articles + products
+        
+        post_data = build_post(
+            category=topic,
+            cfg=None,
+            enrich=True
+        )
+        
+        if not post_data or not post_data.get("html"):
+            raise ValueError("Failed to generate post content")
+        
+        title = post_data. get("title", f"{topic. title()} Daily Update")
+        html_content = post_data. get("html", "")
+        
+        # AI 이미지 삽입
+        for i, img_url in enumerate(ai_images):
+            placeholder = f"https://via.placeholder.com"
+            if placeholder in html_content:
+                html_content = html_content.replace(placeholder, img_url, 1)
+        
+        logger.info(f"📝 Post generated: {title}")
+        
+        # 5. WordPress 포스팅
+        wp_site_url = os.getenv("WP_SITE_URL")
+        wp_username = os.getenv("WP_USERNAME")
+        wp_app_password = os. getenv("WP_APP_PASSWORD")
+        
+        if wp_site_url and wp_username and wp_app_password: 
+            try:
+                import requests
+                
+                wp_api_url = f"{wp_site_url. rstrip('/')}/wp-json/wp/v2/posts"
+                
+                wp_payload = {
+                    "title": title,
+                    "content": html_content,
+                    "status": os.getenv("WP_POST_STATUS", "publish"),
+                    "categories": [int(os.getenv("WP_CATEGORY_ID", "1"))]
+                }
+                
+                wp_resp = requests. post(
+                    wp_api_url,
+                    json=wp_payload,
+                    auth=(wp_username, wp_app_password),
+                    headers={"Content-Type": "application/json"},
+                    timeout=30
+                )
+                
+                if wp_resp.status_code in (200, 201):
+                    wp_data = wp_resp.json()
+                    results["wordpress"]["success"] = True
+                    results["wordpress"]["message"] = "Posted successfully"
+                    results["wordpress"]["url"] = wp_data.get("link")
+                    logger.info(f"✅ WordPress:  {results['wordpress']['url']}")
+                else: 
+                    results["wordpress"]["message"] = f"HTTP {wp_resp. status_code}:  {wp_resp. text[: 200]}"
+                    logger.error(f"❌ WordPress failed: {results['wordpress']['message']}")
+            except Exception as e: 
+                results["wordpress"]["message"] = str(e)
+                logger.error(f"❌ WordPress error: {e}")
+        else:
+            results["wordpress"]["message"] = "WordPress credentials not configured"
+            logger.warning("⚠️ WordPress:  Credentials missing")
+        
+        # 6. Blogger 포스팅
+        blogger_blog_id = os.getenv("BLOGGER_BLOG_ID")
+        blogger_client_id = os. getenv("BLOGGER_CLIENT_ID")
+        blogger_client_secret = os. getenv("BLOGGER_CLIENT_SECRET")
+        blogger_refresh_token = os. getenv("BLOGGER_REFRESH_TOKEN")
+        
+        if all([blogger_blog_id, blogger_client_id, blogger_client_secret, blogger_refresh_token]):
+            try: 
+                import requests
+                
+                # Access Token 획득
+                token_resp = requests.post(
+                    "https://oauth2.googleapis.com/token",
+                    data={
+                        "client_id": blogger_client_id,
+                        "client_secret": blogger_client_secret,
+                        "refresh_token": blogger_refresh_token,
+                        "grant_type":  "refresh_token"
+                    },
+                    timeout=10
+                )
+                
+                if token_resp.status_code == 200:
+                    access_token = token_resp.json().get("access_token")
+                    
+                    # 포스트 작성
+                    blogger_resp = requests.post(
+                        f"https://www.googleapis.com/blogger/v3/blogs/{blogger_blog_id}/posts/",
+                        headers={
+                            "Authorization": f"Bearer {access_token}",
+                            "Content-Type": "application/json"
+                        },
+                        json={
+                            "title": title,
+                            "content": html_content
+                        },
+                        timeout=30
+                    )
+                    
+                    if blogger_resp.status_code in (200, 201):
+                        blogger_data = blogger_resp.json()
+                        results["blogger"]["success"] = True
+                        results["blogger"]["message"] = "Posted successfully"
+                        results["blogger"]["url"] = blogger_data.get("url")
+                        
