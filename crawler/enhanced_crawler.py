@@ -4,7 +4,6 @@
 """
 import os
 import re
-import json
 import time
 import random
 import logging
@@ -15,9 +14,8 @@ from bs4 import BeautifulSoup
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 logger = logging.getLogger("enhanced_crawler")
-logger.setLevel(os.getenv("LOG_LEVEL", "INFO"))
 
-# 크롤링 설정
+# 설정
 MIN_CONTENT_LENGTH = int(os.getenv("CRAWL_MIN_CHARS", "1200"))
 REQUIRE_IMAGE = os.getenv("CRAWL_REQUIRE_IMAGE", "true").lower() == "true"
 MAX_PAGES = int(os. getenv("CRAWL_MAX_PAGES", "40"))
@@ -31,43 +29,27 @@ USER_AGENTS = [
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/119.0.0.0 Safari/537.36",
 ]
 
-# 제품 관련 패턴
-PRODUCT_PATTERNS = {
-    "price": [
-        r"\$[\d,]+\. ?\d*",
-        r"₩[\d,]+",
-        r"[\d,]+원",
-        r"USD\s*[\d,]+\. ?\d*",
-        r"[\d,]+\s*달러"
-    ],
-    "rating": [
-        r"(\d+\. ?\d*)\s*(? :out of|\/)\s*5",
-        r"★+",
-        r"(\d+\.?\d*)\s*점",
-        r"평점[:\s]*(\d+\.?\d*)"
-    ],
-    "review_count": [
-        r"(\d+[\d,]*)\s*(? :reviews?|리뷰)",
-        r"(\d+[\d,]*)\s*(?:ratings?|평가)"
-    ]
-}
+# 제품 가격 패턴
+PRICE_PATTERNS = [
+    r"\$[\d,]+\. ?\d*",
+    r"₩[\d,]+",
+    r"[\d,]+원",
+    r"USD\s*[\d,]+\. ?\d*",
+]
 
-# 제품 도메인 식별
+# 제품 도메인
 PRODUCT_DOMAINS = [
-    "amazon. com", "coupang.com", "musinsa.com", "ebay.com",
-    "bestbuy.com", "newegg.com", "walmart.com", "target.com",
-    "stockx.com", "goat.com", "nike.com", "adidas.com"
+    "amazon.com", "coupang.com", "musinsa.com", "ebay.com",
+    "bestbuy.com", "walmart.com", "stockx.com", "goat.com"
 ]
 
 
 class EnhancedCrawler: 
-    """
-    강화된 크롤러:  대량 크롤링 + 제품 스니펫 추출
-    """
+    """강화된 크롤러"""
     
     def __init__(self):
         self.session = requests.Session()
-        self.crawl_stats = {
+        self.stats = {
             "attempted":  0,
             "success": 0,
             "failed": 0,
@@ -80,82 +62,84 @@ class EnhancedCrawler:
             "User-Agent": random. choice(USER_AGENTS),
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
             "Accept-Language":  "en-US,en;q=0.9,ko;q=0.8",
-            "Accept-Encoding":  "gzip, deflate, br",
-            "Connection": "keep-alive",
         }
     
     def fetch_html(self, url:  str) -> Optional[str]: 
         """URL에서 HTML 가져오기"""
         try:
-            self.crawl_stats["attempted"] += 1
+            self.stats["attempted"] += 1
             resp = self.session. get(
-                url, 
-                headers=self._get_headers(), 
+                url,
+                headers=self._get_headers(),
                 timeout=REQUEST_TIMEOUT,
                 allow_redirects=True
             )
             resp.raise_for_status()
-            self.crawl_stats["success"] += 1
+            self.stats["success"] += 1
             return resp.text
         except Exception as e:
-            self.crawl_stats["failed"] += 1
+            self.stats["failed"] += 1
             logger.warning(f"Failed to fetch {url}: {e}")
             return None
     
-    def extract_article_content(self, html:  str, url: str) -> Dict:
+    def extract_article(self, html: str, url: str) -> Dict:
         """기사 콘텐츠 추출"""
         if not html:
             return {}
         
         soup = BeautifulSoup(html, "html.parser")
         
-        # 제목 추출
+        # 불필요한 요소 제거
+        for tag in soup.find_all(["script", "style", "nav", "footer", "header", "aside"]):
+            tag.decompose()
+        
+        # 제목
         title = None
-        for selector in ["h1", "title", ". article-title", ".post-title", "[itemprop='headline']"]:
-            tag = soup.select_one(selector)
+        for sel in ["h1", "title", ". article-title", ".post-title"]: 
+            tag = soup.select_one(sel)
             if tag: 
-                title = tag. get_text(strip=True)
+                title = tag. get_text(strip=True)[:200]
                 break
         
-        # 본문 추출 (여러 전략)
+        # 본문
         content = ""
-        for selector in ["article", ". article-content", ".post-content", ".entry-content", "main", ".content"]: 
-            container = soup.select_one(selector)
+        for sel in ["article", ". article-content", ".post-content", ".entry-content", "main"]:
+            container = soup.select_one(sel)
             if container: 
                 paragraphs = container. find_all("p")
-                content = " ".join(p.get_text(strip=True) for p in paragraphs if p.get_text(strip=True))
+                content = " ".join(p.get_text(strip=True) for p in paragraphs if len(p.get_text(strip=True)) > 30)
                 if len(content) >= MIN_CONTENT_LENGTH // 2:
                     break
         
-        # 본문이 부족하면 전체 p 태그 수집
+        # 본문이 부족하면 전체 p 태그
         if len(content) < MIN_CONTENT_LENGTH // 2:
-            all_paragraphs = soup.find_all("p")
-            content = " ".join(p.get_text(strip=True) for p in all_paragraphs if len(p.get_text(strip=True)) > 50)
+            all_p = soup.find_all("p")
+            content = " ".join(p.get_text(strip=True) for p in all_p if len(p.get_text(strip=True)) > 30)
         
         # 이미지 추출 (최대 6개)
         images = []
-        for img in soup.find_all("img", limit=10):
+        for img in soup.find_all("img", limit=15):
             src = img.get("src") or img.get("data-src") or img.get("data-lazy-src")
             if src:
                 if not src.startswith("http"):
                     src = urljoin(url, src)
                 if self._is_valid_image(src):
                     images. append(src)
-                    self.crawl_stats["images_found"] += 1
+                    self.stats["images_found"] += 1
                 if len(images) >= 6:
                     break
         
         # OG 이미지
         og_image = None
-        og_tag = soup.find("meta", property="og:image") or soup.find("meta", attrs={"name": "twitter:image"})
+        og_tag = soup.find("meta", property="og:image")
         if og_tag:
             og_image = og_tag.get("content")
         
         # 메타 설명
         description = ""
-        desc_tag = soup. find("meta", attrs={"name": "description"}) or soup.find("meta", property="og:description")
-        if desc_tag:
-            description = desc_tag. get("content", "")
+        desc_tag = soup. find("meta", attrs={"name": "description"})
+        if desc_tag: 
+            description = desc_tag.get("content", "")[:300]
         
         return {
             "url": url,
@@ -167,68 +151,45 @@ class EnhancedCrawler:
             "domain": urlparse(url).netloc
         }
     
-    def extract_product_snippet(self, html:  str, url: str) -> Optional[Dict]:
-        """제품 스니펫 추출 (가격, 평점, 리뷰 수, 이미지)"""
+    def extract_product(self, html: str, url: str) -> Optional[Dict]:
+        """제품 정보 추출"""
         if not html:
             return None
         
         soup = BeautifulSoup(html, "html.parser")
         domain = urlparse(url).netloc.lower()
-        
-        # 제품 도메인 확인
-        is_product_domain = any(pd in domain for pd in PRODUCT_DOMAINS)
+        is_product_site = any(pd in domain for pd in PRODUCT_DOMAINS)
         
         product = {
-            "url":  url,
+            "url": url,
             "domain": domain,
             "title": None,
             "price": None,
-            "currency": None,
+            "image": None,
+            "buy_link": url if is_product_site else None,
             "rating": None,
-            "review_count": None,
-            "image":  None,
-            "buy_link": url if is_product_domain else None,
-            "pros": [],
-            "cons": []
+            "review_snippet": None
         }
         
         # 제목
-        for selector in ["h1", ". product-title", "[data-testid='product-title']", "#productTitle"]:
-            tag = soup.select_one(selector)
+        for sel in ["h1", ". product-title", "#productTitle", "[data-testid='product-title']"]:
+            tag = soup.select_one(sel)
             if tag: 
                 product["title"] = tag.get_text(strip=True)[:200]
                 break
         
-        # 가격 추출
-        price_text = soup.get_text()
-        for pattern in PRODUCT_PATTERNS["price"]:
-            match = re.search(pattern, price_text)
-            if match: 
-                product["price"] = match.group()
-                if "$" in product["price"] or "USD" in product["price"]:
-                    product["currency"] = "USD"
-                elif "₩" in product["price"] or "원" in product["price"]: 
-                    product["currency"] = "KRW"
-                break
-        
-        # 평점 추출
-        for pattern in PRODUCT_PATTERNS["rating"]: 
-            match = re.search(pattern, price_text)
-            if match: 
-                product["rating"] = match.group(1) if match.groups() else match.group()
-                break
-        
-        # 리뷰 수 추출
-        for pattern in PRODUCT_PATTERNS["review_count"]:
-            match = re.search(pattern, price_text)
+        # 가격
+        page_text = soup.get_text()
+        for pattern in PRICE_PATTERNS:
+            match = re.search(pattern, page_text)
             if match:
-                product["review_count"] = match.group(1) if match.groups() else match.group()
+                product["price"] = match. group()
                 break
         
-        # 제품 이미지
-        for selector in [".product-image img", "#main-image", "[data-testid='product-image']", ".gallery img"]:
-            img = soup.select_one(selector)
-            if img:
+        # 이미지
+        for sel in [".product-image img", "#main-image", "[data-testid='product-image'] img", ".gallery img"]:
+            img = soup.select_one(sel)
+            if img: 
                 src = img.get("src") or img.get("data-src")
                 if src: 
                     product["image"] = urljoin(url, src) if not src.startswith("http") else src
@@ -236,151 +197,77 @@ class EnhancedCrawler:
         
         # OG 이미지 폴백
         if not product["image"]:
-            og_img = soup.find("meta", property="og:image")
-            if og_img:
-                product["image"] = og_img.get("content")
+            og = soup.find("meta", property="og:image")
+            if og: 
+                product["image"] = og.get("content")
         
-        # 장단점 추출 (리뷰 섹션에서)
-        for selector in [".pros", ".advantages", "[data-testid='pros']"]:
-            container = soup.select_one(selector)
-            if container:
-                product["pros"] = [li.get_text(strip=True) for li in container.find_all("li")][: 5]
+        # 리뷰 스니펫
+        for sel in [".review-text", ".customer-review", "[data-testid='review']"]:
+            review = soup.select_one(sel)
+            if review:
+                product["review_snippet"] = review.get_text(strip=True)[:200]
                 break
         
-        for selector in [".cons", ".disadvantages", "[data-testid='cons']"]: 
-            container = soup. select_one(selector)
-            if container:
-                product["cons"] = [li.get_text(strip=True) for li in container.find_all("li")][:5]
-                break
-        
-        if product["title"] or product["price"]:
-            self. crawl_stats["products_found"] += 1
+        if product["title"] or product["price"]: 
+            self.stats["products_found"] += 1
             return product
         
         return None
     
     def _is_valid_image(self, src: str) -> bool:
-        """유효한 이미지 URL인지 확인"""
+        """유효한 이미지인지 확인"""
         if not src:
             return False
-        # 작은 아이콘/로고 제외
-        exclude_patterns = ["logo", "icon", "avatar", "sprite", "1x1", "pixel", "tracking"]
-        return not any(p in src.lower() for p in exclude_patterns)
+        exclude = ["logo", "icon", "avatar", "sprite", "1x1", "pixel", "tracking", "badge"]
+        return not any(p in src. lower() for p in exclude)
     
-    def crawl_sources(self, urls: List[str]) -> Tuple[List[Dict], List[Dict]]: 
-        """
-        여러 소스 동시 크롤링
-        Returns:  (articles, products)
-        """
+    def crawl_urls(self, urls:  List[str]) -> Tuple[List[Dict], List[Dict]]:
+        """여러 URL 크롤링"""
         articles = []
         products = []
         
         with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
-            future_to_url = {executor.submit(self. fetch_html, url): url for url in urls[: MAX_PAGES]}
+            futures = {executor.submit(self. fetch_html, url): url for url in urls[: MAX_PAGES]}
             
-            for future in as_completed(future_to_url):
-                url = future_to_url[future]
-                try: 
+            for future in as_completed(futures):
+                url = futures[future]
+                try:
                     html = future.result()
                     if html:
-                        # 기사 콘텐츠 추출
-                        article = self. extract_article_content(html, url)
-                        if article. get("text") and len(article["text"]) >= MIN_CONTENT_LENGTH // 2:
+                        # 기사 추출
+                        article = self.extract_article(html, url)
+                        if article. get("text") and len(article["text"]) >= MIN_CONTENT_LENGTH // 3:
                             articles.append(article)
                         
-                        # 제품 스니펫 추출
-                        product = self.extract_product_snippet(html, url)
-                        if product:
+                        # 제품 추출
+                        product = self. extract_product(html, url)
+                        if product: 
                             products.append(product)
                         
-                        # Rate limiting
-                        time. sleep(random.uniform(0.5, 1.5))
+                        time.sleep(random. uniform(0.3, 0.8))
                 except Exception as e: 
                     logger. error(f"Error processing {url}: {e}")
         
+        logger.info(f"Crawled:  {len(articles)} articles, {len(products)} products")
         return articles, products
     
-    def discover_links(self, base_url: str, html: str, max_links: int = 20) -> List[str]:
-        """페이지에서 추가 링크 발견"""
-        if not html:
-            return []
-        
-        soup = BeautifulSoup(html, "html.parser")
-        base_domain = urlparse(base_url).netloc
-        links = []
-        
-        for a in soup.find_all("a", href=True):
-            href = a["href"]
-            if not href. startswith("http"):
-                href = urljoin(base_url, href)
-            
-            parsed = urlparse(href)
-            # 같은 도메인 또는 허용된 도메인만
-            if parsed.netloc == base_domain or any(pd in parsed. netloc for pd in PRODUCT_DOMAINS):
-                if href not in links and "/tag/" not in href and "/category/" not in href: 
-                    links. append(href)
-            
-            if len(links) >= max_links: 
-                break
-        
-        return links
-    
-    def deep_crawl(self, seed_urls: List[str], depth: int = 2) -> Tuple[List[Dict], List[Dict]]:
-        """
-        깊이 기반 크롤링 (더 많은 콘텐츠 수집)
-        """
-        all_urls = set(seed_urls)
-        visited = set()
-        all_articles = []
-        all_products = []
-        
-        for d in range(depth):
-            current_batch = list(all_urls - visited)[:MAX_PAGES // depth]
-            
-            for url in current_batch:
-                if url in visited:
-                    continue
-                visited.add(url)
-                
-                html = self.fetch_html(url)
-                if html:
-                    # 콘텐츠 추출
-                    article = self. extract_article_content(html, url)
-                    if article.get("text") and len(article["text"]) >= MIN_CONTENT_LENGTH // 2:
-                        all_articles.append(article)
-                    
-                    product = self.extract_product_snippet(html, url)
-                    if product: 
-                        all_products.append(product)
-                    
-                    # 추가 링크 발견
-                    if d < depth - 1:
-                        new_links = self.discover_links(url, html)
-                        all_urls.update(new_links)
-                    
-                    time. sleep(random.uniform(0.3, 1.0))
-                
-                if len(all_articles) >= MAX_PAGES: 
-                    break
-        
-        logger.info(f"Deep crawl stats: {self.crawl_stats}")
-        return all_articles, all_products
-    
     def get_stats(self) -> Dict:
-        """크롤링 통계 반환"""
-        return self.crawl_stats
+        return self.stats
 
 
 def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
-    """
-    주제에 맞는 크롤링 수행
-    """
-    from config. topics import get_topic_sources
+    """주제별 크롤링 수행"""
+    try:
+        from config. topics import get_topic_sources
+        sources = get_topic_sources(topic)
+    except ImportError: 
+        sources = [
+            "https://news.google.com/",
+            "https://www.reddit.com/",
+        ]
     
-    sources = get_topic_sources(topic)
     crawler = EnhancedCrawler()
+    articles, products = crawler.crawl_urls(sources)
     
-    articles, products = crawler.deep_crawl(sources, depth=2)
-    
-    logger.info(f"[{topic}] Crawled {len(articles)} articles, {len(products)} products")
+    logger.info(f"[{topic}] Crawl stats: {crawler.get_stats()}")
     return articles, products
