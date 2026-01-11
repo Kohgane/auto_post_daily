@@ -40,12 +40,12 @@ def get_today_topic() -> str:
 def crawl_content(topic: str):
     """크롤링 수행"""
     try:
-        from crawler. enhanced_crawler import crawl_for_topic
+        from crawler.enhanced_crawler import crawl_for_topic
         articles, products = crawl_for_topic(topic)
         logger.info(f"Crawled {len(articles)} articles, {len(products)} products")
         return articles, products
     except Exception as e: 
-        logger.warning(f"Crawling failed:  {e}")
+        logger.warning(f"Crawling failed: {e}")
         return [], []
 
 
