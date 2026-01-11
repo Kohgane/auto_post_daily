@@ -107,13 +107,14 @@ def download_video(url: str, output_path: str, service: str) -> bool:
 
 
 # ============================================================
-# Pollo AI Client
+# Pollo AI Client (Failover 지원)
 # ============================================================
 
 class PolloAIClient:
-    """Pollo AI API Client"""
+    """Pollo AI API Client with model failover"""
     
-    AVAILABLE_MODELS = [
+    # 기본 모델 리스트 (환경변수로 오버라이드 가능)
+    DEFAULT_MODELS = [
         "kling/kling-v2-6",
         "luma/luma-ray-2-0",
         "minimax/minimax-hailuo-2.3",
@@ -124,105 +125,161 @@ class PolloAIClient:
     def __init__(self):
         self.api_key = Config.POLLO_API_KEY
         self.base_url = Config.POLLO_BASE_URL
-        self.model = Config.POLLO_MODEL
         
+        # 환경변수에서 모델 리스트 가져오기 (쉼표로 구분)
+        # 예:  POLLO_MODELS="kling/kling-v2-6,luma/luma-ray-2-0,pollo/pollo-v1-5"
+        models_env = os. getenv("POLLO_MODELS", "")
+        if models_env: 
+            self.models = [m.strip() for m in models_env. split(",") if m.strip()]
+            print(f"[POLLO] Using custom models: {self. models}")
+        else:
+            self. models = self.DEFAULT_MODELS
+            print(f"[POLLO] Using default models: {len(self.models)} available")
+    
     @property
-    def headers(self) -> Dict[str, str]:
+    def headers(self) -> Dict[str, str]: 
         return {
-            "Authorization": f"Bearer {self.api_key}",
+            "Authorization": f"Bearer {self. api_key}",
             "Content-Type": "application/json"
         }
     
     def generate(self, prompt: str, output_path: str) -> bool:
-        """Generate video with Pollo AI"""
+        """Generate video with Pollo AI - tries all models until one succeeds"""
         if not self.api_key:
             print("[POLLO] API key not configured")
             return False
         
-        print(f"[POLLO] Using model: {self. model}")
-        print(f"[POLLO] Prompt: {prompt[: 100]}...")
+        print(f"[POLLO] Prompt: {prompt[:100]}...")
+        print(f"[POLLO] Will try {len(self.models)} models in order")
         
-        # Try configured model first, then fallback to others
-        models_to_try = [self.model] + [m for m in self. AVAILABLE_MODELS if m != self. model]
-        
-        for model in models_to_try: 
-            try: 
-                endpoint = f"{self. base_url}/generation/{model}"
-                print(f"[POLLO] Trying:  {endpoint}")
+        for i, model in enumerate(self.models, 1):
+            print(f"\n[POLLO] [{i}/{len(self.models)}] Trying model: {model}")
+            
+            try:
+                endpoint = f"{self.base_url}/generation/{model}"
                 
                 response = requests.post(
                     endpoint,
-                    headers=self. headers,
+                    headers=self.headers,
                     json={
-                        "prompt": prompt,
+                        "prompt":  prompt,
                         "duration": Config.VIDEO_DURATION,
-                        "aspect_ratio": Config.VIDEO_ASPECT_RATIO,
-                        "resolution":  Config.VIDEO_RESOLUTION
+                        "aspect_ratio": Config. VIDEO_ASPECT_RATIO,
+                        "resolution": Config.VIDEO_RESOLUTION
                     },
                     timeout=60
                 )
                 
-                if response.status_code == 200:
+                if response. status_code == 200:
                     result = response.json()
-                    print(f"[POLLO] Response: {result}")
+                    print(f"[POLLO] ✓ {model} accepted request")
                     
                     # Handle async task
-                    task_id = result. get("task_id") or result.get("id") or result.get("data", {}).get("task_id")
-                    if task_id:
-                        return self._wait_for_task(task_id, model, output_path)
+                    task_id = (
+                        result.get("task_id") or 
+                        result.get("id") or 
+                        result.get("data", {}).get("task_id")
+                    )
+                    if task_id: 
+                        success = self._wait_for_task(task_id, model, output_path)
+                        if success: 
+                            print(f"[POLLO] ✓ Success with model:  {model}")
+                            return True
+                        else:
+                            print(f"[POLLO] ✗ Task failed for {model}, trying next...")
+                            continue
                     
-                    # Handle direct video URL
-                    video_url = result. get("video_url") or result.get("url") or result.get("output")
+                    # Direct video URL
+                    video_url = (
+                        result. get("video_url") or 
+                        result. get("url") or 
+                        result.get("output")
+                    )
                     if video_url:
-                        return download_video(video_url, output_path, "POLLO")
+                        if download_video(video_url, output_path, "POLLO"):
+                            print(f"[POLLO] ✓ Success with model: {model}")
+                            return True
                 
                 elif response.status_code == 404:
-                    print(f"[POLLO] Model not found: {model}")
-                    continue
+                    print(f"[POLLO] ✗ Model not found: {model}")
+                elif response.status_code == 402:
+                    print(f"[POLLO] ✗ Insufficient credits for:  {model}")
+                elif response.status_code == 429:
+                    print(f"[POLLO] ✗ Rate limited on: {model}")
+                    time.sleep(5)  # 잠시 대기 후 다음 모델
                 else:
-                    print(f"[POLLO] Error {response.status_code}: {response.text[: 200]}")
+                    print(f"[POLLO] ✗ {model} returned {response.status_code}")
                     
-            except requests.exceptions.ConnectionError as e:
-                print(f"[POLLO] Connection error for {model}: {e}")
-                continue
+            except requests.exceptions.ConnectionError:
+                print(f"[POLLO] ✗ Connection error for {model}")
+            except requests.exceptions. Timeout:
+                print(f"[POLLO] ✗ Timeout for {model}")
             except Exception as e:
-                print(f"[POLLO] Error with {model}: {e}")
-                continue
+                print(f"[POLLO] ✗ Error with {model}: {type(e).__name__}: {e}")
         
-        print("[POLLO] All models failed")
+        print(f"\n[POLLO] All {len(self.models)} models failed")
         return False
     
-    def _wait_for_task(self, task_id: str, model: str, output_path: str) -> bool:
+    def _wait_for_task(self, task_id: str, model:  str, output_path: str) -> bool:
         """Wait for async task to complete"""
         print(f"[POLLO] Waiting for task:  {task_id}")
         
-        status_url = f"{self.base_url}/generation/{model}/status/{task_id}"
-        max_wait = 600
-        start = time.time()
+        # 상태 체크 URL 패턴들 시도
+        status_urls = [
+            f"{self. base_url}/generation/{model}/status/{task_id}",
+            f"{self.base_url}/generation/status/{task_id}",
+            f"{self.base_url}/status/{task_id}",
+            f"{self.base_url}/task/{task_id}",
+        ]
         
-        while time.time() - start < max_wait: 
-            try:
-                response = requests.get(status_url, headers=self.headers, timeout=30)
-                
-                if response.status_code == 200:
-                    data = response.json()
-                    status = data.get("status", "").lower()
+        max_wait = 600  # 10분
+        start = time.time()
+        poll_interval = 10
+        
+        while time.time() - start < max_wait:
+            for status_url in status_urls:
+                try:
+                    response = requests.get(
+                        status_url, 
+                        headers=self.headers, 
+                        timeout=30
+                    )
                     
-                    print(f"[POLLO] Status: {status} ({int(time.time() - start)}s)")
-                    
-                    if status in ["completed", "success", "done", "finished"]:
-                        video_url = data. get("video_url") or data.get("url") or data.get("output")
-                        if video_url:
-                            return download_video(video_url, output_path, "POLLO")
-                    
-                    if status in ["failed", "error"]:
-                        print(f"[POLLO] Task failed: {data.get('error', 'Unknown')}")
-                        return False
+                    if response.status_code == 200:
+                        data = response.json()
+                        status = str(data.get("status", "")).lower()
+                        progress = data.get("progress", "")
                         
-            except Exception as e:
-                print(f"[POLLO] Poll error: {e}")
+                        elapsed = int(time.time() - start)
+                        print(f"[POLLO] Status: {status} {progress} ({elapsed}s)")
+                        
+                        if status in ["completed", "success", "done", "finished", "ready"]:
+                            video_url = (
+                                data. get("video_url") or 
+                                data.get("url") or 
+                                data.get("output") or
+                                data.get("result", {}).get("url")
+                            )
+                            if video_url:
+                                return download_video(video_url, output_path, "POLLO")
+                            print("[POLLO] Completed but no video URL found")
+                            return False
+                        
+                        if status in ["failed", "error", "cancelled"]:
+                            error = data.get("error") or data.get("message") or "Unknown error"
+                            print(f"[POLLO] Task failed: {error}")
+                            return False
+                        
+                        # 유효한 응답 받았으면 이 URL 사용
+                        break
+                        
+                    elif response.status_code == 404:
+                        continue  # 다른 URL 시도
+                        
+                except Exception as e: 
+                    continue  # 다른 URL 시도
             
-            time.sleep(10)
+            time.sleep(poll_interval)
         
         print("[POLLO] Timeout waiting for task")
         return False
