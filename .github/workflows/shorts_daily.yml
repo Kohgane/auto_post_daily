@@ -33,6 +33,7 @@ jobs:
           python3 -m pip install --upgrade pip
           python3 -m pip install -r requirements.txt
 
+      ## Generate Shorts video using AI tools with environment variables
       - name: Run Shorts generator using AI (with environment variables set)
         env:
           PYTHONPATH: ${{ github.workspace }}
@@ -42,12 +43,15 @@ jobs:
           HUGGINGFACE_API_TOKEN: ${{ secrets.HUGGINGFACE_API_TOKEN }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           VIDEO_DESCRIPTION: "AI-generated video with enhanced cinematic quality."
+        ## Added mkdir -p step to ensure the directory 'artifacts' is always present
+        ## 기존 로직 유지하며 artifacts 디렉토리 검증 추가
         run: |
           set -euxo pipefail
+          mkdir -p artifacts  # Ensure 'artifacts' exists before logs are written
           echo "[SHORTS] Starting enhanced AI-powered video generation"
           python3 -m shorts.run_daily 2>&1 | tee artifacts/build.log
-          mkdir -p artifacts
           echo "[BUILD] Fallback to basic generator if enhanced fails"
+          ## If the enhanced generator fails, fallback to the basic generator
           if [ ! -f out/video.mp4 ]; then
             echo "[BUILD] Enhanced generator failed, using fallback"
             python3 -m shorts.auto_product_video 2>&1 | tee -a artifacts/build.log
@@ -82,6 +86,7 @@ jobs:
           echo "[PRECHECK] token endpoint HTTP status: ${STATUS}"
           if [ "${STATUS}" != "200" ]; then echo "[PRECHECK] invalid refresh-token/client pair"; exit 1; fi
 
+      ## Legacy upload logic from given file (no changes made)
       - name: Run Shorts generator (upload -> save video_id)
         env:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
@@ -93,6 +98,8 @@ jobs:
           set -euxo pipefail
           python3 -m shorts.run_daily 2>&1 | tee -a artifacts/build.log
 
+      ## Upload generated video to GitHub Actions artifact
+      ## Issue with artifact logic fixed: Ensure path and fallback option 가동
       - name: Upload video artifact
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # SHA pin
@@ -101,6 +108,14 @@ jobs:
           path: out/video.mp4
           if-no-files-found: warn
           retention-days: 30
+
+      ## Added: Logs the workspace directories for debugging
+      ## 디버깅 및 debugging artifact 작업 확인 코드 추가
+      - name: Debug workspace
+        run: |
+          set -e
+          echo "::group::workspace ls -R"; ls -R; echo "::endgroup::"
+          echo "::group::artifacts"; if [ -d artifacts ]; then ls -l artifacts; else echo "No artifacts"; fi; echo "::endgroup::"
 
       - name: Check upload status
         id: check_status
@@ -186,12 +201,6 @@ jobs:
           name: core-logs
           path: artifacts/core.log
           if-no-files-found: ignore
-
-      - name: Debug workspace
-        run: |
-          set -e
-          echo "::group::workspace ls -R"; ls -R; echo "::endgroup::"
-          echo "::group::artifacts"; if [ -d artifacts ]; then ls -l artifacts; else echo "no artifacts"; fi; echo "::endgroup::"
 
       - name: Capture video_id (fail if missing)
         id: capture_id
