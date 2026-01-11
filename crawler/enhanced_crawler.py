@@ -17,7 +17,7 @@ logger = logging.getLogger("enhanced_crawler")
 
 # 설정
 MIN_CONTENT_LENGTH = int(os.getenv("CRAWL_MIN_CHARS", "1200"))
-MAX_PAGES = int(os. getenv("CRAWL_MAX_PAGES", "40"))
+MAX_PAGES = int(os.getenv("CRAWL_MAX_PAGES", "40"))
 REQUEST_TIMEOUT = 15
 MAX_WORKERS = 5
 
@@ -67,7 +67,7 @@ class EnhancedCrawler:
         """URL에서 HTML 가져오기"""
         try:
             self.stats["attempted"] += 1
-            resp = self.session. get(
+            resp = self.session.get(
                 url,
                 headers=self._get_headers(),
                 timeout=REQUEST_TIMEOUT,
@@ -98,7 +98,7 @@ class EnhancedCrawler:
             for sel in ["h1", "title"]:
                 tag = soup.find(sel)
                 if tag:
-                    title = tag. get_text(strip=True)[:200]
+                    title = tag.get_text(strip=True)[:200]
                     break
             
             # 본문 추출 - find 메서드 사용 (CSS 셀렉터 대신)
@@ -114,7 +114,7 @@ class EnhancedCrawler:
                 container = soup.body if soup.body else soup
             
             if container:
-                paragraphs = container. find_all("p")
+                paragraphs = container.find_all("p")
                 content = " ".join(
                     p.get_text(strip=True) 
                     for p in paragraphs 
@@ -129,7 +129,7 @@ class EnhancedCrawler:
                     if not src.startswith("http"):
                         src = urljoin(url, src)
                     if self._is_valid_image(src):
-                        images. append(src)
+                        images.append(src)
                         self.stats["images_found"] += 1
                     if len(images) >= 6:
                         break
@@ -138,11 +138,11 @@ class EnhancedCrawler:
             og_image = None
             og_tag = soup.find("meta", property="og:image")
             if og_tag: 
-                og_image = og_tag. get("content")
+                og_image = og_tag.get("content")
             
             # 메타 설명
             description = ""
-            desc_tag = soup. find("meta", attrs={"name": "description"})
+            desc_tag = soup.find("meta", attrs={"name": "description"})
             if desc_tag: 
                 description = desc_tag.get("content", "")[:300]
             
@@ -181,7 +181,7 @@ class EnhancedCrawler:
             }
             
             # 제목
-            h1 = soup. find("h1")
+            h1 = soup.find("h1")
             if h1:
                 product["title"] = h1.get_text(strip=True)[:200]
             
@@ -190,7 +190,7 @@ class EnhancedCrawler:
             for pattern in PRICE_PATTERNS:
                 match = re.search(pattern, page_text)
                 if match: 
-                    product["price"] = match. group()
+                    product["price"] = match.group()
                     break
             
             # 이미지
@@ -223,13 +223,13 @@ class EnhancedCrawler:
         src_lower = src.lower()
         return not any(p in src_lower for p in exclude)
     
-    def crawl_urls(self, urls:  List[str]) -> Tuple[List[Dict], List[Dict]]:
+    def crawl_urls(self, urls: List[str]) -> Tuple[List[Dict], List[Dict]]:
         """여러 URL 크롤링"""
         articles = []
         products = []
         
         with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
-            futures = {executor.submit(self. fetch_html, url): url for url in urls[: MAX_PAGES]}
+            futures = {executor.submit(self.fetch_html, url): url for url in urls[:MAX_PAGES]}
             
             for future in as_completed(futures):
                 url = futures[future]
@@ -238,19 +238,19 @@ class EnhancedCrawler:
                     if html:
                         # 기사 추출
                         article = self.extract_article(html, url)
-                        if article. get("text") and len(article["text"]) >= 100:
+                        if article.get("text") and len(article["text"]) >= 100:
                             articles.append(article)
                         
                         # 제품 추출
                         product = self.extract_product(html, url)
                         if product: 
-                            products. append(product)
+                            products.append(product)
                         
-                        time.sleep(random. uniform(0.3, 0.8))
+                        time.sleep(random.uniform(0.3, 0.8))
                 except Exception as e: 
                     logger.error(f"Error processing {url}: {e}")
         
-        logger.info(f"Crawled:  {len(articles)} articles, {len(products)} products")
+        logger.info(f"Crawled: {len(articles)} articles, {len(products)} products")
         return articles, products
     
     def get_stats(self) -> Dict:
@@ -260,13 +260,13 @@ class EnhancedCrawler:
 def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
     """주제별 크롤링 수행"""
     try:
-        from config. topics import get_topic_sources
+        from config.topics import get_topic_sources
         sources = get_topic_sources(topic)
     except ImportError: 
         # 폴백 소스
         sources = [
-            "https://news. ycombinator.com/",
-            "https://www.reddit.com/r/technology/. json",
+            "https://news.ycombinator.com/",
+            "https://www.reddit.com/r/technology/.json",
         ]
     
     crawler = EnhancedCrawler()
