@@ -120,6 +120,18 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+      - name: Validate API Keys for Debugging
+        run: |
+          set -e
+          for key in RUNWAY_API_KEY KLINGAI_ACCESS_KEY KLINGAI_SECRET_KEY HUGGINGFACE_API_TOKEN OPENAI_API_KEY; do
+            value=$(printenv $key || echo "MISSING")
+            if [ "$value" = "MISSING" ]; then
+              echo "[DEBUG] $key is missing."; 
+            else
+              echo "[DEBUG] $key is present."; 
+            fi
+          done
+
       ## Added: Logs the workspace directories for debugging
       ## 디버깅 및 debugging artifact 작업 확인 코드 추가
       - name: Debug workspace
