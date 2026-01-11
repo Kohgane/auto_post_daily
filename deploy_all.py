@@ -2,6 +2,7 @@ import os
 import requests
 from dotenv import load_dotenv
 
+# Telegram 호출 로직 수정: 단 1번만 호출되도록 개선
 
 def send_telegram_message(token, chat_id, message):
     """
@@ -48,131 +49,92 @@ def post_to_wordpress(title, content_path, site_url, username, app_password):
         print(f"[ERROR] {error_message}")
         return False, error_message
 
-    # Read content from file
     try:
         with open(content_path, "r", encoding="utf-8") as file:
             content = file.read()
     except Exception as e:
-        error_message = f"Failed to read content file: {e}"
-        print(f"[ERROR] {error_message}")
-        return False, error_message
+        print(f"[ERROR] {e}")
+        return False, f"Failed to read content file: {e}"
 
-    # REST API details
-    url = f"{site_url}/wp-json/wp/v2/posts"
+    wp_api_url = f"{site_url}/wp-json/wp/v2/posts"
     headers = {"Content-Type": "application/json"}
-    data = {
+    payload = {
         "title": title,
         "content": content,
         "status": "publish",
-        "categories": []  # Optional: You can fill this in with category IDs if needed
+        "categories": []  # Add necessary category IDs here
     }
     try:
-        response = requests.post(url, headers=headers, json=data, auth=(username, app_password))
+        response = requests.post(wp_api_url, headers=headers, json=payload, auth=(username, app_password))
         if response.status_code == 201:
             print("[INFO] WordPress post successful.")
             return True, response.json()
         else:
-            error_message = f"WordPress REST API Error: HTTP {response.status_code}, {response.json()}"
-            print(f"[ERROR] {error_message}")
-            return False, error_message
+            print(f"[ERROR] WordPress API Error: {response.json()}")
+            return False, response.json()
     except Exception as e:
-        error_message = f"WordPress REST API Exception: {e}"
-        print(f"[ERROR] {error_message}")
-        return False, error_message
+        print(f"[ERROR] Exception during WordPress post: {e}")
+        return False, str(e)
 
 
-def post_to_blogger(title, content, blog_id, client_id, client_secret, refresh_token):
+def post_to_blogger(title, content, blog_id, access_token):
     """
-    Posts HTML content to Blogger using the Blogger API.
+    Posts content to a Blogger site using the Blogger API.
     """
     print("[INFO] Attempting to post to Blogger...")
     url = f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts/"
-    headers = {"Authorization": f"Bearer {refresh_token}"}
+    headers = {
+        "Authorization": f"Bearer {access_token}",
+        "Content-Type": "application/json",
+    }
     data = {
+        "kind": "blogger#post",
+        "blog": {"id": blog_id},
         "title": title,
-        "content": content,
-        "isDraft": False,
+        "content": content
     }
     try:
-        response = requests.post(url, headers=headers, json=data)
+        response = requests.post(url, json=data, headers=headers)
         if response.status_code == 200:
             print("[INFO] Blogger post successful.")
             return True, response.json()
         else:
-            error_message = f"Blogger API Error: HTTP {response.status_code}, {response.json()}"
-            print(f"[ERROR] {error_message}")
-            return False, error_message
+            print(f"[ERROR] Blogger API Error: {response.json()}")
+            return False, response.json()
     except Exception as e:
-        error_message = f"Blogger API Exception: {e}"
-        print(f"[ERROR] {error_message}")
-        return False, error_message
+        print(f"[ERROR] Exception while posting to Blogger: {e}")
+        return False, {"error": str(e)}
 
 
 def main():
     """
-    Main deployment workflow with environment variable validation,
-    content generation, posting logic, and Telegram notification.
+    Main workflow with WordPress and Blogger posting along with Telegram notifications.
     """
-    # Load environment variables from .env file
     load_dotenv()
 
-    category = "auto"
-
-    # Load required environment variables
     wp_site_url = os.getenv("WP_SITE_URL")
     wp_username = os.getenv("WP_USERNAME")
     wp_app_password = os.getenv("WP_APP_PASSWORD")
-    blogger_blog_id = os.getenv("BLOGGER_BLOG_ID")
-    blogger_client_id = os.getenv("BLOGGER_CLIENT_ID")
-    blogger_client_secret = os.getenv("BLOGGER_CLIENT_SECRET")
-    blogger_refresh_token = os.getenv("BLOGGER_REFRESH_TOKEN")
+    blog_id = os.getenv("BLOGGER_BLOG_ID")
+    access_token = os.getenv("BLOGGER_REFRESH_TOKEN")
     tg_token = os.getenv("TELEGRAM_BOT_TOKEN")
     tg_chat_id = os.getenv("TELEGRAM_CHAT_ID")
 
-    # Step 1: Check for missing environment variables
-    required_vars = {
-        "WordPress Site URL": wp_site_url,
-        "WordPress Username": wp_username,
-        "WordPress Application Password": wp_app_password,
-        "Blogger Blog ID": blogger_blog_id,
-        "Telegram Bot Token": tg_token,
-        "Telegram Chat ID": tg_chat_id,
-    }
-    missing_vars = [var_name for var_name, value in required_vars.items() if not value]
-    if missing_vars:
-        error_message = f"Missing required environment variables: {', '.join(missing_vars)}"
-        print(f"[ERROR] {error_message}")
-        send_telegram_message(tg_token, tg_chat_id, f"**❌ Deployment failed:**\n{error_message}")
-        return
-
-    # Step 2: Generate and save content
+    category = "auto"
     content_file = create_and_save_content(category)
-    if not content_file:
-        send_telegram_message(tg_token, tg_chat_id, "**❌ Deployment failed:** Unable to generate content file.")
-        return
 
-    # Read the generated content for Blogger
-    try:
-        with open(content_file, "r", encoding="utf-8") as file:
-            blogger_content = file.read()
-    except Exception as e:
-        error_message = f"Failed to read content file for Blogger: {e}"
-        print(f"[ERROR] {error_message}")
-        return
+    # WordPress Posting
+    wp_success, wp_response = post_to_wordpress("Test Title", content_file, wp_site_url, wp_username, wp_app_password)
 
-    # Step 3: Post to WordPress
-    title = f"Test Post for {category}"
-    wp_success, wp_response = post_to_wordpress(title, content_file, wp_site_url, wp_username, wp_app_password)
+    # Blogger Posting
+    blogger_success, blogger_response = post_to_blogger("Test Title", "<p>Test Content</p>", blog_id, access_token)
 
-    # Step 4: Post to Blogger
-    blogger_success, blogger_response = post_to_blogger(
-        title, blogger_content, blogger_blog_id, blogger_client_id, blogger_client_secret, blogger_refresh_token
+    # Telegram Notification
+    message = (
+        f"Deployment Results:\n"
+        f"- WordPress: {'✅ Success' if wp_success else '❌ Failed'}\n"
+        f"- Blogger: {'✅ Success' if blogger_success else '❌ Failed'}"
     )
-
-    # Step 5: Send Telegram message with results
-    message = "**Deployment Results:**\n"
-    message += f"- WordPress: {'✅ Success' if wp_success else f'❌ Failed - {wp_response}'}\n"
-    message += f"- Blogger: {'✅ Success' if blogger_success else f'❌ Failed - {blogger_response}'}"
     send_telegram_message(tg_token, tg_chat_id, message)
 
 
