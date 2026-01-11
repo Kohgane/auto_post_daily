@@ -7,12 +7,13 @@ Integrated video generation with Kling AI 2.6 + Pollo AI
 
 import os
 import sys
+import time
 import requests
 from pathlib import Path
-from datetime import datetime
+from datetime import datetime, timedelta
 
 # Add project root to path
-sys.path.insert(0, str(Path(__file__).parent.parent))
+sys.path.insert(0, str(Path(__file__).parent. parent))
 
 
 def send_telegram_notification(message:  str, success: bool = True):
@@ -40,7 +41,7 @@ def send_telegram_notification(message:  str, success: bool = True):
 def generate_video_with_pollo(prompt: str, output_file: str) -> bool:
     """Generate video using Pollo AI"""
     api_key = os. getenv("POLLO_API_KEY")
-    if not api_key: 
+    if not api_key:
         print("[POLLO] API key not found")
         return False
     
@@ -49,14 +50,14 @@ def generate_video_with_pollo(prompt: str, output_file: str) -> bool:
         
         # Step 1: Create generation task
         response = requests.post(
-            "https://api.pollo. ai/v1/video/generate",
+            "https://api.pollo.ai/v1/video/generate",
             headers={
-                "Authorization":  f"Bearer {api_key}",
+                "Authorization": f"Bearer {api_key}",
                 "Content-Type": "application/json"
             },
             json={
                 "prompt": prompt,
-                "model":  "kling-2.6",
+                "model": "kling-2.6",
                 "duration": 10,
                 "aspect_ratio": "9:16",
                 "resolution": "1080p",
@@ -75,7 +76,6 @@ def generate_video_with_pollo(prompt: str, output_file: str) -> bool:
         print(f"[POLLO] Task created: {task_id}")
         
         # Step 2: Poll for completion
-        import time
         max_wait = 600  # 10 minutes
         start_time = time. time()
         
@@ -95,11 +95,11 @@ def generate_video_with_pollo(prompt: str, output_file: str) -> bool:
                 video_url = status_data.get("video_url")
                 if video_url: 
                     # Download video
-                    video_response = requests. get(video_url, timeout=120)
+                    video_response = requests.get(video_url, timeout=120)
                     video_response.raise_for_status()
                     
                     Path(output_file).parent.mkdir(parents=True, exist_ok=True)
-                    with open(output_file, 'wb') as f:
+                    with open(output_file,'wb') as f:
                         f.write(video_response.content)
                     
                     print(f"[POLLO] Video saved:  {output_file}")
@@ -109,7 +109,7 @@ def generate_video_with_pollo(prompt: str, output_file: str) -> bool:
                     return False
                     
             elif status in ["failed", "error"]:
-                print(f"[POLLO] Generation failed: {status_data. get('error', 'Unknown')}")
+                print(f"[POLLO] Generation failed: {status_data.get('error', 'Unknown')}")
                 return False
             
             time.sleep(15)
@@ -124,17 +124,20 @@ def generate_video_with_pollo(prompt: str, output_file: str) -> bool:
 
 def generate_video_with_kling(prompt: str, output_file: str) -> bool:
     """Generate video using Kling AI 2.6"""
-    import jwt
-    from datetime import datetime, timedelta
+    try:
+        import jwt
+    except ImportError: 
+        print("[KLING] PyJWT not installed, skipping")
+        return False
     
     access_key = os.getenv("KLINGAI_ACCESS_KEY")
-    secret_key = os.getenv("KLINGAI_SECRET_KEY")
+    secret_key = os. getenv("KLINGAI_SECRET_KEY")
     
     if not access_key or not secret_key:
         print("[KLING] API keys not found")
         return False
     
-    try: 
+    try:
         print("[KLING] Starting video generation...")
         
         # Generate JWT token
@@ -177,7 +180,6 @@ def generate_video_with_kling(prompt: str, output_file: str) -> bool:
         print(f"[KLING] Task created: {task_id}")
         
         # Step 2: Poll for completion
-        import time
         max_wait = 900  # 15 minutes (Kling can be slower)
         start_time = time.time()
         
@@ -280,14 +282,56 @@ def generate_video_with_runway(prompt: str, output_file: str) -> bool:
 
 
 def generate_video_fallback(product_info: dict, output_file: str) -> bool:
-    """Fallback:  Generate with FFmpeg"""
-    try:
-        print("[FALLBACK] Using FFmpeg generator...")
-        from shorts.auto_product_video import main as fallback_main
-        fallback_main()
-        return Path(output_file).exists()
-    except Exception as e:
-        print(f"[FALLBACK] Error: {e}")
+    """Fallback:  Generate with FFmpeg using cinematic renderer"""
+    try: 
+        print("[FALLBACK] Using FFmpeg cinematic generator...")
+        
+        from shorts.cinematic_renderer import (
+            generate_gradient_background,
+            create_cinematic_title_overlay,
+            render_scene_with_overlay,
+            concat_scenes
+        )
+        import tempfile
+        import subprocess
+        
+        duration = 15
+        
+        with tempfile.TemporaryDirectory() as tmp: 
+            tmp_path = Path(tmp)
+            
+            # Generate gradient background
+            bg_path = tmp_path / "bg. mp4"
+            generate_gradient_background(bg_path, duration, animation_type="rotating")
+            
+            # Create title overlay
+            title = product_info.get("product_name", "Featured Product")
+            subtitle = product_info. get("tagline", "Must Have Item")
+            
+            ass_path = tmp_path / "title.ass"
+            create_cinematic_title_overlay(title, subtitle, duration, ass_path)
+            
+            # Create silent audio track
+            audio_path = tmp_path / "silence.aac"
+            subprocess.run([
+                "ffmpeg", "-y", "-f", "lavfi",
+                "-i", "anullsrc=r=44100:cl=stereo",
+                "-t", str(duration),
+                "-c:a", "aac", "-b:a", "128k",
+                str(audio_path)
+            ], check=True, capture_output=True)
+            
+            # Render final video
+            Path(output_file).parent.mkdir(parents=True, exist_ok=True)
+            render_scene_with_overlay(bg_path, ass_path, audio_path, duration, Path(output_file))
+        
+        if Path(output_file).exists():
+            print(f"[FALLBACK] Video saved: {output_file}")
+            return True
+        return False
+        
+    except Exception as e: 
+        print(f"[FALLBACK] Error: {type(e).__name__}: {e}")
         return False
 
 
@@ -299,10 +343,9 @@ def generate_product_prompt(product:  dict, language: str = "ko") -> str:
 
 슬로건: {product.get('tagline', '')}
 
-이 제품의 핵심 가치: 
-{product.get('solution_benefit', '')}
+이 제품의 핵심 가치: {product. get('solution_benefit', '')}
 
-스타일:  프리미엄 제품 광고, 시네마틱 조명, 세련된 배경,
+스타일: 프리미엄 제품 광고, 시네마틱 조명, 세련된 배경,
 제품이 중앙에 우아하게 등장하며 천천히 회전,
 고급스러운 분위기, 4K 고화질, 전문가급 품질
 """.strip()
@@ -362,9 +405,10 @@ def main():
         # Step 2: Try video generation services in priority order
         print("\n[STEP 2] Generating video with AI...")
         
+        # Reorder:  Pollo first (Kling hit rate limit)
         services = [
-            ("Kling AI 2.6", generate_video_with_kling),
             ("Pollo AI", generate_video_with_pollo),
+            ("Kling AI 2.6", generate_video_with_kling),
             ("Runway ML", generate_video_with_runway),
         ]
         
@@ -384,7 +428,7 @@ def main():
                 continue
         
         # Try FFmpeg fallback if all AI services failed
-        if not success: 
+        if not success:
             print("\n[SHORTS] All AI services failed, trying FFmpeg fallback...")
             if generate_video_fallback(product, output_file):
                 success = True
@@ -436,8 +480,8 @@ def main():
                 privacy_status=os.getenv("YOUTUBE_PRIVACY", "unlisted")
             )
             
-            if upload_result. get("success"):
-                video_id = upload_result. get("video_id")
+            if upload_result.get("success"):
+                video_id = upload_result.get("video_id")
                 video_url = f"https://youtube.com/shorts/{video_id}"
                 
                 print(f"\n[SHORTS] ✅ SUCCESS!")
@@ -451,7 +495,7 @@ def main():
                     success=True
                 )
             else: 
-                raise Exception(f"Upload failed: {upload_result. get('error')}")
+                raise Exception(f"Upload failed: {upload_result.get('error')}")
                 
         except Exception as upload_error:
             print(f"[SHORTS] Upload error: {upload_error}")
@@ -476,6 +520,6 @@ def main():
         return False
 
 
-if __name__ == "__main__": 
+if __name__ == "__main__":
     success = main()
     sys.exit(0 if success else 1)
