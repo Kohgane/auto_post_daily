@@ -33,7 +33,7 @@ jobs:
           python3 -m pip install --upgrade pip
           python3 -m pip install -r requirements.txt
 
-      ## Generate Shorts video using AI tools with environment variables
+            ## Added mkdir -p to handle directory issues
       - name: Run Shorts generator using AI (with environment variables set)
         env:
           PYTHONPATH: ${{ github.workspace }}
@@ -43,20 +43,18 @@ jobs:
           HUGGINGFACE_API_TOKEN: ${{ secrets.HUGGINGFACE_API_TOKEN }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           VIDEO_DESCRIPTION: "AI-generated video with enhanced cinematic quality."
-        ## Added mkdir -p step to ensure the directory 'artifacts' is always present
-        ## 기존 로직 유지하며 artifacts 디렉토리 검증 추가
         run: |
           set -euxo pipefail
-          mkdir -p artifacts  # Ensure 'artifacts' exists before logs are written
+          mkdir -p artifacts # Ensure artifacts directory exists for logs
           echo "[SHORTS] Starting enhanced AI-powered video generation"
           python3 -m shorts.run_daily 2>&1 | tee artifacts/build.log
-          echo "[BUILD] Fallback to basic generator if enhanced fails"
-          ## If the enhanced generator fails, fallback to the basic generator
+          ## Fallback generator 로직 추가
           if [ ! -f out/video.mp4 ]; then
             echo "[BUILD] Enhanced generator failed, using fallback"
             python3 -m shorts.auto_product_video 2>&1 | tee -a artifacts/build.log
           fi
 
+      ## Added preflight secrets validation for YouTube
       - name: Preflight YouTube secrets
         env:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
@@ -66,10 +64,20 @@ jobs:
           set -e
           missing=0
           for k in YOUTUBE_CLIENT_ID YOUTUBE_CLIENT_SECRET YOUTUBE_REFRESH_TOKEN; do
-            v=$(printenv "$k"); if [ -z "$v" ]; then echo "[PRECHECK] missing: $k"; missing=1; else echo "[PRECHECK] $k present (len: ${#v})"; fi
+            v=$(printenv "$k")
+            if [ -z "$v" ]; then 
+              echo "[PRECHECK] Missing: $k"; 
+              missing=1
+            else 
+              echo "[PRECHECK] $k is present (length: ${#v})"; 
+            fi
           done
-          if [ "$missing" = "1" ]; then echo "[PRECHECK] required YouTube secrets missing. Failing early."; exit 1; fi
+          if [ "$missing" = "1" ]; then 
+            echo "[PRECHECK] Required YouTube secrets are missing. Failing early."; 
+            exit 1;
+          fi
 
+      ## Added token refresh validation logic for YouTube
       - name: Preflight token refresh (HTTP-only)
         env:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
@@ -83,9 +91,12 @@ jobs:
             --data-urlencode "client_secret=${YOUTUBE_CLIENT_SECRET}" \
             --data-urlencode "refresh_token=${YOUTUBE_REFRESH_TOKEN}" \
             --data-urlencode "grant_type=refresh_token" || true)
-          echo "[PRECHECK] token endpoint HTTP status: ${STATUS}"
-          if [ "${STATUS}" != "200" ]; then echo "[PRECHECK] invalid refresh-token/client pair"; exit 1; fi
-
+          echo "[PRECHECK] Token endpoint HTTP status: ${STATUS}"
+          if [ "${STATUS}" != "200" ]; then 
+            echo "[PRECHECK] Invalid refresh-token/client pair. Exiting.";
+            exit 1; 
+          fi
+          
       ## Legacy upload logic from given file (no changes made)
       - name: Run Shorts generator (upload -> save video_id)
         env:
