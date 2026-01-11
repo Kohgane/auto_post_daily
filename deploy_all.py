@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Auto Post Daily - 메인 실행 파일
+Auto Post Daily - 메인 실행 파일 (풍성한 콘텐츠 버전)
 """
 import os
 import sys
@@ -29,7 +29,7 @@ def get_today_topic() -> str:
         "coffee", "photo", "travel", "living", "health", "self-improvement"
     ]
     
-    env_topic = os.getenv("CATEGORY", "").strip()
+    env_topic = os. getenv("CATEGORY", "").strip()
     if env_topic and env_topic != "auto":
         return env_topic
     
@@ -37,39 +37,68 @@ def get_today_topic() -> str:
     return topics[day_of_year % len(topics)]
 
 
-def create_content(topic: str) -> tuple: 
-    """콘텐츠 생성"""
-    today = datetime.now().strftime("%Y-%m-%d")
-    title = f"{topic. replace('-', ' ').title()} Daily Update - {today}"
-    
-    html = f"""
-    <article>
-        <h1>{title}</h1>
-        <p>Today's comprehensive coverage of {topic} trends and insights.</p>
-        
-        <h2>Overview</h2>
-        <p>This is an automatically generated post covering the latest in {topic}.</p>
-        
-        <h2>Key Highlights</h2>
-        <ul>
-            <li>Latest trends in {topic}</li>
-            <li>Expert analysis and insights</li>
-            <li>Recommended products and services</li>
-        </ul>
-        
-        <h2>한글 요약</h2>
-        <p>{topic}에 대한 오늘의 종합 리포트입니다.</p>
-        
-        <hr>
-        <p><em>Generated on {today}</em></p>
-    </article>
-    """
-    return title, html
+def crawl_content(topic: str):
+    """크롤링 수행"""
+    try:
+        from crawler. enhanced_crawler import crawl_for_topic
+        articles, products = crawl_for_topic(topic)
+        logger.info(f"Crawled {len(articles)} articles, {len(products)} products")
+        return articles, products
+    except Exception as e:
+        logger.warning(f"Crawling failed:  {e}")
+        return [], []
 
 
-def post_to_wordpress(title, html):
-    """WordPress REST API 포스팅"""
-    site_url = os. getenv("WP_SITE_URL", "").strip()
+def generate_ai_images(topic: str, count:  int = 6):
+    """AI 이미지 생성"""
+    try: 
+        from services.ai_image import generate_topic_images
+        keywords = [topic, "trending", "featured", "best", "review", "guide"]
+        images = generate_topic_images(topic, keywords, count)
+        logger.info(f"Generated {len(images)} AI images")
+        return images
+    except Exception as e:
+        logger. warning(f"AI image generation failed: {e}")
+        return []
+
+
+def build_content(topic: str, articles: list, products: list, ai_images: list):
+    """콘텐츠 빌드"""
+    try:
+        from content. post_builder import build_rich_post
+        title, html = build_rich_post(topic, articles, products, ai_images)
+        logger.info(f"Built rich post:  {title}")
+        return title, html
+    except Exception as e:
+        logger. warning(f"Rich post build failed, using fallback: {e}")
+        # 폴백:  기본 콘텐츠
+        today = datetime.now().strftime("%Y-%m-%d")
+        title = f"{topic. replace('-', ' ').title()} Daily Update - {today}"
+        html = f"""
+        <article>
+            <h1>{title}</h1>
+            <p>Today's {topic} update. </p>
+            <h2>한글 요약</h2>
+            <p>{topic}에 대한 오늘의 리포트입니다. </p>
+        </article>
+        """
+        return title, html
+
+
+def save_html(html: str, topic: str):
+    """HTML 파일 저장"""
+    os.makedirs("out", exist_ok=True)
+    today = datetime.now().strftime("%Y%m%d")
+    filepath = f"out/{topic}_{today}.html"
+    with open(filepath, "w", encoding="utf-8") as f:
+        f. write(html)
+    logger.info(f"Saved:  {filepath}")
+    return filepath
+
+
+def post_to_wordpress(title: str, html: str):
+    """WordPress 포스팅"""
+    site_url = os.getenv("WP_SITE_URL", "").strip()
     username = os.getenv("WP_USERNAME", "").strip()
     app_password = os. getenv("WP_APP_PASSWORD", "").strip()
     
@@ -93,20 +122,20 @@ def post_to_wordpress(title, html):
             json=payload,
             auth=(username, app_password),
             headers={"Content-Type": "application/json"},
-            timeout=30
+            timeout=60
         )
         
-        if resp.status_code in (200, 201):
+        if resp. status_code in (200, 201):
             data = resp.json()
-            return True, "Success", data. get("link")
+            return True, "Success", data.get("link")
         else:
             return False, f"HTTP {resp.status_code}:  {resp.text[: 200]}", None
-    except Exception as e: 
+    except Exception as e:
         return False, str(e), None
 
 
-def post_to_blogger(title, html):
-    """Blogger API 포스팅"""
+def post_to_blogger(title: str, html: str):
+    """Blogger 포스팅"""
     blog_id = os.getenv("BLOGGER_BLOG_ID", "").strip()
     client_id = os. getenv("BLOGGER_CLIENT_ID", "").strip()
     client_secret = os.getenv("BLOGGER_CLIENT_SECRET", "").strip()
@@ -121,16 +150,16 @@ def post_to_blogger(title, html):
         return False, f"Missing: {', '.join(missing)}", None
     
     try:
-        # Access Token 획득
+        # Access Token
         token_resp = requests.post(
             "https://oauth2.googleapis.com/token",
             data={
                 "client_id": client_id,
                 "client_secret": client_secret,
-                "refresh_token": refresh_token,
+                "refresh_token":  refresh_token,
                 "grant_type": "refresh_token"
             },
-            timeout=10
+            timeout=15
         )
         
         if token_resp.status_code != 200:
@@ -138,9 +167,9 @@ def post_to_blogger(title, html):
         
         access_token = token_resp.json().get("access_token")
         if not access_token: 
-            return False, "No access token in response", None
+            return False, "No access token", None
         
-        # 포스트 작성
+        # Post
         resp = requests.post(
             f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts/",
             headers={
@@ -148,7 +177,7 @@ def post_to_blogger(title, html):
                 "Content-Type":  "application/json"
             },
             json={"title": title, "content": html},
-            timeout=30
+            timeout=60
         )
         
         if resp. status_code in (200, 201):
@@ -161,8 +190,8 @@ def post_to_blogger(title, html):
 
 
 def send_notification(status: str, results: dict):
-    """Telegram + Slack 알림"""
-    telegram_token = os. getenv("TELEGRAM_BOT_TOKEN", "")
+    """알림 전송"""
+    telegram_token = os.getenv("TELEGRAM_BOT_TOKEN", "")
     telegram_chat_id = os.getenv("TELEGRAM_CHAT_ID", "")
     slack_webhook = os. getenv("SLACK_WEBHOOK_URL", "")
     
@@ -170,36 +199,43 @@ def send_notification(status: str, results: dict):
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     
     lines = [
-        f"{icon} Auto Post Daily - {status.upper()}",
+        f"{icon} Auto Post Daily - {status. upper()}",
         f"📅 {timestamp}",
         f"📌 주제: {results. get('topic', 'N/A')}",
         "",
     ]
     
+    # 크롤링 통계
+    stats = results.get("crawl_stats", {})
+    if stats:
+        lines. append(f"📊 크롤링:  {stats.get('articles', 0)}개 기사, {stats.get('products', 0)}개 제품")
+        lines.append(f"🖼 AI 이미지: {stats.get('ai_images', 0)}개")
+        lines.append("")
+    
     wp = results.get("wordpress", {})
-    lines.append(f"• WordPress: {'✅' if wp.get('success') else '❌'} {wp.get('message', '')}")
+    lines.append(f"• WordPress:  {'✅' if wp.get('success') else '❌'} {wp.get('message', '')}")
     if wp.get("url"):
         lines.append(f"  → {wp['url']}")
     
-    bl = results. get("blogger", {})
-    lines.append(f"• Blogger: {'✅' if bl. get('success') else '❌'} {bl.get('message', '')}")
+    bl = results.get("blogger", {})
+    lines.append(f"• Blogger: {'✅' if bl.get('success') else '❌'} {bl.get('message', '')}")
     if bl.get("url"):
         lines.append(f"  → {bl['url']}")
     
     if results.get("error"):
-        lines.append(f"\n❗ Error: {str(results['error'])[: 200]}")
+        lines.append(f"\n❗ Error: {str(results['error'])[:200]}")
     
     lines.append(f"\n⏱ Duration: {results.get('duration', 0):.1f}s")
     
     repo = os.getenv("GITHUB_REPOSITORY")
-    run_id = os. getenv("GITHUB_RUN_ID")
+    run_id = os.getenv("GITHUB_RUN_ID")
     if repo and run_id: 
         lines.append(f"🔗 https://github.com/{repo}/actions/runs/{run_id}")
     
     message = "\n".join(lines)
     
     # Telegram
-    if telegram_token and telegram_chat_id:
+    if telegram_token and telegram_chat_id: 
         try:
             requests.post(
                 f"https://api.telegram.org/bot{telegram_token}/sendMessage",
@@ -208,18 +244,14 @@ def send_notification(status: str, results: dict):
             )
             logger.info("Telegram sent")
         except Exception as e:
-            logger.error(f"Telegram error:  {e}")
+            logger.error(f"Telegram error: {e}")
     
     # Slack
-    if slack_webhook:
+    if slack_webhook: 
         try:
-            requests. post(
-                slack_webhook,
-                json={"text":  message},
-                timeout=10
-            )
+            requests.post(slack_webhook, json={"text": message}, timeout=10)
             logger.info("Slack sent")
-        except Exception as e:
+        except Exception as e: 
             logger.error(f"Slack error: {e}")
 
 
@@ -230,6 +262,7 @@ def main():
     
     results = {
         "topic":  None,
+        "crawl_stats": {"articles": 0, "products": 0, "ai_images": 0},
         "wordpress": {"success": False, "message": "", "url": None},
         "blogger":  {"success": False, "message": "", "url": None},
         "error": None,
@@ -244,22 +277,38 @@ def main():
         results["topic"] = topic
         logger.info(f"📌 Topic: {topic}")
         
-        # 2. 콘텐츠 생성
-        title, html = create_content(topic)
-        logger.info(f"📝 Content:  {title}")
+        # 2. 크롤링
+        logger.info("🔍 Starting crawl...")
+        articles, products = crawl_content(topic)
+        results["crawl_stats"]["articles"] = len(articles)
+        results["crawl_stats"]["products"] = len(products)
         
-        # 3. WordPress
+        # 3. AI 이미지 생성
+        logger.info("🎨 Generating AI images...")
+        ai_images = generate_ai_images(topic, count=6)
+        results["crawl_stats"]["ai_images"] = len(ai_images)
+        
+        # 4. 콘텐츠 빌드
+        logger.info("📝 Building content...")
+        title, html = build_content(topic, articles, products, ai_images)
+        
+        # 5. HTML 저장
+        save_html(html, topic)
+        
+        # 6. WordPress 포스팅
+        logger.info("📤 Posting to WordPress...")
         wp_success, wp_msg, wp_url = post_to_wordpress(title, html)
-        results["wordpress"] = {"success": wp_success, "message":  wp_msg, "url": wp_url}
-        logger. info(f"WordPress: {'✅' if wp_success else '❌'} {wp_msg}")
+        results["wordpress"] = {"success": wp_success, "message": wp_msg, "url": wp_url}
+        logger.info(f"WordPress: {'✅' if wp_success else '❌'} {wp_msg}")
         
-        # 4. Blogger
+        # 7. Blogger 포스팅
+        logger.info("📤 Posting to Blogger...")
         bl_success, bl_msg, bl_url = post_to_blogger(title, html)
-        results["blogger"] = {"success": bl_success, "message": bl_msg, "url": bl_url}
-        logger.info(f"Blogger: {'✅' if bl_success else '❌'} {bl_msg}")
+        results["blogger"] = {"success": bl_success, "message": bl_msg, "url":  bl_url}
+        logger.info(f"Blogger:  {'✅' if bl_success else '❌'} {bl_msg}")
         
         # 성공 여부
-        if wp_success or bl_success: 
+        if wp_success or bl_success:
             final_status = "success"
     
     except Exception as e:
