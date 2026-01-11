@@ -1,0 +1,311 @@
+# -*- coding: utf-8 -*-
+"""
+AI 이미지 생성 서비스 - 페일오버 체인
+Kling AI → Runway → DALL-E → Hugging Face → Placeholder
+"""
+import os
+import time
+import hmac
+import hashlib
+import base64
+import json
+import logging
+import requests
+from typing import Optional, Dict, List
+from datetime import datetime
+
+logger = logging.getLogger("ai_image")
+logger.setLevel(os.getenv("LOG_LEVEL", "INFO"))
+
+
+class AIImageGenerator:
+    """
+    AI 이미지 생성 with 페일오버
+    """
+    
+    def __init__(self):
+        # API 키들
+        self. kling_access = os.getenv("KLINGAI_ACCESS_KEY", "")
+        self. kling_secret = os.getenv("KLINGAI_SECRET_KEY", "")
+        self.runway_key = os.getenv("RUNWAY_API_KEY", "")
+        self.openai_key = os.getenv("OPENAI_API_KEY", "")
+        self.hf_token = os.getenv("HUGGINGFACE_API_TOKEN", "")
+        self.hf_model = os.getenv("HUGGINGFACE_MODEL", "stabilityai/stable-diffusion-xl-base-1.0")
+        
+        self.generation_stats = {
+            "kling_success": 0,
+            "runway_success": 0,
+            "dalle_success": 0,
+            "hf_success": 0,
+            "placeholder_used": 0,
+            "total_attempts": 0
+        }
+    
+    def generate_kling(self, prompt: str, aspect_ratio: str = "16:9") -> Optional[str]:
+        """Kling AI 이미지 생성"""
+        if not (self.kling_access and self. kling_secret):
+            logger.debug("Kling AI keys not configured")
+            return None
+        
+        try:
+            # Kling API 호출 (JWT 방식)
+            timestamp = str(int(time. time()))
+            
+            # 서명 생성
+            message = f"{timestamp}{self.kling_access}"
+            signature = hmac.new(
+                self. kling_secret. encode(),
+                message.encode(),
+                hashlib.sha256
+            ).hexdigest()
+            
+            headers = {
+                "Content-Type": "application/json",
+                "X-Access-Key": self. kling_access,
+                "X-Timestamp": timestamp,
+                "X-Signature": signature
+            }
+            
+            payload = {
+                "prompt": prompt,
+                "aspect_ratio":  aspect_ratio,
+                "model": "kling-v1",
+                "n": 1
+            }
+            
+            resp = requests.post(
+                "https://api.kling. ai/v1/images/generations",
+                headers=headers,
+                json=payload,
+                timeout=60
+            )
+            
+            if resp. status_code == 200:
+                data = resp.json()
+                if data. get("data") and len(data["data"]) > 0:
+                    image_url = data["data"][0]. get("url")
+                    if image_url: 
+                        self.generation_stats["kling_success"] += 1
+                        logger.info("Kling AI image generated successfully")
+                        return image_url
+            
+            logger.warning(f"Kling AI failed: {resp.status_code} {resp.text[: 200]}")
+        except Exception as e: 
+            logger.error(f"Kling AI error: {e}")
+        
+        return None
+    
+    def generate_runway(self, prompt: str) -> Optional[str]: 
+        """Runway ML 이미지 생성"""
+        if not self.runway_key:
+            logger.debug("Runway API key not configured")
+            return None
+        
+        try:
+            headers = {
+                "Authorization": f"Bearer {self.runway_key}",
+                "Content-Type": "application/json"
+            }
+            
+            payload = {
+                "prompt": prompt,
+                "model": "gen-2",
+                "num_outputs": 1
+            }
+            
+            resp = requests.post(
+                "https://api.runwayml.com/v1/generate",
+                headers=headers,
+                json=payload,
+                timeout=90
+            )
+            
+            if resp. status_code == 200:
+                data = resp.json()
+                if data. get("output"):
+                    self.generation_stats["runway_success"] += 1
+                    logger.info("Runway image generated successfully")
+                    return data["output"][0] if isinstance(data["output"], list) else data["output"]
+            
+            logger.warning(f"Runway failed: {resp.status_code}")
+        except Exception as e:
+            logger.error(f"Runway error: {e}")
+        
+        return None
+    
+    def generate_dalle(self, prompt:  str, size: str = "1792x1024") -> Optional[str]: 
+        """OpenAI DALL-E 3 이미지 생성"""
+        if not self.openai_key:
+            logger. debug("OpenAI API key not configured")
+            return None
+        
+        try: 
+            headers = {
+                "Authorization": f"Bearer {self.openai_key}",
+                "Content-Type":  "application/json"
+            }
+            
+            payload = {
+                "model":  "dall-e-3",
+                "prompt":  prompt,
+                "n": 1,
+                "size": size,
+                "quality": "standard"
+            }
+            
+            resp = requests. post(
+                "https://api.openai.com/v1/images/generations",
+                headers=headers,
+                json=payload,
+                timeout=60
+            )
+            
+            if resp.status_code == 200:
+                data = resp.json()
+                if data.get("data") and len(data["data"]) > 0:
+                    image_url = data["data"][0].get("url")
+                    if image_url: 
+                        self.generation_stats["dalle_success"] += 1
+                        logger.info("DALL-E image generated successfully")
+                        return image_url
+            
+            logger.warning(f"DALL-E failed: {resp.status_code} {resp.text[:200]}")
+        except Exception as e:
+            logger. error(f"DALL-E error:  {e}")
+        
+        return None
+    
+    def generate_huggingface(self, prompt: str) -> Optional[str]: 
+        """Hugging Face Inference API 이미지 생성"""
+        if not self. hf_token: 
+            logger.debug("Hugging Face token not configured")
+            return None
+        
+        try:
+            headers = {
+                "Authorization": f"Bearer {self.hf_token}",
+                "Content-Type": "application/json"
+            }
+            
+            payload = {"inputs": prompt}
+            
+            resp = requests.post(
+                f"https://api-inference.huggingface.co/models/{self.hf_model}",
+                headers=headers,
+                json=payload,
+                timeout=120
+            )
+            
+            if resp. status_code == 200:
+                # 이미지 바이트 반환시 Cloudinary 업로드 필요
+                # 여기서는 base64 인코딩
+                image_bytes = resp.content
+                if image_bytes: 
+                    b64_image = base64.b64encode(image_bytes).decode()
+                    self. generation_stats["hf_success"] += 1
+                    logger.info("Hugging Face image generated successfully")
+                    return f"data:image/png;base64,{b64_image}"
+            
+            logger.warning(f"Hugging Face failed: {resp.status_code}")
+        except Exception as e:
+            logger.error(f"Hugging Face error: {e}")
+        
+        return None
+    
+    def generate_placeholder(self, topic: str, width: int = 800, height: int = 400) -> str:
+        """플레이스홀더 이미지 (최후 수단)"""
+        self.generation_stats["placeholder_used"] += 1
+        
+        # 주제별 색상
+        topic_colors = {
+            "tech": "4A90D9",
+            "fashion": "E91E63",
+            "travel": "4CAF50",
+            "food": "FF9800",
+            "music": "9C27B0",
+            "movie": "F44336",
+            "crypto": "FFC107",
+            "health": "00BCD4"
+        }
+        
+        color = topic_colors. get(topic. lower(), "607D8B")
+        text = topic. replace("-", "+").title()
+        
+        return f"https://via.placeholder.com/{width}x{height}/{color}/FFFFFF?text={text}"
+    
+    def generate(self, prompt: str, topic: str = "general", count: int = 1) -> List[str]:
+        """
+        페일오버 체인으로 이미지 생성
+        """
+        self.generation_stats["total_attempts"] += count
+        images = []
+        
+        for i in range(count):
+            image_url = None
+            
+            # 1. Kling AI 시도
+            image_url = self.generate_kling(prompt)
+            if image_url:
+                images.append(image_url)
+                continue
+            
+            # 2. Runway 시도
+            image_url = self. generate_runway(prompt)
+            if image_url:
+                images.append(image_url)
+                continue
+            
+            # 3. DALL-E 시도
+            image_url = self.generate_dalle(prompt)
+            if image_url:
+                images.append(image_url)
+                continue
+            
+            # 4. Hugging Face 시도
+            image_url = self.generate_huggingface(prompt)
+            if image_url: 
+                images.append(image_url)
+                continue
+            
+            # 5. Placeholder 사용
+            images.append(self. generate_placeholder(topic))
+        
+        return images
+    
+    def get_stats(self) -> Dict:
+        return self.generation_stats
+
+
+def generate_topic_images(topic: str, keywords: List[str], count: int = 6) -> List[str]:
+    """
+    주제에 맞는 AI 이미지 생성
+    """
+    generator = AIImageGenerator()
+    
+    # 프롬프트 구성
+    base_prompts = {
+        "k-beauty": "Korean beauty products, skincare routine, minimalist aesthetic, soft lighting, professional photography",
+        "fashion": "High fashion editorial, runway style, modern streetwear, professional model photography",
+        "tech": "Futuristic technology, clean product shot, minimalist design, professional gadget photography",
+        "travel": "Beautiful travel destination, scenic landscape, adventure photography, golden hour lighting",
+        "food": "Gourmet food photography, artisanal cooking, restaurant quality plating, appetizing",
+        "crypto": "Futuristic blockchain visualization, digital currency concept, modern finance technology",
+        "movie": "Cinematic scene, dramatic lighting, film production quality, movie poster style",
+        "music": "Live concert atmosphere, musical instruments, artistic album cover style"
+    }
+    
+    base = base_prompts. get(topic.lower().replace("-", ""), f"Professional {topic} photography, high quality")
+    
+    images = []
+    for i, kw in enumerate(keywords[: count]):
+        prompt = f"{base}, featuring {kw}, 4K quality, detailed"
+        result = generator.generate(prompt, topic, count=1)
+        images.extend(result)
+    
+    # 부족하면 기본 프롬프트로 추가 생성
+    while len(images) < count:
+        result = generator.generate(base, topic, count=1)
+        images.extend(result)
+    
+    logger.info(f"Generated {len(images)} images for {topic}:  {generator.get_stats()}")
+    return images[: count]
