@@ -1,6 +1,5 @@
 import os
 import requests
-from xmlrpc.client import ServerProxy, Error
 from dotenv import load_dotenv
 
 
@@ -11,7 +10,7 @@ def send_telegram_message(token, chat_id, message):
     url = f"https://api.telegram.org/bot{token}/sendMessage"
     data = {"chat_id": chat_id, "text": message, "parse_mode": "Markdown"}
     try:
-        response = requests.post(url, data=data)
+        response = requests.post(url, json=data)
         if response.status_code == 200:
             print("[INFO] Telegram message sent successfully.")
         else:
@@ -41,7 +40,7 @@ def create_and_save_content(category):
 
 def post_to_wordpress(title, content_path, site_url, username, app_password):
     """
-    Posts content to a WordPress site using the XML-RPC API.
+    Posts content to a WordPress site using the REST API.
     """
     print("[INFO] Attempting to post to WordPress...")
     if not os.path.exists(content_path):
@@ -58,22 +57,53 @@ def post_to_wordpress(title, content_path, site_url, username, app_password):
         print(f"[ERROR] {error_message}")
         return False, error_message
 
-    # XML-RPC details
-    rpc_url = f"{site_url}/xmlrpc.php"
+    # REST API details
+    url = f"{site_url}/wp-json/wp/v2/posts"
+    headers = {"Content-Type": "application/json"}
+    data = {
+        "title": title,
+        "content": content,
+        "status": "publish",
+        "categories": []  # Optional: You can fill this in with category IDs if needed
+    }
     try:
-        blog = ServerProxy(rpc_url)
-        post_data = {
-            "title": title,
-            "description": content,
-            "categories": ["Auto"],
-            "post_status": "publish"
-        }
-        print(f"[DEBUG] Sending XML-RPC data to {rpc_url}: {post_data}")
-        post_id = blog.metaWeblog.newPost("", username, app_password, post_data, True)
-        print(f"[INFO] WordPress post successful: ID {post_id}")
-        return True, post_id
-    except Error as e:
-        error_message = f"WordPress XML-RPC Error: {e}"
+        response = requests.post(url, headers=headers, json=data, auth=(username, app_password))
+        if response.status_code == 201:
+            print("[INFO] WordPress post successful.")
+            return True, response.json()
+        else:
+            error_message = f"WordPress REST API Error: HTTP {response.status_code}, {response.json()}"
+            print(f"[ERROR] {error_message}")
+            return False, error_message
+    except Exception as e:
+        error_message = f"WordPress REST API Exception: {e}"
+        print(f"[ERROR] {error_message}")
+        return False, error_message
+
+
+def post_to_blogger(title, content, blog_id, client_id, client_secret, refresh_token):
+    """
+    Posts HTML content to Blogger using the Blogger API.
+    """
+    print("[INFO] Attempting to post to Blogger...")
+    url = f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts/"
+    headers = {"Authorization": f"Bearer {refresh_token}"}
+    data = {
+        "title": title,
+        "content": content,
+        "isDraft": False,
+    }
+    try:
+        response = requests.post(url, headers=headers, json=data)
+        if response.status_code == 200:
+            print("[INFO] Blogger post successful.")
+            return True, response.json()
+        else:
+            error_message = f"Blogger API Error: HTTP {response.status_code}, {response.json()}"
+            print(f"[ERROR] {error_message}")
+            return False, error_message
+    except Exception as e:
+        error_message = f"Blogger API Exception: {e}"
         print(f"[ERROR] {error_message}")
         return False, error_message
 
@@ -92,6 +122,10 @@ def main():
     wp_site_url = os.getenv("WP_SITE_URL")
     wp_username = os.getenv("WP_USERNAME")
     wp_app_password = os.getenv("WP_APP_PASSWORD")
+    blogger_blog_id = os.getenv("BLOGGER_BLOG_ID")
+    blogger_client_id = os.getenv("BLOGGER_CLIENT_ID")
+    blogger_client_secret = os.getenv("BLOGGER_CLIENT_SECRET")
+    blogger_refresh_token = os.getenv("BLOGGER_REFRESH_TOKEN")
     tg_token = os.getenv("TELEGRAM_BOT_TOKEN")
     tg_chat_id = os.getenv("TELEGRAM_CHAT_ID")
 
@@ -100,8 +134,9 @@ def main():
         "WordPress Site URL": wp_site_url,
         "WordPress Username": wp_username,
         "WordPress Application Password": wp_app_password,
+        "Blogger Blog ID": blogger_blog_id,
         "Telegram Bot Token": tg_token,
-        "Telegram Chat ID": tg_chat_id
+        "Telegram Chat ID": tg_chat_id,
     }
     missing_vars = [var_name for var_name, value in required_vars.items() if not value]
     if missing_vars:
@@ -116,13 +151,28 @@ def main():
         send_telegram_message(tg_token, tg_chat_id, "**❌ Deployment failed:** Unable to generate content file.")
         return
 
+    # Read the generated content for Blogger
+    try:
+        with open(content_file, "r", encoding="utf-8") as file:
+            blogger_content = file.read()
+    except Exception as e:
+        error_message = f"Failed to read content file for Blogger: {e}"
+        print(f"[ERROR] {error_message}")
+        return
+
     # Step 3: Post to WordPress
     title = f"Test Post for {category}"
     wp_success, wp_response = post_to_wordpress(title, content_file, wp_site_url, wp_username, wp_app_password)
 
-    # Step 4: Send Telegram message with results
+    # Step 4: Post to Blogger
+    blogger_success, blogger_response = post_to_blogger(
+        title, blogger_content, blogger_blog_id, blogger_client_id, blogger_client_secret, blogger_refresh_token
+    )
+
+    # Step 5: Send Telegram message with results
     message = "**Deployment Results:**\n"
-    message += f"- WordPress: {'✅ Success' if wp_success else f'❌ Failed - {wp_response}'}"
+    message += f"- WordPress: {'✅ Success' if wp_success else f'❌ Failed - {wp_response}'}\n"
+    message += f"- Blogger: {'✅ Success' if blogger_success else f'❌ Failed - {blogger_response}'}"
     send_telegram_message(tg_token, tg_chat_id, message)
 
 
