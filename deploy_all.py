@@ -191,15 +191,15 @@ def post_to_blogger(title: str, html: str):
 
 def send_notification(status: str, results: dict, logs: list):
     """알림 전송 (핵심 로그 포함)"""
-    telegram_token = os. getenv("TELEGRAM_BOT_TOKEN", "")
+    telegram_token = os.getenv("TELEGRAM_BOT_TOKEN", "")
     telegram_chat_id = os.getenv("TELEGRAM_CHAT_ID", "")
-    slack_webhook = os. getenv("SLACK_WEBHOOK_URL", "")
+    slack_webhook = os.getenv("SLACK_WEBHOOK_URL", "")
     
     icon = "✅" if status == "success" else "❌"
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     
     lines = [
-        f"{icon} Auto Post Daily - {status. upper()}",
+        f"{icon} Auto Post Daily - {status.upper()}",
         f"📅 {timestamp}",
         f"📌 주제: {results.get('topic', 'N/A')}",
         "",
@@ -208,20 +208,20 @@ def send_notification(status: str, results: dict, logs: list):
     # 크롤링 통계
     stats = results.get("crawl_stats", {})
     lines.append(f"📊 크롤링:  {stats.get('articles', 0)}개 기사, {stats.get('products', 0)}개 제품")
-    lines.append(f"🖼 AI 이미지: {stats.get('ai_images', 0)}개 생성")
+    lines.append(f"🖼 AI 이미지:  {stats.get('ai_images', 0)}개 생성")
     lines.append("")
     
     # WordPress 결과
     wp = results.get("wordpress", {})
-    wp_icon = "✅" if wp. get("success") else "❌"
-    lines.append(f"• WordPress:  {wp_icon} {wp. get('message', '')}")
+    wp_icon = "✅" if wp.get("success") else "❌"
+    lines.append(f"• WordPress: {wp_icon} {wp.get('message', '')}")
     if wp.get("url"):
         lines.append(f"  → {wp['url']}")
     
     # Blogger 결과
     bl = results.get("blogger", {})
     bl_icon = "✅" if bl.get("success") else "❌"
-    lines. append(f"• Blogger: {bl_icon} {bl.get('message', '')}")
+    lines.append(f"• Blogger: {bl_icon} {bl.get('message', '')}")
     if bl.get("url"):
         lines.append(f"  → {bl['url']}")
     
@@ -229,7 +229,7 @@ def send_notification(status: str, results: dict, logs: list):
     if logs:
         lines.append("")
         lines.append("📋 핵심 로그:")
-        for log in logs[-10:]:  # 최근 10개
+        for log in logs[-10:]: 
             lines.append(f"  • {log}")
     
     # 에러
@@ -238,20 +238,21 @@ def send_notification(status: str, results: dict, logs: list):
         lines.append(f"❗ Error: {str(results['error'])[: 200]}")
     
     # 실행 시간
+    duration = results.get('duration', 0)
     lines.append("")
-    lines.append(f"⏱ Duration: {results.get('duration', 0):.1f}s")
+    lines.append(f"⏱ Duration: {duration:.1f}s")
     
     # GitHub Actions 링크
     repo = os.getenv("GITHUB_REPOSITORY")
-    run_id = os. getenv("GITHUB_RUN_ID")
+    run_id = os.getenv("GITHUB_RUN_ID")
     if repo and run_id: 
         lines.append(f"🔗 https://github.com/{repo}/actions/runs/{run_id}")
     
     message = "\n".join(lines)
     
     # Telegram
-    if telegram_token and telegram_chat_id: 
-        try:
+    if telegram_token and telegram_chat_id:
+        try: 
             requests.post(
                 f"https://api.telegram.org/bot{telegram_token}/sendMessage",
                 json={
@@ -268,9 +269,9 @@ def send_notification(status: str, results: dict, logs: list):
     # Slack
     if slack_webhook:
         try:
-            requests. post(slack_webhook, json={"text": message}, timeout=10)
+            requests.post(slack_webhook, json={"text": message}, timeout=10)
             logger.info("Slack sent")
-        except Exception as e: 
+        except Exception as e:
             logger.error(f"Slack error: {e}")
 
 
@@ -283,7 +284,7 @@ def main():
     key_logs = []
     
     results = {
-        "topic":  None,
+        "topic": None,
         "crawl_stats": {"articles": 0, "products": 0, "ai_images":  0},
         "wordpress": {"success": False, "message": "", "url": None},
         "blogger":  {"success": False, "message": "", "url": None},
@@ -316,24 +317,24 @@ def main():
         # 4. 콘텐츠 빌드
         logger.info("📝 Building content...")
         title, html = build_content(topic, articles, products, ai_images)
-        key_logs.append(f"Title: {title[: 50]}...")
+        key_logs.append(f"Title: {title[:50]}...")
         
         # 5. HTML 저장
         filepath = save_html(html, topic)
         key_logs.append(f"Saved: {filepath}")
         
         # 6. WordPress 포스팅
-        logger. info("📤 Posting to WordPress...")
+        logger.info("📤 Posting to WordPress...")
         wp_success, wp_msg, wp_url = post_to_wordpress(title, html)
         results["wordpress"] = {"success": wp_success, "message": wp_msg, "url": wp_url}
-        key_logs.append(f"WP:  {'✅' if wp_success else '❌'} {wp_msg}")
+        key_logs.append(f"WP: {'✅' if wp_success else '❌'} {wp_msg}")
         logger.info(f"WordPress: {'✅' if wp_success else '❌'} {wp_msg}")
         
-        # 7.  Blogger 포스팅
-        logger. info("📤 Posting to Blogger...")
+        # 7. Blogger 포스팅
+        logger.info("📤 Posting to Blogger...")
         bl_success, bl_msg, bl_url = post_to_blogger(title, html)
-        results["blogger"] = {"success": bl_success, "message": bl_msg, "url":  bl_url}
-        key_logs. append(f"Blogger: {'✅' if bl_success else '❌'} {bl_msg}")
+        results["blogger"] = {"success": bl_success, "message": bl_msg, "url": bl_url}
+        key_logs.append(f"Blogger: {'✅' if bl_success else '❌'} {bl_msg}")
         logger.info(f"Blogger: {'✅' if bl_success else '❌'} {bl_msg}")
         
         # 성공 여부
@@ -346,15 +347,17 @@ def main():
         key_logs.append(f"ERROR: {str(e)[:100]}")
     
     finally:
-        results["duration"] = time.time() - start_time
-        key_logs.append(f"Duration: {results['duration']:. 1f}s")
-        logger.info(f"⏱ Duration: {results['duration']:.1f}s")
+        # 실행 시간 계산
+        duration = time.time() - start_time
+        results["duration"] = duration
+        key_logs.append(f"Duration: {duration:.1f}s")
+        logger.info(f"⏱ Duration: {duration:.1f}s")
         
-        # 핵심 로그 포함 알림 전송
+        # 핵심 로그 포함 알림 전송 (성공이든 실패든)
         send_notification(final_status, results, key_logs)
         
         if final_status == "success":
-            logger. info("🎉 Deployment completed!")
+            logger.info("🎉 Deployment completed!")
         else: 
             logger.error("💥 Deployment failed!")
             sys.exit(1)
