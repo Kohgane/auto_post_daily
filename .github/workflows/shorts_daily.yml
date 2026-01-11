@@ -37,12 +37,15 @@ jobs:
       - name: Run Shorts generator using AI (with environment variables set)
         env:
           PYTHONPATH: ${{ github.workspace }}
-          RUNWAY_API_KEY: ${{ secrets.RUNWAY_API_KEY }}
+          RUNWAY_API_KEY:  ${{ secrets. RUNWAY_API_KEY }}
           KLINGAI_ACCESS_KEY: ${{ secrets.KLINGAI_ACCESS_KEY }}
           KLINGAI_SECRET_KEY: ${{ secrets.KLINGAI_SECRET_KEY }}
+          POLLO_API_KEY: ${{ secrets. POLLO_API_KEY }}
           HUGGINGFACE_API_TOKEN: ${{ secrets.HUGGINGFACE_API_TOKEN }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets. OPENAI_API_KEY }}
           VIDEO_DESCRIPTION: "AI-generated video with enhanced cinematic quality."
+          TELEGRAM_BOT_TOKEN: ${{ secrets. TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets. TELEGRAM_CHAT_ID }}
         run: |
           set -euxo pipefail
           mkdir -p artifacts # Ensure artifacts directory exists for logs
