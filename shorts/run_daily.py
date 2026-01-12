@@ -14,7 +14,7 @@ from pathlib import Path
 from datetime import datetime, timedelta
 from typing import Dict, Any, Optional, List, Tuple
 
-sys.path.insert(0, str(Path(__file__).parent. parent))
+sys.path.insert(0, str(Path(__file__).parent.parent))
 
 
 # ============================================================
@@ -30,8 +30,8 @@ class Config:
     
     # Kling AI
     KLINGAI_ACCESS_KEY = os.getenv("KLINGAI_ACCESS_KEY")
-    KLINGAI_SECRET_KEY = os. getenv("KLINGAI_SECRET_KEY")
-    KLINGAI_BASE_URL = "https://api.klingai. com/v1"
+    KLINGAI_SECRET_KEY = os.getenv("KLINGAI_SECRET_KEY")
+    KLINGAI_BASE_URL = "https://api.klingai.com/v1"
     
     # Runway ML
     RUNWAY_API_KEY = os.getenv("RUNWAY_API_KEY")
@@ -41,10 +41,10 @@ class Config:
     
     # Telegram
     TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
-    TELEGRAM_CHAT_ID = os. getenv("TELEGRAM_CHAT_ID")
+    TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID")
     
     # Video settings
-    VIDEO_DURATION = int(os. getenv("VIDEO_DURATION", "5"))  # Pollo는 5초 기본
+    VIDEO_DURATION = int(os.getenv("VIDEO_DURATION", "5"))  # Pollo는 5초 기본
     VIDEO_RESOLUTION = os.getenv("VIDEO_RESOLUTION", "720p")
     
     # Output
@@ -63,7 +63,7 @@ def send_telegram(message: str, success: bool = True) -> None:
     
     try: 
         requests.post(
-            f"https://api.telegram.org/bot{Config. TELEGRAM_BOT_TOKEN}/sendMessage",
+            f"https://api.telegram.org/bot{Config.TELEGRAM_BOT_TOKEN}/sendMessage",
             json={
                 "chat_id": Config.TELEGRAM_CHAT_ID,
                 "text": f"{'✅' if success else '❌'} [Shorts]\n\n{message}",
@@ -119,15 +119,15 @@ class PolloAIClient:
     ]
     
     def __init__(self):
-        self.api_key = Config. POLLO_API_KEY
+        self.api_key = Config.POLLO_API_KEY
         self.base_url = Config.POLLO_BASE_URL
         
         # 환경변수로 모델 커스텀 가능
         models_env = os.getenv("POLLO_MODELS", "")
         if models_env:
-            self.models = [m.strip() for m in models_env. split(",") if m.strip()]
+            self.models = [m.strip() for m in models_env.split(",") if m.strip()]
         else:
-            self.models = self. MODELS
+            self.models = self.MODELS
     
     def generate(self, prompt: str, output_path: str) -> bool:
         """Generate video with Pollo AI"""
@@ -142,7 +142,7 @@ class PolloAIClient:
             print(f"\n[POLLO] [{i}/{len(self.models)}] Model: {model}")
             
             try: 
-                endpoint = f"{self. base_url}/{model}"
+                endpoint = f"{self.base_url}/{model}"
                 
                 # 공식 API 형식에 맞춤! 
                 payload = {
@@ -155,7 +155,7 @@ class PolloAIClient:
                 }
                 
                 headers = {
-                    "x-api-key":  self.api_key,  # 이게 핵심!
+                    "x-api-key": self.api_key,  # 이게 핵심!
                     "Content-Type": "application/json"
                 }
                 
@@ -166,7 +166,7 @@ class PolloAIClient:
                     timeout=60
                 )
                 
-                print(f"[POLLO] Response:  {response.status_code}")
+                print(f"[POLLO] Response: {response.status_code}")
                 
                 if response.status_code == 200:
                     result = response.json()
@@ -204,7 +204,7 @@ class PolloAIClient:
                     break
                 elif response.status_code == 429:
                     print(f"[POLLO] Rate limited, waiting...")
-                    time. sleep(10)
+                    time.sleep(10)
                 else:
                     print(f"[POLLO] Error {response.status_code}:  {response.text[: 200]}")
                     
@@ -216,9 +216,9 @@ class PolloAIClient:
         print("[POLLO] All models failed")
         return False
     
-    def _wait_for_task(self, task_id:  str, model: str, output_path:  str) -> bool:
+    def _wait_for_task(self, task_id: str, model: str, output_path: str) -> bool:
         """Poll for task completion"""
-        print(f"[POLLO] Waiting for task:  {task_id}")
+        print(f"[POLLO] Waiting for task: {task_id}")
         
         headers = {
             "x-api-key": self.api_key,
@@ -240,7 +240,7 @@ class PolloAIClient:
                 try: 
                     response = requests.get(endpoint, headers=headers, timeout=30)
                     
-                    if response. status_code == 200:
+                    if response.status_code == 200:
                         data = response.json()
                         status = str(data.get("status", "")).lower()
                         
@@ -248,7 +248,7 @@ class PolloAIClient:
                         
                         if status in ["completed", "success", "done", "finished", "succeeded"]:
                             video_url = (
-                                data. get("output", {}).get("video") or
+                                data.get("output", {}).get("video") or
                                 data.get("video_url") or
                                 data.get("url") or
                                 data.get("result", {}).get("url")
@@ -289,9 +289,9 @@ class KlingAIClient:
     ]
     
     def __init__(self):
-        self.access_key = Config. KLINGAI_ACCESS_KEY
+        self.access_key = Config.KLINGAI_ACCESS_KEY
         self.secret_key = Config.KLINGAI_SECRET_KEY
-        self. base_url = Config.KLINGAI_BASE_URL
+        self.base_url = Config.KLINGAI_BASE_URL
     
     def _get_token(self) -> Optional[str]:
         """Generate JWT token"""
@@ -334,7 +334,7 @@ class KlingAIClient:
                 # 공식 API 형식
                 payload = {
                     "model_name": model,
-                    "prompt":  prompt,  # Required! 
+                    "prompt": prompt,  # Required! 
                     # 선택적 파라미터
                     "duration": "5",  # "5" 또는 "10"
                     "aspect_ratio": "9:16",
@@ -357,7 +357,7 @@ class KlingAIClient:
                         continue
                     
                     data = result.get("data", {})
-                    task_id = data. get("task_id")
+                    task_id = data.get("task_id")
                     
                     if task_id: 
                         print(f"[KLING] Task created: {task_id}")
@@ -366,15 +366,15 @@ class KlingAIClient:
                 
                 elif response.status_code == 429:
                     print(f"[KLING] Rate limited on {model}, trying next...")
-                    time. sleep(5)
+                    time.sleep(5)
                     continue
                     
                 elif response.status_code == 400:
-                    print(f"[KLING] Bad request for {model}:  {response.text[: 200]}")
+                    print(f"[KLING] Bad request for {model}: {response.text[: 200]}")
                     continue
                     
                 else: 
-                    print(f"[KLING] Error {response. status_code}: {response.text[:200]}")
+                    print(f"[KLING] Error {response.status_code}: {response.text[:200]}")
                     
             except Exception as e:
                 print(f"[KLING] Error with {model}: {e}")
@@ -388,7 +388,7 @@ class KlingAIClient:
         print(f"[KLING] Waiting for task: {task_id}")
         
         max_wait = 900
-        start = time. time()
+        start = time.time()
         
         while time.time() - start < max_wait:
             try:
@@ -412,7 +412,7 @@ class KlingAIClient:
                     if isinstance(data, list) and len(data) > 0:
                         data = data[0]
                     
-                    status = data. get("task_status", "unknown")
+                    status = data.get("task_status", "unknown")
                     print(f"[KLING] Status: {status} ({int(time. time()-start)}s)")
                     
                     if status == "succeed":
@@ -561,11 +561,11 @@ def main():
     print(f"[SHORTS] Daily Pipeline - {datetime.now().isoformat()}")
     print("=" * 60)
     
-    Config.OUTPUT_DIR. mkdir(exist_ok=True)
+    Config.OUTPUT_DIR.mkdir(exist_ok=True)
     Config.ARTIFACTS_DIR.mkdir(exist_ok=True)
     
     # 공백 없는 경로! 
-    output_file = str(Config.OUTPUT_DIR / "video. mp4")
+    output_file = str(Config.OUTPUT_DIR / "video.mp4")
     
     try:
         # Step 1: Generate product concept
@@ -586,7 +586,7 @@ def main():
                 "price_range": "합리적인 가격"
             }
         
-        print(f"[STORY] Product:  {product. get('product_name')}")
+        print(f"[STORY] Product: {product. get('product_name')}")
         
         # Step 2: Build prompt
         print("\n[STEP 2] Building prompt...")
