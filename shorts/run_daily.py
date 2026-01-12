@@ -527,15 +527,12 @@ class RunwayMLClient:
         return False
 
 
-# ============================================================
-# FFmpeg Fallback (for when AI services fail)
-# ============================================================
-
-class FFmpegFallback: 
+# FFmpeg Fallback 수정 - 공백 제거, 경로 안전하게
+class FFmpegFallback:
     """FFmpeg based video generation fallback"""
     
     @staticmethod
-    def generate(product_info: Dict[str, Any], output_path: str) -> bool:
+    def generate(product_info:  Dict[str, Any], output_path: str) -> bool:
         """Generate simple animated video with FFmpeg"""
         try:
             print("[FFMPEG] Generating fallback video...")
@@ -544,70 +541,105 @@ class FFmpegFallback:
             tagline = product_info.get("tagline", "")
             
             duration = Config.VIDEO_DURATION
-            width, height = 720, 1280  # 9:16 for Shorts
+            width, height = 720, 1280
             
+            # 출력 경로 안전하게 처리 (공백 제거)
+            output_path = output_path.replace(" ", "")
             Path(output_path).parent.mkdir(parents=True, exist_ok=True)
             
-            # Escape special characters for FFmpeg
-            def escape_text(text: str) -> str:
-                return text.replace("'", "").replace(":", " ").replace("\\", "")
+            # 텍스트 이스케이프 (FFmpeg drawtext용)
+            def escape_ffmpeg(text:  str) -> str:
+                # FFmpeg drawtext에서 문제되는 문자 제거/치환
+                text = text.replace("'", "")
+                text = text.replace(":", " ")
+                text = text.replace("\\", "")
+                text = text.replace("%", "")
+                # 한글은 그대로 두되, 너무 길면 자르기
+                return text[:30] if len(text) > 30 else text
             
-            title_safe = escape_text(title)
-            tagline_safe = escape_text(tagline)
+            title_safe = escape_ffmpeg(title)
+            tagline_safe = escape_ffmpeg(tagline)
             
-            # Build FFmpeg command with animated gradient background
-            filter_complex = (
-                f"color=c=0x1e1e3f: s={width}x{height}: d={duration}:r=30[bg];"
-                f"[bg]drawtext=text='{title_safe}':"
-                f"fontcolor=white:fontsize=48:x=(w-text_w)/2:y=(h/2)-60:"
-                f"font=sans: enable='between(t,0.5,{duration})'[t1];"
-                f"[t1]drawtext=text='{tagline_safe}':"
-                f"fontcolor=0xaaaaaa:fontsize=32:x=(w-text_w)/2:y=(h/2)+20:"
-                f"font=sans:enable='between(t,1,{duration})'"
-            )
-            
+            # 방법 1: 텍스트 포함 시도
             cmd = [
                 "ffmpeg", "-y",
-                "-f", "lavfi", "-i", f"color=c=0x1e1e3f:s={width}x{height}:d={duration}:r=30",
-                "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo",
-                "-filter_complex", filter_complex,
+                "-f", "lavfi",
+                "-i", f"color=c=0x1e1e3f:s={width}x{height}:d={duration}: r=30",
+                "-f", "lavfi",
+                "-i", "anullsrc=r=44100:cl=stereo",
+                "-vf", f"drawtext=text='{title_safe}': fontcolor=white:fontsize=48:x=(w-text_w)/2:y=(h/2)-50:font=NotoSansCJK,drawtext=text='{tagline_safe}':fontcolor=0xaaaaaa:fontsize=28:x=(w-text_w)/2:y=(h/2)+30:font=NotoSansCJK",
                 "-t", str(duration),
-                "-c:v", "libx264", "-preset", "fast", "-crf", "23",
+                "-c:v", "libx264",
+                "-preset", "fast",
+                "-crf", "23",
                 "-pix_fmt", "yuv420p",
-                "-c:a", "aac", "-b: a", "128k",
+                "-c:a", "aac",
+                "-b:a", "128k",
                 "-shortest",
                 output_path
             ]
             
+            print(f"[FFMPEG] Running with text overlay...")
             result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
             
             if result.returncode != 0:
-                print(f"[FFMPEG] Complex filter failed, trying simple...")
-                # Simpler version without text
+                print(f"[FFMPEG] Text overlay failed, trying simple solid color...")
+                
+                # 방법 2: 텍스트 없이 단색 배경만
                 cmd_simple = [
                     "ffmpeg", "-y",
-                    "-f", "lavfi", "-i", f"color=c=0x2a2a5a:s={width}x{height}: d={duration}: r=30",
-                    "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo",
+                    "-f", "lavfi",
+                    "-i", f"color=c=0x2a2a5a:s={width}x{height}: d={duration}: r=30",
+                    "-f", "lavfi",
+                    "-i", "anullsrc=r=44100:cl=stereo",
                     "-t", str(duration),
-                    "-c:v", "libx264", "-preset", "fast", "-crf", "23",
+                    "-c:v", "libx264",
+                    "-preset", "fast",
+                    "-crf", "23",
                     "-pix_fmt", "yuv420p",
-                    "-c:a", "aac", "-b:a", "128k",
+                    "-c:a", "aac",
+                    "-b: a", "128k",
                     "-shortest",
                     output_path
                 ]
+                
                 result = subprocess.run(cmd_simple, capture_output=True, text=True, timeout=120)
+                
+                if result.returncode != 0:
+                    print(f"[FFMPEG] Simple also failed, trying minimal...")
+                    
+                    # 방법 3: 최소한의 명령
+                    cmd_minimal = [
+                        "ffmpeg", "-y",
+                        "-f", "lavfi", "-i", f"color=size={width}x{height}:rate=30:color=0x1a1a3e:duration={duration}",
+                        "-f", "lavfi", "-i", f"anullsrc=channel_layout=stereo:sample_rate=44100",
+                        "-t", str(duration),
+                        "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                        "-c:a", "aac",
+                        "-shortest",
+                        output_path
+                    ]
+                    
+                    result = subprocess.run(cmd_minimal, capture_output=True, text=True, timeout=120)
             
+            # 결과 확인
             if Path(output_path).exists():
                 size = Path(output_path).stat().st_size
-                if size > 10000:
-                    print(f"[FFMPEG] Generated:  {size / 1024 / 1024:.2f} MB")
+                if size > 50000:   # 50KB 이상
+                    print(f"[FFMPEG] Success! Size: {size / 1024 / 1024:. 2f} MB")
                     return True
+                else:
+                    print(f"[FFMPEG] File too small: {size} bytes")
             
-            print(f"[FFMPEG] Failed:  {result.stderr[: 500]}")
+            print(f"[FFMPEG] All attempts failed")
+            print(f"[FFMPEG] stderr: {result.stderr[: 500] if result.stderr else 'empty'}")
             return False
             
-        except Exception as e: 
-            print(f"[FFMPEG] Error: {e}")
+        except subprocess.TimeoutExpired:
+            print("[FFMPEG] Timeout")
+            return False
+        except Exception as e:
+            print(f"[FFMPEG] Error: {type(e).__name__}: {e}")
             return False
 
 
