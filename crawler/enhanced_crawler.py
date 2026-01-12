@@ -17,7 +17,7 @@ logger = logging.getLogger("enhanced_crawler")
 
 # 설정
 MIN_CONTENT_LENGTH = int(os.getenv("CRAWL_MIN_CHARS", "300"))
-MAX_PAGES = int(os. getenv("CRAWL_MAX_PAGES", "40"))
+MAX_PAGES = int(os.getenv("CRAWL_MAX_PAGES", "40"))
 REQUEST_TIMEOUT = 12
 MAX_WORKERS = 8
 MAX_RETRIES = 2
@@ -55,10 +55,10 @@ class EnhancedCrawler:
     def __init__(self):
         self.session = requests.Session()
         self.session.headers.update({
-            "Accept":  "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
             "Accept-Language": "en-US,en;q=0.9,ko;q=0.8",
             "Accept-Encoding": "gzip, deflate, br",
-            "Connection":  "keep-alive",
+            "Connection": "keep-alive",
             "Upgrade-Insecure-Requests": "1",
         })
         self.stats = {
@@ -72,7 +72,7 @@ class EnhancedCrawler:
     
     def _get_headers(self) -> Dict: 
         return {
-            "User-Agent": random. choice(USER_AGENTS),
+            "User-Agent": random.choice(USER_AGENTS),
             "Referer": "https://www.google.com/",
         }
     
@@ -81,7 +81,7 @@ class EnhancedCrawler:
         try:
             self.stats["attempted"] += 1
             
-            resp = self.session. get(
+            resp = self.session.get(
                 url,
                 headers=self._get_headers(),
                 timeout=REQUEST_TIMEOUT,
@@ -91,7 +91,7 @@ class EnhancedCrawler:
             
             # 인코딩 처리
             if resp.encoding is None or resp.encoding == 'ISO-8859-1':
-                resp. encoding = resp.apparent_encoding or 'utf-8'
+                resp.encoding = resp.apparent_encoding or 'utf-8'
             
             self.stats["success"] += 1
             return resp.text
@@ -103,7 +103,7 @@ class EnhancedCrawler:
                 return self.fetch_html(url, retry + 1)
             self.stats["failed"] += 1
             logger.warning(f"HTTP error {url}: {e}")
-        except requests.exceptions. Timeout:
+        except requests.exceptions.Timeout:
             if retry < MAX_RETRIES:
                 self.stats["retried"] += 1
                 return self.fetch_html(url, retry + 1)
@@ -138,7 +138,7 @@ class EnhancedCrawler:
             
             # OG 제목 폴백
             if not title or len(title) < 10:
-                og_title = soup. find("meta", property="og:title")
+                og_title = soup.find("meta", property="og:title")
                 if og_title:
                     title = og_title.get("content", "")[:200]
             
@@ -149,13 +149,13 @@ class EnhancedCrawler:
             containers = [
                 soup.find("article"),
                 soup.find("main"),
-                soup. find("div", class_=re.compile(r"(article|post|content|entry|story)", re.I)),
-                soup. find("div", id=re.compile(r"(article|post|content|main)", re.I)),
+                soup.find("div", class_=re.compile(r"(article|post|content|entry|story)", re.I)),
+                soup.find("div", id=re.compile(r"(article|post|content|main)", re.I)),
             ]
             
             for container in containers: 
                 if container: 
-                    paragraphs = container. find_all("p")
+                    paragraphs = container.find_all("p")
                     texts = [p.get_text(strip=True) for p in paragraphs if len(p.get_text(strip=True)) > 40]
                     if texts:
                         content = " ".join(texts)
@@ -176,7 +176,7 @@ class EnhancedCrawler:
                     if not src.startswith("http"):
                         src = urljoin(url, src)
                     if self._is_valid_image(src):
-                        images. append(src)
+                        images.append(src)
                         self.stats["images_found"] += 1
                     if len(images) >= 8:
                         break
@@ -185,15 +185,15 @@ class EnhancedCrawler:
             og_image = None
             og_tag = soup.find("meta", property="og:image")
             if og_tag: 
-                og_image = og_tag. get("content")
-                if og_image and not og_image. startswith("http"):
+                og_image = og_tag.get("content")
+                if og_image and not og_image.startswith("http"):
                     og_image = urljoin(url, og_image)
             
             # 메타 설명
             description = ""
-            desc_tag = soup. find("meta", attrs={"name": "description"}) or soup.find("meta", property="og:description")
+            desc_tag = soup.find("meta", attrs={"name": "description"}) or soup.find("meta", property="og:description")
             if desc_tag:
-                description = desc_tag. get("content", "")[:500]
+                description = desc_tag.get("content", "")[:500]
             
             return {
                 "url": url,
@@ -230,7 +230,7 @@ class EnhancedCrawler:
             }
             
             # 제목
-            h1 = soup. find("h1")
+            h1 = soup.find("h1")
             if h1:
                 product["title"] = h1.get_text(strip=True)[:200]
             
@@ -295,7 +295,7 @@ class EnhancedCrawler:
         # 최소 크기 확인 (파일명에서 추측)
         size_match = re.search(r'(\d+)x(\d+)', src_lower)
         if size_match: 
-            w, h = int(size_match. group(1)), int(size_match. group(2))
+            w, h = int(size_match.group(1)), int(size_match.group(2))
             if w < 100 or h < 100:
                 return False
         
@@ -313,7 +313,7 @@ class EnhancedCrawler:
             
             for a in soup.find_all("a", href=True):
                 href = a["href"]
-                if not href. startswith("http"):
+                if not href.startswith("http"):
                     href = urljoin(base_url, href)
                 
                 parsed = urlparse(href)
@@ -323,7 +323,7 @@ class EnhancedCrawler:
                     # 필터링
                     skip_patterns = ["/tag/", "/category/", "/author/", "/page/", "#", "javascript:", 
                                     "/login", "/signup", "/cart", "/checkout", "/search"]
-                    if not any(p in href. lower() for p in skip_patterns):
+                    if not any(p in href.lower() for p in skip_patterns):
                         if href not in links:
                             links.append(href)
                 
@@ -332,7 +332,7 @@ class EnhancedCrawler:
             
             return links
         except Exception as e:
-            logger. error(f"Error discovering links:  {e}")
+            logger.error(f"Error discovering links:  {e}")
             return []
     
     def crawl_urls(self, urls: List[str], discover_more: bool = True) -> Tuple[List[Dict], List[Dict]]:
@@ -355,7 +355,7 @@ class EnhancedCrawler:
             product = self.extract_product(html, url)
             new_links = self.discover_links(html, url, 10) if discover_more else []
             
-            time.sleep(random. uniform(0.2, 0.6))
+            time.sleep(random.uniform(0.2, 0.6))
             return article, product, new_links
         
         # 1차 크롤링
@@ -370,7 +370,7 @@ class EnhancedCrawler:
                         articles.append(article)
                     
                     if product: 
-                        products. append(product)
+                        products.append(product)
                     
                     # 발견된 링크 추가
                     for link in new_links:
@@ -378,7 +378,7 @@ class EnhancedCrawler:
                             all_urls.append(link)
                 
                 except Exception as e: 
-                    logger.error(f"Error processing:  {e}")
+                    logger.error(f"Error processing: {e}")
         
         # 2차 크롤링 (발견된 링크)
         remaining_urls = [u for u in all_urls if u not in processed][: 10]
