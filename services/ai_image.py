@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-AI 이미지 생성 서비스 - 페일오버 체인
-DALL-E → Hugging Face → Placeholder
+AI 이미지 생성 서비스 - URL 수정 + HF 모델 업데이트
 """
 import os
 import base64
@@ -13,12 +12,11 @@ logger = logging.getLogger("ai_image")
 
 
 class AIImageGenerator:
-    """AI 이미지 생성 with 페일오버"""
-    
     def __init__(self):
         self.openai_key = os.getenv("OPENAI_API_KEY", "")
-        self.hf_token = os. getenv("HUGGINGFACE_API_TOKEN", "")
-        self.hf_model = os.getenv("HUGGINGFACE_MODEL", "stabilityai/stable-diffusion-xl-base-1.0")
+        self.hf_token = os.getenv("HUGGINGFACE_API_TOKEN", "")
+        # 최신 작동 모델로 변경
+        self.hf_model = os.getenv("HUGGINGFACE_MODEL", "black-forest-labs/FLUX. 1-schnell")
         
         self.stats = {
             "dalle_success": 0,
@@ -27,7 +25,6 @@ class AIImageGenerator:
         }
     
     def generate_dalle(self, prompt: str, size: str = "1792x1024") -> Optional[str]:
-        """OpenAI DALL-E 3 이미지 생성"""
         if not self.openai_key:
             logger.debug("OpenAI key not configured")
             return None
@@ -35,7 +32,7 @@ class AIImageGenerator:
         try:
             headers = {
                 "Authorization": f"Bearer {self.openai_key}",
-                "Content-Type": "application/json"
+                "Content-Type":  "application/json"
             }
             payload = {
                 "model": "dall-e-3",
@@ -45,85 +42,94 @@ class AIImageGenerator:
                 "quality": "standard"
             }
             resp = requests.post(
-                "https://api.openai. com/v1/images/generations",
+                "https://api.openai.com/v1/images/generations",
                 headers=headers,
                 json=payload,
                 timeout=60
             )
             if resp.status_code == 200:
                 data = resp.json()
-                if data. get("data") and len(data["data"]) > 0:
+                if data.get("data") and len(data["data"]) > 0:
                     self.stats["dalle_success"] += 1
                     logger.info("DALL-E image generated")
-                    return data["data"][0]. get("url")
-            logger.warning(f"DALL-E failed: {resp.status_code} - {resp.text[: 200]}")
-        except Exception as e: 
-            logger.error(f"DALL-E error: {e}")
+                    return data["data"][0].get("url")
+            logger.warning(f"DALL-E failed: {resp.status_code}")
+        except Exception as e:
+            logger.error(f"DALL-E error:  {e}")
         return None
     
     def generate_huggingface(self, prompt: str) -> Optional[str]: 
-        """Hugging Face Inference API"""
         if not self.hf_token:
-            logger. debug("HuggingFace token not configured")
+            logger.debug("HuggingFace token not configured")
             return None
         
-        try:
-            headers = {
-                "Authorization": f"Bearer {self.hf_token}",
-                "Content-Type": "application/json"
-            }
-            resp = requests.post(
-                f"https://api-inference.huggingface.co/models/{self.hf_model}",
-                headers=headers,
-                json={"inputs": prompt},
-                timeout=120
-            )
-            if resp.status_code == 200:
-                image_bytes = resp.content
-                if image_bytes and len(image_bytes) > 1000:
-                    b64 = base64.b64encode(image_bytes).decode()
-                    self.stats["hf_success"] += 1
-                    logger.info("HuggingFace image generated")
-                    return f"data:image/png;base64,{b64}"
-            logger.warning(f"HuggingFace failed: {resp.status_code}")
-        except Exception as e:
-            logger.error(f"HuggingFace error: {e}")
+        # 여러 모델 시도
+        models = [
+            self.hf_model,
+            "stabilityai/stable-diffusion-3-medium-diffusers",
+            "CompVis/stable-diffusion-v1-4",
+        ]
+        
+        for model in models: 
+            try: 
+                headers = {
+                    "Authorization":  f"Bearer {self.hf_token}",
+                    "Content-Type":  "application/json"
+                }
+                resp = requests.post(
+                    f"https://api-inference.huggingface.co/models/{model}",
+                    headers=headers,
+                    json={"inputs": prompt},
+                    timeout=120
+                )
+                if resp.status_code == 200:
+                    image_bytes = resp.content
+                    if image_bytes and len(image_bytes) > 1000:
+                        b64 = base64.b64encode(image_bytes).decode()
+                        self.stats["hf_success"] += 1
+                        logger.info(f"HuggingFace image generated with {model}")
+                        return f"data:image/png;base64,{b64}"
+                logger.debug(f"HuggingFace {model} failed:  {resp.status_code}")
+            except Exception as e: 
+                logger.debug(f"HuggingFace {model} error: {e}")
+                continue
+        
+        logger.warning("All HuggingFace models failed")
         return None
     
     def generate_placeholder(self, topic: str, width: int = 800, height: int = 400) -> str:
-        """플레이스홀더 (최후 수단)"""
         self.stats["placeholder_used"] += 1
         colors = {
             "tech": "4A90D9", "fashion": "E91E63", "travel": "4CAF50",
-            "food":  "FF9800", "music": "9C27B0", "movie": "F44336",
+            "food": "FF9800", "music":  "9C27B0", "movie": "F44336",
             "crypto": "FFC107", "health": "00BCD4", "photo": "795548",
-            "k-beauty": "FF69B4", "coffee": "6F4E37", "book": "8B4513"
+            "k-beauty": "FF69B4", "coffee": "6F4E37", "book": "8B4513",
+            "blockchain": "FFD700", "economy": "2E8B57", "it-tech": "1E90FF",
+            "living": "DDA0DD", "self-improvement": "20B2AA"
         }
         color = colors.get(topic.lower().split("-")[0], "607D8B")
         text = topic.replace("-", "+").title()
         return f"https://via.placeholder.com/{width}x{height}/{color}/FFFFFF?text={text}"
     
-    def generate(self, prompt: str, topic: str = "general") -> str:
-        """페일오버 체인으로 이미지 생성"""
-        # 1. DALL-E
+    def generate(self, prompt: str, topic:  str = "general") -> str:
+        # 1.  DALL-E
         url = self.generate_dalle(prompt)
         if url:
             return url
         
         # 2. HuggingFace
         url = self.generate_huggingface(prompt)
-        if url: 
+        if url:
             return url
         
         # 3. Placeholder
         return self.generate_placeholder(topic)
     
     def get_stats(self):
-        return self. stats
+        return self.stats
 
 
-def generate_topic_images(topic:  str, keywords: List[str], count: int = 6) -> List[str]:
-    """주제에 맞는 AI 이미지 생성"""
+def generate_topic_images(topic: str, keywords: List[str], count: int = 6) -> List[str]:
     generator = AIImageGenerator()
     
     prompts = {
@@ -138,7 +144,7 @@ def generate_topic_images(topic:  str, keywords: List[str], count: int = 6) -> L
         "coffee": "Artisan coffee, cafe atmosphere, latte art",
         "book": "Cozy reading corner, bookshelf, literary aesthetic",
     }
-    base = prompts.get(topic. lower().replace("-", ""), f"Professional {topic} photography, high quality")
+    base = prompts.get(topic.lower().replace("-", ""), f"Professional {topic} photography, high quality")
     
     images = []
     for i, kw in enumerate(keywords[: count]):
@@ -146,7 +152,6 @@ def generate_topic_images(topic:  str, keywords: List[str], count: int = 6) -> L
         img = generator.generate(prompt, topic)
         images.append(img)
     
-    # 부족하면 추가 생성
     while len(images) < count:
         images.append(generator.generate(base, topic))
     
