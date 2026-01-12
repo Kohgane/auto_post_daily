@@ -204,7 +204,7 @@ ENTERTAINMENT_TOPICS = ["movie", "music"]
 
 def get_topics() -> List[str]: 
     """환경변수에서 주제 목록 가져오기"""
-    env_topics = os. getenv("MY_SUBJECTS", "")
+    env_topics = os.getenv("MY_SUBJECTS", "")
     if env_topics:
         return [t.strip().lower().replace(" ", "-") for t in env_topics.split(",") if t.strip()]
     return DEFAULT_TOPICS
@@ -213,7 +213,7 @@ def get_topics() -> List[str]:
 def get_today_topic() -> str:
     """오늘의 주제 선택"""
     topics = get_topics()
-    env_topic = os. getenv("CATEGORY", "").strip()
+    env_topic = os.getenv("CATEGORY", "").strip()
     if env_topic and env_topic != "auto":
         return env_topic
     
@@ -249,18 +249,18 @@ def get_topic_sources(topic: str) -> List[str]:
     # 환경변수 CRAWL_WHITELIST
     whitelist = os.getenv("CRAWL_WHITELIST", "")
     if whitelist:
-        return [f"https://{d. strip()}" for d in whitelist.split(",") if d.strip()]
+        return [f"https://{d.strip()}" for d in whitelist.split(",") if d.strip()]
     
     return ["https://news.ycombinator.com/", "https://www.reddit.com/"]
 
 
 def is_product_domain(url: str) -> bool:
     """제품 도메인인지 확인"""
-    return any(pd in url. lower() for pd in PRODUCT_DOMAINS)
+    return any(pd in url.lower() for pd in PRODUCT_DOMAINS)
 
 
 def is_map_required(topic:  str) -> bool:
-    return topic. lower().replace(" ", "-") in MAP_REQUIRED_TOPICS
+    return topic.lower().replace(" ", "-") in MAP_REQUIRED_TOPICS
 
 
 def is_review_topic(topic: str) -> bool:
