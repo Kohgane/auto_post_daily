@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-주제 로테이션 시스템 + 크롤링 소스
+주제 로테이션 시스템 + 크롤링 소스 (공백 제거됨)
 """
 import os
 import hashlib
@@ -21,10 +21,12 @@ TOPIC_SOURCES:  Dict[str, List[str]] = {
         "https://www.cosmopolitan.com/style-beauty/beauty/",
         "https://www.elle.com/beauty/",
         "https://www.vogue.com/beauty",
+        "https://www.glamour.com/beauty",
     ],
     "k-cafe": [
         "https://www.timeout.com/seoul/restaurants/best-cafes-in-seoul",
         "https://www.cntraveler.com/gallery/best-coffee-shops-seoul",
+        "https://www.eater.com/",
     ],
     "fashion": [
         "https://www.vogue.com/fashion",
@@ -35,12 +37,14 @@ TOPIC_SOURCES:  Dict[str, List[str]] = {
         "https://www.complex.com/style",
         "https://www.refinery29.com/en-us/fashion",
         "https://www.whowhatwear.com/",
+        "https://www.elle.com/fashion/",
     ],
     "book": [
         "https://www.nytimes.com/section/books/review",
         "https://www.theguardian.com/books",
         "https://lithub.com/",
         "https://bookriot.com/",
+        "https://www.bookpage.com/",
     ],
     "music": [
         "https://pitchfork.com/reviews/albums/",
@@ -49,6 +53,7 @@ TOPIC_SOURCES:  Dict[str, List[str]] = {
         "https://www.nme.com/reviews",
         "https://www.stereogum.com/",
         "https://www.complex.com/music",
+        "https://www.spin.com/",
     ],
     "movie": [
         "https://www.rottentomatoes. com/browse/movies_in_theaters/",
@@ -57,8 +62,9 @@ TOPIC_SOURCES:  Dict[str, List[str]] = {
         "https://variety.com/v/film/",
         "https://deadline.com/category/film/",
         "https://www.indiewire.com/c/film/",
+        "https://www.hollywoodreporter. com/movies/",
     ],
-    "blockchain":  [
+    "blockchain": [
         "https://www.coindesk.com/",
         "https://cointelegraph.com/",
         "https://decrypt.co/",
@@ -83,6 +89,7 @@ TOPIC_SOURCES:  Dict[str, List[str]] = {
         "https://www.engadget.com/",
         "https://9to5mac.com/",
         "https://www.androidauthority.com/",
+        "https://www.gsmarena.com/news. php3",
     ],
     "international-affairs":  [
         "https://www.bbc.com/news/world",
@@ -95,6 +102,7 @@ TOPIC_SOURCES:  Dict[str, List[str]] = {
         "https://www.perfectdailygrind.com/",
         "https://sprudge.com/",
         "https://dailycoffeenews.com/",
+        "https://www.homegrounds.co/",
     ],
     "photo": [
         "https://petapixel.com/",
@@ -102,27 +110,32 @@ TOPIC_SOURCES:  Dict[str, List[str]] = {
         "https://www.digitalcameraworld.com/news",
         "https://www.photographyblog.com/",
         "https://www.slrlounge.com/",
+        "https://www.imaging-resource.com/",
     ],
     "travel": [
         "https://www.lonelyplanet. com/news",
         "https://www.cntraveler.com/",
         "https://www.timeout.com/travel",
         "https://www.afar.com/",
-        "https://www.travelandleisure. com/",
+        "https://www.travelandleisure.com/",
+        "https://www.nationalgeographic.com/travel/",
     ],
     "living": [
         "https://www.housebeautiful.com/",
         "https://www.apartmenttherapy. com/",
-        "https://www.architecturaldigest.com/",
+        "https://www.architecturaldigest. com/",
         "https://www.designmilk.com/",
         "https://www.dwell.com/",
+        "https://www.bhg.com/",
+        "https://www.elledecor.com/",
     ],
     "health": [
         "https://www.healthline.com/",
         "https://www.webmd.com/",
         "https://www.medicalnewstoday.com/",
-        "https://www.verywellhealth. com/",
+        "https://www.verywellhealth.com/",
         "https://www.health.com/",
+        "https://www.everydayhealth. com/",
     ],
     "self-improvement": [
         "https://www.psychologytoday.com/",
@@ -130,6 +143,7 @@ TOPIC_SOURCES:  Dict[str, List[str]] = {
         "https://jamesclear.com/articles",
         "https://zenhabits.net/",
         "https://www.success.com/",
+        "https://www.inc.com/",
     ]
 }
 
@@ -143,7 +157,7 @@ REVIEW_TOPICS = ["k-beauty", "fashion", "it-tech", "living", "health", "photo", 
 ENTERTAINMENT_TOPICS = ["movie", "music"]
 
 
-def get_topics() -> List[str]: 
+def get_topics() -> List[str]:
     env_topics = os. getenv("MY_SUBJECTS", "")
     if env_topics:
         return [t.strip().lower().replace(" ", "-") for t in env_topics.split(",") if t.strip()]
@@ -159,12 +173,12 @@ def get_today_topic() -> str:
     seed_mode = os.getenv("DIVERSITY_SEED_MODE", "day")
     today = datetime.now()
     
-    if seed_mode == "day": 
+    if seed_mode == "day":
         idx = today.timetuple().tm_yday % len(topics)
     elif seed_mode == "hour":
         hour_seed = today.year * 10000 + today. month * 100 + today.day + today.hour
         idx = hour_seed % len(topics)
-    else: 
+    else:
         date_str = today.strftime("%Y-%m-%d")
         hash_val = int(hashlib.md5(date_str.encode()).hexdigest(), 16)
         idx = hash_val % len(topics)
@@ -172,7 +186,7 @@ def get_today_topic() -> str:
     return topics[idx]
 
 
-def get_topic_sources(topic: str) -> List[str]: 
+def get_topic_sources(topic: str) -> List[str]:
     topic_key = topic.lower().replace(" ", "-").replace("_", "-")
     
     if topic_key in TOPIC_SOURCES:
@@ -212,5 +226,4 @@ def get_topic_metadata(topic: str) -> Dict:
         "requires_map": is_map_required(topic),
         "is_review": is_review_topic(topic),
         "is_entertainment": is_entertainment_topic(topic),
-        "adsense_count": 3 if is_review_topic(topic) else 2,
     }
