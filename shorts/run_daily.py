@@ -206,12 +206,12 @@ class PolloAIClient:
                     print("[POLLO] Rate limited, waiting...")
                     time.sleep(10)
                 else:
-                    print(f"[POLLO] Error {response.status_code}: {response.text[: 200]}")
+                    print(f"[POLLO] Error {response.status_code}:{response.text[: 200]}")
                     
             except requests.exceptions.ConnectionError as e:
                 print(f"[POLLO] Connection error: {e}")
             except Exception as e:
-                print(f"[POLLO] Error: {type(e).__name__}: {e}")
+                print(f"[POLLO] Error: {type(e).__name__}:{e}")
         
         print("[POLLO] All models failed")
         return False
@@ -367,10 +367,10 @@ class KlingAIClient:
                     continue
                     
                 else:
-                    print(f"[KLING] Error {response.status_code}: {response.text}")
+                    print(f"[KLING] Error {response.status_code}:{response.text}")
                     
             except Exception as e:
-                print(f"[KLING] Error with {model}: {type(e).__name__}: {e}")
+                print(f"[KLING] Error with {model}:{type(e).__name__}:{e}")
                 continue
         
         print("[KLING] All models failed")
@@ -381,7 +381,7 @@ class KlingAIClient:
         print(f"[KLING] Waiting for task: {task_id}")
         
         max_wait = 900
-        start = time. time()
+        start = time.time()
         
         while time.time() - start < max_wait:
             try:
@@ -453,7 +453,7 @@ class FFmpegFallback:
             cmd = [
                 "ffmpeg", "-y",
                 "-f", "lavfi",
-                "-i", f"color=c=0x1a1a3e:s={width}x{height}: d={duration}:r=30",
+                "-i", f"color=c=0x1a1a3e:s={width}x{height}:d={duration}:r=30",
                 "-f", "lavfi",
                 "-i", "anullsrc=channel_layout=stereo:sample_rate=44100",
                 "-t", str(duration),
