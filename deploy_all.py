@@ -238,7 +238,7 @@ def send_notification(status: str, results: dict, key_logs: list, crawl_details:
     # 실행 시간
     duration = results.get('duration', 0)
     lines.append("")
-    lines.append(f"⏱ Duration: {duration:. 1f}s")
+    lines.append(f"⏱ Duration:{duration:.1f}s")
     
     # GitHub Actions 링크
     repo = os.getenv("GITHUB_REPOSITORY")
