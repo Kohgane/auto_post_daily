@@ -26,7 +26,7 @@ class Config:
     
     # Pollo AI
     POLLO_API_KEY = os.getenv("POLLO_API_KEY")
-    POLLO_BASE_URL = "https://pollo. ai/api/platform/generation"
+    POLLO_BASE_URL = "https://pollo.ai/api/platform/generation"
     
     # Kling AI
     KLINGAI_ACCESS_KEY = os.getenv("KLINGAI_ACCESS_KEY")
@@ -561,7 +561,7 @@ def main():
     Config.OUTPUT_DIR. mkdir(exist_ok=True)
     Config.ARTIFACTS_DIR.mkdir(exist_ok=True)
     
-    output_file = str(Config.OUTPUT_DIR / "video. mp4")
+    output_file = str(Config.OUTPUT_DIR / "video.mp4")
     
     try:
         # Step 1: Generate product concept
