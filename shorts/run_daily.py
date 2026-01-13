@@ -459,13 +459,13 @@ class FFmpegFallback:
             # 방법 1: 단순 색상 배경 + 오디오
             cmd = [
                 "ffmpeg", "-y",
-                "-f", "lavfi", "-i", f"color=size={width}x{height}:rate=30:color=0x1a1a3e:duration={duration}",
-                "-f", "lavfi", "-i", f"anullsrc=channel_layout=stereo:sample_rate=44100",
+                "-f", "lavfi", "-i", f"color=c=0x1a1a3e:s={width}x{height}:d={duration}: r=30",
+                "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100",
                 "-t", str(duration),
                 "-c: v", "libx264",
                 "-preset", "fast",
                 "-pix_fmt", "yuv420p",
-                "-c:a", "aac",
+                "-c: a", "aac",
                 "-shortest",
                 output_path
             ]
@@ -479,7 +479,7 @@ class FFmpegFallback:
                 # 방법 2: 더 단순하게
                 cmd2 = [
                     "ffmpeg", "-y",
-                    "-f", "lavfi", "-i", f"color=c=blue:s={width}x{height}: d={duration}",
+                    "-f", "lavfi", "-i", f"color=c=blue:s={width}x{height}:d={duration}",
                     "-f", "lavfi", "-i", "anullsrc",
                     "-t", str(duration),
                     "-c:v", "libx264",
