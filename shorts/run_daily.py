@@ -30,15 +30,15 @@ class Config:
     
     # Kling AI
     KLINGAI_ACCESS_KEY = os.getenv("KLINGAI_ACCESS_KEY")
-    KLINGAI_SECRET_KEY = os. getenv("KLINGAI_SECRET_KEY")
-    KLINGAI_BASE_URL = "https://api.klingai. com/v1"
+    KLINGAI_SECRET_KEY = os.getenv("KLINGAI_SECRET_KEY")
+    KLINGAI_BASE_URL = "https://api.klingai.com/v1"
     
     # YouTube
     YOUTUBE_PRIVACY = os.getenv("YOUTUBE_PRIVACY", "unlisted")
     
     # Telegram
     TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
-    TELEGRAM_CHAT_ID = os. getenv("TELEGRAM_CHAT_ID")
+    TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID")
     
     # Video settings
     VIDEO_DURATION = int(os.getenv("VIDEO_DURATION", "5"))
@@ -97,7 +97,7 @@ def download_video(url: str, output_path: str, service: str) -> bool:
                 f.write(chunk)
         
         size = Path(output_path).stat().st_size
-        print(f"[{service}] Downloaded: {size / 1024 / 1024:. 2f} MB")
+        print(f"[{service}] Downloaded: {size / 1024 / 1024:.2f} MB")
         return size > 50000
         
     except Exception as e:
@@ -125,7 +125,7 @@ class PolloAIClient:
         
         models_env = os.getenv("POLLO_MODELS", "")
         if models_env:
-            self.models = [m.strip() for m in models_env. split(",") if m.strip()]
+            self.models = [m.strip() for m in models_env.split(",") if m.strip()]
         else: 
             self.models = self.MODELS
     
@@ -142,7 +142,7 @@ class PolloAIClient:
             print(f"\n[POLLO] [{i}/{len(self.models)}] Model: {model}")
             
             try:
-                endpoint = f"{self. base_url}/{model}"
+                endpoint = f"{self.base_url}/{model}"
                 
                 # 공식 문서 기준 Text-to-Video 형식
                 # image 필드 없음!  prompt만 required
@@ -177,7 +177,7 @@ class PolloAIClient:
                 if response.status_code == 200:
                     result = response.json()
                     
-                    task_id = result. get("taskId") or result.get("id") or result.get("task_id")
+                    task_id = result.get("taskId") or result.get("id") or result.get("task_id")
                     
                     if task_id:
                         print(f"[POLLO] Task ID: {task_id}")
@@ -236,7 +236,7 @@ class PolloAIClient:
                 response = requests.get(status_url, headers=headers, timeout=30)
                 print(f"[POLLO] Status check: {response.status_code}")
                 
-                if response. status_code == 200:
+                if response.status_code == 200:
                     data = response.json()
                     status = str(data.get("status", "")).lower()
                     
@@ -244,7 +244,7 @@ class PolloAIClient:
                     
                     if status in ["completed", "success", "done", "finished", "succeeded"]:
                         video_url = (
-                            data. get("output", {}).get("video") or
+                            data.get("output", {}).get("video") or
                             data.get("videoUrl") or
                             data.get("video_url") or
                             data.get("url")
@@ -281,8 +281,8 @@ class KlingAIClient:
     ]
     
     def __init__(self):
-        self.access_key = Config. KLINGAI_ACCESS_KEY
-        self.secret_key = Config. KLINGAI_SECRET_KEY
+        self.access_key = Config.KLINGAI_ACCESS_KEY
+        self.secret_key = Config.KLINGAI_SECRET_KEY
         self.base_url = Config.KLINGAI_BASE_URL
     
     def _get_token(self) -> Optional[str]:
@@ -295,7 +295,7 @@ class KlingAIClient:
         
         now = datetime.utcnow()
         payload = {
-            "iss": self. access_key,
+            "iss": self.access_key,
             "exp": int((now + timedelta(hours=1)).timestamp()),
             "nbf": int((now - timedelta(seconds=5)).timestamp())
         }
@@ -350,7 +350,7 @@ class KlingAIClient:
                         continue
                     
                     data = result.get("data", {})
-                    task_id = data. get("task_id")
+                    task_id = data.get("task_id")
                     
                     if task_id:
                         print(f"[KLING] Task created: {task_id}")
@@ -397,7 +397,7 @@ class KlingAIClient:
                     timeout=30
                 )
                 
-                print(f"[KLING] Poll response: {response. status_code}")
+                print(f"[KLING] Poll response: {response.status_code}")
                 
                 if response.status_code == 200:
                     result = response.json()
@@ -406,7 +406,7 @@ class KlingAIClient:
                     if isinstance(data, list) and len(data) > 0:
                         data = data[0]
                     
-                    status = data. get("task_status", "unknown")
+                    status = data.get("task_status", "unknown")
                     print(f"[KLING] Status: {status} ({int(time.time()-start)}s)")
                     
                     if status == "succeed":
@@ -485,13 +485,13 @@ class FFmpegFallback:
                     output_path
                 ]
                 
-                print(f"[FFMPEG] Command 2: {' '. join(cmd2)}")
+                print(f"[FFMPEG] Command 2: {' '.join(cmd2)}")
                 result = subprocess.run(cmd2, capture_output=True, text=True, timeout=120)
             
             if Path(output_path).exists():
                 size = Path(output_path).stat().st_size
                 if size > 50000:
-                    print(f"[FFMPEG] Success! Size: {size / 1024:. 0f} KB")
+                    print(f"[FFMPEG] Success! Size: {size / 1024:.0f} KB")
                     return True
             
             print(f"[FFMPEG] Failed:  {result.stderr[: 500]}")
@@ -516,8 +516,8 @@ class VideoGenerator:
             self.services.append(("Pollo AI", PolloAIClient()))
             print("[INIT] Pollo AI:  ✓")
         
-        if Config. KLINGAI_ACCESS_KEY and Config.KLINGAI_SECRET_KEY:
-            self. services.append(("Kling AI", KlingAIClient()))
+        if Config.KLINGAI_ACCESS_KEY and Config.KLINGAI_SECRET_KEY:
+            self.services.append(("Kling AI", KlingAIClient()))
             print("[INIT] Kling AI: ✓")
         
         print(f"[INIT] {len(self.services)} AI services ready")
@@ -558,7 +558,7 @@ def main():
     print(f"[SHORTS] Daily Pipeline - {datetime.now().isoformat()}")
     print("=" * 60)
     
-    Config.OUTPUT_DIR. mkdir(exist_ok=True)
+    Config.OUTPUT_DIR.mkdir(exist_ok=True)
     Config.ARTIFACTS_DIR.mkdir(exist_ok=True)
     
     output_file = str(Config.OUTPUT_DIR / "video.mp4")
@@ -582,7 +582,7 @@ def main():
                 "price_range": "합리적인 가격"
             }
         
-        print(f"[STORY] Product: {product. get('product_name')}")
+        print(f"[STORY] Product: {product.get('product_name')}")
         
         # Step 2: Build prompt
         print("\n[STEP 2] Building prompt...")
@@ -630,7 +630,7 @@ smooth camera movement, professional commercial quality, 4K.
         description = f"""
 {product.get('emotional_hook', '')}
 
-✨ {product. get('product_name')}
+✨ {product.get('product_name')}
 
 #shorts #추천 #꿀템
 """.strip()
@@ -646,7 +646,7 @@ smooth camera movement, professional commercial quality, 4K.
                 privacy_status=Config.YOUTUBE_PRIVACY
             )
             
-            if result. get("success"):
+            if result.get("success"):
                 video_url = f"https://youtube.com/shorts/{result.get('video_id')}"
                 print(f"\n[DONE] ✅ URL: {video_url}")
                 send_telegram(f"🎬 업로드 완료!\n\n📦 {product.get('product_name')}\n🎥 {used_service}\n🔗 {video_url}", True)
