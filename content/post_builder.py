@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-풍성한 포스트 빌더
+풍성한 포스트 빌더 - 크롤링 기반 자연스러운 한글 요약
 """
 import os
 import logging
@@ -15,18 +15,19 @@ class PostBuilder:
     def __init__(self, topic: str, articles: List[Dict], products: List[Dict]):
         self.topic = topic
         self.articles = articles or []
-        self. products = products or []
+        self.products = products or []
         self.ai_images = []
         
-        self. adsense_client = os.getenv("ADSENSE_CLIENT", "")
+        self.adsense_client = os.getenv("ADSENSE_CLIENT", "")
         self.adsense_slot = os.getenv("ADSENSE_SLOT", "")
-        self.maps_api_key = os. getenv("GOOGLE_MAPS_API_KEY", "")
+        self.maps_api_key = os.getenv("GOOGLE_MAPS_API_KEY", "")
         self.region = os.getenv("REGION", "kr").lower()
     
-    def set_ai_images(self, images:  List[str]):
+    def set_ai_images(self, images: List[str]):
         self.ai_images = images or []
     
     def _get_best_image(self, article: Dict, fallback_idx: int = 0) -> str:
+        """크롤링 이미지 우선 사용"""
         if article.get("og_image"):
             return article["og_image"]
         if article.get("images"):
@@ -39,50 +40,118 @@ class PostBuilder:
         """안전한 문장 분리"""
         if not text:
             return []
-        # 단순 분리 (정규식 사용 안함)
         result = []
         current = ""
         for char in text: 
             current += char
-            if char in ". !?" and len(current) > 20:
-                result. append(current. strip())
+            if char in ". !?" and len(current) > 20: 
+                result.append(current.strip())
                 current = ""
         if current.strip():
             result.append(current.strip())
         return result
     
+    def _extract_key_points(self) -> List[str]:
+        """크롤링한 기사에서 핵심 포인트 추출"""
+        points = []
+        for art in self.articles[: 6]: 
+            title = art.get("title", "")
+            desc = art.get("description", "")
+            text = art.get("text", "")
+            
+            # 제목에서 핵심 추출
+            if title and len(title) > 10:
+                points.append(title[:100])
+            
+            # 설명에서 첫 문장 추출
+            if desc and len(desc) > 30:
+                first_sent = self._split_sentences(desc)
+                if first_sent:
+                    points.append(first_sent[0][:150])
+        
+        # 중복 제거하��� 최대 5개
+        seen = set()
+        unique_points = []
+        for p in points:
+            p_lower = p.lower()[:50]
+            if p_lower not in seen: 
+                seen.add(p_lower)
+                unique_points.append(p)
+        
+        return unique_points[: 5]
+    
+    def _generate_intro_from_content(self) -> str:
+        """크롤링 내용 기반 인트로 생성"""
+        topic_name = self.topic.replace("-", " ").title()
+        today = datetime.now().strftime("%Y년 %m월 %d일")
+        
+        # 크롤링한 기사 수와 주요 소스 확인
+        article_count = len(self.articles)
+        domains = list(set(art.get("domain", "") for art in self. articles[: 5] if art.get("domain")))
+        
+        if article_count > 0 and domains:
+            source_text = ", ".join(domains[: 3])
+            return f"{today} 기준, {source_text} 등에서 수집한 {article_count}개의 최신 {topic_name} 콘텐츠를 정리했습니다."
+        else:
+            return f"{today} 기준, {topic_name} 관련 최신 정보를 정리했습니다."
+    
+    def _generate_summary_from_content(self) -> str:
+        """크롤링 내용 기반 요약 생성"""
+        # 모든 기사의 텍스트 수집
+        all_texts = []
+        for art in self.articles[: 5]:
+            text = art.get("text", "")
+            desc = art.get("description", "")
+            if text: 
+                all_texts.append(text[: 500])
+            elif desc:
+                all_texts.append(desc[:300])
+        
+        if not all_texts: 
+            return ""
+        
+        # 문장들 추출
+        combined = " ".join(all_texts)
+        sentences = self._split_sentences(combined)
+        
+        # 의미 있는 문장 선택 (너무 짧거나 긴 것 제외)
+        good_sentences = [s for s in sentences if 30 < len(s) < 200][:4]
+        
+        if good_sentences: 
+            return " ".join(good_sentences)
+        
+        return combined[: 400] + "..." if len(combined) > 400 else combined
+    
     def _build_hero_section(self) -> str:
         hero_img = self._get_best_image(self.articles[0] if self.articles else {}, 0)
-        topic_name = self.topic. replace("-", " ").title()
+        topic_name = self.topic.replace("-", " ").title()
         
         return f'''
 <div class="hero-section" style="position: relative; margin-bottom: 30px;">
   <img src="{hero_img}" alt="{topic_name} featured image" 
        style="width: 100%; max-height: 500px; object-fit: cover; border-radius: 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.15);">
   <div style="position: absolute; bottom: 20px; left: 20px; background: rgba(0,0,0,0.7); color: white; padding: 12px 24px; border-radius: 8px;">
-    <h1 style="margin:  0; font-size: 28px;">{topic_name} 트렌드</h1>
-    <p style="margin:  5px 0 0 0; opacity: 0.9;">{datetime.now().strftime("%Y년 %m월 %d일")} 업데이트</p>
+    <h1 style="margin: 0; font-size: 28px;">{topic_name}</h1>
+    <p style="margin: 5px 0 0 0; opacity: 0.9;">{datetime.now().strftime("%Y년 %m월 %d일")} 업데이트</p>
   </div>
 </div>
 '''
     
     def _build_intro(self) -> str:
-        today = datetime.now().strftime("%Y년 %m월 %d일")
-        topic_name = self. topic.replace("-", " ").title()
+        topic_name = self.topic.replace("-", " ").title()
+        intro_text = self._generate_intro_from_content()
+        key_points = self._extract_key_points()
         
-        highlights = []
-        for art in self.articles[: 5]:
-            title = art.get("title", "")
-            if title and len(title) > 15:
-                highlights. append(f"• {title[:80]}...")
-        
-        highlights_html = "<br>".join(highlights) if highlights else "• 최신 트렌드 분석<br>• 전문가 인사이트<br>• 추천 제품 리뷰"
+        if key_points: 
+            highlights_html = "<br>".join(f"• {p[:80]}" for p in key_points)
+        else:
+            highlights_html = "• 최신 트렌드 분석<br>• 전문가 인사이트<br>• 추천 콘텐츠"
         
         return f'''
 <div class="intro-section" style="background: linear-gradient(135deg, #f5f7fa 0%, #e4e8eb 100%); padding: 25px; border-radius: 16px; margin-bottom: 30px;">
-  <h2 style="margin-top: 0; color: #333;">📌 오늘의 {topic_name} 하이라이트</h2>
+  <h2 style="margin-top: 0; color: #333;">📌 {topic_name} 하이라이트</h2>
   <p style="font-size: 16px; line-height: 1.8; color: #555; margin-bottom:  15px;">
-    {today} 기준, {topic_name} 분야의 최신 트렌드와 정보를 정리했습니다.
+    {intro_text}
   </p>
   <div style="background: white; padding: 15px; border-radius: 8px; font-size: 14px; line-height: 2; color: #666;">
     {highlights_html}
@@ -96,7 +165,7 @@ class PostBuilder:
         
         toc_items = []
         for i, art in enumerate(self.articles[: 8]):
-            title = art. get("title", f"섹션 {i+1}")[:50]
+            title = art.get("title", f"섹션 {i+1}")[:50]
             anchor = f"section-{i+1}"
             toc_items.append(f'<li><a href="#{anchor}" style="color: #4A90D9; text-decoration: none;">{title}</a></li>')
         
@@ -110,13 +179,13 @@ class PostBuilder:
 '''
     
     def _build_adsense(self) -> str:
-        if not (self.adsense_client and self. adsense_slot):
+        if not (self.adsense_client and self.adsense_slot):
             return ""
         
         return f'''
 <div class="adsense-container" style="margin:  25px 0; text-align: center; min-height: 100px;">
 <ins class="adsbygoogle"
-     style="display: block"
+     style="display:block"
      data-ad-client="{self.adsense_client}"
      data-ad-slot="{self.adsense_slot}"
      data-ad-format="auto"
@@ -134,11 +203,10 @@ class PostBuilder:
             text = art.get("text", "")
             description = art.get("description", "")
             
-            content = text[: 1200] if text else description[: 500]
+            content = text[:1200] if text else description[:500]
             if len(content) < 80:
                 continue
             
-            # 문단 분리 (안전한 방식)
             sentences = self._split_sentences(content)
             paragraphs = []
             current_para = []
@@ -149,9 +217,9 @@ class PostBuilder:
                     paragraphs.append(" ".join(current_para))
                     current_para = []
             if current_para: 
-                paragraphs. append(" ".join(current_para))
+                paragraphs.append(" ".join(current_para))
             
-            para_html = "".join(f'<p style="font-size: 16px; line-height: 1.9; color: #333; margin-bottom:  15px;">{p}</p>' for p in paragraphs[: 4])
+            para_html = "".join(f'<p style="font-size: 16px; line-height: 1.9; color: #333; margin-bottom: 15px;">{p}</p>' for p in paragraphs[: 4])
             
             img_html = ""
             if image_count < 6:
@@ -160,7 +228,7 @@ class PostBuilder:
 <figure style="margin:  20px 0;">
   <img src="{img_src}" alt="{title}" 
        style="width: 100%; max-height: 450px; object-fit: cover; border-radius: 12px; box-shadow: 0 2px 12px rgba(0,0,0,0.1);">
-  <figcaption style="text-align: center; font-size: 13px; color: #888; margin-top: 8px;">{title[: 60]}</figcaption>
+  <figcaption style="text-align: center; font-size: 13px; color: #888; margin-top:  8px;">{title[: 60]}</figcaption>
 </figure>
 '''
                 image_count += 1
@@ -168,9 +236,9 @@ class PostBuilder:
             source_url = art.get("url", "")
             source_domain = art.get("domain", "")
             source_html = ""
-            if source_url: 
+            if source_url:
                 source_html = f'''
-<p style="font-size: 12px; color: #999; margin-top:  15px; padding-top: 10px; border-top: 1px solid #eee;">
+<p style="font-size: 12px; color: #999; margin-top: 15px; padding-top: 10px; border-top: 1px solid #eee;">
   📎 출처: <a href="{source_url}" target="_blank" rel="noopener noreferrer" style="color: #4A90D9;">{source_domain}</a>
 </p>
 '''
@@ -190,12 +258,12 @@ class PostBuilder:
     def _build_product_section(self) -> str:
         items = self.products[: 6] if self.products else []
         
-        if not items:
+        if not items: 
             return ""
         
         cards = []
         for prod in items:
-            title = (prod.get("title") or "추천 제품")[: 60]
+            title = (prod.get("title") or "추천 제품")[:60]
             price = prod.get("price") or "가격 확인하기"
             image = prod.get("image") or f"https://via.placeholder.com/200x200/f0f0f0/999999?text=Product"
             buy_link = prod.get("buy_link") or prod.get("url") or self._get_search_link(title)
@@ -217,7 +285,7 @@ class PostBuilder:
     <img src="{image}" alt="{title}" style="width: 160px; height: 160px; object-fit: cover; border-radius: 12px;">
   </a>
   <div style="flex:  1; display: flex; flex-direction: column; justify-content: center;">
-    <h4 style="margin: 0 0 10px 0; font-size: 18px; color: #222;">{title}</h4>
+    <h4 style="margin: 0 0 10px 0; font-size:  18px; color: #222;">{title}</h4>
     <p style="color: #E53935; font-weight: bold; font-size: 22px; margin: 5px 0;">{price}</p>
     <a href="{buy_link}" target="_blank" rel="noopener noreferrer nofollow" 
        style="display: inline-block; background: {btn_color}; color: white; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: bold; font-size: 14px; text-align: center; margin-top: 10px; max-width: 200px;">
@@ -237,10 +305,10 @@ class PostBuilder:
     
     def _build_map_section(self) -> str:
         map_topics = ["k-cafe", "travel", "coffee"]
-        if self.topic. lower().replace(" ", "-") not in map_topics: 
+        if self.topic.lower().replace(" ", "-") not in map_topics: 
             return ""
         
-        if not self.maps_api_key:
+        if not self.maps_api_key: 
             return ""
         
         queries = {
@@ -248,7 +316,7 @@ class PostBuilder:
             "travel": "popular+travel+destinations",
             "coffee": "specialty+coffee+shops+near+me"
         }
-        query = queries.get(self.topic.lower().replace(" ", "-"), self.topic. replace(" ", "+"))
+        query = queries.get(self.topic.lower().replace(" ", "-"), self.topic.replace(" ", "+"))
         
         return f'''
 <section class="map-section" style="margin:  40px 0;">
@@ -261,27 +329,59 @@ class PostBuilder:
       loading="lazy"
       allowfullscreen
       referrerpolicy="no-referrer-when-downgrade"
-      src="https://www.google.com/maps/embed/v1/search?key={self. maps_api_key}&q={query}&zoom=13">
+      src="https://www.google.com/maps/embed/v1/search?key={self.maps_api_key}&q={query}&zoom=13">
     </iframe>
   </div>
 </section>
 '''
     
     def _build_korean_summary(self) -> str:
-        topic_name = self.topic. replace("-", " ").title()
+        """크롤링 내용 기반 한글 요약 (하드코딩 없음)"""
+        topic_name = self.topic.replace("-", " ").title()
         
-        all_text = " ".join(art.get("text", "")[:300] for art in self.articles[:5])
+        # 크롤링 내용에서 핵심 포인트 추출
+        key_points = self._extract_key_points()
+        summary_text = self._generate_summary_from_content()
         
-        if len(all_text) < 200:
-            summary = f"오늘 {topic_name} 분야의 최신 트렌드와 추천 정보를 정리해 드렸습니다.  위 콘텐츠가 도움이 되셨기를 바랍니다."
+        # 기사 수와 소스 정보
+        article_count = len(self.articles)
+        product_count = len(self.products)
+        domains = list(set(art.get("domain", "") for art in self.articles[:5] if art.get("domain")))
+        
+        # 통계 기반 마무리 문장
+        if article_count > 0:
+            stats_text = f"오늘 {', '.join(domains[: 3])} 등에서 {article_count}개의 {topic_name} 관련 콘텐츠를 수집하여 정리했습니다."
         else:
-            sentences = self._split_sentences(all_text)
-            summary = " ".join(sentences[:6])[:600] + "..."
+            stats_text = f"오늘의 {topic_name} 트렌드를 정리했습니다."
+        
+        if product_count > 0:
+            stats_text += f" {product_count}개의 추천 제품도 함께 소개해드렸���니다."
+        
+        # 핵심 포인트 리스트
+        if key_points: 
+            points_html = f'''
+<div style="margin: 15px 0;">
+  <p style="font-size: 16px; margin-bottom: 10px; opacity: 0.9;">📌 주요 내용:</p>
+  <ul style="margin:  0; padding-left: 20px; line-height:  1.8;">
+    {"".join(f"<li>{p[: 80]}</li>" for p in key_points[: 4])}
+  </ul>
+</div>
+'''
+        else:
+            points_html = ""
+        
+        # 요약 텍스트
+        if summary_text: 
+            summary_html = f'<p style="font-size: 16px; line-height: 1.9; margin-top: 15px; opacity: 0.95;">{summary_text[: 500]}</p>'
+        else:
+            summary_html = ""
         
         return f'''
-<section class="korean-summary" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding:  35px; border-radius: 20px; margin:  50px 0; box-shadow: 0 10px 40px rgba(102, 126, 234, 0.3);">
-  <h2 style="font-size: 26px; margin-bottom: 20px;">📝 한글 요약</h2>
-  <p style="font-size: 17px; line-height: 1.9; margin:  0;">{summary}</p>
+<section class="korean-summary" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 35px; border-radius: 20px; margin:  50px 0; box-shadow: 0 10px 40px rgba(102, 126, 234, 0.3);">
+  <h2 style="font-size: 26px; margin-bottom: 20px;">📝 요약</h2>
+  <p style="font-size: 17px; line-height: 1.8; margin:  0;">{stats_text}</p>
+  {points_html}
+  {summary_html}
 </section>
 '''
     
@@ -296,17 +396,17 @@ class PostBuilder:
             title = (art.get("title") or "")[:60]
             domain = art.get("domain", "")
             if url and url not in seen: 
-                sources.append(f'<li style="margin-bottom: 8px;"><a href="{url}" target="_blank" rel="noopener" style="color: #4A90D9; text-decoration: none;">{title}</a> <span style="color:  #999;">({domain})</span></li>')
+                sources.append(f'<li style="margin-bottom:  8px;"><a href="{url}" target="_blank" rel="noopener" style="color: #4A90D9; text-decoration: none;">{title}</a> <span style="color:  #999;">({domain})</span></li>')
                 seen.add(url)
         
         if not sources:
             return ""
         
         return f'''
-<section class="sources-section" style="margin:  40px 0; padding: 25px; background: #f8f9fa; border-radius:  12px;">
+<section class="sources-section" style="margin: 40px 0; padding: 25px; background: #f8f9fa; border-radius: 12px;">
   <h3 style="margin-top: 0; margin-bottom: 15px; color: #333;">📚 참고 자료 및 출처</h3>
   <ul style="margin: 0; padding-left: 20px; line-height: 1.8;">
-    {"".join(sources)}
+    {"". join(sources)}
   </ul>
 </section>
 '''
@@ -322,8 +422,8 @@ class PostBuilder:
         topic_name = self.topic.replace("-", " ").title()
         
         if self.articles and self.articles[0].get("title"):
-            main_title = self. articles[0]["title"][: 70]
-            title = f"{main_title} | {topic_name} ({today})"
+            main_title = self.articles[0]["title"][: 70]
+            title = f"{topic_name} - {main_title} ({today})"
         else:
             title = f"{topic_name} Daily Update - {today}"
         
@@ -341,9 +441,9 @@ class PostBuilder:
             self._build_sources(),
         ]
         
-        parts. append(f'''
+        parts.append(f'''
 <footer style="text-align: center; padding: 30px; color: #999; font-size:  13px; border-top: 1px solid #eee; margin-top: 50px;">
-  <p style="margin: 5px 0;">이 포스트는 AI 기반 자동화 시스템으로 생성되었습니다.</p>
+  <p style="margin: 5px 0;">이 포스트는 ... </p>
   <p style="margin: 5px 0;">Generated on {today} | © {datetime.now().year} Auto Post Daily</p>
 </footer>
 ''')
