@@ -449,56 +449,81 @@ class FFmpegFallback:
             
             Path(output_path).parent.mkdir(parents=True, exist_ok=True)
             
-            # 방법 1: 단순 색상 배경 + 오디오
-            cmd = [
+            # 방법 1: testsrc2 사용 (가장 안정적)
+            cmd1 = [
                 "ffmpeg", "-y",
-                "-f", "lavfi",
-                "-i", f"color=c=0x1a1a3e:s={width}x{height}:d={duration}:r=30",
-                "-f", "lavfi",
-                "-i", "anullsrc=channel_layout=stereo:sample_rate=44100",
-                "-t", str(duration),
-                "-c:v", "libx264",
-                "-preset", "fast",
+                "-f", "lavfi", "-i", f"testsrc2=size={width}x{height}:rate=30:duration={duration}",
+                "-f", "lavfi", "-i", f"sine=frequency=440:duration={duration}",
+                "-c: v", "libx264", "-preset", "ultrafast", "-crf", "28",
                 "-pix_fmt", "yuv420p",
-                "-c:a", "aac",
+                "-c:a", "aac", "-b: a", "128k",
                 "-shortest",
                 output_path
             ]
             
-            print(f"[FFMPEG] Command: {' '.join(cmd)}")
-            result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+            print(f"[FFMPEG] Method 1: testsrc2")
+            result = subprocess.run(cmd1, capture_output=True, text=True, timeout=120)
             
-            if result.returncode != 0:
-                print(f"[FFMPEG] First attempt failed: {result.stderr[: 500]}")
-                
-                # 방법 2: 더 단순하게
-                cmd2 = [
-                    "ffmpeg", "-y",
-                    "-f", "lavfi",
-                    "-i", f"color=c=blue:s={width}x{height}:d={duration}",
-                    "-f", "lavfi",
-                    "-i", "anullsrc",
-                    "-t", str(duration),
-                    "-c:v", "libx264",
-                    "-c:a", "aac",
-                    "-shortest",
-                    output_path
-                ]
-                
-                print(f"[FFMPEG] Command 2: {' '.join(cmd2)}")
-                result = subprocess.run(cmd2, capture_output=True, text=True, timeout=120)
-            
-            if Path(output_path).exists():
+            if result.returncode == 0 and Path(output_path).exists():
                 size = Path(output_path).stat().st_size
-                if size > 50000:
-                    print(f"[FFMPEG] Success! Size: {size / 1024:.0f} KB")
+                if size > 50000: 
+                    print(f"[FFMPEG] Success! Size: {size // 1024} KB")
                     return True
             
-            print(f"[FFMPEG] Failed:  {result.stderr[: 500]}")
+            print(f"[FFMPEG] Method 1 failed: {result.stderr[-500:] if result.stderr else 'No stderr'}")
+            
+            # 방법 2: color + anullsrc
+            cmd2 = [
+                "ffmpeg", "-y",
+                "-f", "lavfi", "-i", f"color=c=0x1a1a3e: size={width}x{height}:rate=30:duration={duration}",
+                "-f", "lavfi", "-i", f"anullsrc=r=44100:cl=stereo: d={duration}",
+                "-c:v", "libx264", "-preset", "ultrafast",
+                "-pix_fmt", "yuv420p",
+                "-c: a", "aac",
+                "-t", str(duration),
+                output_path
+            ]
+            
+            print(f"[FFMPEG] Method 2: color + anullsrc")
+            result = subprocess.run(cmd2, capture_output=True, text=True, timeout=120)
+            
+            if result.returncode == 0 and Path(output_path).exists():
+                size = Path(output_path).stat().st_size
+                if size > 50000:
+                    print(f"[FFMPEG] Success!  Size: {size // 1024} KB")
+                    return True
+            
+            print(f"[FFMPEG] Method 2 failed: {result.stderr[-500:] if result.stderr else 'No stderr'}")
+            
+            # 방법 3: 가장 단순하게
+            cmd3 = [
+                "ffmpeg", "-y",
+                "-f", "lavfi", "-i", "color=blue:640x480: d=5",
+                "-f", "lavfi", "-i", "anullsrc",
+                "-t", "5",
+                "-c:v", "libx264",
+                "-c:a", "aac",
+                output_path
+            ]
+            
+            print(f"[FFMPEG] Method 3: minimal")
+            result = subprocess.run(cmd3, capture_output=True, text=True, timeout=120)
+            
+            if result.returncode == 0 and Path(output_path).exists():
+                size = Path(output_path).stat().st_size
+                if size > 10000:
+                    print(f"[FFMPEG] Success! Size: {size // 1024} KB")
+                    return True
+            
+            print(f"[FFMPEG] Method 3 failed: {result.stderr[-500:] if result. stderr else 'No stderr'}")
+            print(f"[FFMPEG] All methods failed")
             return False
             
+        except subprocess.TimeoutExpired: 
+            print("[FFMPEG] Timeout")
+            return False
         except Exception as e:
-            print(f"[FFMPEG] Error: {e}")
+            print(f"[FFMPEG] Error: {type(e).__name__}: {e}")
             return False
 
 
