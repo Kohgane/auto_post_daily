@@ -23,11 +23,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v6. 0 pinned
 
-      - name: Install system deps (ffmpeg + fonts for KR/emoji)
+      - name:  Install system deps (ffmpeg + fonts for KR/emoji)
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg fonts-noto-cjk fonts-noto-color-emoji
-
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg libx264-dev fonts-noto-cjk fonts-noto-color-emoji
+    
       - name: Install Python deps
         run: |
           python3 -m pip install --upgrade pip
