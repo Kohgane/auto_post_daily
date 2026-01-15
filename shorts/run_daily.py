@@ -42,7 +42,7 @@ class Config:
     
     # Video settings
     VIDEO_DURATION = int(os.getenv("VIDEO_DURATION", "5"))
-    VIDEO_RESOLUTION = os.getenv("VIDEO_RESOLUTION", "1080p")
+    VIDEO_RESOLUTION = os.getenv("VIDEO_RESOLUTION", "1080P")
     
     # Output
     OUTPUT_DIR = Path("out")
@@ -186,8 +186,8 @@ class PolloAIClient:
                 payload = {
                     "input":  {
                         "prompt": prompt,
-                        "length": 10,  # 10초로 늘림
-                        "resolution": "1080p",  # 최고 해상도
+                        "length": 5,  # 10초로 늘림
+                        "resolution": "1080P",  # 최고 해상도
                         "aspectRatio": "9:16",  # Shorts 형식
                         "generateAudio": True
                     }
