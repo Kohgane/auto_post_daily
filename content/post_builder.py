@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-풍성한 포스트 빌더 - 영어 원문 + 한글 요약 + 이미지 외부링크 + 빈공간 제품배너
+풍성한 포스트 빌더 - 빈 콘텐츠 처리 + 쿠팡 한글검색 + 이미지 수정
 """
 import os
 import logging
@@ -23,13 +23,38 @@ def safe_translate(text: str) -> str:
         return text
 
 
+def get_korean_keyword_for_topic(topic: str) -> str:
+    """주제에 해당하는 한글 키워드"""
+    try:
+        from config.topics import get_korean_keyword
+        return get_korean_keyword(topic)
+    except:
+        keywords = {
+            "k-beauty": "한국 화장품 스킨케어",
+            "fashion": "패션 의류",
+            "book": "베스트셀러 도서",
+            "music": "음악 앨범",
+            "movie": "영화 굿즈",
+            "blockchain": "비트코인 투자",
+            "economy": "재테크 투자",
+            "it-tech": "IT 가젯",
+            "coffee": "원두 커피",
+            "photo": "카메라 장비",
+            "travel": "여행 용품",
+            "living": "인테리어 홈데코",
+            "health": "건강 영양제",
+            "self-improvement": "자기계발 도서",
+        }
+        return keywords.get(topic.lower().replace(" ", "-"), "추천 상품")
+
+
 class PostBuilder:
     def __init__(self, topic: str, articles: List[Dict], products: List[Dict]):
         self.topic = topic
         self.articles = articles or []
         self.products = products or []
         self.ai_images = []
-        self.all_images = []  # 모든 이미지 수집
+        self.all_images = []
         
         self.adsense_client = os.getenv("ADSENSE_CLIENT", "")
         self.adsense_slot = os.getenv("ADSENSE_SLOT", "")
@@ -39,48 +64,50 @@ class PostBuilder:
         self._conclusion_en = ""
         self._conclusion_ko = ""
         
-        # 모든 크롤링 이미지 수집
         self._collect_all_images()
     
     def _collect_all_images(self):
-        """모든 크롤링 이미지 수집 (중복 제거)"""
+        """모든 크롤링 이미지 수집"""
         seen = set()
         for art in self.articles:
             if art.get("og_image"):
                 img = art["og_image"]
-                if img not in seen:
+                if img not in seen and img.startswith("http"):
                     self.all_images.append({"url": img, "title": art.get("title", "")})
                     seen.add(img)
             for img in art.get("images", []):
-                if img not in seen:
+                if img not in seen and img.startswith("http"):
                     self.all_images.append({"url": img, "title": art.get("title", "")})
                     seen.add(img)
     
     def set_ai_images(self, images: List[str]):
-        self.ai_images = images or []
+        self.ai_images = [img for img in (images or []) if img and img.startswith("http")]
     
-    def _get_image(self, index: int, title: str = "") -> Dict:
-        """이미지 가져오기 (크롤링 우선, AI 폴백)"""
+    def _get_image_url(self, index: int) -> str:
+        """이미지 URL 가져오기"""
+        # 크롤링 이미지 먼저
         if index < len(self.all_images):
-            return self.all_images[index]
+            return self.all_images[index]["url"]
         
+        # AI 이미지
         ai_idx = index - len(self.all_images)
         if ai_idx < len(self.ai_images):
-            return {"url": self.ai_images[ai_idx], "title": title}
+            return self.ai_images[ai_idx]
         
         # 플레이스홀더
-        color = hashlib.md5(self.topic.encode()).hexdigest()[:6]
-        return {
-            "url": f"https://via.placeholder.com/800x400/{color}/FFFFFF?text={quote_plus(title or self.topic)}",
-            "title": title
-        }
+        color = hashlib.md5(f"{self.topic}{index}".encode()).hexdigest()[:6]
+        return f"https://via.placeholder.com/800x450/{color}/FFFFFF?text={quote_plus(self.topic.replace('-', ' ').title())}"
     
-    def _get_product_link(self, keyword: str) -> str:
-        """제품 검색 링크 생성"""
-        q = quote_plus(keyword)
+    def _get_product_link(self, keyword_en: str, keyword_ko: str = "") -> str:
+        """제품 검색 링크 (쿠팡은 한글)"""
         if self.region == "kr":
+            # 쿠팡은 한글로 검색
+            search_term = keyword_ko if keyword_ko else get_korean_keyword_for_topic(self.topic)
+            q = quote_plus(search_term)
             return f"https://www.coupang.com/np/search?q={q}"
-        return f"https://www.amazon.com/s?k={q}"
+        else:
+            q = quote_plus(keyword_en)
+            return f"https://www.amazon.com/s?k={q}"
     
     def _split_sentences(self, text: str) -> List[str]:
         if not text:
@@ -89,7 +116,7 @@ class PostBuilder:
         current = ""
         for char in text: 
             current += char
-            if char in ".!?" and len(current) > 30:
+            if char in ". !?" and len(current) > 30:
                 result.append(current.strip())
                 current = ""
         if current.strip():
@@ -97,30 +124,41 @@ class PostBuilder:
         return result
     
     def _clean_text(self, text: str) -> str:
-        """텍스트 정리"""
         if not text:
             return ""
-        # 불필요한 문자 제거
         text = text.replace("\n", " ").replace("\r", " ")
-        text = " ".join(text.split())  # 연속 공백 제거
+        text = " ".join(text.split())
         return text.strip()
     
-    def _extract_key_insights(self) -> List[str]:
-        """핵심 인사이트 추출"""
-        insights = []
-        for art in self.articles[: 6]: 
-            desc = self._clean_text(art.get("description", ""))
-            text = self._clean_text(art.get("text", ""))
-            
-            content = desc if len(desc) > 100 else text
-            if content:
-                sents = self._split_sentences(content)
-                for s in sents[: 2]: 
-                    if len(s) > 50 and s not in insights:
-                        insights.append(s[: 200])
-                        break
+    def _generate_fallback_content(self) -> List[Dict]:
+        """크롤링 실패시 폴백 콘텐츠 생성"""
+        topic_name = self.topic.replace("-", " ").title()
+        topic_ko = get_korean_keyword_for_topic(self.topic)
         
-        return insights[: 5]
+        fallback_sections = [
+            {
+                "title": f"Introduction to {topic_name}",
+                "text": f"{topic_name} is an important area that many people are interested in today. Understanding the fundamentals and staying updated with the latest trends can help you make better decisions and improve your life. In this article, we explore key aspects of {topic_name} that you should know about.",
+                "text_ko": f"{topic_ko}는 오늘날 많은 사람들이 관심을 가지고 있는 중요한 분야입니다. 기본 사항을 이해하고 최신 트렌드를 파악하면 더 나은 결정을 내리고 삶을 개선하는 데 도움이 됩니다.",
+            },
+            {
+                "title": f"Key Trends in {topic_name}",
+                "text": f"The {topic_name} landscape is constantly evolving. New developments, technologies, and methodologies are emerging regularly. Staying informed about these changes is crucial for anyone looking to stay ahead. We recommend following reputable sources and continuously learning about new advancements in this field.",
+                "text_ko": f"{topic_ko} 분야는 끊임없이 발전하고 있습니다. 새로운 개발, 기술, 방법론이 지속적으로 등장하고 있습니다. 앞서 나가려면 이러한 변화에 대해 계속 학습하는 것이 중요합니다.",
+            },
+            {
+                "title": f"Tips for Success in {topic_name}",
+                "text": f"Whether you're just starting out or looking to deepen your knowledge, here are some essential tips for success in {topic_name}. First, set clear goals and track your progress. Second, learn from experts and mentors in the field. Third, practice consistently and apply what you learn. Finally, stay curious and keep exploring new ideas.",
+                "text_ko": f"시작 단계이든 지식을 심화하려는 단계이든, {topic_ko} 분야에서 성공하기 위한 필수 팁을 소개합니다. 명확한 목표를 설정하고, 전문가에게 배우고, 꾸준히 실천하며, 호기심을 유지하세요.",
+            },
+            {
+                "title": f"Resources and Recommendations",
+                "text": f"Looking for the best resources to learn more about {topic_name}? We've compiled a list of recommended books, courses, tools, and communities that can help you on your journey. Check out online platforms, join relevant communities, and invest in quality educational materials to accelerate your learning.",
+                "text_ko": f"{topic_ko}에 대해 더 배우고 싶다면 추천 도서, 강좌, 도구, 커뮤니티를 확인해보세요. 온라인 플랫폼을 활용하고, 관련 커뮤니티에 참여하여 학습을 가속화하세요.",
+            },
+        ]
+        
+        return fallback_sections
     
     def _generate_conclusion(self):
         """결론 생성"""
@@ -128,470 +166,303 @@ class PostBuilder:
             return
         
         topic_name = self.topic.replace("-", " ").title()
-        insights = self._extract_key_insights()
+        topic_ko = get_korean_keyword_for_topic(self.topic)
         
-        if insights and len(insights) >= 2:
-            self._conclusion_en = " ".join(insights[:3])[:600]
-        else:
-            # 기사 제목들로 결론 구성
-            titles = [art.get("title", "")[:100] for art in self.articles[: 5] if art.get("title")]
-            if titles:
-                self._conclusion_en = f"Key topics covered today: {'. '.join(titles[: 3])}."[: 600]
+        if self.articles:
+            # 크롤링 데이터가 있으면 그것 기반
+            insights = []
+            for art in self.articles[: 5]: 
+                desc = self._clean_text(art.get("description", ""))
+                if len(desc) > 50:
+                    sents = self._split_sentences(desc)
+                    if sents:
+                        insights.append(sents[0][:150])
+            
+            if insights: 
+                self._conclusion_en = " ".join(insights[: 3])[:500]
             else:
-                self._conclusion_en = f"Stay informed with the latest {topic_name} trends and insights."
+                self._conclusion_en = f"Today we explored the latest trends and insights in {topic_name}. Stay curious and keep learning to stay ahead in this ever-evolving field."
+        else:
+            # 크롤링 데이터가 없으면 일반적인 결론
+            self._conclusion_en = f"Today we explored key aspects of {topic_name}.  Whether you're a beginner or looking to deepen your expertise, continuous learning and practice are essential. We hope this guide helps you on your journey.  Stay informed, stay motivated, and keep growing!"
         
         self._conclusion_ko = safe_translate(self._conclusion_en)
+        if self._conclusion_ko == self._conclusion_en or len(self._conclusion_ko) < 30:
+            self._conclusion_ko = f"오늘 {topic_ko} 분야의 주요 내용을 살펴보았습니다. 초보자든 전문가든 지속적인 학습과 실천이 중요합니다. 이 가이드가 여러분의 여정에 도움이 되길 바랍니다. 계속 배우고 성장하세요!"
     
     def _generate_condensed_title(self) -> Tuple[str, str]:
-        """결론에서 함축적 제목 생성"""
+        """함축적 제목 생성"""
         self._generate_conclusion()
         topic_name = self.topic.replace("-", " ").title()
+        topic_ko = get_korean_keyword_for_topic(self.topic)
         
-        # 결론의 첫 문장에서 핵심 추출
-        first_sent = self._split_sentences(self._conclusion_en)
-        if first_sent: 
-            # 첫 문장에서 핵심 단어만 추출 (7-10단어)
-            words = first_sent[0].split()
-            if len(words) > 10:
-                title_en = " ".join(words[:8]).rstrip(".,;:") + "..."
-            else:
-                title_en = first_sent[0].rstrip(".,;:")[: 60]
+        if self.articles and self.articles[0].get("title"):
+            first_title = self.articles[0]["title"]
+            words = first_title.split()[:7]
+            title_en = " ".join(words).rstrip(".,;:-")[: 50]
         else:
-            # 폴백:  첫 번째 기사 제목
-            if self.articles and self.articles[0].get("title"):
-                title_en = self.articles[0]["title"][:50]
-            else:
-                title_en = f"Today's {topic_name} Insights"
+            title_en = f"Essential Guide to {topic_name}"
         
         title_ko = safe_translate(title_en)
-        
-        # 번역 실패시 간단한 제목
         if title_ko == title_en or len(title_ko) < 5:
-            title_ko = f"오늘의 {topic_name} 인사이트"
+            title_ko = f"{topic_ko} 완벽 가이드"
         
         return title_en, title_ko
     
-    def _build_image_with_link(self, img_data: Dict, keyword: str, size: str = "full") -> str:
-        """클릭 가능한 이미지 (외부링크)"""
-        img_url = img_data.get("url", "")
-        img_title = img_data.get("title", keyword)[:60]
-        product_link = self._get_product_link(keyword)
-        
-        if size == "full":
-            style = "width: 100%; max-height: 450px; object-fit: cover; border-radius: 12px; box-shadow: 0 2px 12px rgba(0,0,0,0.1);"
-        elif size == "banner":
-            style = "width:  100%; height: 120px; object-fit: cover; border-radius: 8px;"
-        else:  # small
-            style = "width: 150px; height: 150px; object-fit: cover; border-radius: 8px;"
-        
-        return f'''
-<a href="{product_link}" target="_blank" rel="noopener noreferrer nofollow" title="Shop for {img_title}">
-  <img src="{img_url}" alt="{img_title}" style="{style} cursor: pointer; transition: transform 0.2s;" 
-       onmouseover="this.style.transform='scale(1.02)'" onmouseout="this.style.transform='scale(1)'">
-</a>
-'''
-    
-    def _build_product_banner(self, keyword: str, index: int) -> str:
-        """제품 배너 (빈 공간 채움용)"""
-        img_data = self._get_image(index, keyword)
-        product_link = self._get_product_link(keyword)
-        
-        # 번역
-        keyword_ko = safe_translate(keyword)[:30] if len(keyword) > 5 else keyword
-        
-        btn_text = "🛒 Shop Now" if self.region != "kr" else "🛒 쇼핑하기"
-        btn_color = "#FF9900" if self.region != "kr" else "#E4002B"
-        
-        return f'''
-<div class="product-banner" style="background:  linear-gradient(135deg, #fff5e6 0%, #ffe4cc 100%); border-radius: 12px; padding: 20px; margin: 25px 0; display: flex; align-items: center; gap: 20px;">
-  <a href="{product_link}" target="_blank" rel="noopener noreferrer nofollow" style="flex-shrink: 0;">
-    <img src="{img_data['url']}" alt="{keyword}" style="width: 100px; height: 100px; object-fit: cover; border-radius: 10px;">
-  </a>
-  <div style="flex: 1;">
-    <p style="margin: 0 0 5px 0; font-size:  14px; color: #666;">Related Products / 관련 제품</p>
-    <p style="margin: 0 0 10px 0; font-size:  16px; font-weight: bold; color: #333;">{keyword}</p>
-    <p style="margin: 0 0 10px 0; font-size:  13px; color: #888;">{keyword_ko}</p>
-    <a href="{product_link}" target="_blank" rel="noopener noreferrer nofollow"
-       style="display: inline-block; background: {btn_color}; color: white; padding: 8px 16px; border-radius: 6px; text-decoration: none; font-size: 13px; font-weight: bold;">
-      {btn_text}
-    </a>
-  </div>
-</div>
-'''
-    
     def _build_hero_section(self) -> str:
-        img_data = self._get_image(0, self.topic)
+        img_url = self._get_image_url(0)
         topic_name = self.topic.replace("-", " ").title()
+        topic_ko = get_korean_keyword_for_topic(self.topic)
         today_str = datetime.now().strftime("%B %d, %Y")
-        product_link = self._get_product_link(topic_name)
+        product_link = self._get_product_link(topic_name, topic_ko)
         
         return f'''
 <div class="hero-section" style="position: relative; margin-bottom: 30px;">
   <a href="{product_link}" target="_blank" rel="noopener noreferrer nofollow">
-    <img src="{img_data['url']}" alt="{topic_name} featured image" 
-         style="width: 100%; max-height: 500px; object-fit: cover; border-radius: 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.15); cursor: pointer;">
+    <img src="{img_url}" alt="{topic_name}" 
+         style="width: 100%; height: 400px; object-fit: cover; border-radius: 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.15); cursor: pointer; display: block;">
   </a>
-  <div style="position:  absolute; bottom: 20px; left: 20px; background: rgba(0,0,0,0.75); color: white; padding: 15px 25px; border-radius: 10px;">
-    <h1 style="margin: 0; font-size: 26px;">{topic_name}</h1>
-    <p style="margin:  5px 0 0 0; opacity: 0.9; font-size: 14px;">{today_str}</p>
+  <div style="position: absolute; bottom: 20px; left: 20px; background: rgba(0,0,0,0.8); color: white; padding: 15px 25px; border-radius: 10px;">
+    <h1 style="margin: 0; font-size: 24px;">{topic_name}</h1>
+    <p style="margin:  5px 0 0 0; font-size:  14px; opacity: 0.9;">{today_str}</p>
   </div>
 </div>
 '''
     
     def _build_intro(self) -> str:
         topic_name = self.topic.replace("-", " ").title()
-        article_count = len(self.articles)
-        image_count = len(self.all_images)
-        domains = list(set(art.get("domain", "") for art in self.articles[: 5] if art.get("domain")))
+        topic_ko = get_korean_keyword_for_topic(self.topic)
+        article_count = len(self.articles) if self.articles else 4
         
-        if article_count > 0 and domains:
-            source_text = ", ".join(domains[: 3])
-            intro_en = f"Welcome to today's {topic_name} digest! We've gathered {article_count} articles from {source_text}. Each section includes the original English content followed by a Korean summary.  Click on images to explore related products."
+        if self.articles:
+            intro_en = f"Welcome to today's {topic_name} digest! We've gathered {article_count} articles covering the latest trends and insights. Each section includes the original English content followed by a Korean summary. Click on images to shop related products."
+            intro_ko = f"오늘의 {topic_ko} 다이제스트에 오신 것을 환영합니다! {article_count}개의 최신 트렌드와 인사이트를 정리했습니다. 각 섹션은 영어 원문과 한글 요약을 포함합니다. 이미지를 클릭하면 관련 제품을 쇼핑할 수 있습니다."
         else:
-            intro_en = f"Explore today's {topic_name} trends. Original content in English with Korean summaries provided."
+            intro_en = f"Welcome to your comprehensive guide to {topic_name}! In this article, we cover essential concepts, latest trends, and practical tips to help you succeed. Each section includes both English content and Korean summaries for your convenience."
+            intro_ko = f"{topic_ko} 완벽 가이드에 오신 것을 환영합니다! 이 글에서는 필수 개념, 최신 트렌드, 실용적인 팁을 다룹니다. 각 섹션은 영어 원문과 한글 요약을 모두 포함합니다."
         
-        intro_ko = safe_translate(intro_en)
-        
-        # 하이라이트 (영어 원문)
-        highlights = []
-        for art in self.articles[:5]:
-            title = art.get("title", "")
-            if title and len(title) > 10:
-                highlights.append(f"• {title[:80]}")
-        
-        highlights_html = "<br>".join(highlights) if highlights else "• Latest trends and insights"
+        # 하이라이트
+        if self.articles:
+            highlights = [f"• {art.get('title', '')[: 70]}" for art in self.articles[: 5] if art.get('title')]
+            highlights_html = "<br>".join(highlights) if highlights else f"• Latest {topic_name} insights and trends"
+        else:
+            highlights_html = f"• Introduction to {topic_name}<br>• Key Trends and Updates<br>• Tips for Success<br>• Recommended Resources"
         
         return f'''
 <div class="intro-section" style="background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%); padding: 25px; border-radius: 16px; margin-bottom: 30px;">
-  <h2 style="margin-top: 0; color: #333; font-size: 22px;">📌 {topic_name} Daily Digest</h2>
+  <h2 style="margin-top: 0; color: #333; font-size: 20px;">📌 {topic_name} Daily Digest / {topic_ko}</h2>
   
   <div style="background: white; padding: 15px; border-radius: 10px; margin-bottom: 15px;">
-    <p style="font-size: 15px; line-height: 1.8; color: #333; margin: 0;">
-      {intro_en}
-    </p>
+    <p style="font-size: 15px; line-height: 1.8; color: #333; margin:  0;">{intro_en}</p>
   </div>
   
   <div style="background: #e3f2fd; padding: 12px 15px; border-radius: 8px; border-left: 4px solid #2196F3; margin-bottom: 15px;">
-    <p style="font-size: 14px; line-height: 1.7; color: #444; margin: 0;">
-      💬 {intro_ko}
-    </p>
+    <p style="font-size: 14px; line-height: 1.7; color: #333; margin: 0;">💬 {intro_ko}</p>
   </div>
   
   <div style="background: white; padding: 15px; border-radius: 10px;">
-    <p style="font-size: 13px; color: #666; margin: 0 0 10px 0; font-weight: bold;">📰 Featured Articles: </p>
-    <div style="font-size: 14px; line-height: 1.9; color: #555;">
-      {highlights_html}
-    </div>
+    <p style="font-size: 13px; color: #666; margin: 0 0 10px 0; font-weight: bold;">📰 In This Article: </p>
+    <div style="font-size: 14px; line-height: 1.9; color: #555;">{highlights_html}</div>
   </div>
-</div>
-'''
-    
-    def _build_toc(self) -> str:
-        if len(self.articles) < 3:
-            return ""
-        
-        toc_items = []
-        for i, art in enumerate(self.articles[: 10]):
-            title = art.get("title", f"Section {i+1}")[:70]
-            anchor = f"section-{i+1}"
-            toc_items.append(f'<li><a href="#{anchor}" style="color: #1976D2; text-decoration:  none; line-height: 1.8;">{title}</a></li>')
-        
-        return f'''
-<div class="toc" style="background: #fafafa; padding: 20px; border-radius: 12px; margin-bottom: 30px; border-left: 4px solid #1976D2;">
-  <h3 style="margin-top: 0; font-size: 18px;">📋 Table of Contents / 목차</h3>
-  <ol style="margin: 0; padding-left: 20px;">
-    {"".join(toc_items)}
-  </ol>
 </div>
 '''
     
     def _build_adsense(self) -> str:
         if not (self.adsense_client and self.adsense_slot):
             return ""
-        
         return f'''
-<div class="adsense-container" style="margin: 25px 0; text-align: center; min-height: 90px;">
-<ins class="adsbygoogle"
-     style="display:block"
-     data-ad-client="{self.adsense_client}"
-     data-ad-slot="{self.adsense_slot}"
-     data-ad-format="auto"
-     data-full-width-responsive="true"></ins>
+<div style="margin:  25px 0; text-align: center; min-height: 90px;">
+<ins class="adsbygoogle" style="display:block" data-ad-client="{self.adsense_client}" data-ad-slot="{self.adsense_slot}" data-ad-format="auto" data-full-width-responsive="true"></ins>
 <script>(adsbygoogle = window.adsbygoogle || []).push({{}});</script>
 </div>
 '''
     
     def _build_article_sections(self) -> str:
-        """본문 섹션 - 영어 원문 + 한글 요약 + 이미지 링크"""
+        """본문 섹션 - 크롤링 데이터 또는 폴백 사용"""
         sections = []
-        image_idx = 1  # 히어로에서 0번 사용
-        banner_idx = len(self.all_images)  # 배너용 이미지 인덱스
+        topic_ko = get_korean_keyword_for_topic(self.topic)
         
-        for i, art in enumerate(self.articles[: 10]):
-            title = art.get("title", f"Section {i+1}")
-            text = self._clean_text(art.get("text", ""))
-            description = self._clean_text(art.get("description", ""))
+        # 크롤링 데이터가 있으면 사용, 없으면 폴백
+        if self.articles:
+            content_source = self.articles
+            use_fallback = False
+        else:
+            content_source = self._generate_fallback_content()
+            use_fallback = True
+        
+        for i, item in enumerate(content_source[: 8]):
+            if use_fallback:
+                title = item["title"]
+                content_en = item["text"]
+                content_ko = item["text_ko"]
+            else:
+                title = item.get("title", f"Section {i+1}")
+                content_en = self._clean_text(item.get("text", "") or item.get("description", ""))
+                if len(content_en) < 100:
+                    continue
+                content_ko = safe_translate(content_en[: 500])
+                if content_ko == content_en[: 500] or len(content_ko) < 30:
+                    content_ko = f"이 섹션에서는 {topic_ko} 관련 중요한 정보를 다룹니다. 영어 원문을 참고하세요."
             
-            # 영어 원문 (최소 길이 확보)
-            content_en = text if len(text) > 200 else description
-            if len(content_en) < 150:
-                continue
-            
-            # 충분한 문단 확보
-            sentences = self._split_sentences(content_en[: 2000])
-            
+            # 영어 문단
+            sentences = self._split_sentences(content_en[: 1500])
             paragraphs = []
-            current_para = []
+            current = []
             for sent in sentences:
-                current_para.append(sent)
-                if len(" ".join(current_para)) > 200:
-                    paragraphs.append(" ".join(current_para))
-                    current_para = []
-            if current_para:
-                paragraphs.append(" ".join(current_para))
+                current.append(sent)
+                if len(" ".join(current)) > 200:
+                    paragraphs.append(" ".join(current))
+                    current = []
+            if current:
+                paragraphs.append(" ".join(current))
             
-            # 최소 2문단 확보
-            if len(paragraphs) < 2 and len(content_en) > 300:
-                mid = len(content_en) // 2
-                paragraphs = [content_en[:mid], content_en[mid:]]
+            para_html = ""
+            for p in paragraphs[: 4]:
+                if len(p) > 40:
+                    para_html += f'<p style="font-size: 15px; line-height: 1.9; color: #333; margin-bottom: 15px; text-align: justify;">{p}</p>'
             
-            # 영어 원문 HTML
-            para_html_en = ""
-            for p in paragraphs[: 5]:
-                if len(p) > 50:
-                    para_html_en += f'<p style="font-size: 15px; line-height: 1.9; color: #333; margin-bottom: 15px; text-align: justify;">{p}</p>'
+            # 이미지
+            img_url = self._get_image_url(i + 1)
+            product_link = self._get_product_link(title, topic_ko)
             
-            # 한글 요약 (전체 요약)
-            summary_text = " ".join(paragraphs[: 3])[:600]
-            summary_ko = safe_translate(summary_text)
-            
-            # 번역 실패 체크
-            if summary_ko == summary_text or len(summary_ko) < 50:
-                summary_ko = f"이 섹션에서는 {self.topic.replace('-', ' ')} 관련 최신 정보를 다룹니다.  자세한 내용은 위 영문 원문을 참고하세요."
-            
-            korean_note = f'''
-<div style="background: linear-gradient(135deg, #e3f2fd 0%, #bbdefb 100%); border-left: 4px solid #1976D2; padding: 15px 20px; margin: 20px 0; border-radius: 0 12px 12px 0;">
-  <p style="font-size: 12px; color: #1565C0; margin: 0 0 8px 0; font-weight: bold;">💬 한글 요약 / Korean Summary</p>
-  <p style="font-size: 14px; color: #333; margin: 0; line-height: 1.8;">{summary_ko[: 400]}</p>
-</div>
-'''
-            
-            # 메인 이미지 (클릭시 외부링크)
-            img_data = self._get_image(image_idx, title)
             img_html = f'''
 <figure style="margin: 20px 0;">
-  {self._build_image_with_link(img_data, title, "full")}
+  <a href="{product_link}" target="_blank" rel="noopener noreferrer nofollow">
+    <img src="{img_url}" alt="{title}" 
+         style="width: 100%; height: 300px; object-fit: cover; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); cursor: pointer; display: block;">
+  </a>
   <figcaption style="text-align: center; font-size: 12px; color: #888; margin-top: 8px;">
-    {title[: 60]} - Click to shop related products
+    Click to shop related products / 클릭하여 관련 제품 쇼핑
   </figcaption>
 </figure>
 '''
-            image_idx += 1
             
-            # 출처
-            source_url = art.get("url", "")
-            source_domain = art.get("domain", "")
+            # 한글 요약
+            korean_note = f'''
+<div style="background: linear-gradient(135deg, #e3f2fd 0%, #bbdefb 100%); border-left: 4px solid #1976D2; padding: 15px 20px; margin: 20px 0; border-radius: 0 12px 12px 0;">
+  <p style="font-size: 12px; color: #1565C0; margin: 0 0 8px 0; font-weight: bold;">💬 한글 요약 / Korean Summary</p>
+  <p style="font-size: 14px; color: #333; margin: 0; line-height: 1.8;">{content_ko[: 400]}</p>
+</div>
+'''
+            
+            # 출처 (크롤링 데이터인 경우만)
             source_html = ""
-            if source_url: 
+            if not use_fallback and item.get("url"):
                 source_html = f'''
 <p style="font-size: 12px; color: #999; margin-top: 15px; padding-top: 10px; border-top: 1px solid #eee;">
-  📎 Source: <a href="{source_url}" target="_blank" rel="noopener noreferrer" style="color: #1976D2;">{source_domain}</a>
+  📎 Source: <a href="{item['url']}" target="_blank" rel="noopener" style="color: #1976D2;">{item.get('domain', 'Source')}</a>
 </p>
 '''
             
-            anchor_id = f"section-{i+1}"
             sections.append(f'''
-<section id="{anchor_id}" class="article-section" style="margin-bottom: 50px; padding-bottom: 30px; border-bottom: 1px solid #e0e0e0;">
-  <h2 style="font-size: 20px; color: #222; border-left: 5px solid #1976D2; padding-left: 15px; margin-bottom: 20px; line-height: 1.4;">{title}</h2>
-  
+<section id="section-{i+1}" style="margin-bottom: 50px; padding-bottom: 30px; border-bottom: 1px solid #e0e0e0;">
+  <h2 style="font-size: 20px; color: #222; border-left: 5px solid #1976D2; padding-left:  15px; margin-bottom: 20px;">{title}</h2>
   {img_html}
-  
-  <!-- English Original -->
-  <div class="english-content" style="margin:  20px 0;">
-    {para_html_en}
-  </div>
-  
-  <!-- Korean Summary -->
+  <div style="margin:  20px 0;">{para_html}</div>
   {korean_note}
-  
   {source_html}
 </section>
 ''')
             
-            # 매 2개 섹션마다 제품 배너 추가 (빈 공간 채움)
-            if (i + 1) % 2 == 0 and i < len(self.articles) - 1:
-                keyword = art.get("title", self.topic).split()[0] if art.get("title") else self.topic
-                sections.append(self._build_product_banner(keyword, banner_idx))
-                banner_idx += 1
+            # 제품 배너 (2개마다)
+            if (i + 1) % 2 == 0 and i < len(content_source) - 1:
+                sections.append(self._build_product_banner(i))
         
         return "\n".join(sections)
     
-    def _build_image_gallery(self) -> str:
-        """추가 이미지 갤러리 (6개 이상 보장)"""
-        if len(self.all_images) < 4:
-            return ""
+    def _build_product_banner(self, index: int) -> str:
+        """제품 배너"""
+        topic_ko = get_korean_keyword_for_topic(self.topic)
+        topic_en = self.topic.replace("-", " ").title()
+        product_link = self._get_product_link(topic_en, topic_ko)
+        img_url = self._get_image_url(index + 10)
         
-        gallery_images = []
-        start_idx = min(6, len(self.all_images))
-        
-        for i in range(start_idx, min(start_idx + 6, len(self.all_images))):
-            img = self.all_images[i]
-            keyword = img.get("title", self.topic)[: 30]
-            product_link = self._get_product_link(keyword)
-            
-            gallery_images.append(f'''
-<a href="{product_link}" target="_blank" rel="noopener noreferrer nofollow" style="flex:  1; min-width: 150px; max-width: 200px;">
-  <img src="{img['url']}" alt="{keyword}" 
-       style="width: 100%; height: 150px; object-fit: cover; border-radius: 8px; transition: transform 0.2s;"
-       onmouseover="this.style.transform='scale(1.05)'" onmouseout="this.style.transform='scale(1)'">
-</a>
-''')
-        
-        if not gallery_images:
-            return ""
+        btn_text = "🛒 쇼핑하기" if self.region == "kr" else "🛒 Shop Now"
+        btn_color = "#E4002B" if self.region == "kr" else "#FF9900"
+        store_name = "쿠팡" if self.region == "kr" else "Amazon"
         
         return f'''
-<section class="image-gallery" style="margin: 40px 0;">
-  <h3 style="font-size: 18px; margin-bottom: 15px;">📷 More Images / 더 많은 이미지</h3>
-  <p style="font-size: 13px; color: #666; margin-bottom: 15px;">Click images to shop related products / 이미지 클릭시 관련 제품 쇼핑</p>
-  <div style="display: flex; flex-wrap: wrap; gap: 10px; justify-content: center;">
-    {"".join(gallery_images)}
+<div style="background: linear-gradient(135deg, #fff8e1 0%, #ffecb3 100%); border-radius: 12px; padding: 20px; margin: 30px 0; display: flex; align-items: center; gap: 20px; flex-wrap: wrap;">
+  <a href="{product_link}" target="_blank" rel="noopener noreferrer nofollow" style="flex-shrink: 0;">
+    <img src="{img_url}" alt="{topic_ko}" style="width: 120px; height: 120px; object-fit: cover; border-radius: 10px; display: block;">
+  </a>
+  <div style="flex:  1; min-width: 200px;">
+    <p style="margin: 0 0 5px 0; font-size:  13px; color: #666;">🛍️ Related Products / 관련 제품</p>
+    <p style="margin: 0 0 5px 0; font-size: 16px; font-weight: bold; color: #333;">{topic_en}</p>
+    <p style="margin: 0 0 12px 0; font-size:  14px; color: #666;">{topic_ko}</p>
+    <a href="{product_link}" target="_blank" rel="noopener noreferrer nofollow"
+       style="display: inline-block; background: {btn_color}; color: white; padding: 10px 20px; border-radius: 8px; text-decoration: none; font-size: 14px; font-weight: bold;">
+      {btn_text} on {store_name}
+    </a>
   </div>
-</section>
+</div>
 '''
     
     def _build_product_section(self) -> str:
-        items = self.products[:6] if self.products else []
-        if not items:
-            # 제품이 없으면 주제 기반 추천 링크 생성
-            return self._build_topic_recommendations()
+        """제품 추천 섹션"""
+        topic_en = self.topic.replace("-", " ").title()
+        topic_ko = get_korean_keyword_for_topic(self.topic)
+        
+        keywords = [
+            (f"{topic_en} books", f"{topic_ko} 도서"),
+            (f"{topic_en} courses", f"{topic_ko} 강좌"),
+            (f"{topic_en} tools", f"{topic_ko} 도구"),
+            (f"Best {topic_en}", f"베스트 {topic_ko}"),
+        ]
         
         cards = []
-        for prod in items:
-            title = (prod.get("title") or "Recommended")[:  50]
-            title_ko = safe_translate(title)[:40]
-            price = prod.get("price") or "Check Price"
-            image = prod.get("image") or f"https://via.placeholder.com/150x150/f0f0f0/999999?text=Product"
-            buy_link = prod.get("buy_link") or prod.get("url") or self._get_product_link(title)
-            
-            domain = prod.get("domain", "")
-            if "coupang" in domain:
-                btn_text = "🛒 Coupang"
-                btn_color = "#E4002B"
-            elif "amazon" in domain:
-                btn_text = "🛒 Amazon"
-                btn_color = "#FF9900"
-            else:
-                btn_text = "🛒 Shop"
-                btn_color = "#1976D2"
+        for i, (kw_en, kw_ko) in enumerate(keywords):
+            link = self._get_product_link(kw_en, kw_ko)
+            img_url = self._get_image_url(i + 20)
+            btn_color = "#E4002B" if self.region == "kr" else "#FF9900"
+            store = "쿠팡" if self.region == "kr" else "Amazon"
             
             cards.append(f'''
-<div class="product-card" style="border: 1px solid #e0e0e0; border-radius: 12px; padding: 15px; flex: 1; min-width: 250px; max-width: 350px; background: white;">
-  <a href="{buy_link}" target="_blank" rel="noopener noreferrer nofollow">
-    <img src="{image}" alt="{title}" style="width: 100%; height:  180px; object-fit: cover; border-radius: 8px;">
+<div style="border: 1px solid #e0e0e0; border-radius: 12px; padding: 15px; flex: 1; min-width:  200px; max-width: 250px; background: white; text-align: center;">
+  <a href="{link}" target="_blank" rel="noopener noreferrer nofollow">
+    <img src="{img_url}" alt="{kw_ko}" style="width: 100%; height: 150px; object-fit: cover; border-radius: 8px; display:  block; margin-bottom: 10px;">
   </a>
-  <h4 style="margin: 12px 0 5px 0; font-size:  14px; color: #222;">{title}</h4>
-  <p style="margin: 0 0 8px 0; font-size:  12px; color: #666;">{title_ko}</p>
-  <p style="color: #E53935; font-weight: bold; font-size: 18px; margin: 5px 0;">{price}</p>
-  <a href="{buy_link}" target="_blank" rel="noopener noreferrer nofollow"
-     style="display: block; text-align: center; background: {btn_color}; color: white; padding: 10px; border-radius: 6px; text-decoration: none; font-size: 13px; font-weight: bold; margin-top: 10px;">
-    {btn_text}
+  <p style="margin: 0 0 5px 0; font-size:  14px; font-weight: bold; color: #333;">{kw_en}</p>
+  <p style="margin: 0 0 10px 0; font-size:  13px; color: #666;">{kw_ko}</p>
+  <a href="{link}" target="_blank" rel="noopener noreferrer nofollow"
+     style="display: inline-block; background: {btn_color}; color: white; padding: 8px 16px; border-radius:  6px; text-decoration:  none; font-size: 13px; font-weight: bold;">
+    🛒 {store}
   </a>
 </div>
 ''')
         
         return f'''
-<section class="products-section" style="margin: 50px 0; padding: 25px; background: linear-gradient(135deg, #fff8e1 0%, #ffecb3 100%); border-radius: 16px;">
-  <h2 style="font-size: 22px; text-align: center; margin-bottom: 10px;">🛍️ Recommended Products / 추천 제품</h2>
-  <p style="text-align: center; color: #666; margin-bottom: 20px; font-size: 13px;">※ Affiliate links included / 제휴 링크 포함</p>
+<section style="margin:  50px 0; padding:  25px; background: linear-gradient(135deg, #e8f5e9 0%, #c8e6c9 100%); border-radius: 16px;">
+  <h2 style="font-size: 20px; text-align: center; margin-bottom: 10px;">🛍️ Recommended Products / 추천 제품</h2>
+  <p style="text-align: center; color: #666; margin-bottom: 20px; font-size: 13px;">Click to explore / 클릭하여 탐색하기</p>
   <div style="display: flex; flex-wrap: wrap; gap: 15px; justify-content: center;">
     {"".join(cards)}
   </div>
 </section>
 '''
     
-    def _build_topic_recommendations(self) -> str:
-        """주제 기반 추천 링크 (제품이 없을 때)"""
-        topic_name = self.topic.replace("-", " ").title()
-        topic_ko = safe_translate(topic_name)
-        
-        keywords = [
-            f"{topic_name} books",
-            f"{topic_name} courses",
-            f"{topic_name} tools",
-            f"Best {topic_name} products",
-        ]
-        
-        links = []
-        for kw in keywords:
-            link = self._get_product_link(kw)
-            kw_ko = safe_translate(kw)[:30]
-            links.append(f'''
-<a href="{link}" target="_blank" rel="noopener noreferrer nofollow"
-   style="display: inline-block; background: #1976D2; color: white; padding: 12px 20px; border-radius: 8px; text-decoration: none; font-size: 13px; margin: 5px;">
-  🛒 {kw[: 25]}
-</a>
-''')
-        
-        return f'''
-<section class="recommendations" style="margin: 50px 0; padding: 25px; background: #e3f2fd; border-radius:  16px; text-align: center;">
-  <h2 style="font-size: 20px; margin-bottom: 10px;">🛍️ Shop {topic_name} / {topic_ko} 쇼핑</h2>
-  <p style="color: #666; margin-bottom: 20px; font-size: 13px;">Explore related products / 관련 제품 탐색하기</p>
-  <div style="display: flex; flex-wrap: wrap; justify-content: center; gap: 10px;">
-    {"".join(links)}
-  </div>
-</section>
-'''
-    
-    def _build_map_section(self) -> str:
-        map_topics = ["k-cafe", "travel", "coffee"]
-        if self.topic.lower().replace(" ", "-") not in map_topics:
-            return ""
-        if not self.maps_api_key:
-            return ""
-        
-        queries = {
-            "k-cafe": "best+cafes+in+Seoul+Korea",
-            "travel": "popular+travel+destinations",
-            "coffee": "specialty+coffee+shops+near+me"
-        }
-        query = queries.get(self.topic.lower().replace(" ", "-"), self.topic.replace(" ", "+"))
-        
-        return f'''
-<section class="map-section" style="margin: 40px 0;">
-  <h2 style="font-size: 20px; margin-bottom: 15px;">📍 Related Places / 관련 장소</h2>
-  <div style="border-radius: 12px; overflow:  hidden; box-shadow: 0 4px 15px rgba(0,0,0,0.1);">
-    <iframe width="100%" height="350" style="border: 0;" loading="lazy" allowfullscreen
-      src="https://www.google.com/maps/embed/v1/search?key={self.maps_api_key}&q={query}&zoom=12">
-    </iframe>
-  </div>
-</section>
-'''
-    
     def _build_conclusion_section(self) -> str:
-        """결론 섹션 (영/한)"""
+        """결론 섹션"""
         self._generate_conclusion()
         
         topic_name = self.topic.replace("-", " ").title()
-        article_count = len(self.articles)
-        image_count = len(self.all_images)
+        topic_ko = get_korean_keyword_for_topic(self.topic)
+        article_count = len(self.articles) if self.articles else 4
         
-        stats_en = f"Today's digest: {article_count} articles, {image_count}+ images on {topic_name}."
-        stats_ko = f"오늘의 요약: {topic_name} 관련 {article_count}개 기사, {image_count}개 이상의 이미지."
+        stats_en = f"Today's guide covered {article_count} sections on {topic_name}."
+        stats_ko = f"오늘의 가이드는 {topic_ko} 관련 {article_count}개 섹션을 다뤘습니다."
         
         return f'''
-<section class="conclusion-section" style="margin: 50px 0;">
-  <!-- English Conclusion -->
+<section style="margin: 50px 0;">
   <div style="background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%); color: white; padding: 30px; border-radius: 16px; margin-bottom: 20px;">
     <h2 style="font-size: 22px; margin-bottom: 12px;">📌 Conclusion</h2>
-    <p style="font-size: 13px; line-height: 1.6; margin-bottom: 12px; opacity: 0.8;">{stats_en}</p>
+    <p style="font-size: 13px; margin-bottom: 12px; opacity: 0.8;">{stats_en}</p>
     <p style="font-size: 15px; line-height: 1.9; margin:  0;">{self._conclusion_en}</p>
   </div>
   
-  <!-- Korean Conclusion -->
-  <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 30px; border-radius: 16px; box-shadow: 0 8px 30px rgba(102, 126, 234, 0.3);">
+  <div style="background:  linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 30px; border-radius: 16px;">
     <h2 style="font-size: 22px; margin-bottom: 12px;">📝 결론 및 요약</h2>
-    <p style="font-size: 13px; line-height: 1.6; margin-bottom: 12px; opacity: 0.8;">{stats_ko}</p>
+    <p style="font-size: 13px; margin-bottom: 12px; opacity: 0.8;">{stats_ko}</p>
     <p style="font-size: 15px; line-height: 1.9; margin: 0;">{self._conclusion_ko}</p>
   </div>
 </section>
@@ -603,50 +474,37 @@ class PostBuilder:
         
         sources = []
         seen = set()
-        for art in self.articles[: 12]: 
+        for art in self.articles[: 10]: 
             url = art.get("url")
-            title = (art.get("title") or "")[:60]
+            title = (art.get("title") or "")[: 60]
             domain = art.get("domain", "")
             if url and url not in seen:
-                sources.append(f'<li style="margin-bottom: 6px;"><a href="{url}" target="_blank" rel="noopener" style="color: #1976D2; text-decoration: none;">{title}</a> <span style="color: #999; font-size: 12px;">({domain})</span></li>')
+                sources.append(f'<li style="margin-bottom: 6px;"><a href="{url}" target="_blank" rel="noopener" style="color: #1976D2;">{title}</a> <span style="color: #999; font-size: 12px;">({domain})</span></li>')
                 seen.add(url)
         
         if not sources:
             return ""
         
         return f'''
-<section class="sources-section" style="margin: 40px 0; padding: 20px; background: #f5f5f5; border-radius: 12px;">
-  <h3 style="margin-top: 0; margin-bottom: 12px; color: #333; font-size: 16px;">📚 References / 참고 자료</h3>
-  <ul style="margin: 0; padding-left: 20px; line-height: 1.7; font-size: 14px;">
-    {"".join(sources)}
-  </ul>
+<section style="margin: 40px 0; padding: 20px; background: #f5f5f5; border-radius: 12px;">
+  <h3 style="margin-top: 0; font-size:  16px;">📚 References / 참고 자료</h3>
+  <ul style="margin: 0; padding-left: 20px; line-height: 1.7; font-size: 14px;">{"".join(sources)}</ul>
 </section>
 '''
     
-    def _get_search_link(self, title: str) -> str:
-        return self._get_product_link(title)
-    
-    def build(self) -> Tuple[str, str]: 
+    def build(self) -> Tuple[str, str]:
         today = datetime.now().strftime("%Y-%m-%d")
         topic_name = self.topic.replace("-", " ").title()
         
-        # 결론 먼저 생성
         self._generate_conclusion()
-        
-        # 결론에서 함축적 제목 생성
         title_en, title_ko = self._generate_condensed_title()
-        
-        # 최종 제목
         final_title = f"{title_en} / {title_ko} | {topic_name} ({today})"
         
         parts = [
             self._build_hero_section(),
             self._build_intro(),
-            self._build_toc(),
             self._build_adsense(),
             self._build_article_sections(),
-            self._build_image_gallery(),
-            self._build_map_section(),
             self._build_adsense(),
             self._build_product_section(),
             self._build_adsense(),
@@ -656,8 +514,8 @@ class PostBuilder:
         
         parts.append(f'''
 <footer style="text-align: center; padding: 25px; color: #999; font-size: 12px; border-top: 1px solid #eee; margin-top: 40px;">
-  <p style="margin: 5px 0;">Automatically generated by AI / AI 자동 생성 콘텐츠</p>
-  <p style="margin:  5px 0;">© {datetime.now().year} Auto Post Daily</p>
+  <p style="margin: 5px 0;">AI Generated Content / AI 자동 생성 콘텐츠</p>
+  <p style="margin: 5px 0;">© {datetime.now().year} Auto Post Daily</p>
 </footer>
 ''')
         
@@ -672,15 +530,13 @@ class PostBuilder:
     * {{ box-sizing: border-box; }}
     body {{ margin: 0; padding: 0; }}
     img {{ max-width: 100%; height: auto; }}
-    @media (max-width: 768px) {{
-      .product-card {{ min-width: 100% !important; }}
+    @media (max-width: 600px) {{
+      div[style*="display: flex"] {{ flex-direction: column ! important; }}
     }}
   </style>
 </head>
-<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; max-width: 820px; margin: 0 auto; padding: 20px; color: #333; background: #fff;">
-  <article>
-    {"".join(parts)}
-  </article>
+<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 820px; margin: 0 auto; padding: 20px; color: #333; background: #fff;">
+  <article>{"".join(parts)}</article>
 </body>
 </html>
 '''
