@@ -32,7 +32,11 @@ jobs:
         run: |
           python3 -m pip install --upgrade pip
           python3 -m pip install -r requirements.txt
-
+   
+      - name: Install dependencies
+        run:  |
+          pip install requests PyJWT google-api-python-client google-auth-httplib2 google-auth-oauthlib runwayml
+          
             ## Added mkdir -p to handle directory issues
       - name: Run Shorts generator using AI (with environment variables set)
         env: 
