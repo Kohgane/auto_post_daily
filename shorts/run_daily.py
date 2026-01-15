@@ -152,7 +152,7 @@ class PolloAIClient:
     
     # 모델별 파라미터 설정
     MODEL_CONFIGS = {
-        "pollo/pollo-v2-0": {"length": 5, "resolution":  "1080P"},
+        "pollo/pollo-v2-0": {"length": 5, "resolution":  "1080p"},
         "pollo/pollo-v1-6": {"length": 5, "resolution":  "1080p"},
         "pollo/pollo-v1-5": {"length": 6, "resolution":  "1080p"},
     }
