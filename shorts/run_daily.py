@@ -261,7 +261,6 @@ class CreditMonitor:
         
         return results
 
-
 # ============================================================
 # Video Download Helper
 # ============================================================
@@ -326,28 +325,25 @@ Premium luxury aesthetic, high-end fashion commercial vibe.
 
 
 # ============================================================
-# Runway AI Client (Text-to-Video)
+# Runway AI Client (Text-to-Video with SDK)
 # ============================================================
 
-class RunwayAIClient:
-    """Runway AI API Client - Text-to-Video & Image-to-Video"""
+class RunwayAIClient: 
+    """Runway AI API Client - veo3.1 Text-to-Video"""
     
-    # Text-to-Video 모델
-    TEXT_TO_VIDEO_MODELS = ["gen4_turbo", "gen3a_turbo"]
-    
-    # Image-to-Video 모델
-    IMAGE_TO_VIDEO_MODELS = ["gen4_turbo", "veo3.1", "gen3a_turbo", "veo3.1_fast", "veo3"]
+    # Text-to-Video 모델 (veo3 계열만 지원)
+    TEXT_TO_VIDEO_MODELS = ["veo3.1", "veo3.1_fast", "veo3"]
     
     def __init__(self):
         self.api_key = Config.RUNWAY_API_KEY
         self.base_url = Config.RUNWAY_BASE_URL
         self.headers = {
             "Authorization": f"Bearer {self.api_key}",
-            "Content-Type": "application/json",
+            "Content-Type":  "application/json",
             "X-Runway-Version": "2024-11-06"
         }
     
-    def generate(self, prompt: str, output_path: str) -> bool:
+    def generate(self, prompt:  str, output_path: str) -> bool:
         """Generate video with Runway AI"""
         if not self.api_key:
             print("[RUNWAY] API key not configured")
@@ -355,25 +351,77 @@ class RunwayAIClient:
         
         print(f"[RUNWAY] Prompt: {prompt[: 100]}...")
         
-        # 1. Text-to-Video 먼저 시도
-        if self._generate_text_to_video(prompt, output_path):
+        # SDK 먼저 시도
+        if self._generate_with_sdk(prompt, output_path):
             return True
         
-        # 2. Image-to-Video fallback
-        print("[RUNWAY] Text-to-Video failed, trying Image-to-Video...")
-        return self._generate_image_to_video(prompt, output_path)
+        # REST API fallback
+        print("[RUNWAY] SDK failed, trying REST API...")
+        return self._generate_with_rest(prompt, output_path)
     
-    def _generate_text_to_video(self, prompt: str, output_path:  str) -> bool:
-        """Text-to-Video 생성"""
+    def _generate_with_sdk(self, prompt: str, output_path: str) -> bool:
+        """runwayml SDK로 생성"""
+        try:
+            from runwayml import RunwayML
+            
+            # API 키 환경변수 설정
+            os.environ["RUNWAYML_API_SECRET"] = self.api_key
+            client = RunwayML()
+            
+            for model in self.TEXT_TO_VIDEO_MODELS:
+                print(f"[RUNWAY] SDK - Model: {model}")
+                
+                try:
+                    task = client.text_to_video.create(
+                        model=model,
+                        prompt_text=prompt[: 1000],
+                        ratio="720:1280",  # 9:16 for Shorts
+                        duration=8
+                    )
+                    
+                    print(f"[RUNWAY] Task created, waiting for output...")
+                    result = task.wait_for_task_output()
+                    
+                    if result: 
+                        # 결과에서 비디오 URL 추출
+                        video_url = None
+                        if isinstance(result, dict):
+                            video_url = result.get("output", result.get("url"))
+                            if isinstance(video_url, list) and video_url:
+                                video_url = video_url[0]
+                        elif isinstance(result, str):
+                            video_url = result
+                        
+                        if video_url:
+                            print(f"[RUNWAY] Video URL: {video_url[: 100]}...")
+                            if download_video(video_url, output_path, "RUNWAY"):
+                                return True
+                    
+                    print(f"[RUNWAY] Model {model} - no output")
+                    
+                except Exception as e:
+                    print(f"[RUNWAY] SDK model {model} error: {e}")
+                    continue
+            
+        except ImportError:
+            print("[RUNWAY] runwayml SDK not installed")
+        except Exception as e:
+            print(f"[RUNWAY] SDK error: {type(e).__name__}: {e}")
+        
+        return False
+    
+    def _generate_with_rest(self, prompt: str, output_path: str) -> bool:
+        """REST API로 생성"""
         for model in self.TEXT_TO_VIDEO_MODELS:
-            print(f"[RUNWAY] Text-to-Video with model: {model}")
+            print(f"[RUNWAY] REST API - Model: {model}")
             
             try:
                 payload = {
-                    "model": model,
-                    "promptText": prompt[: 500],
-                    "duration": 5,
-                    "ratio": "720: 1280"  # 9:16 for Shorts
+                    "model":  model,
+                    "promptText": prompt[:1000],
+                    "ratio": "720:1280",
+                    "duration": 8,
+                    "audio": True
                 }
                 
                 response = requests.post(
@@ -400,52 +448,15 @@ class RunwayAIClient:
                 elif response.status_code == 402:
                     print("[RUNWAY] Insufficient credits")
                     break
+                elif response.status_code == 429:
+                    print("[RUNWAY] Rate limited, waiting...")
+                    time.sleep(30)
+                    continue
                 else:
                     print(f"[RUNWAY] Error: {response.text[: 300]}")
                     
             except Exception as e:
-                print(f"[RUNWAY] Text-to-Video error: {e}")
-        
-        return False
-    
-    def _generate_image_to_video(self, prompt: str, output_path: str) -> bool:
-        """Image-to-Video 생성 (샘플 이미지 사용)"""
-        sample_image = "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=1280&h=720&fit=crop"
-        
-        for model in self.IMAGE_TO_VIDEO_MODELS:
-            print(f"[RUNWAY] Image-to-Video with model: {model}")
-            
-            try: 
-                payload = {
-                    "model": model,
-                    "promptImage": sample_image,
-                    "promptText": prompt[:500],
-                    "duration": 10 if model.startswith("veo") else 5,
-                    "ratio": "720:1280"
-                }
-                
-                response = requests.post(
-                    f"{self.base_url}/image_to_video",
-                    headers=self.headers,
-                    json=payload,
-                    timeout=60
-                )
-                
-                print(f"[RUNWAY] Response: {response.status_code}")
-                
-                if response.status_code in [200, 201]: 
-                    result = response.json()
-                    task_id = result.get("id")
-                    
-                    if task_id: 
-                        print(f"[RUNWAY] Task ID: {task_id}")
-                        if self._wait_for_task(task_id, output_path):
-                            return True
-                else:
-                    print(f"[RUNWAY] Error: {response.text[:300]}")
-                    
-            except Exception as e: 
-                print(f"[RUNWAY] Image-to-Video error: {e}")
+                print(f"[RUNWAY] REST API error: {e}")
         
         return False
     
@@ -457,7 +468,7 @@ class RunwayAIClient:
         start = time.time()
         
         while time.time() - start < max_wait:
-            try: 
+            try:
                 response = requests.get(
                     f"{self.base_url}/tasks/{task_id}",
                     headers=self.headers,
@@ -466,7 +477,7 @@ class RunwayAIClient:
                 
                 if response.status_code == 200:
                     data = response.json()
-                    status = data.get("status","").upper()
+                    status = data.get("status", "").upper()
                     
                     print(f"[RUNWAY] Status: {status} ({int(time.time()-start)}s)")
                     
@@ -477,15 +488,14 @@ class RunwayAIClient:
                             return download_video(video_url, output_path, "RUNWAY")
                     
                     if status == "FAILED":
-                        failure = data.get("failure", "Unknown error")
-                        print(f"[RUNWAY] Task failed: {failure}")
+                        print(f"[RUNWAY] Task failed: {data.get('failure', 'Unknown')}")
                         return False
                     
                     if status == "CANCELLED": 
-                        print("[RUNWAY] Task was cancelled")
+                        print("[RUNWAY] Task cancelled")
                         return False
                         
-            except Exception as e: 
+            except Exception as e:
                 print(f"[RUNWAY] Poll error: {e}")
             
             time.sleep(10)
@@ -912,7 +922,7 @@ def main():
         if not success:
             raise Exception("All methods failed")
         
-        print(f"\n[SUCCESS] Generated with:  {used_service}")
+        print(f"\n[SUCCESS] Generated with: {used_service}")
         
         # Step 4: Validate
         print("\n[STEP 4] Validating...")
@@ -921,7 +931,7 @@ def main():
             raise Exception("Video file not found")
         
         size = Path(output_file).stat().st_size
-        print(f"[VALIDATE] Size: {size / 1024:. 0f} KB")
+        print(f"[VALIDATE] Size: {size / 1024:.0f} KB")
         
         if size < 50000:
             raise Exception(f"Video too small: {size} bytes")
