@@ -148,24 +148,19 @@ Premium luxury aesthetic, high-end fashion commercial vibe.
 # ============================================================
 
 class PolloAIClient:
-    """Pollo AI API Client - 공식 문서 기준"""
+    """Pollo AI API Client - 모델별 설정"""
     
-    # Text-to-Video 지원 모델들 (정확한 모델명!)
-    MODELS = [
-        "pollo/pollo-v2-0",
-        "pollo/pollo-v1-6",
-        "pollo/pollo-v1-5",
-    ]
+    # 모델별 파라미터 설정
+    MODEL_CONFIGS = {
+        "pollo/pollo-v2-0": {"length": 5, "resolution":  "1080P"},
+        "pollo/pollo-v1-6": {"length": 5, "resolution":  "1080p"},
+        "pollo/pollo-v1-5": {"length": 6, "resolution":  "1080p"},
+    }
     
     def __init__(self):
         self.api_key = Config.POLLO_API_KEY
         self.base_url = Config.POLLO_BASE_URL
-        
-        models_env = os.getenv("POLLO_MODELS", "")
-        if models_env: 
-            self.models = [m.strip() for m in models_env.split(",") if m.strip()]
-        else:
-            self.models = self.MODELS
+        self.models = list(self.MODEL_CONFIGS.keys())
     
     def generate(self, prompt: str, output_path: str) -> bool:
         """Generate video with Pollo AI"""
@@ -179,16 +174,18 @@ class PolloAIClient:
         for i, model in enumerate(self.models, 1):
             print(f"\n[POLLO] [{i}/{len(self.models)}] Model: {model}")
             
+            config = self.MODEL_CONFIGS.get(model, {"length": 5, "resolution": "720p"})
+            
             try:
                 endpoint = f"{self.base_url}/{model}"
                 
-                # 공식 문서 기준 Text-to-Video 형식
+                # 모델별 설정 적용
                 payload = {
                     "input":  {
                         "prompt": prompt,
-                        "length": 5,  # 10초로 늘림
-                        "resolution": "1080P",  # 최고 해상도
-                        "aspectRatio": "9:16",  # Shorts 형식
+                        "length": config["length"],
+                        "resolution": config["resolution"],
+                        "aspectRatio": "9:16",
                         "generateAudio": True
                     }
                 }
@@ -199,6 +196,7 @@ class PolloAIClient:
                 }
                 
                 print(f"[POLLO] Endpoint: {endpoint}")
+                print(f"[POLLO] Config: length={config['length']}, resolution={config['resolution']}")
                 
                 response = requests.post(
                     endpoint,
@@ -215,7 +213,7 @@ class PolloAIClient:
                     
                     task_id = result.get("taskId") or result.get("id") or result.get("task_id")
                     
-                    if task_id: 
+                    if task_id:
                         print(f"[POLLO] Task ID: {task_id}")
                         if self._wait_for_task(task_id, output_path):
                             return True
@@ -236,17 +234,16 @@ class PolloAIClient:
                 elif response.status_code in [402, 403]: 
                     error_msg = response.json().get("message", "Unknown")
                     print(f"[POLLO] Credits issue: {error_msg}")
-                    if "credits" in error_msg.lower():
-                        continue  # 다른 모델 시도
+                    continue
                 elif response.status_code == 429:
                     print("[POLLO] Rate limited, waiting 30s...")
                     time.sleep(30)
                     continue
                 else:
-                    print(f"[POLLO] Error {response.status_code}: {response.text[: 200]}")
+                    print(f"[POLLO] Error {response.status_code}")
                     
             except requests.exceptions.ConnectionError as e:
-                print(f"[POLLO] Connection error:  {e}")
+                print(f"[POLLO] Connection error: {e}")
             except Exception as e:
                 print(f"[POLLO] Error: {type(e).__name__}: {e}")
         
@@ -255,23 +252,21 @@ class PolloAIClient:
     
     def _wait_for_task(self, task_id: str, output_path: str) -> bool:
         """Poll for task completion"""
-        print(f"[POLLO] Waiting for task:  {task_id}")
+        print(f"[POLLO] Waiting for task: {task_id}")
         
         headers = {
             "x-api-key": self.api_key,
             "Content-Type": "application/json"
         }
         
-        # Task status endpoint
         status_url = f"https://pollo.ai/api/platform/task/{task_id}"
         
-        max_wait = 600  # 10분
+        max_wait = 600
         start = time.time()
         
         while time.time() - start < max_wait:
             try:
                 response = requests.get(status_url, headers=headers, timeout=30)
-                print(f"[POLLO] Status check: {response.status_code}")
                 
                 if response.status_code == 200:
                     data = response.json()
@@ -283,12 +278,11 @@ class PolloAIClient:
                         video_url = (
                             data.get("output", {}).get("video") or
                             data.get("videoUrl") or
-                            data. get("video_url") or
+                            data.get("video_url") or
                             data.get("url")
                         )
                         if video_url:
                             return download_video(video_url, output_path, "POLLO")
-                        print(f"[POLLO] Completed but no video URL: {data}")
                     
                     if status in ["failed", "error"]:
                         print(f"[POLLO] Task failed: {data.get('error', data)}")
