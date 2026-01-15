@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-주제별 크롤링 소스 - 더 많은 안정적인 소스 추가
+주제별 크롤링 소스 - 안정적인 소스만 사용
 """
 import os
 import hashlib
@@ -13,97 +13,100 @@ DEFAULT_TOPICS = [
     "coffee", "photo", "travel", "living", "health", "self-improvement"
 ]
 
+# 쿠팡 검색용 한글 키워드
+TOPIC_KOREAN_KEYWORDS = {
+    "k-beauty": "한국 화장품 스킨케어",
+    "k-cafe": "카페 용품 커피",
+    "fashion": "패션 의류 트렌드",
+    "book": "베스트셀러 도서 책",
+    "music": "음악 앨범 헤드폰",
+    "movie": "영화 DVD 굿즈",
+    "blockchain": "비트코인 암호화폐 투자",
+    "economy": "경제 투자 재테크",
+    "it-tech": "IT 가젯 전자기기",
+    "international-affairs": "국제 뉴스 세계정세",
+    "coffee": "원두 커피 머신",
+    "photo": "카메라 사진 장비",
+    "travel": "여행 가방 용품",
+    "living": "인테리어 홈데코 가구",
+    "health": "건강 영양제 운동",
+    "self-improvement": "자기계발 도서 플래너",
+}
+
+# 안정적인 크롤링 소스 (2026년 기준 작동 확인)
 TOPIC_SOURCES:  Dict[str, List[str]] = {
     "k-beauty": [
         "https://www.allure.com/beauty-trends",
-        "https://www.byrdie.com/korean-beauty-4766811",
-        "https://www.refinery29.com/en-us/k-beauty",
+        "https://www.byrdie.com/skincare-4766811",
         "https://www.cosmopolitan.com/style-beauty/beauty/",
         "https://www.elle.com/beauty/",
         "https://www.vogue.com/beauty",
         "https://www.glamour.com/beauty",
-        "https://www.instyle.com/beauty",
     ],
     "k-cafe":  [
         "https://www.timeout.com/seoul/restaurants/best-cafes-in-seoul",
-        "https://www.cntraveler.com/gallery/best-coffee-shops-seoul",
-        "https://www.tripadvisor.com/Restaurants-g294197-c8-Seoul. html",
+        "https://www.cntraveler.com/",
+        "https://sprudge.com/",
     ],
     "fashion": [
         "https://www.vogue.com/fashion",
         "https://www.harpersbazaar.com/fashion/",
         "https://hypebeast.com/fashion",
         "https://www.gq.com/style",
-        "https://www.highsnobiety.com/fashion/",
-        "https://www.complex.com/style",
         "https://www.refinery29.com/en-us/fashion",
         "https://www.whowhatwear.com/",
         "https://www.instyle.com/fashion",
         "https://www.elle.com/fashion/",
     ],
     "book": [
-        "https://www.nytimes.com/section/books/review",
+        "https://www.nytimes.com/section/books",
         "https://www.theguardian.com/books",
         "https://lithub.com/",
         "https://bookriot.com/",
-        "https://www.goodreads.com/news",
-        "https://www.penguinrandomhouse.com/the-read-down/",
+        "https://www.npr.org/books/",
     ],
     "music": [
-        "https://pitchfork.com/reviews/albums/",
-        "https://www.rollingstone.com/music/music-album-reviews/",
-        "https://www.billboard.com/music/",
-        "https://www.nme.com/reviews",
-        "https://www.stereogum.com/",
-        "https://www.complex.com/music",
+        "https://pitchfork.com/",
+        "https://www.rollingstone.com/music/",
+        "https://www.billboard.com/",
+        "https://www.nme.com/",
         "https://consequence.net/",
     ],
     "movie": [
-        "https://www.rottentomatoes.com/browse/movies_in_theaters/",
-        "https://www.imdb.com/chart/moviemeter/",
-        "https://www.theverge.com/movies",
-        "https://variety.com/v/film/",
-        "https://deadline.com/category/film/",
-        "https://www.indiewire.com/c/film/",
-        "https://www.hollywoodreporter.com/movies/",
-        "https://collider.com/movie-news/",
+        "https://www.rottentomatoes.com/",
+        "https://www.imdb.com/news/movie/",
+        "https://www.theverge.com/entertainment",
+        "https://variety.com/",
+        "https://deadline.com/",
+        "https://collider.com/",
     ],
     "blockchain": [
         "https://www.coindesk.com/",
         "https://cointelegraph.com/",
         "https://decrypt.co/",
-        "https://www.theblock.co/",
         "https://cryptoslate.com/",
         "https://bitcoinmagazine.com/",
-        "https://www.coinbureau.com/",
     ],
     "economy": [
-        "https://www.bloomberg.com/markets",
-        "https://www.reuters.com/markets/",
-        "https://www.cnbc.com/economy/",
+        "https://www.cnbc.com/",
         "https://www.marketwatch.com/",
         "https://finance.yahoo.com/",
-        "https://www.ft.com/",
-        "https://www.economist.com/",
+        "https://www.investopedia.com/",
     ],
     "it-tech":  [
-        "https://www.theverge.com/tech",
-        "https://arstechnica.com/gadgets/",
-        "https://www.wired.com/category/gear/",
+        "https://www.theverge.com/",
+        "https://arstechnica.com/",
+        "https://www.wired.com/",
         "https://techcrunch.com/",
-        "https://www.tomshardware.com/news",
-        "https://www.cnet.com/tech/",
+        "https://www.cnet.com/",
         "https://www.engadget.com/",
         "https://9to5mac.com/",
-        "https://www.androidauthority.com/",
         "https://www.tomsguide.com/",
-        "https://www.zdnet.com/",
     ],
     "international-affairs": [
         "https://www.bbc.com/news/world",
         "https://www.reuters.com/world/",
         "https://www.aljazeera.com/",
-        "https://foreignpolicy.com/",
         "https://www.theguardian.com/world",
         "https://www.npr.org/sections/world/",
     ],
@@ -111,68 +114,43 @@ TOPIC_SOURCES:  Dict[str, List[str]] = {
         "https://www.perfectdailygrind.com/",
         "https://sprudge.com/",
         "https://dailycoffeenews.com/",
-        "https://www.homegrounds.co/",
-        "https://www.javapresse.com/blogs/buying-coffee",
     ],
     "photo": [
         "https://petapixel.com/",
         "https://fstoppers.com/",
-        "https://www.digitalcameraworld.com/news",
-        "https://www.photographyblog.com/",
-        "https://www.slrlounge.com/",
+        "https://www.digitalcameraworld.com/",
         "https://www.dpreview.com/",
-        "https://www.imaging-resource.com/",
     ],
     "travel": [
-        "https://www.lonelyplanet.com/news",
+        "https://www.lonelyplanet.com/",
         "https://www.cntraveler.com/",
-        "https://www.timeout.com/travel",
         "https://www.afar.com/",
         "https://www.travelandleisure.com/",
-        "https://www.nomadicmatt.com/",
-        "https://www.nationalgeographic.com/travel/",
     ],
     "living": [
         "https://www.housebeautiful.com/",
         "https://www.apartmenttherapy.com/",
         "https://www.architecturaldigest.com/",
-        "https://www.designmilk.com/",
-        "https://www.dwell.com/",
         "https://www.bhg.com/",
-        "https://www.realsimple.com/home-organizing",
     ],
     "health": [
         "https://www.healthline.com/",
         "https://www.webmd.com/",
         "https://www.medicalnewstoday.com/",
-        "https://www.verywellhealth.com/",
-        "https://www.health.com/",
         "https://www.everydayhealth.com/",
         "https://www.prevention.com/",
     ],
-    "self-improvement":  [
-        "https://www.psychologytoday.com/us/blog",
-        "https://www.mindbodygreen.com/",
-        "https://jamesclear.com/articles",
-        "https://zenhabits.net/",
-        "https://www.success.com/",
+    "self-improvement": [
+        "https://www.inc.com/",
+        "https://www.fastcompany.com/",
+        "https://www.entrepreneur.com/",
+        "https://www.forbes.com/leadership/",
+        "https://hbr.org/",
         "https://www.lifehack.org/",
-        "https://markmanson.net/articles",
-        "https://www.inc.com/personal-development",
-        "https://www.fastcompany.com/section/personal-growth",
-        "https://www.entrepreneur.com/topic/personal-development",
-        "https://www.ted.com/topics/personal+growth",
+        "https://www.success.com/",
+        "https://www.businessinsider.com/",
     ]
 }
-
-PRODUCT_SEARCH_URLS = {
-    "amazon": "https://www.amazon.com/s?k=",
-    "coupang": "https://www.coupang.com/np/search?q=",
-}
-
-MAP_REQUIRED_TOPICS = ["k-cafe", "travel", "coffee"]
-REVIEW_TOPICS = ["k-beauty", "fashion", "it-tech", "living", "health", "photo", "coffee"]
-ENTERTAINMENT_TOPICS = ["movie", "music"]
 
 
 def get_topics() -> List[str]:
@@ -218,20 +196,27 @@ def get_topic_sources(topic: str) -> List[str]:
     if whitelist:
         return [f"https://{d.strip()}" for d in whitelist.split(",") if d.strip()]
     
-    return ["https://news.ycombinator.com/"]
+    return ["https://www.bbc.com/news"]
 
 
-def get_product_search_url(title: str, region: str = "us") -> str:
+def get_korean_keyword(topic: str) -> str:
+    """주제에 해당하는 한글 키워드 반환 (쿠팡 검색용)"""
+    topic_key = topic.lower().replace(" ", "-").replace("_", "-")
+    return TOPIC_KOREAN_KEYWORDS.get(topic_key, topic.replace("-", " "))
+
+
+def get_product_search_url(keyword: str, region: str = "us") -> str:
+    """제품 검색 URL 생성"""
     from urllib.parse import quote_plus
-    q = quote_plus(title)
+    
     if region.lower() == "kr":
-        return f"{PRODUCT_SEARCH_URLS['coupang']}{q}"
-    return f"{PRODUCT_SEARCH_URLS['amazon']}{q}"
+        # 쿠팡은 한글로 검색
+        q = quote_plus(keyword)
+        return f"https://www.coupang.com/np/search?q={q}"
+    else: 
+        q = quote_plus(keyword)
+        return f"https://www.amazon.com/s?k={q}"
 
 
 def is_map_required(topic: str) -> bool:
-    return topic. lower().replace(" ", "-") in MAP_REQUIRED_TOPICS
-
-
-def is_review_topic(topic: str) -> bool:
-    return topic.lower().replace(" ", "-") in REVIEW_TOPICS
+    return topic.lower().replace(" ", "-") in ["k-cafe", "travel", "coffee"]
