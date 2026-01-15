@@ -42,7 +42,7 @@ class Config:
     
     # Video settings
     VIDEO_DURATION = int(os.getenv("VIDEO_DURATION", "5"))
-    VIDEO_RESOLUTION = os.getenv("VIDEO_RESOLUTION", "720p")
+    VIDEO_RESOLUTION = os.getenv("VIDEO_RESOLUTION", "1080p")
     
     # Output
     OUTPUT_DIR = Path("out")
@@ -58,19 +58,19 @@ _telegram_sent = False
 def send_telegram(message: str, success: bool = True) -> None:
     """텔레그램 알림 전송 (중복 방지)"""
     global _telegram_sent
-    if _telegram_sent: 
+    if _telegram_sent:
         return
     
     if not Config.TELEGRAM_BOT_TOKEN or not Config.TELEGRAM_CHAT_ID:
         return
     
-    try: 
+    try:
         requests.post(
             f"https://api.telegram.org/bot{Config.TELEGRAM_BOT_TOKEN}/sendMessage",
             json={
                 "chat_id": Config.TELEGRAM_CHAT_ID,
-                "text": f"{'✅' if success else '❌'} [Shorts]\n\n{message}",
-                "parse_mode":  "HTML"
+                "text":  f"{'✅' if success else '❌'} [Shorts]\n\n{message}",
+                "parse_mode": "HTML"
             },
             timeout=10
         )
@@ -85,7 +85,7 @@ def send_telegram(message: str, success: bool = True) -> None:
 
 def download_video(url: str, output_path: str, service: str) -> bool:
     """비디오 다운로드"""
-    try: 
+    try:
         print(f"[{service}] Downloading video...")
         response = requests.get(url, timeout=300, stream=True)
         response.raise_for_status()
@@ -100,9 +100,47 @@ def download_video(url: str, output_path: str, service: str) -> bool:
         print(f"[{service}] Downloaded: {size / 1024 / 1024:.2f} MB")
         return size > 50000
         
-    except Exception as e:
+    except Exception as e: 
         print(f"[{service}] Download error: {e}")
         return False
+
+
+# ============================================================
+# Cinematic Prompt Builder
+# ============================================================
+
+def build_cinematic_prompt(product:  Dict[str, Any]) -> str:
+    """영화/뮤비급 퀄리티 프롬프트 생성"""
+    
+    product_name = product.get('product_name', 'Premium Product')
+    tagline = product.get('tagline', '')
+    emotional_hook = product.get('emotional_hook', '')
+    
+    # 영화급 시네마틱 프롬프트
+    prompt = f"""
+Cinematic commercial advertisement, Hollywood quality production. 
+
+{emotional_hook}
+
+Featured product: {product_name}
+Message: {tagline}
+
+Visual style: 
+- ARRI Alexa camera look with anamorphic lens flare
+- Professional three-point lighting setup
+- Shallow depth of field, f/1.4 bokeh
+- Dramatic rim lighting and volumetric fog
+- Smooth dolly and crane camera movements
+- Slow motion product reveal at 120fps
+- Color graded with teal and orange cinematic LUT
+- 4K Ultra HD resolution, film grain texture
+
+Scene:  Elegant dark studio environment with subtle particle effects floating in the air.  
+Product emerges from darkness with dramatic spotlight reveal. 
+Premium luxury aesthetic, high-end fashion commercial vibe. 
+""".strip()
+    
+    return prompt[: 2000]  # Pollo max 2000 chars
 
 
 # ============================================================
@@ -112,7 +150,7 @@ def download_video(url: str, output_path: str, service: str) -> bool:
 class PolloAIClient:
     """Pollo AI API Client - 공식 문서 기준"""
     
-    # Text-to-Video 지원 모델들
+    # Text-to-Video 지원 모델들 (정확한 모델명!)
     MODELS = [
         "pollo/pollo-v2-0",
         "pollo/pollo-v1-6",
@@ -124,18 +162,18 @@ class PolloAIClient:
         self.base_url = Config.POLLO_BASE_URL
         
         models_env = os.getenv("POLLO_MODELS", "")
-        if models_env:
+        if models_env: 
             self.models = [m.strip() for m in models_env.split(",") if m.strip()]
-        else: 
+        else:
             self.models = self.MODELS
     
     def generate(self, prompt: str, output_path: str) -> bool:
         """Generate video with Pollo AI"""
-        if not self.api_key: 
+        if not self.api_key:
             print("[POLLO] API key not configured")
             return False
         
-        print(f"[POLLO] Prompt: {prompt[: 80]}...")
+        print(f"[POLLO] Prompt: {prompt[: 100]}...")
         print(f"[POLLO] Trying {len(self.models)} models")
         
         for i, model in enumerate(self.models, 1):
@@ -145,24 +183,22 @@ class PolloAIClient:
                 endpoint = f"{self.base_url}/{model}"
                 
                 # 공식 문서 기준 Text-to-Video 형식
-                # image 필드 없음!  prompt만 required
                 payload = {
-                    "input": {
+                    "input":  {
                         "prompt": prompt,
-                        "length": Config.VIDEO_DURATION,
-                        "resolution": Config.VIDEO_RESOLUTION,
-                        "aspectRatio": "9:16",
+                        "length": 10,  # 10초로 늘림
+                        "resolution": "1080p",  # 최고 해상도
+                        "aspectRatio": "9:16",  # Shorts 형식
                         "generateAudio": True
                     }
                 }
                 
                 headers = {
-                    "x-api-key":  self.api_key,
+                    "x-api-key": self.api_key,
                     "Content-Type": "application/json"
                 }
                 
                 print(f"[POLLO] Endpoint: {endpoint}")
-                print(f"[POLLO] Payload: {payload}")
                 
                 response = requests.post(
                     endpoint,
@@ -171,7 +207,7 @@ class PolloAIClient:
                     timeout=60
                 )
                 
-                print(f"[POLLO] Response:  {response.status_code}")
+                print(f"[POLLO] Response: {response.status_code}")
                 print(f"[POLLO] Body: {response.text[: 500]}")
                 
                 if response.status_code == 200:
@@ -179,7 +215,7 @@ class PolloAIClient:
                     
                     task_id = result.get("taskId") or result.get("id") or result.get("task_id")
                     
-                    if task_id:
+                    if task_id: 
                         print(f"[POLLO] Task ID: {task_id}")
                         if self._wait_for_task(task_id, output_path):
                             return True
@@ -190,33 +226,34 @@ class PolloAIClient:
                         result.get("video_url") or
                         result.get("url")
                     )
-                    if video_url: 
+                    if video_url:
                         if download_video(video_url, output_path, "POLLO"):
                             return True
                 
                 elif response.status_code == 401:
                     print("[POLLO] Unauthorized - check API key")
                     break
-                elif response.status_code == 402 or response.status_code == 403:
+                elif response.status_code in [402, 403]: 
                     error_msg = response.json().get("message", "Unknown")
-                    print(f"[POLLO] Payment/Credits issue: {error_msg}")
+                    print(f"[POLLO] Credits issue: {error_msg}")
                     if "credits" in error_msg.lower():
-                        break
+                        continue  # 다른 모델 시도
                 elif response.status_code == 429:
-                    print("[POLLO] Rate limited, waiting...")
-                    time.sleep(10)
+                    print("[POLLO] Rate limited, waiting 30s...")
+                    time.sleep(30)
+                    continue
                 else:
-                    print(f"[POLLO] Error {response.status_code}:{response.text[: 200]}")
+                    print(f"[POLLO] Error {response.status_code}: {response.text[: 200]}")
                     
             except requests.exceptions.ConnectionError as e:
-                print(f"[POLLO] Connection error: {e}")
+                print(f"[POLLO] Connection error:  {e}")
             except Exception as e:
-                print(f"[POLLO] Error: {type(e).__name__}:{e}")
+                print(f"[POLLO] Error: {type(e).__name__}: {e}")
         
         print("[POLLO] All models failed")
         return False
     
-    def _wait_for_task(self, task_id:  str, output_path: str) -> bool:
+    def _wait_for_task(self, task_id: str, output_path: str) -> bool:
         """Poll for task completion"""
         print(f"[POLLO] Waiting for task:  {task_id}")
         
@@ -225,13 +262,13 @@ class PolloAIClient:
             "Content-Type": "application/json"
         }
         
-        # Task API endpoint
+        # Task status endpoint
         status_url = f"https://pollo.ai/api/platform/task/{task_id}"
         
-        max_wait = 600
+        max_wait = 600  # 10분
         start = time.time()
         
-        while time.time() - start < max_wait: 
+        while time.time() - start < max_wait:
             try:
                 response = requests.get(status_url, headers=headers, timeout=30)
                 print(f"[POLLO] Status check: {response.status_code}")
@@ -246,12 +283,12 @@ class PolloAIClient:
                         video_url = (
                             data.get("output", {}).get("video") or
                             data.get("videoUrl") or
-                            data.get("video_url") or
+                            data. get("video_url") or
                             data.get("url")
                         )
-                        if video_url: 
+                        if video_url:
                             return download_video(video_url, output_path, "POLLO")
-                        print(f"[POLLO] Completed but no video URL:  {data}")
+                        print(f"[POLLO] Completed but no video URL: {data}")
                     
                     if status in ["failed", "error"]:
                         print(f"[POLLO] Task failed: {data.get('error', data)}")
@@ -270,12 +307,13 @@ class PolloAIClient:
 # Kling AI Client
 # ============================================================
 
-class KlingAIClient: 
-    """Kling AI API Client"""
+class KlingAIClient:
+    """Kling AI API Client - 공식 문서 기준"""
     
+    # 정확한 모델명들
     MODELS = [
-        "kling-v1",
         "kling-v1-6",
+        "kling-v1",
         "kling-v2-master",
         "kling-v2-1-master",
     ]
@@ -301,7 +339,7 @@ class KlingAIClient:
         }
         return jwt.encode(payload, self.secret_key, algorithm="HS256")
     
-    def generate(self, prompt: str, output_path:  str) -> bool:
+    def generate(self, prompt: str, output_path: str) -> bool:
         """Generate video with Kling AI"""
         if not self.access_key or not self.secret_key:
             print("[KLING] API keys not configured")
@@ -311,14 +349,14 @@ class KlingAIClient:
         if not token:
             return False
         
-        print(f"[KLING] Prompt: {prompt[:80]}...")
+        print(f"[KLING] Prompt: {prompt[:100]}...")
         
         headers = {
             "Authorization": f"Bearer {token}",
             "Content-Type": "application/json"
         }
         
-        for model in self.MODELS:
+        for model in self.MODELS: 
             print(f"[KLING] Trying model: {model}")
             
             try:
@@ -330,7 +368,6 @@ class KlingAIClient:
                 }
                 
                 print(f"[KLING] Request URL: {self.base_url}/videos/text2video")
-                print(f"[KLING] Payload: {payload}")
                 
                 response = requests.post(
                     f"{self.base_url}/videos/text2video",
@@ -339,7 +376,7 @@ class KlingAIClient:
                     timeout=60
                 )
                 
-                print(f"[KLING] Response: {response.status_code}")
+                print(f"[KLING] Response:  {response.status_code}")
                 print(f"[KLING] Body: {response.text[:500]}")
                 
                 if response.status_code == 200:
@@ -358,8 +395,8 @@ class KlingAIClient:
                             return True
                 
                 elif response.status_code == 429:
-                    print(f"[KLING] Rate limited on {model}")
-                    time.sleep(10)
+                    print(f"[KLING] Rate limited on {model}, waiting...")
+                    time.sleep(30)
                     continue
                     
                 elif response.status_code == 400:
@@ -367,10 +404,10 @@ class KlingAIClient:
                     continue
                     
                 else:
-                    print(f"[KLING] Error {response.status_code}:{response.text}")
+                    print(f"[KLING] Error {response.status_code}: {response.text}")
                     
             except Exception as e:
-                print(f"[KLING] Error with {model}:{type(e).__name__}:{e}")
+                print(f"[KLING] Error with {model}: {type(e).__name__}: {e}")
                 continue
         
         print("[KLING] All models failed")
@@ -378,16 +415,16 @@ class KlingAIClient:
     
     def _wait_for_task(self, task_id: str, output_path: str) -> bool:
         """Poll for task completion"""
-        print(f"[KLING] Waiting for task: {task_id}")
+        print(f"[KLING] Waiting for task:  {task_id}")
         
-        max_wait = 900
+        max_wait = 900  # 15분
         start = time.time()
         
         while time.time() - start < max_wait:
             try:
                 token = self._get_token()
                 headers = {
-                    "Authorization": f"Bearer {token}",
+                    "Authorization":  f"Bearer {token}",
                     "Content-Type": "application/json"
                 }
                 
@@ -413,15 +450,15 @@ class KlingAIClient:
                         videos = data.get("task_result", {}).get("videos", [])
                         if videos and videos[0].get("url"):
                             return download_video(videos[0]["url"], output_path, "KLING")
-                        print(f"[KLING] No video URL:  {data}")
+                        print(f"[KLING] No video URL: {data}")
                         return False
                     
-                    if status == "failed": 
+                    if status == "failed":
                         print(f"[KLING] Failed: {data.get('task_status_msg')}")
                         return False
                         
             except Exception as e:
-                print(f"[KLING] Poll error:  {e}")
+                print(f"[KLING] Poll error: {e}")
             
             time.sleep(15)
         
@@ -437,8 +474,8 @@ class FFmpegFallback:
     """FFmpeg based video generation fallback"""
     
     @staticmethod
-    def generate(product_info:  Dict[str, Any], output_path: str) -> bool:
-        """Generate simple video with FFmpeg"""
+    def generate(product_info: Dict[str, Any], output_path: str) -> bool:
+        """Generate video with FFmpeg"""
         try:
             print("[FFMPEG] Generating fallback video...")
             
@@ -449,39 +486,43 @@ class FFmpegFallback:
             
             Path(output_path).parent.mkdir(parents=True, exist_ok=True)
             
-            # 사용 가능한 인코더 확인
-            enc_check = subprocess.run(
-                ["ffmpeg", "-encoders"], 
-                capture_output=True, text=True, timeout=10
-            )
-            has_x264 = "libx264" in enc_check.stdout
-            has_openh264 = "libopenh264" in enc_check. stdout
-            print(f"[FFMPEG] libx264: {has_x264}, libopenh264: {has_openh264}")
-            
-            # 인코더 선택
-            if has_x264:
-                vcodec = "libx264"
-            elif has_openh264:
-                vcodec = "libopenh264"
-            else: 
-                vcodec = "mpeg4"  # 기본 인코더
-            
-            print(f"[FFMPEG] Using encoder: {vcodec}")
-            
-            # 방법 1: testsrc2
+            # 방법 1: testsrc2 (가장 안정적)
             cmd1 = [
                 "ffmpeg", "-y",
-                "-f", "lavfi", "-i", f"testsrc2=size={width}x{height}:rate=30: duration={duration}",
+                "-f", "lavfi", "-i", f"testsrc2=size={width}x{height}:rate=30:duration={duration}",
                 "-f", "lavfi", "-i", f"sine=frequency=440:duration={duration}",
-                "-c:v", vcodec,
+                "-c:v", "libx264", "-preset", "ultrafast", "-crf", "28",
                 "-pix_fmt", "yuv420p",
-                "-c:a", "aac",
+                "-c:a", "aac", "-b:a", "128k",
                 "-shortest",
                 output_path
             ]
             
-            print(f"[FFMPEG] Method 1: testsrc2 + {vcodec}")
-            result = subprocess. run(cmd1, capture_output=True, text=True, timeout=120)
+            print("[FFMPEG] Method 1: testsrc2")
+            result = subprocess.run(cmd1, capture_output=True, text=True, timeout=120)
+            
+            if result. returncode == 0 and Path(output_path).exists():
+                size = Path(output_path).stat().st_size
+                if size > 50000: 
+                    print(f"[FFMPEG] Success! Size: {size // 1024} KB")
+                    return True
+            
+            print(f"[FFMPEG] Method 1 failed: {result.stderr[-300: ] if result.stderr else 'No error'}")
+            
+            # 방법 2: color
+            cmd2 = [
+                "ffmpeg", "-y",
+                "-f", "lavfi", "-i", f"color=c=0x1a1a3e:size={width}x{height}: rate=30:duration={duration}",
+                "-f", "lavfi", "-i", f"anullsrc=r=44100:cl=stereo: d={duration}",
+                "-c: v", "libx264", "-preset", "ultrafast",
+                "-pix_fmt", "yuv420p",
+                "-c:a", "aac",
+                "-t", str(duration),
+                output_path
+            ]
+            
+            print("[FFMPEG] Method 2: color")
+            result = subprocess.run(cmd2, capture_output=True, text=True, timeout=120)
             
             if result.returncode == 0 and Path(output_path).exists():
                 size = Path(output_path).stat().st_size
@@ -489,63 +530,33 @@ class FFmpegFallback:
                     print(f"[FFMPEG] Success! Size: {size // 1024} KB")
                     return True
             
-            print(f"[FFMPEG] Method 1 failed: {result.stderr[-300:] if result. stderr else 'No stderr'}")
+            print(f"[FFMPEG] Method 2 failed: {result. stderr[-300:] if result.stderr else 'No error'}")
             
-            # 방법 2: color 사용
-            cmd2 = [
+            # 방법 3: 최소
+            cmd3 = [
                 "ffmpeg", "-y",
-                "-f", "lavfi", "-i", f"color=c=0x1a1a3e: size={width}x{height}:rate=30:duration={duration}",
-                "-f", "lavfi", "-i", f"anullsrc=r=44100:cl=stereo",
-                "-c: v", vcodec,
-                "-pix_fmt", "yuv420p",
-                "-c: a", "aac",
-                "-t", str(duration),
+                "-f", "lavfi", "-i", "color=blue:640x480:d=5",
+                "-f", "lavfi", "-i", "anullsrc",
+                "-t", "5",
+                "-c:v", "libx264",
+                "-c:a", "aac",
                 output_path
             ]
             
-            print(f"[FFMPEG] Method 2: color + {vcodec}")
-            result = subprocess.run(cmd2, capture_output=True, text=True, timeout=120)
+            print("[FFMPEG] Method 3: minimal")
+            result = subprocess.run(cmd3, capture_output=True, text=True, timeout=120)
             
             if result.returncode == 0 and Path(output_path).exists():
                 size = Path(output_path).stat().st_size
-                if size > 50000:
-                    print(f"[FFMPEG] Success!  Size: {size // 1024} KB")
+                if size > 10000:
+                    print(f"[FFMPEG] Success! Size: {size // 1024} KB")
                     return True
             
-            print(f"[FFMPEG] Method 2 failed:  {result.stderr[-300:] if result.stderr else 'No stderr'}")
-            
-            # 방법 3: rawvideo로 생성 후 변환
-            raw_path = output_path. replace(".mp4", "_raw.mp4")
-            cmd3 = [
-                "ffmpeg", "-y",
-                "-f", "lavfi", "-i", f"color=blue:size={width}x{height}: duration={duration}",
-                "-f", "lavfi", "-i", "anullsrc",
-                "-t", str(duration),
-                "-c:v", "mpeg4", "-q:v", "5",
-                "-c:a", "aac",
-                raw_path
-            ]
-            
-            print(f"[FFMPEG] Method 3: mpeg4")
-            result = subprocess.run(cmd3, capture_output=True, text=True, timeout=120)
-            
-            if result.returncode == 0 and Path(raw_path).exists():
-                import shutil
-                shutil.move(raw_path, output_path)
-                size = Path(output_path).stat().st_size
-                if size > 50000:
-                    print(f"[FFMPEG] Success!  Size: {size // 1024} KB")
-                    return True
-            
-            print(f"[FFMPEG] Method 3 failed:  {result.stderr[-300:] if result.stderr else 'No stderr'}")
             print(f"[FFMPEG] All methods failed")
             return False
             
-        except subprocess.TimeoutExpired: 
-            print("[FFMPEG] Timeout")
-            return False
         except Exception as e:
-            print(f"[FFMPEG] Error:  {type(e).__name__}: {e}")
+            print(f"[FFMPEG] Error: {type(e).__name__}: {e}")
             return False
 
 
@@ -557,7 +568,7 @@ class VideoGenerator:
     """Manages multiple video generation services"""
     
     def __init__(self):
-        self.services:  List[Tuple[str, Any]] = []
+        self.services: List[Tuple[str, Any]] = []
         
         if Config.POLLO_API_KEY:
             self.services.append(("Pollo AI", PolloAIClient()))
@@ -582,7 +593,7 @@ class VideoGenerator:
             try:
                 if client.generate(prompt, output_path):
                     return True, service_name
-            except Exception as e: 
+            except Exception as e:
                 print(f"[GEN] {service_name} error: {e}")
         
         # FFmpeg fallback
@@ -605,7 +616,7 @@ def main():
     print(f"[SHORTS] Daily Pipeline - {datetime.now().isoformat()}")
     print("=" * 60)
     
-    Config.OUTPUT_DIR.mkdir(exist_ok=True)
+    Config.OUTPUT_DIR. mkdir(exist_ok=True)
     Config.ARTIFACTS_DIR.mkdir(exist_ok=True)
     
     output_file = str(Config.OUTPUT_DIR / "video.mp4")
@@ -618,7 +629,7 @@ def main():
             from shorts.ai_storyline_generator import AIStorylineGenerator
             generator = AIStorylineGenerator()
             product = generator.generate_daily_product_topic()
-        except Exception as e: 
+        except Exception as e:
             print(f"[STORY] AI failed: {e}, using defaults")
             product = {
                 "product_name": "스마트 라이프",
@@ -631,20 +642,10 @@ def main():
         
         print(f"[STORY] Product: {product.get('product_name')}")
         
-        # Step 2: Build prompt
-        print("\n[STEP 2] Building prompt...")
+        # Step 2: Build cinematic prompt
+        print("\n[STEP 2] Building cinematic prompt...")
         
-        prompt = f"""
-{product.get('emotional_hook', '')}
-
-{product.get('product_name')} - {product.get('tagline', '')}
-
-{product.get('solution_benefit', '')}
-
-Style: Premium product showcase, cinematic lighting, elegant dark background, 
-smooth camera movement, professional commercial quality, 4K. 
-""".strip()
-        
+        prompt = build_cinematic_prompt(product)
         print(f"[PROMPT] {len(prompt)} chars")
         
         # Step 3: Generate video
@@ -656,7 +657,7 @@ smooth camera movement, professional commercial quality, 4K.
         if not success:
             raise Exception("All methods failed")
         
-        print(f"\n[SUCCESS] Generated with:  {used_service}")
+        print(f"\n[SUCCESS] Generated with: {used_service}")
         
         # Step 4: Validate
         print("\n[STEP 4] Validating...")
@@ -673,7 +674,7 @@ smooth camera movement, professional commercial quality, 4K.
         # Step 5: Upload
         print("\n[STEP 5] Uploading to YouTube...")
         
-        title = f"{product.get('product_name')} - {product.get('tagline', '')}"[:100]
+        title = f"{product.get('product_name')} - {product.get('tagline', '')}"[: 100]
         description = f"""
 {product.get('emotional_hook', '')}
 
@@ -682,23 +683,19 @@ smooth camera movement, professional commercial quality, 4K.
 #shorts #추천 #꿀템
 """.strip()
         
-        try: 
-            from shorts.youtube_uploader import upload_to_youtube
+        try:
+            from shorts.youtube_uploader import upload_video
             
-            result = upload_to_youtube(
-                video_path=output_file,
+            video_id = upload_video(
+                file_path=output_file,
                 title=title,
                 description=description,
-                tags=["shorts", "추천", "꿀템"],
-                privacy_status=Config.YOUTUBE_PRIVACY
+                privacy=Config.YOUTUBE_PRIVACY
             )
             
-            if result.get("success"):
-                video_url = f"https://youtube.com/shorts/{result.get('video_id')}"
-                print(f"\n[DONE] ✅ URL: {video_url}")
-                send_telegram(f"🎬 업로드 완료!\n\n📦 {product.get('product_name')}\n🎥 {used_service}\n🔗 {video_url}", True)
-            else:
-                raise Exception(result.get('error'))
+            video_url = f"https://youtube.com/shorts/{video_id}"
+            print(f"\n[DONE] ✅ URL: {video_url}")
+            send_telegram(f"🎬 업로드 완료!\n\n📦 {product.get('product_name')}\n🎥 {used_service}\n🔗 {video_url}", True)
                 
         except Exception as e: 
             print(f"[UPLOAD] Error: {e}")
@@ -706,9 +703,9 @@ smooth camera movement, professional commercial quality, 4K.
         
         return True
         
-    except Exception as e: 
+    except Exception as e:
         print(f"\n[FAILED] ❌ {e}")
-        send_telegram(f"실패:  {str(e)[:200]}", False)
+        send_telegram(f"실패: {str(e)[:200]}", False)
         return False
 
 
