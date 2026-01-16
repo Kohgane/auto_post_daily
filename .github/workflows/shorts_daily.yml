@@ -40,20 +40,25 @@ jobs:
             ## Added mkdir -p to handle directory issues
       - name: Run Shorts generator using AI (with environment variables set)
         env: 
-          POLLO_API_KEY:  ${{ secrets.POLLO_API_KEY }}
-          POLLO_MODELS: "kling/kling-v2-6,luma/luma-ray-2-0,minimax/minimax-hailuo-2.3,pixverse/pixverse-v5-5,pollo/pollo-v1-5"
+          POLLO_API_KEY: ${{ secrets.POLLO_API_KEY }}
+          POLLO_MODELS:  "pollo/pollo-v2-0,pollo/pollo-v1-6,pollo/pollo-v1-5"
           PYTHONPATH: ${{ github.workspace }}
-          RUNWAY_API_KEY:  ${{ secrets.RUNWAY_API_KEY }}
-          KLINGAI_ACCESS_KEY: ${{ secrets.KLINGAI_ACCESS_KEY }}
-          KLINGAI_SECRET_KEY: ${{ secrets.KLINGAI_SECRET_KEY }}
-          HUGGINGFACE_API_TOKEN: ${{ secrets.HUGGINGFACE_API_TOKEN }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          RUNWAY_API_KEY: ${{ secrets.RUNWAY_API_KEY }}
+          KLINGAI_ACCESS_KEY: ${{ secrets. KLINGAI_ACCESS_KEY }}
+          KLINGAI_SECRET_KEY: ${{ secrets. KLINGAI_SECRET_KEY }}
+          HUGGINGFACE_API_TOKEN: ${{ secrets. HUGGINGFACE_API_TOKEN }}
+          OPENAI_API_KEY: ${{ secrets. OPENAI_API_KEY }}
           VIDEO_DESCRIPTION: "AI-generated video with enhanced cinematic quality."
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets. TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          # YouTube 환경변수 추가!  
+          YOUTUBE_CLIENT_ID:  ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets. YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          YOUTUBE_PRIVACY: "unlisted"
         run: |
           set -euxo pipefail
-          mkdir -p artifacts # Ensure artifacts directory exists for logs
+          mkdir -p artifacts
           echo "[SHORTS] Starting enhanced AI-powered video generation"
           python3 -m shorts.run_daily 2>&1 | tee artifacts/build.log
           ## Fallback generator 로직 추가
@@ -106,16 +111,6 @@ jobs:
           fi
           
       ## Legacy upload logic from given file (no changes made)
-      - name: Run Shorts generator (upload -> save video_id)
-        env:
-          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
-          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
-          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
-          YOUTUBE_PRIVACY: "unlisted"
-          PYTHONPATH: ${{ github.workspace }}
-        run: |
-          set -euxo pipefail
-          python3 -m shorts.run_daily 2>&1 | tee -a artifacts/build.log
 
       ## Upload generated video to GitHub Actions artifact
       ## Issue with artifact logic fixed: Ensure path and fallback option 가동
