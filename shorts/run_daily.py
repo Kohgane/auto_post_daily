@@ -59,9 +59,15 @@ class Config:
 # ============================================================
 
 _telegram_sent = False
+_log_buffer = []
 
-def send_telegram(message: str, success: bool = True, force: bool = False) -> None:
-    """텔레그�� 알림 전송"""
+def log(message: str) -> None:
+    """로그 출력 및 버퍼에 저장"""
+    print(message)
+    _log_buffer.append(message)
+
+def send_telegram(message: str, success: bool = True, force: bool = False, include_logs: bool = False) -> None:
+    """텔레그램 알림 전송"""
     global _telegram_sent
     if _telegram_sent and not force: 
         return
@@ -70,6 +76,16 @@ def send_telegram(message: str, success: bool = True, force: bool = False) -> No
         return
     
     try:
+        # 핵심 로그 추가
+        if include_logs and _log_buffer:
+            key_logs = [l for l in _log_buffer if any(k in l for k in [
+                "[SUCCESS]", "[FAILED]", "[RUNWAY]", "[POLLO]", "[KLING]",
+                "[CREDIT]", "[UPLOAD]", "[YOUTUBE]", "error", "Error", "credits"
+            ])]
+            if key_logs:
+                log_text = "\n".join(key_logs[-15:])  # 최근 15줄
+                message += f"\n\n📋 로그:\n<code>{log_text[: 1500]}</code>"
+        
         requests.post(
             f"https://api.telegram.org/bot{Config.TELEGRAM_BOT_TOKEN}/sendMessage",
             json={
@@ -81,8 +97,8 @@ def send_telegram(message: str, success: bool = True, force: bool = False) -> No
         )
         if not force:
             _telegram_sent = True
-    except: 
-        pass
+    except Exception as e:
+        print(f"[TELEGRAM] Error:  {e}")
 
 
 # ============================================================
@@ -94,7 +110,7 @@ class CreditMonitor:
     
     @staticmethod
     def check_runway_balance() -> Optional[Dict]: 
-        """Runway AI 크레딧 조회 - GET /v1/organization"""
+        """Runway AI 크레딧 조회"""
         if not Config.RUNWAY_API_KEY:
             return None
         
@@ -110,21 +126,33 @@ class CreditMonitor:
                 timeout=30
             )
             
-            print(f"[CREDIT] Runway API response: {response.status_code}")
+            log(f"[CREDIT] Runway API response: {response.status_code}")
             
             if response.status_code == 200:
                 data = response.json()
-                credits = data.get("credits", {})
+                log(f"[CREDIT] Runway raw data: {data}")
+                
+                # 크레딧 파싱 (다양한 형식 지원)
+                balance = 0
+                if "credits" in data:
+                    credits_data = data["credits"]
+                    if isinstance(credits_data, dict):
+                        balance = credits_data.get("balance", credits_data.get("remaining", 0))
+                    else:
+                        balance = credits_data
+                elif "balance" in data:
+                    balance = data["balance"]
+                elif "remainingCredits" in data: 
+                    balance = data["remainingCredits"]
+                
                 return {
                     "service": "Runway AI",
-                    "balance": credits.get("balance", 0),
-                    "usage_tier": data.get("usageTier", "unknown"),
+                    "balance": balance,
+                    "usage_tier": data.get("usageTier", data.get("tier", "unknown")),
                     "raw":  data
                 }
-            else: 
-                print(f"[CREDIT] Runway error: {response.text[: 200]}")
         except Exception as e:
-            print(f"[CREDIT] Runway balance check error: {e}")
+            log(f"[CREDIT] Runway balance check error: {e}")
         return None
     
     @staticmethod
@@ -138,7 +166,7 @@ class CreditMonitor:
             now = datetime.now(timezone.utc)
             payload = {
                 "iss":  Config.KLINGAI_ACCESS_KEY,
-                "exp": int((now + timedelta(hours=1)).timestamp()),
+                "exp":  int((now + timedelta(hours=1)).timestamp()),
                 "nbf": int((now - timedelta(seconds=5)).timestamp())
             }
             token = jwt.encode(payload, Config.KLINGAI_SECRET_KEY, algorithm="HS256")
@@ -148,7 +176,6 @@ class CreditMonitor:
                 "Content-Type": "application/json"
             }
             
-            # 여러 엔드포인트 시도
             for endpoint in ["/account/costs", "/account/info", "/user/balance"]:
                 try:
                     response = requests.get(
@@ -167,9 +194,9 @@ class CreditMonitor:
                 except: 
                     continue
             
-            print("[CREDIT] Kling:  No balance endpoint available")
+            log("[CREDIT] Kling:  No balance endpoint available")
         except Exception as e:
-            print(f"[CREDIT] Kling balance check error: {e}")
+            log(f"[CREDIT] Kling balance check error: {e}")
         return None
     
     @staticmethod
@@ -201,15 +228,15 @@ class CreditMonitor:
                 except:
                     continue
             
-            print("[CREDIT] Pollo: No balance endpoint available")
+            log("[CREDIT] Pollo: No balance endpoint available")
         except Exception as e:
-            print(f"[CREDIT] Pollo balance check error: {e}")
+            log(f"[CREDIT] Pollo balance check error: {e}")
         return None
     
     @classmethod
     def check_all_and_notify(cls, threshold: int = 100) -> Dict[str, Any]:
         """모든 서비스 크레딧 조회 및 알림"""
-        print("\n[CREDIT] Checking all service balances...")
+        log("\n[CREDIT] Checking all service balances...")
         
         results = {}
         alerts = []
@@ -220,12 +247,12 @@ class CreditMonitor:
         if runway:
             results["runway"] = runway
             balance = runway.get('balance', 0)
-            print(f"[CREDIT] Runway AI: {balance} credits (tier: {runway.get('usage_tier')})")
+            log(f"[CREDIT] Runway AI: {balance} credits (tier: {runway.get('usage_tier')})")
             status_lines.append(f"• Runway:  {balance}")
             try:
                 if float(balance) < threshold:
-                    alerts.append(f"⚠️ Runway AI:  {balance} 크레딧")
-            except:
+                    alerts.append(f"⚠️ Runway AI: {balance} 크레딧")
+            except: 
                 pass
         
         # Kling
@@ -233,26 +260,16 @@ class CreditMonitor:
         if kling:
             results["kling"] = kling
             balance = kling.get('balance', 'N/A')
-            print(f"[CREDIT] Kling AI: {balance} credits")
+            log(f"[CREDIT] Kling AI: {balance} credits")
             status_lines.append(f"• Kling: {balance}")
-            try:
-                if float(balance) < threshold:
-                    alerts.append(f"⚠️ Kling AI: {balance} 크레딧")
-            except: 
-                pass
         
         # Pollo
         pollo = cls.check_pollo_balance()
         if pollo:
             results["pollo"] = pollo
             balance = pollo.get('balance', 'N/A')
-            print(f"[CREDIT] Pollo AI: {balance} credits")
-            status_lines.append(f"• Pollo: {balance}")
-            try:
-                if float(balance) < threshold:
-                    alerts.append(f"⚠️ Pollo AI: {balance} 크레딧")
-            except:
-                pass
+            log(f"[CREDIT] Pollo AI: {balance} credits")
+            status_lines.append(f"• Pollo:  {balance}")
         
         # 텔레그램 알림 (크레딧 부족 시)
         if alerts:
@@ -261,6 +278,7 @@ class CreditMonitor:
         
         return results
 
+
 # ============================================================
 # Video Download Helper
 # ============================================================
@@ -268,22 +286,22 @@ class CreditMonitor:
 def download_video(url: str, output_path: str, service: str) -> bool:
     """비디오 다운로드"""
     try:
-        print(f"[{service}] Downloading video...")
+        log(f"[{service}] Downloading video...")
         response = requests.get(url, timeout=300, stream=True)
         response.raise_for_status()
         
         Path(output_path).parent.mkdir(parents=True, exist_ok=True)
         
-        with open(output_path,'wb') as f:
+        with open(output_path, 'wb') as f:
             for chunk in response.iter_content(chunk_size=8192):
                 f.write(chunk)
         
         size = Path(output_path).stat().st_size
-        print(f"[{service}] Downloaded: {size / 1024 / 1024:.2f} MB")
+        log(f"[{service}] Downloaded: {size / 1024 / 1024:.2f} MB")
         return size > 50000
         
-    except Exception as e:
-        print(f"[{service}] Download error: {e}")
+    except Exception as e: 
+        log(f"[{service}] Download error: {e}")
         return False
 
 
@@ -306,7 +324,7 @@ Cinematic commercial advertisement, Hollywood quality production.
 Featured product: {product_name}
 Message: {tagline}
 
-Visual style:
+Visual style: 
 - ARRI Alexa camera look with anamorphic lens flare
 - Professional three-point lighting setup
 - Shallow depth of field, f/1.4 bokeh
@@ -316,8 +334,8 @@ Visual style:
 - Color graded with teal and orange cinematic LUT
 - 4K Ultra HD resolution, film grain texture
 
-Scene:  Elegant dark studio environment with subtle particle effects. 
-Product emerges from darkness with dramatic spotlight reveal. 
+Scene:  Elegant dark studio environment with subtle particle effects.
+Product emerges from darkness with dramatic spotlight reveal.
 Premium luxury aesthetic, high-end fashion commercial vibe. 
 """.strip()
     
@@ -328,10 +346,9 @@ Premium luxury aesthetic, high-end fashion commercial vibe.
 # Runway AI Client (Text-to-Video with SDK)
 # ============================================================
 
-class RunwayAIClient: 
+class RunwayAIClient:
     """Runway AI API Client - veo3.1 Text-to-Video"""
     
-    # Text-to-Video 모델 (veo3 계열만 지원)
     TEXT_TO_VIDEO_MODELS = ["veo3.1", "veo3.1_fast", "veo3"]
     
     def __init__(self):
@@ -339,24 +356,24 @@ class RunwayAIClient:
         self.base_url = Config.RUNWAY_BASE_URL
         self.headers = {
             "Authorization": f"Bearer {self.api_key}",
-            "Content-Type":  "application/json",
+            "Content-Type": "application/json",
             "X-Runway-Version": "2024-11-06"
         }
     
-    def generate(self, prompt:  str, output_path: str) -> bool:
+    def generate(self, prompt: str, output_path: str) -> bool:
         """Generate video with Runway AI"""
         if not self.api_key:
-            print("[RUNWAY] API key not configured")
+            log("[RUNWAY] API key not configured")
             return False
         
-        print(f"[RUNWAY] Prompt: {prompt[: 100]}...")
+        log(f"[RUNWAY] Prompt: {prompt[:100]}...")
         
         # SDK 먼저 시도
         if self._generate_with_sdk(prompt, output_path):
             return True
         
         # REST API fallback
-        print("[RUNWAY] SDK failed, trying REST API...")
+        log("[RUNWAY] SDK failed, trying REST API...")
         return self._generate_with_rest(prompt, output_path)
     
     def _generate_with_sdk(self, prompt: str, output_path: str) -> bool:
@@ -364,26 +381,24 @@ class RunwayAIClient:
         try:
             from runwayml import RunwayML
             
-            # API 키 환경변수 설정
             os.environ["RUNWAYML_API_SECRET"] = self.api_key
             client = RunwayML()
             
             for model in self.TEXT_TO_VIDEO_MODELS:
-                print(f"[RUNWAY] SDK - Model: {model}")
+                log(f"[RUNWAY] SDK - Model: {model}")
                 
                 try:
                     task = client.text_to_video.create(
                         model=model,
                         prompt_text=prompt[: 1000],
-                        ratio="720:1280",  # 9:16 for Shorts
+                        ratio="720: 1280",
                         duration=8
                     )
                     
-                    print(f"[RUNWAY] Task created, waiting for output...")
+                    log(f"[RUNWAY] Task created, waiting for output...")
                     result = task.wait_for_task_output()
                     
                     if result: 
-                        # 결과에서 비디오 URL 추출
                         video_url = None
                         if isinstance(result, dict):
                             video_url = result.get("output", result.get("url"))
@@ -393,31 +408,38 @@ class RunwayAIClient:
                             video_url = result
                         
                         if video_url:
-                            print(f"[RUNWAY] Video URL: {video_url[: 100]}...")
+                            log(f"[RUNWAY] Video URL obtained")
                             if download_video(video_url, output_path, "RUNWAY"):
                                 return True
                     
-                    print(f"[RUNWAY] Model {model} - no output")
+                    log(f"[RUNWAY] Model {model} - no output")
                     
                 except Exception as e:
-                    print(f"[RUNWAY] SDK model {model} error: {e}")
+                    error_msg = str(e)
+                    log(f"[RUNWAY] SDK model {model} error: {error_msg}")
+                    
+                    if hasattr(e, 'response'):
+                        try:
+                            log(f"[RUNWAY] Error details: {e.response.text[: 500]}")
+                        except: 
+                            pass
                     continue
             
         except ImportError:
-            print("[RUNWAY] runwayml SDK not installed")
-        except Exception as e:
-            print(f"[RUNWAY] SDK error: {type(e).__name__}: {e}")
+            log("[RUNWAY] runwayml SDK not installed")
+        except Exception as e: 
+            log(f"[RUNWAY] SDK error: {type(e).__name__}: {e}")
         
         return False
     
     def _generate_with_rest(self, prompt: str, output_path: str) -> bool:
         """REST API로 생성"""
         for model in self.TEXT_TO_VIDEO_MODELS:
-            print(f"[RUNWAY] REST API - Model: {model}")
+            log(f"[RUNWAY] REST API - Model: {model}")
             
             try:
                 payload = {
-                    "model":  model,
+                    "model": model,
                     "promptText": prompt[:1000],
                     "ratio": "720:1280",
                     "duration": 8,
@@ -431,38 +453,38 @@ class RunwayAIClient:
                     timeout=60
                 )
                 
-                print(f"[RUNWAY] Response: {response.status_code}")
+                log(f"[RUNWAY] Response: {response.status_code}")
                 
                 if response.status_code in [200, 201]:
                     result = response.json()
                     task_id = result.get("id")
                     
-                    if task_id: 
-                        print(f"[RUNWAY] Task ID: {task_id}")
+                    if task_id:
+                        log(f"[RUNWAY] Task ID: {task_id}")
                         if self._wait_for_task(task_id, output_path):
                             return True
                 
                 elif response.status_code == 401:
-                    print("[RUNWAY] Unauthorized - check API key")
+                    log("[RUNWAY] Unauthorized - check API key")
                     break
                 elif response.status_code == 402:
-                    print("[RUNWAY] Insufficient credits")
+                    log("[RUNWAY] Insufficient credits")
                     break
                 elif response.status_code == 429:
-                    print("[RUNWAY] Rate limited, waiting...")
+                    log("[RUNWAY] Rate limited, waiting...")
                     time.sleep(30)
                     continue
                 else:
-                    print(f"[RUNWAY] Error: {response.text[: 300]}")
+                    log(f"[RUNWAY] Error: {response.text[: 300]}")
                     
             except Exception as e:
-                print(f"[RUNWAY] REST API error: {e}")
+                log(f"[RUNWAY] REST API error: {e}")
         
         return False
     
     def _wait_for_task(self, task_id: str, output_path: str) -> bool:
         """Poll for task completion"""
-        print(f"[RUNWAY] Waiting for task:  {task_id}")
+        log(f"[RUNWAY] Waiting for task: {task_id}")
         
         max_wait = 600
         start = time.time()
@@ -479,7 +501,7 @@ class RunwayAIClient:
                     data = response.json()
                     status = data.get("status", "").upper()
                     
-                    print(f"[RUNWAY] Status: {status} ({int(time.time()-start)}s)")
+                    log(f"[RUNWAY] Status: {status} ({int(time.time()-start)}s)")
                     
                     if status == "SUCCEEDED":
                         output = data.get("output", [])
@@ -488,19 +510,19 @@ class RunwayAIClient:
                             return download_video(video_url, output_path, "RUNWAY")
                     
                     if status == "FAILED":
-                        print(f"[RUNWAY] Task failed: {data.get('failure', 'Unknown')}")
+                        log(f"[RUNWAY] Task failed: {data.get('failure', 'Unknown')}")
                         return False
                     
                     if status == "CANCELLED": 
-                        print("[RUNWAY] Task cancelled")
+                        log("[RUNWAY] Task cancelled")
                         return False
                         
             except Exception as e:
-                print(f"[RUNWAY] Poll error: {e}")
+                log(f"[RUNWAY] Poll error: {e}")
             
             time.sleep(10)
         
-        print("[RUNWAY] Timeout")
+        log("[RUNWAY] Timeout")
         return False
 
 
@@ -525,14 +547,14 @@ class PolloAIClient:
     def generate(self, prompt: str, output_path: str) -> bool:
         """Generate video with Pollo AI"""
         if not self.api_key:
-            print("[POLLO] API key not configured")
+            log("[POLLO] API key not configured")
             return False
         
-        print(f"[POLLO] Prompt: {prompt[:100]}...")
-        print(f"[POLLO] Trying {len(self.models)} models")
+        log(f"[POLLO] Prompt: {prompt[:100]}...")
+        log(f"[POLLO] Trying {len(self.models)} models")
         
         for i, model in enumerate(self.models, 1):
-            print(f"\n[POLLO] [{i}/{len(self.models)}] Model: {model}")
+            log(f"\n[POLLO] [{i}/{len(self.models)}] Model: {model}")
             
             config = self.MODEL_CONFIGS.get(model, {"length": 5, "resolution":  "720p"})
             
@@ -554,7 +576,7 @@ class PolloAIClient:
                     "Content-Type": "application/json"
                 }
                 
-                print(f"[POLLO] Config: length={config['length']}, resolution={config['resolution']}")
+                log(f"[POLLO] Config: length={config['length']}, resolution={config['resolution']}")
                 
                 response = requests.post(
                     endpoint,
@@ -563,36 +585,36 @@ class PolloAIClient:
                     timeout=60
                 )
                 
-                print(f"[POLLO] Response: {response.status_code}")
+                log(f"[POLLO] Response: {response.status_code}")
                 
                 if response.status_code == 200:
                     result = response.json()
                     task_id = result.get("taskId") or result.get("id")
                     
                     if task_id:
-                        print(f"[POLLO] Task ID:  {task_id}")
+                        log(f"[POLLO] Task ID:  {task_id}")
                         if self._wait_for_task(task_id, output_path):
                             return True
                 
                 elif response.status_code in [402, 403]:
-                    print(f"[POLLO] Credits issue: {response.json().get('message', 'Unknown')}")
+                    log(f"[POLLO] Credits issue: {response.json().get('message', 'Unknown')}")
                     continue
                 else:
-                    print(f"[POLLO] Error: {response.text[:300]}")
+                    log(f"[POLLO] Error: {response.text[:300]}")
                     
             except Exception as e:
-                print(f"[POLLO] Error: {type(e).__name__}: {e}")
+                log(f"[POLLO] Error: {type(e).__name__}: {e}")
         
-        print("[POLLO] All models failed")
+        log("[POLLO] All models failed")
         return False
     
     def _wait_for_task(self, task_id: str, output_path: str) -> bool:
         """Poll for task completion"""
-        print(f"[POLLO] Waiting for task: {task_id}")
+        log(f"[POLLO] Waiting for task: {task_id}")
         
         headers = {
             "x-api-key": self.api_key,
-            "Content-Type": "application/json"
+            "Content-Type":  "application/json"
         }
         
         status_url = f"https://pollo.ai/api/platform/task/{task_id}"
@@ -605,13 +627,13 @@ class PolloAIClient:
                 
                 if response.status_code == 200:
                     data = response.json()
-                    status = str(data.get("status","")).lower()
+                    status = str(data.get("status", "")).lower()
                     
-                    print(f"[POLLO] Status: {status} ({int(time.time()-start)}s)")
+                    log(f"[POLLO] Status: {status} ({int(time.time()-start)}s)")
                     
                     if status in ["completed", "success", "done", "finished", "succeeded"]:
                         video_url = (
-                            data.get("output",{}).get("video") or
+                            data.get("output", {}).get("video") or
                             data.get("videoUrl") or
                             data.get("video_url") or
                             data.get("url")
@@ -620,15 +642,15 @@ class PolloAIClient:
                             return download_video(video_url, output_path, "POLLO")
                     
                     if status in ["failed", "error"]:
-                        print(f"[POLLO] Task failed: {data.get('error', data)}")
+                        log(f"[POLLO] Task failed:  {data.get('error', data)}")
                         return False
                         
-            except Exception as e:
-                print(f"[POLLO] Poll error: {e}")
+            except Exception as e: 
+                log(f"[POLLO] Poll error: {e}")
             
             time.sleep(10)
         
-        print("[POLLO] Timeout")
+        log("[POLLO] Timeout")
         return False
 
 
@@ -651,7 +673,7 @@ class KlingAIClient:
         try:
             import jwt
         except ImportError:
-            print("[KLING] PyJWT not installed")
+            log("[KLING] PyJWT not installed")
             return None
         
         now = datetime.now(timezone.utc)
@@ -660,19 +682,19 @@ class KlingAIClient:
             "exp": int((now + timedelta(hours=1)).timestamp()),
             "nbf": int((now - timedelta(seconds=5)).timestamp())
         }
-        return jwt.encode(payload, self.secret_key, algorithm="HS256")
+        return jwt.encode(payload, self. secret_key, algorithm="HS256")
     
     def generate(self, prompt: str, output_path: str) -> bool:
         """Generate video with Kling AI"""
         if not self.access_key or not self.secret_key:
-            print("[KLING] API keys not configured")
+            log("[KLING] API keys not configured")
             return False
         
         token = self._get_token()
         if not token:
             return False
         
-        print(f"[KLING] Prompt: {prompt[:100]}...")
+        log(f"[KLING] Prompt: {prompt[:100]}...")
         
         headers = {
             "Authorization": f"Bearer {token}",
@@ -680,7 +702,7 @@ class KlingAIClient:
         }
         
         for model in self.MODELS: 
-            print(f"[KLING] Trying model: {model}")
+            log(f"[KLING] Trying model: {model}")
             
             try: 
                 payload = {
@@ -697,8 +719,8 @@ class KlingAIClient:
                     timeout=60
                 )
                 
-                print(f"[KLING] Response: {response.status_code}")
-                print(f"[KLING] Body: {response.text[: 300]}")
+                log(f"[KLING] Response:  {response.status_code}")
+                log(f"[KLING] Body: {response.text[: 300]}")
                 
                 if response.status_code == 200:
                     result = response.json()
@@ -706,28 +728,28 @@ class KlingAIClient:
                     if result.get("code") == 0:
                         task_id = result.get("data", {}).get("task_id")
                         if task_id:
-                            print(f"[KLING] Task created: {task_id}")
+                            log(f"[KLING] Task created: {task_id}")
                             if self._wait_for_task(task_id, output_path):
                                 return True
                     else:
-                        print(f"[KLING] API Error: {result.get('message')}")
+                        log(f"[KLING] API Error: {result.get('message')}")
                 
                 elif response.status_code == 429:
                     error_data = response.json()
                     if error_data.get("code") == 1102:
-                        print("[KLING] Account balance not enough!")
+                        log("[KLING] Account balance not enough!")
                         break
                     time.sleep(30)
                     
             except Exception as e:
-                print(f"[KLING] Error: {type(e).__name__}: {e}")
+                log(f"[KLING] Error: {type(e).__name__}: {e}")
         
-        print("[KLING] All models failed")
+        log("[KLING] All models failed")
         return False
     
-    def _wait_for_task(self, task_id: str, output_path:  str) -> bool:
+    def _wait_for_task(self, task_id:  str, output_path: str) -> bool:
         """Poll for task completion"""
-        print(f"[KLING] Waiting for task: {task_id}")
+        log(f"[KLING] Waiting for task: {task_id}")
         
         max_wait = 900
         start = time.time()
@@ -754,7 +776,7 @@ class KlingAIClient:
                         data = data[0]
                     
                     status = data.get("task_status", "unknown")
-                    print(f"[KLING] Status: {status} ({int(time.time()-start)}s)")
+                    log(f"[KLING] Status: {status} ({int(time.time()-start)}s)")
                     
                     if status == "succeed":
                         videos = data.get("task_result", {}).get("videos", [])
@@ -762,15 +784,15 @@ class KlingAIClient:
                             return download_video(videos[0]["url"], output_path, "KLING")
                     
                     if status == "failed":
-                        print(f"[KLING] Failed: {data.get('task_status_msg')}")
+                        log(f"[KLING] Failed: {data.get('task_status_msg')}")
                         return False
                         
             except Exception as e: 
-                print(f"[KLING] Poll error: {e}")
+                log(f"[KLING] Poll error: {e}")
             
             time.sleep(15)
         
-        print("[KLING] Timeout")
+        log("[KLING] Timeout")
         return False
 
 
@@ -778,14 +800,14 @@ class KlingAIClient:
 # FFmpeg Fallback
 # ============================================================
 
-class FFmpegFallback:
+class FFmpegFallback: 
     """FFmpeg based video generation fallback"""
     
     @staticmethod
     def generate(product_info: Dict[str, Any], output_path:  str) -> bool:
         """Generate video with FFmpeg"""
         try:
-            print("[FFMPEG] Generating fallback video...")
+            log("[FFMPEG] Generating fallback video...")
             
             output_path = output_path.replace(" ", "")
             duration = 10
@@ -804,20 +826,20 @@ class FFmpegFallback:
                 output_path
             ]
             
-            print("[FFMPEG] Running...")
+            log("[FFMPEG] Running...")
             result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
             
             if result.returncode == 0 and Path(output_path).exists():
                 size = Path(output_path).stat().st_size
                 if size > 50000: 
-                    print(f"[FFMPEG] Success! Size: {size // 1024} KB")
+                    log(f"[FFMPEG] Success! Size: {size // 1024} KB")
                     return True
             
-            print(f"[FFMPEG] Failed: {result.stderr[-300:] if result.stderr else 'Unknown error'}")
+            log(f"[FFMPEG] Failed: {result.stderr[-300: ] if result.stderr else 'Unknown error'}")
             return False
             
         except Exception as e:
-            print(f"[FFMPEG] Error: {type(e).__name__}: {e}")
+            log(f"[FFMPEG] Error:  {type(e).__name__}: {e}")
             return False
 
 
@@ -834,17 +856,17 @@ class VideoGenerator:
         # Runway first (best quality)
         if Config.RUNWAY_API_KEY:
             self.services.append(("Runway AI", RunwayAIClient()))
-            print("[INIT] Runway AI:  ✓")
+            log("[INIT] Runway AI:  ✓")
         
         if Config.POLLO_API_KEY:
             self.services.append(("Pollo AI", PolloAIClient()))
-            print("[INIT] Pollo AI: ✓")
+            log("[INIT] Pollo AI: ✓")
         
         if Config.KLINGAI_ACCESS_KEY and Config.KLINGAI_SECRET_KEY:
             self.services.append(("Kling AI", KlingAIClient()))
-            print("[INIT] Kling AI: ✓")
+            log("[INIT] Kling AI: ✓")
         
-        print(f"[INIT] {len(self.services)} AI services ready")
+        log(f"[INIT] {len(self.services)} AI services ready")
     
     def generate(self, prompt: str, output_path: str, product_info: Dict) -> Tuple[bool, str]:
         """Try all services until one succeeds"""
@@ -852,20 +874,20 @@ class VideoGenerator:
         output_path = output_path.replace(" ", "")
         
         for service_name, client in self.services:
-            print(f"\n{'='*50}")
-            print(f"[GEN] Trying {service_name}...")
-            print(f"{'='*50}")
+            log(f"\n{'='*50}")
+            log(f"[GEN] Trying {service_name}...")
+            log(f"{'='*50}")
             
             try:
                 if client.generate(prompt, output_path):
                     return True, service_name
             except Exception as e:
-                print(f"[GEN] {service_name} error: {e}")
+                log(f"[GEN] {service_name} error: {e}")
         
         # FFmpeg fallback
-        print(f"\n{'='*50}")
-        print("[GEN] Trying FFmpeg fallback...")
-        print(f"{'='*50}")
+        log(f"\n{'='*50}")
+        log("[GEN] Trying FFmpeg fallback...")
+        log(f"{'='*50}")
         
         if FFmpegFallback.generate(product_info, output_path):
             return True, "FFmpeg"
@@ -878,9 +900,9 @@ class VideoGenerator:
 # ============================================================
 
 def main():
-    print("=" * 60)
-    print(f"[SHORTS] Daily Pipeline - {datetime.now().isoformat()}")
-    print("=" * 60)
+    log("=" * 60)
+    log(f"[SHORTS] Daily Pipeline - {datetime.now().isoformat()}")
+    log("=" * 60)
     
     Config.OUTPUT_DIR.mkdir(exist_ok=True)
     Config.ARTIFACTS_DIR.mkdir(exist_ok=True)
@@ -892,14 +914,14 @@ def main():
     
     try:
         # Step 1: Generate product concept
-        print("\n[STEP 1] Generating product concept...")
+        log("\n[STEP 1] Generating product concept...")
         
         try:
             from shorts.ai_storyline_generator import AIStorylineGenerator
             generator = AIStorylineGenerator()
             product = generator.generate_daily_product_topic()
         except Exception as e:
-            print(f"[STORY] AI failed: {e}, using defaults")
+            log(f"[STORY] AI failed: {e}, using defaults")
             product = {
                 "product_name": "스마트 라이프",
                 "tagline": "더 나은 내일",
@@ -907,37 +929,37 @@ def main():
                 "solution_benefit": "편리함의 새로운 기준",
             }
         
-        print(f"[STORY] Product: {product.get('product_name')}")
+        log(f"[STORY] Product: {product.get('product_name')}")
         
         # Step 2: Build cinematic prompt
-        print("\n[STEP 2] Building cinematic prompt...")
+        log("\n[STEP 2] Building cinematic prompt...")
         prompt = build_cinematic_prompt(product)
-        print(f"[PROMPT] {len(prompt)} chars")
+        log(f"[PROMPT] {len(prompt)} chars")
         
         # Step 3: Generate video
-        print("\n[STEP 3] Generating video...")
+        log("\n[STEP 3] Generating video...")
         video_gen = VideoGenerator()
         success, used_service = video_gen.generate(prompt, output_file, product)
         
         if not success:
             raise Exception("All methods failed")
         
-        print(f"\n[SUCCESS] Generated with: {used_service}")
+        log(f"\n[SUCCESS] Generated with:  {used_service}")
         
         # Step 4: Validate
-        print("\n[STEP 4] Validating...")
+        log("\n[STEP 4] Validating...")
         
         if not Path(output_file).exists():
             raise Exception("Video file not found")
         
         size = Path(output_file).stat().st_size
-        print(f"[VALIDATE] Size: {size / 1024:.0f} KB")
+        log(f"[VALIDATE] Size: {size // 1024} KB")
         
         if size < 50000:
             raise Exception(f"Video too small: {size} bytes")
         
         # Step 5: Upload
-        print("\n[STEP 5] Uploading to YouTube...")
+        log("\n[STEP 5] Uploading to YouTube...")
         
         title = f"{product.get('product_name')} - {product.get('tagline', '')}"[: 100]
         description = f"""
@@ -959,21 +981,29 @@ def main():
             )
             
             video_url = f"https://youtube.com/shorts/{video_id}"
-            print(f"\n[DONE] ✅ URL: {video_url}")
-            send_telegram(f"🎬 업로드 완료!\n\n📦 {product.get('product_name')}\n🎥 {used_service}\n🔗 {video_url}", True)
+            log(f"\n[DONE] ✅ URL: {video_url}")
+            send_telegram(
+                f"🎬 업로드 완료!\n\n📦 {product.get('product_name')}\n🎥 {used_service}\n🔗 {video_url}",
+                True,
+                include_logs=True
+            )
                 
         except Exception as e: 
-            print(f"[UPLOAD] Error: {e}")
-            send_telegram(f"영상 생성 완료, 업로드 실패\n\n🎥 {used_service}\n❌ {str(e)[:100]}", False)
+            log(f"[UPLOAD] Error: {e}")
+            send_telegram(
+                f"영상 생성 완료, 업로드 실패\n\n🎥 {used_service}\n❌ {str(e)[:100]}",
+                False,
+                include_logs=True
+            )
         
         return True
         
     except Exception as e: 
-        print(f"\n[FAILED] ❌ {e}")
-        send_telegram(f"실패: {str(e)[:200]}", False)
+        log(f"\n[FAILED] ❌ {e}")
+        send_telegram(f"실패: {str(e)[:200]}", False, include_logs=True)
         return False
 
 
-if __name__ == "__main__":
+if __name__ == "__main__": 
     success = main()
     sys.exit(0 if success else 1)
