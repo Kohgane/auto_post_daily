@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Auto Post Daily - 메인 실행 파일 (크롤러 경로 수정)
+Auto Post Daily - 메인 실행 파일 (버그 수정)
 """
 import os
 import sys
@@ -23,7 +23,7 @@ def get_today_topic() -> str:
     try:
         from config.topics import get_today_topic as _get_today_topic
         return _get_today_topic()
-    except:
+    except: 
         pass
     
     topics = [
@@ -40,39 +40,27 @@ def get_today_topic() -> str:
 
 def crawl_content(topic: str):
     """크롤링 - 여러 경로 시도"""
-    # 경로 1: crawler/enhanced_crawler
     try:
         from crawler.enhanced_crawler import crawl_for_topic
         articles, products = crawl_for_topic(topic)
-        if articles: 
+        if articles:
             logger.info(f"Crawled {len(articles)} articles from crawler.enhanced_crawler")
             return articles, products
-    except ImportError as e:
-        logger.debug(f"crawler.enhanced_crawler not found: {e}")
+    except ImportError:
+        pass
     except Exception as e:
-        logger.warning(f"crawler.enhanced_crawler failed: {e}")
+        logger.warning(f"crawler.enhanced_crawler failed:  {e}")
     
-    # 경로 2: crawlers/enhanced_crawler (복수형)
     try:
         from crawlers.enhanced_crawler import crawl_topic
         articles, products = crawl_topic(topic)
         if articles:
             logger.info(f"Crawled {len(articles)} articles from crawlers.enhanced_crawler")
             return articles, products
-    except ImportError as e:
-        logger.debug(f"crawlers.enhanced_crawler not found: {e}")
+    except ImportError: 
+        pass
     except Exception as e:
         logger.warning(f"crawlers.enhanced_crawler failed: {e}")
-    
-    # 경로 3: enhanced_crawler 직접
-    try:
-        from enhanced_crawler import crawl_for_topic
-        articles, products = crawl_for_topic(topic)
-        if articles:
-            logger.info(f"Crawled {len(articles)} articles from enhanced_crawler")
-            return articles, products
-    except: 
-        pass
     
     logger.warning("All crawl methods failed, returning empty")
     return [], []
@@ -86,7 +74,7 @@ def generate_ai_images(topic: str, count: int = 6):
         logger.info(f"Generated {len(images)} AI images")
         return images
     except Exception as e:
-        logger.warning(f"AI image generation failed:  {e}")
+        logger.warning(f"AI image generation failed: {e}")
         return []
 
 
@@ -99,7 +87,7 @@ def build_content(topic: str, articles: list, products: list, ai_images: list):
         title, html = builder.build()
         featured_image = builder.get_featured_image()
         
-        logger.info(f"Built rich post:  {title}")
+        logger.info(f"Built rich post: {title}")
         return title, html, featured_image
     except Exception as e:
         logger.warning(f"Rich post build failed: {e}")
@@ -129,9 +117,15 @@ def upload_image_to_wordpress(image_url: str) -> int:
     if not all([site_url, username, app_password, image_url]):
         return None
     
+    # placeholder 이미지는 업로드하지 않음
+    if "placeholder" in image_url.lower():
+        logger.info("Skipping placeholder image upload")
+        return None
+    
     try:
         img_response = requests.get(image_url, timeout=30)
         if img_response.status_code != 200:
+            logger.warning(f"Failed to download image:  {img_response.status_code}")
             return None
         
         filename = image_url.split("/")[-1].split("?")[0]
@@ -142,7 +136,7 @@ def upload_image_to_wordpress(image_url: str) -> int:
         if "png" in image_url.lower():
             content_type = "image/png"
         
-        media_url = f"{site_url. rstrip('/')}/wp-json/wp/v2/media"
+        media_url = f"{site_url.rstrip('/')}/wp-json/wp/v2/media"
         
         response = requests.post(
             media_url,
@@ -157,15 +151,17 @@ def upload_image_to_wordpress(image_url: str) -> int:
         
         if response.status_code in (200, 201):
             media_id = response.json().get("id")
-            logger.info(f"✅ Uploaded featured image:  ID={media_id}")
+            logger.info(f"✅ Uploaded featured image: ID={media_id}")
             return media_id
+        else: 
+            logger.warning(f"Media upload failed: {response.status_code}")
         return None
-    except Exception as e: 
+    except Exception as e:
         logger.warning(f"Image upload failed: {e}")
         return None
 
 
-def post_to_wordpress(title: str, html:  str, featured_image_url: str = None):
+def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
     site_url = os.getenv("WP_SITE_URL", "").strip()
     username = os.getenv("WP_USERNAME", "").strip()
     app_password = os.getenv("WP_APP_PASSWORD", "").strip()
@@ -245,7 +241,7 @@ def post_to_blogger(title: str, html: str):
         return False, str(e), None
 
 
-def send_notification(status: str, results: dict, key_logs: list, crawl_details: dict, ai_details:  dict):
+def send_notification(status: str, results: dict, key_logs: list, crawl_details: dict, ai_details: dict):
     telegram_token = os.getenv("TELEGRAM_BOT_TOKEN", "")
     telegram_chat_id = os.getenv("TELEGRAM_CHAT_ID", "")
     slack_webhook = os.getenv("SLACK_WEBHOOK_URL", "")
@@ -255,7 +251,7 @@ def send_notification(status: str, results: dict, key_logs: list, crawl_details:
     stats = results.get("crawl_stats", {})
     
     lines = [
-        f"{emoji} Auto Post Daily - {status. upper()}",
+        f"{emoji} Auto Post Daily - {status.upper()}",
         f"📅 {now}",
         f"📌 주제: {results.get('topic', 'N/A')}",
         "",
@@ -265,12 +261,12 @@ def send_notification(status: str, results: dict, key_logs: list, crawl_details:
     if crawl_details:
         lines.append(f"   ├ 시도:  {crawl_details.get('attempted', 0)}건")
         lines.append(f"   ├ 성공: {crawl_details.get('success', 0)}건")
-        lines.append(f"   ├ 실패: {crawl_details.get('failed', 0)}건")
-        lines.append(f"   └ 이미지: {crawl_details.get('images_found', 0)}개 수집")
+        lines.append(f"   ├ 실패:  {crawl_details.get('failed', 0)}건")
+        lines.append(f"   └ 이미지:  {crawl_details.get('images_found', 0)}개 수집")
     
-    lines.append(f"🖼 AI 이미지: {stats.get('ai_images', 0)}개 생성")
+    lines.append(f"🖼 AI 이미지:  {stats.get('ai_images', 0)}개 생성")
     if ai_details:
-        lines.append(f"   ├ DALL-E: {ai_details.get('dalle_success', 0)}개")
+        lines.append(f"   ├ DALL-E:  {ai_details.get('dalle_success', 0)}개")
         lines.append(f"   ├ HuggingFace: {ai_details.get('hf_success', 0)}개")
         lines.append(f"   └ Placeholder: {ai_details.get('placeholder_used', 0)}개")
     
@@ -292,8 +288,13 @@ def send_notification(status: str, results: dict, key_logs: list, crawl_details:
         for log in key_logs[-8:]: 
             lines.append(f"  • {log}")
     
+    if results.get("error"):
+        lines.append("")
+        lines.append(f"❗ Error: {str(results.get('error'))[:200]}")
+    
     lines.append("")
-    lines.append(f"⏱ Duration:{results.get('duration', 0):.1f}s")
+    duration = results.get('duration', 0)
+    lines.append(f"⏱ Duration: {duration:.1f}s")
     
     run_id = os.getenv("GITHUB_RUN_ID", "")
     repo = os.getenv("GITHUB_REPOSITORY", "")
@@ -304,21 +305,24 @@ def send_notification(status: str, results: dict, key_logs: list, crawl_details:
     
     if telegram_token and telegram_chat_id:
         try:
-            requests.post(
+            resp = requests.post(
                 f"https://api.telegram.org/bot{telegram_token}/sendMessage",
                 json={"chat_id": telegram_chat_id, "text": message, "disable_web_page_preview": True},
                 timeout=10
             )
-            logger.info("✅ Telegram 알림 전송 완료")
-        except:
-            pass
+            if resp.status_code == 200:
+                logger.info("✅ Telegram 알림 전송 완료")
+            else:
+                logger.warning(f"Telegram failed: {resp.status_code}")
+        except Exception as e: 
+            logger.warning(f"Telegram error: {e}")
     
     if slack_webhook:
         try:
             requests.post(slack_webhook, json={"text":  message}, timeout=10)
             logger.info("✅ Slack 알림 전송 완료")
-        except:
-            pass
+        except Exception as e: 
+            logger.warning(f"Slack error: {e}")
 
 
 def main():
@@ -330,12 +334,12 @@ def main():
     ai_details = {}
     
     results = {
-        "topic":  None,
+        "topic": None,
         "crawl_stats": {"articles": 0, "products":  0, "ai_images": 0},
         "wordpress": {"success": False, "message": "", "url":  None},
         "blogger": {"success": False, "message": "", "url": None},
         "error": None,
-        "duration": 0
+        "duration":  0
     }
     
     final_status = "error"
@@ -371,7 +375,7 @@ def main():
         ai_details = {
             "dalle_success": len(ai_images) - placeholder_count,
             "hf_success": 0,
-            "placeholder_used":  placeholder_count
+            "placeholder_used": placeholder_count
         }
         
         # 4. 콘텐츠 빌드
@@ -393,7 +397,7 @@ def main():
         # 7. Blogger 포스팅
         logger.info("📤 Posting to Blogger...")
         bl_success, bl_msg, bl_url = post_to_blogger(title, html)
-        results["blogger"] = {"success": bl_success, "message": bl_msg, "url": bl_url}
+        results["blogger"] = {"success": bl_success, "message":  bl_msg, "url": bl_url}
         key_logs.append(f"Blogger: {'✅' if bl_success else '❌'} {bl_msg}")
         logger.info(f"Blogger: {'✅' if bl_success else '❌'} {bl_msg}")
         
@@ -409,9 +413,13 @@ def main():
         duration = time.time() - start_time
         results["duration"] = duration
         key_logs.append(f"Duration: {duration:.1f}s")
-        logger.info(f"⏱ Duration: {duration:. 1f}s")
+        logger.info(f"⏱ Duration: {duration:.1f}s")
         
-        send_notification(final_status, results, key_logs, crawl_details, ai_details)
+        # 알림 전송 (항상 실행)
+        try:
+            send_notification(final_status, results, key_logs, crawl_details, ai_details)
+        except Exception as e:
+            logger.error(f"Notification failed: {e}")
         
         if final_status == "success":
             logger.info("🎉 Deployment completed!")
