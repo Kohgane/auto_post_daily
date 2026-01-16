@@ -86,7 +86,7 @@ def send_telegram(message: str, success: bool = True, force: bool = False, inclu
                 log_text = "\n".join(key_logs[-15:])  # 최근 15줄
                 message += f"\n\n📋 로그:\n<code>{log_text[: 1500]}</code>"
         
-        requests.post(
+        requests.post
             f"https://api.telegram.org/bot{Config.TELEGRAM_BOT_TOKEN}/sendMessage",
             json={
                 "chat_id": Config.TELEGRAM_CHAT_ID,
@@ -391,7 +391,7 @@ class RunwayAIClient:
                     task = client.text_to_video.create(
                         model=model,
                         prompt_text=prompt[: 1000],
-                        ratio="720: 1280",
+                        ratio="720:1280",
                         duration=8
                     )
                     
