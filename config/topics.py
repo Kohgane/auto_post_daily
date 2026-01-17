@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-주제별 크롤링 소스 - 안정적인 소스 확대
+주제별 크롤링 소스 - 카페 소스 대폭 확대
 """
 import os
 import hashlib
@@ -13,8 +13,43 @@ DEFAULT_TOPICS = [
     "coffee", "photo", "travel", "living", "health", "self-improvement"
 ]
 
-# 주제별 크롤링 소스 (더 많은 안정적 소스)
-TOPIC_SOURCES:  Dict[str, List[str]] = {
+TOPIC_SOURCES:   Dict[str, List[str]] = {
+    "k-cafe": [
+        # 카페/커피 전문 사이트
+        "https://sprudge.com/",
+        "https://sprudge.com/category/news",
+        "https://dailycoffeenews.com/",
+        "https://dailycoffeenews.com/category/cafe/",
+        "https://www.perfectdailygrind.com/",
+        "https://www.perfectdailygrind.com/category/cafe/",
+        "https://www.homegrounds.co/",
+        "https://www.homegrounds.co/best-coffee-shops/",
+        
+        # 여행/카페 리뷰
+        "https://www.timeout.com/seoul/restaurants/best-cafes-in-seoul",
+        "https://www.timeout.com/tokyo/restaurants/best-cafes",
+        "https://www.cntraveler.com/galleries/best-coffee-shops-in-the-world",
+        "https://www.afar.com/magazine/best-coffee-shops",
+        
+        # 라이프스타일/카페
+        "https://www.eater.com/coffee",
+        "https://www.bonappetit.com/drinks/coffee",
+        "https://www.seriouseats.com/coffee-5117093",
+        "https://www.thrillist.com/drink/nation/best-coffee-shops-in-america",
+        
+        # 한국 카페 관련
+        "https://www.koreaherald.com/search/index.php?q=cafe",
+        "https://www.koreatimes.co.kr/www2/common/search.asp?keyword=cafe",
+    ],
+    "coffee": [
+        "https://www.perfectdailygrind.com/",
+        "https://sprudge.com/",
+        "https://dailycoffeenews.com/",
+        "https://www.homegrounds.co/",
+        "https://www.baristahustle.com/blog/",
+        "https://www.coffeereview.com/",
+        "https://europeancoffeetrip.com/",
+    ],
     "k-beauty": [
         "https://www.allure.com/beauty-trends",
         "https://www.allure.com/story/best-korean-skin-care-products",
@@ -61,13 +96,12 @@ TOPIC_SOURCES:  Dict[str, List[str]] = {
     ],
     "movie": [
         "https://www.rottentomatoes.com/",
-        "https://www.imdb.com/news/movie/",
-        "https://www.theverge.com/entertainment",
         "https://variety.com/",
         "https://deadline.com/",
         "https://collider.com/",
         "https://www.hollywoodreporter.com/",
         "https://www.indiewire.com/",
+        "https://screenrant.com/",
     ],
     "blockchain": [
         "https://www.coindesk.com/",
@@ -82,10 +116,9 @@ TOPIC_SOURCES:  Dict[str, List[str]] = {
         "https://www.marketwatch.com/",
         "https://finance.yahoo.com/",
         "https://www.investopedia.com/",
-        "https://www.bloomberg.com/",
         "https://www.reuters.com/business/",
     ],
-    "it-tech":  [
+    "it-tech": [
         "https://www.theverge.com/",
         "https://arstechnica.com/",
         "https://www.wired.com/",
@@ -96,19 +129,13 @@ TOPIC_SOURCES:  Dict[str, List[str]] = {
         "https://www.tomsguide.com/",
         "https://www.zdnet.com/",
     ],
-    "international-affairs": [
+    "international-affairs":  [
         "https://www.bbc.com/news/world",
         "https://www.reuters.com/world/",
         "https://www.aljazeera.com/",
         "https://www.theguardian.com/world",
         "https://www.npr.org/sections/world/",
         "https://foreignpolicy.com/",
-    ],
-    "coffee": [
-        "https://www.perfectdailygrind.com/",
-        "https://sprudge.com/",
-        "https://dailycoffeenews.com/",
-        "https://www.homegrounds.co/",
     ],
     "photo": [
         "https://petapixel.com/",
@@ -150,18 +177,12 @@ TOPIC_SOURCES:  Dict[str, List[str]] = {
         "https://www.businessinsider.com/",
         "https://www.psychologytoday.com/",
     ],
-    "k-cafe": [
-        "https://www.timeout.com/seoul/restaurants/best-cafes-in-seoul",
-        "https://www.cntraveler.com/",
-        "https://sprudge.com/",
-        "https://dailycoffeenews.com/",
-    ]
 }
 
 
-def get_topics() -> List[str]:
+def get_topics() -> List[str]: 
     env_topics = os.getenv("MY_SUBJECTS", "")
-    if env_topics: 
+    if env_topics:  
         return [t.strip().lower().replace(" ", "-") for t in env_topics.split(",") if t.strip()]
     return DEFAULT_TOPICS
 
@@ -188,13 +209,13 @@ def get_today_topic() -> str:
     return topics[idx]
 
 
-def get_topic_sources(topic: str) -> List[str]:
+def get_topic_sources(topic: str) -> List[str]: 
     topic_key = topic.lower().replace(" ", "-").replace("_", "-")
     
     if topic_key in TOPIC_SOURCES:
         return TOPIC_SOURCES[topic_key]
     
-    for key in TOPIC_SOURCES: 
+    for key in TOPIC_SOURCES:  
         if topic_key in key or key in topic_key:
             return TOPIC_SOURCES[key]
     
