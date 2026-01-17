@@ -52,7 +52,19 @@ class Config:
     # Output
     OUTPUT_DIR = Path("out")
     ARTIFACTS_DIR = Path("artifacts")
-
+    
+def generate_product_links(product_name: str) -> Dict[str, str]:
+    """제품 관련 링크 생성"""
+    import urllib.parse
+    
+    # URL 인코딩
+    encoded_name = urllib.parse.quote(product_name)
+    
+    return {
+        "coupang": f"https://www.coupang.com/np/search?q={encoded_name}",
+        "amazon": f"https://www.amazon.com/s?k={encoded_name}",
+        "naver": f"https://search.shopping.naver.com/search/all? query={encoded_name}"
+    }
 
 # ============================================================
 # Telegram Notification
@@ -310,19 +322,16 @@ def download_video(url: str, output_path: str, service: str) -> bool:
 # ============================================================
 
 def build_cinematic_prompt(product:  Dict[str, Any]) -> str:
-    """영화/뮤비급 퀄리티 프롬프트 생성"""
+    """영화/뮤비급 퀄리티 프롬프트 생성 (영어)"""
     
-    product_name = product.get('product_name', 'Premium Product')
-    tagline = product.get('tagline', '')
-    emotional_hook = product.get('emotional_hook', '')
+    product_name = product. get('product_name', 'Premium Product')
     
+    # 한글 제품명을 영어 스타일로 변환
     prompt = f"""
 Cinematic commercial advertisement, Hollywood quality production. 
 
-{emotional_hook}
-
-Featured product: {product_name}
-Message: {tagline}
+A beautiful premium product showcase video. 
+Luxury lifestyle product reveal with elegant presentation. 
 
 Visual style: 
 - ARRI Alexa camera look with anamorphic lens flare
@@ -334,13 +343,14 @@ Visual style:
 - Color graded with teal and orange cinematic LUT
 - 4K Ultra HD resolution, film grain texture
 
-Scene:  Elegant dark studio environment with subtle particle effects.
-Product emerges from darkness with dramatic spotlight reveal.
-Premium luxury aesthetic, high-end fashion commercial vibe. 
+Scene:  Elegant dark studio environment with subtle particle effects floating in the air.
+A premium product slowly emerges from darkness with dramatic spotlight reveal.
+Luxury aesthetic, high-end fashion commercial vibe. 
+No text, no words, no letters, no subtitles. 
+Pure visual storytelling with dramatic lighting transitions.
 """.strip()
     
-    return prompt[: 2000]
-
+    return prompt[:2000]
 
 # ============================================================
 # Runway AI Client (Text-to-Video with SDK)
