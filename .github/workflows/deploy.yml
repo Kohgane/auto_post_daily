@@ -154,6 +154,10 @@ jobs:
           # Topic Settings
           DIVERSITY_SEED_MODE: ${{ vars. DIVERSITY_SEED_MODE || 'day' }}
           SHORTS_CATEGORIES: ${{ vars. SHORTS_CATEGORIES }}
+
+          #Naver Maps
+          NAVER_MAPS_CLIENT_ID: ${{ secrets.NAVER_MAPS_CLIENT_ID }}
+          NAVER_MAPS_CLIENT_SECRET: ${{ secrets.NAVER_MAPS_CLIENT_SECRET }}
           
           # Debug
           DEBUG: 'true'
