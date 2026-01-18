@@ -1035,16 +1035,30 @@ def main():
         if size < 50000:
             raise Exception(f"Video too small: {size} bytes")
         
-        # Step 5: Upload
-        log("\n[STEP 5] Uploading to YouTube...")
+        # Step 5: Generate affiliate links
+        log("\n[STEP 5] Generating affiliate links...")
+        product_name = product.get('product_name', '')
+        links = generate_product_links(product_name)
+        log(f"[LINKS] Coupang: {links['coupang'][: 50]}...")
+        log(f"[LINKS] Amazon: {links['amazon'][:50]}...")
         
-        title = f"{product.get('product_name')} - {product.get('tagline', '')}"[: 100]
+        # Step 6: Upload
+        log("\n[STEP 6] Uploading to YouTube...")
+        
+        title = f"{product_name} - {product.get('tagline', '')}"[:100]
+        
+        # 한글 설명 + 어필리에이트 링크
         description = f"""
 {product.get('emotional_hook', '')}
 
-✨ {product.get('product_name')}
+✨ {product_name}
 
-#shorts #추천 #꿀템
+🛒 구매 링크: 
+📦 쿠팡: {links['coupang']}
+🌐 아마존: {links['amazon']}
+🔍 네이버: {links['naver']}
+
+#shorts #추천 #꿀템 #쇼핑
 """.strip()
         
         try:
