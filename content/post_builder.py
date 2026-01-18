@@ -405,31 +405,61 @@ class PostBuilder:
         return "\n".join(sections)
     
     def _build_no_content_message(self) -> str:
-        topic_name = self.topic.replace("-", " ").title()
-        topic_ko = self._get_topic_korean()
+    topic_name = self.topic.replace("-", " ").title()
+    topic_ko = self._get_topic_korean()
+    
+    # AI 이미지 갤러리 - 이미지가 있으면 표시
+    ai_gallery = ""
+    if self.ai_images:
+        imgs = []
+        for i, img in enumerate(self.ai_images[: 6]):
+            # 유효한 이미지 URL인지 확인
+            if img and img.startswith("http"):
+                imgs. append(f'''
+<div style="flex: 1;min-width:280px;max-width:400px;margin:10px;">
+  <img src="{img}" alt="{topic_name} {i+1}" 
+       style="width:100%;height:220px;object-fit:cover;border-radius:14px;box-shadow:0 3px 12px rgba(0,0,0,0.15);"
+       onerror="this.style.display='none'">
+  <p style="text-align:center;font-size:13px;color:#666;margin-top: 10px;">🎨 {topic_name} #{i+1}</p>
+</div>
+''')
         
-        ai_gallery = ""
-        if self.ai_images: 
-            imgs = "".join([
-                f'<div style="flex:1;min-width:280px;max-width:400px;margin:10px;"><img src="{img}" alt="AI {i+1}" style="width:100%;height:220px;object-fit:cover;border-radius:14px;box-shadow:0 3px 12px rgba(0,0,0,0.15);"><p style="text-align:center;font-size:13px;color:#666;margin-top:10px;">🎨 {topic_name} #{i+1}</p></div>'
-                for i, img in enumerate(self.ai_images[: 6])
-            ])
-            ai_gallery = f'<div style="margin:35px 0;"><h3 style="text-align:center;color:#444;font-size: 22px;margin-bottom:25px;">🎨 AI Generated Images</h3><div style="display: flex;flex-wrap:wrap;justify-content:center;gap:20px;">{imgs}</div></div>'
-        
-        link_coupang, _ = self._get_product_link("", False)
-        link_amazon, _ = self._get_product_link(topic_name, True)
-        
-        return f'''
-<section style="padding:50px 30px;background:linear-gradient(135deg,#f5f5f5 0%,#e8e8e8 100%);border-radius:20px;margin: 40px 0;">
-  <h2 style="text-align:center;color:#444;font-size: 28px;margin-bottom:15px;">☕ {topic_name}</h2>
+        if imgs:
+            ai_gallery = f'''
+<div style="margin:35px 0;">
+  <h3 style="text-align:center;color:#444;font-size:22px;margin-bottom:25px;">🎨 AI Generated {topic_name} Images</h3>
+  <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:20px;">
+    {"".join(imgs)}
+  </div>
+</div>
+'''
+    
+    link_coupang, _ = self._get_product_link("", False)
+    link_amazon, _ = self._get_product_link(topic_name, True)
+    
+    return f'''
+<section style="padding:50px 30px;background: linear-gradient(135deg,#f5f5f5 0%,#e8e8e8 100%);border-radius:20px;margin: 40px 0;">
+  <h2 style="text-align:center;color:#444;font-size:28px;margin-bottom:15px;">🔥 {topic_name}</h2>
   <h3 style="text-align:center;color:#666;font-size: 20px;margin-bottom:30px;">{topic_ko}</h3>
+  
   <p style="text-align:center;color:#666;font-size:16px;margin: 20px auto;max-width:600px;">
-    We're curating the best content for you. Explore AI visuals and products below! 
+    We're curating the best {topic_name. lower()} content for you. Check out our AI-generated visuals and explore related products! 
   </p>
+  <p style="text-align:center;color:#888;font-size: 14px;margin-bottom:30px;">
+    최고의 {topic_ko} 콘텐츠를 준비 중입니다. AI 이미지와 관련 제품을 확인해보세요!
+  </p>
+  
   {ai_gallery}
+  
   <div style="text-align:center;margin-top:35px;">
-    <a href="{link_coupang}" target="_blank" rel="noopener noreferrer nofollow" style="display:inline-block;background:#E4002B;color: white;padding:16px 32px;border-radius:10px;text-decoration:none;margin: 10px;font-size:16px;font-weight:bold;">🛒 쿠팡에서 보기</a>
-    <a href="{link_amazon}" target="_blank" rel="noopener noreferrer nofollow" style="display: inline-block;background:#FF9900;color:white;padding:16px 32px;border-radius:10px;text-decoration:none;margin:10px;font-size: 16px;font-weight:bold;">🛒 Amazon</a>
+    <a href="{link_coupang}" target="_blank" rel="noopener noreferrer nofollow"
+       style="display: inline-block;background:#E4002B;color: white;padding:16px 32px;border-radius:10px;text-decoration: none;margin: 10px;font-size:16px;font-weight:bold;">
+      🛒 쿠팡에서 보기
+    </a>
+    <a href="{link_amazon}" target="_blank" rel="noopener noreferrer nofollow"
+       style="display:inline-block;background:#FF9900;color:white;padding:16px 32px;border-radius:10px;text-decoration:none;margin:10px;font-size: 16px;font-weight:bold;">
+      🛒 Amazon
+    </a>
   </div>
 </section>
 '''
