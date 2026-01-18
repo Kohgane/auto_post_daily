@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-주제별 크롤링 소스 - 카페 소스 대폭 확대
+주제별 크롤링 소스 - 주제 관련 키워드 필터링 강화
 """
 import os
 import hashlib
@@ -13,9 +13,47 @@ DEFAULT_TOPICS = [
     "coffee", "photo", "travel", "living", "health", "self-improvement"
 ]
 
-TOPIC_SOURCES:   Dict[str, List[str]] = {
+# 주제별 필수 키워드 (이 키워드가 포함된 기사만 수집)
+TOPIC_KEYWORDS:  Dict[str, List[str]] = {
+    "k-cafe": ["cafe", "coffee", "카페", "커피", "latte", "espresso", "barista", 
+               "roast", "brew", "bean", "드립", "라떼", "에스프레소", "원두", "로스팅"],
+    "coffee": ["coffee", "cafe", "espresso", "latte", "brew", "roast", "bean",
+               "커피", "카페", "에스프레소", "라떼", "원두", "로스팅", "바리스타"],
+    "k-beauty": ["beauty", "skincare", "makeup", "cosmetic", "serum", "cream",
+                 "korean beauty", "k-beauty", "화장품", "스킨케어", "뷰티"],
+    "fashion":  ["fashion", "style", "clothing", "wear", "outfit", "trend",
+                "designer", "패션", "스타일", "옷", "의류"],
+    "book":  ["book", "read", "author", "novel", "literature", "publish",
+             "책", "독서", "작가", "소설", "문학"],
+    "music":  ["music", "song", "album", "artist", "concert", "band",
+              "음악", "노래", "앨범", "아티스트", "콘서트"],
+    "movie": ["movie", "film", "cinema", "actor", "director", "box office",
+              "영화", "필름", "시네마", "배우", "감독"],
+    "blockchain": ["blockchain", "crypto", "bitcoin", "ethereum", "defi", "nft",
+                   "블록체인", "암호화폐", "비트코인", "이더리움"],
+    "economy":  ["economy", "market", "stock", "invest", "finance", "business",
+                "경제", "시장", "주식", "투자", "금융"],
+    "it-tech": ["tech", "technology", "software", "hardware", "ai", "app",
+                "기술", "테크", "소프트웨어", "하드웨어", "앱"],
+    "travel": ["travel", "trip", "destination", "hotel", "flight", "vacation",
+               "여행", "트립", "호텔", "관광"],
+    "health": ["health", "fitness", "wellness", "exercise", "nutrition", "diet",
+               "건강", "피트니스", "운동", "영양"],
+    "self-improvement": ["self-improvement", "productivity", "success", "leadership",
+                         "motivation", "habit", "growth", "mindset",
+                         "자기계발", "생산성", "성공", "리더십", "동기부여"],
+}
+
+# 주제별 제외 키워드 (이 키워드가 포함된 기사 제외)
+TOPIC_EXCLUDE_KEYWORDS: Dict[str, List[str]] = {
+    "k-cafe": ["horoscope", "zodiac", "astrology", "fortune", "운세", "별자리",
+               "politics", "정치", "war", "전쟁", "crime", "범죄"],
+    "coffee":  ["horoscope", "zodiac", "politics", "운세", "정치"],
+    "k-beauty": ["politics", "war", "crime", "정치", "전쟁", "범죄"],
+}
+
+TOPIC_SOURCES:  Dict[str, List[str]] = {
     "k-cafe": [
-        # 카페/커피 전문 사이트
         "https://sprudge.com/",
         "https://sprudge.com/category/news",
         "https://dailycoffeenews.com/",
@@ -23,23 +61,9 @@ TOPIC_SOURCES:   Dict[str, List[str]] = {
         "https://www.perfectdailygrind.com/",
         "https://www.perfectdailygrind.com/category/cafe/",
         "https://www.homegrounds.co/",
-        "https://www.homegrounds.co/best-coffee-shops/",
-        
-        # 여행/카페 리뷰
-        "https://www.timeout.com/seoul/restaurants/best-cafes-in-seoul",
-        "https://www.timeout.com/tokyo/restaurants/best-cafes",
-        "https://www.cntraveler.com/galleries/best-coffee-shops-in-the-world",
-        "https://www.afar.com/magazine/best-coffee-shops",
-        
-        # 라이프스타일/카페
-        "https://www.eater.com/coffee",
+        "https://www.baristahustle.com/blog/",
+        "https://europeancoffeetrip.com/",
         "https://www.bonappetit.com/drinks/coffee",
-        "https://www.seriouseats.com/coffee-5117093",
-        "https://www.thrillist.com/drink/nation/best-coffee-shops-in-america",
-        
-        # 한국 카페 관련
-        "https://www.koreaherald.com/search/index.php?q=cafe",
-        "https://www.koreatimes.co.kr/www2/common/search.asp?keyword=cafe",
     ],
     "coffee": [
         "https://www.perfectdailygrind.com/",
@@ -56,66 +80,42 @@ TOPIC_SOURCES:   Dict[str, List[str]] = {
         "https://www.cosmopolitan.com/style-beauty/beauty/",
         "https://www.elle.com/beauty/",
         "https://www.vogue.com/beauty",
-        "https://www.glamour.com/beauty",
-        "https://www.refinery29.com/en-us/beauty",
-        "https://www.harpersbazaar.com/beauty/",
-        "https://www.instyle.com/beauty",
         "https://www.byrdie.com/",
-        "https://www.marieclaire.com/beauty/",
-        "https://www.self.com/beauty",
+        "https://www.refinery29.com/en-us/beauty",
     ],
     "fashion": [
         "https://www.vogue.com/fashion",
         "https://www.harpersbazaar.com/fashion/",
         "https://hypebeast.com/fashion",
         "https://www.gq.com/style",
-        "https://www.refinery29.com/en-us/fashion",
-        "https://www.whowhatwear.com/",
-        "https://www.instyle.com/fashion",
         "https://www.elle.com/fashion/",
-        "https://www.cosmopolitan.com/style-beauty/fashion/",
-        "https://www.esquire.com/style/",
     ],
     "book": [
         "https://www.nytimes.com/section/books",
         "https://www.theguardian.com/books",
         "https://lithub.com/",
         "https://bookriot.com/",
-        "https://www.npr.org/books/",
-        "https://www.goodreads.com/news",
-        "https://www.bustle.com/entertainment/books",
     ],
     "music": [
         "https://pitchfork.com/",
         "https://www.rollingstone.com/music/",
         "https://www.billboard.com/",
         "https://www.nme.com/",
-        "https://consequence.net/",
-        "https://www.stereogum.com/",
-        "https://www.spin.com/",
     ],
     "movie": [
-        "https://www.rottentomatoes.com/",
         "https://variety.com/",
         "https://deadline.com/",
         "https://collider.com/",
         "https://www.hollywoodreporter.com/",
-        "https://www.indiewire.com/",
-        "https://screenrant.com/",
     ],
     "blockchain": [
         "https://www.coindesk.com/",
         "https://cointelegraph.com/",
         "https://decrypt.co/",
-        "https://cryptoslate.com/",
-        "https://bitcoinmagazine.com/",
-        "https://www.theblock.co/",
     ],
     "economy": [
         "https://www.cnbc.com/",
         "https://www.marketwatch.com/",
-        "https://finance.yahoo.com/",
-        "https://www.investopedia.com/",
         "https://www.reuters.com/business/",
     ],
     "it-tech": [
@@ -123,66 +123,41 @@ TOPIC_SOURCES:   Dict[str, List[str]] = {
         "https://arstechnica.com/",
         "https://www.wired.com/",
         "https://techcrunch.com/",
-        "https://www.cnet.com/",
-        "https://www.engadget.com/",
-        "https://9to5mac.com/",
-        "https://www.tomsguide.com/",
-        "https://www.zdnet.com/",
-    ],
-    "international-affairs":  [
-        "https://www.bbc.com/news/world",
-        "https://www.reuters.com/world/",
-        "https://www.aljazeera.com/",
-        "https://www.theguardian.com/world",
-        "https://www.npr.org/sections/world/",
-        "https://foreignpolicy.com/",
-    ],
-    "photo": [
-        "https://petapixel.com/",
-        "https://fstoppers.com/",
-        "https://www.digitalcameraworld.com/",
-        "https://www.dpreview.com/",
-        "https://www.photographyblog.com/",
     ],
     "travel": [
         "https://www.lonelyplanet.com/",
         "https://www.cntraveler.com/",
         "https://www.afar.com/",
-        "https://www.travelandleisure.com/",
-        "https://www.timeout.com/travel",
-    ],
-    "living": [
-        "https://www.housebeautiful.com/",
-        "https://www.apartmenttherapy.com/",
-        "https://www.architecturaldigest.com/",
-        "https://www.bhg.com/",
-        "https://www.realsimple.com/",
     ],
     "health": [
         "https://www.healthline.com/",
         "https://www.webmd.com/",
         "https://www.medicalnewstoday.com/",
-        "https://www.everydayhealth.com/",
-        "https://www.prevention.com/",
-        "https://www.health.com/",
     ],
     "self-improvement": [
         "https://www.inc.com/",
         "https://www.fastcompany.com/",
         "https://www.entrepreneur.com/",
-        "https://www.forbes.com/leadership/",
         "https://hbr.org/",
-        "https://www.lifehack.org/",
-        "https://www.success.com/",
-        "https://www.businessinsider.com/",
-        "https://www.psychologytoday.com/",
+    ],
+    "living": [
+        "https://www.apartmenttherapy. com/",
+        "https://www.architecturaldigest. com/",
+    ],
+    "photo": [
+        "https://petapixel.com/",
+        "https://fstoppers.com/",
+    ],
+    "international-affairs": [
+        "https://www.bbc.com/news/world",
+        "https://www.reuters.com/world/",
     ],
 }
 
 
 def get_topics() -> List[str]: 
     env_topics = os.getenv("MY_SUBJECTS", "")
-    if env_topics:  
+    if env_topics:
         return [t.strip().lower().replace(" ", "-") for t in env_topics.split(",") if t.strip()]
     return DEFAULT_TOPICS
 
@@ -198,10 +173,7 @@ def get_today_topic() -> str:
     
     if seed_mode == "day":
         idx = today.timetuple().tm_yday % len(topics)
-    elif seed_mode == "hour":
-        hour_seed = today.year * 10000 + today.month * 100 + today.day + today.hour
-        idx = hour_seed % len(topics)
-    else: 
+    else:
         date_str = today.strftime("%Y-%m-%d")
         hash_val = int(hashlib.md5(date_str.encode()).hexdigest(), 16)
         idx = hash_val % len(topics)
@@ -212,15 +184,23 @@ def get_today_topic() -> str:
 def get_topic_sources(topic: str) -> List[str]: 
     topic_key = topic.lower().replace(" ", "-").replace("_", "-")
     
-    if topic_key in TOPIC_SOURCES:
+    if topic_key in TOPIC_SOURCES: 
         return TOPIC_SOURCES[topic_key]
     
-    for key in TOPIC_SOURCES:  
-        if topic_key in key or key in topic_key:
+    for key in TOPIC_SOURCES:
+        if topic_key in key or key in topic_key: 
             return TOPIC_SOURCES[key]
     
-    whitelist = os.getenv("CRAWL_WHITELIST", "")
-    if whitelist:
-        return [f"https://{d.strip()}" for d in whitelist.split(",") if d.strip()]
-    
     return ["https://www.bbc.com/news"]
+
+
+def get_topic_keywords(topic: str) -> List[str]: 
+    """주제 관련 필수 키워드 반환"""
+    topic_key = topic.lower().replace(" ", "-").replace("_", "-")
+    return TOPIC_KEYWORDS.get(topic_key, [])
+
+
+def get_topic_exclude_keywords(topic: str) -> List[str]:
+    """주제 관련 제외 키워드 반환"""
+    topic_key = topic.lower().replace(" ", "-").replace("_", "-")
+    return TOPIC_EXCLUDE_KEYWORDS.get(topic_key, [])
