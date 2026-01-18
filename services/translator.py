@@ -1,213 +1,184 @@
-# -*- coding: utf-8 -*-
+# -*- coding:  utf-8 -*-
 """
-번역 서비스 - 페일오버 체인
-DeepL → AWS Translate → Azure → Google → 원문 유지
+번역 서비스 - 자연스럽고 친근한 한글 번역
 """
 import os
-import json
-import base64
+import re
 import logging
-import requests
 from typing import Optional
 
 logger = logging.getLogger("translator")
 
 
-class Translator:
-    """다중 번역 서비스 with 페일오버"""
-    
-    def __init__(self):
-        self.deepl_key = os.getenv("DEEPL_API_KEY", "")
-        self.aws_access_key = os.getenv("AWS_TRANSLATE_ACCESS_KEY_ID", "")
-        self.aws_secret_key = os.getenv("AWS_TRANSLATE_SECRET_ACCESS_KEY", "")
-        self.aws_region = os.getenv("AWS_TRANSLATE_REGION", "us-east-1")
-        self.azure_key = os.getenv("AZURE_TRANSLATOR_KEY", "")
-        self.azure_region = os.getenv("AZURE_TRANSLATOR_REGION", "koreacentral")
-        
-        self.stats = {
-            "deepl": 0,
-            "aws": 0,
-            "azure": 0,
-            "google": 0,
-            "failed": 0
-        }
-    
-    def translate_deepl(self, text: str, target: str = "KO") -> Optional[str]:
-        """DeepL 번역"""
-        if not self.deepl_key:
-            return None
-        
-        try: 
-            # Free API vs Pro API
-            if ":fx" in self.deepl_key:
-                url = "https://api-free.deepl.com/v2/translate"
-            else:
-                url = "https://api.deepl.com/v2/translate"
-            
-            resp = requests.post(
-                url,
-                data={
-                    "auth_key": self.deepl_key,
-                    "text": text,
-                    "target_lang": target
-                },
-                timeout=30
-            )
-            
-            if resp.status_code == 200:
-                result = resp.json()
-                if result.get("translations"):
-                    self.stats["deepl"] += 1
-                    return result["translations"][0]["text"]
-            logger.debug(f"DeepL failed: {resp.status_code}")
-        except Exception as e: 
-            logger.debug(f"DeepL error: {e}")
-        return None
-    
-    def translate_aws(self, text: str, target: str = "ko") -> Optional[str]:
-        """AWS Translate"""
-        if not (self.aws_access_key and self.aws_secret_key):
-            return None
-        
-        try:
-            import boto3
-            
-            client = boto3.client(
-                'translate',
-                aws_access_key_id=self.aws_access_key,
-                aws_secret_access_key=self.aws_secret_key,
-                region_name=self.aws_region
-            )
-            
-            result = client.translate_text(
-                Text=text[:5000],  # AWS 제한
-                SourceLanguageCode='auto',
-                TargetLanguageCode=target
-            )
-            
-            if result.get("TranslatedText"):
-                self.stats["aws"] += 1
-                return result["TranslatedText"]
-        except ImportError:
-            logger.debug("boto3 not installed")
-        except Exception as e:
-            logger.debug(f"AWS Translate error: {e}")
-        return None
-    
-    def translate_azure(self, text: str, target: str = "ko") -> Optional[str]:
-        """Azure Translator"""
-        if not self.azure_key:
-            return None
-        
-        try: 
-            url = "https://api.cognitive.microsofttranslator.com/translate"
-            params = {
-                "api-version":"3.0",
-                "to": target
-            }
-            headers = {
-                "Ocp-Apim-Subscription-Key": self.azure_key,
-                "Ocp-Apim-Subscription-Region": self.azure_region,
-                "Content-Type": "application/json"
-            }
-            body = [{"text": text[: 5000]}]
-            
-            resp = requests.post(url, params=params, headers=headers, json=body, timeout=30)
-            
-            if resp.status_code == 200:
-                result = resp.json()
-                if result and result[0].get("translations"):
-                    self.stats["azure"] += 1
-                    return result[0]["translations"][0]["text"]
-            logger.debug(f"Azure failed:{resp.status_code}")
-        except Exception as e: 
-            logger.debug(f"Azure error: {e}")
-        return None
-    
-    def translate_google(self, text:  str, target: str = "ko") -> Optional[str]: 
-        """Google Cloud Translation (GCP credentials 사용)"""
-        gcp_creds = os.getenv("GCP_CREDENTIALS_JSON_B64", "")
-        if not gcp_creds:
-            return None
-        
-        try:
-            from google.cloud import translate_v2 as translate
-            
-            # Base64 디코딩하여 credentials 파일 생성
-            creds_json = base64.b64decode(gcp_creds).decode('utf-8')
-            creds_path = "/tmp/gcp_creds.json"
-            with open(creds_path, 'w') as f:
-                f.write(creds_json)
-            
-            os.environ["GOOGLE_APPLICATION_CREDENTIALS"] = creds_path
-            
-            client = translate.Client()
-            result = client.translate(text[: 5000], target_language=target)
-            
-            if result.get("translatedText"):
-                self.stats["google"] += 1
-                return result["translatedText"]
-        except ImportError: 
-            logger.debug("google-cloud-translate not installed")
-        except Exception as e: 
-            logger.debug(f"Google Translate error: {e}")
-        return None
-    
-    def translate(self, text: str, target: str = "ko") -> str:
-        """페일오버 체인으로 번역"""
-        if not text or len(text.strip()) < 10:
-            return text
-        
-        # 이미 한글이면 스킵
-        korean_chars = sum(1 for c in text if '\uac00' <= c <= '\ud7a3')
-        if korean_chars > len(text) * 0.3:
-            return text
-        
-        # 1. DeepL
-        result = self.translate_deepl(text, "KO")
-        if result:
-            return result
-        
-        # 2. AWS Translate
-        result = self.translate_aws(text, "ko")
-        if result:
-            return result
-        
-        # 3. Azure
-        result = self.translate_azure(text, "ko")
-        if result: 
-            return result
-        
-        # 4. Google
-        result = self.translate_google(text, "ko")
-        if result: 
-            return result
-        
-        # 실패시 원문 반환
-        self.stats["failed"] += 1
-        logger.warning("All translation services failed, returning original text")
+def translate_text(text: str, target_lang: str = "ko") -> str:
+    """
+    텍스트 번역 - 자연스럽고 친근하며 전문적인 톤
+    """
+    if not text or len(text.strip()) < 5:
         return text
     
-    def get_stats(self):
-        return self.stats
+    # 이미 한글이 많으면 번역 불필요
+    korean_chars = len(re.findall(r'[가-힣]', text))
+    if korean_chars > len(text) * 0.3:
+        return text
+    
+    # 1. OpenAI GPT 번역 시도 (가장 자연스러움)
+    result = _translate_with_openai(text)
+    if result and result != text:
+        return result
+    
+    # 2. Google Cloud Translation 시도
+    result = _translate_with_google(text)
+    if result and result != text:
+        return result
+    
+    # 3. DeepL 시도
+    result = _translate_with_deepl(text)
+    if result and result != text: 
+        return result
+    
+    return text
 
 
-# 싱글톤 인스턴스
-_translator = None
+def _translate_with_openai(text: str) -> Optional[str]:
+    """OpenAI GPT로 자연스러운 번역"""
+    api_key = os.getenv("OPENAI_API_KEY", "")
+    if not api_key: 
+        return None
+    
+    try:
+        import openai
+        client = openai.OpenAI(api_key=api_key)
+        
+        prompt = f"""다음 영문을 한국어로 번역해주세요. 
 
-def get_translator() -> Translator: 
-    global _translator
-    if _translator is None:
-        _translator = Translator()
-    return _translator
+번역 스타일 가이드:
+- 자연스럽고 친근한 말투 (딱딱하지 않게)
+- 전문적이면서도 읽기 쉽게
+- 직역보다는 의역 선호 (자연스러운 한국어 표현)
+- 어색한 번역체 피하기
+- 적절한 이모지 사용 가능
+- "~입니다", "~해요" 혼용 가능
+
+예시:
+- "The coffee was amazing" → "커피가 정말 맛있었어요"
+- "This place is known for..." → "이곳은 ~로 유명한데요"
+- "You should definitely try" → "꼭 한번 드셔보세요"
+
+원문: 
+{text}
+
+번역:"""
+
+        response = client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[
+                {"role":  "system", "content": "당신은 자연스럽고 친근한 한국어 번역 전문가입니다. 번역체가 아닌, 원래 한국어로 쓴 것처럼 자연스럽게 번역합니다."},
+                {"role": "user", "content":  prompt}
+            ],
+            max_tokens=2000,
+            temperature=0.3
+        )
+        
+        result = response.choices[0].message.content.strip()
+        
+        # "번역:" 등의 접두어 제거
+        result = re.sub(r'^(번역|Translation|한국어)[:\s]*', '', result, flags=re.IGNORECASE)
+        
+        return result.strip()
+        
+    except Exception as e:
+        logger.warning(f"OpenAI translation failed: {e}")
+        return None
 
 
-def translate_text(text: str, target: str = "ko") -> str:
-    """번역 헬퍼 함수"""
-    return get_translator().translate(text, target)
+def _translate_with_google(text: str) -> Optional[str]:
+    """Google Cloud Translation"""
+    try: 
+        from google.cloud import translate_v2 as translate
+        
+        client = translate.Client()
+        result = client.translate(text, target_language="ko")
+        
+        translated = result.get("translatedText", "")
+        
+        # HTML 엔티티 디코딩
+        import html
+        translated = html.unescape(translated)
+        
+        return translated
+        
+    except Exception as e:
+        logger.debug(f"Google translation failed: {e}")
+        return None
 
 
-def translate_list(texts: list, target: str = "ko") -> list:
-    """여러 텍스트 번역"""
-    translator = get_translator()
-    return [translator.translate(t, target) for t in texts]
+def _translate_with_deepl(text: str) -> Optional[str]:
+    """DeepL 번역"""
+    api_key = os.getenv("DEEPL_API_KEY", "")
+    if not api_key:
+        return None
+    
+    try:
+        import requests
+        
+        url = "https://api-free.deepl.com/v2/translate"
+        if "api.deepl.com" in api_key: 
+            url = "https://api.deepl.com/v2/translate"
+        
+        response = requests.post(
+            url,
+            data={
+                "auth_key": api_key,
+                "text": text,
+                "target_lang": "KO"
+            },
+            timeout=30
+        )
+        
+        if response.status_code == 200:
+            result = response.json()
+            return result["translations"][0]["text"]
+        
+        return None
+        
+    except Exception as e:
+        logger.debug(f"DeepL translation failed:  {e}")
+        return None
+
+
+def translate_title(text: str) -> str:
+    """제목 전용 번역 - 더 간결하게"""
+    if not text or len(text.strip()) < 3:
+        return text
+    
+    korean_chars = len(re.findall(r'[가-힣]', text))
+    if korean_chars > len(text) * 0.3:
+        return text
+    
+    api_key = os.getenv("OPENAI_API_KEY", "")
+    if not api_key:
+        return translate_text(text)
+    
+    try:
+        import openai
+        client = openai.OpenAI(api_key=api_key)
+        
+        response = client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[
+                {"role": "system", "content": "제목을 간결하고 임팩트 있는 한국어로 번역하세요. 번역체 피하고 자연스럽게. "},
+                {"role": "user", "content": f"제목 번역: {text}"}
+            ],
+            max_tokens=100,
+            temperature=0.2
+        )
+        
+        result = response.choices[0].message.content.strip()
+        result = re.sub(r'^(제목|번역)[:\s]*', '', result, flags=re.IGNORECASE)
+        
+        return result.strip()
+        
+    except Exception as e: 
+        logger.warning(f"Title translation failed: {e}")
+        return translate_text(text)
