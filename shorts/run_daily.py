@@ -321,36 +321,103 @@ def download_video(url: str, output_path: str, service: str) -> bool:
 # Cinematic Prompt Builder
 # ============================================================
 
-def build_cinematic_prompt(product:  Dict[str, Any]) -> str:
-    """영화/뮤비급 퀄리티 프롬프트 생성 (영어)"""
+def build_cinematic_prompt(product: Dict[str, Any]) -> str:
+    """제품 맞춤 영화급 프롬프트 (영어)"""
     
-    product_name = product. get('product_name', 'Premium Product')
+    product_name = product.get('product_name', 'Premium Product')
+    tagline = product.get('tagline', '')
+    emotional_hook = product.get('emotional_hook', '')
     
-    # 한글 제품명을 영어 스타일로 변환
+    # 한글 제품명을 영어 설명으로 변환
+    product_descriptions = {
+        "플레이트": "elegant ceramic dining plate with healthy food presentation",
+        "건강":  "wellness and healthy lifestyle product",
+        "백팩": "premium travel backpack with modern design",
+        "가방": "luxury leather bag with sophisticated craftsmanship",
+        "시계": "elegant wristwatch with premium metallic finish",
+        "이어폰": "wireless earbuds with sleek minimalist design",
+        "텀블러": "insulated tumbler with premium stainless steel",
+        "조명": "modern ambient lighting with warm glow",
+        "의자": "ergonomic chair with premium materials",
+        "키보드": "mechanical keyboard with RGB lighting",
+        "마우스": "wireless mouse with ergonomic design",
+        "스피커": "bluetooth speaker with premium sound",
+        "충전기": "fast charging device with modern design",
+        "거울": "smart mirror with LED lighting",
+        "화장품": "luxury skincare products with elegant packaging",
+        "향수": "premium perfume bottle with artistic design",
+        "커피": "artisan coffee brewing with steam rising",
+        "차":  "premium tea set with ceramic teapot",
+        "쿠션": "comfortable cushion with soft fabric",
+        "베개": "memory foam pillow with luxurious cover",
+        "매트": "yoga mat with premium texture",
+        "운동":  "fitness equipment with modern design",
+        "신발": "premium sneakers with detailed craftsmanship",
+        "안경": "designer eyewear with elegant frames",
+        "지갑": "leather wallet with refined stitching",
+        "노트북": "sleek laptop with aluminum body",
+        "태블릿": "modern tablet with slim bezels",
+        "카메라": "professional camera with premium lens",
+        "드론": "aerial drone hovering with propellers spinning",
+        "로봇": "smart robot with futuristic design",
+        "식물": "indoor plant with minimalist pot",
+        "화분": "decorative planter with green foliage",
+        "램프": "designer lamp with soft illumination",
+        "소파": "luxury sofa with premium upholstery",
+        "테이블": "modern coffee table with glass top",
+        "침대": "comfortable bed with premium linens",
+        "냉장고": "smart refrigerator with digital display",
+        "세탁기": "modern washing machine with sleek design",
+        "에어컨": "air conditioner with minimalist design",
+        "청소기": "robot vacuum cleaner navigating floor",
+        "믹서기": "kitchen blender with fruits blending",
+        "오븐": "smart oven with digital controls",
+        "그릴": "electric grill with sizzling food",
+        "프라이팬": "premium cookware with non-stick surface",
+        "칼":  "chef knife with Damascus steel blade",
+        "도마": "wooden cutting board with natural grain",
+        "수저": "premium cutlery set with elegant design",
+        "컵": "ceramic mug with steam rising from coffee",
+        "접시": "fine dining plate with gourmet presentation",
+        "보틀": "reusable water bottle with modern design",
+        "가습기": "humidifier with mist floating elegantly",
+        "공기청정기": "air purifier with clean air visualization",
+        "선풍기": "modern fan with bladeless design",
+        "히터": "space heater with warm glow effect",
+    }
+    
+    # 제품명에서 키워드 매칭
+    product_desc = "premium lifestyle product with elegant design"
+    for keyword, description in product_descriptions.items():
+        if keyword in product_name: 
+            product_desc = description
+            break
+    
     prompt = f"""
 Cinematic commercial advertisement, Hollywood quality production. 
 
-A beautiful premium product showcase video. 
-Luxury lifestyle product reveal with elegant presentation. 
+Product showcase:  {product_desc}
+
+The scene opens in a sophisticated studio environment. 
+Camera slowly reveals the product with dramatic lighting.
+Close-up shots highlight the premium quality and craftsmanship. 
+Smooth camera movements showcase the product from multiple angles. 
 
 Visual style: 
-- ARRI Alexa camera look with anamorphic lens flare
-- Professional three-point lighting setup
+- ARRI Alexa camera with anamorphic lens flare
+- Professional three-point cinematic lighting
 - Shallow depth of field, f/1.4 bokeh
-- Dramatic rim lighting and volumetric fog
-- Smooth dolly and crane camera movements
-- Slow motion product reveal at 120fps
-- Color graded with teal and orange cinematic LUT
-- 4K Ultra HD resolution, film grain texture
+- Dramatic rim lighting with volumetric atmosphere
+- Smooth dolly and crane movements
+- Slow motion details at 120fps
+- Teal and orange color grading
+- 4K resolution with subtle film grain
 
-Scene:  Elegant dark studio environment with subtle particle effects floating in the air.
-A premium product slowly emerges from darkness with dramatic spotlight reveal.
-Luxury aesthetic, high-end fashion commercial vibe. 
-No text, no words, no letters, no subtitles. 
-Pure visual storytelling with dramatic lighting transitions.
+IMPORTANT: NO TEXT, NO WORDS, NO LETTERS, NO SUBTITLES.
+Focus entirely on the product with pure visual storytelling. 
 """.strip()
     
-    return prompt[:2000]
+    return prompt[: 2000]
 
 # ============================================================
 # Runway AI Client (Text-to-Video with SDK)
