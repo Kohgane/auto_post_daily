@@ -357,7 +357,7 @@ def download_video(url: str, output_path: str, service: str) -> bool:
 # Cinematic Prompt Builder
 # ============================================================
 
-def build_cinematic_prompt(product:  Dict[str, Any]) -> str:
+def build_cinematic_prompt(product: Dict[str, Any]) -> str:
     """제품 맞춤 영화급 프롬프트 (영어)"""
     
     product_name = product.get('product_name', 'Premium Product')
@@ -455,7 +455,7 @@ IMPORTANT: NO TEXT, NO WORDS, NO LETTERS, NO SUBTITLES.
 Focus entirely on the product with pure visual storytelling.
 """. strip()
     
-    return prompt[: 2000]
+    return prompt[:2000]
 
 
 # ============================================================
@@ -507,7 +507,7 @@ class RunwayAIClient:
                     task = client.text_to_video.create(
                         model=model,
                         prompt_text=prompt[: 1000],
-                        ratio="720: 1280",
+                        ratio="720:1280",
                         duration=8
                     )
                     
@@ -648,7 +648,7 @@ class PolloAIClient:
         for i, model in enumerate(self.models, 1):
             log(f"[POLLO] [{i}/{len(self.models)}] Model: {model}")
             
-            config = self.MODEL_CONFIGS.get(model, {"length": 5, "resolution":  "720p"})
+            config = self.MODEL_CONFIGS.get(model, {"length": 5, "resolution": "720p"})
             
             try:
                 response = requests.post(
@@ -926,7 +926,7 @@ def main():
     Config.OUTPUT_DIR.mkdir(exist_ok=True)
     Config.ARTIFACTS_DIR.mkdir(exist_ok=True)
     
-    output_file = str(Config.OUTPUT_DIR / "video. mp4")
+    output_file = str(Config.OUTPUT_DIR / "video.mp4")
     
     # 크레딧 체크
     CreditMonitor.check_all_and_notify(threshold=100)
