@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 Daily Shorts Pipeline - Multi-service Failover
-Runway > Pollo (with Kling models) > HuggingFace > FFmpeg
+Runway > Pollo (Kling/Luma/Minimax) > HuggingFace > FFmpeg
 """
 
 import os
@@ -25,35 +25,25 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 # ============================================================
 
 class Config:
-    """환경변수 기반 설정"""
-    
-    # Runway AI
     RUNWAY_API_KEY = os.getenv("RUNWAY_API_KEY")
     RUNWAY_BASE_URL = "https://api.dev.runwayml.com/v1"
     
-    # Pollo AI (Kling 모델 포함)
     POLLO_API_KEY = os.getenv("POLLO_API_KEY")
     POLLO_BASE_URL = "https://pollo.ai/api/platform/generation"
     
-    # Hugging Face (무료)
     HUGGINGFACE_API_TOKEN = os.getenv("HUGGINGFACE_API_TOKEN")
     
-    # YouTube
     YOUTUBE_PRIVACY = os.getenv("YOUTUBE_PRIVACY", "unlisted")
     
-    # Telegram
     TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
     TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID")
     
-    # Coupang Partners
     COUPANG_ACCESS_KEY = os.getenv("COUPANG_ACCESS_KEY")
     COUPANG_SECRET_KEY = os.getenv("COUPANG_SECRET_KEY")
     COUPANG_PARTNER_ID = os.getenv("COUPANG_PARTNERS_PARTNER_ID")
     
-    # Amazon PA-API
     AMAZON_PA_PARTNER_TAG = os.getenv("AMAZON_PA_PARTNER_TAG")
     
-    # Output
     OUTPUT_DIR = Path("out")
     ARTIFACTS_DIR = Path("artifacts")
 
@@ -82,11 +72,11 @@ def send_telegram(message: str, success: bool = True, force: bool = False, inclu
             key_logs = [l for l in _log_buffer if any(k in l for k in [
                 "[SUCCESS]", "[FAILED]", "[RUNWAY]", "[POLLO]", "[HUGGINGFACE]",
                 "[CREDIT]", "[UPLOAD]", "[YOUTUBE]", "error", "Error", "[DONE]",
-                "[COUPANG]", "[AMAZON]", "[KLING]"
+                "[COUPANG]", "[AMAZON]", "[KLING]", "[LUMA]"
             ])]
             if key_logs:
                 log_text = "\n".join(key_logs[-20:])
-                message += f"\n\n📋 로그:\n<code>{log_text[: 2000]}</code>"
+                message += f"\n\n📋 로그:\n<code>{log_text[:2000]}</code>"
         
         requests.post(
             f"https://api.telegram.org/bot{Config.TELEGRAM_BOT_TOKEN}/sendMessage",
@@ -164,7 +154,7 @@ class AffiliateLinkGenerator:
     def generate_all_links(cls, product_name: str) -> Dict[str, str]:
         log(f"[LINKS] Generating affiliate links for: {product_name}")
         return {
-            "coupang":  cls.generate_coupang_link(product_name),
+            "coupang": cls.generate_coupang_link(product_name),
             "amazon": cls.generate_amazon_link(product_name),
             "naver": cls.generate_naver_link(product_name)
         }
@@ -191,7 +181,7 @@ class CreditMonitor:
                 if "credits" in data:
                     credits_data = data["credits"]
                     balance = credits_data.get("balance", 0) if isinstance(credits_data, dict) else credits_data
-                log(f"[CREDIT] Runway AI:  {balance} credits")
+                log(f"[CREDIT] Runway AI: {balance} credits")
                 return {"service": "Runway AI", "balance": balance}
         except Exception as e: 
             log(f"[CREDIT] Runway error: {e}")
@@ -206,7 +196,7 @@ class CreditMonitor:
         if runway:
             try:
                 if float(runway.get('balance', 0)) < threshold:
-                    alerts.append(f"⚠️ Runway AI:  {runway['balance']} 크레딧")
+                    alerts.append(f"⚠️ Runway AI: {runway['balance']} 크레딧")
             except: 
                 pass
         
@@ -218,7 +208,7 @@ class CreditMonitor:
 # Video Download Helper
 # ============================================================
 
-def download_video(url: str, output_path: str, service: str) -> bool:
+def download_video(url: str, output_path:  str, service: str) -> bool:
     try:
         log(f"[{service}] Downloading video...")
         response = requests.get(url, timeout=300, stream=True)
@@ -231,9 +221,9 @@ def download_video(url: str, output_path: str, service: str) -> bool:
                 f.write(chunk)
         
         size = Path(output_path).stat().st_size
-        log(f"[{service}] Downloaded: {size / 1024 / 1024:.2f} MB")
+        log(f"[{service}] Downloaded:  {size / 1024 / 1024:.2f} MB")
         return size > 50000
-    except Exception as e: 
+    except Exception as e:
         log(f"[{service}] Download error: {e}")
         return False
 
@@ -242,7 +232,7 @@ def download_video(url: str, output_path: str, service: str) -> bool:
 # Cinematic Prompt Builder
 # ============================================================
 
-def build_cinematic_prompt(product: Dict[str, Any]) -> str:
+def build_cinematic_prompt(product:  Dict[str, Any]) -> str:
     return """
 Cinematic commercial advertisement, Hollywood quality production. 
 A stunning premium product showcase video with elegant presentation.
@@ -261,13 +251,13 @@ Scene:  Elegant dark studio with subtle golden particle effects.
 A premium lifestyle product slowly emerges from darkness with dramatic spotlight.
 Luxurious aesthetic, high-end fashion commercial atmosphere. 
 
-IMPORTANT: NO TEXT, NO WORDS, NO LETTERS, NO SUBTITLES.
+IMPORTANT: NO TEXT, NO WORDS, NO LETTERS, NO SUBTITLES. 
 Pure visual storytelling only. Clean product shots without any text overlays.
 """.strip()[:2000]
 
 
 # ============================================================
-# Runway AI Client
+# Runway AI Client (공백 수정됨)
 # ============================================================
 
 class RunwayAIClient:
@@ -304,8 +294,12 @@ class RunwayAIClient:
             for model in self.TEXT_TO_VIDEO_MODELS:
                 log(f"[RUNWAY] SDK - Model: {model}")
                 try:
+                    # 공백 없이 ratio 설정
                     task = client.text_to_video.create(
-                        model=model, prompt_text=prompt[: 1000], ratio="720: 1280", duration=8
+                        model=model,
+                        prompt_text=prompt[:1000],
+                        ratio="720:1280",
+                        duration=8
                     )
                     log("[RUNWAY] Task created, waiting...")
                     result = task.wait_for_task_output()
@@ -348,7 +342,7 @@ class RunwayAIClient:
                         log(f"[RUNWAY] Task ID: {task_id}")
                         if self._wait_for_task(task_id, output_path):
                             return True
-                elif response.status_code in [401, 402]:
+                elif response.status_code in [401, 402]: 
                     log(f"[RUNWAY] Auth/Credits error: {response.text[: 200]}")
                     break
             except Exception as e:
@@ -356,7 +350,7 @@ class RunwayAIClient:
         return False
     
     def _wait_for_task(self, task_id: str, output_path: str) -> bool:
-        log(f"[RUNWAY] Waiting for task:  {task_id}")
+        log(f"[RUNWAY] Waiting for task: {task_id}")
         max_wait, start = 600, time.time()
         
         while time.time() - start < max_wait:
@@ -369,7 +363,7 @@ class RunwayAIClient:
                     
                     if status == "SUCCEEDED":
                         output = data.get("output", [])
-                        if output: 
+                        if output:
                             video_url = output[0] if isinstance(output, list) else output
                             return download_video(video_url, output_path, "RUNWAY")
                     if status in ["FAILED", "CANCELLED"]:
@@ -383,25 +377,16 @@ class RunwayAIClient:
 
 
 # ============================================================
-# Pollo AI Client (Kling 모델 포함)
+# Pollo AI Client (Kling/Luma/Minimax 포함)
 # ============================================================
 
-class PolloAIClient: 
-    """Pollo AI API Client - Kling, Luma, Minimax, Pollo 모델 모두 포함"""
-    
-    # 모델 우선순위: Kling > Luma > Minimax > Pollo
+class PolloAIClient:
     MODEL_CONFIGS = {
-        # Kling 모델 (Pollo를 통해 사용)
         "kling/kling-v2-master": {"length": 5, "resolution": "1080p"},
-        "kling/kling-v2-0":  {"length": 5, "resolution": "1080p"},
+        "kling/kling-v2-0": {"length": 5, "resolution": "1080p"},
         "kling/kling-v1-6": {"length": 5, "resolution": "1080p"},
-        "kling/kling-v1-5": {"length": 5, "resolution": "1080p"},
-        # Luma 모델
         "luma/luma-ray-2-0": {"length": 5, "resolution": "1080p"},
-        "luma/luma-ray-1-6": {"length": 5, "resolution": "1080p"},
-        # Minimax 모델
         "minimax/minimax-video-01": {"length": 5, "resolution": "1080p"},
-        # Pollo 모델
         "pollo/pollo-v2-0": {"length": 5, "resolution": "1080p"},
         "pollo/pollo-v1-6": {"length": 5, "resolution": "1080p"},
         "pollo/pollo-v1-5": {"length": 6, "resolution": "1080p"},
@@ -417,20 +402,20 @@ class PolloAIClient:
             log("[POLLO] API key not configured")
             return False
         
-        log(f"[POLLO] Trying {len(self.models)} models (including Kling, Luma, Minimax)...")
+        log(f"[POLLO] Trying {len(self.models)} models (Kling/Luma/Minimax/Pollo)...")
         
         for i, model in enumerate(self.models, 1):
             model_name = model.split("/")[0].upper()
             log(f"[POLLO] [{i}/{len(self.models)}] {model_name}: {model}")
             
-            config = self.MODEL_CONFIGS.get(model, {"length": 5, "resolution": "720p"})
+            config = self.MODEL_CONFIGS.get(model, {"length": 5, "resolution":  "720p"})
             
             try:
                 response = requests.post(
                     f"{self.base_url}/{model}",
                     json={
                         "input": {
-                            "prompt": prompt[:500],
+                            "prompt": prompt[: 500],
                             "length": config["length"],
                             "resolution": config["resolution"],
                             "aspectRatio": "9:16",
@@ -447,7 +432,7 @@ class PolloAIClient:
                     result = response.json()
                     task_id = result.get("taskId") or result.get("id")
                     if task_id:
-                        log(f"[POLLO] Task ID: {task_id}")
+                        log(f"[POLLO] Task ID:  {task_id}")
                         if self._wait_for_task(task_id, output_path, model_name):
                             return True
                 
@@ -462,7 +447,7 @@ class PolloAIClient:
                     log(f"[POLLO] {model_name} error: {response.text[:200]}")
                     
             except Exception as e:
-                log(f"[POLLO] {model_name} error:  {e}")
+                log(f"[POLLO] {model_name} error: {e}")
         
         log("[POLLO] All models failed")
         return False
@@ -509,21 +494,14 @@ class PolloAIClient:
 
 
 # ============================================================
-# HuggingFace Client (무료) - URL 수정됨
+# HuggingFace Client (새 API 방식)
 # ============================================================
 
-class HuggingFaceClient: 
-    """Hugging Face Inference API - 무료 Text-to-Video"""
-    
-    MODELS = [
-        "ali-vilab/text-to-video-ms-1.7b",
-        "damo-vilab/text-to-video-ms-1.7b",
-    ]
+class HuggingFaceClient:
+    """Hugging Face Inference API - 새 InferenceClient 방식"""
     
     def __init__(self):
         self.api_token = Config.HUGGINGFACE_API_TOKEN
-        # 새 URL로 변경됨
-        self.base_url = "https://router.huggingface.co/hf-inference/models"
     
     def generate(self, prompt: str, output_path: str) -> bool:
         if not self.api_token:
@@ -531,14 +509,80 @@ class HuggingFaceClient:
             return False
         
         log("[HUGGINGFACE] Starting generation...")
+        
+        # 방법 1: huggingface_hub InferenceClient
+        if self._generate_with_client(prompt, output_path):
+            return True
+        
+        # 방법 2: REST API
+        return self._generate_with_rest(prompt, output_path)
+    
+    def _generate_with_client(self, prompt: str, output_path: str) -> bool:
+        try:
+            from huggingface_hub import InferenceClient
+            
+            client = InferenceClient(token=self.api_token)
+            
+            models = [
+                "Lightricks/LTX-Video",
+                "tencent/HunyuanVideo",
+            ]
+            
+            for model in models:
+                log(f"[HUGGINGFACE] Trying model: {model}")
+                try:
+                    video = client.text_to_video(
+                        prompt[: 500],
+                        model=model
+                    )
+                    
+                    if video:
+                        Path(output_path).parent.mkdir(parents=True, exist_ok=True)
+                        
+                        # video가 bytes인 경우
+                        if isinstance(video, bytes):
+                            with open(output_path, 'wb') as f:
+                                f.write(video)
+                        # video가 파일 경로인 경우
+                        elif isinstance(video, str) and os.path.exists(video):
+                            import shutil
+                            shutil.copy(video, output_path)
+                        else:
+                            log(f"[HUGGINGFACE] Unknown video type: {type(video)}")
+                            continue
+                        
+                        size = Path(output_path).stat().st_size
+                        if size > 50000:
+                            log(f"[HUGGINGFACE] Success! Size: {size // 1024} KB")
+                            return True
+                            
+                except Exception as e:
+                    log(f"[HUGGINGFACE] Model {model} error: {e}")
+                    continue
+                    
+        except ImportError:
+            log("[HUGGINGFACE] huggingface_hub not installed")
+        except Exception as e: 
+            log(f"[HUGGINGFACE] Client error: {e}")
+        
+        return False
+    
+    def _generate_with_rest(self, prompt: str, output_path: str) -> bool:
+        """REST API fallback"""
+        models = [
+            "Lightricks/LTX-Video",
+            "ali-vilab/text-to-video-ms-1.7b",
+        ]
+        
         headers = {"Authorization": f"Bearer {self.api_token}"}
         
-        for model in self.MODELS: 
-            log(f"[HUGGINGFACE] Trying model: {model}")
+        for model in models:
+            log(f"[HUGGINGFACE] REST - Trying model: {model}")
             
             try:
+                # 새 API 엔드포인트
                 response = requests.post(
-                    f"{self.base_url}/{model}",
+                    f"https://api-inference.huggingface.co/models/{model}",
                     headers=headers,
                     json={"inputs": prompt[:500]},
                     timeout=300
@@ -549,27 +593,24 @@ class HuggingFaceClient:
                 if response.status_code == 200:
                     content_type = response.headers.get('content-type', '')
                     
-                    if 'video' in content_type or 'octet-stream' in content_type or len(response.content) > 100000:
+                    if len(response.content) > 50000:
                         Path(output_path).parent.mkdir(parents=True, exist_ok=True)
                         with open(output_path, 'wb') as f:
                             f.write(response.content)
                         
                         size = Path(output_path).stat().st_size
-                        if size > 50000:
-                            log(f"[HUGGINGFACE] Success! Size: {size // 1024} KB")
-                            return True
-                    else:
-                        log(f"[HUGGINGFACE] Unexpected response: {content_type}")
+                        log(f"[HUGGINGFACE] Success! Size: {size // 1024} KB")
+                        return True
                 
                 elif response.status_code == 503:
-                    log("[HUGGINGFACE] Model loading, waiting 30s...")
+                    log("[HUGGINGFACE] Model loading, waiting...")
                     time.sleep(30)
                     continue
                 else:
                     log(f"[HUGGINGFACE] Error: {response.text[:200]}")
                     
             except Exception as e:
-                log(f"[HUGGINGFACE] Error: {e}")
+                log(f"[HUGGINGFACE] REST error: {e}")
         
         log("[HUGGINGFACE] All models failed")
         return False
@@ -579,7 +620,7 @@ class HuggingFaceClient:
 # FFmpeg Fallback
 # ============================================================
 
-class FFmpegFallback: 
+class FFmpegFallback:
     @staticmethod
     def generate(product_info: Dict[str, Any], output_path: str) -> bool:
         try:
@@ -611,12 +652,10 @@ class FFmpegFallback:
 
 
 # ============================================================
-# Video Generator Manager (Failover)
+# Video Generator Manager
 # ============================================================
 
 class VideoGenerator:
-    """Failover: Runway > Pollo (Kling/Luma/Minimax 포함) > HuggingFace > FFmpeg"""
-    
     def __init__(self):
         self.services:  List[Tuple[str, Any]] = []
         
