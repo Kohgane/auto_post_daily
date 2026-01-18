@@ -588,13 +588,12 @@ class PolloAIClient:
 
 
 # ============================================================
-# Hugging Face Client (무료)
+# Hugging Face Client (무료) - URL 수정됨
 # ============================================================
 
-class HuggingFaceClient: 
+class HuggingFaceClient:
     """Hugging Face Inference API - 무료 Text-to-Video"""
     
-    # 무료 사용 가능한 모델들
     MODELS = [
         "ali-vilab/text-to-video-ms-1.7b",
         "damo-vilab/text-to-video-ms-1.7b",
@@ -602,9 +601,10 @@ class HuggingFaceClient:
     
     def __init__(self):
         self.api_token = Config.HUGGINGFACE_API_TOKEN
-        self.base_url = "https://api-inference.huggingface.co/models"
+        # 새 URL로 변경
+        self.base_url = "https://router.huggingface.co/hf-inference/models"
     
-    def generate(self, prompt: str, output_path:  str) -> bool:
+    def generate(self, prompt: str, output_path: str) -> bool:
         if not self.api_token:
             log("[HUGGINGFACE] API token not configured")
             return False
@@ -613,31 +613,35 @@ class HuggingFaceClient:
         headers = {"Authorization": f"Bearer {self.api_token}"}
         
         for model in self.MODELS: 
-            log(f"[HUGGINGFACE] Trying model:  {model}")
+            log(f"[HUGGINGFACE] Trying model: {model}")
             
             try:
                 response = requests.post(
                     f"{self.base_url}/{model}",
                     headers=headers,
-                    json={"inputs": prompt[: 500]},
+                    json={"inputs": prompt[:500]},
                     timeout=300
                 )
                 
                 log(f"[HUGGINGFACE] Response: {response.status_code}")
                 
                 if response.status_code == 200:
-                    # 비디오 바이너리 직접 반환
-                    Path(output_path).parent.mkdir(parents=True, exist_ok=True)
-                    with open(output_path, 'wb') as f:
-                        f.write(response.content)
+                    content_type = response.headers.get('content-type', '')
                     
-                    size = Path(output_path).stat().st_size
-                    if size > 50000:
-                        log(f"[HUGGINGFACE] Success!  Size: {size // 1024} KB")
-                        return True
+                    if 'video' in content_type or 'octet-stream' in content_type:
+                        Path(output_path).parent.mkdir(parents=True, exist_ok=True)
+                        with open(output_path, 'wb') as f:
+                            f.write(response.content)
+                        
+                        size = Path(output_path).stat().st_size
+                        if size > 50000: 
+                            log(f"[HUGGINGFACE] Success! Size: {size // 1024} KB")
+                            return True
+                    else:
+                        log(f"[HUGGINGFACE] Unexpected content type: {content_type}")
                 
                 elif response.status_code == 503:
-                    log("[HUGGINGFACE] Model loading, waiting...")
+                    log("[HUGGINGFACE] Model loading, waiting 30s...")
                     time.sleep(30)
                     continue
                 else:
