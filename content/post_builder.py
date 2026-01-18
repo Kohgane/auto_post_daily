@@ -779,6 +779,7 @@ class PostBuilder:
             self._build_hero_section(),
             self._build_intro(),
             self._build_map_section(),  # 맵 추가! 
+            self._build_my_cafes_section(),  # 👈 카페 섹션 추가
             self._build_toc(),
             self._build_adsense(),
             self._build_article_sections(),
