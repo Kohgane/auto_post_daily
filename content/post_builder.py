@@ -75,6 +75,69 @@ class PostBuilder:
             topic_name = self.topic.replace("-", " ").title()
             self._topic_ko = safe_translate(topic_name)
         return self._topic_ko
+
+    def _build_my_cafes_section(self) -> str:
+    """내 저장 카페 섹션"""
+    topic_key = self.topic.lower().replace(" ", "-")
+    
+    if "cafe" not in topic_key and "coffee" not in topic_key:
+        return ""
+    
+    try:
+        from config.my_places import get_random_cafes, get_cafe_count
+        cafes = get_random_cafes(6)
+        total_count = get_cafe_count()
+    except Exception as e: 
+        logger.warning(f"Failed to load cafes: {e}")
+        return ""
+    
+    if not cafes: 
+        return ""
+    
+    cards = []
+    for cafe in cafes: 
+        name = cafe.get("name", "Unknown Cafe")
+        area = cafe.get("area", "")
+        tags = cafe.get("tags", [])
+        image = cafe.get("image") or self._get_ai_image(random.randint(0, 5))
+        naver_url = cafe.get("short_url") or cafe.get("full_url", "#")
+        
+        tags_html = "".join([
+            f'<span style="background: #e3f2fd; color: #1976D2; padding: 3px 8px; border-radius: 10px; font-size: 11px; margin-right: 4px;">#{tag}</span>'
+            for tag in tags[: 3]
+        ])
+        
+        cards.append(f'''
+<div style="border: 1px solid #e0e0e0; border-radius: 16px; overflow: hidden; flex:  1; min-width: 280px; max-width: 350px; background: white; box-shadow: 0 2px 8px rgba(0,0,0,0.08);">
+  <a href="{naver_url}" target="_blank" rel="noopener noreferrer" style="display: block;">
+    <img src="{image}" alt="{name}" 
+         style="width: 100%; height: 180px; object-fit: cover;">
+  </a>
+  <div style="padding: 16px;">
+    <h3 style="margin:  0 0 6px 0; font-size: 17px; color: #333;">{name}</h3>
+    <p style="margin: 0 0 10px 0; font-size: 13px; color: #888;">📍 {area}</p>
+    <div style="margin-bottom: 14px;">{tags_html}</div>
+    <a href="{naver_url}" target="_blank" rel="noopener noreferrer"
+       style="display: block; text-align: center; background: #03C75A; color: white; padding: 10px; border-radius: 8px; text-decoration: none; font-size: 14px; font-weight: bold;">
+      🗺️ 네이버 지도에서 보기
+    </a>
+  </div>
+</div>
+''')
+    
+    return f'''
+<section style="margin: 50px 0; padding: 32px; background: linear-gradient(135deg, #fff3e0 0%, #ffe0b2 100%); border-radius: 20px;">
+  <h2 style="font-size: 24px; text-align: center; margin-bottom: 8px; color: #333;">☕ My Saved Cafes</h2>
+  <p style="text-align: center; color: #666; margin-bottom: 8px; font-size: 18px;">내가 저장한 카페</p>
+  <p style="text-align: center; color:  #888; margin-bottom:  28px; font-size: 14px;">
+    총 {total_count}개의 카페 중 랜덤 추천 | Randomly selected from {total_count} saved cafes
+  </p>
+  
+  <div style="display: flex; flex-wrap: wrap; gap: 20px; justify-content: center;">
+    {"".join(cards)}
+  </div>
+</section>
+'''
     
     def _collect_article_images(self):
         for i, art in enumerate(self.articles):
