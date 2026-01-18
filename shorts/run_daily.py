@@ -751,19 +751,31 @@ def main():
         links = AffiliateLinkGenerator.generate_all_links(product_name)
         
         log("\n[STEP 6] Uploading to YouTube...")
-        title = f"{product_name} - {product.get('tagline', '')}"[: 100]
-        description = f"""
-{product.get('emotional_hook', '')}
+        title = f"{product_name} - {product.get('tagline', '')}"[:100]
+        
+        # YouTube에서 클릭 가능한 링크 형식
+        description = f"""{product.get('emotional_hook', '')}
 
 ✨ {product_name}
 
-🛒 구매 링크: 
-📦 쿠팡:  {links['coupang']}
-🌐 아마존: {links['amazon']}
-🔍 네이버: {links['naver']}
+━━━━━━━━━━━━━━━━━━━━
+🛒 구매 링크 (클릭하세요!)
+━━━━━━━━━━━━━━━━━━━━
 
-#shorts #추천 #꿀템 #쇼핑 #리뷰
-""".strip()
+📦 쿠팡에서 보기:
+{links['coupang']}
+
+🌐 아마존에서 보기: 
+{links['amazon']}
+
+🔍 네이버에서 보기:
+{links['naver']}
+
+━━━━━━━━━━━━━━━━━━━━
+
+🔔 구독과 좋아요 부탁드려요! 
+
+#shorts #추천 #꿀템 #쇼핑 #리뷰 #광고"""
         
         try:
             from shorts.youtube_uploader import upload_video
