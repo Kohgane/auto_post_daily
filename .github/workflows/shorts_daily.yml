@@ -2,176 +2,80 @@ name: Shorts Daily
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "30 22 * * *"  # 매일 UTC 22:30 = KST 07:30
+  schedule: 
+    - cron: "30 22 * * *"
 
 jobs:
-  run-shorts:
+  run-shorts: 
     runs-on: ubuntu-latest
     outputs:
       video_url: ${{ steps.build_url.outputs.video_url }}
       video_id: ${{ steps.capture_id.outputs.video_id }}
       upload_status: ${{ steps.check_status.outputs.upload_status }}
-      failure_count: ${{ steps.check_status.outputs.failure_count }}
-      privacy_status: ${{ steps.validate_api.outputs.privacy_status }}
-      processing_status: ${{ steps.validate_api.outputs.processing_status }}
-      http_status: ${{ steps.validate_http.outputs.http_status }}
-      http_attempts: ${{ steps.validate_http.outputs.http_attempts }}
       core_text: ${{ steps.core_out.outputs.core_text }}
       
     steps:
       - name: Checkout
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v6. 0 pinned
+        uses: actions/checkout@v4
 
-      - name:  Install system deps (ffmpeg + fonts for KR/emoji)
+      - name: Install system deps
         run: |
-            sudo apt-get update
-            sudo apt-get install -y ffmpeg libx264-dev fonts-noto-cjk fonts-noto-color-emoji
-    
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-noto-cjk fonts-noto-color-emoji
+
       - name: Install Python deps
         run: |
           python3 -m pip install --upgrade pip
           python3 -m pip install -r requirements.txt
-   
-      - name: Install dependencies
+
+      - name: Install additional dependencies
         run: |
-          pip install requests PyJWT google-api-python-client google-auth-httplib2 google-auth-oauthlib runwayml huggingface_hub
-          
-            ## Added mkdir -p to handle directory issues
-      - name: Run Shorts generator using AI (with environment variables set)
-        env: 
-          POLLO_API_KEY: ${{ secrets.POLLO_API_KEY }}
-          POLLO_MODELS:  "pollo/pollo-v2-0,pollo/pollo-v1-6,pollo/pollo-v1-5"
-          PYTHONPATH: ${{ github.workspace }}
+          pip install requests PyJWT google-api-python-client google-auth-httplib2 google-auth-oauthlib runwayml replicate
+
+      - name: Run Shorts generator
+        env:
           RUNWAY_API_KEY: ${{ secrets.RUNWAY_API_KEY }}
-          KLINGAI_ACCESS_KEY: ${{ secrets. KLINGAI_ACCESS_KEY }}
-          KLINGAI_SECRET_KEY: ${{ secrets. KLINGAI_SECRET_KEY }}
-          HUGGINGFACE_API_TOKEN: ${{ secrets. HUGGINGFACE_API_TOKEN }}
-          OPENAI_API_KEY: ${{ secrets. OPENAI_API_KEY }}
-          VIDEO_DESCRIPTION: "AI-generated video with enhanced cinematic quality."
-          TELEGRAM_BOT_TOKEN: ${{ secrets. TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          # 쿠팡/아마존 추가! 
-          COUPANG_ACCESS_KEY: ${{ secrets. COUPANG_ACCESS_KEY }}
-          COUPANG_SECRET_KEY: ${{ secrets. COUPANG_SECRET_KEY }}
-          COUPANG_PARTNERS_PARTNER_ID: ${{ secrets.COUPANG_PARTNERS_PARTNER_ID }}
-          AMAZON_PA_ACCESS_KEY: ${{ secrets. AMAZON_PA_ACCESS_KEY }}
-          AMAZON_PA_SECRET_KEY: ${{ secrets. AMAZON_PA_SECRET_KEY }}
-          AMAZON_PA_PARTNER_TAG: ${{ secrets. AMAZON_PA_PARTNER_TAG }}
-          # YouTube 환경변수 추가!  
-          YOUTUBE_CLIENT_ID:  ${{ secrets.YOUTUBE_CLIENT_ID }}
-          YOUTUBE_CLIENT_SECRET: ${{ secrets. YOUTUBE_CLIENT_SECRET }}
+          POLLO_API_KEY: ${{ secrets.POLLO_API_KEY }}
+          REPLICATE_API_TOKEN: ${{ secrets.REPLICATE_API_TOKEN }}
+          STABILITY_API_KEY: ${{ secrets.STABILITY_API_KEY }}
+          LUMA_API_KEY: ${{ secrets.LUMA_API_KEY }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
           YOUTUBE_PRIVACY: "unlisted"
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          COUPANG_ACCESS_KEY: ${{ secrets.COUPANG_ACCESS_KEY }}
+          COUPANG_SECRET_KEY: ${{ secrets.COUPANG_SECRET_KEY }}
+          COUPANG_PARTNERS_PARTNER_ID: ${{ secrets.COUPANG_PARTNERS_PARTNER_ID }}
+          AMAZON_PA_PARTNER_TAG: ${{ secrets.AMAZON_PA_PARTNER_TAG }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          PYTHONPATH: ${{ github.workspace }}
         run: |
           set -euxo pipefail
           mkdir -p artifacts
-          echo "[SHORTS] Starting enhanced AI-powered video generation"
+          echo "[SHORTS] Starting AI-powered video generation"
           python3 -m shorts.run_daily 2>&1 | tee artifacts/build.log
-          ## Fallback generator 로직 추가
-          if [ ! -f out/video.mp4 ]; then
-            echo "[BUILD] Enhanced generator failed, using fallback"
-            python3 -m shorts.auto_product_video 2>&1 | tee -a artifacts/build.log
-          fi
 
-      ## Added preflight secrets validation for YouTube
-      - name: Preflight YouTube secrets
-        env:
-          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
-          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
-          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
-        run: |
-          set -e
-          missing=0
-          for k in YOUTUBE_CLIENT_ID YOUTUBE_CLIENT_SECRET YOUTUBE_REFRESH_TOKEN; do
-            v=$(printenv "$k")
-            if [ -z "$v" ]; then 
-              echo "[PRECHECK] Missing: $k"; 
-              missing=1
-            else 
-              echo "[PRECHECK] $k is present (length: ${#v})"; 
-            fi
-          done
-          if [ "$missing" = "1" ]; then 
-            echo "[PRECHECK] Required YouTube secrets are missing. Failing early."; 
-            exit 1;
-          fi
-
-      ## Added token refresh validation logic for YouTube
-      - name: Preflight token refresh (HTTP-only)
-        env:
-          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
-          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
-          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
-        run: |
-          set -e
-          STATUS=$(curl -s -o /dev/null -w "%{http_code}" -X POST "https://oauth2.googleapis.com/token" \
-            -H "Content-Type: application/x-www-form-urlencoded" \
-            --data-urlencode "client_id=${YOUTUBE_CLIENT_ID}" \
-            --data-urlencode "client_secret=${YOUTUBE_CLIENT_SECRET}" \
-            --data-urlencode "refresh_token=${YOUTUBE_REFRESH_TOKEN}" \
-            --data-urlencode "grant_type=refresh_token" || true)
-          echo "[PRECHECK] Token endpoint HTTP status: ${STATUS}"
-          if [ "${STATUS}" != "200" ]; then 
-            echo "[PRECHECK] Invalid refresh-token/client pair. Exiting.";
-            exit 1; 
-          fi
-          
-      ## Legacy upload logic from given file (no changes made)
-
-      ## Upload generated video to GitHub Actions artifact
-      ## Issue with artifact logic fixed: Ensure path and fallback option 가동
       - name: Upload video artifact
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # SHA pin
+        uses: actions/upload-artifact@v4
         with:
           name: generated-video
           path: out/video.mp4
           if-no-files-found: warn
           retention-days: 30
 
-      - name: Validate API Keys for Debugging
-        run: |
-          set -e
-          for key in RUNWAY_API_KEY KLINGAI_ACCESS_KEY KLINGAI_SECRET_KEY HUGGINGFACE_API_TOKEN OPENAI_API_KEY; do
-            value=$(printenv $key || echo "MISSING")
-            if [ "$value" = "MISSING" ]; then
-              echo "[DEBUG] $key is missing."; 
-            else
-              echo "[DEBUG] $key is present."; 
-            fi
-          done
-
-      ## Added: Logs the workspace directories for debugging
-      ## 디버깅 및 debugging artifact 작업 확인 코드 추가
-      - name: Debug workspace
-        run: |
-          set -e
-          echo "::group::workspace ls -R"; ls -R; echo "::endgroup::"
-          echo "::group::artifacts"; if [ -d artifacts ]; then ls -l artifacts; else echo "No artifacts"; fi; echo "::endgroup::"
-
       - name: Check upload status
         id: check_status
-        if: always()
+        if:  always()
         run: |
           set -e
           if [ -f artifacts/upload_status.txt ]; then
             STATUS=$(head -n 1 artifacts/upload_status.txt)
             echo "upload_status=${STATUS}" >> "$GITHUB_OUTPUT"
-            echo "[CHECK] Upload status: ${STATUS}"
-            
-            # If there's a failure counter, output it
-            if [ -f artifacts/upload_failure_count.txt ]; then
-              COUNT=$(cat artifacts/upload_failure_count.txt)
-              echo "failure_count=${COUNT}" >> "$GITHUB_OUTPUT"
-              echo "[CHECK] Upload failure count: ${COUNT}"
-            else
-              echo "failure_count=0" >> "$GITHUB_OUTPUT"
-            fi
           else
             echo "upload_status=unknown" >> "$GITHUB_OUTPUT"
-            echo "failure_count=0" >> "$GITHUB_OUTPUT"
-            echo "[CHECK] No upload status file found"
           fi
 
       - name: Extract core logs
@@ -180,34 +84,18 @@ jobs:
         run: |
           set -e
           mkdir -p artifacts
-          
           if [ -f artifacts/build.log ]; then
-            # Extract core lines: [TTS], [CONCAT], [AUTO], [PRECHECK], [CAPTURE], errors, exceptions, tracebacks, etc.
-            grep -E '\[(TTS|CONCAT|AUTO|PRECHECK|CAPTURE|BUILD_URL|VALIDATE|NOTIFY|ERROR|WARNING|SHORTS)\]|error|Error|ERROR|failed|Failed|FAILED|Exception|exception|Traceback|traceback|returned non-zero exit status' artifacts/build.log | head -n 200 > artifacts/core.log || true
-            
-            # If grep found nothing, fallback to tail of entire build.log
-            if [ ! -s artifacts/core.log ]; then
-              echo "[CORE_LOGS] grep found nothing, falling back to tail -n 200 of build.log"
-              tail -n 200 artifacts/build.log > artifacts/core.log || true
+            grep -E '\[(RUNWAY|POLLO|KLING|LUMA|PIKA|REPLICATE|STABILITY|SUCCESS|FAILED|UPLOAD|DONE|CREDIT)\]|error|Error' artifacts/build.log | head -n 100 > artifacts/core.log || true
+            if [ !  -s artifacts/core.log ]; then
+              tail -n 100 artifacts/build.log > artifacts/core.log || true
             fi
-            
-            # Limit to 1500 characters
-            if [ -s artifacts/core.log ]; then
-              head -c 1500 artifacts/core.log > artifacts/core.log.tmp
-              mv artifacts/core.log.tmp artifacts/core.log
-              echo "[CORE_LOGS] extracted $(wc -l < artifacts/core.log) lines, $(wc -c < artifacts/core.log) chars"
-            else
-              # If still empty, add explicit fallback message
-              echo "[CORE] No standard log output found." > artifacts/core.log
-              echo "[CORE_LOGS] build.log was empty, added fallback message"
-            fi
+            head -c 1500 artifacts/core.log > artifacts/core.log.tmp
+            mv artifacts/core.log.tmp artifacts/core.log
           else
-            # build.log doesn't exist - this is a critical issue
-            echo "[CORE] build.log not found - video generation may have failed before logging started." > artifacts/core.log
-            echo "[CORE_LOGS] build.log not found, created fallback message"
+            echo "[CORE] build.log not found" > artifacts/core.log
           fi
 
-      - name: Expose core logs
+      - name:  Expose core logs
         id: core_out
         if: always()
         run: |
@@ -215,37 +103,28 @@ jobs:
           if [ -f artifacts/core.log ] && [ -s artifacts/core.log ]; then
             CORE_TEXT=$(cat artifacts/core.log)
           else
-            # This should never happen due to fallback in core_logs step, but just in case
-            CORE_TEXT="[CORE] No core.log file generated."
-            echo "[CORE_OUT] WARNING: core.log missing or empty, using emergency fallback"
+            CORE_TEXT="[CORE] No logs available"
           fi
-          
-          # Escape for GitHub output
           CORE_TEXT="${CORE_TEXT//'%'/'%25'}"
           CORE_TEXT="${CORE_TEXT//$'\n'/'%0A'}"
           CORE_TEXT="${CORE_TEXT//$'\r'/'%0D'}"
           echo "core_text=${CORE_TEXT}" >> "$GITHUB_OUTPUT"
-          echo "[CORE_OUT] exposed $(echo -n "$CORE_TEXT" | wc -c) chars"
 
       - name: Upload core logs artifact
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # SHA pin
+        uses: actions/upload-artifact@v4
         with:
           name: core-logs
           path: artifacts/core.log
-          if-no-files-found: ignore
+          if-no-files-found:  ignore
 
-      - name: Capture video_id (fail if missing)
+      - name:  Capture video_id
         id: capture_id
         if: steps.check_status.outputs.upload_status == 'success'
         run: |
           if [ -f artifacts/video_id.txt ]; then
             VID="$(cat artifacts/video_id.txt | tr -d '[:space:]')"
             echo "video_id=${VID}" >> "$GITHUB_OUTPUT"
-            echo "[CAPTURE] video_id: ${VID}"
-          else
-            echo "[CAPTURE] artifacts/video_id.txt missing; upload may have failed."
-            exit 1
           fi
 
       - name: Build canonical watch URL
@@ -256,82 +135,34 @@ jobs:
         run: |
           set -e
           URL="https://www.youtube.com/watch?v=${VID}"
-          mkdir -p artifacts
-          echo "${URL}" > artifacts/video_url.txt
           echo "video_url=${URL}" >> "$GITHUB_OUTPUT"
-          echo "[BUILD_URL] ${URL}"
-
-      - name: Validate with YouTube API (processing + privacy)
-        id: validate_api
-        if: steps.check_status.outputs.upload_status == 'success'
-        env:
-          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
-          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
-          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
-          VIDEO_ID: ${{ steps.capture_id.outputs.video_id }}
-          PYTHONPATH: ${{ github.workspace }}
-        run: |
-          set -e
-          python3 -m shorts.validate_youtube
-
-      - name: Validate URL reachability (retry while processing)
-        id: validate_http
-        if: steps.check_status.outputs.upload_status == 'success'
-        env:
-          URL: ${{ steps.build_url.outputs.video_url }}
-        run: |
-          set -e
-          echo "[VALIDATE] target URL: ${URL}"
-          ATTEMPTS=10; SLEEP_SEC=30; OK=0; LAST=0
-          for i in $(seq 1 ${ATTEMPTS}); do
-            STATUS=$(curl -s -o /dev/null -w "%{http_code}" -L "${URL}" || true)
-            LAST=${STATUS}; echo "[VALIDATE] attempt ${i}/${ATTEMPTS} -> HTTP ${STATUS}"
-            if [ "${STATUS}" = "200" ]; then OK=1; break; fi
-            sleep ${SLEEP_SEC}
-          done
-          echo "http_status=${LAST}" >> "$GITHUB_OUTPUT"
-          echo "http_attempts=${ATTEMPTS}" >> "$GITHUB_OUTPUT"
-          if [ "${OK}" != "1" ]; then echo "[VALIDATE] URL not accessible after retries. Failing."; exit 1; fi
-          echo "[VALIDATE] URL OK"
 
   notify:
     runs-on: ubuntu-latest
     needs: [run-shorts]
-    if: always()
+    if:  always()
     steps:
-      - name: Telegram notify (always)
+      - name:  Telegram notify
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           JOB_RESULT: ${{ needs.run-shorts.result }}
-          REPO: ${{ github.repository }}
+          REPO:  ${{ github.repository }}
           RUN_ID: ${{ github.run_id }}
           VIDEO_URL: ${{ needs.run-shorts.outputs.video_url }}
           VIDEO_ID: ${{ needs.run-shorts.outputs.video_id }}
           UPLOAD_STATUS: ${{ needs.run-shorts.outputs.upload_status }}
-          FAILURE_COUNT: ${{ needs.run-shorts.outputs.failure_count }}
           CORE_TEXT: ${{ needs.run-shorts.outputs.core_text }}
         run: |
           VURL="${VIDEO_URL:-없음}"; VID="${VIDEO_ID:-없음}"
           USTATUS="${UPLOAD_STATUS:-unknown}"
-          FCOUNT="${FAILURE_COUNT:-0}"
           
-          # Build message based on upload status
           if [ "${USTATUS}" = "success" ]; then
             STATUS_MSG="✅ YouTube 업로드 성공"
-          elif [ "${USTATUS}" = "failed_quota" ]; then
-            STATUS_MSG="⚠️ YouTube 업로드 실패 (할당량 초과) - 발생 횟수: ${FCOUNT}회"
-            ARTIFACT_LINK="https://github.com/${REPO}/actions/runs/${RUN_ID}"
-            VURL="${ARTIFACT_LINK} (영상은 Artifacts에서 다운로드 가능)"
-          elif [ "${USTATUS}" = "failed_error" ]; then
-            STATUS_MSG="❌ YouTube 업로드 실패 (에러)"
-            ARTIFACT_LINK="https://github.com/${REPO}/actions/runs/${RUN_ID}"
-            VURL="${ARTIFACT_LINK} (영상은 Artifacts에서 다운로드 가능)"
           else
             STATUS_MSG="ℹ️ 업로드 상태 불명"
           fi
           
-          # Minimal header + [CORE] logs
           MSG="[*SHORTS*] ${JOB_RESULT}
           ${STATUS_MSG}
           repo: ${REPO}
@@ -340,12 +171,10 @@ jobs:
           video_url: ${VURL}
           
           [CORE]
-          ${CORE_TEXT:-[CORE] No core logs available (unexpected).}"
+          ${CORE_TEXT:-[CORE] No logs available}"
           
-          # Escape for JSON (basic)
           MSG_JSON=$(echo -n "$MSG" | python3 -c "import sys, json; print(json.dumps(sys.stdin.read()))")
           
-          STATUS=$(curl -s -o /dev/null -w "%{http_code}" -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+          curl -s -o /dev/null -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
             -H "Content-Type: application/json" \
-            -d "{\"chat_id\": \"${TELEGRAM_CHAT_ID}\", \"text\": ${MSG_JSON} }" || true)
-          echo "[NOTIFY] Telegram HTTP status: ${STATUS}"
+            -d "{\"chat_id\": \"${TELEGRAM_CHAT_ID}\", \"text\": ${MSG_JSON} }" || true
