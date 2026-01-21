@@ -16,7 +16,7 @@ jobs:
       
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v6. 0 pinned
 
       - name: Install system deps
         run: |
@@ -59,7 +59,7 @@ jobs:
 
       - name: Upload video artifact
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: generated-video
           path: out/video.mp4
@@ -86,7 +86,7 @@ jobs:
           mkdir -p artifacts
           if [ -f artifacts/build.log ]; then
             grep -E '\[(RUNWAY|POLLO|KLING|LUMA|PIKA|REPLICATE|STABILITY|SUCCESS|FAILED|UPLOAD|DONE|CREDIT)\]|error|Error' artifacts/build.log | head -n 100 > artifacts/core.log || true
-            if [ !  -s artifacts/core.log ]; then
+            if [ ! -s artifacts/core.log ]; then
               tail -n 100 artifacts/build.log > artifacts/core.log || true
             fi
             head -c 1500 artifacts/core.log > artifacts/core.log.tmp
@@ -112,13 +112,13 @@ jobs:
 
       - name: Upload core logs artifact
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: core-logs
           path: artifacts/core.log
-          if-no-files-found:  ignore
+          if-no-files-found: ignore
 
-      - name:  Capture video_id
+      - name: Capture video_id
         id: capture_id
         if: steps.check_status.outputs.upload_status == 'success'
         run: |
