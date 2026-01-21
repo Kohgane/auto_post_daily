@@ -448,11 +448,69 @@ def get_crawl_stats() -> Dict:
 def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
     global _crawl_stats
     
+    topic_key = topic.lower().replace(" ", "-")
+    
+    # 영화 주제면 TMDB에서 가져오기
+    if "movie" in topic_key or "film" in topic_key: 
+        try:
+            from config.my_movies import get_random_movies, get_movie_with_details
+            movies = get_random_movies(8)
+            
+            articles = []
+            for movie in movies:
+                # 상세 정보 가져오기
+                details = get_movie_with_details(movie.get("id")) or movie
+                
+                articles.append({
+                    "url": details.get("tmdb_url", ""),
+                    "title": details.get("title", ""),
+                    "text": details.get("overview", ""),
+                    "description": f"{details.get('title')} ({details.get('year')}) - {details.get('genres_str', '')}. 감독:  {details.get('director', '')}. 출연: {details.get('cast_str', '')}. 평점: {details.get('rating', 0)}/10",
+                    "images": [details.get("poster"), details.get("backdrop")],
+                    "og_image": details.get("poster"),
+                    "domain": "themoviedb.org",
+                })
+            
+            logger.info(f"[{topic}] Got {len(articles)} movies from TMDB")
+            _crawl_stats = {"source": "tmdb", "count": len(articles)}
+            return articles, []
+        except Exception as e:
+            logger.warning(f"TMDB fetch failed: {e}")
+    
+    # 음악 주제면 YouTube에서 가져오기
+    if "music" in topic_key or "song" in topic_key: 
+        try:
+            from config.my_music import get_random_tracks, get_track_with_details
+            tracks = get_random_tracks(8)
+            
+            articles = []
+            for track in tracks: 
+                # 상세 정보 가져오기
+                details = get_track_with_details(track.get("video_id")) or track
+                
+                articles.append({
+                    "url": details.get("url", ""),
+                    "title": details.get("title", ""),
+                    "text": details.get("description", ""),
+                    "description": f"{details.get('artist', '')} - {details.get('song_title', '')}. {details.get('channel', '')}",
+                    "images": [details.get("thumbnail")],
+                    "og_image": details.get("thumbnail"),
+                    "domain": "youtube.com",
+                    "embed_url": details.get("embed_url", ""),
+                })
+            
+            logger.info(f"[{topic}] Got {len(articles)} tracks from YouTube")
+            _crawl_stats = {"source": "youtube", "count": len(articles)}
+            return articles, []
+        except Exception as e:
+            logger.warning(f"YouTube fetch failed: {e}")
+    
+    # 기존 크롤링 로직
     try:
         from config.topics import get_topic_sources
         sources = get_topic_sources(topic)
-        logger.info(f"[{topic}] Sources: {len(sources)}")
-    except Exception as e: 
+        logger.info(f"[{topic}] Crawling {len(sources)} sources")
+    except Exception as e:
         logger.warning(f"Failed to get sources: {e}")
         sources = ["https://www.bbc.com/news"]
     
