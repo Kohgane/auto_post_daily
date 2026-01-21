@@ -66,6 +66,120 @@ class PostBuilder:
         
         self._collect_article_images()
         self._analyze_articles()
+
+    # PostBuilder 클래스 내에 추가
+
+def _build_movie_section(self) -> str:
+    """내 영화 리스트 섹션"""
+    topic_key = self.topic.lower().replace(" ", "-")
+    if "movie" not in topic_key and "film" not in topic_key: 
+        return ""
+    
+    try:
+        from config.my_movies import get_random_movies, get_movie_with_details, get_movie_count
+        movies = get_random_movies(6)
+        total = get_movie_count()
+    except Exception as e:
+        logger.warning(f"Failed to load movies: {e}")
+        return ""
+    
+    if not movies:
+        return ""
+    
+    cards = []
+    for movie in movies:
+        title = movie.get("title", "")
+        year = movie.get("year", "")
+        rating = movie.get("rating", 0)
+        poster = movie.get("poster") or self._get_ai_image(0)
+        overview = movie.get("overview", "")[:150]
+        tmdb_url = movie.get("tmdb_url", "#")
+        
+        # 별점 표시
+        stars = "⭐" * int(rating / 2) if rating else ""
+        
+        cards.append(f'''
+<div style="border: 1px solid #e0e0e0;border-radius:16px;overflow:hidden;flex:1;min-width:280px;max-width:350px;background: white;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
+  <a href="{tmdb_url}" target="_blank" rel="noopener noreferrer" style="display:block;">
+    <img src="{poster}" alt="{title}" style="width:100%;height:400px;object-fit:cover;">
+  </a>
+  <div style="padding:16px;">
+    <h3 style="margin:0 0 6px 0;font-size: 17px;color:#333;">{title}</h3>
+    <p style="margin:0 0 8px 0;font-size: 13px;color:#888;">📅 {year} {stars} {rating:.1f}/10</p>
+    <p style="margin:0 0 12px 0;font-size: 14px;color:#555;line-height:1.5;">{overview}...</p>
+    <a href="{tmdb_url}" target="_blank" rel="noopener noreferrer"
+       style="display:block;text-align:center;background:#E50914;color: white;padding:10px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:bold;">
+      🎬 자세히 보기
+    </a>
+  </div>
+</div>''')
+    
+    return f'''
+<section style="margin:50px 0;padding:32px;background: linear-gradient(135deg,#1a1a2e 0%,#16213e 100%);border-radius:20px;">
+  <h2 style="font-size:24px;text-align:center;margin-bottom:8px;color:#fff;">🎬 My Movie List</h2>
+  <p style="text-align:center;color:#ccc;margin-bottom:8px;font-size:18px;">내가 본 영화</p>
+  <p style="text-align:center;color:#888;margin-bottom:28px;font-size:14px;">
+    총 {total}개 영화 중 랜덤 추천 | Random picks from {total} movies
+  </p>
+  <div style="display:flex;flex-wrap:wrap;gap:20px;justify-content:center;">
+    {"".join(cards)}
+  </div>
+</section>'''
+
+
+def _build_music_section(self) -> str:
+    """내 음악 리스트 섹션"""
+    topic_key = self.topic.lower().replace(" ", "-")
+    if "music" not in topic_key and "song" not in topic_key:
+        return ""
+    
+    try:
+        from config.my_music import get_random_tracks, get_track_count
+        tracks = get_random_tracks(6)
+        total = get_track_count()
+    except Exception as e:
+        logger.warning(f"Failed to load music: {e}")
+        return ""
+    
+    if not tracks:
+        return ""
+    
+    cards = []
+    for track in tracks:
+        title = track.get("title", "")[:50]
+        artist = track.get("artist", "") or track.get("channel", "")
+        thumbnail = track.get("thumbnail") or self._get_ai_image(0)
+        url = track.get("url", "#")
+        embed_url = track.get("embed_url", "")
+        
+        cards.append(f'''
+<div style="border:1px solid #e0e0e0;border-radius:16px;overflow:hidden;flex:1;min-width: 300px;max-width:400px;background:white;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
+  <div style="position:relative;padding-bottom:56.25%;height:0;overflow:hidden;">
+    <iframe src="{embed_url}" style="position:absolute;top:0;left:0;width:100%;height:100%;border:0;" 
+            allow="accelerometer;autoplay;clipboard-write;encrypted-media;gyroscope;picture-in-picture" 
+            allowfullscreen loading="lazy"></iframe>
+  </div>
+  <div style="padding:16px;">
+    <h3 style="margin:0 0 6px 0;font-size:16px;color:#333;line-height:1.4;">{title}</h3>
+    <p style="margin:0 0 12px 0;font-size: 13px;color:#888;">🎤 {artist}</p>
+    <a href="{url}" target="_blank" rel="noopener noreferrer"
+       style="display:block;text-align:center;background:#FF0000;color:white;padding: 10px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:bold;">
+      ▶️ YouTube에서 보기
+    </a>
+  </div>
+</div>''')
+    
+    return f'''
+<section style="margin:50px 0;padding:32px;background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);border-radius:20px;">
+  <h2 style="font-size:24px;text-align: center;margin-bottom:8px;color:#fff;">🎵 My Playlist</h2>
+  <p style="text-align:center;color:#ddd;margin-bottom:8px;font-size:18px;">내 플레이리스트</p>
+  <p style="text-align:center;color:#bbb;margin-bottom:28px;font-size:14px;">
+    총 {total}곡 중 랜덤 추천 | Random picks from {total} tracks
+  </p>
+  <div style="display:flex;flex-wrap:wrap;gap:20px;justify-content:center;">
+    {"".join(cards)}
+  </div>
+</section>'''
     
     def _analyze_articles(self):
         try:
@@ -559,6 +673,8 @@ class PostBuilder:
         parts = [
             self._build_hero_section(),
             self._build_intro(),
+            self._build_movie_section(),   # 👈 영화 섹션 추가
+            self._build_music_section(),   # 👈 음악 섹션 추가
             self._build_toc(),
             self._build_adsense(),
             self._build_article_sections(),
