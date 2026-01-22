@@ -107,7 +107,7 @@ def build_prompt(product: Dict[str, Any]) -> str:
     tagline = product.get('tagline', '')
     hook = product.get('emotional_hook', '')
     
-    return f """Cinematic luxury commercial for "{name}". 
+    return f"""Cinematic luxury commercial for "{name}". 
 {hook}. {tagline}. 
 
 Premium product showcase in elegant dark studio with dramatic spotlight. 
