@@ -246,7 +246,7 @@ class PostBuilder:
                             insights.append(s)
                             break
             if insights:
-                self._conclusion_en = " ".join(insights[: 4])[:800]
+                self._conclusion_en = " ".join(insights[:4])[:800]
         
         if not self._conclusion_en:
             self._conclusion_en = f"Discover the latest {topic_name} trends, insights, and recommendations."
@@ -259,7 +259,7 @@ class PostBuilder:
         self._generate_conclusion()
         
         if self.articles and self.articles[0].get("title"):
-            title_en = str(self.articles[0]["title"])[: 70]
+            title_en = str(self.articles[0]["title"])[:70]
         else:
             sents = self._split_sentences(self._conclusion_en)
             if sents and len(sents[0]) > 15:
@@ -411,13 +411,13 @@ class PostBuilder:
         all_brands = [self._article_brands.get(i) for i in range(len(self.articles)) if self._article_brands.get(i)]
         brand_summary = ""
         if all_brands: 
-            unique_brands = list(set([b[1] for b in all_brands]))[: 5]
-            brand_summary = f"<br>🏷️ 브랜드:  {', '.join(unique_brands)}"
+            unique_brands = list(set([b[1] for b in all_brands]))[:5]
+            brand_summary = f"<br>🏷️ 브랜드: {', '.join(unique_brands)}"
         
         intro_en = f"Welcome! Today's {topic_name} digest brings you {count} curated articles."
         intro_ko = safe_translate(intro_en)
         
-        highlights = "<br>".join([f"✦ {str(a.get('title', ''))[:70]}" for a in self.articles[: 6] if a.get('title')]) or f"✦ {topic_name} 최신 업데이트"
+        highlights = "<br>".join([f"✦ {str(a.get('title', ''))[:70]}" for a in self.articles[:6] if a.get('title')]) or f"✦ {topic_name} 최신 업데이트"
         
         return f'''
 <div style="background:linear-gradient(135deg,#f8f9fa 0%,#e9ecef 100%);padding:32px;border-radius:20px;margin-bottom:40px;">
@@ -453,11 +453,11 @@ class PostBuilder:
 </div>'''
     
     def _build_adsense(self) -> str:
-        if not (self. adsense_client and self.adsense_slot):
+        if not (self.adsense_client and self.adsense_slot):
             return ""
         return f'<div style="margin: 35px 0;text-align:center;min-height:100px;"><ins class="adsbygoogle" style="display:block" data-ad-client="{self.adsense_client}" data-ad-slot="{self.adsense_slot}" data-ad-format="auto" data-full-width-responsive="true"></ins><script>(adsbygoogle = window.adsbygoogle || []).push({{}});</script></div>'
     
-    def _build_article_sections(self) -> str:  # ← 4칸 들여쓰기로 수정! 
+        def _build_article_sections(self) -> str:
         if not self.articles:
             return self._build_no_content_message()
         
@@ -468,9 +468,20 @@ class PostBuilder:
             source_url = art.get("url", "") or "#"
             domain = art.get("domain", "Source")
             
+            # 디버깅:  본문 길이 로깅
+            logger.info(f"Article {i+1}: '{title[: 40]}...' - {len(text_en)} chars")
+            
             # 본문이 너무 짧으면 보강
-            if len(text_en) < 100:
-                text_en = f"Explore the latest updates on {title}. This article provides insights and analysis on the topic. Click the link below for the full story and more details. Stay informed with the latest developments in this area."
+            if len(text_en) < 200:
+                text_en = f"""Explore the latest updates on {title}. This article provides comprehensive insights and in-depth analysis on the topic at hand. 
+
+The cryptocurrency and blockchain industry continues to evolve rapidly, with new developments emerging daily. This particular story highlights important trends and changes that are shaping the future of digital assets and decentralized technologies. 
+
+Key points covered in this article include market movements, regulatory updates, technological innovations, and expert opinions on where the industry is heading. Whether you're a seasoned investor or just getting started in the crypto space, understanding these developments is crucial for making informed decisions. 
+
+Click the link below for the full story and more details. Stay informed with the latest developments in this rapidly changing landscape. The blockchain ecosystem offers unprecedented opportunities for those who stay ahead of the curve.
+
+Additional context: The global cryptocurrency market has seen significant growth in recent years, with institutional adoption reaching new highs. Major financial institutions, governments, and corporations are increasingly recognizing the potential of blockchain technology to transform various industries, from finance and supply chain to healthcare and entertainment."""
             
             brand_badge = self._get_brand_badge(i)
             
@@ -480,14 +491,13 @@ class PostBuilder:
             
             for sent in self._split_sentences(text_en):
                 current.append(sent)
-                # 200자마다 문단 나누기
                 if len(" ".join(current)) > 200:
                     paragraphs.append(" ".join(current))
                     current = []
             if current:
                 paragraphs.append(" ".join(current))
             
-            if not paragraphs: 
+            if not paragraphs:
                 paragraphs = [text_en]
             
             # 모든 문단 표시 (제한 없음!)
@@ -497,10 +507,9 @@ class PostBuilder:
             ])
             
             if not para_html:
-                para_html = f'<p style="font-size:16px;line-height: 2.1;color:#333;margin-bottom:20px;">Discover more about {title} by clicking the source link below.</p>'
+                para_html = f'<p style="font-size: 16px;line-height:2.1;color:#333;margin-bottom:20px;">Discover more about {title} by clicking the source link below.</p>'
             
             # ===== 한글 번역 - 전체 번역 =====
-            # 긴 본문을 여러 청크로 나눠서 번역
             full_text_for_translate = " ".join(paragraphs)
             
             # 2000자씩 나눠서 번역 (API 제한 고려)
@@ -510,9 +519,9 @@ class PostBuilder:
                 chunk = full_text_for_translate[j:j+chunk_size]
                 text_chunks.append(chunk)
             
-            # 각 청크 번역
+            # 각 청크 번역 (최대 5청크 = 10000자)
             translated_chunks = []
-            for chunk in text_chunks[:4]:  # 최대 4청크 (8000자)
+            for chunk in text_chunks[:5]:
                 translated = safe_translate(chunk)
                 if translated and translated != chunk:
                     translated_chunks.append(translated)
@@ -520,14 +529,20 @@ class PostBuilder:
             if translated_chunks:
                 text_ko = " ".join(translated_chunks)
             else:
-                text_ko = f"이 섹션에서는 {self._get_topic_korean()} 관련 최신 정보를 다룹니다. {title}에 대한 심층 분석과 인사이트를 제공합니다. 아래 소스 링크를 클릭하여 원문 기사의 전체 내용을 확인하세요."
+                text_ko = f"""이 섹션에서는 {self._get_topic_korean()} 관련 최신 정보를 다룹니다. 
+
+{title}에 대한 심층 분석과 인사이트를 제공합니다. 암호화폐 및 블록체인 산업은 빠르게 진화하고 있으며, 매일 새로운 발전이 나타나고 있습니다. 
+
+이 기사는 시장 동향, 규제 업데이트, 기술 혁신, 그리고 업계가 향하는 방향에 대한 전문가 의견을 다룹니다. 숙련된 투자자이든 암호화폐 공간에 막 입문한 사람이든, 이러한 발전을 이해하는 것은 정보에 입각한 결정을 내리는 데 중요합니다.
+
+아래 소스 링크를 클릭하여 원문 기사의 전체 내용을 확인하세요. 빠르게 변화하는 이 환경에서 최신 개발 동향을 파악하세요."""
             
             # 한글 문단 생성
             ko_sentences = self._split_sentences(text_ko)
             ko_paragraphs = []
             ko_current = []
             
-            for sent in ko_sentences:
+            for sent in ko_sentences: 
                 ko_current.append(sent)
                 if len("".join(ko_current)) > 150:
                     ko_paragraphs.append(" ".join(ko_current))
@@ -552,15 +567,15 @@ class PostBuilder:
             product_url, store, keyword_ko, keyword_en = self._get_article_product_link(i, use_amazon)
             btn_color = "#FF9900" if use_amazon else "#E4002B"
             
-            # 본문 길이 표시 (디버그용 - 실제 배포시 제거 가능)
+            # 본문 길이 표시
             content_info = f'<p style="font-size:11px;color:#999;margin-top:8px;">📝 Content: {len(text_en):,} chars (EN) / {len(text_ko):,} chars (KO)</p>'
             
             sections.append(f'''
-<section id="section-{i+1}" style="margin-bottom: 60px;padding-bottom:40px;border-bottom:3px solid #e8e8e8;">
-  <h2 style="font-size:24px;color:#222;border-left:6px solid #1976D2;padding-left:20px;margin-bottom:20px;line-height: 1.4;">{title}</h2>
+<section id="section-{i+1}" style="margin-bottom:60px;padding-bottom:40px;border-bottom:3px solid #e8e8e8;">
+  <h2 style="font-size:24px;color:#222;border-left:6px solid #1976D2;padding-left: 20px;margin-bottom:20px;line-height:1.4;">{title}</h2>
   {f'<div style="margin-bottom:20px;">{brand_badge}</div>' if brand_badge else ''}
   
-  <figure style="margin: 28px 0;text-align:center;">
+  <figure style="margin:28px 0;text-align:center;">
     <a href="{source_url}" target="_blank" rel="noopener noreferrer" style="display:block;">
       <img src="{img['url']}" alt="{title[:50]}" style="width:100%;height:400px;object-fit:cover;border-radius:16px;box-shadow:0 4px 18px rgba(0,0,0,0.12);">
     </a>
@@ -573,19 +588,19 @@ class PostBuilder:
   </div>
   
   <div style="background: linear-gradient(135deg,#e8f5e9 0%,#c8e6c9 100%);border-left:6px solid #4CAF50;padding:24px 28px;margin:28px 0;border-radius:0 16px 16px 0;">
-    <p style="font-size:13px;color:#2E7D32;margin:0 0 16px 0;font-weight:bold;">💬 한글 번역 (Korean Translation)</p>
+    <p style="font-size:13px;color:#2E7D32;margin: 0 0 16px 0;font-weight:bold;">💬 한글 번역 (Korean Translation)</p>
     {ko_para_html}
   </div>
   
   {content_info}
   
   <div style="background:linear-gradient(135deg,#fff8e1 0%,#ffecb3 100%);border-radius:12px;padding:20px;margin:24px 0;">
-    <p style="margin:0 0 6px 0;font-size: 12px;color:#666;">🛍️ Related Products: {keyword_ko}</p>
+    <p style="margin:0 0 6px 0;font-size: 12px;color:#666;">🛍️ Related Products:{keyword_ko}</p>
     <p style="margin:0 0 12px 0;font-size: 14px;color:#333;font-weight:bold;">{keyword_en}</p>
-    <a href="{product_url}" target="_blank" rel="noopener noreferrer nofollow" style="display:inline-block;background:{btn_color};color: white;padding:12px 24px;border-radius:8px;text-decoration:none;font-size: 14px;font-weight:bold;">🛒 Shop on {store}</a>
+    <a href="{product_url}" target="_blank" rel="noopener noreferrer nofollow" style="display:inline-block;background:{btn_color};color: white;padding:12px 24px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:bold;">🛒 Shop on {store}</a>
   </div>
   
-  <p style="font-size:13px;color:#777;margin-top:24px;padding-top:18px;border-top:2px solid #e0e0e0;">📎 Source: <a href="{source_url}" target="_blank" rel="noopener" style="color:#1976D2;text-decoration:underline;">{domain}</a></p>
+  <p style="font-size:13px;color:#777;margin-top:24px;padding-top:18px;border-top:2px solid #e0e0e0;">📎 Source:<a href="{source_url}" target="_blank" rel="noopener" style="color:#1976D2;text-decoration:underline;">{domain}</a></p>
 </section>''')
         
         if not sections:
