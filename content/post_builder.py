@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-포스트 빌더 - 완성본
+포스트 빌더 - 완성본 (들여쓰기 수정)
 """
 import os
 import random
@@ -31,7 +31,7 @@ TOPIC_COUPANG_KEYWORDS = {
     "fashion": "패션",
     "book": "베스트셀러 도서",
     "music": "음악 앨범",
-    "movie": "영화 굿즈",
+    "movie":  "영화 굿즈",
     "blockchain": "비트코인 투자",
     "economy": "재테크 경제",
     "it-tech": "IT 가젯",
@@ -66,120 +66,6 @@ class PostBuilder:
         
         self._collect_article_images()
         self._analyze_articles()
-
-    # PostBuilder 클래스 내에 추가
-
-def _build_movie_section(self) -> str:
-    """내 영화 리스트 섹션"""
-    topic_key = self.topic.lower().replace(" ", "-")
-    if "movie" not in topic_key and "film" not in topic_key: 
-        return ""
-    
-    try:
-        from config.my_movies import get_random_movies, get_movie_with_details, get_movie_count
-        movies = get_random_movies(6)
-        total = get_movie_count()
-    except Exception as e:
-        logger.warning(f"Failed to load movies: {e}")
-        return ""
-    
-    if not movies:
-        return ""
-    
-    cards = []
-    for movie in movies:
-        title = movie.get("title", "")
-        year = movie.get("year", "")
-        rating = movie.get("rating", 0)
-        poster = movie.get("poster") or self._get_ai_image(0)
-        overview = movie.get("overview", "")[:150]
-        tmdb_url = movie.get("tmdb_url", "#")
-        
-        # 별점 표시
-        stars = "⭐" * int(rating / 2) if rating else ""
-        
-        cards.append(f'''
-<div style="border: 1px solid #e0e0e0;border-radius:16px;overflow:hidden;flex:1;min-width:280px;max-width:350px;background: white;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
-  <a href="{tmdb_url}" target="_blank" rel="noopener noreferrer" style="display:block;">
-    <img src="{poster}" alt="{title}" style="width:100%;height:400px;object-fit:cover;">
-  </a>
-  <div style="padding:16px;">
-    <h3 style="margin:0 0 6px 0;font-size: 17px;color:#333;">{title}</h3>
-    <p style="margin:0 0 8px 0;font-size: 13px;color:#888;">📅 {year} {stars} {rating:.1f}/10</p>
-    <p style="margin:0 0 12px 0;font-size: 14px;color:#555;line-height:1.5;">{overview}...</p>
-    <a href="{tmdb_url}" target="_blank" rel="noopener noreferrer"
-       style="display:block;text-align:center;background:#E50914;color: white;padding:10px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:bold;">
-      🎬 자세히 보기
-    </a>
-  </div>
-</div>''')
-    
-    return f'''
-<section style="margin:50px 0;padding:32px;background: linear-gradient(135deg,#1a1a2e 0%,#16213e 100%);border-radius:20px;">
-  <h2 style="font-size:24px;text-align:center;margin-bottom:8px;color:#fff;">🎬 My Movie List</h2>
-  <p style="text-align:center;color:#ccc;margin-bottom:8px;font-size:18px;">내가 본 영화</p>
-  <p style="text-align:center;color:#888;margin-bottom:28px;font-size:14px;">
-    총 {total}개 영화 중 랜덤 추천 | Random picks from {total} movies
-  </p>
-  <div style="display:flex;flex-wrap:wrap;gap:20px;justify-content:center;">
-    {"".join(cards)}
-  </div>
-</section>'''
-
-
-def _build_music_section(self) -> str:
-    """내 음악 리스트 섹션"""
-    topic_key = self.topic.lower().replace(" ", "-")
-    if "music" not in topic_key and "song" not in topic_key:
-        return ""
-    
-    try:
-        from config.my_music import get_random_tracks, get_track_count
-        tracks = get_random_tracks(6)
-        total = get_track_count()
-    except Exception as e:
-        logger.warning(f"Failed to load music: {e}")
-        return ""
-    
-    if not tracks:
-        return ""
-    
-    cards = []
-    for track in tracks:
-        title = track.get("title", "")[:50]
-        artist = track.get("artist", "") or track.get("channel", "")
-        thumbnail = track.get("thumbnail") or self._get_ai_image(0)
-        url = track.get("url", "#")
-        embed_url = track.get("embed_url", "")
-        
-        cards.append(f'''
-<div style="border:1px solid #e0e0e0;border-radius:16px;overflow:hidden;flex:1;min-width: 300px;max-width:400px;background:white;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
-  <div style="position:relative;padding-bottom:56.25%;height:0;overflow:hidden;">
-    <iframe src="{embed_url}" style="position:absolute;top:0;left:0;width:100%;height:100%;border:0;" 
-            allow="accelerometer;autoplay;clipboard-write;encrypted-media;gyroscope;picture-in-picture" 
-            allowfullscreen loading="lazy"></iframe>
-  </div>
-  <div style="padding:16px;">
-    <h3 style="margin:0 0 6px 0;font-size:16px;color:#333;line-height:1.4;">{title}</h3>
-    <p style="margin:0 0 12px 0;font-size: 13px;color:#888;">🎤 {artist}</p>
-    <a href="{url}" target="_blank" rel="noopener noreferrer"
-       style="display:block;text-align:center;background:#FF0000;color:white;padding: 10px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:bold;">
-      ▶️ YouTube에서 보기
-    </a>
-  </div>
-</div>''')
-    
-    return f'''
-<section style="margin:50px 0;padding:32px;background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);border-radius:20px;">
-  <h2 style="font-size:24px;text-align: center;margin-bottom:8px;color:#fff;">🎵 My Playlist</h2>
-  <p style="text-align:center;color:#ddd;margin-bottom:8px;font-size:18px;">내 플레이리스트</p>
-  <p style="text-align:center;color:#bbb;margin-bottom:28px;font-size:14px;">
-    총 {total}곡 중 랜덤 추천 | Random picks from {total} tracks
-  </p>
-  <div style="display:flex;flex-wrap:wrap;gap:20px;justify-content:center;">
-    {"".join(cards)}
-  </div>
-</section>'''
     
     def _analyze_articles(self):
         try:
@@ -197,7 +83,7 @@ def _build_music_section(self) -> str:
                     self._article_brands[i] = brands[0]
                 
                 product_ko, gender = extract_detailed_product(self.topic, text)
-                if product_ko:
+                if product_ko: 
                     self._article_products[i] = product_ko
                 
                 detected_gender = detect_gender_from_text(text)
@@ -238,7 +124,7 @@ def _build_music_section(self) -> str:
         if use_amazon:
             url = f"https://www.amazon.com/s?k={quote_plus(keyword_en)}"
             return url, "Amazon", keyword_ko, keyword_en
-        else:
+        else: 
             url = f"https://www.coupang.com/np/search?q={quote_plus(keyword_ko)}"
             return url, "쿠팡", keyword_ko, keyword_en
     
@@ -248,7 +134,7 @@ def _build_music_section(self) -> str:
         topic_key = self.topic.lower().replace(" ", "-")
         if topic_key in TOPIC_COUPANG_KEYWORDS: 
             self._topic_ko = TOPIC_COUPANG_KEYWORDS[topic_key]
-        else: 
+        else:
             self._topic_ko = safe_translate(self.topic.replace("-", " ").title())
         return self._topic_ko
     
@@ -260,7 +146,7 @@ def _build_music_section(self) -> str:
                 if not self.featured_image:
                     self.featured_image = art["og_image"]
             for img in art.get("images", []):
-                if str(img).startswith("http") and img not in images:
+                if img and str(img).startswith("http") and img not in images:
                     images.append(img)
                     if not self.featured_image:
                         self.featured_image = img
@@ -299,7 +185,7 @@ def _build_music_section(self) -> str:
         color = hashlib.md5(f"ai{idx}".encode()).hexdigest()[:6]
         return f"https://via.placeholder.com/800x450/{color}/FFFFFF?text=AI"
     
-    def _get_product_link(self, keyword: str, use_amazon: bool = False) -> Tuple[str, str]:
+    def _get_product_link(self, keyword: str, use_amazon: bool = False) -> Tuple[str, str]: 
         if use_amazon:
             return f"https://www.amazon.com/s?k={quote_plus(keyword or self.topic)}", "Amazon"
         kw_ko = TOPIC_COUPANG_KEYWORDS.get(self.topic.lower().replace(" ", "-"), self._get_topic_korean())
@@ -351,7 +237,7 @@ def _build_music_section(self) -> str:
         self._generate_conclusion()
         
         if self.articles and self.articles[0].get("title"):
-            title_en = str(self.articles[0]["title"])[:70]
+            title_en = str(self.articles[0]["title"])[: 70]
         else:
             sents = self._split_sentences(self._conclusion_en)
             if sents and len(sents[0]) > 15:
@@ -372,7 +258,7 @@ def _build_music_section(self) -> str:
         
         if brand_info:
             _, brand_ko, _ = brand_info
-            badges.append(f'<span style="background:#1a1a2e;color:#fff;padding: 4px 10px;border-radius:6px;font-size:12px;margin-right:6px;">🏷️ {brand_ko}</span>')
+            badges.append(f'<span style="background:#1a1a2e;color:#fff;padding:4px 10px;border-radius:6px;font-size:12px;margin-right:6px;">🏷️ {brand_ko}</span>')
         
         if product:
             badges.append(f'<span style="background:#fff3e0;color:#e65100;padding:4px 10px;border-radius:6px;font-size:12px;margin-right:6px;">📦 {product}</span>')
@@ -381,6 +267,100 @@ def _build_music_section(self) -> str:
             badges.append(f'<span style="background:#e3f2fd;color:#1565c0;padding:4px 10px;border-radius:6px;font-size:12px;">{gender_label}</span>')
         
         return "".join(badges)
+    
+    def _build_movie_section(self) -> str:
+        """내 영화 리스트 섹션"""
+        topic_key = self.topic.lower().replace(" ", "-")
+        if "movie" not in topic_key and "film" not in topic_key: 
+            return ""
+        
+        try:
+            from config.my_movies import get_random_movies, get_movie_count
+            movies = get_random_movies(6)
+            total = get_movie_count()
+        except Exception as e:
+            logger.warning(f"Failed to load movies: {e}")
+            return ""
+        
+        if not movies:
+            return ""
+        
+        cards = []
+        for movie in movies:
+            title = movie.get("title", "")
+            year = movie.get("year", "")
+            rating = movie.get("rating", 0)
+            poster = movie.get("poster") or self._get_ai_image(0)
+            overview = movie.get("overview", "")[:150]
+            tmdb_url = movie.get("tmdb_url", "#")
+            
+            stars = "⭐" * int(rating / 2) if rating else ""
+            
+            cards.append(f'''
+<div style="border: 1px solid #e0e0e0;border-radius:16px;overflow:hidden;flex:1;min-width:280px;max-width:350px;background: white;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
+  <a href="{tmdb_url}" target="_blank" rel="noopener noreferrer" style="display:block;">
+    <img src="{poster}" alt="{title}" style="width: 100%;height:400px;object-fit:cover;">
+  </a>
+  <div style="padding:16px;">
+    <h3 style="margin:0 0 6px 0;font-size:17px;color:#333;">{title}</h3>
+    <p style="margin:0 0 8px 0;font-size: 13px;color:#888;">📅 {year} {stars} {rating:.1f}/10</p>
+    <p style="margin:0 0 12px 0;font-size: 14px;color:#555;line-height:1.5;">{overview}...</p>
+    <a href="{tmdb_url}" target="_blank" rel="noopener noreferrer" style="display: block;text-align:center;background:#E50914;color:white;padding: 10px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:bold;">🎬 자세히 보기</a>
+  </div>
+</div>''')
+        
+        return f'''
+<section style="margin: 50px 0;padding:32px;background: linear-gradient(135deg,#1a1a2e 0%,#16213e 100%);border-radius:20px;">
+  <h2 style="font-size:24px;text-align:center;margin-bottom:8px;color:#fff;">🎬 My Movie List</h2>
+  <p style="text-align:center;color:#ccc;margin-bottom:8px;font-size:18px;">내가 본 영화</p>
+  <p style="text-align:center;color:#888;margin-bottom:28px;font-size:14px;">총 {total}개 영화 중 랜덤 추천</p>
+  <div style="display:flex;flex-wrap:wrap;gap:20px;justify-content:center;">{"".join(cards)}</div>
+</section>'''
+    
+    def _build_music_section(self) -> str:
+        """내 음악 리스트 섹션"""
+        topic_key = self.topic.lower().replace(" ", "-")
+        if "music" not in topic_key and "song" not in topic_key:
+            return ""
+        
+        try:
+            from config.my_music import get_random_tracks, get_track_count
+            tracks = get_random_tracks(6)
+            total = get_track_count()
+        except Exception as e:
+            logger.warning(f"Failed to load music: {e}")
+            return ""
+        
+        if not tracks:
+            return ""
+        
+        cards = []
+        for track in tracks: 
+            title = track.get("title", "")[:50]
+            artist = track.get("artist", "") or track.get("channel", "")
+            thumbnail = track.get("thumbnail") or self._get_ai_image(0)
+            url = track.get("url", "#")
+            embed_url = track.get("embed_url", "")
+            
+            cards.append(f'''
+<div style="border:1px solid #e0e0e0;border-radius:16px;overflow:hidden;flex:1;min-width:300px;max-width:400px;background:white;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
+  <div style="position:relative;padding-bottom:56.25%;height:0;overflow:hidden;">
+    <iframe src="{embed_url}" style="position:absolute;top:0;left:0;width:100%;height:100%;border:0;" allow="accelerometer;autoplay;clipboard-write;encrypted-media;gyroscope;picture-in-picture" allowfullscreen loading="lazy"></iframe>
+  </div>
+  <div style="padding:16px;">
+    <h3 style="margin:0 0 6px 0;font-size:16px;color:#333;line-height:1.4;">{title}</h3>
+    <p style="margin:0 0 12px 0;font-size: 13px;color:#888;">🎤 {artist}</p>
+    <a href="{url}" target="_blank" rel="noopener noreferrer" style="display:block;text-align:center;background:#FF0000;color:white;padding: 10px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:bold;">▶️ YouTube에서 보기</a>
+  </div>
+</div>''')
+        
+        return f'''
+<section style="margin:50px 0;padding:32px;background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);border-radius:20px;">
+  <h2 style="font-size:24px;text-align: center;margin-bottom:8px;color:#fff;">🎵 My Playlist</h2>
+  <p style="text-align:center;color:#ddd;margin-bottom:8px;font-size:18px;">내 플레이리스트</p>
+  <p style="text-align:center;color:#bbb;margin-bottom:28px;font-size:14px;">총 {total}곡 중 랜덤 추천</p>
+  <div style="display:flex;flex-wrap:wrap;gap: 20px;justify-content:center;">{"".join(cards)}</div>
+</section>'''
     
     def _build_hero_section(self) -> str:
         img = self._get_article_image(0, 0)
@@ -391,13 +371,13 @@ def _build_music_section(self) -> str:
         
         return f'''
 <div style="position:relative;margin-bottom:35px;">
-  <a href="{source_url}" target="_blank" rel="noopener noreferrer" style="display:block;">
-    <img src="{img['url']}" alt="{topic_name}" style="width:100%;height: 500px;object-fit:cover;border-radius:20px;box-shadow: 0 6px 25px rgba(0,0,0,0.15);">
+  <a href="{source_url}" target="_blank" rel="noopener noreferrer" style="display: block;">
+    <img src="{img['url']}" alt="{topic_name}" style="width:100%;height:500px;object-fit:cover;border-radius:20px;box-shadow:0 6px 25px rgba(0,0,0,0.15);">
   </a>
-  <div style="position:absolute;bottom:30px;left:30px;background: rgba(0,0,0,0.85);color:white;padding:22px 32px;border-radius:14px;max-width:85%;">
+  <div style="position:absolute;bottom:30px;left:30px;background:rgba(0,0,0,0.85);color:white;padding:22px 32px;border-radius:14px;max-width:85%;">
     {f'<div style="margin-bottom:12px;">{brand_badge}</div>' if brand_badge else ''}
     <h1 style="margin:0;font-size:30px;line-height:1.3;">{topic_name}</h1>
-    <p style="margin:10px 0 0 0;font-size: 17px;opacity:0.9;">{topic_ko}</p>
+    <p style="margin: 10px 0 0 0;font-size:17px;opacity:0.9;">{topic_ko}</p>
   </div>
 </div>'''
     
@@ -412,16 +392,16 @@ def _build_music_section(self) -> str:
             unique_brands = list(set([b[1] for b in all_brands]))[: 5]
             brand_summary = f"<br>🏷️ 브랜드:  {', '.join(unique_brands)}"
         
-        intro_en = f"Welcome! Today's {topic_name} digest brings you {count} curated articles."
+        intro_en = f"Welcome!  Today's {topic_name} digest brings you {count} curated articles."
         intro_ko = safe_translate(intro_en)
         
         highlights = "<br>".join([f"✦ {str(a.get('title', ''))[:70]}" for a in self.articles[: 6] if a.get('title')]) or f"✦ {topic_name} 최신 업데이트"
         
         return f'''
-<div style="background: linear-gradient(135deg,#f8f9fa 0%,#e9ecef 100%);padding:32px;border-radius:20px;margin-bottom:40px;">
+<div style="background:linear-gradient(135deg,#f8f9fa 0%,#e9ecef 100%);padding:32px;border-radius:20px;margin-bottom:40px;">
   <h2 style="margin-top:0;color:#222;font-size:26px;margin-bottom:24px;">📌 {topic_name} Daily Digest</h2>
   <div style="background:white;padding:22px;border-radius:14px;margin-bottom:20px;">
-    <p style="font-size:16px;line-height:2. 0;color:#333;margin: 0;">{intro_en}</p>
+    <p style="font-size:16px;line-height:2.0;color:#333;margin: 0;">{intro_en}</p>
   </div>
   <div style="background:linear-gradient(135deg,#e3f2fd 0%,#bbdefb 100%);padding:20px 24px;border-radius:12px;border-left:5px solid #1976D2;margin-bottom:20px;">
     <p style="font-size:15px;line-height:1.9;color:#333;margin:0;">💬 {intro_ko}</p>
@@ -436,7 +416,7 @@ def _build_music_section(self) -> str:
         if len(self.articles) < 3:
             return ""
         items = []
-        for i, a in enumerate(self.articles[: 12]):
+        for i, a in enumerate(self.articles[:12]):
             if a.get("title"):
                 badge = self._get_brand_badge(i)
                 items.append(f'<li style="margin-bottom:12px;"><a href="#section-{i+1}" style="color:#1976D2;text-decoration:underline;font-size:15px;">{str(a.get("title", ""))[:60]}</a> {badge}</li>')
@@ -447,7 +427,7 @@ def _build_music_section(self) -> str:
         return f'''
 <div style="background:#fafafa;padding:26px;border-radius:16px;margin-bottom:40px;border-left:6px solid #1976D2;">
   <h3 style="margin-top:0;font-size:20px;color:#333;">📋 Table of Contents</h3>
-  <ol style="margin: 0;padding-left:24px;line-height:1.8;">{"".join(items)}</ol>
+  <ol style="margin:0;padding-left:24px;line-height:1.8;">{"".join(items)}</ol>
 </div>'''
     
     def _build_adsense(self) -> str:
@@ -466,7 +446,6 @@ def _build_music_section(self) -> str:
             source_url = art.get("url", "") or "#"
             domain = art.get("domain", "Source")
             
-            # 텍스트가 너무 짧아도 섹션 생성 (최소 20자)
             if len(text_en) < 20:
                 text_en = f"Explore the latest updates on {title}. Click the link below for more details."
             
@@ -488,11 +467,11 @@ def _build_music_section(self) -> str:
             para_html = "".join([f'<p style="font-size:16px;line-height:2.1;color:#333;margin-bottom:20px;text-align:justify;">{p}</p>' for p in paragraphs[: 10] if len(p) > 10])
             
             if not para_html:
-                para_html = f'<p style="font-size:16px;line-height:2.1;color:#333;margin-bottom: 20px;">Discover more about {title} by clicking the source link below.</p>'
+                para_html = f'<p style="font-size:16px;line-height: 2.1;color:#333;margin-bottom:20px;">Discover more about {title} by clicking the source link below.</p>'
             
             text_ko = safe_translate(" ".join(paragraphs[: 6]))
             if not text_ko or text_ko == " ".join(paragraphs[:6]):
-                text_ko = f"이 섹션에서는 {self._get_topic_korean()} 관련 최신 정보를 다룹니다.  아래 소스 링크를 클릭하여 더 자세한 내용을 확인하세요."
+                text_ko = f"이 섹션에서는 {self._get_topic_korean()} 관련 최신 정보를 다룹니다. 아래 소스 링크를 클릭하여 더 자세한 내용을 확인하세요."
             
             ko_para_html = "".join([f'<p style="font-size:15px;line-height:2.0;color:#333;margin-bottom:18px;">{p}</p>' for p in self._split_sentences(text_ko)[:8] if len(p) > 10])
             
@@ -507,11 +486,11 @@ def _build_music_section(self) -> str:
             
             sections.append(f'''
 <section id="section-{i+1}" style="margin-bottom:60px;padding-bottom:40px;border-bottom:3px solid #e8e8e8;">
-  <h2 style="font-size:24px;color:#222;border-left:6px solid #1976D2;padding-left: 20px;margin-bottom:20px;line-height:1.4;">{title}</h2>
+  <h2 style="font-size:24px;color:#222;border-left:6px solid #1976D2;padding-left:20px;margin-bottom:20px;line-height:1.4;">{title}</h2>
   {f'<div style="margin-bottom:20px;">{brand_badge}</div>' if brand_badge else ''}
   
   <figure style="margin: 28px 0;text-align: center;">
-    <a href="{source_url}" target="_blank" rel="noopener noreferrer" style="display: block;">
+    <a href="{source_url}" target="_blank" rel="noopener noreferrer" style="display:block;">
       <img src="{img['url']}" alt="{title[: 50]}" style="width:100%;height:400px;object-fit:cover;border-radius:16px;box-shadow:0 4px 18px rgba(0,0,0,0.12);">
     </a>
     <figcaption style="text-align:center;font-size:13px;color:#666;margin-top:12px;">📎 Click to read at {domain}</figcaption>
@@ -530,7 +509,7 @@ def _build_music_section(self) -> str:
   <div style="background:linear-gradient(135deg,#fff8e1 0%,#ffecb3 100%);border-radius:12px;padding:20px;margin:24px 0;">
     <p style="margin:0 0 6px 0;font-size: 12px;color:#666;">🛍️ Shop:  {keyword_ko}</p>
     <p style="margin:0 0 12px 0;font-size: 14px;color:#333;font-weight:bold;">{keyword_en}</p>
-    <a href="{product_url}" target="_blank" rel="noopener noreferrer nofollow" style="display:inline-block;background:{btn_color};color:white;padding:12px 24px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:bold;">🛒 Shop on {store}</a>
+    <a href="{product_url}" target="_blank" rel="noopener noreferrer nofollow" style="display:inline-block;background:{btn_color};color: white;padding:12px 24px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:bold;">🛒 Shop on {store}</a>
   </div>
   
   <p style="font-size:13px;color:#777;margin-top:24px;padding-top:18px;border-top:2px solid #e0e0e0;">📎 Source: <a href="{source_url}" target="_blank" rel="noopener" style="color:#1976D2;text-decoration:underline;">{domain}</a></p>
@@ -546,20 +525,20 @@ def _build_music_section(self) -> str:
         topic_ko = self._get_topic_korean()
         
         ai_gallery = ""
-        if self.ai_images: 
+        if self.ai_images:
             imgs = "".join([
-                f'<div style="flex:1;min-width:280px;max-width:400px;margin: 10px;"><img src="{img}" alt="{topic_name} {i+1}" style="width:100%;height:220px;object-fit:cover;border-radius:14px;box-shadow:0 3px 12px rgba(0,0,0,0.15);" onerror="this.style.display=\'none\'"><p style="text-align:center;font-size:13px;color:#666;margin-top:10px;">🎨 {topic_name} #{i+1}</p></div>'
+                f'<div style="flex:1;min-width:280px;max-width:400px;margin:10px;"><img src="{img}" alt="{topic_name} {i+1}" style="width: 100%;height:220px;object-fit:cover;border-radius:14px;box-shadow:0 3px 12px rgba(0,0,0,0.15);" onerror="this.style.display=\'none\'"><p style="text-align:center;font-size:13px;color:#666;margin-top:10px;">🎨 {topic_name} #{i+1}</p></div>'
                 for i, img in enumerate(self.ai_images[: 6])
             ])
-            ai_gallery = f'<div style="margin: 35px 0;"><h3 style="text-align:center;color:#444;font-size:22px;margin-bottom:25px;">🎨 AI Generated Images</h3><div style="display:flex;flex-wrap:wrap;justify-content:center;gap:20px;">{imgs}</div></div>'
+            ai_gallery = f'<div style="margin:35px 0;"><h3 style="text-align:center;color:#444;font-size:22px;margin-bottom:25px;">🎨 AI Generated Images</h3><div style="display:flex;flex-wrap:wrap;justify-content:center;gap:20px;">{imgs}</div></div>'
         
         link_coupang, _ = self._get_product_link("", False)
         link_amazon, _ = self._get_product_link(topic_name, True)
         
         return f'''
-<section style="padding:50px 30px;background:linear-gradient(135deg,#f5f5f5 0%,#e8e8e8 100%);border-radius:20px;margin:40px 0;">
+<section style="padding:50px 30px;background:linear-gradient(135deg,#f5f5f5 0%,#e8e8e8 100%);border-radius:20px;margin: 40px 0;">
   <h2 style="text-align:center;color:#444;font-size:28px;margin-bottom:15px;">🔥 {topic_name}</h2>
-  <h3 style="text-align:center;color:#666;font-size:20px;margin-bottom:30px;">{topic_ko}</h3>
+  <h3 style="text-align: center;color:#666;font-size:20px;margin-bottom:30px;">{topic_ko}</h3>
   <p style="text-align:center;color:#666;font-size:16px;margin: 20px auto;max-width:600px;">
     We're curating the best {topic_name.lower()} content for you. Check out AI visuals and products below! 
   </p>
@@ -568,7 +547,7 @@ def _build_music_section(self) -> str:
   </p>
   {ai_gallery}
   <div style="text-align:center;margin-top:35px;">
-    <a href="{link_coupang}" target="_blank" rel="noopener noreferrer nofollow" style="display:inline-block;background:#E4002B;color: white;padding:16px 32px;border-radius:10px;text-decoration:none;margin:10px;font-size:16px;font-weight:bold;">🛒 쿠팡에서 보기</a>
+    <a href="{link_coupang}" target="_blank" rel="noopener noreferrer nofollow" style="display:inline-block;background:#E4002B;color:white;padding:16px 32px;border-radius:10px;text-decoration:none;margin:10px;font-size:16px;font-weight:bold;">🛒 쿠팡에서 보기</a>
     <a href="{link_amazon}" target="_blank" rel="noopener noreferrer nofollow" style="display:inline-block;background:#FF9900;color:white;padding:16px 32px;border-radius:10px;text-decoration:none;margin: 10px;font-size:16px;font-weight:bold;">🛒 Amazon</a>
   </div>
 </section>'''
@@ -591,7 +570,7 @@ def _build_music_section(self) -> str:
                 keyword_ko = topic_ko
                 keyword_en = topic_name
             
-            if keyword_ko in used_keywords: 
+            if keyword_ko in used_keywords:
                 keyword_ko = f"{topic_ko}"
                 keyword_en = f"{topic_name}"
             used_keywords.add(keyword_ko)
@@ -599,7 +578,7 @@ def _build_music_section(self) -> str:
             if use_amazon:
                 link = f"https://www.amazon.com/s?k={quote_plus(keyword_en)}"
                 store = "Amazon"
-            else: 
+            else:
                 link = f"https://www.coupang.com/np/search?q={quote_plus(keyword_ko)}"
                 store = "쿠팡"
             
@@ -607,20 +586,20 @@ def _build_music_section(self) -> str:
             btn_color = "#FF9900" if use_amazon else "#E4002B"
             
             cards.append(f'''
-<div style="border:1px solid #e0e0e0;border-radius:16px;padding:20px;flex:1;min-width:200px;max-width:260px;background: white;text-align:center;">
+<div style="border:1px solid #e0e0e0;border-radius:16px;padding:20px;flex:1;min-width:200px;max-width:260px;background:white;text-align:center;">
   <a href="{link}" target="_blank" rel="noopener noreferrer nofollow" style="display:block;">
     <img src="{img}" alt="{keyword_ko}" style="width:100%;height:160px;object-fit:cover;border-radius: 12px;margin-bottom:14px;">
   </a>
-  <p style="margin: 0 0 6px 0;font-size: 14px;font-weight:bold;color:#333;">{keyword_en[: 30]}</p>
-  <p style="margin:0 0 12px 0;font-size:13px;color:#666;">{keyword_ko[: 30]}</p>
-  <a href="{link}" target="_blank" rel="noopener noreferrer nofollow" style="display:inline-block;background:{btn_color};color:white;padding:10px 20px;border-radius:8px;text-decoration: none;font-size:13px;font-weight:bold;">🛒 {store}</a>
+  <p style="margin:0 0 6px 0;font-size: 14px;font-weight:bold;color:#333;">{keyword_en[:30]}</p>
+  <p style="margin:0 0 12px 0;font-size: 13px;color:#666;">{keyword_ko[:30]}</p>
+  <a href="{link}" target="_blank" rel="noopener noreferrer nofollow" style="display:inline-block;background:{btn_color};color:white;padding:10px 20px;border-radius:8px;text-decoration:none;font-size:13px;font-weight:bold;">🛒 {store}</a>
 </div>''')
         
         return f'''
 <section style="margin: 55px 0;padding:32px;background:linear-gradient(135deg,#e3f2fd 0%,#bbdefb 100%);border-radius:20px;">
   <h2 style="font-size:24px;text-align:center;margin-bottom:14px;color:#333;">🛍️ Recommended Products / 추천 제품</h2>
   <p style="text-align:center;color:#555;margin-bottom:26px;font-size:14px;">Shop on 쿠팡 & Amazon</p>
-  <div style="display:flex;flex-wrap:wrap;gap:20px;justify-content: center;">{"".join(cards)}</div>
+  <div style="display:flex;flex-wrap:wrap;gap:20px;justify-content:center;">{"".join(cards)}</div>
 </section>'''
     
     def _build_conclusion_section(self) -> str:
@@ -633,12 +612,12 @@ def _build_music_section(self) -> str:
 <section style="margin:55px 0;">
   <div style="background:linear-gradient(135deg,#1a1a2e 0%,#16213e 100%);color:white;padding:36px;border-radius:20px;margin-bottom:24px;">
     <h2 style="font-size:24px;margin-bottom:18px;">📌 Conclusion & Summary</h2>
-    <p style="font-size:14px;margin-bottom:18px;opacity:0.85;">Today:  {count} articles on {topic_name}</p>
-    <p style="font-size:16px;line-height:2.0;margin: 0;">{self._conclusion_en}</p>
+    <p style="font-size:14px;margin-bottom:18px;opacity:0.85;">Today: {count} articles on {topic_name}</p>
+    <p style="font-size:16px;line-height:2.0;margin:0;">{self._conclusion_en}</p>
   </div>
   <div style="background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);color:white;padding:36px;border-radius:20px;">
     <h2 style="font-size:24px;margin-bottom:18px;">📝 결론 및 요약</h2>
-    <p style="font-size:14px;margin-bottom: 18px;opacity:0.85;">오늘:  {topic_ko} {count}개 기사</p>
+    <p style="font-size:14px;margin-bottom:18px;opacity:0.85;">오늘: {topic_ko} {count}개 기사</p>
     <p style="font-size:16px;line-height:2.0;margin:0;">{self._conclusion_ko}</p>
   </div>
 </section>'''
@@ -673,8 +652,8 @@ def _build_music_section(self) -> str:
         parts = [
             self._build_hero_section(),
             self._build_intro(),
-            self._build_movie_section(),   # 👈 영화 섹션 추가
-            self._build_music_section(),   # 👈 음악 섹션 추가
+            self._build_movie_section(),
+            self._build_music_section(),
             self._build_toc(),
             self._build_adsense(),
             self._build_article_sections(),
@@ -692,7 +671,7 @@ def _build_music_section(self) -> str:
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="{topic_name} - {title_en[:100]}">
-  <meta property="og:title" content="{final_title[:60]}">
+  <meta property="og:title" content="{final_title[: 60]}">
   <meta property="og:description" content="{self._conclusion_en[:150]}">
   <meta property="og:image" content="{featured_img}">
   <meta property="og:type" content="article">
@@ -700,8 +679,8 @@ def _build_music_section(self) -> str:
   <meta name="twitter:image" content="{featured_img}">
   <title>{final_title}</title>
   <style>
-    *{{box-sizing:border-box}}body{{margin:0;padding:0}}img{{max-width:100%;height:auto}}a{{text-decoration:none}}
-    article{{max-width:1350px;width:100%;margin:0 auto;padding:30px 40px}}
+    *{{box-sizing: border-box}}body{{margin:0;padding:0}}img{{max-width:100%;height:auto}}a{{text-decoration:none}}
+    article{{max-width:1350px;width:100%;margin:0 auto;padding: 30px 40px}}
     @media(max-width:767px){{article{{padding:18px}}div[style*="display:flex"]{{flex-direction:column! important}}}}
   </style>
 </head>
