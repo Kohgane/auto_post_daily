@@ -119,36 +119,36 @@ class PostBuilder:
         return self._get_topic_korean(), self.topic.replace("-", " ").title()
     
     def _get_article_product_link(self, article_index: int, use_amazon: bool = False) -> Tuple[str, str, str, str]:
-    """기사 기반 상품 링크 - 다양한 검색어"""
-    keyword_ko, keyword_en = self._get_article_search_keywords(article_index)
-    
-    # 주제별 다양한 검색어 가져오기
-    try:
-        from config.topics import get_search_keywords_for_topic
-        topic_keywords = get_search_keywords_for_topic(self.topic)
-        if topic_keywords and article_index < len(topic_keywords):
-            # 기사 인덱스에 따라 다른 검색어 사용
-            keyword_ko = topic_keywords[article_index % len(topic_keywords)]
-            keyword_en = keyword_ko  # 한글 검색어 그대로 사용
-    except: 
-        pass
-    
-    if use_amazon:
-        # Amazon은 영문 검색어
-        amazon_keywords = {
-            "blockchain": ["bitcoin wallet", "crypto book", "hardware wallet", "ethereum guide"],
-            "fashion": ["designer bag", "sneakers", "perfume", "sunglasses"],
-            "movie": ["movie poster", "blu-ray", "film book", "home theater"],
-        }
-        topic_key = self.topic.lower().replace(" ", "-")
-        if topic_key in amazon_keywords and article_index < len(amazon_keywords[topic_key]):
-            keyword_en = amazon_keywords[topic_key][article_index % len(amazon_keywords[topic_key])]
+        """기사 기반 상품 링크 - 다양한 검색어"""
+        keyword_ko, keyword_en = self._get_article_search_keywords(article_index)
         
-        url = f"https://www.amazon.com/s?k={quote_plus(keyword_en)}"
-        return url, "Amazon", keyword_ko, keyword_en
-    else:
-        url = f"https://www.coupang.com/np/search?q={quote_plus(keyword_ko)}"
-        return url, "쿠팡", keyword_ko, keyword_en
+        # 주제별 다양한 검색어 가져오기
+        try:
+            from config.topics import get_search_keywords_for_topic
+            topic_keywords = get_search_keywords_for_topic(self.topic)
+            if topic_keywords and article_index < len(topic_keywords):
+                # 기사 인덱스에 따라 다른 검색어 사용
+                keyword_ko = topic_keywords[article_index % len(topic_keywords)]
+                keyword_en = keyword_ko  # 한글 검색어 그대로 사용
+        except:  
+            pass
+        
+        if use_amazon:
+            # Amazon은 영문 검색어
+            amazon_keywords = {
+                "blockchain": ["bitcoin wallet", "crypto book", "hardware wallet", "ethereum guide"],
+                "fashion": ["designer bag", "sneakers", "perfume", "sunglasses"],
+                "movie": ["movie poster", "blu-ray", "film book", "home theater"],
+            }
+            topic_key = self.topic.lower().replace(" ", "-")
+            if topic_key in amazon_keywords and article_index < len(amazon_keywords[topic_key]):
+                keyword_en = amazon_keywords[topic_key][article_index % len(amazon_keywords[topic_key])]
+            
+            url = f"https://www.amazon.com/s?k={quote_plus(keyword_en)}"
+            return url, "Amazon", keyword_ko, keyword_en
+        else: 
+            url = f"https://www.coupang.com/np/search?q={quote_plus(keyword_ko)}"
+            return url, "쿠팡", keyword_ko, keyword_en
     
     def _get_topic_korean(self) -> str:
         if self._topic_ko:
