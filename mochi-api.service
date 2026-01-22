@@ -1,0 +1,16 @@
+[Unit]
+Description=Mochi API Server
+After=network.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/mochi
+Environment="MOCHI_API_TOKEN=your-super-secret-token"
+Environment="CLOUDINARY_URL=cloudinary://xxx: yyy@zzz"
+ExecStart=/usr/bin/python3 mochi_api_server.py
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
