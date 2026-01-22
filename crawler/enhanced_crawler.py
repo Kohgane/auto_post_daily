@@ -429,30 +429,26 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
     
     topic_key = topic.lower().replace(" ", "-")
     
-    # 영화 주제면 TMDB에서 가져오기
-    if "movie" in topic_key or "film" in topic_key: 
-        try: 
+    # ===== 1. 영화 주제 - TMDB =====
+    if "movie" in topic_key or "film" in topic_key:  
+        try:  
             from config.my_movies import get_random_movies, get_movie_with_details
             movies = get_random_movies(8)
             
-            if not movies:
-                logger.warning("No movies found from TMDB, falling back to web crawl")
-            else:
+            if movies:
                 articles = []
-                for movie in movies: 
-                    details = get_movie_with_details(movie.get("id")) or movie
+                for movie in movies:  
+                    details = get_movie_with_details(movie. get("id")) or movie
                     
-                    # 본문 텍스트 풍부하게 생성
                     overview = details.get("overview", "") or movie.get("overview", "")
                     title = details.get("title", "") or movie.get("title", "")
                     year = details.get("year", "") or movie.get("year", "")
                     genres = details.get("genres_str", "")
                     director = details.get("director", "")
                     cast = details.get("cast_str", "")
-                    rating = details. get("rating", 0) or movie.get("rating", 0)
+                    rating = details.get("rating", 0) or movie.get("rating", 0)
                     runtime = details.get("runtime_str", "")
                     
-                    # 본문 구성
                     text_parts = []
                     if overview: 
                         text_parts.append(overview)
@@ -465,17 +461,14 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                     if cast: 
                         text_parts.append(f"Starring {cast}.")
                     if rating:
-                        text_parts.append(f"Rating:  {rating}/10.")
+                        text_parts.append(f"Rating: {rating}/10.")
                     if runtime:
                         text_parts.append(f"Runtime: {runtime}.")
                     
-                    full_text = " ".join(text_parts)
-                    
-                    # 텍스트가 여전히 짧으면 기본 텍스트 추가
+                    full_text = " ". join(text_parts)
                     if len(full_text) < 100:
-                        full_text += f" {title} is a must-watch film from {year}. Check out the details on TMDB."
+                        full_text += f"{title} is a must-watch film from {year}. Check out the details on TMDB."
                     
-                    # 설명 구성
                     desc_parts = [f"{title} ({year})"]
                     if genres:
                         desc_parts.append(genres)
@@ -484,21 +477,20 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                     if cast: 
                         desc_parts.append(f"Starring {cast}")
                     if rating:
-                        desc_parts.append(f"Rating:  {rating}/10")
+                        desc_parts.append(f"Rating: {rating}/10")
                     description = " - ".join(desc_parts)
                     
-                    # 이미지 수집
                     images = []
                     for img in [details.get("poster"), details.get("backdrop"), movie.get("poster"), movie.get("backdrop")]:
-                        if img and img.startswith("http") and img not in images: 
+                        if img and str(img).startswith("http") and img not in images: 
                             images.append(img)
                     
-                    articles.append({
+                    articles. append({
                         "url": details.get("tmdb_url", "") or f"https://www.themoviedb.org/movie/{movie.get('id')}",
                         "title": title,
-                        "text": full_text,
+                        "text":  full_text,
                         "description": description,
-                        "images":  images,
+                        "images": images,
                         "og_image": images[0] if images else "",
                         "domain": "themoviedb.org",
                     })
@@ -507,25 +499,22 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                     logger.info(f"[{topic}] Got {len(articles)} movies from TMDB")
                     _crawl_stats = {"source": "tmdb", "count": len(articles)}
                     return articles, []
-        except Exception as e: 
+        except Exception as e:  
             logger.warning(f"TMDB fetch failed: {e}")
             import traceback
             traceback.print_exc()
     
-    # 음악 주제면 YouTube에서 가져오기
-    if "music" in topic_key or "song" in topic_key:
-        try:
+    # ===== 2. 음악 주제 - YouTube =====
+    if "music" in topic_key or "song" in topic_key: 
+        try: 
             from config.my_music import get_random_tracks, get_track_with_details
             tracks = get_random_tracks(8)
             
-            if not tracks:
-                logger.warning("No tracks found from YouTube, falling back to web crawl")
-            else:
+            if tracks: 
                 articles = []
-                for track in tracks:
+                for track in tracks: 
                     details = get_track_with_details(track.get("video_id")) or track
                     
-                    # 본문 구성
                     title = details.get("title", "") or track.get("title", "")
                     artist = details.get("artist", "") or track.get("artist", "") or details.get("channel", "") or track.get("channel", "")
                     description_text = details.get("description", "") or track.get("description", "")
@@ -537,12 +526,11 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                     text_parts.append("Check out this track on YouTube for the full experience.")
                     
                     full_text = " ".join(text_parts)
-                    
                     if len(full_text) < 100:
                         full_text += f" {title} is a great track. Discover more music like this!"
                     
                     articles.append({
-                        "url": details.get("url", "") or track.get("url", ""),
+                        "url":  details.get("url", "") or track.get("url", ""),
                         "title": title,
                         "text": full_text,
                         "description": f"{artist} - {title}",
@@ -552,7 +540,7 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                         "embed_url": details.get("embed_url", "") or track.get("embed_url", ""),
                     })
                 
-                if articles: 
+                if articles:
                     logger.info(f"[{topic}] Got {len(articles)} tracks from YouTube")
                     _crawl_stats = {"source": "youtube", "count": len(articles)}
                     return articles, []
@@ -561,26 +549,28 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
             import traceback
             traceback.print_exc()
     
-    # 블록체인, 경제, IT-Tech는 RSS 우선 시도
-    if topic_key in ["blockchain", "economy", "it-tech"]: 
+    # ===== 3. 블록체인/경제/IT-Tech - RSS 피드 우선 =====
+    if topic_key in ["blockchain", "economy", "it-tech"]:
         try:
             from crawler.rss_crawler import crawl_rss_for_topic
             articles, products = crawl_rss_for_topic(topic)
             
             if articles:
-                logger.info(f"[{topic}] Got {len(articles)} articles from RSS")
+                logger.info(f"[{topic}] Got {len(articles)} articles from RSS feeds")
                 _crawl_stats = {"source": "rss", "count": len(articles)}
                 return articles, products
-            else: 
+            else:
                 logger.warning(f"[{topic}] RSS returned no articles, falling back to web crawl")
-        except Exception as e: 
+        except Exception as e:
             logger.warning(f"RSS crawl failed: {e}")
+            import traceback
+            traceback.print_exc()
     
-    # 기존 웹 크롤링 로직
+    # ===== 4. 기본 웹 크롤링 =====
     try:
         from config.topics import get_topic_sources
         sources = get_topic_sources(topic)
-        logger.info(f"[{topic}] Crawling {len(sources)} sources")
+        logger.info(f"[{topic}] Web crawling {len(sources)} sources")
     except Exception as e:
         logger.warning(f"Failed to get sources: {e}")
         sources = ["https://www.bbc.com/news"]
@@ -589,5 +579,5 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
     articles, products = crawler.crawl_urls(sources, discover_more=True)
     
     _crawl_stats = crawler.get_stats()
-    logger.info(f"[{topic}] Stats: {_crawl_stats}")
+    logger.info(f"[{topic}] Web crawl stats: {_crawl_stats}")
     return articles, products
