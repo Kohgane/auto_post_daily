@@ -41,8 +41,8 @@ RSS_FEEDS:  Dict[str, List[str]] = {
 
 # 전체 본문 크롤링 설정
 FETCH_FULL_CONTENT = True
-MIN_CONTENT_LENGTH = 800  # 최소 본문 길이 (늘림)
-TARGET_CONTENT_LENGTH = 2000  # 목표 본문 길이
+MIN_CONTENT_LENGTH = 1500  # 최소 본문 길이 (더 늘림)
+TARGET_CONTENT_LENGTH = 3000  # 목표 본문 길이
 
 
 class RSSCrawler: 
@@ -62,15 +62,19 @@ class RSSCrawler:
             })
             resp.raise_for_status()
             return resp.text
-        except Exception as e:
+        except Exception as e: 
             logger.warning(f"RSS fetch failed: {feed_url} - {e}")
             return None
     
     def fetch_full_article(self, url: str) -> Tuple[Optional[str], List[str]]:
         """원본 기사 페이지에서 전체 본문 크롤링"""
-        try:
-            time.sleep(random.uniform(0.5, 1.0))
-            resp = self.session.get(url, timeout=20)
+        try: 
+            time.sleep(random.uniform(0.3, 0.8))
+            
+            resp = self.session.get(url, timeout=20, headers={
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+                "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            })
             resp.raise_for_status()
             
             # 인코딩 처리
@@ -109,6 +113,9 @@ class RSSCrawler:
                 # The Block
                 "[class*='article__content']",
                 "[class*='story-body']",
+                # Bitcoin Magazine
+                "[class*='single-post-content']",
+                "[class*='post-body']",
                 # 일반
                 "article",
                 "main article",
@@ -116,21 +123,31 @@ class RSSCrawler:
                 "main",
                 ".content",
                 "#content",
+                "body",
             ]
             
             for selector in selectors:
-                try:
+                try: 
                     container = soup.select_one(selector)
                     
                     if container:
-                        # 모든 텍스트 요소 수집
-                        paragraphs = container.find_all(["p", "h2", "h3", "li", "blockquote"])
+                        # 모든 텍스트 요소 수집 (더 많은 태그 포함)
+                        text_elements = container.find_all(["p", "h2", "h3", "h4", "li", "blockquote", "div"])
                         texts = []
                         
-                        for elem in paragraphs:
-                            text = elem.get_text(strip=True)
-                            # 의미있는 문장만 (30자 이상)
-                            if len(text) > 30:
+                        for elem in text_elements:
+                            # div는 직접 텍스트만
+                            if elem.name == "div":
+                                direct_text = elem.find(string=True, recursive=False)
+                                if direct_text:
+                                    text = direct_text.strip()
+                                else:
+                                    continue
+                            else:
+                                text = elem.get_text(strip=True)
+                            
+                            # 의미있는 문장만 (20자 이상으로 낮춤)
+                            if len(text) > 20:
                                 # 불필요한 텍스트 제외
                                 if not self._is_boilerplate(text):
                                     texts.append(text)
@@ -139,6 +156,7 @@ class RSSCrawler:
                             content = " ".join(texts)
                             # 충분한 길이면 중단
                             if len(content) >= TARGET_CONTENT_LENGTH:
+                                logger.info(f"Found {len(content)} chars with selector: {selector}")
                                 break
                 except Exception as e:
                     logger.debug(f"Selector {selector} failed: {e}")
@@ -158,13 +176,14 @@ class RSSCrawler:
                     if src not in images:
                         images.append(src)
             
-            if content and len(content) >= MIN_CONTENT_LENGTH:
-                logger.info(f"Full content: {len(content)} chars from {urlparse(url).netloc}")
+            # 최소 길이 체크 낮춤
+            if content and len(content) >= 500:
+                logger.info(f"✓ Full content: {len(content)} chars from {urlparse(url).netloc}")
                 return content, images
             else:
-                logger.debug(f"Content too short: {len(content)} chars from {url}")
+                logger.warning(f"✗ Content too short: {len(content)} chars from {url}")
             
-        except Exception as e:
+        except Exception as e: 
             logger.warning(f"Full article fetch failed: {url} - {e}")
         
         return None, []
@@ -175,10 +194,15 @@ class RSSCrawler:
             "subscribe", "newsletter", "sign up", "read more", "click here",
             "follow us", "share this", "related articles", "advertisement",
             "sponsored", "cookie", "privacy policy", "terms of service",
-            "all rights reserved", "copyright", "loading"
+            "all rights reserved", "copyright", "loading", "log in", "sign in"
         ]
         text_lower = text.lower()
-        return any(bp in text_lower for bp in boilerplate)
+        
+        # 너무 짧은 문장은 체크
+        if len(text) < 30:
+            return any(bp in text_lower for bp in boilerplate)
+        
+        return False
     
     def _is_good_image(self, url: str) -> bool:
         """좋은 이미지인지 확인"""
@@ -196,7 +220,7 @@ class RSSCrawler:
         try: 
             root = ET.fromstring(xml_content)
             
-            items = root.findall(".//item")
+            items = root.findall(". //item")
             if not items:
                 items = root.findall(".//{http://www.w3.org/2005/Atom}entry")
             
@@ -209,7 +233,7 @@ class RSSCrawler:
         
         return articles
     
-    def _parse_item(self, item: ET.Element) -> Optional[Dict]:
+    def _parse_item(self, item:  ET.Element) -> Optional[Dict]:
         title = self._get_text(item, "title")
         link = self._get_text(item, "link")
         description = self._get_text(item, "description")
@@ -219,7 +243,7 @@ class RSSCrawler:
         
         if not title: 
             title = self._get_text(item, "{http://www.w3.org/2005/Atom}title")
-        if not link:
+        if not link: 
             link_elem = item.find("{http://www.w3.org/2005/Atom}link")
             if link_elem is not None:
                 link = link_elem.get("href", "")
@@ -263,20 +287,19 @@ class RSSCrawler:
         
         html_content = content_encoded or description or ""
         img_matches = re.findall(r'<img[^>]+src=["\']([^"\']+)["\']', html_content, re.IGNORECASE)
-        for img in img_matches[:5]: 
+        for img in img_matches[:5]:
             if img not in images and self._is_image_url(img):
                 images.append(img)
         
         return {
             "url": link,
-            "title":  title[:200],
+            "title": title[:200],
             "text": full_text[:5000] if full_text else "",
             "description": description_clean[:500] if description_clean else "",
             "images": images[:8],
             "og_image": images[0] if images else "",
             "domain": urlparse(link).netloc,
             "pub_date": pub_date or "",
-            "needs_enrich": len(full_text) < MIN_CONTENT_LENGTH,  # 본문 보강 필요 여부
         }
     
     def _get_text(self, elem: ET.Element, tag: str) -> str:
@@ -300,39 +323,35 @@ class RSSCrawler:
         return any(ext in lower for ext in [".jpg", ".jpeg", ".png", ".webp", ".gif"])
     
     def _enrich_article(self, article: Dict) -> Dict:
-        """기사 본문이 짧으면 원본 페이지에서 추가 크롤링"""
-        if not FETCH_FULL_CONTENT: 
-            return article
-        
+        """기사 본문을 원본 페이지에서 크롤링 - 항상 시도"""
         current_text = article.get("text", "")
         
-        # 본문이 충분히 길면 스킵
+        # 이미 충분히 길면 스킵
         if len(current_text) >= MIN_CONTENT_LENGTH:
-            logger.debug(f"Skip enrich (already {len(current_text)} chars): {article['title'][:30]}")
+            logger.debug(f"Already long enough ({len(current_text)} chars): {article['title'][:30]}")
             return article
         
-        logger.info(f"Enriching ({len(current_text)} chars): {article['title'][:40]}...")
+        logger.info(f"Enriching ({len(current_text)} chars → target {MIN_CONTENT_LENGTH}): {article['title'][:40]}...")
         
         # 원본 페이지에서 전체 본문 가져오기
         full_content, extra_images = self.fetch_full_article(article["url"])
         
-        if full_content: 
-            article["text"] = full_content[:6000]  # 최대 6000자
-            article["needs_enrich"] = False
+        if full_content and len(full_content) > len(current_text):
+            article["text"] = full_content[:8000]  # 최대 8000자로 늘림
             
             # 이미지도 추가
             existing_images = article.get("images", [])
             for img in extra_images:
                 if img not in existing_images: 
                     existing_images.append(img)
-            article["images"] = existing_images[:10]
+            article["images"] = existing_images[: 10]
             
             if not article.get("og_image") and extra_images:
                 article["og_image"] = extra_images[0]
             
-            logger.info(f"Enriched to {len(article['text'])} chars: {article['title'][:30]}")
+            logger.info(f"✓ Enriched: {len(current_text)} → {len(article['text'])} chars")
         else:
-            logger.warning(f"Enrich failed: {article['title'][:30]}")
+            logger.warning(f"✗ Enrich failed: {article['title'][:30]}")
         
         return article
     
@@ -363,35 +382,33 @@ class RSSCrawler:
         
         selected = unique_articles[:12]
         
-        # 본문 보강이 필요한 기사들 병렬 처리
-        if FETCH_FULL_CONTENT: 
-            need_enrich = [art for art in selected if art.get("needs_enrich", True)]
-            logger.info(f"Need to enrich {len(need_enrich)} of {len(selected)} articles")
+        # ===== 모든 기사 본문 보강 (병렬 처리) =====
+        logger.info(f"=== Enriching ALL {len(selected)} articles ===")
+        
+        enriched_articles = []
+        with ThreadPoolExecutor(max_workers=4) as executor:
+            futures = {executor.submit(self._enrich_article, art): art for art in selected}
             
-            if need_enrich:
-                with ThreadPoolExecutor(max_workers=4) as executor:
-                    futures = {executor.submit(self._enrich_article, art): i 
-                              for i, art in enumerate(selected) if art.get("needs_enrich", True)}
-                    
-                    for future in as_completed(futures):
-                        try: 
-                            enriched = future.result()
-                            idx = futures[future]
-                            selected[idx] = enriched
-                        except Exception as e:
-                            logger.warning(f"Enrich failed: {e}")
+            for future in as_completed(futures):
+                try:
+                    enriched = future.result()
+                    enriched_articles.append(enriched)
+                except Exception as e:
+                    logger.warning(f"Enrich failed: {e}")
+                    enriched_articles.append(futures[future])
         
         # 통계 로깅
-        total_chars = sum(len(art.get("text", "")) for art in selected)
-        avg_chars = total_chars // len(selected) if selected else 0
-        short_count = sum(1 for art in selected if len(art.get("text", "")) < MIN_CONTENT_LENGTH)
+        total_chars = sum(len(art.get("text", "")) for art in enriched_articles)
+        avg_chars = total_chars // len(enriched_articles) if enriched_articles else 0
+        long_count = sum(1 for art in enriched_articles if len(art.get("text", "")) >= MIN_CONTENT_LENGTH)
         
-        logger.info(f"RSS total: {len(selected)} articles")
-        logger.info(f"  - Total chars: {total_chars: ,}")
-        logger.info(f"  - Avg chars: {avg_chars:,} per article")
-        logger.info(f"  - Short articles (<{MIN_CONTENT_LENGTH}): {short_count}")
+        logger.info(f"=== RSS Crawl Complete ===")
+        logger.info(f"  Articles: {len(enriched_articles)}")
+        logger.info(f"  Total chars: {total_chars: ,}")
+        logger.info(f"  Avg chars: {avg_chars:,} per article")
+        logger.info(f"  Long articles (>={MIN_CONTENT_LENGTH}): {long_count}/{len(enriched_articles)}")
         
-        return selected, []
+        return enriched_articles, []
 
 
 def crawl_rss_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
