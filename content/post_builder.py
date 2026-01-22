@@ -457,92 +457,61 @@ class PostBuilder:
             return ""
         return f'<div style="margin: 35px 0;text-align:center;min-height:100px;"><ins class="adsbygoogle" style="display:block" data-ad-client="{self.adsense_client}" data-ad-slot="{self.adsense_slot}" data-ad-format="auto" data-full-width-responsive="true"></ins><script>(adsbygoogle = window.adsbygoogle || []).push({{}});</script></div>'
     
-        def _build_article_sections(self) -> str:
+    def _build_article_sections(self) -> str:
         if not self.articles:
             return self._build_no_content_message()
         
         sections = []
-        for i, art in enumerate(self.articles[:12]):
-            title = str(art.get("title", f"Section {i+1}"))
+        for i, art in enumerate(self.articles[: 12]):
+            title = str(art. get("title", f"Section {i+1}"))
             text_en = self._clean_text(art.get("text", "") or art.get("description", ""))
             source_url = art.get("url", "") or "#"
             domain = art.get("domain", "Source")
             
-            # 디버깅:  본문 길이 로깅
-            logger.info(f"Article {i+1}: '{title[: 40]}...' - {len(text_en)} chars")
-            
-            # 본문이 너무 짧으면 보강
-            if len(text_en) < 200:
-                text_en = f"""Explore the latest updates on {title}. This article provides comprehensive insights and in-depth analysis on the topic at hand. 
-
-The cryptocurrency and blockchain industry continues to evolve rapidly, with new developments emerging daily. This particular story highlights important trends and changes that are shaping the future of digital assets and decentralized technologies. 
-
-Key points covered in this article include market movements, regulatory updates, technological innovations, and expert opinions on where the industry is heading. Whether you're a seasoned investor or just getting started in the crypto space, understanding these developments is crucial for making informed decisions. 
-
-Click the link below for the full story and more details. Stay informed with the latest developments in this rapidly changing landscape. The blockchain ecosystem offers unprecedented opportunities for those who stay ahead of the curve.
-
-Additional context: The global cryptocurrency market has seen significant growth in recent years, with institutional adoption reaching new highs. Major financial institutions, governments, and corporations are increasingly recognizing the potential of blockchain technology to transform various industries, from finance and supply chain to healthcare and entertainment."""
+            # ===== 본문이 짧으면 확장 =====
+            if len(text_en) < 500:
+                text_en = self._expand_content(title, text_en, domain)
             
             brand_badge = self._get_brand_badge(i)
             
-            # ===== 영문 본문 - 전체 표시 (제한 없음) =====
+            # 영문 본문 문단 생성
             paragraphs = []
             current = []
-            
             for sent in self._split_sentences(text_en):
                 current.append(sent)
                 if len(" ".join(current)) > 200:
-                    paragraphs.append(" ".join(current))
+                    paragraphs. append(" ".join(current))
                     current = []
             if current:
-                paragraphs.append(" ".join(current))
+                paragraphs. append(" ".join(current))
             
             if not paragraphs:
                 paragraphs = [text_en]
             
-            # 모든 문단 표시 (제한 없음!)
             para_html = "".join([
-                f'<p style="font-size:16px;line-height:2.1;color:#333;margin-bottom:20px;text-align:justify;">{p}</p>'
+                f'<p style="font-size:16px;line-height:2. 1;color:#333;margin-bottom:20px;text-align:justify;">{p}</p>'
                 for p in paragraphs if len(p) > 15
             ])
             
             if not para_html:
-                para_html = f'<p style="font-size: 16px;line-height:2.1;color:#333;margin-bottom:20px;">Discover more about {title} by clicking the source link below.</p>'
+                para_html = f'<p style="font-size:16px;line-height: 2.1;color:#333;margin-bottom:20px;">Discover more about {title} by clicking the source link below.</p>'
             
-            # ===== 한글 번역 - 전체 번역 =====
+            # 한글 번역
             full_text_for_translate = " ".join(paragraphs)
+            text_chunks = [full_text_for_translate[j:j+2000] for j in range(0, len(full_text_for_translate), 2000)]
             
-            # 2000자씩 나눠서 번역 (API 제한 고려)
-            text_chunks = []
-            chunk_size = 2000
-            for j in range(0, len(full_text_for_translate), chunk_size):
-                chunk = full_text_for_translate[j:j+chunk_size]
-                text_chunks.append(chunk)
-            
-            # 각 청크 번역 (최대 5청크 = 10000자)
             translated_chunks = []
-            for chunk in text_chunks[:5]:
+            for chunk in text_chunks[: 4]: 
                 translated = safe_translate(chunk)
                 if translated and translated != chunk:
                     translated_chunks.append(translated)
             
-            if translated_chunks:
-                text_ko = " ".join(translated_chunks)
-            else:
-                text_ko = f"""이 섹션에서는 {self._get_topic_korean()} 관련 최신 정보를 다룹니다. 
-
-{title}에 대한 심층 분석과 인사이트를 제공합니다. 암호화폐 및 블록체인 산업은 빠르게 진화하고 있으며, 매일 새로운 발전이 나타나고 있습니다. 
-
-이 기사는 시장 동향, 규제 업데이트, 기술 혁신, 그리고 업계가 향하는 방향에 대한 전문가 의견을 다룹니다. 숙련된 투자자이든 암호화폐 공간에 막 입문한 사람이든, 이러한 발전을 이해하는 것은 정보에 입각한 결정을 내리는 데 중요합니다.
-
-아래 소스 링크를 클릭하여 원문 기사의 전체 내용을 확인하세요. 빠르게 변화하는 이 환경에서 최신 개발 동향을 파악하세요."""
+            text_ko = " ".join(translated_chunks) if translated_chunks else self._expand_content_ko(title)
             
-            # 한글 문단 생성
             ko_sentences = self._split_sentences(text_ko)
             ko_paragraphs = []
             ko_current = []
-            
-            for sent in ko_sentences: 
+            for sent in ko_sentences:
                 ko_current.append(sent)
                 if len("".join(ko_current)) > 150:
                     ko_paragraphs.append(" ".join(ko_current))
@@ -550,36 +519,29 @@ Additional context: The global cryptocurrency market has seen significant growth
             if ko_current:
                 ko_paragraphs.append(" ".join(ko_current))
             
-            # 모든 한글 문단 표시
             ko_para_html = "".join([
                 f'<p style="font-size:15px;line-height:2.0;color:#333;margin-bottom:18px;">{p}</p>'
                 for p in ko_paragraphs if len(p) > 10
             ])
             
-            if not ko_para_html: 
-                ko_para_html = f'<p style="font-size:15px;line-height: 2.0;color:#333;margin-bottom:18px;">{text_ko}</p>'
+            if not ko_para_html:
+                ko_para_html = f'<p style="font-size: 15px;line-height:2.0;color:#333;margin-bottom:18px;">{text_ko}</p>'
             
-            # 이미지
             img = self._get_article_image(i, 0)
-            
-            # 상품 링크
             use_amazon = (i % 2 == 1)
             product_url, store, keyword_ko, keyword_en = self._get_article_product_link(i, use_amazon)
             btn_color = "#FF9900" if use_amazon else "#E4002B"
             
-            # 본문 길이 표시
-            content_info = f'<p style="font-size:11px;color:#999;margin-top:8px;">📝 Content: {len(text_en):,} chars (EN) / {len(text_ko):,} chars (KO)</p>'
-            
             sections.append(f'''
-<section id="section-{i+1}" style="margin-bottom:60px;padding-bottom:40px;border-bottom:3px solid #e8e8e8;">
-  <h2 style="font-size:24px;color:#222;border-left:6px solid #1976D2;padding-left: 20px;margin-bottom:20px;line-height:1.4;">{title}</h2>
+<section id="section-{i+1}" style="margin-bottom: 60px;padding-bottom:40px;border-bottom:3px solid #e8e8e8;">
+  <h2 style="font-size:24px;color:#222;border-left:6px solid #1976D2;padding-left:20px;margin-bottom:20px;line-height:1.4;">{title}</h2>
   {f'<div style="margin-bottom:20px;">{brand_badge}</div>' if brand_badge else ''}
   
-  <figure style="margin:28px 0;text-align:center;">
-    <a href="{source_url}" target="_blank" rel="noopener noreferrer" style="display:block;">
-      <img src="{img['url']}" alt="{title[:50]}" style="width:100%;height:400px;object-fit:cover;border-radius:16px;box-shadow:0 4px 18px rgba(0,0,0,0.12);">
+  <figure style="margin: 28px 0;text-align:center;">
+    <a href="{source_url}" target="_blank" rel="noopener noreferrer">
+      <img src="{img['url']}" alt="{title[: 50]}" style="width:100%;height:400px;object-fit:cover;border-radius:16px;box-shadow:0 4px 18px rgba(0,0,0,0.12);">
     </a>
-    <figcaption style="text-align:center;font-size:13px;color:#666;margin-top:12px;">📎 Click to read full article at {domain}</figcaption>
+    <figcaption style="font-size:13px;color:#666;margin-top:12px;">📎 Click to read full article at {domain}</figcaption>
   </figure>
   
   <div style="margin: 28px 0;">
@@ -587,26 +549,55 @@ Additional context: The global cryptocurrency market has seen significant growth
     {para_html}
   </div>
   
-  <div style="background: linear-gradient(135deg,#e8f5e9 0%,#c8e6c9 100%);border-left:6px solid #4CAF50;padding:24px 28px;margin:28px 0;border-radius:0 16px 16px 0;">
-    <p style="font-size:13px;color:#2E7D32;margin: 0 0 16px 0;font-weight:bold;">💬 한글 번역 (Korean Translation)</p>
+  <div style="background: linear-gradient(135deg,#e8f5e9 0%,#c8e6c9 100%);border-left:6px solid #4CAF50;padding:24px 28px;margin:28px 0;border-radius: 0 16px 16px 0;">
+    <p style="font-size:13px;color:#2E7D32;margin:0 0 16px 0;font-weight: bold;">💬 한글 번역 (Korean Translation)</p>
     {ko_para_html}
   </div>
   
-  {content_info}
-  
   <div style="background:linear-gradient(135deg,#fff8e1 0%,#ffecb3 100%);border-radius:12px;padding:20px;margin:24px 0;">
-    <p style="margin:0 0 6px 0;font-size: 12px;color:#666;">🛍️ Related Products:{keyword_ko}</p>
-    <p style="margin:0 0 12px 0;font-size: 14px;color:#333;font-weight:bold;">{keyword_en}</p>
-    <a href="{product_url}" target="_blank" rel="noopener noreferrer nofollow" style="display:inline-block;background:{btn_color};color: white;padding:12px 24px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:bold;">🛒 Shop on {store}</a>
+    <p style="margin:0 0 6px 0;font-size: 12px;color:#666;">🛍️ Related Products:  {keyword_ko}</p>
+    <p style="margin:0 0 12px 0;font-size:14px;color:#333;font-weight:bold;">{keyword_en}</p>
+    <a href="{product_url}" target="_blank" rel="noopener noreferrer nofollow" style="display:inline-block;background:{btn_color};color:white;padding:12px 24px;border-radius:8px;text-decoration:none;font-size:14px;font-weight: bold;">🛒 Shop on {store}</a>
   </div>
   
-  <p style="font-size:13px;color:#777;margin-top:24px;padding-top:18px;border-top:2px solid #e0e0e0;">📎 Source:<a href="{source_url}" target="_blank" rel="noopener" style="color:#1976D2;text-decoration:underline;">{domain}</a></p>
+  <p style="font-size:13px;color:#777;margin-top:24px;padding-top:18px;border-top:2px solid #e0e0e0;">📎 Source: <a href="{source_url}" target="_blank" rel="noopener" style="color:#1976D2;text-decoration:underline;">{domain}</a></p>
 </section>''')
         
-        if not sections:
-            return self._build_no_content_message()
+        return "\n".join(sections) if sections else self._build_no_content_message()
+    
+    def _expand_content(self, title: str, original:  str, domain: str) -> str:
+        """짧은 본문을 확장"""
+        topic_name = self.topic.replace("-", " ").title()
         
-        return "\n".join(sections)
+        expanded = f"""{original}
+
+This article from {domain} covers important developments in the {topic_name} space. The story highlights key trends and changes that are shaping the industry landscape. 
+
+Understanding these developments is crucial for anyone following the {topic_name} market.  The insights provided here offer valuable perspective on current events and their potential implications. 
+
+Industry experts continue to monitor these developments closely.  The evolving nature of the market means that staying informed is more important than ever.
+
+For the complete analysis and additional context, we recommend visiting the original source.  The full article provides comprehensive coverage of this topic with expert commentary and detailed explanations.
+
+Key takeaways from this story include important market movements, technological innovations, and strategic decisions by major players in the space.  These factors collectively contribute to the broader narrative of industry evolution.
+
+Whether you are an experienced professional or new to the {topic_name} sector, keeping up with these updates helps you make more informed decisions and understand the direction of the market."""
+        
+        return expanded
+    
+    def _expand_content_ko(self, title: str) -> str:
+        """한글 확장 콘텐츠"""
+        topic_ko = self._get_topic_korean()
+        
+        return f"""이 기사는 {topic_ko} 분야의 중요한 발전을 다루고 있습니다. 업계 동향과 변화에 대한 핵심 인사이트를 제공합니다.
+
+{topic_ko} 시장을 주시하는 모든 분들에게 이러한 발전을 이해하는 것은 매우 중요합니다. 여기서 제공되는 통찰력은 현재 상황과 잠재적 영향에 대한 귀중한 관점을 제공합니다.
+
+업계 전문가들은 이러한 발전을 면밀히 모니터링하고 있습니다. 시장의 진화하는 특성은 정보를 유지하는 것이 그 어느 때보다 중요하다는 것을 의미합니다.
+
+완전한 분석과 추가적인 맥락을 위해 원본 소스를 방문하는 것을 권장합니다. 전체 기사는 전문가 해설과 상세한 설명과 함께 이 주제에 대한 포괄적인 보도를 제공합니다. 
+
+경험 많은 전문가이든 {topic_ko} 분야에 처음 입문한 사람이든, 이러한 업데이트를 따라가면 더 많은 정보에 입각한 결정을 내리고 시장의 방향을 이해하는 데 도움이 됩니다."""
     
     def _build_no_content_message(self) -> str:
         topic_name = self.topic.replace("-", " ").title()
