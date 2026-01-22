@@ -455,7 +455,7 @@ class PostBuilder:
     def _build_adsense(self) -> str:
         if not (self.adsense_client and self.adsense_slot):
             return ""
-        return f'<div style="margin: 35px 0;text-align:center;min-height:100px;"><ins class="adsbygoogle" style="display:block" data-ad-client="{self.adsense_client}" data-ad-slot="{self.adsense_slot}" data-ad-format="auto" data-full-width-responsive="true"></ins><script>(adsbygoogle = window.adsbygoogle || []).push({{}});</script></div>'
+        return f'<div style="margin:35px 0;text-align:center;min-height:100px;"><ins class="adsbygoogle" style="display:block" data-ad-client="{self.adsense_client}" data-ad-slot="{self.adsense_slot}" data-ad-format="auto" data-full-width-responsive="true"></ins><script>(adsbygoogle = window.adsbygoogle || []).push({{}});</script></div>'
     
     def _build_article_sections(self) -> str:
         if not self.articles:
@@ -463,7 +463,7 @@ class PostBuilder:
         
         sections = []
         for i, art in enumerate(self.articles[: 12]):
-            title = str(art. get("title", f"Section {i+1}"))
+            title = str(art.get("title", f"Section {i+1}"))
             text_en = self._clean_text(art.get("text", "") or art.get("description", ""))
             source_url = art.get("url", "") or "#"
             domain = art.get("domain", "Source")
@@ -480,16 +480,16 @@ class PostBuilder:
             for sent in self._split_sentences(text_en):
                 current.append(sent)
                 if len(" ".join(current)) > 200:
-                    paragraphs. append(" ".join(current))
+                    paragraphs.append(" ".join(current))
                     current = []
             if current:
-                paragraphs. append(" ".join(current))
+                paragraphs.append(" ".join(current))
             
             if not paragraphs:
                 paragraphs = [text_en]
             
             para_html = "".join([
-                f'<p style="font-size:16px;line-height:2. 1;color:#333;margin-bottom:20px;text-align:justify;">{p}</p>'
+                f'<p style="font-size:16px;line-height:2.1;color:#333;margin-bottom:20px;text-align:justify;">{p}</p>'
                 for p in paragraphs if len(p) > 15
             ])
             
@@ -501,7 +501,7 @@ class PostBuilder:
             text_chunks = [full_text_for_translate[j:j+2000] for j in range(0, len(full_text_for_translate), 2000)]
             
             translated_chunks = []
-            for chunk in text_chunks[: 4]: 
+            for chunk in text_chunks[:4]: 
                 translated = safe_translate(chunk)
                 if translated and translated != chunk:
                     translated_chunks.append(translated)
@@ -533,13 +533,13 @@ class PostBuilder:
             btn_color = "#FF9900" if use_amazon else "#E4002B"
             
             sections.append(f'''
-<section id="section-{i+1}" style="margin-bottom: 60px;padding-bottom:40px;border-bottom:3px solid #e8e8e8;">
+<section id="section-{i+1}" style="margin-bottom:60px;padding-bottom:40px;border-bottom:3px solid #e8e8e8;">
   <h2 style="font-size:24px;color:#222;border-left:6px solid #1976D2;padding-left:20px;margin-bottom:20px;line-height:1.4;">{title}</h2>
   {f'<div style="margin-bottom:20px;">{brand_badge}</div>' if brand_badge else ''}
   
   <figure style="margin: 28px 0;text-align:center;">
     <a href="{source_url}" target="_blank" rel="noopener noreferrer">
-      <img src="{img['url']}" alt="{title[: 50]}" style="width:100%;height:400px;object-fit:cover;border-radius:16px;box-shadow:0 4px 18px rgba(0,0,0,0.12);">
+      <img src="{img['url']}" alt="{title[:50]}" style="width:100%;height:400px;object-fit:cover;border-radius:16px;box-shadow:0 4px 18px rgba(0,0,0,0.12);">
     </a>
     <figcaption style="font-size:13px;color:#666;margin-top:12px;">📎 Click to read full article at {domain}</figcaption>
   </figure>
@@ -555,7 +555,7 @@ class PostBuilder:
   </div>
   
   <div style="background:linear-gradient(135deg,#fff8e1 0%,#ffecb3 100%);border-radius:12px;padding:20px;margin:24px 0;">
-    <p style="margin:0 0 6px 0;font-size: 12px;color:#666;">🛍️ Related Products:  {keyword_ko}</p>
+    <p style="margin:0 0 6px 0;font-size:12px;color:#666;">🛍️ Related Products: {keyword_ko}</p>
     <p style="margin:0 0 12px 0;font-size:14px;color:#333;font-weight:bold;">{keyword_en}</p>
     <a href="{product_url}" target="_blank" rel="noopener noreferrer nofollow" style="display:inline-block;background:{btn_color};color:white;padding:12px 24px;border-radius:8px;text-decoration:none;font-size:14px;font-weight: bold;">🛒 Shop on {store}</a>
   </div>
@@ -565,39 +565,58 @@ class PostBuilder:
         
         return "\n".join(sections) if sections else self._build_no_content_message()
     
-    def _expand_content(self, title: str, original:  str, domain: str) -> str:
-        """짧은 본문을 확장"""
+    def _expand_content(self, title: str, original: str, domain: str) -> str:
+        """짧은 본문을 확장 - 원본 기반"""
         topic_name = self.topic.replace("-", " ").title()
-        
-        expanded = f"""{original}
-
-This article from {domain} covers important developments in the {topic_name} space. The story highlights key trends and changes that are shaping the industry landscape. 
-
-Understanding these developments is crucial for anyone following the {topic_name} market.  The insights provided here offer valuable perspective on current events and their potential implications. 
-
-Industry experts continue to monitor these developments closely.  The evolving nature of the market means that staying informed is more important than ever.
-
-For the complete analysis and additional context, we recommend visiting the original source.  The full article provides comprehensive coverage of this topic with expert commentary and detailed explanations.
-
-Key takeaways from this story include important market movements, technological innovations, and strategic decisions by major players in the space.  These factors collectively contribute to the broader narrative of industry evolution.
-
-Whether you are an experienced professional or new to the {topic_name} sector, keeping up with these updates helps you make more informed decisions and understand the direction of the market."""
-        
-        return expanded
-    
-    def _expand_content_ko(self, title: str) -> str:
-        """한글 확장 콘텐츠"""
         topic_ko = self._get_topic_korean()
         
-        return f"""이 기사는 {topic_ko} 분야의 중요한 발전을 다루고 있습니다. 업계 동향과 변화에 대한 핵심 인사이트를 제공합니다.
+        # 원본이 있으면 그것을 기반으로 확장
+        if original and len(original) > 50:
+            # 원본 문장들을 추출
+            sentences = self._split_sentences(original)
+            
+            # 각 문장에 맥락 추가
+            expanded_parts = []
+            for i, sent in enumerate(sentences):
+                expanded_parts.append(sent)
+                # 2-3문장마다 연결 문구 추가
+                if i > 0 and i % 2 == 0 and i < len(sentences) - 1:
+                    connectors = [
+                        f"This development is significant for the {topic_name} industry.",
+                        "Industry observers note the importance of these changes.",
+                        "The implications extend across the broader market.",
+                        "Experts continue to monitor these developments closely.",
+                    ]
+                    expanded_parts.append(connectors[i % len(connectors)])
+            
+            expanded = " ".join(expanded_parts)
+            
+            # 결론 추가
+            expanded += f" For the complete analysis and additional context, visit the original article at {domain}."
+            expanded += f" Understanding these {topic_name} developments helps inform strategic decisions in this evolving space."
+            
+            return expanded
+        
+        # 원본이 없거나 너무 짧으면 제목 기반으로 생성
+        return f"""This article from {domain} covers: {title}.  
 
-{topic_ko} 시장을 주시하는 모든 분들에게 이러한 발전을 이해하는 것은 매우 중요합니다. 여기서 제공되는 통찰력은 현재 상황과 잠재적 영향에 대한 귀중한 관점을 제공합니다.
+The {topic_name} sector continues to evolve with new developments emerging regularly. This story highlights important trends and changes shaping the industry.
 
-업계 전문가들은 이러한 발전을 면밀히 모니터링하고 있습니다. 시장의 진화하는 특성은 정보를 유지하는 것이 그 어느 때보다 중요하다는 것을 의미합니다.
+For comprehensive coverage and expert analysis, we recommend visiting the original source at {domain}. The full article provides detailed insights and additional context on this topic.
 
-완전한 분석과 추가적인 맥락을 위해 원본 소스를 방문하는 것을 권장합니다. 전체 기사는 전문가 해설과 상세한 설명과 함께 이 주제에 대한 포괄적인 보도를 제공합니다. 
+Key aspects of {topic_name} include market dynamics, technological innovations, and strategic developments by major participants. Stay informed with the latest updates in this rapidly changing landscape."""
+    
+    def _expand_content_ko(self, title: str) -> str:
+        """한글 확장 콘텐츠 - 주제 기반"""
+        topic_ko = self._get_topic_korean()
+        
+        return f"""이 기사는 {topic_ko} 분야의 주요 발전 사항을 다루고 있습니다:  {title}
 
-경험 많은 전문가이든 {topic_ko} 분야에 처음 입문한 사람이든, 이러한 업데이트를 따라가면 더 많은 정보에 입각한 결정을 내리고 시장의 방향을 이해하는 데 도움이 됩니다."""
+{topic_ko} 산업은 지속적으로 발전하며 새로운 동향이 등장하고 있습니다. 이 기사는 업계를 형성하는 중요한 트렌드와 변화를 조명합니다.
+
+포괄적인 분석과 전문가 의견을 위해 원본 기사를 방문하시기 바랍니다. 전체 기사에서는 이 주제에 대한 상세한 인사이트와 추가적인 맥락을 제공합니다. 
+
+{topic_ko}의 주요 측면에는 시장 역학, 기술 혁신, 주요 참여자들의 전략적 발전이 포함됩니다."""
     
     def _build_no_content_message(self) -> str:
         topic_name = self.topic.replace("-", " ").title()
