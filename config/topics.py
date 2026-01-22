@@ -447,9 +447,17 @@ TOPIC_SOURCES: Dict[str, List[str]] = {
         "https://www.slashfilm.com/",
     ],
     "blockchain": [
-        "https://www.coindesk.com/",
-        "https://cointelegraph.com/",
-        "https://decrypt.co/",
+        # RSS 피드 기반 (봇 차단 적음)
+        "https://www.coindesk.com/arc/outboundfeeds/rss/",
+        "https://cointelegraph.com/rss",
+        # 일반 뉴스 (봇 차단 적음)
+        "https://www.reuters.com/technology/cryptocurrency/",
+        "https://www.cnbc.com/cryptoworld/",
+        "https://www.forbes.com/crypto-blockchain/",
+        "https://www.theverge.com/cryptocurrency",
+        # 블로그/미디어 (덜 엄격)
+        "https://medium.com/tag/cryptocurrency",
+        "https://hackernoon.com/tagged/cryptocurrency",
     ],
     "economy": [
         "https://www.cnbc.com/",
