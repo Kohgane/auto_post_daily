@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-강화된 크롤러 - 대문페이지 제외 + 중복 도메인 제한
+강화된 크롤러 - TMDB/YouTube 통합 + 풍부한 콘텐츠
 """
 import os
 import re
@@ -17,7 +17,7 @@ logger = logging.getLogger("enhanced_crawler")
 
 MIN_CONTENT_LENGTH = int(os.getenv("CRAWL_MIN_CHARS", "300"))
 MAX_PAGES = int(os.getenv("CRAWL_MAX_PAGES", "60"))
-MAX_PER_DOMAIN = 2  # 도메인당 최대 기사 수
+MAX_PER_DOMAIN = 2
 REQUEST_TIMEOUT = 20
 MAX_WORKERS = 5
 MAX_RETRIES = 3
@@ -28,23 +28,21 @@ USER_AGENTS = [
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:123.0) Gecko/20100101 Firefox/123.0",
 ]
 
-# 대문페이지 패턴 (이런 URL은 건너뛰기)
 HOMEPAGE_PATTERNS = [
-    r'^https?://[^/]+/? $',  # 도메인만 있는 경우
+    r'^https?://[^/]+/? $',
     r'^https?://[^/]+/?(index\.html? )?$',
     r'^https?://[^/]+/?(home)?/? $',
-    r'^https?://[^/]+/(fashion|beauty|style|news)/?$',  # 카테고리 메인
-    r'^https?://[^/]+/[a-z-]+/?$',  # 짧은 경로 (카테고리)
+    r'^https?://[^/]+/(fashion|beauty|style|news)/?$',
+    r'^https?://[^/]+/[a-z-]+/?$',
 ]
 
-# 실제 기사 URL 패턴 (이런 URL만 크롤링)
 ARTICLE_PATTERNS = [
-    r'/\d{4}/\d{2}/',  # 날짜 포함
+    r'/\d{4}/\d{2}/',
     r'/story/',
     r'/article/',
     r'/post/',
     r'/news/',
-    r'/[a-z-]+-[a-z-]+-[a-z-]+',  # 슬러그 형태 (word-word-word)
+    r'/[a-z-]+-[a-z-]+-[a-z-]+',
     r'/p/\d+',
     r'/\d+/',
 ]
@@ -59,13 +57,9 @@ class EnhancedCrawler:
         self.session.headers.update({
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
             "Accept-Language": "en-US,en;q=0.9,ko;q=0.8",
-            "Accept-Encoding": "gzip, deflate, br",
-            "Connection":  "keep-alive",
+            "Accept-Encoding":  "gzip, deflate, br",
+            "Connection": "keep-alive",
             "Upgrade-Insecure-Requests": "1",
-            "Sec-Fetch-Dest": "document",
-            "Sec-Fetch-Mode": "navigate",
-            "Sec-Fetch-Site": "none",
-            "Cache-Control": "max-age=0",
         })
         self.stats = {
             "attempted":  0,
@@ -75,7 +69,7 @@ class EnhancedCrawler:
             "skipped_homepage": 0,
             "images_found": 0
         }
-        self.domain_count:  Dict[str, int] = {}  # 도메인별 수집 기사 수
+        self.domain_count: Dict[str, int] = {}
         
         self.keywords = []
         self.exclude_keywords = []
@@ -92,25 +86,20 @@ class EnhancedCrawler:
             "Referer": "https://www.google.com/search?q=" + self.topic.replace("-", "+"),
         }
     
-    def _is_homepage(self, url:  str) -> bool:
-        """대문페이지인지 확인"""
+    def _is_homepage(self, url: str) -> bool:
         for pattern in HOMEPAGE_PATTERNS:
             if re.match(pattern, url, re.IGNORECASE):
                 return True
         return False
     
-    def _is_article_url(self, url:  str) -> bool:
-        """실제 기사 URL인지 확인"""
-        # 대문페이지면 False
+    def _is_article_url(self, url: str) -> bool:
         if self._is_homepage(url):
             return False
         
-        # 기사 패턴 중 하나라도 매칭되면 True
         for pattern in ARTICLE_PATTERNS:
             if re.search(pattern, url, re.IGNORECASE):
                 return True
         
-        # URL 경로가 충분히 길면 기사일 가능성 높음
         path = urlparse(url).path
         if len(path) > 20 and path.count('/') >= 2:
             return True
@@ -118,11 +107,9 @@ class EnhancedCrawler:
         return False
     
     def _can_add_from_domain(self, domain: str) -> bool:
-        """해당 도메인에서 더 추가할 수 있는지 확인"""
         return self.domain_count.get(domain, 0) < MAX_PER_DOMAIN
     
     def _add_to_domain_count(self, domain: str):
-        """도메인 카운트 증가"""
         self.domain_count[domain] = self.domain_count.get(domain, 0) + 1
     
     def fetch_html(self, url:  str, retry:  int = 0) -> Optional[str]:
@@ -181,31 +168,25 @@ class EnhancedCrawler:
         self.stats["filtered"] += 1
         return False
     
-    def _is_actual_article_content(self, title: str, text:  str) -> bool:
-        """실제 기사 내용인지 확인 (대문페이지 내용 필터링)"""
+    def _is_actual_article_content(self, title: str, text: str) -> bool:
         if not text:
             return False
         
-        # 너무 짧은 본문
-        if len(text) < MIN_CONTENT_LENGTH: 
+        if len(text) < MIN_CONTENT_LENGTH:
             return False
         
-        # 대문페이지 특징:  여러 기사 제목이 나열됨
-        # 문장이 너무 짧고 많으면 대문페이지일 가능성
         sentences = [s.strip() for s in text.split('.') if len(s.strip()) > 10]
-        if sentences: 
+        if sentences:
             avg_sentence_len = sum(len(s) for s in sentences) / len(sentences)
             if avg_sentence_len < 30 and len(sentences) > 10:
                 return False
         
-        # 제목이 본문에 포함되어 있으면 실제 기사일 가능성 높음
         title_words = [w.lower() for w in title.split() if len(w) > 3]
         text_lower = text.lower()
         title_match_count = sum(1 for w in title_words if w in text_lower)
         
         if len(title_words) > 0 and title_match_count / len(title_words) < 0.3:
-            # 제목과 본문이 거의 관련 없음 = 대문페이지일 가능성
-            if len(text) < 500: 
+            if len(text) < 500:
                 return False
         
         return True
@@ -220,7 +201,6 @@ class EnhancedCrawler:
             for tag in soup.find_all(["script", "style", "nav", "footer", "header", "aside", "form", "iframe", "noscript", "svg"]):
                 tag.decompose()
             
-            # 제목 추출
             title = None
             
             for selector in [("meta", {"property": "og:title"}), ("meta", {"name": "title"})]:
@@ -242,29 +222,27 @@ class EnhancedCrawler:
             if title:
                 title = re.sub(r'[\x00-\x1f\x7f-\x9f]', '', title)
                 title = re.sub(r'\s+', ' ', title).strip()
-                # 사이트 이름 제거 (예: "Article Title | Site Name")
-                if " | " in title:
+                if " | " in title: 
                     title = title.split(" | ")[0].strip()
                 if " - " in title and len(title.split(" - ")[0]) > 20:
                     title = title.split(" - ")[0].strip()
             
-            # 본문 추출
             content = ""
             
-            for selector in ["article", "main", "[class*='article-body']", "[class*='post-content']", 
+            for selector in ["article", "main", "[class*='article-body']", "[class*='post-content']",
                            "[class*='entry-content']", "[class*='story-body']", "[class*='content']", "body"]:
                 try:
                     if selector.startswith("["):
                         container = soup.select_one(selector)
-                    else:
+                    else: 
                         container = soup.find(selector)
                     
-                    if container:
+                    if container: 
                         paragraphs = container.find_all("p")
                         texts = []
                         for p in paragraphs:
                             text = p.get_text(strip=True)
-                            if len(text) > 40:  # 최소 문장 길이 증가
+                            if len(text) > 40:
                                 texts.append(text)
                         if texts:
                             content = " ".join(texts)
@@ -277,16 +255,13 @@ class EnhancedCrawler:
                 content = re.sub(r'[\x00-\x1f\x7f-\x9f]', '', content)
                 content = re.sub(r'\s+', ' ', content).strip()
             
-            # 실제 기사인지 확인
             if not self._is_actual_article_content(title or "", content):
                 logger.debug(f"Skipped (not article): {url}")
                 return {}
             
-            # 주제 관련성 체크
             if not self._is_relevant(title or "", content):
                 return {}
             
-            # 이미지 추출
             images = []
             og_image = None
             og_tag = soup.find("meta", property="og:image")
@@ -308,7 +283,6 @@ class EnhancedCrawler:
                 if len(images) >= 10:
                     break
             
-            # 메타 설명
             description = ""
             desc_tag = soup.find("meta", attrs={"name": "description"}) or soup.find("meta", property="og:description")
             if desc_tag and desc_tag.get("content"):
@@ -322,12 +296,12 @@ class EnhancedCrawler:
                 "title": title,
                 "text": content,
                 "description": description,
-                "images": images[:10],
+                "images":  images[:10],
                 "og_image": og_image,
                 "domain": urlparse(url).netloc
             }
         except Exception as e: 
-            logger.error(f"Extract error: {url}: {e}")
+            logger.error(f"Extract error: {url}:  {e}")
             return {}
     
     def _is_valid_image(self, src: str) -> bool:
@@ -335,11 +309,10 @@ class EnhancedCrawler:
             return False
         src_lower = src.lower()
         exclude = ["logo", "icon", "avatar", "sprite", "1x1", "pixel", "tracking",
-                   "badge", "button", "arrow", "loading", "blank", "spacer", ". gif"]
+                   "badge", "button", "arrow", "loading", "blank", "spacer", ".gif"]
         return not any(p in src_lower for p in exclude)
     
     def discover_article_links(self, html:  str, base_url: str, max_links: int = 20) -> List[str]:
-        """기사 링크만 추출 (대문페이지 링크 제외)"""
         if not html:
             return []
         
@@ -355,7 +328,6 @@ class EnhancedCrawler:
                 
                 parsed = urlparse(href)
                 
-                # 같은 도메인이고 기사 URL 패턴인 경우만
                 if parsed.netloc == base_domain: 
                     if self._is_article_url(href):
                         skip = ["/tag/", "/category/", "/author/", "/page/", "#", "javascript:",
@@ -377,17 +349,14 @@ class EnhancedCrawler:
         all_urls = []
         processed:  Set[str] = set()
         
-        # 초기 URL에서 기사 링크 발견
         for url in urls[: 10]: 
             html = self.fetch_html(url)
             if html: 
-                # 대문페이지에서 기사 링크 추출
                 article_links = self.discover_article_links(html, url, 15)
                 for link in article_links:
                     if link not in all_urls:
                         all_urls.append(link)
                 
-                # 자체가 기사 URL이면 추가
                 if self._is_article_url(url) and url not in all_urls:
                     all_urls.append(url)
             
@@ -396,7 +365,7 @@ class EnhancedCrawler:
         logger.info(f"Found {len(all_urls)} article URLs from {len(urls)} sources")
         
         if not all_urls:
-            all_urls = urls[: MAX_PAGES]
+            all_urls = urls[:MAX_PAGES]
         
         def process_url(url):
             if url in processed:
@@ -417,7 +386,6 @@ class EnhancedCrawler:
             time.sleep(random.uniform(0.5, 1.0))
             return article
         
-        # 크롤링
         with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
             futures = {executor.submit(process_url, url): url for url in all_urls[: MAX_PAGES]}
             
@@ -434,7 +402,7 @@ class EnhancedCrawler:
                 except Exception as e: 
                     logger.error(f"Error:  {e}")
         
-        logger.info(f"Crawled:  {len(articles)} articles from {len(self.domain_count)} domains")
+        logger.info(f"Crawled: {len(articles)} articles from {len(self.domain_count)} domains")
         return articles, products
     
     def get_stats(self) -> Dict:
@@ -452,65 +420,142 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
     
     # 영화 주제면 TMDB에서 가져오기
     if "movie" in topic_key or "film" in topic_key: 
-        try:
+        try: 
             from config.my_movies import get_random_movies, get_movie_with_details
             movies = get_random_movies(8)
             
-            articles = []
-            for movie in movies:
-                # 상세 정보 가져오기
-                details = get_movie_with_details(movie.get("id")) or movie
+            if not movies:
+                logger.warning("No movies found from TMDB, falling back to web crawl")
+            else:
+                articles = []
+                for movie in movies: 
+                    details = get_movie_with_details(movie.get("id")) or movie
+                    
+                    # 본문 텍스트 풍부하게 생성
+                    overview = details.get("overview", "") or movie.get("overview", "")
+                    title = details.get("title", "") or movie.get("title", "")
+                    year = details.get("year", "") or movie.get("year", "")
+                    genres = details.get("genres_str", "")
+                    director = details.get("director", "")
+                    cast = details.get("cast_str", "")
+                    rating = details. get("rating", 0) or movie.get("rating", 0)
+                    runtime = details.get("runtime_str", "")
+                    
+                    # 본문 구성
+                    text_parts = []
+                    if overview: 
+                        text_parts.append(overview)
+                    if title and year:
+                        text_parts.append(f"{title} is a {year} film.")
+                    if genres:
+                        text_parts.append(f"Genre:  {genres}.")
+                    if director: 
+                        text_parts.append(f"Directed by {director}.")
+                    if cast: 
+                        text_parts.append(f"Starring {cast}.")
+                    if rating:
+                        text_parts.append(f"Rating:  {rating}/10.")
+                    if runtime:
+                        text_parts.append(f"Runtime: {runtime}.")
+                    
+                    full_text = " ".join(text_parts)
+                    
+                    # 텍스트가 여전히 짧으면 기본 텍스트 추가
+                    if len(full_text) < 100:
+                        full_text += f" {title} is a must-watch film from {year}. Check out the details on TMDB."
+                    
+                    # 설명 구성
+                    desc_parts = [f"{title} ({year})"]
+                    if genres:
+                        desc_parts.append(genres)
+                    if director:
+                        desc_parts.append(f"Directed by {director}")
+                    if cast: 
+                        desc_parts.append(f"Starring {cast}")
+                    if rating:
+                        desc_parts.append(f"Rating:  {rating}/10")
+                    description = " - ".join(desc_parts)
+                    
+                    # 이미지 수집
+                    images = []
+                    for img in [details.get("poster"), details.get("backdrop"), movie.get("poster"), movie.get("backdrop")]:
+                        if img and img.startswith("http") and img not in images: 
+                            images.append(img)
+                    
+                    articles.append({
+                        "url": details.get("tmdb_url", "") or f"https://www.themoviedb.org/movie/{movie.get('id')}",
+                        "title": title,
+                        "text": full_text,
+                        "description": description,
+                        "images":  images,
+                        "og_image": images[0] if images else "",
+                        "domain": "themoviedb.org",
+                    })
                 
-                articles.append({
-                    "url": details.get("tmdb_url", ""),
-                    "title": details.get("title", ""),
-                    "text": details.get("overview", ""),
-                    "description": f"{details.get('title')} ({details.get('year')}) - {details.get('genres_str', '')}. 감독:  {details.get('director', '')}. 출연: {details.get('cast_str', '')}. 평점: {details.get('rating', 0)}/10",
-                    "images": [details.get("poster"), details.get("backdrop")],
-                    "og_image": details.get("poster"),
-                    "domain": "themoviedb.org",
-                })
-            
-            logger.info(f"[{topic}] Got {len(articles)} movies from TMDB")
-            _crawl_stats = {"source": "tmdb", "count": len(articles)}
-            return articles, []
-        except Exception as e:
+                if articles:
+                    logger.info(f"[{topic}] Got {len(articles)} movies from TMDB")
+                    _crawl_stats = {"source": "tmdb", "count": len(articles)}
+                    return articles, []
+        except Exception as e: 
             logger.warning(f"TMDB fetch failed: {e}")
+            import traceback
+            traceback.print_exc()
     
     # 음악 주제면 YouTube에서 가져오기
-    if "music" in topic_key or "song" in topic_key: 
+    if "music" in topic_key or "song" in topic_key:
         try:
             from config.my_music import get_random_tracks, get_track_with_details
             tracks = get_random_tracks(8)
             
-            articles = []
-            for track in tracks: 
-                # 상세 정보 가져오기
-                details = get_track_with_details(track.get("video_id")) or track
+            if not tracks:
+                logger.warning("No tracks found from YouTube, falling back to web crawl")
+            else:
+                articles = []
+                for track in tracks:
+                    details = get_track_with_details(track.get("video_id")) or track
+                    
+                    # 본문 구성
+                    title = details.get("title", "") or track.get("title", "")
+                    artist = details.get("artist", "") or track.get("artist", "") or details.get("channel", "") or track.get("channel", "")
+                    description_text = details.get("description", "") or track.get("description", "")
+                    
+                    text_parts = []
+                    if description_text:
+                        text_parts.append(description_text[:500])
+                    text_parts.append(f"Listen to {title} by {artist}.")
+                    text_parts.append("Check out this track on YouTube for the full experience.")
+                    
+                    full_text = " ".join(text_parts)
+                    
+                    if len(full_text) < 100:
+                        full_text += f" {title} is a great track. Discover more music like this!"
+                    
+                    articles.append({
+                        "url": details.get("url", "") or track.get("url", ""),
+                        "title": title,
+                        "text": full_text,
+                        "description": f"{artist} - {title}",
+                        "images": [details.get("thumbnail") or track.get("thumbnail")],
+                        "og_image": details.get("thumbnail") or track.get("thumbnail"),
+                        "domain": "youtube.com",
+                        "embed_url": details.get("embed_url", "") or track.get("embed_url", ""),
+                    })
                 
-                articles.append({
-                    "url": details.get("url", ""),
-                    "title": details.get("title", ""),
-                    "text": details.get("description", ""),
-                    "description": f"{details.get('artist', '')} - {details.get('song_title', '')}. {details.get('channel', '')}",
-                    "images": [details.get("thumbnail")],
-                    "og_image": details.get("thumbnail"),
-                    "domain": "youtube.com",
-                    "embed_url": details.get("embed_url", ""),
-                })
-            
-            logger.info(f"[{topic}] Got {len(articles)} tracks from YouTube")
-            _crawl_stats = {"source": "youtube", "count": len(articles)}
-            return articles, []
-        except Exception as e:
+                if articles: 
+                    logger.info(f"[{topic}] Got {len(articles)} tracks from YouTube")
+                    _crawl_stats = {"source": "youtube", "count": len(articles)}
+                    return articles, []
+        except Exception as e: 
             logger.warning(f"YouTube fetch failed: {e}")
+            import traceback
+            traceback.print_exc()
     
     # 기존 크롤링 로직
     try:
         from config.topics import get_topic_sources
         sources = get_topic_sources(topic)
         logger.info(f"[{topic}] Crawling {len(sources)} sources")
-    except Exception as e:
+    except Exception as e: 
         logger.warning(f"Failed to get sources: {e}")
         sources = ["https://www.bbc.com/news"]
     
