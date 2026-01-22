@@ -100,10 +100,12 @@ def download_video(url: str, path: str, svc: str) -> bool:
         log(f"[{svc}] Download error: {e}")
         return False
 
+# shorts/run_daily.py - build_prompt 함수 수정
+
 # ============================================================
-# 🔧 수정됨:  제품 카테고리별 맞춤 프롬프트
+# 🔧 수정됨:  더 많은 카테고리 + 가족/키즈/게임 추가
 # ============================================================
-def build_prompt(product: Dict[str, Any]) -> str:
+def build_prompt(product:  Dict[str, Any]) -> str:
     """제품 특징을 반영한 맞춤 프롬프트 생성"""
     name = product.get('product_name', 'premium product')
     tagline = product.get('tagline', '')
@@ -111,45 +113,91 @@ def build_prompt(product: Dict[str, Any]) -> str:
     
     name_lower = name.lower()
     
-    # 카테고리별 시각적 요소 설정
-    if any(k in name_lower for k in ['슬립', 'sleep', '수면', '베개', '매트리스', '이불']):
-        visual = "cozy bedroom at night, soft moonlight, person peacefully sleeping, fluffy pillows, calming blue atmosphere"
+    # 카테고리별 시각적 요소 (더 많은 키워드 추가)
+    if any(k in name_lower for k in ['슬립', 'sleep', '수면', '베개', '매트리스', '이불', '잠', '침대']):
+        visual = "cozy bedroom at night, soft moonlight, person peacefully sleeping, fluffy pillows, calming blue"
         product_shot = "luxurious bedding floating in dreamy clouds"
-    elif any(k in name_lower for k in ['백', 'bag', '가방', '배낭', '캐리어', '트래블', '에코']):
+    
+    elif any(k in name_lower for k in ['백', 'bag', '가방', '배낭', '캐리어', '트래블', '에코', '여행']):
         visual = "adventure travel, beautiful landscape, sunset, person with stylish bag, wanderlust"
         product_shot = "premium travel bag on exotic location"
-    elif any(k in name_lower for k in ['뷰티', 'beauty', '스킨', '화장', '크림', '세럼']):
+    
+    elif any(k in name_lower for k in ['뷰티', 'beauty', '스킨', '화장', '크림', '세럼', '마스크팩']):
         visual = "clean spa aesthetic, water droplets, dewy skin, soft pink lighting"
         product_shot = "skincare product with water splash"
-    elif any(k in name_lower for k in ['테크', 'tech', '스마트', '전자', '기기', '워치']):
+    
+    elif any(k in name_lower for k in ['테크', 'tech', '스마트', '전자', '기기', '워치', '이어폰', '충전']):
         visual = "futuristic environment, holographic displays, sleek metallic, blue LED"
         product_shot = "gadget with glowing interface"
-    elif any(k in name_lower for k in ['푸드', 'food', '음식', '커피', '차', '건강']):
+    
+    elif any(k in name_lower for k in ['푸드', 'food', '음식', '커피', '차', '건강', '영양', '비타민']):
         visual = "warm kitchen, steam rising, fresh ingredients, appetizing"
         product_shot = "delicious food with fresh garnish"
-    elif any(k in name_lower for k in ['펫', 'pet', '반려', '강아지', '고양이']):
+    
+    elif any(k in name_lower for k in ['펫', 'pet', '반려', '강아지', '고양이', '애견', '애묘']):
         visual = "happy pets playing, cozy home, soft fur, warm sunlight"
         product_shot = "pet product with adorable animal"
-    elif any(k in name_lower for k in ['피트니스', 'fitness', '운동', '헬스', '요가']):
+    
+    elif any(k in name_lower for k in ['피트니스', 'fitness', '운동', '헬스', '요가', '다이어트', '근육']):
         visual = "dynamic gym, athletic movement, energetic mood"
         product_shot = "fitness equipment in action"
-    elif any(k in name_lower for k in ['홈', 'home', '인테리어', '가구', '리빙']):
+    
+    elif any(k in name_lower for k in ['홈', 'home', '인테리어', '가구', '리빙', '수납', '정리']):
         visual = "stylish modern interior, natural light, minimalist design"
         product_shot = "home decor in beautiful room"
+    
+    # 🔧 추가: 가족/키즈/게임/교육
+    elif any(k in name_lower for k in ['가족', 'family', '키즈', 'kids', '아이', '어린이', '육아', '베이비']):
+        visual = "happy family together, warm living room, children laughing, joyful moments, soft golden light"
+        product_shot = "family product with happy parents and kids playing together"
+    
+    elif any(k in name_lower for k in ['게임', 'game', '큐브', '퍼즐', '보드', '장난감', '토이', '놀이']):
+        visual = "colorful playroom, fun activity, hands playing with toy, bright cheerful atmosphere"
+        product_shot = "interactive toy or game being enjoyed"
+    
+    elif any(k in name_lower for k in ['교육', 'edu', '학습', '공부', '책', 'book', '문구']):
+        visual = "bright study room, organized desk, focused learning, inspirational atmosphere"
+        product_shot = "educational product in use"
+    
+    elif any(k in name_lower for k in ['아웃도어', 'outdoor', '캠핑', 'camp', '등산', '하이킹', '자전거']):
+        visual = "beautiful nature, mountain or forest, adventure vibes, fresh air"
+        product_shot = "outdoor gear in scenic nature"
+    
+    elif any(k in name_lower for k in ['패션', 'fashion', '옷', '의류', '신발', '악세서리', '주얼리']):
+        visual = "fashion runway aesthetic, elegant model pose, stylish urban backdrop"
+        product_shot = "fashionable item with elegant styling"
+    
+    elif any(k in name_lower for k in ['자동차', 'car', '차량', '드라이브', '오토']):
+        visual = "sleek car on scenic road, sunset drive, speed and freedom"
+        product_shot = "automotive product with premium car"
+    
+    elif any(k in name_lower for k in ['오피스', 'office', '업무', '비즈니스', '회사', '직장']):
+        visual = "modern office space, professional setting, productivity vibes"
+        product_shot = "office product in professional environment"
+    
+    elif any(k in name_lower for k in ['음악', 'music', '오디오', '스피커', '헤드폰', '사운드']):
+        visual = "music studio, sound waves visualization, rhythm and beats"
+        product_shot = "audio product with musical atmosphere"
+    
+    elif any(k in name_lower for k in ['시간', 'time', '시계', 'clock', '워치', '타이머']):
+        visual = "elegant timepiece, golden hour lighting, precious moments concept"
+        product_shot = "time-related product with elegant styling"
+    
     else:
-        visual = "elegant dark studio, dramatic spotlight, luxury atmosphere"
-        product_shot = "premium product emerging from darkness"
+        # 기본:  제품명 자체를 시각화
+        visual = f"elegant showcase for {name}, premium quality, aspirational lifestyle"
+        product_shot = f"{name} displayed beautifully with dramatic lighting"
     
     return f"""Cinematic commercial for "{name}". {hook}. {tagline}. 
 
-Scene: {visual}.
-Product shot: {product_shot}. 
+Scene: {visual}. 
+Product shot: {product_shot}.
 
 Style: High-end advertisement, shallow depth of field, cinematic color grading.
-Camera: Smooth slow motion, elegant transitions.
-Mood: Aspirational, emotional, compelling.
+Camera: Smooth slow motion, elegant transitions. 
+Mood: Aspirational, emotional, compelling. 
 
-CRITICAL: NO TEXT, NO WORDS, NO LETTERS.  Pure visual storytelling."""[:1000]
+CRITICAL:  NO TEXT, NO WORDS, NO LETTERS. Pure visual storytelling."""[:1000]
 # ============================================================
 
 class RunwayClient:
