@@ -100,13 +100,57 @@ def download_video(url: str, path: str, svc: str) -> bool:
         log(f"[{svc}] Download error: {e}")
         return False
 
-
-def build_prompt(product:  Dict[str, Any]) -> str:
-    name = product. get('product_name', 'premium product')
+# ============================================================
+# 🔧 수정됨:  제품 카테고리별 맞춤 프롬프트
+# ============================================================
+def build_prompt(product: Dict[str, Any]) -> str:
+    """제품 특징을 반영한 맞춤 프롬프트 생성"""
+    name = product.get('product_name', 'premium product')
     tagline = product.get('tagline', '')
     hook = product.get('emotional_hook', '')
-    return f"""Cinematic luxury commercial for "{name}". {hook}. {tagline}. Premium product showcase in elegant dark studio with dramatic spotlight. Camera: ARRI Alexa, anamorphic lens with golden flare. Lighting: Three-point cinematic lighting, volumetric fog, rim light. Motion: Smooth 360-degree rotating product reveal, slow dolly push. Style: High-end fashion advertisement, teal and orange color grade. The product emerges from darkness, catching light beautifully.  CRITICAL:  NO TEXT, NO WORDS, NO LETTERS."""[:1000]
+    
+    name_lower = name.lower()
+    
+    # 카테고리별 시각적 요소 설정
+    if any(k in name_lower for k in ['슬립', 'sleep', '수면', '베개', '매트리스', '이불']):
+        visual = "cozy bedroom at night, soft moonlight, person peacefully sleeping, fluffy pillows, calming blue atmosphere"
+        product_shot = "luxurious bedding floating in dreamy clouds"
+    elif any(k in name_lower for k in ['백', 'bag', '가방', '배낭', '캐리어', '트래블', '에코']):
+        visual = "adventure travel, beautiful landscape, sunset, person with stylish bag, wanderlust"
+        product_shot = "premium travel bag on exotic location"
+    elif any(k in name_lower for k in ['뷰티', 'beauty', '스킨', '화장', '크림', '세럼']):
+        visual = "clean spa aesthetic, water droplets, dewy skin, soft pink lighting"
+        product_shot = "skincare product with water splash"
+    elif any(k in name_lower for k in ['테크', 'tech', '스마트', '전자', '기기', '워치']):
+        visual = "futuristic environment, holographic displays, sleek metallic, blue LED"
+        product_shot = "gadget with glowing interface"
+    elif any(k in name_lower for k in ['푸드', 'food', '음식', '커피', '차', '건강']):
+        visual = "warm kitchen, steam rising, fresh ingredients, appetizing"
+        product_shot = "delicious food with fresh garnish"
+    elif any(k in name_lower for k in ['펫', 'pet', '반려', '강아지', '고양이']):
+        visual = "happy pets playing, cozy home, soft fur, warm sunlight"
+        product_shot = "pet product with adorable animal"
+    elif any(k in name_lower for k in ['피트니스', 'fitness', '운동', '헬스', '요가']):
+        visual = "dynamic gym, athletic movement, energetic mood"
+        product_shot = "fitness equipment in action"
+    elif any(k in name_lower for k in ['홈', 'home', '인테리어', '가구', '리빙']):
+        visual = "stylish modern interior, natural light, minimalist design"
+        product_shot = "home decor in beautiful room"
+    else:
+        visual = "elegant dark studio, dramatic spotlight, luxury atmosphere"
+        product_shot = "premium product emerging from darkness"
+    
+    return f"""Cinematic commercial for "{name}". {hook}. {tagline}. 
 
+Scene: {visual}.
+Product shot: {product_shot}. 
+
+Style: High-end advertisement, shallow depth of field, cinematic color grading.
+Camera: Smooth slow motion, elegant transitions.
+Mood: Aspirational, emotional, compelling.
+
+CRITICAL: NO TEXT, NO WORDS, NO LETTERS.  Pure visual storytelling."""[:1000]
+# ============================================================
 
 class RunwayClient:
     def __init__(self):
@@ -309,7 +353,9 @@ class VideoGenerator:
                 log(f"[GEN] {name}: {e}")
         return False, "None"
 
-
+# ============================================================
+# 🔧 수정됨: 프롬프트 로그에 출력
+# ============================================================
 def main():
     log(f"{'='*40}\n[SHORTS] {datetime.now().isoformat()}\n{'='*40}")
     Config.OUTPUT_DIR.mkdir(exist_ok=True)
@@ -322,13 +368,13 @@ def main():
             from shorts.ai_storyline_generator import AIStorylineGenerator
             product = AIStorylineGenerator().generate_daily_product_topic()
         except: 
-            product = {"product_name": "스마트 라이프", "tagline": "더 나은 내일", "emotional_hook": "혁신적인 제품으로 일상을 바꾸세요"}
+            product = {"product_name": "스마트 라이프", "tagline": "더 나은 내일", "emotional_hook": "혁신적인 제품"}
         name = product.get('product_name', '스마트 제품')
         log(f"[STORY] {name}")
 
         log("\n[2] Generate...")
         prompt = build_prompt(product)
-        log(f"[PROMPT] {len(prompt)} chars")
+        log(f"[PROMPT] {len(prompt)} chars: {prompt[:100]}...")  # <-- 수정:  프롬프트 미리보기
         success, svc = VideoGenerator().generate(prompt, out)
 
         if not success:
@@ -345,8 +391,6 @@ def main():
 
         log("\n[4] Upload...")
         title = f"{name} - {product.get('tagline', '')}"[:100]
-        
-        # 클릭 가능한 링크 형식 (URL만 단독 줄에)
         desc = f"""{product.get('emotional_hook', '')}
 
 ✨ {name}
@@ -377,7 +421,7 @@ def main():
         log(f"\n[FAILED] {e}")
         send_telegram(f"실패: {str(e)[:200]}", False)
         return False
-
+# ============================================================
 
 if __name__ == "__main__":
     sys.exit(0 if main() else 1)
