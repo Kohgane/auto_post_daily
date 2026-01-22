@@ -116,41 +116,74 @@ def download_video(url: str, path: str, svc: str) -> bool:
         log(f"[{svc}] Download error: {e}")
         return False
 
+# build_prompt 함수 수정
 
 def build_prompt(product: Dict[str, Any]) -> str:
     """제품 카테고리별 맞춤 프롬프트"""
     name = product.get('product_name', 'premium product')
     tagline = product.get('tagline', '')
     hook = product.get('emotional_hook', '')
-    name_lower = name.lower()
     
-    if any(k in name_lower for k in ['슬립', 'sleep', '수면', '베개', '이불']):
+    # 제품명 + 태그라인 + 훅 전체에서 키워드 검색
+    full_text = f"{name} {tagline} {hook}".lower()
+    
+    # 카테고리 매칭 (더 많은 키워드)
+    if any(k in full_text for k in ['슬립', 'sleep', '수면', '베개', '이불', '침대', '잠']):
         visual = "cozy bedroom, moonlight, peaceful sleeping, calming blue"
-    elif any(k in name_lower for k in ['백', 'bag', '가방', '트래블', '여행']):
+        
+    elif any(k in full_text for k in ['선풍기', 'fan', '에어컨', '쿨러', '시원', '바람', '냉방']):
+        visual = "cool breeze, refreshing wind, summer relief, clean white design"
+        
+    elif any(k in full_text for k in ['백', 'bag', '가방', '트래블', '여행', '캐리어']):
         visual = "adventure travel, beautiful landscape, sunset, stylish bag"
-    elif any(k in name_lower for k in ['뷰티', 'beauty', '스킨', '화장']):
+        
+    elif any(k in full_text for k in ['뷰티', 'beauty', '스킨', '화장', '크림', '세럼']):
         visual = "spa aesthetic, water droplets, dewy skin, soft pink"
-    elif any(k in name_lower for k in ['테크', 'tech', '스마트', '전자']):
+        
+    elif any(k in full_text for k in ['테크', 'tech', '스마트', '전자', '워치', '이어폰']):
         visual = "futuristic, holographic, sleek metallic, blue LED"
-    elif any(k in name_lower for k in ['푸드', 'food', '음식', '커피', '건강']):
+        
+    elif any(k in full_text for k in ['푸드', 'food', '음식', '커피', '건강', '영양']):
         visual = "warm kitchen, steam, fresh ingredients, appetizing"
-    elif any(k in name_lower for k in ['펫', 'pet', '반려', '강아지', '고양이']):
+        
+    elif any(k in full_text for k in ['펫', 'pet', '반려', '강아지', '고양이']):
         visual = "happy pets, cozy home, soft fur, warm sunlight"
-    elif any(k in name_lower for k in ['피트니스', 'fitness', '운동', '헬스']):
+        
+    elif any(k in full_text for k in ['피트니스', 'fitness', '운동', '헬스', '요가']):
         visual = "dynamic gym, athletic movement, energetic"
-    elif any(k in name_lower for k in ['가족', 'family', '키즈', '아이', '육아']):
+        
+    elif any(k in full_text for k in ['가족', 'family', '키즈', '아이', '육아', '베이비']):
         visual = "happy family, warm living room, children laughing, golden light"
-    elif any(k in name_lower for k in ['게임', 'game', '큐브', '퍼즐', '장난감']):
+        
+    elif any(k in full_text for k in ['게임', 'game', '큐브', '퍼즐', '장난감', '토이']):
         visual = "colorful playroom, fun activity, bright cheerful"
-    elif any(k in name_lower for k in ['시간', 'time', '순간', '모먼트']):
-        visual = "precious moments, golden hour, emotional storytelling"
+        
+    elif any(k in full_text for k in ['꿈', 'dream', '희망', '미래', '영감', '감성']):
+        visual = "dreamy clouds, soft pastel colors, magical atmosphere, inspiration"
+        
+    elif any(k in full_text for k in ['책', 'book', '독서', '문구', '노트', '펜']):
+        visual = "cozy reading nook, warm lamp light, books, peaceful study"
+        
+    elif any(k in full_text for k in ['음악', 'music', '스피커', '헤드폰', '오디오']):
+        visual = "music studio, sound waves, rhythm, artistic atmosphere"
+        
+    elif any(k in full_text for k in ['홈', 'home', '인테리어', '가구', '리빙', '데코']):
+        visual = "stylish modern interior, natural light, minimalist design"
+        
+    elif any(k in full_text for k in ['아웃도어', 'outdoor', '캠핑', '등산', '자연']):
+        visual = "beautiful nature, mountains, fresh air, adventure"
+        
     else:
-        visual = "elegant dark studio, dramatic spotlight, luxury atmosphere"
+        # 기본:  제품명 자체를 영어로 설명
+        visual = f"elegant product showcase, premium quality, aspirational lifestyle, soft lighting"
     
-    return f"""Cinematic commercial for "{name}". {hook}. {tagline}. 
-Scene: {visual}.Style: High-end ad, shallow DOF, cinematic color.  
-Camera: Smooth slow motion. Mood: Aspirational, emotional. 
-NO TEXT, NO WORDS, NO LETTERS."""[: 1000]
+    return f"""Cinematic commercial. {hook}. {tagline}. 
+Product: {name}.  
+Scene: {visual}. 
+Style: High-end advertisement, shallow depth of field, cinematic color grading. 
+Camera: Smooth slow motion, elegant transitions. 
+Mood: Aspirational, emotional, compelling. 
+CRITICAL: NO TEXT, NO WORDS, NO LETTERS. Pure visual storytelling."""[:1000]
 
 
 # ============================================================
