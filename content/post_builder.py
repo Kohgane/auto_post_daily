@@ -453,11 +453,11 @@ class PostBuilder:
 </div>'''
     
     def _build_adsense(self) -> str:
-        if not (self.adsense_client and self.adsense_slot):
+        if not (self. adsense_client and self.adsense_slot):
             return ""
-        return f'<div style="margin: 35px 0;text-align:center;min-height:100px;"><ins class="adsbygoogle" style="display:block" data-ad-client="{self.adsense_client}" data-ad-slot="{self.adsense_slot}" data-ad-format="auto" data-full-width-responsive="true"></ins><script>(adsbygoogle=window.adsbygoogle||[]).push({{}});</script></div>'
+        return f'<div style="margin: 35px 0;text-align:center;min-height:100px;"><ins class="adsbygoogle" style="display:block" data-ad-client="{self.adsense_client}" data-ad-slot="{self.adsense_slot}" data-ad-format="auto" data-full-width-responsive="true"></ins><script>(adsbygoogle = window.adsbygoogle || []).push({{}});</script></div>'
     
-        def _build_article_sections(self) -> str:
+    def _build_article_sections(self) -> str:  # ← 4칸 들여쓰기로 수정! 
         if not self.articles:
             return self._build_no_content_message()
         
