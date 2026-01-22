@@ -97,7 +97,6 @@ def build_content(topic: str, articles: list, products: list, ai_images: list):
         html = f"<h1>{title}</h1><p>Today's {topic} update. </p>"
         return title, html, None
 
-
 def save_html(html: str, topic: str):
     os.makedirs("out", exist_ok=True)
     today = datetime.now().strftime("%Y%m%d")
@@ -106,7 +105,6 @@ def save_html(html: str, topic: str):
         f.write(html)
     logger.info(f"Saved:  {filepath}")
     return filepath
-
 
 def upload_image_to_wordpress(image_url: str) -> int:
     """이미지를 WordPress 미디어 라이브러리에 업로드"""
@@ -121,7 +119,7 @@ def upload_image_to_wordpress(image_url: str) -> int:
     if "placeholder" in image_url.lower():
         logger.info("Skipping placeholder image upload")
         return None
-    
+        
     try:
         img_response = requests.get(image_url, timeout=30)
         if img_response.status_code != 200:
@@ -191,14 +189,15 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
             headers={"Content-Type": "application/json"},
             timeout=60
         )
-        if resp.status_code in (200, 201):
+        if resp.status_code in (200,201):
             return True, "Success", resp.json().get("link")
         return False, f"HTTP {resp.status_code}", None
     except Exception as e: 
         return False, str(e), None
 
 
-def post_to_blogger(title: str, html: str):
+def post_to_blogger(title: str, html: str, post_url: str = None):
+    """Blogger에 포스트 게시 - 썸네일 클릭 가능하게"""
     blog_id = os.getenv("BLOGGER_BLOG_ID", "").strip()
     client_id = os.getenv("BLOGGER_CLIENT_ID", "").strip()
     client_secret = os.getenv("BLOGGER_CLIENT_SECRET", "").strip()
@@ -208,6 +207,7 @@ def post_to_blogger(title: str, html: str):
         return False, "Missing credentials", None
     
     try:
+        # OAuth 토큰 갱신
         token_resp = requests.post(
             "https://oauth2.googleapis.com/token",
             data={
@@ -225,6 +225,7 @@ def post_to_blogger(title: str, html: str):
         if not access_token:
             return False, "No access token", None
         
+        # 포스트 생성
         resp = requests.post(
             f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts/",
             headers={
@@ -237,9 +238,8 @@ def post_to_blogger(title: str, html: str):
         if resp.status_code in (200, 201):
             return True, "Success", resp.json().get("url")
         return False, f"HTTP {resp.status_code}", None
-    except Exception as e: 
+    except Exception as e:  
         return False, str(e), None
-
 
 def send_notification(status: str, results: dict, key_logs: list, crawl_details: dict, ai_details: dict):
     telegram_token = os.getenv("TELEGRAM_BOT_TOKEN", "")
