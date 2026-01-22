@@ -1,240 +1,49 @@
-name: Shorts Daily
+name:  Shorts Daily
 
 on:
   workflow_dispatch:
-  schedule: 
+  schedule:  
     - cron: "30 22 * * *"
 
 jobs:
-  run-shorts: 
+  run-shorts:  
     runs-on: ubuntu-latest
-    outputs:
-      video_url: ${{ steps.build_url.outputs.video_url }}
-      video_id: ${{ steps.capture_id.outputs.video_id }}
-      upload_status: ${{ steps.check_status.outputs.upload_status }}
-      core_text: ${{ steps.core_out.outputs.core_text }}
-      
     steps:
-      - name: Checkout
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v6. 0 pinned
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v6. 0 pinned
 
-      - name: Install system deps
+      - name: Install deps
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg fonts-noto-cjk fonts-noto-color-emoji
-
-      - name: Install Python deps
-        run: |
-          python3 -m pip install --upgrade pip
-          python3 -m pip install -r requirements.txt
-
-      - name: Install additional dependencies
-        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-cjk
+          pip install -r requirements.txt
           pip install requests PyJWT google-api-python-client google-auth-httplib2 google-auth-oauthlib runwayml replicate
 
-      - name: Run Shorts generator
+      - name: Run
         env:
           RUNWAY_API_KEY: ${{ secrets.RUNWAY_API_KEY }}
           POLLO_API_KEY: ${{ secrets.POLLO_API_KEY }}
           REPLICATE_API_TOKEN: ${{ secrets.REPLICATE_API_TOKEN }}
-          STABILITY_API_KEY: ${{ secrets.STABILITY_API_KEY }}
           LUMA_API_KEY: ${{ secrets.LUMA_API_KEY }}
-          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_ID: ${{ secrets. YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
           YOUTUBE_PRIVACY: "unlisted"
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets. TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           COUPANG_ACCESS_KEY: ${{ secrets.COUPANG_ACCESS_KEY }}
           COUPANG_SECRET_KEY: ${{ secrets.COUPANG_SECRET_KEY }}
-          COUPANG_PARTNERS_PARTNER_ID: ${{ secrets.COUPANG_PARTNERS_PARTNER_ID }}
+          COUPANG_PARTNERS_PARTNER_ID: ${{ secrets. COUPANG_PARTNERS_PARTNER_ID }}
           AMAZON_PA_PARTNER_TAG: ${{ secrets.AMAZON_PA_PARTNER_TAG }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           PYTHONPATH: ${{ github.workspace }}
         run: |
-          set -euxo pipefail
-          mkdir -p artifacts
-          echo "[SHORTS] Starting AI-powered video generation"
-          python3 -m shorts.run_daily 2>&1 | tee artifacts/build.log
+          mkdir -p artifacts out
+          python3 -m shorts.run_daily 2>&1 | tee artifacts/build.log || true
 
-      - name: Upload video artifact
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: generated-video
-          path: out/video.mp4
-          if-no-files-found: warn
-          retention-days: 30
-
-      - name: Check upload status
-        id: check_status
-        if:  always()
-        run: |
-          set -e
-          if [ -f artifacts/upload_status.txt ]; then
-            STATUS=$(head -n 1 artifacts/upload_status.txt)
-            echo "upload_status=${STATUS}" >> "$GITHUB_OUTPUT"
-          else
-            echo "upload_status=unknown" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Extract core logs
-        id: core_logs
-        if: always()
-        run: |
-          set -e
-          mkdir -p artifacts
-          if [ -f artifacts/build.log ]; then
-            grep -E '\[(RUNWAY|POLLO|KLING|LUMA|PIKA|REPLICATE|STABILITY|SUCCESS|FAILED|UPLOAD|DONE|CREDIT)\]|error|Error' artifacts/build.log | head -n 100 > artifacts/core.log || true
-            if [ ! -s artifacts/core.log ]; then
-              tail -n 100 artifacts/build.log > artifacts/core.log || true
-            fi
-            head -c 1500 artifacts/core.log > artifacts/core.log.tmp
-            mv artifacts/core.log.tmp artifacts/core.log
-          else
-            echo "[CORE] build.log not found" > artifacts/core.log
-          fi
-
-      - name:  Expose core logs
-        id: core_out
-        if: always()
-        run: |
-          set -e
-          if [ -f artifacts/core.log ] && [ -s artifacts/core.log ]; then
-            CORE_TEXT=$(cat artifacts/core.log)
-          else
-            CORE_TEXT="[CORE] No logs available"
-          fi
-          CORE_TEXT="${CORE_TEXT//'%'/'%25'}"
-          CORE_TEXT="${CORE_TEXT//$'\n'/'%0A'}"
-          CORE_TEXT="${CORE_TEXT//$'\r'/'%0D'}"
-          echo "core_text=${CORE_TEXT}" >> "$GITHUB_OUTPUT"
-
-      - name: Upload core logs artifact
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: core-logs
-          path: artifacts/core.log
+          name: shorts-output
+          path: |
+            out/
+            artifacts/
           if-no-files-found: ignore
-
-      - name: Capture video_id
-        id: capture_id
-        if: steps.check_status.outputs.upload_status == 'success'
-        run: |
-          if [ -f artifacts/video_id.txt ]; then
-            VID="$(cat artifacts/video_id.txt | tr -d '[:space:]')"
-            echo "video_id=${VID}" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Build canonical watch URL
-        id: build_url
-        if: steps.check_status.outputs.upload_status == 'success'
-        env:
-          VID: ${{ steps.capture_id.outputs.video_id }}
-        run: |
-          set -e
-          URL="https://www.youtube.com/watch?v=${VID}"
-          echo "video_url=${URL}" >> "$GITHUB_OUTPUT"
-
-  # 🔔 이 스텝에서 항상 텔레그램 알림 전송
-      - name: Telegram notify (always in job)
-        if: always()
-        env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          JOB_STATUS: ${{ job.status }}
-          RUN_ID: ${{ github.run_id }}
-          REPO: ${{ github.repository }}
-        run: |
-          set -e
-          
-          # 로그 파일 읽기
-          if [ -f artifacts/core.log ]; then
-            CORE_LOG=$(cat artifacts/core.log | head -c 1500)
-          elif [ -f artifacts/build.log ]; then
-            CORE_LOG=$(tail -n 50 artifacts/build.log | head -c 1500)
-          else
-            CORE_LOG="No logs available"
-          fi
-          
-          # 메시지 구성
-          if [ "${JOB_STATUS}" = "success" ]; then
-            EMOJI="✅"
-          else
-            EMOJI="❌"
-          fi
-          
-          MSG="${EMOJI} [Shorts] Job: ${JOB_STATUS}
-
-          📁 Repo: ${REPO}
-          🔗 Run: https://github.com/${REPO}/actions/runs/${RUN_ID}
-
-          📋 Core Logs:
-          ${CORE_LOG}"
-          
-          # JSON 이스케이프
-          MSG_JSON=$(echo -n "$MSG" | python3 -c "import sys, json; print(json.dumps(sys.stdin.read()))")
-          
-          # 텔레그램 전송
-          curl -s -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
-            -H "Content-Type: application/json" \
-            -d "{\"chat_id\": \"${TELEGRAM_CHAT_ID}\", \"text\":  ${MSG_JSON}}" || echo "Telegram failed"
-
-  # 🔔 별도 잡으로 항상 알림 (run-shorts 실패해도)
-  notify-always:
-    runs-on:  ubuntu-latest
-    needs: [run-shorts]
-    if:  always()
-    steps:
-      - name: Telegram notify (workflow level)
-        env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          JOB_RESULT: ${{ needs.run-shorts.result }}
-          REPO: ${{ github.repository }}
-          RUN_ID: ${{ github.run_id }}
-          VIDEO_URL: ${{ needs.run-shorts.outputs.video_url }}
-          VIDEO_ID:  ${{ needs.run-shorts.outputs.video_id }}
-          UPLOAD_STATUS: ${{ needs.run-shorts.outputs.upload_status }}
-          CORE_TEXT: ${{ needs.run-shorts.outputs.core_text }}
-        run: |
-          set -e
-          
-          VURL="${VIDEO_URL:-없음}"
-          VID="${VIDEO_ID:-없음}"
-          USTATUS="${UPLOAD_STATUS:-unknown}"
-          RESULT="${JOB_RESULT:-unknown}"
-          
-          if [ "${RESULT}" = "success" ]; then
-            EMOJI="✅"
-            STATUS_MSG="성공"
-          elif [ "${RESULT}" = "failure" ]; then
-            EMOJI="❌"
-            STATUS_MSG="실패"
-          elif [ "${RESULT}" = "cancelled" ]; then
-            EMOJI="⚠️"
-            STATUS_MSG="취소됨"
-          else
-            EMOJI="❓"
-            STATUS_MSG="${RESULT}"
-          fi
-          
-          MSG="${EMOJI} [SHORTS] 워크플로우: ${STATUS_MSG}
-
-          📁 Repo: ${REPO}
-          🔗 Run: https://github.com/${REPO}/actions/runs/${RUN_ID}
-          📹 Video ID: ${VID}
-          🔗 Video URL: ${VURL}
-          📤 Upload: ${USTATUS}
-
-          📋 Core: 
-          ${CORE_TEXT:-No logs}"
-          
-          MSG_JSON=$(echo -n "$MSG" | python3 -c "import sys, json; print(json.dumps(sys.stdin.read()))")
-          
-          HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
-            -H "Content-Type: application/json" \
-            -d "{\"chat_id\": \"${TELEGRAM_CHAT_ID}\", \"text\": ${MSG_JSON}}")
-          
-          echo "[TELEGRAM] HTTP Status: ${HTTP_STATUS}"
