@@ -101,27 +101,11 @@ def download_video(url: str, path: str, svc: str) -> bool:
         return False
 
 
-def build_prompt(product: Dict[str, Any]) -> str:
-    """제품 특징을 반영한 시네마틱 프롬프트 생성"""
-    name = product.get('product_name', 'premium product')
+def build_prompt(product:  Dict[str, Any]) -> str:
+    name = product. get('product_name', 'premium product')
     tagline = product.get('tagline', '')
     hook = product.get('emotional_hook', '')
-    
-    return f"""Cinematic luxury commercial for "{name}". 
-{hook}. {tagline}. 
-
-Premium product showcase in elegant dark studio with dramatic spotlight. 
-Camera:  ARRI Alexa, anamorphic lens with golden flare.
-Lighting: Three-point cinematic lighting, volumetric fog, rim light.
-Motion: Smooth 360-degree rotating product reveal, slow dolly push.
-Style: High-end fashion advertisement, teal and orange color grade.
-Details: Reflective surface, particle effects, shallow depth of field f/1.4.
-
-The product emerges from darkness, catching light beautifully. 
-Luxurious, aspirational, emotionally compelling visual storytelling. 
-
-CRITICAL:  NO TEXT, NO WORDS, NO LETTERS, NO SUBTITLES.
-Pure visual product showcase only."""[:1000]
+    return f"""Cinematic luxury commercial for "{name}". {hook}. {tagline}. Premium product showcase in elegant dark studio with dramatic spotlight. Camera: ARRI Alexa, anamorphic lens with golden flare. Lighting: Three-point cinematic lighting, volumetric fog, rim light. Motion: Smooth 360-degree rotating product reveal, slow dolly push. Style: High-end fashion advertisement, teal and orange color grade. The product emerges from darkness, catching light beautifully.  CRITICAL:  NO TEXT, NO WORDS, NO LETTERS."""[:1000]
 
 
 class RunwayClient:
