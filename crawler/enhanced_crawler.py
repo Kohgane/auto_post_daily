@@ -561,12 +561,27 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
             import traceback
             traceback.print_exc()
     
-    # 기존 크롤링 로직
+    # 블록체인, 경제, IT-Tech는 RSS 우선 시도
+    if topic_key in ["blockchain", "economy", "it-tech"]: 
+        try:
+            from crawler.rss_crawler import crawl_rss_for_topic
+            articles, products = crawl_rss_for_topic(topic)
+            
+            if articles:
+                logger.info(f"[{topic}] Got {len(articles)} articles from RSS")
+                _crawl_stats = {"source": "rss", "count": len(articles)}
+                return articles, products
+            else: 
+                logger.warning(f"[{topic}] RSS returned no articles, falling back to web crawl")
+        except Exception as e: 
+            logger.warning(f"RSS crawl failed: {e}")
+    
+    # 기존 웹 크롤링 로직
     try:
         from config.topics import get_topic_sources
         sources = get_topic_sources(topic)
         logger.info(f"[{topic}] Crawling {len(sources)} sources")
-    except Exception as e: 
+    except Exception as e:
         logger.warning(f"Failed to get sources: {e}")
         sources = ["https://www.bbc.com/news"]
     
