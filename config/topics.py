@@ -261,7 +261,7 @@ TOPIC_SUBCATEGORIES: Dict[str, Dict[str, List[str]]] = {
     },
 }
 
-SUBCATEGORY_KOREAN:  Dict[str, str] = {
+SUBCATEGORY_KOREAN: Dict[str, str] = {
     "shoes": "신발",
     "bags": "가방",
     "perfume": "향수",
@@ -272,14 +272,105 @@ SUBCATEGORY_KOREAN:  Dict[str, str] = {
     "activewear":  "애슬레저",
 }
 
+# ===== 주제별 키워드 필터 (추가) =====
+
 TOPIC_KEYWORDS: Dict[str, List[str]] = {
-    "k-cafe": ["cafe", "coffee", "latte", "espresso"],
-    "coffee": ["coffee", "cafe", "espresso", "latte"],
+    "blockchain": [
+        "bitcoin", "btc", "ethereum", "eth", "crypto", "cryptocurrency",
+        "blockchain", "defi", "nft", "web3", "altcoin", "token", "coin",
+        "binance", "coinbase", "solana", "cardano", "ripple", "xrp",
+        "mining", "wallet", "decentralized", "smart contract", "stablecoin",
+        "bull", "bear", "hodl", "airdrop", "dex", "cex"
+    ],
+    "fashion": [
+        "fashion", "style", "outfit", "wear", "clothing", "shoes", "sneakers",
+        "designer", "runway", "collection", "trend", "luxury", "brand",
+        "dress", "jacket", "pants", "bag", "accessory", "perfume", "fragrance",
+        "leggings", "athleisure", "streetwear"
+    ],
+    "economy": [
+        "economy", "market", "stock", "investment", "finance", "bank",
+        "interest rate", "inflation", "gdp", "trade", "federal reserve",
+        "wall street", "nasdaq", "dow jones", "s&p 500", "earnings",
+        "recession", "growth", "unemployment"
+    ],
+    "it-tech": [
+        "technology", "tech", "software", "hardware", "ai", "artificial intelligence",
+        "startup", "app", "gadget", "innovation", "digital", "smartphone",
+        "computer", "internet", "cloud", "data", "cybersecurity", "programming"
+    ],
+    "movie": [
+        "movie", "film", "cinema", "director", "actor", "actress",
+        "box office", "trailer", "premiere", "oscar", "hollywood",
+        "streaming", "netflix", "disney", "warner", "review", "screenplay"
+    ],
+    "music": [
+        "music", "song", "album", "artist", "singer", "band", "concert",
+        "tour", "streaming", "spotify", "billboard", "grammy", "track",
+        "playlist", "vinyl", "record"
+    ],
+    "k-beauty": [
+        "korean", "k-beauty", "skincare", "cosmetic", "beauty", "makeup",
+        "serum", "moisturizer", "sunscreen", "cleanser", "toner", "sheet mask",
+        "snail", "essence", "ampoule"
+    ],
+    "k-cafe": [
+        "cafe", "coffee", "latte", "espresso", "bakery", "dessert",
+        "korean cafe", "seoul", "aesthetic", "drink", "barista"
+    ],
+    "coffee": [
+        "coffee", "espresso", "latte", "cappuccino", "brew", "roast",
+        "barista", "bean", "grind", "pour over", "cold brew"
+    ],
+    "book": [
+        "book", "novel", "author", "reading", "bestseller", "fiction",
+        "nonfiction", "literary", "publisher", "story", "memoir"
+    ],
+    "travel": [
+        "travel", "trip", "destination", "hotel", "flight", "vacation",
+        "tourism", "adventure", "explore", "guide", "resort"
+    ],
+    "health": [
+        "health", "wellness", "fitness", "exercise", "diet", "nutrition",
+        "medical", "mental health", "sleep", "workout", "vitamin"
+    ],
+    "self-improvement": [
+        "self-improvement", "productivity", "motivation", "success",
+        "mindset", "habit", "goal", "growth", "learning", "skill",
+        "personal development", "focus", "discipline"
+    ],
+    "photo": [
+        "photo", "photography", "camera", "lens", "shot", "capture",
+        "portrait", "landscape", "editing", "lightroom", "exposure"
+    ],
+    "living": [
+        "interior", "home", "decor", "furniture", "design", "living",
+        "apartment", "house", "room", "kitchen", "bedroom"
+    ],
 }
 
 TOPIC_EXCLUDE_KEYWORDS: Dict[str, List[str]] = {
-    "k-cafe": ["horoscope", "zodiac"],
-    "coffee": ["horoscope", "zodiac"],
+    "blockchain": [
+        "politics", "election", "president", "congress", "senate",
+        "war", "military", "sports", "weather", "celebrity gossip",
+        "canada", "border", "immigration"  # 이번에 잘못 크롤된 주제
+    ],
+    "fashion": [
+        "politics", "election", "war", "sports score", "stock market",
+        "cryptocurrency", "bitcoin"
+    ],
+    "economy": [
+        "celebrity", "entertainment", "sports", "fashion trend", "movie review"
+    ],
+    "it-tech": [
+        "politics", "election", "sports", "fashion", "celebrity"
+    ],
+    "movie": [
+        "politics", "election", "stock", "cryptocurrency", "sports score"
+    ],
+    "music": [
+        "politics", "stock market", "cryptocurrency", "sports"
+    ],
 }
 
 # 환경변수에서 화이트리스트 소스 추가
@@ -423,14 +514,50 @@ def get_topic_sources(topic: str) -> List[str]:
     return sources
 
 
-def get_topic_keywords(topic: str) -> List[str]:
-    topic_key = topic.lower().replace(" ", "-")
-    return TOPIC_KEYWORDS.get(topic_key, [])
+def get_topic_keywords(topic:str) -> List[str]:
+    """주제별 필수 키워드 반환"""
+    key = topic.lower().replace(" ", "-")
+    return TOPIC_KEYWORDS.get(key, [])
 
 
-def get_topic_exclude_keywords(topic: str) -> List[str]:
-    topic_key = topic.lower().replace(" ", "-")
-    return TOPIC_EXCLUDE_KEYWORDS.get(topic_key, [])
+def get_topic_exclude_keywords(topic:str) -> List[str]:
+    """주제별 제외 키워드 반환"""
+    key = topic.lower().replace(" ", "-")
+    return TOPIC_EXCLUDE_KEYWORDS.get(key, [])
+
+# 외부링크 검색어용 키워드 (주제별 다양화)
+TOPIC_SEARCH_KEYWORDS: Dict[str, List[str]] = {
+    "blockchain": [
+        "비트코인 지갑", "이더리움", "암호화폐 거래소", "블록체인 책",
+        "하드웨어 월렛", "NFT 아트", "디파이 투자", "크립토 분석"
+    ],
+    "fashion":  [
+        "명품 가방", "디자이너 신발", "향수", "선글라스",
+        "레깅스", "운동복", "스트릿 패션", "럭셔리 시계"
+    ],
+    "economy":  [
+        "주식 투자 책", "재테크", "경제 신문", "ETF 투자",
+        "부동산 투자", "금융 앱", "가계부"
+    ],
+    "it-tech": [
+        "스마트폰", "노트북", "AI 스피커", "스마트워치",
+        "키보드", "모니터", "외장하드", "코딩 책"
+    ],
+    "movie":  [
+        "영화 포스터", "DVD 블루레이", "영화 굿즈", "영화 책",
+        "홈시어터", "빔프로젝터", "넷플릭스 굿즈"
+    ],
+    "music":  [
+        "앨범", "LP", "이어폰", "헤드폰", "스피커",
+        "턴테이블", "음악 책", "콘서트 굿즈"
+    ],
+}
+
+
+def get_search_keywords_for_topic(topic: str) -> List[str]:
+    """주제별 다양한 검색어 반환"""
+    key = topic.lower().replace(" ", "-")
+    return TOPIC_SEARCH_KEYWORDS.get(key, [topic.replace("-", " ")])
 
 
 def get_subcategories(topic: str) -> Dict[str, List[str]]:
