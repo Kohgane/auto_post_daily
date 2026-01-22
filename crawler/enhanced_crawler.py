@@ -151,33 +151,33 @@ class EnhancedCrawler:
         return None
     
     def _is_relevant(self, title: str, text: str) -> bool:
-    """주제 관련성 체크 - 더 엄격하게"""
-    combined = f"{title} {text}".lower()
-    
-    # 제외 키워드 체크 (하나라도 있으면 제외)
-    for kw in self.exclude_keywords:
-        if kw.lower() in combined:
+        """주제 관련성 체크 - 더 엄격하게"""
+        combined = f"{title} {text}".lower()
+        
+        # 제외 키워드 체크 (하나라도 있으면 제외)
+        for kw in self.exclude_keywords:
+            if kw. lower() in combined:
+                self.stats["filtered"] += 1
+                logger.debug(f"Excluded by keyword: {kw}")
+                return False
+        
+        # 필수 키워드가 없으면 모든 기사 허용 (하위 호환)
+        if not self.keywords:
+            return True
+        
+        # 필수 키워드 체크 (하나 이상 포함되어야 함)
+        match_count = 0
+        for kw in self.keywords:
+            if kw.lower() in combined:
+                match_count += 1
+        
+        # 최소 1개 이상의 키워드 매칭 필요
+        if match_count == 0:
             self.stats["filtered"] += 1
-            logger.debug(f"Excluded by keyword: {kw}")
+            logger.debug(f"No keyword match in:  {title[: 50]}")
             return False
-    
-    # 필수 키워드가 없으면 모든 기사 허용 (하위 호환)
-    if not self.keywords:
+        
         return True
-    
-    # 필수 키워드 체크 (하나 이상 포함되어야 함)
-    match_count = 0
-    for kw in self.keywords:
-        if kw.lower() in combined:
-            match_count += 1
-    
-    # 최소 1개 이상의 키워드 매칭 필요
-    if match_count == 0:
-        self.stats["filtered"] += 1
-        logger.debug(f"No keyword match in: {title[:50]}")
-        return False
-    
-    return True
     
     def _is_actual_article_content(self, title: str, text: str) -> bool:
         if not text:
