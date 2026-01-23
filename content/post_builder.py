@@ -90,7 +90,7 @@ class PostBuilder:
                 self._article_genders[i] = gender if gender else detected_gender
                 
         except Exception as e:
-            logger.debug(f"Article analysis:  {e}")
+            logger.debug(f"Article analysis: {e}")
     
     def _get_article_search_keywords(self, article_index: int) -> Tuple[str, str]:
         brand_info = self._article_brands.get(article_index)
@@ -319,20 +319,20 @@ class PostBuilder:
             stars = "⭐" * int(rating / 2) if rating else ""
             
             cards.append(f'''
-<div style="border: 1px solid #e0e0e0;border-radius:16px;overflow:hidden;flex:1;min-width:280px;max-width:350px;background: white;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
+<div style="border: 1px solid #e0e0e0;border-radius:16px;overflow:hidden;flex:1;min-width:280px;max-width:350px;background:white;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
   <a href="{tmdb_url}" target="_blank" rel="noopener noreferrer" style="display:block;">
     <img src="{poster}" alt="{title}" style="width: 100%;height:400px;object-fit:cover;">
   </a>
   <div style="padding:16px;">
     <h3 style="margin:0 0 6px 0;font-size:17px;color:#333;">{title}</h3>
-    <p style="margin:0 0 8px 0;font-size: 13px;color:#888;">📅 {year} {stars} {rating:.1f}/10</p>
-    <p style="margin:0 0 12px 0;font-size: 14px;color:#555;line-height:1.5;">{overview}...</p>
+    <p style="margin:0 0 8px 0;font-size:13px;color:#888;">📅 {year} {stars} {rating:.1f}/10</p>
+    <p style="margin:0 0 12px 0;font-size:14px;color:#555;line-height:1.5;">{overview}...</p>
     <a href="{tmdb_url}" target="_blank" rel="noopener noreferrer" style="display: block;text-align:center;background:#E50914;color:white;padding: 10px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:bold;">🎬 자세히 보기</a>
   </div>
 </div>''')
         
         return f'''
-<section style="margin: 50px 0;padding:32px;background: linear-gradient(135deg,#1a1a2e 0%,#16213e 100%);border-radius:20px;">
+<section style="margin:50px 0;padding:32px;background: linear-gradient(135deg,#1a1a2e 0%,#16213e 100%);border-radius:20px;">
   <h2 style="font-size:24px;text-align:center;margin-bottom:8px;color:#fff;">🎬 My Movie List</h2>
   <p style="text-align:center;color:#ccc;margin-bottom:8px;font-size:18px;">내가 본 영화</p>
   <p style="text-align:center;color:#888;margin-bottom:28px;font-size:14px;">총 {total}개 영화 중 랜덤 추천</p>
@@ -428,7 +428,7 @@ class PostBuilder:
   <div style="background:linear-gradient(135deg,#e3f2fd 0%,#bbdefb 100%);padding:20px 24px;border-radius:12px;border-left:5px solid #1976D2;margin-bottom:20px;">
     <p style="font-size:15px;line-height:1.9;color:#333;margin:0;">💬 {intro_ko}</p>
   </div>
-  <div style="background:white;padding:22px;border-radius: 14px;">
+  <div style="background:white;padding:22px;border-radius:14px;">
     <p style="font-size:14px;color:#555;margin:0 0 14px 0;font-weight:bold;">📰 Today ({count} articles){brand_summary}</p>
     <div style="font-size:15px;line-height:2.1;color:#444;">{highlights}</div>
   </div>
@@ -462,7 +462,7 @@ class PostBuilder:
             return self._build_no_content_message()
         
         sections = []
-        for i, art in enumerate(self.articles[: 12]):
+        for i, art in enumerate(self.articles[:12]):
             title = str(art.get("title", f"Section {i+1}"))
             text_en = self._clean_text(art.get("text", "") or art.get("description", ""))
             source_url = art.get("url", "") or "#"
@@ -494,7 +494,7 @@ class PostBuilder:
             ])
             
             if not para_html:
-                para_html = f'<p style="font-size:16px;line-height: 2.1;color:#333;margin-bottom:20px;">Discover more about {title} by clicking the source link below.</p>'
+                para_html = f'<p style="font-size:16px;line-height:2.1;color:#333;margin-bottom:20px;">Discover more about {title} by clicking the source link below.</p>'
             
             # 한글 번역
             full_text_for_translate = " ".join(paragraphs)
@@ -525,7 +525,7 @@ class PostBuilder:
             ])
             
             if not ko_para_html:
-                ko_para_html = f'<p style="font-size: 15px;line-height:2.0;color:#333;margin-bottom:18px;">{text_ko}</p>'
+                ko_para_html = f'<p style="font-size:15px;line-height:2.0;color:#333;margin-bottom:18px;">{text_ko}</p>'
             
             img = self._get_article_image(i, 0)
             use_amazon = (i % 2 == 1)
@@ -610,7 +610,7 @@ Key aspects of {topic_name} include market dynamics, technological innovations, 
         """한글 확장 콘텐츠 - 주제 기반"""
         topic_ko = self._get_topic_korean()
         
-        return f"""이 기사는 {topic_ko} 분야의 주요 발전 사항을 다루고 있습니다:  {title}
+        return f"""이 기사는 {topic_ko} 분야의 주요 발전 사항을 다루고 있습니다: {title}
 
 {topic_ko} 산업은 지속적으로 발전하며 새로운 동향이 등장하고 있습니다. 이 기사는 업계를 형성하는 중요한 트렌드와 변화를 조명합니다.
 
@@ -626,7 +626,7 @@ Key aspects of {topic_name} include market dynamics, technological innovations, 
         if self.ai_images:
             imgs = "".join([
                 f'<div style="flex:1;min-width:280px;max-width:400px;margin:10px;"><img src="{img}" alt="{topic_name} {i+1}" style="width: 100%;height:220px;object-fit:cover;border-radius:14px;box-shadow:0 3px 12px rgba(0,0,0,0.15);" onerror="this.style.display=\'none\'"><p style="text-align:center;font-size:13px;color:#666;margin-top:10px;">🎨 {topic_name} #{i+1}</p></div>'
-                for i, img in enumerate(self.ai_images[: 6])
+                for i, img in enumerate(self.ai_images[:6])
             ])
             ai_gallery = f'<div style="margin:35px 0;"><h3 style="text-align:center;color:#444;font-size:22px;margin-bottom:25px;">🎨 AI Generated Images</h3><div style="display:flex;flex-wrap:wrap;justify-content:center;gap:20px;">{imgs}</div></div>'
         
@@ -636,8 +636,8 @@ Key aspects of {topic_name} include market dynamics, technological innovations, 
         return f'''
 <section style="padding:50px 30px;background:linear-gradient(135deg,#f5f5f5 0%,#e8e8e8 100%);border-radius:20px;margin: 40px 0;">
   <h2 style="text-align:center;color:#444;font-size:28px;margin-bottom:15px;">🔥 {topic_name}</h2>
-  <h3 style="text-align: center;color:#666;font-size:20px;margin-bottom:30px;">{topic_ko}</h3>
-  <p style="text-align:center;color:#666;font-size:16px;margin: 20px auto;max-width:600px;">
+  <h3 style="text-align:center;color:#666;font-size:20px;margin-bottom:30px;">{topic_ko}</h3>
+  <p style="text-align:center;color:#666;font-size:16px;margin:20px auto;max-width:600px;">
     We're curating the best {topic_name.lower()} content for you. Check out AI visuals and products below! 
   </p>
   <p style="text-align:center;color:#888;font-size:14px;margin-bottom:30px;">
@@ -650,51 +650,99 @@ Key aspects of {topic_name} include market dynamics, technological innovations, 
   </div>
 </section>'''
     
-    def _build_product_section(self) -> str:
+        def _build_product_section(self) -> str:
         topic_name = self.topic.replace("-", " ").title()
         topic_ko = self._get_topic_korean()
         
+        # 주제별 다양한 검색어 목록
+        TOPIC_KEYWORDS = {
+            "blockchain": [
+                ("비트코인", "Bitcoin"),
+                ("이더리움", "Ethereum"),
+                ("암호화폐 지갑", "Crypto Wallet"),
+                ("하드웨어 월렛", "Hardware Wallet"),
+                ("블록체인 책", "Blockchain Book"),
+                ("코인 투자", "Crypto Trading"),
+            ],
+            "economy": [
+                ("재테크 도서", "Finance Book"),
+                ("주식 투자", "Stock Trading"),
+                ("경제 신문", "Economy Magazine"),
+                ("금융 계산기", "Financial Calculator"),
+                ("투자 일지", "Investment Journal"),
+                ("ETF 가이드", "ETF Guide"),
+            ],
+            "it-tech": [
+                ("스마트워치", "Smart Watch"),
+                ("무선 이어폰", "Wireless Earbuds"),
+                ("노트북 거치대", "Laptop Stand"),
+                ("USB 허브", "USB Hub"),
+                ("기계식 키보드", "Mechanical Keyboard"),
+                ("모니터 암", "Monitor Arm"),
+            ],
+            "movie": [
+                ("영화 포스터", "Movie Poster"),
+                ("블루레이", "Blu-ray"),
+                ("홈시어터", "Home Theater"),
+                ("프로젝터", "Projector"),
+                ("팝콘 메이커", "Popcorn Maker"),
+                ("영화 굿즈", "Movie Merchandise"),
+            ],
+            "music": [
+                ("헤드폰", "Headphones"),
+                ("블루투스 스피커", "Bluetooth Speaker"),
+                ("LP 플레이어", "Vinyl Player"),
+                ("음악 앨범", "Music Album"),
+                ("마이크", "Microphone"),
+                ("믹서", "Audio Mixer"),
+            ],
+        }
+        
+        topic_key = self.topic.lower().replace(" ", "-")
+        keywords = TOPIC_KEYWORDS.get(topic_key, [
+            (topic_ko, topic_name),
+            (f"{topic_ko} 추천", f"Best {topic_name}"),
+            (f"{topic_ko} 인기", f"Popular {topic_name}"),
+            (f"{topic_ko} 베스트", f"Top {topic_name}"),
+            (f"{topic_ko} 필수템", f"{topic_name} Essentials"),
+            (f"{topic_ko} 선물", f"{topic_name} Gift"),
+        ])
+        
         cards = []
-        used_keywords = set()
         
-        num_cards = max(6, len(self.articles)) if self.articles else 6
-        
-        for i in range(min(6, num_cards)):
+        for i in range(min(6, len(keywords))):
             use_amazon = (i % 2 == 1)
-            
-            if i < len(self.articles):
-                _, _, keyword_ko, keyword_en = self._get_article_product_link(i, use_amazon)
-            else:
-                keyword_ko = topic_ko
-                keyword_en = topic_name
-            
-            if keyword_ko in used_keywords:
-                keyword_ko = f"{topic_ko}"
-                keyword_en = f"{topic_name}"
-            used_keywords.add(keyword_ko)
+            keyword_ko, keyword_en = keywords[i]
             
             if use_amazon:
                 link = f"https://www.amazon.com/s?k={quote_plus(keyword_en)}"
                 store = "Amazon"
+                btn_color = "#FF9900"
             else:
                 link = f"https://www.coupang.com/np/search?q={quote_plus(keyword_ko)}"
                 store = "쿠팡"
+                btn_color = "#E4002B"
             
-            img = self.ai_images[i] if i < len(self.ai_images) else f"https://via.placeholder.com/200x160/{hashlib.md5(f'p{i}'.encode()).hexdigest()[:6]}/FFFFFF? text=Product"
-            btn_color = "#FF9900" if use_amazon else "#E4002B"
+            # 이미지 - AI 이미지 또는 플레이스홀더
+            if i < len(self.ai_images) and self.ai_images[i] and str(self.ai_images[i]).startswith("http"):
+                img = self.ai_images[i]
+            else:
+                # 플레이스홀더 대신 아이콘 스타일
+                color = hashlib.md5(f"{keyword_ko}{i}".encode()).hexdigest()[:6]
+                img = f"https://via.placeholder.com/200x160/{color}/FFFFFF?text={quote_plus(keyword_ko[:10])}"
             
             cards.append(f'''
-<div style="border:1px solid #e0e0e0;border-radius:16px;padding:20px;flex:1;min-width:200px;max-width:260px;background:white;text-align:center;">
-  <a href="{link}" target="_blank" rel="noopener noreferrer nofollow" style="display:block;">
-    <img src="{img}" alt="{keyword_ko}" style="width:100%;height:160px;object-fit:cover;border-radius: 12px;margin-bottom:14px;">
+<div style="border:1px solid #e0e0e0;border-radius:16px;padding:20px;flex:1;min-width:200px;max-width:260px;background:white;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
+  <a href="{link}" target="_blank" rel="noopener noreferrer nofollow" style="display:block;text-decoration:none;">
+    <img src="{img}" alt="{keyword_ko}" style="width:100%;height:160px;object-fit:cover;border-radius:12px;margin-bottom:14px;border:1px solid #eee;" onerror="this.src='https://via.placeholder.com/200x160/f5f5f5/333333?text=Product'">
+    <p style="margin:0 0 6px 0;font-size:14px;font-weight:bold;color:#333;">{keyword_en}</p>
+    <p style="margin:0 0 12px 0;font-size:13px;color:#666;">{keyword_ko}</p>
   </a>
-  <p style="margin:0 0 6px 0;font-size: 14px;font-weight:bold;color:#333;">{keyword_en[:30]}</p>
-  <p style="margin:0 0 12px 0;font-size: 13px;color:#666;">{keyword_ko[:30]}</p>
-  <a href="{link}" target="_blank" rel="noopener noreferrer nofollow" style="display:inline-block;background:{btn_color};color:white;padding:10px 20px;border-radius:8px;text-decoration:none;font-size:13px;font-weight:bold;">🛒 {store}</a>
+  <a href="{link}" target="_blank" rel="noopener noreferrer nofollow" style="display:inline-block;background:{btn_color};color:white;padding:10px 20px;border-radius:8px;text-decoration:none;font-size:13px;font-weight:bold;">🛒 Shop on {store}</a>
 </div>''')
         
         return f'''
-<section style="margin: 55px 0;padding:32px;background:linear-gradient(135deg,#e3f2fd 0%,#bbdefb 100%);border-radius:20px;">
+<section style="margin:55px 0;padding:32px;background:linear-gradient(135deg,#e3f2fd 0%,#bbdefb 100%);border-radius:20px;">
   <h2 style="font-size:24px;text-align:center;margin-bottom:14px;color:#333;">🛍️ Recommended Products / 추천 제품</h2>
   <p style="text-align:center;color:#555;margin-bottom:26px;font-size:14px;">Shop on 쿠팡 & Amazon</p>
   <div style="display:flex;flex-wrap:wrap;gap:20px;justify-content:center;">{"".join(cards)}</div>
