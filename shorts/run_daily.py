@@ -119,13 +119,23 @@ def download_video(url: str, path: str, svc: str) -> bool:
 # build_prompt 함수 수정
 
 def build_prompt(product: Dict[str, Any]) -> str:
-    """제품 카테고리별 맞춤 프롬프트"""
+    """블로그 주제 연동 프롬프트"""
     name = product.get('product_name', 'premium product')
     tagline = product.get('tagline', '')
     hook = product.get('emotional_hook', '')
+    blog_topic = product.get('blog_topic', '')  # 🆕 블로그 주제
     
-    # 제품명 + 태그라인 + 훅 전체에서 키워드 검색
-    full_text = f"{name} {tagline} {hook}".lower()
+    # 블로그 주제로 visual 결정
+    if blog_topic:
+        try:
+            from shared.daily_topic import get_shorts_info
+            shorts_info = get_shorts_info(blog_topic)
+            visual = shorts_info["visual"]
+        except:
+            visual = "elegant product showcase, premium quality"
+    else:
+        # 기존 키워드 매칭 로직 유지
+        full_text = f"{name} {tagline} {hook}".lower()
     
     # 카테고리 매칭 (더 많은 키워드)
     if any(k in full_text for k in ['슬립', 'sleep', '수면', '베개', '이불', '침대', '잠']):
@@ -175,16 +185,18 @@ def build_prompt(product: Dict[str, Any]) -> str:
         
     else:
         # 기본:  제품명 자체를 영어로 설명
-        visual = f"elegant product showcase, premium quality, aspirational lifestyle, soft lighting"
+        visual = "elegant product showcase, premium quality"
     
-    return f"""Cinematic commercial. {hook}. {tagline}. 
-Product: {name}.  
-Scene: {visual}. 
-Style: High-end advertisement, shallow depth of field, cinematic color grading. 
-Camera: Smooth slow motion, elegant transitions. 
-Mood: Aspirational, emotional, compelling. 
-CRITICAL: NO TEXT, NO WORDS, NO LETTERS. Pure visual storytelling."""[:1000]
+    return f"""Cinematic commercial for {name}.{hook}.{tagline}.
+Scene: {visual}.
+Style: High-end advertisement, shallow depth of field, cinematic color grading.
+Camera: Smooth slow motion, elegant movement.
+Mood: Aspirational, emotional, compelling.
 
+CRITICAL - NO TEXT ALLOWED:
+- ABSOLUTELY NO TEXT, WORDS, or LETTERS in the video
+- NO LOGOS, NO BRAND NAMES, NO NUMBERS
+- Pure visual storytelling only"""[:1000]
 
 # ============================================================
 # Clients
@@ -470,16 +482,32 @@ def main():
     try:
         log("\n[1] Product...")
         try:
-            from shorts.ai_storyline_generator import AIStorylineGenerator
-            product = AIStorylineGenerator().generate_daily_product_topic()
-        except: 
-            product = {"product_name": "스마트 라이프", "tagline": "더 나은 내일", "emotional_hook": "혁신적인 제품"}
+            from shared.daily_topic import load_shared_topic
+            shared = load_shared_topic()
+            
+            product = {
+                "product_name": shared["shorts_category"],
+                "tagline": f"오늘의 추천 {shared['shorts_category']}",
+                "emotional_hook": "당신의 일상을 바꿀 아이템",
+                "blog_topic": shared["blog_topic"],  # 블로그 주제 저장
+            }
+            log(f"[TOPIC] 블로그: {shared['blog_topic']} → Shorts: {shared['shorts_category']}")
+            
+        except Exception as e:
+            log(f"[TOPIC] 공통 주제 실패: {e}, AI 생성기 사용")
+            # Fallback: 기존 AI 생성기
+            try:
+                from shorts.ai_storyline_generator import AIStorylineGenerator
+                product = AIStorylineGenerator().generate_daily_product_topic()
+            except:
+                product = {"product_name": "스마트 라이프", "tagline": "더 나은 내일", "emotional_hook": "혁신적인 제품"}
+        
         name = product.get('product_name', '스마트 제품')
         log(f"[STORY] {name}")
 
         log("\n[2] Generate...")
         prompt = build_prompt(product)
-        log(f"[PROMPT] {prompt[: 80]}...")
+        log(f"[PROMPT] {prompt[:80]}...")
         success, svc = VideoGenerator().generate(prompt, out)
 
         if not success:
