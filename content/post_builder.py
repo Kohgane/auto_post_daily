@@ -118,35 +118,111 @@ class PostBuilder:
         
         return self._get_topic_korean(), self.topic.replace("-", " ").title()
     
-    def _get_article_product_link(self, article_index: int, use_amazon: bool = False) -> Tuple[str, str, str, str]:
+        def _get_article_product_link(self, article_index: int, use_amazon: bool = False) -> Tuple[str, str, str, str]:
         """기사 기반 상품 링크 - 다양한 검색어"""
-        keyword_ko, keyword_en = self._get_article_search_keywords(article_index)
         
-        # 주제별 다양한 검색어 가져오기
-        try:
-            from config.topics import get_search_keywords_for_topic
-            topic_keywords = get_search_keywords_for_topic(self.topic)
-            if topic_keywords and article_index < len(topic_keywords):
-                # 기사 인덱스에 따라 다른 검색어 사용
-                keyword_ko = topic_keywords[article_index % len(topic_keywords)]
-                keyword_en = keyword_ko  # 한글 검색어 그대로 사용
-        except:  
-            pass
+        # 주제별 다양한 검색어 (한글, 영문)
+        TOPIC_SEARCH_KEYWORDS = {
+            "blockchain": [
+                ("비트코인 지갑", "Bitcoin Wallet"),
+                ("이더리움 투자", "Ethereum Investment"),
+                ("암호화폐 거래소", "Crypto Exchange"),
+                ("하드웨어 월렛", "Hardware Wallet"),
+                ("블록체인 서적", "Blockchain Books"),
+                ("NFT 아트", "NFT Art"),
+                ("디파이 가이드", "DeFi Guide"),
+                ("코인 분석 도구", "Crypto Analysis Tools"),
+                ("채굴기 장비", "Mining Equipment"),
+                ("비트코인 도서", "Bitcoin Book"),
+                ("암호화폐 뉴스레터", "Crypto Newsletter"),
+                ("웹3 입문서", "Web3 Guide"),
+            ],
+            "economy": [
+                ("주식 투자 입문", "Stock Investing Book"),
+                ("부동산 재테크", "Real Estate Guide"),
+                ("펀드 가이드북", "Fund Investment Guide"),
+                ("경제 도서", "Economics Book"),
+                ("금융 계획 수첩", "Financial Planner"),
+                ("ETF 투자 가이드", "ETF Investment Guide"),
+                ("재테크 다이어리", "Finance Diary"),
+                ("투자 분석 도구", "Investment Tools"),
+                ("경제 신문 구독", "Economic News"),
+                ("주식 차트북", "Stock Chart Book"),
+                ("부의 추월차선", "Wealth Building"),
+                ("돈의 심리학", "Money Psychology"),
+            ],
+            "it-tech": [
+                ("최신 스마트폰", "Latest Smartphone"),
+                ("노트북 추천", "Best Laptop"),
+                ("무선 이어폰", "Wireless Earbuds"),
+                ("스마트워치", "Smart Watch"),
+                ("태블릿 PC", "Tablet PC"),
+                ("게이밍 기어", "Gaming Gear"),
+                ("USB 허브", "USB Hub"),
+                ("모니터 암", "Monitor Arm"),
+                ("기계식 키보드", "Mechanical Keyboard"),
+                ("웹캠", "Webcam"),
+                ("외장 SSD", "External SSD"),
+                ("충전기", "Fast Charger"),
+            ],
+            "movie": [
+                ("영화 포스터", "Movie Poster"),
+                ("블루레이 컬렉션", "Blu-ray Collection"),
+                ("홈시어터", "Home Theater"),
+                ("프로젝터", "Projector"),
+                ("팝콘 메이커", "Popcorn Maker"),
+                ("영화 굿즈", "Movie Merchandise"),
+                ("사운드바", "Soundbar"),
+                ("넷플릭스 굿즈", "Netflix Merch"),
+                ("영화 대본집", "Movie Script Book"),
+                ("시네마 조명", "Cinema Lighting"),
+                ("영화 OST", "Movie OST"),
+                ("감독판 DVD", "Director Cut DVD"),
+            ],
+            "music": [
+                ("프리미엄 헤드폰", "Premium Headphones"),
+                ("블루투스 스피커", "Bluetooth Speaker"),
+                ("LP 턴테이블", "Vinyl Turntable"),
+                ("음악 앨범 CD", "Music Album CD"),
+                ("USB 마이크", "USB Microphone"),
+                ("오디오 믹서", "Audio Mixer"),
+                ("이어폰 케이스", "Earphone Case"),
+                ("뮤직 스탠드", "Music Stand"),
+                ("기타 튜너", "Guitar Tuner"),
+                ("미디 키보드", "MIDI Keyboard"),
+                ("보컬 녹음기", "Vocal Recorder"),
+                ("음향 장비", "Audio Equipment"),
+            ],
+            "fashion": [
+                ("명품 가방", "Designer Bag"),
+                ("스니커즈", "Sneakers"),
+                ("향수", "Perfume"),
+                ("선글라스", "Sunglasses"),
+                ("시계", "Watch"),
+                ("지갑", "Wallet"),
+                ("벨트", "Belt"),
+                ("스카프", "Scarf"),
+                ("모자", "Hat"),
+                ("주얼리", "Jewelry"),
+                ("넥타이", "Necktie"),
+                ("가죽 재킷", "Leather Jacket"),
+            ],
+        }
+        
+        topic_key = self.topic.lower().replace(" ", "-")
+        keywords_list = TOPIC_SEARCH_KEYWORDS.get(topic_key, [])
+        
+        # 기사 인덱스에 따라 다른 검색어 선택
+        if keywords_list:
+            keyword_ko, keyword_en = keywords_list[article_index % len(keywords_list)]
+        else:
+            # 기본 폴백
+            keyword_ko, keyword_en = self._get_article_search_keywords(article_index)
         
         if use_amazon:
-            # Amazon은 영문 검색어
-            amazon_keywords = {
-                "blockchain": ["bitcoin wallet", "crypto book", "hardware wallet", "ethereum guide"],
-                "fashion": ["designer bag", "sneakers", "perfume", "sunglasses"],
-                "movie": ["movie poster", "blu-ray", "film book", "home theater"],
-            }
-            topic_key = self.topic.lower().replace(" ", "-")
-            if topic_key in amazon_keywords and article_index < len(amazon_keywords[topic_key]):
-                keyword_en = amazon_keywords[topic_key][article_index % len(amazon_keywords[topic_key])]
-            
             url = f"https://www.amazon.com/s?k={quote_plus(keyword_en)}"
             return url, "Amazon", keyword_ko, keyword_en
-        else: 
+        else:
             url = f"https://www.coupang.com/np/search?q={quote_plus(keyword_ko)}"
             return url, "쿠팡", keyword_ko, keyword_en
     
