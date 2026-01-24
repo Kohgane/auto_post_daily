@@ -28,7 +28,7 @@ class YouTubeClient:
         self.playlist_id = YOUTUBE_PLAYLIST_ID
         self.session = requests.Session()
     
-    def _request(self, endpoint: str, params: dict = None) -> Optional[dict]:
+        def _request(self, endpoint: str, params: dict = None) -> Optional[dict]:
         if not self.api_key:
             logger.warning("YOUTUBE_API_KEY not set")
             return None
@@ -38,11 +38,20 @@ class YouTubeClient:
         params["key"] = self.api_key
         
         try:
+            logger.info(f"YouTube API request: {endpoint}")
             resp = self.session.get(url, params=params, timeout=15)
+            
+            # 에러 상세 로깅
+            if resp.status_code != 200:
+                logger.error(f"YouTube API error: {resp.status_code} - {resp.text[:500]}")
+                return None
+            
             resp.raise_for_status()
-            return resp.json()
-        except Exception as e: 
-            logger.warning(f"YouTube API error: {e}")
+            data = resp.json()
+            logger.info(f"YouTube API success: {endpoint} - {len(data.get('items', []))} items")
+            return data
+        except Exception as e:
+            logger.error(f"YouTube API exception: {e}")
             return None
     
     def get_playlist_items(self) -> List[Dict]:
