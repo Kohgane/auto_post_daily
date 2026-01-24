@@ -213,7 +213,7 @@ class RunwayClient:
             from runwayml import RunwayML
             os.environ["RUNWAYML_API_SECRET"] = self.key
             client = RunwayML()
-            for model in ["gen3a_turbo"]:
+            for model in ["gen4_turbo", "gen3a_turbo", "gen3"]:
                 try:
                     log(f"[RUNWAY] {model}")
                     task = client.text_to_video.create(
@@ -257,8 +257,8 @@ class LumaClient:
                     gid = r.json().get("id")
                     if gid and self._wait(gid, out): 
                         return True
-                elif r.status_code == 402:
-                    log("[LUMA] Credits exhausted")
+                elif r.status_code == 400:
+                      log(f"[LUMA] Error: {r.text[:200]}")  # 왜 실패했는지 알 수 있게
                     break
             except Exception as e:
                 log(f"[LUMA] {e}")
