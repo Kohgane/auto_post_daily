@@ -118,7 +118,7 @@ class PostBuilder:
         
         return self._get_topic_korean(), self.topic.replace("-", " ").title()
     
-        def _get_article_product_link(self, article_index: int, use_amazon: bool = False) -> Tuple[str, str, str, str]:
+    def _get_article_product_link(self, article_index: int, use_amazon: bool = False) -> Tuple[str, str, str, str]:
         """기사 기반 상품 링크 - 다양한 검색어"""
         
         # 주제별 다양한 검색어 (한글, 영문)
@@ -726,7 +726,7 @@ Key aspects of {topic_name} include market dynamics, technological innovations, 
   </div>
 </section>'''
     
-        def _build_product_section(self) -> str:
+    def _build_product_section(self) -> str:
         topic_name = self.topic.replace("-", " ").title()
         topic_ko = self._get_topic_korean()
         
