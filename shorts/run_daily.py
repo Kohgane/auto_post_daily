@@ -197,13 +197,17 @@ class RunwayClient:
             from runwayml import RunwayML
             os.environ["RUNWAYML_API_SECRET"] = self.key
             client = RunwayML()
-            # 모델 순서 업데이트: gen4 먼저 시도
-            for model in ["gen4_turbo", "gen3a_turbo", "gen3"]:
+            
+            # 모델 순서: Gen-3 Alpha Turbo가 이미지에 있음
+            for model in ["gen3_alpha_turbo", "gen4_turbo"]:
                 try:
                     log(f"[RUNWAY] Model: {model}")
                     task = client.text_to_video.create(
-                        model=model, prompt_text=prompt[:500],
-                        ratio="720:1280", duration=5)
+                        model=model,
+                        prompt_text=prompt[:500],
+                        ratio="9:16",  # ← 수정: 720:1280 → 9:16
+                        duration=5
+                    )
                     result = task.wait_for_task_output()
                     if result:
                         url = result.get("output") or result.get("url")
@@ -212,15 +216,14 @@ class RunwayClient:
                         if url and download_video(url, out, "RUNWAY"):
                             return True
                 except Exception as e:
-                    log(f"[RUNWAY] {model}: {str(e)[:100]}")
+                    log(f"[RUNWAY] {model}: {str(e)[:120]}")
                     if "credits" in str(e).lower():
                         break
         except ImportError:
             log("[RUNWAY] SDK not installed")
         except Exception as e:
-            log(f"[RUNWAY] Error: {str(e)[:100]}")
+            log(f"[RUNWAY] Error: {str(e)[:120]}")
         return False
-
 
 class LumaClient:
     def __init__(self):
@@ -281,14 +284,19 @@ class LumaClient:
 
 
 class StabilityClient:
-    """Stability AI - Stable Video Diffusion"""
     def __init__(self):
         self.key = Config.STABILITY_API_KEY
+        if self.key:
+            log(f"[STABILITY] API Key found: {self.key[:10]}...")
+        else:
+            log("[STABILITY] No API Key!")
 
     def generate(self, prompt: str, out: str) -> bool:
         if not self.key:
+            log("[STABILITY] Skipped - no API key")
             return False
         log("[STABILITY] Starting...")
+        # ... 나머지 동일
         try:
             # Step 1: 먼저 이미지 생성
             log("[STABILITY] Generating image first...")
@@ -501,26 +509,32 @@ class ReplicateClient:
         try:
             import replicate
             os.environ["REPLICATE_API_TOKEN"] = self.token
-            # 여러 모델 시도
-            for model in ["minimax/video-01", "luma/ray", "tencent/hunyuan-video"]:
+            
+            # 작동하는 모델만 사용
+            for model in ["minimax/video-01", "tencent/hunyuan-video", "stability-ai/stable-video-diffusion"]:
                 try:
                     log(f"[REPLICATE] Model: {model}")
+                    
+                    if model == "stability-ai/stable-video-diffusion":
+                        # SVD는 이미지 필요 - 스킵
+                        continue
+                    
                     output = replicate.run(model, input={"prompt": prompt[:500]})
                     if output:
                         url = output if isinstance(output, str) else (output[0] if isinstance(output, list) else None)
                         if url and download_video(url, out, "REPLICATE"):
                             return True
                 except Exception as e:
-                    log(f"[REPLICATE] {model}: {str(e)[:80]}")
-                    if "402" in str(e) or "credit" in str(e).lower():
-                        log("[REPLICATE] Credits exhausted")
-                        break
+                    error_str = str(e).lower()
+                    log(f"[REPLICATE] {model}: {str(e)[:100]}")
+                    if "402" in str(e) or "credit" in error_str or "429" in str(e):
+                        log("[REPLICATE] Rate limit or credits issue")
+                        continue  # 다음 모델 시도
         except ImportError:
             log("[REPLICATE] SDK not installed")
         except Exception as e:
             log(f"[REPLICATE] Error: {str(e)[:100]}")
         return False
-
 
 # ============================================================
 # Video Generator with Rotation
