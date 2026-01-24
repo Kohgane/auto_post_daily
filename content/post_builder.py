@@ -332,20 +332,52 @@ class PostBuilder:
             self._conclusion_ko = f"{self._get_topic_korean()}의 최신 트렌드와 인사이트를 확인해보세요."
     
     def _generate_title(self) -> Tuple[str, str]:
+        """제목 생성 - 간결하고 함축적으로"""
         self._generate_conclusion()
         
+        topic_key = self.topic.lower().replace(" ", "-")
+        
+        # 영화/음악 주제일 때 특별 처리
+        if self.articles and ("movie" in topic_key or "music" in topic_key):
+            art = self.articles[0]
+            
+            # 영화 제목 추출
+            movie_title = art.get("movie_title", "")
+            artist = art.get("artist", "")
+            song_title = art.get("song_title", "")
+            
+            if movie_title:
+                # 영화: "양들의 침묵 (1991) Review"
+                year = ""
+                if "(" in art.get("title", ""):
+                    import re
+                    year_match = re.search(r'\((\d{4})\)', art.get("title", ""))
+                    if year_match:
+                        year = f" ({year_match.group(1)})"
+                
+                title_en = f"{movie_title}{year} Review"
+                title_ko = f"{movie_title}{year} 리뷰"
+                return title_en, title_ko
+            
+            elif artist and song_title:
+                # 음악: "Artist - Song Review"
+                title_en = f"{artist} - {song_title[:30]} Review"
+                title_ko = f"{artist} - {song_title[:30]} 리뷰"
+                return title_en, title_ko
+        
+        # 일반 주제
         if self.articles and self.articles[0].get("title"):
-            title_en = str(self.articles[0]["title"])[:70]
+            raw_title = str(self.articles[0]["title"])
+            # 50자로 제한
+            title_en = raw_title[:50].rstrip(".,;:-")
         else:
-            sents = self._split_sentences(self._conclusion_en)
-            if sents and len(sents[0]) > 15:
-                words = sents[0].split()
-                title_en = " ".join(words[:10]).rstrip(".,;:-")
-            else:
-                title_en = self.topic.replace("-", " ").title()
+            title_en = f"{self.topic.replace('-', ' ').title()} Daily"
         
         title_ko = safe_translate(title_en)
-        return title_en, title_ko if title_ko != title_en else self._get_topic_korean()
+        if title_ko == title_en:
+            title_ko = self._get_topic_korean()
+        
+        return title_en, title_ko
     
     def _get_brand_badge(self, article_index: int) -> str:
         brand_info = self._article_brands.get(article_index)
