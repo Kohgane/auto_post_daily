@@ -429,7 +429,7 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
     
     topic_key = topic.lower().replace(" ", "-")
     
-    # ===== 1. 영화 주제 - TMDB (2개만, 더 풍부하게) =====
+        # ===== 1. 영화 주제 - TMDB (2개만, 더 풍부하게) =====
     if "movie" in topic_key or "film" in topic_key: 
         try:
             from config.my_movies import get_random_movies, get_movie_with_details
@@ -452,17 +452,23 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                     trailer_url = details.get("trailer_url", "")
                     reviews = details.get("reviews", [])
                     
-                    # ===== 매우 풍부한 본문 생성 =====
+                    # 한국 영화인지 확인 (제목이 한글이면)
+                    import re
+                    is_korean = bool(re.search(r'[가-힣]', title))
+                    
+                    # ===== 매우 풍부한 본문 생성 (영어 + 한국어) =====
                     text_parts = []
                     
-                    # 1. 영화 소개
+                    # 1. 영화 소개 (한국 영화면 영어 제목도 표시)
                     if title and year:
-                        intro = f"🎬 {title} ({year})"
-                        if title_original and title_original != title:
-                            intro += f" - Originally titled '{title_original}'"
-                        intro += "\n\n"
-                        intro += f"{title} is a compelling film that has captured the hearts of audiences worldwide. "
-                        intro += f"Released in {year}, this movie offers a unique cinematic experience that resonates with viewers of all backgrounds."
+                        if is_korean and title_original:
+                            intro = f"🎬 {title} / {title_original} ({year})\n\n"
+                            intro += f"'{title}' (English: {title_original}) is a captivating Korean film released in {year}. "
+                            intro += "This Korean cinema gem has garnered international attention for its unique storytelling and cultural depth."
+                        else:
+                            intro = f"🎬 {title} ({year})\n\n"
+                            intro += f"'{title}' is a compelling film released in {year}. "
+                        intro += f"This movie offers a unique cinematic experience that resonates with viewers worldwide."
                         text_parts.append(intro)
                     
                     # 2. 장르 및 분위기
@@ -484,7 +490,7 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                         director_text = f"\n\n🎥 Director: {director}\n\n"
                         director_text += f"Under the skilled direction of {director}, every frame of {title} is meticulously composed. "
                         director_text += f"The director's unique vision brings out the best in both the narrative and the performances. "
-                        director_text += f"{director}'s approach to storytelling elevates the material, creating memorable cinematic moments that stay with viewers long after the credits roll."
+                        director_text += f"{director}'s approach to storytelling elevates the material, creating memorable cinematic moments."
                         text_parts.append(director_text)
                     
                     # 5. 출연진 정보 (상세하게)
@@ -531,27 +537,40 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                         if img and str(img).startswith("http") and img not in images:
                             images.append(img)
                     
-                    # 관련 굿즈 검색어
+                    # 관련 굿즈 검색어 (영화 + 감독/배우 관련)
                     goods_keywords = [
                         f"{title} 포스터",
                         f"{title} OST",
                         f"{title} 굿즈",
-                        f"{title} 피규어",
                         f"{title} DVD",
-                        f"{title} 블루레이",
                     ]
+                    
+                    # 감독 관련 검색어 추가
+                    if director:
+                        goods_keywords.append(f"{director} 감독 영화")
+                    
+                    # 배우 관련 검색어 추가
+                    if cast:
+                        first_actor = cast.split(",")[0].strip()
+                        goods_keywords.append(f"{first_actor} 출연작")
                     
                     articles.append({
                         "url": details.get("tmdb_url", "") or f"https://www.themoviedb.org/movie/{movie.get('id')}",
-                        "title": f"{title} ({year}) - {genres.split(',')[0] if genres else 'Movie'} Review",
+                        "title": f"{title} ({year}) Review",  # 제목 간결하게
                         "text": full_text,
                         "description": f"🎬 {title} ({year}) | {genres} | ⭐ {rating}/10 | Directed by {director}",
                         "images": images,
                         "og_image": images[0] if images else "",
                         "domain": "themoviedb.org",
                         "trailer_url": trailer_url,
-                        "goods_keywords": goods_keywords,  # 굿즈 검색어 추가!
+                        "goods_keywords": goods_keywords,
                         "movie_title": title,
+                        "movie_title_en": title_original if is_korean else title,  # 영어 제목
+                        "director": director,
+                        "cast": cast,
+                        "year": year,
+                        "genres": genres,
+                        "rating": rating,
                     })
                 
                 if articles:
