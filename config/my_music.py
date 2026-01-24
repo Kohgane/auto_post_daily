@@ -28,7 +28,7 @@ class YouTubeClient:
         self.playlist_id = YOUTUBE_PLAYLIST_ID
         self.session = requests.Session()
     
-        def _request(self, endpoint: str, params: dict = None) -> Optional[dict]:
+    def _request(self, endpoint: str, params: dict = None) -> Optional[dict]:
         if not self.api_key:
             logger.warning("YOUTUBE_API_KEY not set")
             return None
@@ -60,6 +60,8 @@ class YouTubeClient:
             logger.warning("YOUTUBE_PLAYLIST_ID not set")
             return []
         
+        logger.info(f"Fetching playlist: {self.playlist_id}")
+        
         items = []
         page_token = None
         
@@ -69,16 +71,17 @@ class YouTubeClient:
                 "playlistId": self.playlist_id,
                 "maxResults": 50,
             }
-            if page_token: 
+            if page_token:
                 params["pageToken"] = page_token
             
             data = self._request("playlistItems", params)
             if not data:
+                logger.error(f"Failed to fetch playlist items")
                 break
             
             for item in data.get("items", []):
                 parsed = self._parse_playlist_item(item)
-                if parsed: 
+                if parsed:
                     items.append(parsed)
             
             page_token = data.get("nextPageToken")
