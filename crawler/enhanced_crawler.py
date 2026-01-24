@@ -429,11 +429,11 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
     
     topic_key = topic.lower().replace(" ", "-")
     
-        # ===== 1. 영화 주제 - TMDB (2개만, 더 풍부하게) =====
+    # ===== 1. 영화 주제 - TMDB (2개만, 더 풍부하게) =====
     if "movie" in topic_key or "film" in topic_key: 
         try:
             from config.my_movies import get_random_movies, get_movie_with_details
-            movies = get_random_movies(2)  # 2개만!
+            movies = get_random_movies(2)
             
             if movies:
                 articles = []
@@ -452,141 +452,89 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                     trailer_url = details.get("trailer_url", "")
                     reviews = details.get("reviews", [])
                     
-                    # 한국 영화인지 확인 (제목이 한글이면)
                     import re
                     is_korean = bool(re.search(r'[가-힣]', title))
                     
-                    # ===== 매우 풍부한 본문 생성 (영어 + 한국어) =====
                     text_parts = []
                     
-                    # 1. 영화 소개 (한국 영화면 영어 제목도 표시)
                     if title and year:
                         if is_korean and title_original:
                             intro = f"🎬 {title} / {title_original} ({year})\n\n"
                             intro += f"'{title}' (English: {title_original}) is a captivating Korean film released in {year}. "
-                            intro += "This Korean cinema gem has garnered international attention for its unique storytelling and cultural depth."
                         else:
                             intro = f"🎬 {title} ({year})\n\n"
                             intro += f"'{title}' is a compelling film released in {year}. "
-                        intro += f"This movie offers a unique cinematic experience that resonates with viewers worldwide."
+                        intro += "This movie offers a unique cinematic experience."
                         text_parts.append(intro)
                     
-                    # 2. 장르 및 분위기
                     if genres:
-                        genre_text = f"\n\n📂 Genre: {genres}\n\n"
-                        genre_text += f"As a {genres} film, {title} expertly blends multiple storytelling elements to create an immersive viewing experience. "
-                        genre_text += "The genre combination provides a perfect balance of entertainment and emotional depth."
-                        text_parts.append(genre_text)
+                        text_parts.append(f"\n\n📂 Genre: {genres}\n\nAs a {genres} film, it expertly blends storytelling elements.")
                     
-                    # 3. 줄거리 (상세하게)
                     if overview:
-                        plot_text = f"\n\n📖 Synopsis:\n\n{overview}\n\n"
-                        plot_text += "The story unfolds with masterful pacing, keeping viewers engaged from the opening scene to the final credits. "
-                        plot_text += "Each plot development is carefully crafted to maintain tension while delivering meaningful character moments."
-                        text_parts.append(plot_text)
+                        text_parts.append(f"\n\n📖 Synopsis:\n\n{overview}")
                     
-                    # 4. 감독 정보 (상세하게)
                     if director:
-                        director_text = f"\n\n🎥 Director: {director}\n\n"
-                        director_text += f"Under the skilled direction of {director}, every frame of {title} is meticulously composed. "
-                        director_text += f"The director's unique vision brings out the best in both the narrative and the performances. "
-                        director_text += f"{director}'s approach to storytelling elevates the material, creating memorable cinematic moments."
-                        text_parts.append(director_text)
+                        text_parts.append(f"\n\n🎥 Director: {director}\n\nUnder {director}'s skilled direction, every frame is meticulously composed.")
                     
-                    # 5. 출연진 정보 (상세하게)
                     if cast:
-                        cast_text = f"\n\n⭐ Cast: {cast}\n\n"
-                        cast_text += f"The film boasts an exceptional ensemble cast. Each actor brings depth and authenticity to their role, "
-                        cast_text += "creating characters that feel genuinely real and relatable. "
-                        cast_text += "The chemistry between the cast members enhances every scene, making the emotional beats land with powerful impact."
-                        text_parts.append(cast_text)
+                        text_parts.append(f"\n\n⭐ Cast: {cast}\n\nThe ensemble cast delivers exceptional performances.")
                     
-                    # 6. 평점 및 런타임
                     if rating:
-                        rating_desc = "masterpiece" if rating >= 8.5 else "excellent" if rating >= 8 else "great" if rating >= 7 else "good" if rating >= 6 else "decent"
-                        rating_text = f"\n\n📊 Rating: {rating}/10 ({rating_desc})\n\n"
-                        rating_text += f"With an impressive score of {rating}/10 on TMDB, {title} has been widely praised by both critics and audiences. "
-                        rating_text += "The film's rating reflects its quality storytelling, strong performances, and overall production value."
-                        text_parts.append(rating_text)
+                        rating_desc = "masterpiece" if rating >= 8.5 else "excellent" if rating >= 8 else "great" if rating >= 7 else "good"
+                        text_parts.append(f"\n\n📊 Rating: {rating}/10 ({rating_desc})")
                     
                     if runtime:
-                        text_parts.append(f"\n\n⏱ Runtime: {runtime}\n\nThe film's {runtime} runtime is perfectly paced, never feeling rushed or overly drawn out.")
+                        text_parts.append(f"\n\n⏱ Runtime: {runtime}")
                     
-                    # 7. 리뷰 (있는 경우)
                     if reviews:
-                        review_text = "\n\n💬 What Viewers Say:\n\n"
-                        for review in reviews[:3]:
-                            author = review.get("author", "Viewer")
-                            content = review.get("content", "")[:300]
+                        review_text = "\n\n💬 Reviews:\n\n"
+                        for review in reviews[:2]:
+                            content = review.get("content", "")[:200]
                             if content:
-                                review_text += f'"{content}..." — {author}\n\n'
+                                review_text += f'"{content}..." — {review.get("author", "Viewer")}\n\n'
                         text_parts.append(review_text)
                     
-                    # 8. 추천 문구
-                    rec_text = f"\n\n🎯 Recommendation:\n\n"
-                    rec_text += f"If you're a fan of {genres.split(',')[0] if genres else 'quality cinema'}, {title} is an absolute must-watch. "
-                    rec_text += "The combination of stellar performances, thoughtful direction, and engaging storytelling makes this a standout film. "
-                    rec_text += "Whether you're watching for the first time or revisiting this gem, you're in for a memorable experience."
-                    text_parts.append(rec_text)
+                    text_parts.append(f"\n\n🎯 Highly recommended for fans of {genres.split(',')[0] if genres else 'cinema'}!")
                     
                     full_text = "\n".join(text_parts)
                     
-                    # 이미지 수집 (포스터 + 배경)
                     images = []
                     for img in [details.get("poster"), details.get("backdrop"), movie.get("poster"), movie.get("backdrop")]:
                         if img and str(img).startswith("http") and img not in images:
                             images.append(img)
                     
-                    # 관련 굿즈 검색어 (영화 + 감독/배우 관련)
-                    goods_keywords = [
-                        f"{title} 포스터",
-                        f"{title} OST",
-                        f"{title} 굿즈",
-                        f"{title} DVD",
-                    ]
-                    
-                    # 감독 관련 검색어 추가
+                    goods_keywords = [f"{title} 포스터", f"{title} OST", f"{title} 굿즈", f"{title} DVD"]
                     if director:
                         goods_keywords.append(f"{director} 감독 영화")
-                    
-                    # 배우 관련 검색어 추가
                     if cast:
-                        first_actor = cast.split(",")[0].strip()
-                        goods_keywords.append(f"{first_actor} 출연작")
+                        goods_keywords.append(f"{cast.split(',')[0].strip()} 출연작")
                     
                     articles.append({
                         "url": details.get("tmdb_url", "") or f"https://www.themoviedb.org/movie/{movie.get('id')}",
-                        "title": f"{title} ({year}) Review",  # 제목 간결하게
+                        "title": f"{title} ({year}) Review",
                         "text": full_text,
-                        "description": f"🎬 {title} ({year}) | {genres} | ⭐ {rating}/10 | Directed by {director}",
+                        "description": f"🎬 {title} ({year}) | {genres} | ⭐ {rating}/10",
                         "images": images,
                         "og_image": images[0] if images else "",
                         "domain": "themoviedb.org",
-                        "trailer_url": trailer_url,
                         "goods_keywords": goods_keywords,
                         "movie_title": title,
-                        "movie_title_en": title_original if is_korean else title,  # 영어 제목
                         "director": director,
                         "cast": cast,
-                        "year": year,
-                        "genres": genres,
-                        "rating": rating,
                     })
                 
                 if articles:
-                    logger.info(f"[{topic}] Got {len(articles)} movies from TMDB (detailed)")
+                    logger.info(f"[{topic}] Got {len(articles)} movies from TMDB")
                     _crawl_stats = {"source": "tmdb", "count": len(articles)}
                     return articles, []
         except Exception as e:
             logger.warning(f"TMDB fetch failed: {e}")
-            import traceback
-            traceback.print_exc()
     
     # ===== 2. 음악 주제 - YouTube (2개만, 더 풍부하게) =====
     if "music" in topic_key or "song" in topic_key:
         try:
             from config.my_music import get_random_tracks, get_track_with_details
-            tracks = get_random_tracks(2)  # 2개만!
+            tracks = get_random_tracks(2)
             
             if tracks:
                 articles = []
@@ -600,82 +548,85 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                     view_count = details.get("view_count", 0)
                     like_count = details.get("like_count", 0)
                     tags = details.get("tags", [])
+                    thumbnail = details.get("thumbnail") or track.get("thumbnail")
                     
-                    # ===== 매우 풍부한 본문 생성 =====
+                    # ===== 풍부한 본문 생성 =====
                     text_parts = []
                     
                     # 1. 소개
                     intro = f"🎵 {title}\n\n"
                     if artist:
-                        intro += f"Performed by the talented {artist}, this track showcases exceptional musical artistry. "
+                        intro += f"Performed by {artist}, this track showcases exceptional musical artistry. "
                     intro += "This song has resonated with listeners worldwide, offering a unique blend of melody and emotion."
                     text_parts.append(intro)
                     
                     # 2. 아티스트 정보
                     if artist:
                         artist_text = f"\n\n🎤 Artist: {artist}\n\n"
-                        artist_text += f"{artist} delivers an outstanding performance in this track, demonstrating their signature style and vocal prowess. "
-                        artist_text += "The artist's ability to convey emotion through music is evident in every note, "
-                        artist_text += "creating a listening experience that is both powerful and deeply moving."
+                        artist_text += f"{artist} delivers an outstanding performance in this track. "
+                        artist_text += "The artist's ability to convey emotion through music is evident in every note."
                         text_parts.append(artist_text)
                     
                     # 3. 곡 설명
                     if description_text:
-                        desc_clean = description_text[:800].replace("\n", " ").strip()
+                        desc_clean = description_text[:600].replace("\n", " ").strip()
                         if desc_clean:
-                            text_parts.append(f"\n\n📝 About This Track:\n\n{desc_clean}")
+                            text_parts.append(f"\n\n📝 About:\n\n{desc_clean}")
                     
-                    # 4. 통계 정보
-                    stats_text = "\n\n📊 Stats:\n\n"
-                    if view_count > 0:
-                        view_str = f"{view_count:,}" if view_count < 1000000 else f"{view_count/1000000:.1f}M"
-                        stats_text += f"With over {view_str} views, this track has clearly struck a chord with music lovers around the globe. "
-                    if like_count > 0:
-                        like_str = f"{like_count:,}" if like_count < 100000 else f"{like_count/1000:.0f}K"
-                        stats_text += f"The track has received {like_str} likes, reflecting its positive reception. "
-                    text_parts.append(stats_text)
+                    # 4. 통계
+                    if view_count > 0 or like_count > 0:
+                        stats_text = "\n\n📊 Stats:\n\n"
+                        if view_count > 0:
+                            view_str = f"{view_count:,}" if view_count < 1000000 else f"{view_count/1000000:.1f}M"
+                            stats_text += f"Views: {view_str} | "
+                        if like_count > 0:
+                            like_str = f"{like_count:,}" if like_count < 100000 else f"{like_count/1000:.0f}K"
+                            stats_text += f"Likes: {like_str}"
+                        text_parts.append(stats_text)
                     
-                    # 5. 태그/장르
+                    # 5. 태그
                     if tags:
-                        tags_text = f"\n\n🏷 Tags: {', '.join(tags[:8])}\n\n"
-                        tags_text += "These tags capture the essence of the track's style and mood, helping listeners discover similar music they might enjoy."
-                        text_parts.append(tags_text)
+                        text_parts.append(f"\n\n🏷 Tags: {', '.join(tags[:6])}")
                     
-                    # 6. 추천 문구
-                    rec_text = "\n\n🎯 Recommendation:\n\n"
-                    rec_text += "Whether you're relaxing at home, working out, or just need some good music, this track is a perfect choice. "
-                    rec_text += "The quality of production and artistic expression make this a memorable listening experience. "
-                    rec_text += "Add it to your playlist and share with friends who appreciate great music!"
-                    text_parts.append(rec_text)
+                    # 6. 추천
+                    text_parts.append("\n\n🎯 Recommendation:\n\nA must-listen for music lovers. Add it to your playlist!")
                     
                     full_text = "\n".join(text_parts)
                     
-                    # 관련 굿즈 검색어
-                    goods_keywords = [
-                        f"{artist} 앨범" if artist else f"{song_title} 앨범",
-                        f"{artist} 굿즈" if artist else f"{song_title} 굿즈",
-                        f"{artist} 포스터" if artist else "음악 포스터",
-                        f"{artist} CD" if artist else "음악 CD",
-                        f"{artist} LP" if artist else "LP 레코드",
-                        "헤드폰",
-                    ]
+                    # 관련 검색어 (아티스트/곡 관련)
+                    goods_keywords = []
+                    if artist:
+                        goods_keywords.extend([
+                            f"{artist} 앨범",
+                            f"{artist} 굿즈",
+                            f"{artist} 포스터",
+                            f"{artist} CD",
+                        ])
+                    else:
+                        goods_keywords.extend([
+                            f"{song_title} 앨범",
+                            "음악 앨범",
+                            "LP 레코드",
+                        ])
+                    goods_keywords.append("헤드폰")
+                    goods_keywords.append("블루투스 스피커")
                     
                     articles.append({
                         "url": details.get("url", "") or track.get("url", ""),
-                        "title": f"🎵 {title}",
+                        "title": f"{artist} - {song_title[:30]} Review" if artist else f"{title[:40]} Review",
                         "text": full_text,
                         "description": f"🎤 {artist} - {song_title}" if artist else f"🎵 {title}",
-                        "images": [details.get("thumbnail") or track.get("thumbnail")],
-                        "og_image": details.get("thumbnail") or track.get("thumbnail"),
+                        "images": [thumbnail] if thumbnail else [],
+                        "og_image": thumbnail or "",
                         "domain": "youtube.com",
                         "embed_url": details.get("embed_url", "") or track.get("embed_url", ""),
-                        "goods_keywords": goods_keywords,  # 굿즈 검색어 추가!
+                        "goods_keywords": goods_keywords,
                         "artist": artist,
                         "song_title": song_title,
                     })
                 
                 if articles:
-                    logger.info(f"[{topic}] Got {len(articles)} tracks from YouTube (detailed)")
+                    logger.info(f"[{topic}] Got {len(articles)} tracks from YouTube")
                     _crawl_stats = {"source": "youtube", "count": len(articles)}
                     return articles, []
         except Exception as e:
@@ -683,37 +634,30 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
             import traceback
             traceback.print_exc()
     
-    # ... 나머지 코드 (blockchain, economy 등)
-    
-    # ===== 3. 블록체인/경제/IT-Tech - RSS 피드 우선 =====
-    if topic_key in ["blockchain", "economy", "it-tech"]: 
+    # ===== 3. 블록체인/경제/IT - RSS =====
+    if topic_key in ["blockchain", "economy", "it-tech"]:
         try:
             from crawler.rss_crawler import crawl_rss_for_topic
-            articles,products = crawl_rss_for_topic(topic)
+            articles, products = crawl_rss_for_topic(topic)
             
             if articles:
-                logger.info(f"[{topic}] Got {len(articles)} articles from RSS feeds")
+                logger.info(f"[{topic}] Got {len(articles)} articles from RSS")
                 _crawl_stats = {"source": "rss", "count": len(articles)}
                 return articles, products
-            else:
-                logger.warning(f"[{topic}] RSS returned no articles, falling back to web crawl")
-        except Exception as e: 
+        except Exception as e:
             logger.warning(f"RSS crawl failed: {e}")
-            import traceback
-            traceback.print_exc()
     
     # ===== 4. 기본 웹 크롤링 =====
     try:
         from config.topics import get_topic_sources
         sources = get_topic_sources(topic)
-        logger.info(f"[{topic}] Web crawling {len(sources)} sources")
-    except Exception as e:
-        logger.warning(f"Failed to get sources: {e}")
-        sources = ["https://www.bbc.com/news"]
+    except:
+        sources = []
     
-    crawler = EnhancedCrawler(topic=topic)
-    articles, products = crawler.crawl_urls(sources, discover_more=True)
+    if sources:
+        crawler = EnhancedCrawler(topic=topic)
+        articles, products = crawler.crawl_urls(sources, discover_more=True)
+        _crawl_stats = crawler.get_stats()
+        return articles, products
     
-    _crawl_stats = crawler.get_stats()
-    logger.info(f"[{topic}] Web crawl stats: {_crawl_stats}")
-    return articles, products
+    return [], []
