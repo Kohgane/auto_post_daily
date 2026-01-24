@@ -530,15 +530,28 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
         except Exception as e:
             logger.warning(f"TMDB fetch failed: {e}")
     
-    # ===== 2. 음악 주제 - YouTube (2개만, 더 풍부하게) =====
+        # ===== 2. 음악 주제 - YouTube (2개만, 더 풍부하게) =====
     if "music" in topic_key or "song" in topic_key:
+        logger.info(f"[{topic}] Trying YouTube music fetch...")
+        
         try:
-            from config.my_music import get_random_tracks, get_track_with_details
+            from config.my_music import get_random_tracks, get_track_with_details, get_track_count
+            
+            # 트랙 수 확인
+            total_tracks = get_track_count()
+            logger.info(f"[{topic}] Total tracks in playlist: {total_tracks}")
+            
+            if total_tracks == 0:
+                logger.warning(f"[{topic}] No tracks in playlist! Check YOUTUBE_API_KEY and YOUTUBE_PLAYLIST_ID")
+            
             tracks = get_random_tracks(2)
+            logger.info(f"[{topic}] Got {len(tracks)} random tracks")
             
             if tracks:
                 articles = []
-                for track in tracks:
+                for i, track in enumerate(tracks):
+                    logger.info(f"[{topic}] Processing track {i+1}: {track.get('title', 'Unknown')[:50]}")
+                    
                     details = get_track_with_details(track.get("video_id")) or track
                     
                     title = details.get("title", "") or track.get("title", "")
@@ -553,29 +566,22 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                     # ===== 풍부한 본문 생성 =====
                     text_parts = []
                     
-                    # 1. 소개
                     intro = f"🎵 {title}\n\n"
                     if artist:
                         intro += f"Performed by {artist}, this track showcases exceptional musical artistry. "
-                    intro += "This song has resonated with listeners worldwide, offering a unique blend of melody and emotion."
+                    intro += "This song has resonated with listeners worldwide."
                     text_parts.append(intro)
                     
-                    # 2. 아티스트 정보
                     if artist:
-                        artist_text = f"\n\n🎤 Artist: {artist}\n\n"
-                        artist_text += f"{artist} delivers an outstanding performance in this track. "
-                        artist_text += "The artist's ability to convey emotion through music is evident in every note."
-                        text_parts.append(artist_text)
+                        text_parts.append(f"\n\n🎤 Artist: {artist}\n\n{artist} delivers an outstanding performance.")
                     
-                    # 3. 곡 설명
                     if description_text:
                         desc_clean = description_text[:600].replace("\n", " ").strip()
                         if desc_clean:
                             text_parts.append(f"\n\n📝 About:\n\n{desc_clean}")
                     
-                    # 4. 통계
                     if view_count > 0 or like_count > 0:
-                        stats_text = "\n\n📊 Stats:\n\n"
+                        stats_text = "\n\n📊 Stats: "
                         if view_count > 0:
                             view_str = f"{view_count:,}" if view_count < 1000000 else f"{view_count/1000000:.1f}M"
                             stats_text += f"Views: {view_str} | "
@@ -584,36 +590,23 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                             stats_text += f"Likes: {like_str}"
                         text_parts.append(stats_text)
                     
-                    # 5. 태그
                     if tags:
                         text_parts.append(f"\n\n🏷 Tags: {', '.join(tags[:6])}")
                     
-                    # 6. 추천
-                    text_parts.append("\n\n🎯 Recommendation:\n\nA must-listen for music lovers. Add it to your playlist!")
+                    text_parts.append("\n\n🎯 A must-listen! Add it to your playlist!")
                     
                     full_text = "\n".join(text_parts)
                     
-                    # 관련 검색어 (아티스트/곡 관련)
                     goods_keywords = []
                     if artist:
-                        goods_keywords.extend([
-                            f"{artist} 앨범",
-                            f"{artist} 굿즈",
-                            f"{artist} 포스터",
-                            f"{artist} CD",
-                        ])
+                        goods_keywords = [f"{artist} 앨범", f"{artist} 굿즈", f"{artist} 포스터", f"{artist} CD"]
                     else:
-                        goods_keywords.extend([
-                            f"{song_title} 앨범",
-                            "음악 앨범",
-                            "LP 레코드",
-                        ])
-                    goods_keywords.append("헤드폰")
-                    goods_keywords.append("블루투스 스피커")
+                        goods_keywords = [f"{song_title} 앨범", "음악 앨범", "LP 레코드"]
+                    goods_keywords.extend(["헤드폰", "블루투스 스피커"])
                     
                     articles.append({
                         "url": details.get("url", "") or track.get("url", ""),
-                        "title": f"{artist} - {song_title[:30]} Review" if artist else f"{title[:40]} Review",
+                        "title": f"{artist} - {song_title[:30]}" if artist else f"{title[:40]}",
                         "text": full_text,
                         "description": f"🎤 {artist} - {song_title}" if artist else f"🎵 {title}",
                         "images": [thumbnail] if thumbnail else [],
@@ -626,11 +619,14 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                     })
                 
                 if articles:
-                    logger.info(f"[{topic}] Got {len(articles)} tracks from YouTube")
+                    logger.info(f"[{topic}] Successfully created {len(articles)} music articles")
                     _crawl_stats = {"source": "youtube", "count": len(articles)}
                     return articles, []
+            else:
+                logger.warning(f"[{topic}] No tracks returned from get_random_tracks()")
+                
         except Exception as e:
-            logger.warning(f"YouTube fetch failed: {e}")
+            logger.warning(f"[{topic}] YouTube fetch failed: {e}")
             import traceback
             traceback.print_exc()
     
