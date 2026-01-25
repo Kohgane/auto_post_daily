@@ -331,7 +331,7 @@ class PostBuilder:
         if self._conclusion_ko == self._conclusion_en:
             self._conclusion_ko = f"{self._get_topic_korean()}의 최신 트렌드와 인사이트를 확인해보세요."
     
-        def _generate_title(self) -> Tuple[str, str]:
+    def _generate_title(self) -> Tuple[str, str]:
         """제목 생성 - 간결하고 명확하게"""
         self._generate_conclusion()
         
