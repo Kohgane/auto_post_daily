@@ -234,38 +234,150 @@ class LumaClient:
         if not self.key:
             return False
         log("[LUMA] Starting...")
-        for model in ["ray-2", "ray-flash-2"]:
-            try:
-                log(f"[LUMA] Model: {model}")
-                r = requests.post(
-                    f"{self.url}/generations",
-                    headers={"Authorization": f"Bearer {self.key}",
-                             "Content-Type": "application/json"},
-                    json={"model": model, "prompt": prompt[:500],
-                          "aspect_ratio": "9:16", "loop": True},
-                    timeout=60)
-                log(f"[LUMA] Status: {r.status_code}")
-                if r.status_code in [200, 201]:
-                    gid = r.json().get("id")
-                    if gid and self._wait(gid, out):
-                        return True
-                elif r.status_code == 402:
-                    log("[LUMA] Credits exhausted")
-                    break
-                else:
-                    # 에러 내용 출력
-                    log(f"[LUMA] Error: {r.text[:200]}")
-            except Exception as e:
-                log(f"[LUMA] {e}")
+        
+        # 1차: 스토리 프롬프트로 시도
+        story_prompt = self._build_story_prompt(prompt)
+        if self._generate_single(story_prompt, out, "ray-2"):
+            duration = self._get_video_duration(out)
+            if duration >= 10:
+                log(f"[LUMA] 스토리 영상 성공 ({duration}s)")
+                return True
+            log(f"[LUMA] 영상 짧음 ({duration}s), 멀티클립 시도...")
+        
+        # 2차: 멀티 클립 Failover
+        return self._generate_multi_clip(prompt, out)
+
+    def _build_story_prompt(self, base_prompt: str) -> str:
+        """스토리텔링 프롬프트 생성"""
+        return f"""{base_prompt}
+
+STORY ARC - Must include all scenes:
+SCENE 1 (0-4s): Problem - Someone needs this product
+SCENE 2 (4-10s): Discovery - Product reveal, dramatic lighting
+SCENE 3 (10-18s): Transformation - Using product, satisfaction  
+SCENE 4 (18-25s): Hero Shot - Final glamour display
+
+Cinematic transitions between scenes. Emotional journey.
+NO TEXT. NO WORDS. NO LOGOS. Pure visual storytelling."""[:1000]
+
+    def _generate_single(self, prompt: str, out: str, model: str = "ray-2") -> bool:
+        """단일 영상 생성"""
+        try:
+            log(f"[LUMA] Model: {model}")
+            r = requests.post(
+                f"{self.url}/generations",
+                headers={"Authorization": f"Bearer {self.key}",
+                         "Content-Type": "application/json"},
+                json={
+                    "model": model, 
+                    "prompt": prompt[:500],
+                    "aspect_ratio": "9:16", 
+                    "loop": False
+                },
+                timeout=60)
+            log(f"[LUMA] Status: {r.status_code}")
+            
+            if r.status_code in [200, 201]:
+                gid = r.json().get("id")
+                if gid:
+                    return self._wait(gid, out)
+            elif r.status_code == 402:
+                log("[LUMA] Credits exhausted")
+            else:
+                log(f"[LUMA] Error: {r.text[:200]}")
+        except Exception as e:
+            log(f"[LUMA] {e}")
         return False
 
+    def _generate_multi_clip(self, base_prompt: str, out: str) -> bool:
+        """멀티 클립 생성 후 합치기"""
+        log("[LUMA] Multi-clip mode...")
+        
+        # 3개 씬 프롬프트
+        scene_prompts = [
+            f"Opening scene: Dramatic product reveal. {base_prompt[:200]}. Spotlight, anticipation. NO TEXT.",
+            f"Middle scene: Product in use, lifestyle shot. {base_prompt[:200]}. Satisfaction, happiness. NO TEXT.",
+            f"Final scene: Hero shot, glamour display. {base_prompt[:200]}. Premium, aspirational. NO TEXT.",
+        ]
+        
+        clips = []
+        for i, scene_prompt in enumerate(scene_prompts):
+            clip_path = f"/tmp/luma_clip_{i}.mp4"
+            log(f"[LUMA] Generating clip {i+1}/3...")
+            
+            if self._generate_single(scene_prompt, clip_path, "ray-flash-2"):  # 빠른 모델 사용
+                clips.append(clip_path)
+            else:
+                log(f"[LUMA] Clip {i+1} failed")
+        
+        if len(clips) >= 2:
+            return self._concat_clips(clips, out)
+        
+        # 클립 1개라도 있으면 그거 사용
+        if clips:
+            import shutil
+            shutil.copy(clips[0], out)
+            return True
+        
+        return False
+
+    def _concat_clips(self, clips: list, out: str) -> bool:
+        """FFmpeg로 클립 합치기"""
+        try:
+            log(f"[LUMA] Concatenating {len(clips)} clips...")
+            
+            # concat 파일 생성
+            concat_file = "/tmp/luma_concat.txt"
+            with open(concat_file, "w") as f:
+                for clip in clips:
+                    f.write(f"file '{clip}'\n")
+            
+            # FFmpeg 실행
+            import subprocess
+            cmd = [
+                "ffmpeg", "-y",
+                "-f", "concat",
+                "-safe", "0",
+                "-i", concat_file,
+                "-c", "copy",
+                out
+            ]
+            result = subprocess.run(cmd, capture_output=True, timeout=60)
+            
+            if result.returncode == 0 and Path(out).exists():
+                size = Path(out).stat().st_size
+                log(f"[LUMA] Concat success! {size/1024/1024:.2f} MB")
+                return size > 50000
+            else:
+                log(f"[LUMA] FFmpeg error: {result.stderr.decode()[:200]}")
+        except Exception as e:
+            log(f"[LUMA] Concat error: {e}")
+        return False
+
+    def _get_video_duration(self, path: str) -> float:
+        """영상 길이 확인 (초)"""
+        try:
+            import subprocess
+            cmd = [
+                "ffprobe", "-v", "error",
+                "-show_entries", "format=duration",
+                "-of", "default=noprint_wrappers=1:nokey=1",
+                path
+            ]
+            result = subprocess.run(cmd, capture_output=True, timeout=10)
+            return float(result.stdout.decode().strip())
+        except:
+            return 5.0  # 기본값
+
     def _wait(self, gid: str, out: str) -> bool:
+        """생성 완료 대기"""
         start = time.time()
         while time.time() - start < 600:
             try:
                 r = requests.get(
                     f"{self.url}/generations/{gid}",
-                    headers={"Authorization": f"Bearer {self.key}"}, timeout=30)
+                    headers={"Authorization": f"Bearer {self.key}"}, 
+                    timeout=30)
                 if r.status_code == 200:
                     data = r.json()
                     state = data.get("state", "")
@@ -281,7 +393,6 @@ class LumaClient:
                 pass
             time.sleep(10)
         return False
-
 
 class StabilityClient:
     def __init__(self):
