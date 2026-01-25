@@ -626,12 +626,13 @@ def main():
             shared = load_shared_topic()
 
             product = {
-                "product_name": shared["shorts_category"],
-                "tagline": f"오늘의 추천 {shared['shorts_category']}",
-                "emotional_hook": "당신의 일상을 바꿀 아이템",
+                "product_name": shared["product_name"],  # 크롤링에서 추출한 제품명!
+                "tagline": f"Today's Pick: {shared['product_name']}",
+                "emotional_hook": "Discover the best for you",
                 "blog_topic": shared["blog_topic"],
+                "visual": shared["shorts_visual"],
             }
-            log(f"[TOPIC] 블로그: {shared['blog_topic']} → Shorts: {shared['shorts_category']}")
+            log(f"[TOPIC] {shared['blog_topic']} → {shared['product_name']} (source: {shared['source']})")
 
         except Exception as e:
             log(f"[TOPIC] 공통 주제 실패: {e}, AI 생성기 사용")
