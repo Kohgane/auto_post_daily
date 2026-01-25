@@ -1,105 +1,18 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-공통 주제 생성기 - 블로그 & Shorts 연동
+공통 주제 생성기 - 크롤링 데이터 기반
 """
 
 import os
 import sys
+import json
+import random
+import re
 from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
-
-# 블로그 주제 → Shorts 카테고리 매핑
-TOPIC_MAPPING = {
-    "k-beauty": {
-        "category": "뷰티 스킨케어",
-        "keywords": ["스킨케어", "뷰티", "화장품", "크림"],
-        "visual": "spa aesthetic, water droplets, dewy skin, soft pink light, beauty products"
-    },
-    "fashion": {
-        "category": "패션 아이템",
-        "keywords": ["가방", "신발", "악세서리", "스타일"],
-        "visual": "high fashion runway, elegant accessories, stylish outfit, luxury"
-    },
-    "it-tech": {
-        "category": "스마트 기기",
-        "keywords": ["스마트워치", "이어폰", "가젯", "테크"],
-        "visual": "futuristic tech, sleek metallic surface, blue LED glow, modern device"
-    },
-    "tech": {
-        "category": "스마트 기기",
-        "keywords": ["스마트워치", "이어폰", "가젯", "테크"],
-        "visual": "futuristic tech, sleek metallic surface, blue LED glow, modern device"
-    },
-    "travel": {
-        "category": "여행 용품",
-        "keywords": ["여행", "캐리어", "백팩", "트래블"],
-        "visual": "adventure travel, beautiful landscape, sunset, wanderlust journey"
-    },
-    "health": {
-        "category": "헬스케어",
-        "keywords": ["건강", "피트니스", "웰니스", "운동"],
-        "visual": "healthy lifestyle, fitness motivation, fresh energy, wellness"
-    },
-    "book": {
-        "category": "독서 용품",
-        "keywords": ["책", "독서", "노트", "문구"],
-        "visual": "cozy reading corner, warm lamp light, peaceful study, books"
-    },
-    "music": {
-        "category": "음향 기기",
-        "keywords": ["스피커", "헤드폰", "음악", "오디오"],
-        "visual": "music studio, sound waves visualization, artistic musical vibes"
-    },
-    "movie": {
-        "category": "홈시어터",
-        "keywords": ["프로젝터", "홈시어터", "영화"],
-        "visual": "cinematic experience, home theater setup, immersive entertainment"
-    },
-    "coffee": {
-        "category": "커피 용품",
-        "keywords": ["커피", "원두", "드립", "카페"],
-        "visual": "artisan coffee brewing, cozy cafe atmosphere, warm steam rising"
-    },
-    "k-cafe": {
-        "category": "카페 용품",
-        "keywords": ["카페", "디저트", "브런치"],
-        "visual": "korean cafe aesthetic, beautiful dessert, cozy interior design"
-    },
-    "living": {
-        "category": "홈 인테리어",
-        "keywords": ["인테리어", "홈데코", "가구"],
-        "visual": "modern minimalist interior, cozy home, natural sunlight, clean design"
-    },
-    "photo": {
-        "category": "카메라 장비",
-        "keywords": ["카메라", "렌즈", "사진"],
-        "visual": "professional camera gear, photography art, creative shooting"
-    },
-    "self-improvement": {
-        "category": "자기계발 도구",
-        "keywords": ["플래너", "다이어리", "목표"],
-        "visual": "productivity workspace, planning, goal achievement, inspiration"
-    },
-    "blockchain": {
-        "category": "디지털 라이프",
-        "keywords": ["테크", "디지털", "미래"],
-        "visual": "futuristic digital world, modern tech lifestyle, innovation"
-    },
-    "economy": {
-        "category": "스마트 오피스",
-        "keywords": ["오피스", "비즈니스", "스마트"],
-        "visual": "modern office space, productivity tools, professional environment"
-    },
-}
-
-DEFAULT_CATEGORY = {
-    "category": "라이프스타일",
-    "keywords": ["라이프", "일상", "추천"],
-    "visual": "elegant lifestyle, premium quality, soft natural lighting, aspirational"
-}
 
 
 def get_blog_topic() -> str:
@@ -113,23 +26,135 @@ def get_blog_topic() -> str:
         idx = datetime.now().timetuple().tm_yday % len(topics)
         return topics[idx]
 
-def get_shorts_info(blog_topic: str) -> dict:
-    """블로그 주제에 맞는 Shorts 정보 반환"""
-    key = blog_topic.lower().replace(" ", "-")
-    return TOPIC_MAPPING.get(key, DEFAULT_CATEGORY)
+
+def load_crawl_data() -> dict:
+    """블로그에서 저장한 크롤링 데이터 불러오기"""
+    crawl_file = Path("artifacts/daily_crawl.json")
+    
+    if crawl_file.exists():
+        try:
+            with open(crawl_file, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            
+            # 오늘 날짜 데이터인지 확인
+            if data.get("date") == datetime.now().strftime("%Y-%m-%d"):
+                print(f"[TOPIC] 크롤링 데이터 로드: {len(data.get('articles', []))} articles")
+                return data
+        except Exception as e:
+            print(f"[TOPIC] 크롤링 데이터 로드 실패: {e}")
+    
+    return {}
+
+def extract_product_from_articles(articles: list, topic: str) -> tuple:
+    """기사에서 제품명과 시각적 설명 추출"""
+    
+    if not articles:
+        return None, None
+    
+    # 기사 제목들에서 제품 키워드 추출
+    product_keywords = []
+    
+    for article in articles[:5]:
+        title = article.get("title", "")
+        text = article.get("text", "") or article.get("description", "")
+        
+        # 제품명 패턴 추출 (영어)
+        # "Best X", "Top X", "New X", "X Review" 등
+        patterns = [
+            r"Best\s+(\w+(?:\s+\w+)?)",
+            r"Top\s+\d+\s+(\w+(?:\s+\w+)?)",
+            r"New\s+(\w+(?:\s+\w+)?)",
+            r"(\w+(?:\s+\w+)?)\s+Review",
+            r"(\w+(?:\s+\w+)?)\s+Guide",
+        ]
+        
+        for pattern in patterns:
+            matches = re.findall(pattern, title, re.IGNORECASE)
+            product_keywords.extend(matches)
+    
+    # 중복 제거하고 랜덤 선택
+    if product_keywords:
+        product_name = random.choice(list(set(product_keywords)))
+    else:
+        # Fallback: 첫 번째 기사 제목에서 핵심 단어 추출
+        first_title = articles[0].get("title", "product")
+        words = first_title.split()[:3]
+        product_name = " ".join(words)
+    
+    # 시각적 설명 생성
+    visual = generate_visual_description(product_name, topic)
+    
+    return product_name, visual
+
+def generate_visual_description(product_name: str, topic: str) -> str:
+    """제품명과 주제에 맞는 시각적 설명 생성"""
+    
+    topic_visuals = {
+        "travel": "at airport terminal, sunrise through windows, wanderlust feeling",
+        "k-beauty": "on marble surface, water droplets, soft pink studio lighting",
+        "fashion": "on elegant display, soft spotlight, luxury boutique",
+        "it-tech": "on minimalist desk, blue LED glow, futuristic setting",
+        "health": "in gym setting, natural light, fitness motivation",
+        "book": "in cozy reading corner, warm lamp light, peaceful",
+        "music": "in studio setting, sound waves, artistic vibes",
+        "movie": "home theater setting, dramatic lighting, cinematic",
+        "coffee": "on cafe table, steam rising, morning light",
+        "living": "in modern living room, natural sunlight, minimalist",
+        "photo": "professional photography setup, creative lighting",
+    }
+    
+    topic_key = topic.lower().replace(" ", "-").replace("_", "-")
+    scene = topic_visuals.get(topic_key, "on elegant white background, soft studio lighting")
+    
+    return f"{product_name} {scene}, premium quality, high-end commercial style"
 
 
 def generate_shared_topic() -> dict:
-    """블로그 + Shorts 공통 주제 생성"""
+    """블로그 + Shorts 공통 주제 생성 (크롤링 기반)"""
+    
     blog_topic = get_blog_topic()
-    shorts_info = get_shorts_info(blog_topic)
+    crawl_data = load_crawl_data()
+    
+    # 크롤링 데이터에서 제품 추출
+    articles = crawl_data.get("articles", [])
+    products = crawl_data.get("products", [])
+    
+    product_name = None
+    visual = None
+    
+    # 1순위: products 리스트에서 추출
+    if products:
+        product = random.choice(products[:5])
+        product_name = product.get("name") or product.get("title") or product.get("product")
+        if product_name:
+            visual = generate_visual_description(product_name, blog_topic)
+    
+    # 2순위: articles에서 제품 키워드 추출
+    if not product_name and articles:
+        product_name, visual = extract_product_from_articles(articles, blog_topic)
+    
+    # 3순위: 기본값
+    if not product_name:
+        fallback_products = {
+            "travel": "Travel Backpack",
+            "k-beauty": "Skincare Serum",
+            "fashion": "Designer Bag",
+            "it-tech": "Wireless Earbuds",
+            "health": "Fitness Tracker",
+            "book": "Bestseller Book",
+            "music": "Bluetooth Speaker",
+            "coffee": "Coffee Maker",
+        }
+        topic_key = blog_topic.lower().replace(" ", "-")
+        product_name = fallback_products.get(topic_key, "Premium Product")
+        visual = generate_visual_description(product_name, blog_topic)
     
     return {
         "date": datetime.now().strftime("%Y-%m-%d"),
         "blog_topic": blog_topic,
-        "shorts_category": shorts_info["category"],
-        "shorts_keywords": shorts_info["keywords"],
-        "shorts_visual": shorts_info["visual"],
+        "product_name": product_name,
+        "shorts_visual": visual,
+        "source": "crawl" if crawl_data else "fallback",
     }
 
 
@@ -142,5 +167,6 @@ if __name__ == "__main__":
     topic = generate_shared_topic()
     print(f"📅 날짜: {topic['date']}")
     print(f"📝 블로그: {topic['blog_topic']}")
-    print(f"🎬 Shorts: {topic['shorts_category']}")
-    print(f"🔑 키워드: {topic['shorts_keywords']}")
+    print(f"📦 제품: {topic['product_name']}")
+    print(f"🎥 Visual: {topic['shorts_visual']}")
+    print(f"📊 소스: {topic['source']}")
