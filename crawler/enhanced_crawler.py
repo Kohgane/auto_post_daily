@@ -429,7 +429,7 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
     
     topic_key = topic.lower().replace(" ", "-")
     
-    # ===== 1. 영화 주제 - TMDB (2개만, 더 풍부하게) =====
+    # ===== 1. 영화 주제 - TMDB (2개만, 매우 풍부하게) =====
     if "movie" in topic_key or "film" in topic_key: 
         try:
             from config.my_movies import get_random_movies, get_movie_with_details
@@ -455,94 +455,183 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                     import re
                     is_korean = bool(re.search(r'[가-힣]', title))
                     
+                    # ===== 매우 풍부한 본문 생성 (3배 확장) =====
                     text_parts = []
                     
-                    if title and year:
-                        if is_korean and title_original:
-                            intro = f"🎬 {title} / {title_original} ({year})\n\n"
-                            intro += f"'{title}' (English: {title_original}) is a captivating Korean film released in {year}. "
-                        else:
-                            intro = f"🎬 {title} ({year})\n\n"
-                            intro += f"'{title}' is a compelling film released in {year}. "
-                        intro += "This movie offers a unique cinematic experience."
-                        text_parts.append(intro)
+                    # 1. 인트로 (확장)
+                    intro = ""
+                    if is_korean and title_original:
+                        intro = f"🎬 {title} / {title_original} ({year})\n\n"
+                        intro += f"Today we're reviewing '{title}' (English: {title_original}), a remarkable Korean film that has captivated audiences worldwide. "
+                        intro += f"Released in {year}, this cinematic masterpiece showcases the best of Korean filmmaking with its compelling narrative and exceptional production values.\n\n"
+                        intro += "Korean cinema has gained tremendous global recognition in recent years, and this film is a perfect example of why. "
+                        intro += "The unique storytelling approach and cultural depth make it a must-watch for any film enthusiast."
+                    else:
+                        intro = f"🎬 {title} ({year})\n\n"
+                        intro += f"Today we're featuring '{title}', a captivating film that has left an indelible mark on cinema. "
+                        intro += f"Released in {year}, this movie represents the pinnacle of filmmaking craft, combining stellar performances with masterful direction.\n\n"
+                        intro += "From the opening scene to the final credits, this film delivers an unforgettable cinematic experience. "
+                        intro += "Whether you're a casual moviegoer or a dedicated cinephile, this is one film that deserves your attention."
+                    text_parts.append(intro)
                     
+                    # 2. 장르 및 분위기 (확장)
                     if genres:
-                        text_parts.append(f"\n\n📂 Genre: {genres}\n\nAs a {genres} film, it expertly blends storytelling elements.")
+                        genre_section = f"\n\n📂 Genre: {genres}\n\n"
+                        first_genre = genres.split(',')[0].strip() if genres else "drama"
+                        genre_section += f"As a {genres} film, '{title}' expertly blends multiple storytelling elements to create an immersive viewing experience. "
+                        genre_section += f"The {first_genre} elements are particularly well-executed, providing the emotional core of the narrative.\n\n"
+                        genre_section += "The genre combination offers a perfect balance of entertainment and artistic merit. "
+                        genre_section += "Viewers can expect a thoughtfully crafted story that engages both the mind and heart."
+                        text_parts.append(genre_section)
                     
+                    # 3. 줄거리 (확장)
                     if overview:
-                        text_parts.append(f"\n\n📖 Synopsis:\n\n{overview}")
+                        plot_section = f"\n\n📖 Synopsis\n\n{overview}\n\n"
+                        plot_section += "The narrative unfolds with masterful pacing, keeping viewers engaged from start to finish. "
+                        plot_section += "Each plot development is carefully crafted to maintain tension while delivering meaningful character moments.\n\n"
+                        plot_section += "Without revealing spoilers, the story takes unexpected turns that challenge viewer expectations. "
+                        plot_section += "The screenplay balances exposition with action, ensuring that every scene serves a purpose in the overall narrative."
+                        text_parts.append(plot_section)
                     
+                    # 4. 감독 정보 (확장)
                     if director:
-                        text_parts.append(f"\n\n🎥 Director: {director}\n\nUnder {director}'s skilled direction, every frame is meticulously composed.")
+                        director_section = f"\n\n🎥 Director: {director}\n\n"
+                        director_section += f"Under the skilled direction of {director}, every frame of '{title}' is meticulously composed. "
+                        director_section += f"{director}'s unique vision brings out the best in both the narrative and the performances.\n\n"
+                        director_section += f"The director's approach to storytelling elevates the material, creating memorable cinematic moments. "
+                        director_section += f"Fans of {director}'s previous work will recognize their signature style, while newcomers will discover a masterful filmmaker at the height of their craft.\n\n"
+                        director_section += "The directorial choices in framing, pacing, and visual storytelling demonstrate a deep understanding of the cinematic medium."
+                        text_parts.append(director_section)
                     
+                    # 5. 출연진 정보 (확장)
                     if cast:
-                        text_parts.append(f"\n\n⭐ Cast: {cast}\n\nThe ensemble cast delivers exceptional performances.")
+                        cast_section = f"\n\n⭐ Cast: {cast}\n\n"
+                        first_actor = cast.split(",")[0].strip() if cast else ""
+                        cast_section += f"The film boasts an exceptional ensemble cast, with each actor bringing depth and authenticity to their role. "
+                        if first_actor:
+                            cast_section += f"{first_actor} delivers a particularly standout performance that anchors the entire film.\n\n"
+                        cast_section += "The chemistry between the cast members enhances every scene, making the emotional beats land with powerful impact. "
+                        cast_section += "Supporting performances are equally impressive, creating a fully realized world populated by memorable characters.\n\n"
+                        cast_section += "It's rare to see such consistent quality across an entire cast, and this film achieves that rare feat."
+                        text_parts.append(cast_section)
                     
+                    # 6. 기술적 성취 (새로 추가)
+                    technical = "\n\n🎞 Technical Excellence\n\n"
+                    technical += f"'{title}' showcases impressive technical achievements in cinematography, sound design, and visual effects. "
+                    technical += "The visual language of the film complements the narrative, using lighting and composition to enhance emotional moments.\n\n"
+                    technical += "The sound design deserves special mention, creating an immersive audio experience that draws viewers deeper into the story. "
+                    technical += "Whether in quiet, intimate scenes or intense action sequences, the technical craft is consistently excellent."
+                    text_parts.append(technical)
+                    
+                    # 7. 평점 및 런타임 (확장)
                     if rating:
-                        rating_desc = "masterpiece" if rating >= 8.5 else "excellent" if rating >= 8 else "great" if rating >= 7 else "good"
-                        text_parts.append(f"\n\n📊 Rating: {rating}/10 ({rating_desc})")
+                        rating_desc = "masterpiece" if rating >= 8.5 else "excellent" if rating >= 8 else "great" if rating >= 7 else "good" if rating >= 6 else "decent"
+                        rating_section = f"\n\n📊 Rating: {rating}/10 ({rating_desc})\n\n"
+                        rating_section += f"With an impressive score of {rating}/10 on TMDB, '{title}' has been widely praised by both critics and audiences. "
+                        rating_section += "This rating reflects the film's quality storytelling, strong performances, and overall production value.\n\n"
+                        rating_section += "The critical consensus highlights the film's strengths while acknowledging its lasting impact on viewers. "
+                        rating_section += "This is the kind of film that sparks conversations and stays with you long after the credits roll."
+                        text_parts.append(rating_section)
                     
                     if runtime:
-                        text_parts.append(f"\n\n⏱ Runtime: {runtime}")
+                        runtime_section = f"\n\n⏱ Runtime: {runtime}\n\n"
+                        runtime_section += f"At {runtime}, the film is perfectly paced, never feeling rushed or overly drawn out. "
+                        runtime_section += "Every minute serves the story, with no unnecessary padding or filler content."
+                        text_parts.append(runtime_section)
                     
+                    # 8. 리뷰 (확장)
                     if reviews:
-                        review_text = "\n\n💬 Reviews:\n\n"
+                        review_section = "\n\n💬 What Viewers Say\n\n"
                         for review in reviews[:2]:
-                            content = review.get("content", "")[:200]
+                            author = review.get("author", "Viewer")
+                            content = review.get("content", "")[:300]
                             if content:
-                                review_text += f'"{content}..." — {review.get("author", "Viewer")}\n\n'
-                        text_parts.append(review_text)
+                                review_section += f'"{content}..." — {author}\n\n'
+                        review_section += "These reviews reflect the film's ability to connect with diverse audiences and create meaningful viewing experiences."
+                        text_parts.append(review_section)
                     
-                    text_parts.append(f"\n\n🎯 Highly recommended for fans of {genres.split(',')[0] if genres else 'cinema'}!")
+                    # 9. 시청 추천 (새로 추가)
+                    viewing = "\n\n🎧 Viewing Recommendations\n\n"
+                    viewing += "For the best experience, we recommend watching this film in a quiet environment where you can fully immerse yourself in the story. "
+                    viewing += "If possible, use a large screen and quality audio to appreciate the technical craftsmanship.\n\n"
+                    viewing += "This is the kind of film that rewards attentive viewing, so minimize distractions and let yourself be drawn into the narrative."
+                    text_parts.append(viewing)
+                    
+                    # 10. 최종 평가 (확장)
+                    verdict = f"\n\n🎯 Final Verdict\n\n"
+                    verdict += f"'{title}' is an essential watch for anyone who appreciates quality cinema. "
+                    if genres:
+                        verdict += f"Fans of {genres.split(',')[0].strip()} films will find much to love here, but the film's appeal extends far beyond genre boundaries.\n\n"
+                    verdict += "The combination of stellar performances, thoughtful direction, and engaging storytelling makes this a standout film. "
+                    verdict += "Whether you're watching for the first time or revisiting this gem, you're in for a memorable cinematic experience.\n\n"
+                    verdict += "Don't miss this film - add it to your watchlist today and discover why it has earned such critical acclaim!"
+                    text_parts.append(verdict)
                     
                     full_text = "\n".join(text_parts)
                     
+                    # 이미지 수집
                     images = []
                     for img in [details.get("poster"), details.get("backdrop"), movie.get("poster"), movie.get("backdrop")]:
                         if img and str(img).startswith("http") and img not in images:
                             images.append(img)
                     
-                    goods_keywords = [f"{title} 포스터", f"{title} OST", f"{title} 굿즈", f"{title} DVD"]
+                    # 관련 검색어 (영화/감독/배우 맞춤)
+                    goods_keywords = [
+                        f"{title} 포스터",
+                        f"{title} OST",
+                        f"{title} 굿즈",
+                        f"{title} DVD",
+                        f"{title} 블루레이",
+                    ]
                     if director:
                         goods_keywords.append(f"{director} 감독 영화")
                     if cast:
-                        goods_keywords.append(f"{cast.split(',')[0].strip()} 출연작")
+                        first_actor = cast.split(",")[0].strip()
+                        goods_keywords.append(f"{first_actor} 출연작")
+                    # 공통 영화 관련 제품
+                    goods_keywords.extend([
+                        "홈시어터",
+                        "프로젝터",
+                        "사운드바",
+                    ])
                     
                     articles.append({
                         "url": details.get("tmdb_url", "") or f"https://www.themoviedb.org/movie/{movie.get('id')}",
-                        "title": f"{title} ({year}) Review",
+                        "title": f"{title} ({year})" if year else title,
                         "text": full_text,
                         "description": f"🎬 {title} ({year}) | {genres} | ⭐ {rating}/10",
                         "images": images,
                         "og_image": images[0] if images else "",
                         "domain": "themoviedb.org",
+                        "trailer_url": trailer_url,
                         "goods_keywords": goods_keywords,
                         "movie_title": title,
+                        "movie_title_en": title_original if is_korean else title,
                         "director": director,
                         "cast": cast,
+                        "year": year,
+                        "genres": genres,
+                        "rating": rating,
                     })
                 
                 if articles:
-                    logger.info(f"[{topic}] Got {len(articles)} movies from TMDB")
+                    logger.info(f"[{topic}] Got {len(articles)} movies from TMDB (detailed)")
                     _crawl_stats = {"source": "tmdb", "count": len(articles)}
                     return articles, []
         except Exception as e:
             logger.warning(f"TMDB fetch failed: {e}")
+            import traceback
+            traceback.print_exc()
     
-        # ===== 2. 음악 주제 - YouTube (2개만, 더 풍부하게) =====
+    # ===== 2. 음악 주제 - YouTube (2개만, 매우 풍부하게) =====
     if "music" in topic_key or "song" in topic_key:
         logger.info(f"[{topic}] Trying YouTube music fetch...")
         
         try:
             from config.my_music import get_random_tracks, get_track_with_details, get_track_count
             
-            # 트랙 수 확인
             total_tracks = get_track_count()
             logger.info(f"[{topic}] Total tracks in playlist: {total_tracks}")
-            
-            if total_tracks == 0:
-                logger.warning(f"[{topic}] No tracks in playlist! Check YOUTUBE_API_KEY and YOUTUBE_PLAYLIST_ID")
             
             tracks = get_random_tracks(2)
             logger.info(f"[{topic}] Got {len(tracks)} random tracks")
@@ -555,7 +644,8 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                     details = get_track_with_details(track.get("video_id")) or track
                     
                     title = details.get("title", "") or track.get("title", "")
-                    artist = details.get("artist", "") or track.get("artist", "") or details.get("channel", "") or track.get("channel", "")
+                    artist = details.get("artist", "") or track.get("artist", "")
+                    channel = details.get("channel", "") or track.get("channel", "") or details.get("videoOwnerChannelTitle", "")
                     song_title = details.get("song_title", "") or title
                     description_text = details.get("description", "") or track.get("description", "")
                     view_count = details.get("view_count", 0)
@@ -563,52 +653,129 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                     tags = details.get("tags", [])
                     thumbnail = details.get("thumbnail") or track.get("thumbnail")
                     
-                    # ===== 풍부한 본문 생성 =====
+                    # 아티스트 추출 개선
+                    if not artist and channel:
+                        artist = channel.replace(" - Topic", "").strip()
+                    
+                    # ===== 매우 풍부한 본문 생성 (3배 확장) =====
                     text_parts = []
                     
-                    intro = f"🎵 {title}\n\n"
+                    # 1. 인트로
+                    intro = f"🎵 {song_title}\n\n"
+                    intro += f"Today we're featuring an incredible track that has captivated music lovers around the world. "
                     if artist:
-                        intro += f"Performed by {artist}, this track showcases exceptional musical artistry. "
-                    intro += "This song has resonated with listeners worldwide."
+                        intro += f"Performed by the talented {artist}, this song showcases exceptional musical artistry and creative expression. "
+                    intro += f"'{song_title}' represents a perfect blend of melody, rhythm, and emotional depth that resonates with listeners of all backgrounds.\n\n"
+                    intro += "This track stands out for its unique sound and the way it connects with audiences on a deeper level. "
+                    intro += "Whether you're a long-time fan or discovering this artist for the first time, this song is sure to leave a lasting impression."
                     text_parts.append(intro)
                     
+                    # 2. 아티스트 정보 (확장)
                     if artist:
-                        text_parts.append(f"\n\n🎤 Artist: {artist}\n\n{artist} delivers an outstanding performance.")
+                        artist_section = f"\n\n🎤 About the Artist: {artist}\n\n"
+                        artist_section += f"{artist} has established themselves as a significant force in the music industry. "
+                        artist_section += f"Known for their distinctive style and artistic vision, {artist} continues to push creative boundaries with each release. "
+                        artist_section += f"Their music reflects a deep understanding of their craft and an unwavering commitment to quality.\n\n"
+                        artist_section += f"Fans of {artist} appreciate the authenticity and passion that shines through in every performance. "
+                        artist_section += f"From studio recordings to live shows, {artist} consistently delivers memorable musical experiences that resonate with audiences worldwide."
+                        text_parts.append(artist_section)
                     
+                    # 3. 곡 분석 (새로 추가)
+                    analysis = f"\n\n🎼 Musical Analysis\n\n"
+                    analysis += f"'{song_title}' demonstrates masterful composition and production quality. "
+                    analysis += "The arrangement balances various musical elements to create a cohesive and engaging listening experience. "
+                    analysis += "From the opening notes to the final chord, the song maintains a compelling flow that keeps listeners engaged throughout.\n\n"
+                    analysis += "The production values are evident in the clarity of the mix and the thoughtful layering of instruments. "
+                    analysis += "Each element serves a purpose, contributing to the overall sonic landscape without overwhelming the core melody."
+                    text_parts.append(analysis)
+                    
+                    # 4. 가사/설명 (확장)
                     if description_text:
-                        desc_clean = description_text[:600].replace("\n", " ").strip()
-                        if desc_clean:
-                            text_parts.append(f"\n\n📝 About:\n\n{desc_clean}")
+                        desc_clean = description_text[:1000].replace("\n", " ").strip()
+                        if desc_clean and len(desc_clean) > 50:
+                            desc_section = f"\n\n📝 Track Information\n\n{desc_clean}\n\n"
+                            desc_section += "The song's message resonates with listeners who appreciate thoughtful and meaningful music. "
+                            desc_section += "Each listen reveals new layers and nuances that deepen the appreciation for the artist's craft."
+                            text_parts.append(desc_section)
                     
+                    # 5. 통계 (확장)
                     if view_count > 0 or like_count > 0:
-                        stats_text = "\n\n📊 Stats: "
+                        stats_section = "\n\n📊 Popularity & Reception\n\n"
                         if view_count > 0:
-                            view_str = f"{view_count:,}" if view_count < 1000000 else f"{view_count/1000000:.1f}M"
-                            stats_text += f"Views: {view_str} | "
+                            if view_count >= 1000000000:
+                                view_str = f"{view_count/1000000000:.1f} billion"
+                            elif view_count >= 1000000:
+                                view_str = f"{view_count/1000000:.1f} million"
+                            else:
+                                view_str = f"{view_count:,}"
+                            stats_section += f"With an impressive {view_str} views, this track has clearly resonated with a massive global audience. "
                         if like_count > 0:
-                            like_str = f"{like_count:,}" if like_count < 100000 else f"{like_count/1000:.0f}K"
-                            stats_text += f"Likes: {like_str}"
-                        text_parts.append(stats_text)
+                            if like_count >= 1000000:
+                                like_str = f"{like_count/1000000:.1f} million"
+                            elif like_count >= 1000:
+                                like_str = f"{like_count/1000:.0f}K"
+                            else:
+                                like_str = f"{like_count:,}"
+                            stats_section += f"The track has received {like_str} likes, reflecting its overwhelmingly positive reception.\n\n"
+                        stats_section += "These numbers speak to the universal appeal of the music and its ability to connect with diverse audiences across different cultures and backgrounds."
+                        text_parts.append(stats_section)
                     
+                    # 6. 태그/장르 (확장)
                     if tags:
-                        text_parts.append(f"\n\n🏷 Tags: {', '.join(tags[:6])}")
+                        tags_section = f"\n\n🏷 Genre & Style: {', '.join(tags[:8])}\n\n"
+                        tags_section += "These tags help categorize the track's style and mood, making it easier for music enthusiasts to discover similar artists and songs. "
+                        tags_section += "The genre-blending nature of this track showcases the artist's versatility and willingness to experiment with different musical influences."
+                        text_parts.append(tags_section)
                     
-                    text_parts.append("\n\n🎯 A must-listen! Add it to your playlist!")
+                    # 7. 청취 경험 (새로 추가)
+                    experience = "\n\n🎧 Listening Experience\n\n"
+                    experience += "For the best experience, we recommend listening with quality headphones or speakers to fully appreciate the production details. "
+                    experience += "The track works well in various settings - whether you're relaxing at home, commuting, working out, or simply need some background music.\n\n"
+                    experience += "Many listeners report that this song grows on them with repeated listens, revealing subtle details and nuances that weren't immediately apparent."
+                    text_parts.append(experience)
+                    
+                    # 8. 추천 (확장)
+                    recommendation = "\n\n🎯 Final Verdict\n\n"
+                    recommendation += f"'{song_title}'"
+                    if artist:
+                        recommendation += f" by {artist}"
+                    recommendation += " is an essential addition to any music lover's playlist. "
+                    recommendation += "The combination of exceptional artistry, quality production, and emotional depth makes this a standout track.\n\n"
+                    recommendation += "Whether you're a dedicated fan or a casual listener, this song offers something special. "
+                    recommendation += "Don't miss out on this musical gem - add it to your favorites and share it with friends who appreciate great music!"
+                    text_parts.append(recommendation)
                     
                     full_text = "\n".join(text_parts)
                     
+                    # 관련 검색어 (아티스트/곡 맞춤)
                     goods_keywords = []
                     if artist:
-                        goods_keywords = [f"{artist} 앨범", f"{artist} 굿즈", f"{artist} 포스터", f"{artist} CD"]
+                        goods_keywords = [
+                            f"{artist} 앨범",
+                            f"{artist} LP",
+                            f"{artist} 굿즈",
+                            f"{artist} 포스터",
+                            f"{artist} 콘서트",
+                            f"{artist} CD",
+                        ]
                     else:
-                        goods_keywords = [f"{song_title} 앨범", "음악 앨범", "LP 레코드"]
-                    goods_keywords.extend(["헤드폰", "블루투스 스피커"])
+                        goods_keywords = [
+                            f"{song_title} 앨범",
+                            "음악 LP",
+                            "음악 굿즈",
+                        ]
+                    # 공통 음악 관련 제품
+                    goods_keywords.extend([
+                        "프리미엄 헤드폰",
+                        "블루투스 스피커",
+                        "LP 턴테이블",
+                    ])
                     
                     articles.append({
                         "url": details.get("url", "") or track.get("url", ""),
-                        "title": f"{artist} - {song_title[:30]}" if artist else f"{title[:40]}",
+                        "title": f"{artist} - {song_title}" if artist else song_title,
                         "text": full_text,
-                        "description": f"🎤 {artist} - {song_title}" if artist else f"🎵 {title}",
+                        "description": f"🎵 {artist} - {song_title}" if artist else f"🎵 {song_title}",
                         "images": [thumbnail] if thumbnail else [],
                         "og_image": thumbnail or "",
                         "domain": "youtube.com",
