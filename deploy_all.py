@@ -196,8 +196,8 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
         return False, str(e), None
 
 
-def post_to_blogger(title: str, html: str, post_url: str = None):
-    """Blogger에 포스트 게시"""
+def post_to_blogger(title: str, html: str, topic: str = ""):
+    """Blogger에 포스트 게시 - 제목 검증 포함"""
     blog_id = os.getenv("BLOGGER_BLOG_ID", "").strip()
     client_id = os.getenv("BLOGGER_CLIENT_ID", "").strip()
     client_secret = os.getenv("BLOGGER_CLIENT_SECRET", "").strip()
@@ -205,6 +205,19 @@ def post_to_blogger(title: str, html: str, post_url: str = None):
     
     if not all([blog_id, client_id, client_secret, refresh_token]):
         return False, "Missing credentials", None
+    
+    # ===== 제목 검증 =====
+    if not title or len(title.strip()) < 3:
+        if topic:
+            title = f"{topic.replace('-', ' ').title()} Daily Review"
+        else:
+            title = "Daily Review"
+    
+    # 제목 정리 (너무 길면 자르기)
+    if len(title) > 150:
+        title = title[:150].rstrip(".,;:-")
+    
+    logger.info(f"Blogger title: {title}")
     
     try:
         # OAuth 토큰 갱신
@@ -241,37 +254,37 @@ def post_to_blogger(title: str, html: str, post_url: str = None):
             post_url = post_data.get("url", "")
             
             # ===== 첫 이미지에 포스트 링크 추가 =====
-            # Blogger 테마가 첫 이미지를 썸네일로 사용하므로
-            # 첫 이미지 클릭 시 포스트로 이동하도록 수정
             if post_url:
                 import re
-                # 첫 번째 img 태그 찾기
                 first_img = re.search(r'<img[^>]+>', html)
                 if first_img:
                     img_tag = first_img.group()
+                    before_img = html[:first_img.start()]
                     # 이미 a 태그로 감싸져 있지 않으면 추가
-                    if f'<a' not in html[:first_img.start()].split('>')[-1]:
+                    if '<a' not in before_img.split('>')[-1]:
                         new_img = f'<a href="{post_url}">{img_tag}</a>'
-                        html_updated = html[:first_img.start()] + new_img + html[first_img.end():]
+                        html_updated = before_img + new_img + html[first_img.end():]
                         
                         # 포스트 업데이트
                         post_id = post_data.get("id")
                         if post_id:
-                            requests.put(
+                            update_resp = requests.put(
                                 f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts/{post_id}",
                                 headers={
                                     "Authorization": f"Bearer {access_token}",
                                     "Content-Type": "application/json"
                                 },
-                                json={"content": html_updated},
+                                json={"title": title, "content": html_updated},
                                 timeout=30
                             )
+                            if update_resp.status_code in (200, 201):
+                                logger.info("Blogger post updated with clickable thumbnail")
             
             return True, "Success", post_url
         return False, f"HTTP {resp.status_code}", None
     except Exception as e:
         return False, str(e), None
-
+        
 def send_notification(status: str, results: dict, key_logs: list, crawl_details: dict, ai_details: dict):
     telegram_token = os.getenv("TELEGRAM_BOT_TOKEN", "")
     telegram_chat_id = os.getenv("TELEGRAM_CHAT_ID", "")
