@@ -447,14 +447,14 @@ def main():
         
         # 6. WordPress 포스팅
         logger.info("📤 Posting to WordPress...")
-        wp_success, wp_msg, wp_url = post_to_wordpress(title, html, featured_image)
+        wp_success, wp_msg, wp_url = post_to_wordpress(title, html, topic, featured_image)
         results["wordpress"] = {"success": wp_success, "message": wp_msg, "url":  wp_url}
         key_logs.append(f"WP:  {'✅' if wp_success else '❌'} {wp_msg}")
         logger.info(f"WordPress:  {'✅' if wp_success else '❌'} {wp_msg}")
         
         # 7. Blogger 포스팅
         logger.info("📤 Posting to Blogger...")
-        bl_success, bl_msg, bl_url = post_to_blogger(title, html)
+        bl_success, bl_msg, bl_url = post_to_blogger(title, html, topic)
         results["blogger"] = {"success": bl_success, "message":  bl_msg, "url": bl_url}
         key_logs.append(f"Blogger: {'✅' if bl_success else '❌'} {bl_msg}")
         logger.info(f"Blogger: {'✅' if bl_success else '❌'} {bl_msg}")
