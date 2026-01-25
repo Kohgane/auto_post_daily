@@ -385,6 +385,20 @@ def main():
         # 2. 크롤링
         logger.info("🔍 Starting crawl...")
         articles, products = crawl_content(topic)
+        # 🆕 크롤링 결과 저장 (Shorts에서 사용)
+        try:
+            crawl_data = {
+                "date": datetime.now().strftime("%Y-%m-%d"),
+                "topic": topic,
+                "articles": articles[:10],  # 상위 10개만
+                "products": products[:10],
+            }
+            os.makedirs("artifacts", exist_ok=True)
+            with open("artifacts/daily_crawl.json", "w", encoding="utf-8") as f:
+                json.dump(crawl_data, f, ensure_ascii=False, indent=2)
+            logger.info(f"Saved crawl data: {len(articles)} articles, {len(products)} products")
+        except Exception as e:
+            logger.warning(f"Failed to save crawl data: {e}")
         results["crawl_stats"]["articles"] = len(articles)
         results["crawl_stats"]["products"] = len(products)
         key_logs.append(f"Crawl:  {len(articles)} articles, {len(products)} products")
