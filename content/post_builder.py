@@ -331,8 +331,8 @@ class PostBuilder:
         if self._conclusion_ko == self._conclusion_en:
             self._conclusion_ko = f"{self._get_topic_korean()}의 최신 트렌드와 인사이트를 확인해보세요."
     
-    def _generate_title(self) -> Tuple[str, str]:
-        """제목 생성 - 간결하고 함축적으로"""
+        def _generate_title(self) -> Tuple[str, str]:
+        """제목 생성 - 간결하고 명확하게"""
         self._generate_conclusion()
         
         topic_key = self.topic.lower().replace(" ", "-")
@@ -345,24 +345,39 @@ class PostBuilder:
             movie_title = art.get("movie_title", "")
             artist = art.get("artist", "")
             song_title = art.get("song_title", "")
+            year = art.get("year", "")
             
             if movie_title:
-                # 영화: "양들의 침묵 (1991) Review"
-                year = ""
-                if "(" in art.get("title", ""):
+                # 영화: "양들의 침묵 (1991) Review / 리뷰"
+                if not year:
                     import re
                     year_match = re.search(r'\((\d{4})\)', art.get("title", ""))
                     if year_match:
-                        year = f" ({year_match.group(1)})"
+                        year = year_match.group(1)
                 
-                title_en = f"{movie_title}{year} Review"
-                title_ko = f"{movie_title}{year} 리뷰"
+                year_str = f" ({year})" if year else ""
+                title_en = f"{movie_title}{year_str} Review"
+                title_ko = f"{movie_title}{year_str} 리뷰"
                 return title_en, title_ko
             
             elif artist and song_title:
-                # 음악: "Artist - Song Review"
-                title_en = f"{artist} - {song_title[:30]} Review"
-                title_ko = f"{artist} - {song_title[:30]} 리뷰"
+                # 음악: "Artist - Song Review / 리뷰"
+                clean_song = song_title[:30].rstrip(".,;:-")
+                title_en = f"{artist} - {clean_song} Review"
+                title_ko = f"{artist} - {clean_song} 리뷰"
+                return title_en, title_ko
+            
+            elif artist:
+                # 아티스트만 있는 경우
+                title_en = f"{artist} Music Review"
+                title_ko = f"{artist} 음악 리뷰"
+                return title_en, title_ko
+            
+            elif song_title:
+                # 곡 제목만 있는 경우
+                clean_song = song_title[:40].rstrip(".,;:-")
+                title_en = f"{clean_song} Review"
+                title_ko = f"{clean_song} 리뷰"
                 return title_en, title_ko
         
         # 일반 주제
@@ -378,7 +393,7 @@ class PostBuilder:
             title_ko = self._get_topic_korean()
         
         return title_en, title_ko
-    
+        
     def _get_brand_badge(self, article_index: int) -> str:
         brand_info = self._article_brands.get(article_index)
         product = self._article_products.get(article_index, "")
