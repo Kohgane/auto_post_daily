@@ -12,7 +12,9 @@ from collections import Counter
 DEFAULT_TOPICS = [
     "k-beauty", "k-cafe", "fashion", "book", "music", "movie",
     "blockchain", "economy", "it-tech", "international-affairs",
-    "coffee", "photo", "travel", "living", "health", "self-improvement"
+    "coffee", "photo", "travel", "living", "health", "self-improvement",
+    "food", "gaming", "sports", "science", "art", "education",
+    "environment", "politics", "business", "pets", "parenting", "fitness"
 ]
 
 # 패션 브랜드 DB (브랜드명: 한글명)
@@ -27,7 +29,7 @@ FASHION_BRANDS: Dict[str, str] = {
     "hermès": "에르메스",
     "dior": "디올",
     "bottega veneta": "보테가베네타",
-    "bottega":  "보테가베네타",
+    "bottega": "보테가베네타",
     "balenciaga": "발렌시아가",
     "saint laurent": "생로랑",
     "ysl": "생로랑",
@@ -39,14 +41,14 @@ FASHION_BRANDS: Dict[str, str] = {
     "valentino": "발렌티노",
     "givenchy": "지방시",
     "moncler": "몽클레어",
-    "S.T.DUPONT" : "에스티듀퐁"
+    "s.t.dupont": "에스티듀퐁",
     "loewe": "로에베",
     # 컨템포러리/디자이너
     "ralph lauren": "랄프로렌",
     "polo ralph lauren": "폴로 랄프로렌",
     "tommy hilfiger": "타미힐피거",
     "calvin klein": "캘빈클라인",
-    "ck":  "캘빈클라인",
+    "ck": "캘빈클라인",
     "michael kors": "마이클코어스",
     "coach": "코치",
     "marc jacobs": "마크제이콥스",
@@ -55,13 +57,13 @@ FASHION_BRANDS: Dict[str, str] = {
     "theory": "띠어리",
     "acne studios": "아크네 스튜디오",
     "apc": "아페쎄",
-    "a.p.c. ": "아페쎄",
+    "a.p.c.": "아페쎄",
     "isabel marant": "이자벨마랑",
     "ami paris": "아미 파리",
-    "ami":  "아미",
+    "ami": "아미",
     "jacquemus": "자크뮈스",
     "ganni": "가니",
-    "sandro":  "산드로",
+    "sandro": "산드로",
     "maje": "마쥬",
     # 스포츠/애슬레저
     "nike": "나이키",
@@ -88,7 +90,7 @@ FASHION_BRANDS: Dict[str, str] = {
     "a bathing ape": "베이프",
     "palace": "팔라스",
     "fear of god": "피어오브갓",
-    "fog":  "피어오브갓",
+    "fog": "피어오브갓",
     "essentials": "에센셜즈",
     "carhartt": "칼하트",
     "dickies": "디키즈",
@@ -106,7 +108,7 @@ FASHION_BRANDS: Dict[str, str] = {
     # 신발
     "converse": "컨버스",
     "vans": "반스",
-    "dr.  martens": "닥터마틴",
+    "dr. martens": "닥터마틴",
     "doc martens": "닥터마틴",
     "birkenstock": "버켄스탁",
     "crocs": "크록스",
@@ -116,8 +118,8 @@ FASHION_BRANDS: Dict[str, str] = {
     "cole haan": "콜한",
     "stuart weitzman": "스튜어트 와이츠먼",
     "jimmy choo": "지미추",
-    "manolo blahnik":  "마놀로 블라닉",
-    "christian louboutin":  "크리스찬 루부탱",
+    "manolo blahnik": "마놀로 블라닉",
+    "christian louboutin": "크리스찬 루부탱",
     "louboutin": "루부탱",
     "golden goose": "골든구스",
     "common projects": "커먼 프로젝츠",
@@ -128,7 +130,7 @@ FASHION_BRANDS: Dict[str, str] = {
     "gentle monster": "젠틀몬스터",
     "oliver peoples": "올리버피플스",
     # 시계
-    "rolex":  "롤렉스",
+    "rolex": "롤렉스",
     "omega": "오메가",
     "cartier": "까르띠에",
     "tag heuer": "태그호이어",
@@ -143,7 +145,7 @@ FASHION_BRANDS: Dict[str, str] = {
     "pandora": "판도라",
     "swarovski": "스와로브스키",
     "bulgari": "불가리",
-    "bvlgari":  "불가리",
+    "bvlgari": "불가리",
     "van cleef": "반클리프",
     "van cleef & arpels": "반클리프 아펠",
     # 향수
@@ -154,10 +156,10 @@ FASHION_BRANDS: Dict[str, str] = {
     "tom ford": "톰포드",
     "ysl beauty": "입생로랑 뷰티",
     "chanel beauty": "샤넬 뷰티",
-    "Memo Paris" : "메모파리",
+    "memo paris": "메모파리",
 }
 
-# 상세 제품군 (카테고리:  [(키워드들), 한글명, 성별])
+# 상세 제품군 (카테고리: [(키워드들), 한글명, 성별])
 DETAILED_PRODUCTS: Dict[str, List[Tuple[List[str], str, str]]] = {
     "fashion": [
         # 신발 - 성별/스타일별
@@ -224,7 +226,7 @@ DETAILED_PRODUCTS: Dict[str, List[Tuple[List[str], str, str]]] = {
 }
 
 # 쿠팡/아마존 검색어 조합 규칙
-def get_search_keyword(brand: str = "", product: str = "", gender: str = "") -> Tuple[str, str]: 
+def get_search_keyword(brand: str = "", product: str = "", gender: str = "") -> Tuple[str, str]:
     """검색어 생성 (한글, 영어)"""
     brand_ko = FASHION_BRANDS.get(brand.lower(), brand)
     brand_en = brand.title() if brand else ""
@@ -232,7 +234,7 @@ def get_search_keyword(brand: str = "", product: str = "", gender: str = "") -> 
     parts_ko = []
     parts_en = []
     
-    if brand_ko: 
+    if brand_ko:
         parts_ko.append(brand_ko)
     if brand_en:
         parts_en.append(brand_en)
@@ -253,8 +255,8 @@ TOPIC_SUBCATEGORIES: Dict[str, Dict[str, List[str]]] = {
         "shoes": ["shoe", "sneaker", "boot", "heel", "sandal", "loafer", "footwear"],
         "bags": ["bag", "handbag", "tote", "clutch", "backpack", "purse"],
         "perfume": ["perfume", "fragrance", "scent", "cologne"],
-        "watches":  ["watch", "timepiece"],
-        "jewelry":  ["jewelry", "necklace", "ring", "earring", "bracelet"],
+        "watches": ["watch", "timepiece"],
+        "jewelry": ["jewelry", "necklace", "ring", "earring", "bracelet"],
         "menswear": ["menswear", "men's", "mens", "male"],
         "womenswear": ["womenswear", "women's", "womens", "female"],
         "activewear": ["activewear", "athletic", "yoga", "workout", "gym", "legging"],
@@ -266,14 +268,13 @@ SUBCATEGORY_KOREAN: Dict[str, str] = {
     "bags": "가방",
     "perfume": "향수",
     "watches": "시계",
-    "jewelry":  "주얼리",
+    "jewelry": "주얼리",
     "menswear": "남성 패션",
     "womenswear": "여성 패션",
-    "activewear":  "애슬레저",
+    "activewear": "애슬레저",
 }
 
-# ===== 주제별 키워드 필터 (추가) =====
-
+# ===== 주제별 키워드 필터 =====
 TOPIC_KEYWORDS: Dict[str, List[str]] = {
     "blockchain": [
         "bitcoin", "btc", "ethereum", "eth", "crypto", "cryptocurrency",
@@ -320,7 +321,7 @@ TOPIC_KEYWORDS: Dict[str, List[str]] = {
     ],
     "coffee": [
         "coffee", "espresso", "latte", "cappuccino", "brew", "roast",
-        "barista", "bean", "grind", "pour over", "cold brew"
+        "barista", "bean", "grind", "pour over", "cold brew", "cafe"
     ],
     "book": [
         "book", "novel", "author", "reading", "bestseller", "fiction",
@@ -347,13 +348,65 @@ TOPIC_KEYWORDS: Dict[str, List[str]] = {
         "interior", "home", "decor", "furniture", "design", "living",
         "apartment", "house", "room", "kitchen", "bedroom"
     ],
+    "food": [
+        "food", "recipe", "cooking", "restaurant", "chef", "cuisine",
+        "ingredient", "meal", "dish", "kitchen", "baking", "gourmet"
+    ],
+    "gaming": [
+        "game", "gaming", "video game", "esports", "playstation", "xbox",
+        "nintendo", "pc gaming", "streamer", "twitch", "console"
+    ],
+    "sports": [
+        "sports", "football", "basketball", "soccer", "baseball", "tennis",
+        "athlete", "nba", "nfl", "mlb", "championship", "tournament"
+    ],
+    "science": [
+        "science", "research", "discovery", "experiment", "study",
+        "physics", "chemistry", "biology", "space", "nasa", "scientist"
+    ],
+    "art": [
+        "art", "artist", "painting", "sculpture", "gallery", "museum",
+        "exhibition", "contemporary", "modern art", "design", "creative"
+    ],
+    "education": [
+        "education", "learning", "school", "university", "student",
+        "teacher", "course", "degree", "online learning", "study"
+    ],
+    "environment": [
+        "environment", "climate", "sustainability", "green", "eco",
+        "renewable", "carbon", "pollution", "conservation", "nature"
+    ],
+    "politics": [
+        "politics", "government", "election", "policy", "congress",
+        "president", "democracy", "legislation", "vote", "campaign"
+    ],
+    "business": [
+        "business", "company", "startup", "entrepreneur", "ceo",
+        "management", "strategy", "corporate", "industry", "market"
+    ],
+    "international-affairs": [
+        "international", "global", "world", "diplomacy", "foreign",
+        "united nations", "geopolitics", "summit", "treaty", "alliance"
+    ],
+    "pets": [
+        "pet", "dog", "cat", "animal", "puppy", "kitten", "veterinary",
+        "pet care", "adoption", "breed", "pet food"
+    ],
+    "parenting": [
+        "parenting", "child", "baby", "family", "mom", "dad", "kids",
+        "pregnancy", "toddler", "education", "childcare"
+    ],
+    "fitness": [
+        "fitness", "workout", "gym", "exercise", "training", "muscle",
+        "cardio", "strength", "yoga", "running", "crossfit"
+    ],
 }
 
 TOPIC_EXCLUDE_KEYWORDS: Dict[str, List[str]] = {
     "blockchain": [
         "politics", "election", "president", "congress", "senate",
         "war", "military", "sports", "weather", "celebrity gossip",
-        "canada", "border", "immigration"  # 이번에 잘못 크롤된 주제
+        "canada", "border", "immigration"
     ],
     "fashion": [
         "politics", "election", "war", "sports score", "stock market",
@@ -374,52 +427,50 @@ TOPIC_EXCLUDE_KEYWORDS: Dict[str, List[str]] = {
 }
 
 # 환경변수에서 화이트리스트 소스 추가
-def _get_whitelist_sources() -> List[str]: 
+def _get_whitelist_sources() -> List[str]:
     """환경변수 CRAWL_WHITELIST에서 추가 소스 가져오기"""
     whitelist = os.getenv("CRAWL_WHITELIST", "")
     if whitelist:
         sources = []
         for domain in whitelist.split(","):
             domain = domain.strip()
-            if domain: 
+            if domain:
                 if not domain.startswith("http"):
                     domain = f"https://{domain}"
                 sources.append(domain)
         return sources
     return []
 
+# ===== 모든 주제별 크롤링 소스 =====
 TOPIC_SOURCES: Dict[str, List[str]] = {
     "fashion": [
-        # 종합
         "https://www.whowhatwear.com/fashion/trends",
         "https://www.refinery29.com/en-us/fashion",
         "https://fashionista.com/",
         "https://hypebeast.com/fashion",
-        # 신발
         "https://www.highsnobiety.com/tag/sneakers/",
         "https://sneakernews.com/",
         "https://hypebeast.com/footwear",
-        # 향수
+        "https://www.camper.com/en_KR",
         "https://www.fragrantica.com/news/",
         "https://www.refinery29.com/en-us/fragrance",
-        # 남성
         "https://www.gq.com/style",
         "https://www.fashionbeans.com/",
-        # 여성
+        "https://www.size.co.uk/",
+        "https://marketstudio.com",
         "https://www.whowhatwear.com/",
+        "https://www.musinsa.com/main/musinsa/recommend?gf=A",
         "https://www.marieclaire.com/fashion/",
-        # 럭셔리
         "https://www.highsnobiety.com/tag/luxury/",
         "https://www.purseblog.com/",
-        # 스트릿
         "https://www.complex.com/style",
-        # 애슬레저 (환경변수에서 추가됨)
     ],
     "k-beauty": [
         "https://www.allure.com/topic/k-beauty",
         "https://www.byrdie.com/korean-beauty-4796838",
         "https://www.refinery29.com/en-us/korean-beauty",
         "https://www.self.com/gallery/best-korean-skin-care-products",
+        "https://www.elle.com/beauty/makeup-skin-care/",
     ],
     "k-cafe": [
         "https://sprudge.com/category/news",
@@ -430,32 +481,38 @@ TOPIC_SOURCES: Dict[str, List[str]] = {
         "https://www.perfectdailygrind.com/",
         "https://sprudge.com/",
         "https://dailycoffeenews.com/",
+        "https://www.baristahustle.com/",
+        "https://www.homegrounds.co/",
     ],
     "book": [
         "https://www.theguardian.com/books",
         "https://lithub.com/",
         "https://bookriot.com/",
+        "https://www.publishersweekly.com/",
+        "https://www.bookpage.com/",
     ],
     "music": [
         "https://pitchfork.com/",
         "https://www.billboard.com/",
         "https://www.nme.com/",
+        "https://www.rollingstone.com/music/",
+        "https://consequence.net/",
     ],
     "movie": [
         "https://collider.com/",
         "https://screenrant.com/",
         "https://www.slashfilm.com/",
+        "https://www.indiewire.com/",
+        "https://www.hollywoodreporter.com/",
     ],
     "blockchain": [
-        # RSS 피드 기반 (봇 차단 적음)
-        "https://www.coindesk.com/arc/outboundfeeds/rss/",
-        "https://cointelegraph.com/rss",
-        # 일반 뉴스 (봇 차단 적음)
+        "https://www.coindesk.com/",
+        "https://cointelegraph.com/",
         "https://www.reuters.com/technology/cryptocurrency/",
         "https://www.cnbc.com/cryptoworld/",
         "https://www.forbes.com/crypto-blockchain/",
         "https://www.theverge.com/cryptocurrency",
-        # 블로그/미디어 (덜 엄격)
+        "https://decrypt.co/",
         "https://medium.com/tag/cryptocurrency",
         "https://hackernoon.com/tagged/cryptocurrency",
     ],
@@ -463,37 +520,200 @@ TOPIC_SOURCES: Dict[str, List[str]] = {
         "https://www.cnbc.com/",
         "https://www.marketwatch.com/",
         "https://www.reuters.com/markets/",
+        "https://www.bloomberg.com/",
+        "https://www.ft.com/",
     ],
     "it-tech": [
         "https://www.theverge.com/",
         "https://arstechnica.com/",
         "https://www.wired.com/",
         "https://techcrunch.com/",
+        "https://www.engadget.com/",
+        "https://www.cnet.com/",
     ],
     "travel": [
         "https://www.lonelyplanet.com/",
         "https://www.cntraveler.com/",
         "https://www.afar.com/",
+        "https://www.travelandleisure.com/",
+        "https://www.nationalgeographic.com/travel/",
     ],
     "health": [
         "https://www.healthline.com/",
         "https://www.medicalnewstoday.com/",
         "https://www.prevention.com/",
+        "https://www.webmd.com/",
+        "https://www.everydayhealth.com/",
     ],
     "self-improvement": [
         "https://www.inc.com/",
         "https://www.fastcompany.com/",
         "https://www.entrepreneur.com/",
+        "https://jamesclear.com/",
+        "https://zenhabits.net/",
     ],
-    "living": ["https://www.apartmenttherapy. com/"],
-    "photo": ["https://petapixel.com/", "https://fstoppers.com/"],
-    "international-affairs": ["https://www.bbc.com/news/world", "https://www.reuters.com/world/"],
+    "living": [
+        "https://www.apartmenttherapy.com/",
+        "https://www.architecturaldigest.com/",
+        "https://www.dwell.com/",
+        "https://www.thespruce.com/",
+    ],
+    "photo": [
+        "https://petapixel.com/",
+        "https://fstoppers.com/",
+        "https://www.dpreview.com/",
+        "https://www.photographyblog.com/",
+    ],
+    "international-affairs": [
+        "https://www.bbc.com/news/world",
+        "https://www.reuters.com/world/",
+        "https://www.aljazeera.com/",
+        "https://foreignpolicy.com/",
+        "https://www.cfr.org/",
+    ],
+    "food": [
+        "https://www.seriouseats.com/",
+        "https://www.bonappetit.com/",
+        "https://www.eater.com/",
+        "https://www.foodandwine.com/",
+        "https://www.epicurious.com/",
+    ],
+    "gaming": [
+        "https://kotaku.com/",
+        "https://www.ign.com/",
+        "https://www.gamespot.com/",
+        "https://www.polygon.com/",
+        "https://www.eurogamer.net/",
+    ],
+    "sports": [
+        "https://www.espn.com/",
+        "https://bleacherreport.com/",
+        "https://www.cbssports.com/",
+        "https://theathletic.com/",
+        "https://www.si.com/",
+    ],
+    "science": [
+        "https://www.sciencedaily.com/",
+        "https://www.scientificamerican.com/",
+        "https://www.newscientist.com/",
+        "https://www.nature.com/",
+        "https://phys.org/",
+    ],
+    "art": [
+        "https://www.theartnewspaper.com/",
+        "https://www.artsy.net/",
+        "https://www.artforum.com/",
+        "https://hyperallergic.com/",
+        "https://www.artnews.com/",
+    ],
+    "education": [
+        "https://www.edweek.org/",
+        "https://www.edsurge.com/",
+        "https://www.insidehighered.com/",
+        "https://www.chronicle.com/",
+    ],
+    "environment": [
+        "https://www.theguardian.com/environment",
+        "https://grist.org/",
+        "https://www.treehugger.com/",
+        "https://www.climatechangenews.com/",
+    ],
+    "politics": [
+        "https://www.politico.com/",
+        "https://thehill.com/",
+        "https://www.axios.com/",
+        "https://fivethirtyeight.com/",
+    ],
+    "business": [
+        "https://www.businessinsider.com/",
+        "https://www.forbes.com/",
+        "https://hbr.org/",
+        "https://www.inc.com/",
+    ],
+    "pets": [
+        "https://www.akc.org/",
+        "https://www.petmd.com/",
+        "https://www.thesprucepets.com/",
+        "https://www.rover.com/blog/",
+    ],
+    "parenting": [
+        "https://www.parents.com/",
+        "https://www.todaysparent.com/",
+        "https://www.fatherly.com/",
+        "https://www.scarymommy.com/",
+    ],
+    "fitness": [
+        "https://www.menshealth.com/fitness/",
+        "https://www.womenshealthmag.com/fitness/",
+        "https://www.self.com/fitness",
+        "https://www.runnersworld.com/",
+    ],
+}
+
+# 외부링크 검색어용 키워드 (주제별 다양화)
+TOPIC_SEARCH_KEYWORDS: Dict[str, List[str]] = {
+    "blockchain": [
+        "비트코인 지갑", "이더리움", "암호화폐 거래소", "블록체인 책",
+        "하드웨어 월렛", "NFT 아트", "디파이 투자", "크립토 분석"
+    ],
+    "fashion": [
+        "명품 가방", "디자이너 신발", "향수", "선글라스",
+        "레깅스", "운동복", "스트릿 패션", "럭셔리 시계"
+    ],
+    "economy": [
+        "주식 투자 책", "재테크", "경제 신문", "ETF 투자",
+        "부동산 투자", "금융 앱", "가계부"
+    ],
+    "it-tech": [
+        "스마트폰", "노트북", "AI 스피커", "스마트워치",
+        "키보드", "모니터", "외장하드", "코딩 책"
+    ],
+    "movie": [
+        "영화 포스터", "DVD 블루레이", "영화 굿즈", "영화 책",
+        "홈시어터", "빔프로젝터", "넷플릭스 굿즈"
+    ],
+    "music": [
+        "앨범", "LP", "이어폰", "헤드폰", "스피커",
+        "턴테이블", "음악 책", "콘서트 굿즈"
+    ],
+    "coffee": [
+        "커피 원두", "에스프레소 머신", "핸드드립", "커피 그라인더",
+        "모카포트", "프렌치프레스", "커피잔"
+    ],
+    "food": [
+        "요리책", "주방용품", "조리도구", "에어프라이어",
+        "냄비세트", "칼세트", "밀키트"
+    ],
+    "gaming": [
+        "게이밍 마우스", "게이밍 키보드", "게이밍 헤드셋", "게이밍 모니터",
+        "게이밍 의자", "플레이스테이션", "닌텐도 스위치"
+    ],
+    "sports": [
+        "운동화", "스포츠웨어", "운동기구", "헬스용품",
+        "요가매트", "덤벨", "스포츠 가방"
+    ],
+    "travel": [
+        "캐리어", "여행가방", "여권케이스", "목베개",
+        "여행용파우치", "보조배터리", "카메라"
+    ],
+    "health": [
+        "비타민", "건강보조제", "마사지건", "체중계",
+        "혈압계", "건강도서", "요가매트"
+    ],
+    "pets": [
+        "반려동물 용품", "강아지 사료", "고양이 사료", "펫 장난감",
+        "펫 침대", "반려동물 간식", "목줄"
+    ],
+    "parenting": [
+        "육아용품", "유아도서", "아기옷", "유모차",
+        "아기띠", "젖병", "육아일기"
+    ],
 }
 
 
-def get_topics() -> List[str]: 
+def get_topics() -> List[str]:
     env_topics = os.getenv("MY_SUBJECTS", "")
-    if env_topics: 
+    if env_topics:
         return [t.strip().lower().replace(" ", "-") for t in env_topics.split(",") if t.strip()]
     return DEFAULT_TOPICS
 
@@ -508,7 +728,7 @@ def get_today_topic() -> str:
     return topics[idx]
 
 
-def get_topic_sources(topic: str) -> List[str]: 
+def get_topic_sources(topic: str) -> List[str]:
     topic_key = topic.lower().replace(" ", "-").replace("_", "-")
     sources = TOPIC_SOURCES.get(topic_key, []).copy()
     
@@ -522,44 +742,16 @@ def get_topic_sources(topic: str) -> List[str]:
     return sources
 
 
-def get_topic_keywords(topic:str) -> List[str]:
+def get_topic_keywords(topic: str) -> List[str]:
     """주제별 필수 키워드 반환"""
     key = topic.lower().replace(" ", "-")
     return TOPIC_KEYWORDS.get(key, [])
 
 
-def get_topic_exclude_keywords(topic:str) -> List[str]:
+def get_topic_exclude_keywords(topic: str) -> List[str]:
     """주제별 제외 키워드 반환"""
     key = topic.lower().replace(" ", "-")
     return TOPIC_EXCLUDE_KEYWORDS.get(key, [])
-
-# 외부링크 검색어용 키워드 (주제별 다양화)
-TOPIC_SEARCH_KEYWORDS: Dict[str, List[str]] = {
-    "blockchain": [
-        "비트코인 지갑", "이더리움", "암호화폐 거래소", "블록체인 책",
-        "하드웨어 월렛", "NFT 아트", "디파이 투자", "크립토 분석"
-    ],
-    "fashion":  [
-        "명품 가방", "디자이너 신발", "향수", "선글라스",
-        "레깅스", "운동복", "스트릿 패션", "럭셔리 시계"
-    ],
-    "economy":  [
-        "주식 투자 책", "재테크", "경제 신문", "ETF 투자",
-        "부동산 투자", "금융 앱", "가계부"
-    ],
-    "it-tech": [
-        "스마트폰", "노트북", "AI 스피커", "스마트워치",
-        "키보드", "모니터", "외장하드", "코딩 책"
-    ],
-    "movie":  [
-        "영화 포스터", "DVD 블루레이", "영화 굿즈", "영화 책",
-        "홈시어터", "빔프로젝터", "넷플릭스 굿즈"
-    ],
-    "music":  [
-        "앨범", "LP", "이어폰", "헤드폰", "스피커",
-        "턴테이블", "음악 책", "콘서트 굿즈"
-    ],
-}
 
 
 def get_search_keywords_for_topic(topic: str) -> List[str]:
@@ -577,7 +769,7 @@ def get_subcategory_korean(subcategory: str) -> str:
     return SUBCATEGORY_KOREAN.get(subcategory, "")
 
 
-def detect_subcategory(topic:  str, text: str) -> str:
+def detect_subcategory(topic: str, text: str) -> str:
     subcats = get_subcategories(topic)
     if not subcats:
         return ""
@@ -601,18 +793,16 @@ def extract_brands_from_text(text: str) -> List[Tuple[str, str, int]]:
     brand_counts = Counter()
     
     for brand_en, brand_ko in FASHION_BRANDS.items():
-        # 단어 경계로 매칭 (부분 매칭 방지)
         pattern = r'\b' + re.escape(brand_en) + r'\b'
         matches = re.findall(pattern, text_lower, re.IGNORECASE)
         if matches:
             brand_counts[(brand_en, brand_ko)] += len(matches)
     
-    # 빈도순 정렬
     sorted_brands = [(brand[0], brand[1], count) for brand, count in brand_counts.most_common(10)]
     return sorted_brands
 
 
-def extract_detailed_product(topic: str, text: str) -> Tuple[str, str]: 
+def extract_detailed_product(topic: str, text: str) -> Tuple[str, str]:
     """상세 제품군 추출 - (한글명, 성별)"""
     if topic.lower().replace(" ", "-") not in DETAILED_PRODUCTS:
         return "", ""
