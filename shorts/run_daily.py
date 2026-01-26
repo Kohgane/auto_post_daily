@@ -825,6 +825,65 @@ def check_stability_credits() -> dict:
         log(f"[CREDITS] Stability check failed: {e}")
     return {}
 
+# ============================================================
+# Credit Monitoring
+# ============================================================
+def check_luma_credits() -> dict:
+    """Luma 크레딧 잔액 확인"""
+    if not Config.LUMA_API_KEY:
+        return {"error": "No API key"}
+    try:
+        r = requests.get(
+            "https://api.lumalabs.ai/dream-machine/v1/credits",
+            headers={"Authorization": f"Bearer {Config.LUMA_API_KEY}"},
+            timeout=10
+        )
+        if r.status_code == 200:
+            data = r.json()
+            balance = data.get("credit_balance", data.get("credits", "?"))
+            log(f"[CREDITS] Luma: {balance} remaining")
+            return {"luma": balance}
+        else:
+            log(f"[CREDITS] Luma check failed: {r.status_code}")
+    except Exception as e:
+        log(f"[CREDITS] Luma error: {e}")
+    return {}
+
+def check_stability_credits() -> dict:
+    """Stability 크레딧 잔액 확인"""
+    if not Config.STABILITY_API_KEY:
+        return {"error": "No API key"}
+    try:
+        r = requests.get(
+            "https://api.stability.ai/v1/user/balance",
+            headers={"Authorization": f"Bearer {Config.STABILITY_API_KEY}"},
+            timeout=10
+        )
+        if r.status_code == 200:
+            data = r.json()
+            balance = data.get("credits", "?")
+            log(f"[CREDITS] Stability: {balance} remaining")
+            return {"stability": balance}
+        else:
+            log(f"[CREDITS] Stability check failed: {r.status_code}")
+    except Exception as e:
+        log(f"[CREDITS] Stability error: {e}")
+    return {}
+
+
+def check_all_credits() -> dict:
+    """모든 서비스 크레딧 체크"""
+    credits = {}
+    
+    luma = check_luma_credits()
+    if "luma" in luma:
+        credits["luma"] = luma["luma"]
+    
+    stability = check_stability_credits()
+    if "stability" in stability:
+        credits["stability"] = stability["stability"]
+    
+    return credits
 
 # ============================================================
 # Main
@@ -835,12 +894,13 @@ def main():
     Config.ARTIFACTS_DIR.mkdir(exist_ok=True)
     out = str(Config.OUTPUT_DIR / "video.mp4")
 
-    # 크레딧 체크
-    log("\n[0] Credit check...")
-    check_luma_credits()
-    check_stability_credits()
-
     try:
+        # 크레딧 체크
+        log("\n[0] Credit check...")
+        credits = check_all_credits()
+        credit_msg = " | ".join([f"{k}: {v}" for k, v in credits.items()]) if credits else "No credit info"
+        log(f"[CREDITS] {credit_msg}")
+
         log("\n[1] Product (블로그 연동)...")
 
         # 공통 주제 시스템 사용
