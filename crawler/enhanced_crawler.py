@@ -821,18 +821,21 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
             import traceback
             traceback.print_exc()
 
-    # ===== 3. RSS 기반 주제 =====
+        # ===== 3. RSS 기반 주제 =====
     RSS_FEEDS = {
         "blockchain": [
             "https://cointelegraph.com/rss",
             "https://cryptonews.com/news/feed/",
+            "https://decrypt.co/feed",
         ],
         "economy": [
             "https://rss.nytimes.com/services/xml/rss/nyt/Economy.xml",
+            "https://feeds.bloomberg.com/markets/news.rss",
         ],
         "it-tech": [
             "https://feeds.feedburner.com/TechCrunch/",
             "https://www.wired.com/feed/rss",
+            "https://www.theverge.com/rss/index.xml",
         ],
         "international": [
             "https://rss.nytimes.com/services/xml/rss/nyt/World.xml",
@@ -840,12 +843,91 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
         ],
         "sports": [
             "https://rss.nytimes.com/services/xml/rss/nyt/Sports.xml",
+            "https://www.espn.com/espn/rss/news",
         ],
         "health": [
             "https://rss.nytimes.com/services/xml/rss/nyt/Health.xml",
+            "https://www.medicalnewstoday.com/rss",
         ],
         "science": [
             "https://rss.nytimes.com/services/xml/rss/nyt/Science.xml",
+            "https://www.sciencedaily.com/rss/all.xml",
+        ],
+        "coffee": [
+            "https://www.perfectdailygrind.com/feed/",
+            "https://sprudge.com/feed",
+        ],
+        "food": [
+            "https://www.seriouseats.com/feeds/main",
+            "https://www.bonappetit.com/feed/rss",
+        ],
+        "travel": [
+            "https://rss.nytimes.com/services/xml/rss/nyt/Travel.xml",
+            "https://www.lonelyplanet.com/news/feed/atom",
+        ],
+        "fashion": [
+            "https://www.vogue.com/feed/rss",
+            "https://fashionista.com/.rss/full/",
+        ],
+        "gaming": [
+            "https://kotaku.com/rss",
+            "https://www.polygon.com/rss/index.xml",
+        ],
+        "art": [
+            "https://www.theartnewspaper.com/rss",
+            "https://hyperallergic.com/feed/",
+        ],
+        "education": [
+            "https://rss.nytimes.com/services/xml/rss/nyt/Education.xml",
+            "https://www.edsurge.com/feeds/articles",
+        ],
+        "environment": [
+            "https://rss.nytimes.com/services/xml/rss/nyt/Climate.xml",
+            "https://grist.org/feed/",
+        ],
+        "politics": [
+            "https://rss.nytimes.com/services/xml/rss/nyt/Politics.xml",
+            "https://thehill.com/feed/",
+        ],
+        "business": [
+            "https://rss.nytimes.com/services/xml/rss/nyt/Business.xml",
+            "https://www.forbes.com/business/feed/",
+        ],
+        "book": [
+            "https://www.theguardian.com/books/rss",
+            "https://lithub.com/feed/",
+        ],
+        "photo": [
+            "https://petapixel.com/feed/",
+            "https://fstoppers.com/rss.xml",
+        ],
+        "living": [
+            "https://www.apartmenttherapy.com/main.rss",
+            "https://www.thespruce.com/rss",
+        ],
+        "k-beauty": [
+            "https://www.allure.com/feed/rss",
+            "https://www.byrdie.com/rss",
+        ],
+        "k-cafe": [
+            "https://sprudge.com/feed",
+            "https://dailycoffeenews.com/feed/",
+        ],
+        "self-improvement": [
+            "https://www.inc.com/rss",
+            "https://jamesclear.com/feed",
+        ],
+        "pets": [
+            "https://www.akc.org/feed/",
+            "https://www.petmd.com/rss.xml",
+        ],
+        "parenting": [
+            "https://www.parents.com/feed/",
+            "https://www.fatherly.com/feed/",
+        ],
+        "fitness": [
+            "https://www.runnersworld.com/rss/all.xml/",
+            "https://www.self.com/feed/rss",
         ],
     }
     
