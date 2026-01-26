@@ -116,11 +116,12 @@ def extract_keywords_from_text(text: str, title: str = "", max_keywords: int = 6
 
 
 def generate_search_keywords(article: dict, topic: str = "") -> List[str]:
-    """기사 데이터에서 검색어 자동 생성"""
+    """기사 데이터에서 검색어 자동 생성 - 주제 우선"""
     keywords = []
     
     title = article.get("title", "")
     text = article.get("text", "")
+    topic_key = topic.lower().replace(" ", "-").replace("_", "-")
     
     # 특수 필드에서 먼저 추출
     artist = article.get("artist", "")
@@ -149,17 +150,56 @@ def generate_search_keywords(article: dict, topic: str = "") -> List[str]:
     if cast:
         first_actor = cast.split(",")[0].strip()
         if first_actor:
-            keywords.append(f"{first_actor}")
+            keywords.append(first_actor)
     if genres:
         first_genre = genres.split(",")[0].strip()
         if first_genre:
             keywords.append(first_genre)
     
-    # 본문에서 키워드 추출
-    extracted = extract_keywords_from_text(text, title, max_keywords=5)
-    for kw in extracted:
-        if len(kw) >= 2 and kw.lower() not in [k.lower() for k in keywords]:
-            keywords.append(kw)
+    # ===== 주제별 기본 검색어 (하드코딩 but 주제 맞춤) =====
+    TOPIC_DEFAULT_KEYWORDS = {
+        "parenting": ["육아용품", "아기옷", "유아도서", "유모차", "아기띠"],
+        "pets": ["반려동물용품", "강아지사료", "고양이장난감", "펫간식"],
+        "coffee": ["커피원두", "에스프레소머신", "핸드드립", "커피그라인더"],
+        "food": ["요리책", "주방용품", "에어프라이어", "조리도구"],
+        "travel": ["여행가방", "캐리어", "여권케이스", "여행용파우치"],
+        "health": ["비타민", "건강보조제", "마사지건", "체중계"],
+        "fitness": ["운동복", "요가매트", "덤벨", "헬스용품"],
+        "gaming": ["게이밍마우스", "게이밍키보드", "게이밍헤드셋"],
+        "sports": ["운동화", "스포츠웨어", "운동기구"],
+        "book": ["베스트셀러", "신간도서", "전자책리더기"],
+        "fashion": ["명품가방", "디자이너신발", "향수"],
+        "blockchain": ["비트코인", "암호화폐지갑", "블록체인책"],
+        "economy": ["주식투자책", "재테크", "경제신문"],
+        "it-tech": ["스마트폰", "노트북", "스마트워치"],
+        "movie": ["영화포스터", "DVD블루레이", "홈시어터"],
+        "music": ["앨범", "LP", "헤드폰", "스피커"],
+        "living": ["인테리어소품", "가구", "홈데코"],
+        "photo": ["카메라", "렌즈", "삼각대"],
+        "art": ["미술도구", "스케치북", "아트프린트"],
+        "science": ["과학도서", "실험키트", "현미경"],
+        "education": ["학습도서", "전자사전", "온라인강의"],
+        "environment": ["에코백", "텀블러", "친환경제품"],
+        "k-beauty": ["한국화장품", "스킨케어", "마스크팩"],
+        "k-cafe": ["카페용품", "커피잔", "디저트"],
+        "self-improvement": ["자기계발서", "플래너", "다이어리"],
+        "international-affairs": ["세계사책", "외교전문서적", "세계지도"],
+        "politics": ["정치도서", "시사매거진"],
+        "business": ["경영도서", "창업가이드", "비즈니스서적"],
+    }
+    
+    # 주제별 기본 검색어 추가
+    for key, default_kws in TOPIC_DEFAULT_KEYWORDS.items():
+        if key in topic_key:
+            keywords.extend(default_kws[:3])  # 상위 3개
+            break
+    
+    # 본문에서 키워드 추출 (주제 기본 검색어가 없을 때만)
+    if len(keywords) < 3:
+        extracted = extract_keywords_from_text(text, title, max_keywords=5)
+        for kw in extracted:
+            if len(kw) >= 2 and kw.lower() not in [k.lower() for k in keywords]:
+                keywords.append(kw)
     
     # 중복 제거 및 최대 8개
     seen = set()
@@ -178,7 +218,6 @@ def generate_search_keywords(article: dict, topic: str = "") -> List[str]:
         result = [topic.replace("-", " ").title()]
     
     return result
-
 
 class EnhancedCrawler:
     def __init__(self, topic: str = ""):
@@ -924,6 +963,7 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
         "parenting": [
             "https://www.parents.com/feed/",
             "https://www.fatherly.com/feed/",
+            "https://www.scarymommy.com/feed/",
         ],
         "fitness": [
             "https://www.runnersworld.com/rss/all.xml/",
@@ -945,21 +985,22 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
             
             articles = []
             for feed_url in matched_feeds:
-                if len(articles) >= 3:
+                if len(articles) >= 8:  # 최대 8개로 증가
                     break
                 try:
                     feed = feedparser.parse(feed_url)
-                    for entry in feed.entries[:3]:
+                    for entry in feed.entries[:5]:  # 피드당 5개로 증가
                         entry_title = entry.get("title", "")
                         link = entry.get("link", "")
                         summary = entry.get("summary", "") or entry.get("description", "")
                         
                         if entry_title and link:
+                            # HTML 태그 제거
+                            clean_summary = re.sub(r'<[^>]+>', '', summary) if summary else ""
+                            
                             # 풍부한 본문 생성
                             text = f"📰 {entry_title}\n\n"
-                            if summary:
-                                # HTML 태그 제거
-                                clean_summary = re.sub(r'<[^>]+>', '', summary)
+                            if clean_summary:
                                 text += f"{clean_summary}\n\n"
                             text += "This article provides important insights into current developments. "
                             text += "Stay informed about the latest news and trends.\n\n"
@@ -969,18 +1010,18 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                                 "url": link,
                                 "title": entry_title,
                                 "text": text,
-                                "description": summary[:200] if summary else entry_title,
+                                "description": clean_summary[:200] if clean_summary else entry_title,
                                 "images": [],
                                 "og_image": "",
                                 "domain": urlparse(feed_url).netloc,
                             }
                             
-                            # 키워드 자동 추출
+                            # 키워드 자동 추출 (주제 전달!)
                             article_data["goods_keywords"] = generate_search_keywords(article_data, topic)
                             
                             articles.append(article_data)
                             
-                            if len(articles) >= 3:
+                            if len(articles) >= 8:
                                 break
                                 
                 except Exception as e:
