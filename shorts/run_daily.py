@@ -283,6 +283,11 @@ def send_telegram(message: str, success: bool = True) -> None:
     if not Config.TELEGRAM_BOT_TOKEN or not Config.TELEGRAM_CHAT_ID:
         return
     try:
+        # 크레딧 정보 추가
+        if credits:
+            credit_str = " | ".join([f"{k}: {v}" for k, v in credits.items()])
+            message += f"\n\n💳 크레딧: {credit_str}"
+            
         logs = [l for l in _log_buffer if any(k in l for k in
             ["[RUNWAY]", "[LUMA]", "[PIKA]", "[KLING]", "[REPLICATE]", "[STABILITY]",
              "[SUCCESS]", "[FAILED]", "[DONE]", "[ROTATION]", "[TOPIC]", "[STYLE]", "error", "Error"])][-15:]
@@ -965,10 +970,12 @@ def main():
             vid = upload_video(file_path=out, title=title, description=desc, privacy=Config.YOUTUBE_PRIVACY)
             url = f"https://youtube.com/shorts/{vid}"
             log(f"\n[DONE] ✅ {url}")
-            send_telegram(f"🎬 업로드 완료!\n\n📦 {name}\n🎥 {svc}\n🔗 {url}", True)
+            # 성공 시
+            send_telegram(f"🎬 업로드 완료!\n\n📦 {name}\n🎥 {svc}\n🔗 {url}", True, credits)
         except Exception as e:
             log(f"[UPLOAD] Error: {e}")
-            send_telegram(f"영상 생성 완료, 업로드 실패\n\n🎥 {svc}\n❌ {str(e)[:100]}", False)
+            # 실패 시  
+            send_telegram(f"❌ 영상 생성 실패\n\n📦 {name}\n💡 모든 AI 서비스 실패", False, credits)
 
         return True
 
