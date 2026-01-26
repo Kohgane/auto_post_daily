@@ -788,6 +788,43 @@ def build_prompt(product: Dict[str, Any]) -> str:
     
     return base[:500]
 
+def check_luma_credits() -> dict:
+    """Luma 크레딧 잔액 확인"""
+    if not Config.LUMA_API_KEY:
+        return {"error": "No API key"}
+    try:
+        r = requests.get(
+            "https://api.lumalabs.ai/dream-machine/v1/credits",
+            headers={"Authorization": f"Bearer {Config.LUMA_API_KEY}"},
+            timeout=10
+        )
+        if r.status_code == 200:
+            data = r.json()
+            log(f"[CREDITS] Luma: {data.get('credit_balance', '?')} remaining")
+            return data
+    except Exception as e:
+        log(f"[CREDITS] Luma check failed: {e}")
+    return {}
+
+
+def check_stability_credits() -> dict:
+    """Stability 크레딧 잔액 확인"""
+    if not Config.STABILITY_API_KEY:
+        return {"error": "No API key"}
+    try:
+        r = requests.get(
+            "https://api.stability.ai/v1/user/balance",
+            headers={"Authorization": f"Bearer {Config.STABILITY_API_KEY}"},
+            timeout=10
+        )
+        if r.status_code == 200:
+            data = r.json()
+            log(f"[CREDITS] Stability: {data.get('credits', '?')} remaining")
+            return data
+    except Exception as e:
+        log(f"[CREDITS] Stability check failed: {e}")
+    return {}
+
 
 # ============================================================
 # Main
@@ -797,6 +834,11 @@ def main():
     Config.OUTPUT_DIR.mkdir(exist_ok=True)
     Config.ARTIFACTS_DIR.mkdir(exist_ok=True)
     out = str(Config.OUTPUT_DIR / "video.mp4")
+
+    # 크레딧 체크
+    log("\n[0] Credit check...")
+    check_luma_credits()
+    check_stability_credits()
 
     try:
         log("\n[1] Product (블로그 연동)...")
