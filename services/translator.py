@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-번역 서비스 - 네이버 블로그에서 말투 자동 학습
+번역 서비스 - 네이버 블로그에서 말투 자동 학습 + 개선된 번역
 """
 import os
 import re
@@ -40,16 +40,15 @@ class BlogStyleAnalyzer:
         """블로그 포스트 텍스트 가져오기"""
         texts = []
         
-        try: 
-            # 네이버 블로그 RSS 또는 모바일 페이지에서 포스트 목록 가져오기
-            list_url = f"https://m.blog.naver.com/api/blogs/{self.blog_id}/post-list? categoryNo=0&itemCount={count}"
+        try:
+            list_url = f"https://m.blog.naver.com/api/blogs/{self.blog_id}/post-list?categoryNo=0&itemCount={count}"
             
             resp = self.session.get(list_url, timeout=15)
             if resp.status_code == 200:
                 data = resp.json()
                 post_list = data.get("result", {}).get("postList", [])
                 
-                for post in post_list[: count]:
+                for post in post_list[:count]:
                     log_no = post.get("logNo")
                     if log_no:
                         post_text = self._fetch_post_content(log_no)
@@ -58,7 +57,6 @@ class BlogStyleAnalyzer:
                 
                 logger.info(f"Fetched {len(texts)} posts from blog {self.blog_id}")
             else:
-                # 대체 방법:  블로그 메인 페이지 크롤링
                 texts = self._fetch_from_main_page(count)
                 
         except Exception as e:
@@ -70,19 +68,16 @@ class BlogStyleAnalyzer:
     def _fetch_post_content(self, log_no: str) -> Optional[str]:
         """개별 포스트 내용 가져오기"""
         try:
-            # 모바일 API
             url = f"https://m.blog.naver.com/PostView.naver?blogId={self.blog_id}&logNo={log_no}"
             resp = self.session.get(url, timeout=10)
             
-            if resp. status_code == 200:
+            if resp.status_code == 200:
                 from bs4 import BeautifulSoup
                 soup = BeautifulSoup(resp.text, "html.parser")
                 
-                # 본문 추출
                 content_div = soup.select_one(".se-main-container") or soup.select_one("#postViewArea") or soup.select_one(".post_ct")
                 
                 if content_div:
-                    # 불필요한 태그 제거
                     for tag in content_div.find_all(["script", "style", "a", "img"]):
                         tag.decompose()
                     
@@ -101,7 +96,7 @@ class BlogStyleAnalyzer:
         """블로그 메인 페이지에서 포스트 링크 추출 후 크롤링"""
         texts = []
         
-        try: 
+        try:
             main_url = f"https://m.blog.naver.com/{self.blog_id}"
             resp = self.session.get(main_url, timeout=15)
             
@@ -109,7 +104,6 @@ class BlogStyleAnalyzer:
                 from bs4 import BeautifulSoup
                 soup = BeautifulSoup(resp.text, "html.parser")
                 
-                # 포스트 링크 찾기
                 post_links = soup.select("a[href*='logNo=']")
                 log_nos = set()
                 
@@ -133,25 +127,20 @@ class BlogStyleAnalyzer:
         """텍스트에서 말투 패턴 분석"""
         all_text = " ".join(texts)
         
-        # 문장 끝 패턴 추출
-        ending_patterns = re.findall(r'([가-힣]+(? : 요|네요|거든요|더라고요|잖아요|죠|데요|래요|던데요|었어요|았어요|해요|는데요|어요|예요|이에요|할게요|볼게요|드릴게요|싶어요|같아요|네|당|음|듯)[. !?~]*)', all_text)
+        ending_patterns = re.findall(r'([가-힣]+(?:요|네요|거든요|더라고요|잖아요|죠|데요|래요|던데요|었어요|았어요|해요|는데요|어요|예요|이에요|할게요|볼게요|드릴게요|싶어요|같아요|네|당|음|듯)[.!?~]*)', all_text)
         
-        # 빈도 계산
         ending_freq = {}
         for ending in ending_patterns:
-            # 마지막 2-4글자만 추출
-            for length in [4, 3, 2]: 
+            for length in [4, 3, 2]:
                 if len(ending) >= length:
                     suffix = ending[-length:]
                     if re.match(r'^[가-힣]+$', suffix):
                         ending_freq[suffix] = ending_freq.get(suffix, 0) + 1
                         break
         
-        # 상위 패턴 추출
         top_endings = sorted(ending_freq.items(), key=lambda x: x[1], reverse=True)[:30]
         self.sentence_endings = [e[0] for e in top_endings]
         
-        # 자주 쓰는 표현 추출
         common_patterns = [
             r'진짜[가-힣]*',
             r'완전[가-힣]*',
@@ -177,18 +166,17 @@ class BlogStyleAnalyzer:
         
         self.common_phrases = list(set(phrases))[:30]
         
-        # 예시 문장 추출 (잘 쓴 문장들)
-        sentences = re.split(r'[.! ?]\s*', all_text)
+        sentences = re.split(r'[.!?]\s*', all_text)
         good_sentences = [
-            s.strip() + "." for s in sentences 
-            if 20 < len(s.strip()) < 100 
+            s.strip() + "." for s in sentences
+            if 20 < len(s.strip()) < 100
             and re.search(r'[요네죠]$', s.strip())
         ]
         self.style_examples = random.sample(good_sentences, min(20, len(good_sentences)))
         
         return {
             "sentence_endings": self.sentence_endings,
-            "common_phrases":  self.common_phrases,
+            "common_phrases": self.common_phrases,
             "style_examples": self.style_examples,
             "analyzed_at": datetime.now().isoformat(),
             "blog_id": self.blog_id,
@@ -204,7 +192,7 @@ class BlogStyleAnalyzer:
         phrases = ", ".join(self.common_phrases[:15])
         
         return f"""
-이 블로거의 말투를 참고해서 번역해주세요: 
+이 블로거의 말투를 참고해서 번역해주세요:
 
 [자주 쓰는 문장 끝 표현]
 {endings}
@@ -215,7 +203,7 @@ class BlogStyleAnalyzer:
 [실제 글 예시]
 {examples}
 
-위 스타일을 참고해서 자연스럽게 번역하되, 너무 과하게 흉내내지 말고 자연스럽게 적용해주세요. 
+위 스타일을 참고해서 자연스럽게 번역하되, 너무 과하게 흉내내지 말고 자연스럽게 적용해주세요.
 """
 
 
@@ -240,7 +228,7 @@ class StyleCache:
     @staticmethod
     def save(data: dict):
         """캐시 저장"""
-        try: 
+        try:
             STYLE_CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
             with open(STYLE_CACHE_FILE, "w", encoding="utf-8") as f:
                 json.dump(data, f, ensure_ascii=False, indent=2)
@@ -258,10 +246,9 @@ def _load_style():
     """스타일 데이터 로드 (캐시 또는 크롤링)"""
     global _style_data, _style_prompt
     
-    if _style_data: 
+    if _style_data:
         return
     
-    # 캐시 확인
     cached = StyleCache.load()
     if cached:
         _style_data = cached
@@ -273,7 +260,6 @@ def _load_style():
         logger.info(f"Loaded style from cache ({len(analyzer.style_examples)} examples)")
         return
     
-    # 크롤링
     try:
         analyzer = BlogStyleAnalyzer(NAVER_BLOG_ID)
         texts = analyzer.fetch_blog_posts(20)
@@ -287,10 +273,70 @@ def _load_style():
             logger.warning("No blog posts found, using default style")
             _style_data = {}
             _style_prompt = ""
-    except Exception as e: 
+    except Exception as e:
         logger.warning(f"Style analysis failed: {e}")
         _style_data = {}
         _style_prompt = ""
+
+
+def safe_translate(text: str, max_length: int = 500) -> str:
+    """영문 텍스트를 자연스러운 한글로 번역 (기본 함수)"""
+    if not text or not text.strip():
+        return text
+    
+    # 이미 한글이면 그대로 반환
+    if re.search(r'[가-힣]', text):
+        korean_ratio = len(re.findall(r'[가-힣]', text)) / max(len(text), 1)
+        if korean_ratio > 0.3:
+            return text
+    
+    text = text[:max_length]
+    
+    # 스타일 로드
+    _load_style()
+    
+    try:
+        from openai import OpenAI
+        
+        client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+        
+        # 스타일 프롬프트 포함
+        style_instruction = _style_prompt if _style_prompt else ""
+        
+        system_prompt = f"""당신은 전문 번역가입니다. 영어를 자연스럽고 읽기 쉬운 한국어로 번역하세요.
+
+번역 원칙:
+1. 직역보다 의역을 선호하여 자연스러운 한국어로 번역
+2. 존댓말(~입니다, ~합니다, ~해요) 사용
+3. 전문 용어는 한글로 번역하되, 필요시 영어 병기
+4. 문장이 너무 길면 적절히 분리
+5. 어색한 번역투 표현 금지 (예: "~하는 것이다", "~라고 할 수 있다" 등 지양)
+6. "~거든요", "~더라고요", "~네요" 같은 자연스러운 표현 사용
+{style_instruction}"""
+
+        response = client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": f"다음 영어 텍스트를 자연스러운 한국어로 번역하세요. 번역문만 출력하세요:\n\n{text}"}
+            ],
+            temperature=0.3,
+            max_tokens=1000
+        )
+        
+        translated = response.choices[0].message.content.strip()
+        
+        # 따옴표 제거
+        if translated.startswith('"') and translated.endswith('"'):
+            translated = translated[1:-1]
+        if translated.startswith("'") and translated.endswith("'"):
+            translated = translated[1:-1]
+        
+        return translated
+        
+    except Exception as e:
+        logger.warning(f"Translation failed: {e}")
+        return text
 
 
 def translate_text(text: str, target_lang: str = "ko") -> str:
@@ -322,16 +368,16 @@ def translate_text(text: str, target_lang: str = "ko") -> str:
 def _translate_with_openai(text: str) -> Optional[str]:
     """OpenAI GPT로 블로그 스타일 번역"""
     api_key = os.getenv("OPENAI_API_KEY", "")
-    if not api_key: 
+    if not api_key:
         return None
     
-    try: 
+    try:
         import openai
         client = openai.OpenAI(api_key=api_key)
         
         # 스타일 프롬프트 포함
         style_instruction = _style_prompt if _style_prompt else """
-친근하고 자연스러운 한국어로 번역해주세요. 
+친근하고 자연스러운 한국어로 번역해주세요.
 - "~해요", "~거든요", "~더라고요" 같은 표현 사용
 - 직역보다 의역 선호
 - 번역체 피하기
@@ -339,11 +385,11 @@ def _translate_with_openai(text: str) -> Optional[str]:
         
         prompt = f"""{style_instruction}
 
-다음 영문을 위 스타일로 번역해주세요: 
+다음 영문을 위 스타일로 번역해주세요:
 
 {text}
 
-번역: """
+번역:"""
 
         response = client.chat.completions.create(
             model="gpt-4o-mini",
@@ -355,12 +401,12 @@ def _translate_with_openai(text: str) -> Optional[str]:
             temperature=0.4
         )
         
-        result = response.choices[0].message. content.strip()
+        result = response.choices[0].message.content.strip()
         result = re.sub(r'^(번역|Translation|한국어)[:\s]*', '', result, flags=re.IGNORECASE)
         
         return result.strip()
         
-    except Exception as e: 
+    except Exception as e:
         logger.warning(f"OpenAI translation failed: {e}")
         return None
 
@@ -380,45 +426,191 @@ def _translate_with_google(text: str) -> Optional[str]:
         
         return translated
         
-    except Exception as e: 
+    except Exception as e:
         logger.debug(f"Google translation failed: {e}")
         return None
 
 
-def translate_title(text: str) -> str:
-    """제목 번역"""
-    if not text or len(text.strip()) < 5:
-        return text
+def translate_title(title: str) -> str:
+    """제목 전용 번역 - 더 간결하고 임팩트 있게"""
+    if not title or not title.strip():
+        return title
     
-    korean_chars = len(re.findall(r'[가-힣]', text))
-    if korean_chars > len(text) * 0.3:
-        return text
+    # 이미 한글이면 그대로 반환
+    if re.search(r'[가-힣]', title):
+        korean_ratio = len(re.findall(r'[가-힣]', title)) / max(len(title), 1)
+        if korean_ratio > 0.3:
+            return title
     
     api_key = os.getenv("OPENAI_API_KEY", "")
-    if not api_key: 
-        return translate_text(text)
+    if not api_key:
+        return safe_translate(title)
     
     try:
-        import openai
-        client = openai.OpenAI(api_key=api_key)
+        from openai import OpenAI
+        
+        client = OpenAI(api_key=api_key)
         
         response = client.chat.completions.create(
             model="gpt-4o-mini",
             messages=[
-                {"role": "system", "content": "제목을 짧고 임팩트 있는 한국어로 번역하세요."},
-                {"role": "user", "content": f"제목: {text}"}
+                {
+                    "role": "system",
+                    "content": """제목을 한국어로 번역하세요.
+
+원칙:
+1. 간결하고 임팩트 있게 (20자 이내 권장)
+2. 핵심 키워드 유지
+3. 번역투 표현 금지 (예: "~에 대하여", "~의 중요성" 등 지양)
+4. 자연스러운 한국어 제목처럼"""
+                },
+                {
+                    "role": "user",
+                    "content": f"제목 번역:\n{title}"
+                }
             ],
-            max_tokens=100,
-            temperature=0.3
+            temperature=0.3,
+            max_tokens=100
         )
         
-        result = response.choices[0].message.content.strip()
-        result = re.sub(r'^(제목|번역)[:\s]*', '', result, flags=re.IGNORECASE)
+        translated = response.choices[0].message.content.strip()
         
-        return result.strip()
+        # 앞뒤 따옴표 제거
+        if translated.startswith('"') and translated.endswith('"'):
+            translated = translated[1:-1]
+        if translated.startswith("'") and translated.endswith("'"):
+            translated = translated[1:-1]
+        # "제목:" 등 접두어 제거
+        translated = re.sub(r'^(제목|번역)[:\s]*', '', translated, flags=re.IGNORECASE)
         
-    except: 
-        return translate_text(text)
+        return translated.strip()
+        
+    except Exception as e:
+        logger.warning(f"Title translation failed: {e}")
+        return safe_translate(title)
+
+
+def translate_summary(text: str) -> str:
+    """요약/결론 전용 번역 - 자연스럽고 읽기 쉽게"""
+    if not text or not text.strip():
+        return text
+    
+    # 이미 한글이면 그대로 반환
+    if re.search(r'[가-힣]', text):
+        korean_ratio = len(re.findall(r'[가-힣]', text)) / max(len(text), 1)
+        if korean_ratio > 0.3:
+            return text
+    
+    # 스타일 로드
+    _load_style()
+    
+    api_key = os.getenv("OPENAI_API_KEY", "")
+    if not api_key:
+        return safe_translate(text)
+    
+    try:
+        from openai import OpenAI
+        
+        client = OpenAI(api_key=api_key)
+        
+        style_instruction = _style_prompt if _style_prompt else ""
+        
+        response = client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[
+                {
+                    "role": "system",
+                    "content": f"""요약문을 자연스러운 한국어로 번역하세요.
+
+원칙:
+1. 존댓말(~입니다, ~합니다, ~해요) 사용
+2. 자연스러운 한국어 문장
+3. 핵심 내용 유지
+4. 읽기 쉽게 문장 분리
+5. 번역투 표현 금지 (예: "~하는 것이다", "~라고 할 수 있다" 지양)
+6. "~거든요", "~더라고요", "~네요" 같은 자연스러운 표현 사용
+{style_instruction}"""
+                },
+                {
+                    "role": "user",
+                    "content": f"요약문 번역:\n{text}"
+                }
+            ],
+            temperature=0.3,
+            max_tokens=800
+        )
+        
+        translated = response.choices[0].message.content.strip()
+        
+        # 앞뒤 따옴표 제거
+        if translated.startswith('"') and translated.endswith('"'):
+            translated = translated[1:-1]
+        
+        return translated.strip()
+        
+    except Exception as e:
+        logger.warning(f"Summary translation failed: {e}")
+        return safe_translate(text)
+
+
+def translate_article_body(text: str) -> str:
+    """기사 본문 번역 - 문단 단위로 자연스럽게"""
+    if not text or not text.strip():
+        return text
+    
+    # 이미 한글이 많으면 번역 불필요
+    korean_chars = len(re.findall(r'[가-힣]', text))
+    if korean_chars > len(text) * 0.3:
+        return text
+    
+    # 스타일 로드
+    _load_style()
+    
+    api_key = os.getenv("OPENAI_API_KEY", "")
+    if not api_key:
+        return safe_translate(text, max_length=2000)
+    
+    try:
+        from openai import OpenAI
+        
+        client = OpenAI(api_key=api_key)
+        
+        style_instruction = _style_prompt if _style_prompt else ""
+        
+        response = client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[
+                {
+                    "role": "system",
+                    "content": f"""기사/블로그 본문을 자연스러운 한국어로 번역하세요.
+
+번역 원칙:
+1. 존댓말(~입니다, ~합니다, ~해요) 일관되게 사용
+2. 직역보다 의역 선호 - 한국어답게
+3. 문장이 길면 적절히 분리
+4. 문단 구조 유지
+5. 번역투 표현 금지:
+   - "~하는 것이다" → "~해요", "~합니다"
+   - "~라고 할 수 있다" → "~네요", "~거든요"
+   - "~에 대하여" → "~에 대해", "~관련해서"
+6. 자연스러운 연결어 사용 (그래서, 그런데, 또한, 특히)
+{style_instruction}"""
+                },
+                {
+                    "role": "user",
+                    "content": f"다음 본문을 자연스러운 한국어로 번역하세요:\n\n{text}"
+                }
+            ],
+            temperature=0.4,
+            max_tokens=3000
+        )
+        
+        translated = response.choices[0].message.content.strip()
+        return translated
+        
+    except Exception as e:
+        logger.warning(f"Article body translation failed: {e}")
+        return safe_translate(text, max_length=2000)
 
 
 def refresh_style():
