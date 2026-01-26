@@ -12,6 +12,11 @@ from urllib.parse import quote_plus
 
 logger = logging.getLogger("post_builder")
 
+# 상단 import 부분에 추가
+try:
+    from content.translator import safe_translate, translate_title, translate_summary
+except ImportError:
+    from translator import safe_translate, translate_title, translate_summary
 
 def safe_translate(text: str) -> str:
     if not text or len(text.strip()) < 10:
@@ -331,68 +336,64 @@ class PostBuilder:
         if self._conclusion_ko == self._conclusion_en:
             self._conclusion_ko = f"{self._get_topic_korean()}의 최신 트렌드와 인사이트를 확인해보세요."
     
-    def _generate_title(self) -> Tuple[str, str]:
-        """제목 생성 - 간결하고 명확하게"""
-        self._generate_conclusion()
+    # _generate_title 함수에서 번역 부분 수정
+def _generate_title(self) -> Tuple[str, str]:
+    """제목 생성 - 간결하고 명확하게"""
+    self._generate_conclusion()
+    
+    topic_key = self.topic.lower().replace(" ", "-")
+    
+    # 영화/음악 주제일 때 특별 처리
+    if self.articles and ("movie" in topic_key or "music" in topic_key):
+        art = self.articles[0]
         
-        topic_key = self.topic.lower().replace(" ", "-")
+        movie_title = art.get("movie_title", "")
+        artist = art.get("artist", "")
+        song_title = art.get("song_title", "")
+        year = art.get("year", "")
         
-        # 영화/음악 주제일 때 특별 처리
-        if self.articles and ("movie" in topic_key or "music" in topic_key):
-            art = self.articles[0]
+        if movie_title:
+            if not year:
+                import re
+                year_match = re.search(r'\((\d{4})\)', art.get("title", ""))
+                if year_match:
+                    year = year_match.group(1)
             
-            # 영화 제목 추출
-            movie_title = art.get("movie_title", "")
-            artist = art.get("artist", "")
-            song_title = art.get("song_title", "")
-            year = art.get("year", "")
-            
-            if movie_title:
-                # 영화: "양들의 침묵 (1991) Review / 리뷰"
-                if not year:
-                    import re
-                    year_match = re.search(r'\((\d{4})\)', art.get("title", ""))
-                    if year_match:
-                        year = year_match.group(1)
-                
-                year_str = f" ({year})" if year else ""
-                title_en = f"{movie_title}{year_str} Review"
-                title_ko = f"{movie_title}{year_str} 리뷰"
-                return title_en, title_ko
-            
-            elif artist and song_title:
-                # 음악: "Artist - Song Review / 리뷰"
-                clean_song = song_title[:30].rstrip(".,;:-")
-                title_en = f"{artist} - {clean_song} Review"
-                title_ko = f"{artist} - {clean_song} 리뷰"
-                return title_en, title_ko
-            
-            elif artist:
-                # 아티스트만 있는 경우
-                title_en = f"{artist} Music Review"
-                title_ko = f"{artist} 음악 리뷰"
-                return title_en, title_ko
-            
-            elif song_title:
-                # 곡 제목만 있는 경우
-                clean_song = song_title[:40].rstrip(".,;:-")
-                title_en = f"{clean_song} Review"
-                title_ko = f"{clean_song} 리뷰"
-                return title_en, title_ko
+            year_str = f" ({year})" if year else ""
+            title_en = f"{movie_title}{year_str} Review"
+            title_ko = f"{movie_title}{year_str} 리뷰"
+            return title_en, title_ko
         
-        # 일반 주제
-        if self.articles and self.articles[0].get("title"):
-            raw_title = str(self.articles[0]["title"])
-            # 50자로 제한
-            title_en = raw_title[:50].rstrip(".,;:-")
-        else:
-            title_en = f"{self.topic.replace('-', ' ').title()} Daily"
+        elif artist and song_title:
+            clean_song = song_title[:30].rstrip(".,;:-")
+            title_en = f"{artist} - {clean_song} Review"
+            title_ko = f"{artist} - {clean_song} 리뷰"
+            return title_en, title_ko
         
-        title_ko = safe_translate(title_en)
-        if title_ko == title_en:
-            title_ko = self._get_topic_korean()
+        elif artist:
+            title_en = f"{artist} Music Review"
+            title_ko = f"{artist} 음악 리뷰"
+            return title_en, title_ko
         
-        return title_en, title_ko
+        elif song_title:
+            clean_song = song_title[:40].rstrip(".,;:-")
+            title_en = f"{clean_song} Review"
+            title_ko = f"{clean_song} 리뷰"
+            return title_en, title_ko
+    
+    # 일반 주제
+    if self.articles and self.articles[0].get("title"):
+        raw_title = str(self.articles[0]["title"])
+        title_en = raw_title[:50].rstrip(".,;:-")
+    else:
+        title_en = f"{self.topic.replace('-', ' ').title()} Daily"
+    
+    # 제목 전용 번역 사용
+    title_ko = translate_title(title_en)
+    if title_ko == title_en:
+        title_ko = self._get_topic_korean()
+    
+    return title_en, title_ko
         
     def _get_brand_badge(self, article_index: int) -> str:
         brand_info = self._article_brands.get(article_index)
