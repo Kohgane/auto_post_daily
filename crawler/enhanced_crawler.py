@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-강화된 크롤러 - TMDB/YouTube 통합 + 풍부한 콘텐츠
+강화된 크롤러 - TMDB/YouTube 통합 + 풍부한 콘텐츠 + 키워드 자동 추출
 """
 import os
 import re
@@ -12,6 +12,7 @@ from typing import List, Dict, Optional, Tuple, Set
 from urllib.parse import urljoin, urlparse
 from bs4 import BeautifulSoup
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from collections import Counter
 
 logger = logging.getLogger("enhanced_crawler")
 
@@ -29,9 +30,9 @@ USER_AGENTS = [
 ]
 
 HOMEPAGE_PATTERNS = [
-    r'^https?://[^/]+/? $',
-    r'^https?://[^/]+/?(index\.html? )?$',
-    r'^https?://[^/]+/?(home)?/? $',
+    r'^https?://[^/]+/?$',
+    r'^https?://[^/]+/?(index\.html?)?$',
+    r'^https?://[^/]+/?(home)?/?$',
     r'^https?://[^/]+/(fashion|beauty|style|news)/?$',
     r'^https?://[^/]+/[a-z-]+/?$',
 ]
@@ -49,6 +50,135 @@ ARTICLE_PATTERNS = [
 
 _crawl_stats = {}
 
+# ===== 불용어 (검색어로 부적합한 단어들) =====
+STOPWORDS = {
+    # 영어
+    'the', 'a', 'an', 'and', 'or', 'but', 'in', 'on', 'at', 'to', 'for', 'of', 'with',
+    'by', 'from', 'is', 'are', 'was', 'were', 'be', 'been', 'being', 'have', 'has',
+    'had', 'do', 'does', 'did', 'will', 'would', 'could', 'should', 'may', 'might',
+    'this', 'that', 'these', 'those', 'it', 'its', 'they', 'their', 'them', 'we', 'our',
+    'you', 'your', 'i', 'my', 'me', 'he', 'she', 'his', 'her', 'who', 'which', 'what',
+    'when', 'where', 'why', 'how', 'all', 'each', 'every', 'both', 'few', 'more', 'most',
+    'other', 'some', 'such', 'no', 'not', 'only', 'same', 'so', 'than', 'too', 'very',
+    'just', 'also', 'now', 'here', 'there', 'then', 'once', 'new', 'first', 'last',
+    'about', 'after', 'before', 'between', 'into', 'through', 'during', 'above', 'below',
+    'up', 'down', 'out', 'off', 'over', 'under', 'again', 'further', 'can', 'get',
+    'film', 'movie', 'music', 'song', 'track', 'album', 'review', 'daily', 'update',
+    'today', 'released', 'features', 'featuring', 'experience', 'world', 'worldwide',
+    'best', 'great', 'good', 'well', 'really', 'much', 'many', 'make', 'made', 'makes',
+    # 한글
+    '이', '그', '저', '것', '수', '등', '및', '또는', '하는', '있는', '되는', '된',
+    '의', '를', '을', '에', '에서', '로', '으로', '와', '과', '이다', '있다', '하다',
+    '그리고', '하지만', '그러나', '때문에', '위해', '통해', '대한', '관한', '있습니다',
+}
+
+
+def extract_keywords_from_text(text: str, title: str = "", max_keywords: int = 6) -> List[str]:
+    """기사 본문에서 키워드 자동 추출"""
+    combined = f"{title} {text}"
+    
+    keywords = []
+    
+    # 1. 고유명사 추출 (대문자로 시작하는 단어들 - 연속된 것도 포함)
+    proper_nouns = re.findall(r'\b([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*)\b', combined)
+    for noun in proper_nouns:
+        noun_lower = noun.lower()
+        if len(noun) > 2 and noun_lower not in STOPWORDS:
+            keywords.append(noun)
+    
+    # 2. 한글 명사 추출 (2글자 이상)
+    korean_words = re.findall(r'[가-힣]{2,}', combined)
+    for word in korean_words:
+        if word not in STOPWORDS and len(word) >= 2:
+            keywords.append(word)
+    
+    # 3. 영어 단어 추출 (5글자 이상, 더 의미있는 단어)
+    english_words = re.findall(r'\b[a-zA-Z]{5,}\b', combined.lower())
+    for word in english_words:
+        if word not in STOPWORDS:
+            keywords.append(word.capitalize())
+    
+    # 4. 빈도수 기반 정렬
+    word_counts = Counter(keywords)
+    
+    # 5. 상위 키워드 선택 (중복 제거)
+    seen = set()
+    result = []
+    for word, count in word_counts.most_common(max_keywords * 3):
+        word_lower = word.lower()
+        if word_lower not in seen and len(word) > 2:
+            seen.add(word_lower)
+            result.append(word)
+            if len(result) >= max_keywords:
+                break
+    
+    return result
+
+
+def generate_search_keywords(article: dict, topic: str = "") -> List[str]:
+    """기사 데이터에서 검색어 자동 생성"""
+    keywords = []
+    
+    title = article.get("title", "")
+    text = article.get("text", "")
+    
+    # 특수 필드에서 먼저 추출
+    artist = article.get("artist", "")
+    song_title = article.get("song_title", "")
+    movie_title = article.get("movie_title", "")
+    director = article.get("director", "")
+    cast = article.get("cast", "")
+    genres = article.get("genres", "")
+    
+    # 음악: 아티스트 기반
+    if artist:
+        keywords.extend([
+            f"{artist} 앨범",
+            f"{artist} 굿즈",
+            f"{artist} 콘서트",
+        ])
+    if song_title and len(song_title) > 3:
+        keywords.append(song_title)
+    
+    # 영화: 제목/감독/배우 기반
+    if movie_title:
+        keywords.append(f"{movie_title} 포스터")
+        keywords.append(f"{movie_title} OST")
+    if director:
+        keywords.append(f"{director} 감독")
+    if cast:
+        first_actor = cast.split(",")[0].strip()
+        if first_actor:
+            keywords.append(f"{first_actor}")
+    if genres:
+        first_genre = genres.split(",")[0].strip()
+        if first_genre:
+            keywords.append(first_genre)
+    
+    # 본문에서 키워드 추출
+    extracted = extract_keywords_from_text(text, title, max_keywords=5)
+    for kw in extracted:
+        if len(kw) >= 2 and kw.lower() not in [k.lower() for k in keywords]:
+            keywords.append(kw)
+    
+    # 중복 제거 및 최대 8개
+    seen = set()
+    result = []
+    for kw in keywords:
+        kw_clean = kw.strip()
+        kw_lower = kw_clean.lower()
+        if kw_lower not in seen and len(kw_clean) >= 2:
+            seen.add(kw_lower)
+            result.append(kw_clean)
+            if len(result) >= 8:
+                break
+    
+    # 결과가 없으면 주제 기반 기본값
+    if not result:
+        result = [topic.replace("-", " ").title()]
+    
+    return result
+
 
 class EnhancedCrawler:
     def __init__(self, topic: str = ""):
@@ -57,12 +187,12 @@ class EnhancedCrawler:
         self.session.headers.update({
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
             "Accept-Language": "en-US,en;q=0.9,ko;q=0.8",
-            "Accept-Encoding":  "gzip, deflate, br",
+            "Accept-Encoding": "gzip, deflate, br",
             "Connection": "keep-alive",
             "Upgrade-Insecure-Requests": "1",
         })
         self.stats = {
-            "attempted":  0,
+            "attempted": 0,
             "success": 0,
             "failed": 0,
             "filtered": 0,
@@ -77,10 +207,10 @@ class EnhancedCrawler:
             from config.topics import get_topic_keywords, get_topic_exclude_keywords
             self.keywords = get_topic_keywords(topic)
             self.exclude_keywords = get_topic_exclude_keywords(topic)
-        except: 
+        except:
             pass
     
-    def _get_headers(self) -> Dict: 
+    def _get_headers(self) -> Dict:
         return {
             "User-Agent": random.choice(USER_AGENTS),
             "Referer": "https://www.google.com/search?q=" + self.topic.replace("-", "+"),
@@ -112,7 +242,7 @@ class EnhancedCrawler:
     def _add_to_domain_count(self, domain: str):
         self.domain_count[domain] = self.domain_count.get(domain, 0) + 1
     
-    def fetch_html(self, url:  str, retry:  int = 0) -> Optional[str]:
+    def fetch_html(self, url: str, retry: int = 0) -> Optional[str]:
         try:
             self.stats["attempted"] += 1
             
@@ -133,9 +263,9 @@ class EnhancedCrawler:
             self.stats["success"] += 1
             return html
             
-        except requests.exceptions.HTTPError as e: 
+        except requests.exceptions.HTTPError as e:
             status = e.response.status_code if e.response is not None else 0
-            if status in [403, 429, 503] and retry < MAX_RETRIES: 
+            if status in [403, 429, 503] and retry < MAX_RETRIES:
                 time.sleep((retry + 1) * random.uniform(2, 4))
                 return self.fetch_html(url, retry + 1)
             self.stats["failed"] += 1
@@ -146,35 +276,31 @@ class EnhancedCrawler:
             self.stats["failed"] += 1
         except Exception as e:
             self.stats["failed"] += 1
-            logger.warning(f"Error:  {url}:  {e}")
+            logger.warning(f"Error: {url}: {e}")
         
         return None
     
     def _is_relevant(self, title: str, text: str) -> bool:
-        """주제 관련성 체크 - 더 엄격하게"""
+        """주제 관련성 체크"""
         combined = f"{title} {text}".lower()
         
-        # 제외 키워드 체크 (하나라도 있으면 제외)
         for kw in self.exclude_keywords:
-            if kw. lower() in combined:
+            if kw.lower() in combined:
                 self.stats["filtered"] += 1
                 logger.debug(f"Excluded by keyword: {kw}")
                 return False
         
-        # 필수 키워드가 없으면 모든 기사 허용 (하위 호환)
         if not self.keywords:
             return True
         
-        # 필수 키워드 체크 (하나 이상 포함되어야 함)
         match_count = 0
         for kw in self.keywords:
             if kw.lower() in combined:
                 match_count += 1
         
-        # 최소 1개 이상의 키워드 매칭 필요
         if match_count == 0:
             self.stats["filtered"] += 1
-            logger.debug(f"No keyword match in:  {title[: 50]}")
+            logger.debug(f"No keyword match in: {title[:50]}")
             return False
         
         return True
@@ -227,13 +353,13 @@ class EnhancedCrawler:
             
             if not title:
                 title_tag = soup.find("title")
-                if title_tag: 
+                if title_tag:
                     title = title_tag.get_text(strip=True)[:200]
             
             if title:
                 title = re.sub(r'[\x00-\x1f\x7f-\x9f]', '', title)
                 title = re.sub(r'\s+', ' ', title).strip()
-                if " | " in title: 
+                if " | " in title:
                     title = title.split(" | ")[0].strip()
                 if " - " in title and len(title.split(" - ")[0]) > 20:
                     title = title.split(" - ")[0].strip()
@@ -245,10 +371,10 @@ class EnhancedCrawler:
                 try:
                     if selector.startswith("["):
                         container = soup.select_one(selector)
-                    else: 
+                    else:
                         container = soup.find(selector)
                     
-                    if container: 
+                    if container:
                         paragraphs = container.find_all("p")
                         texts = []
                         for p in paragraphs:
@@ -259,7 +385,7 @@ class EnhancedCrawler:
                             content = " ".join(texts)
                             if len(content) >= MIN_CONTENT_LENGTH:
                                 break
-                except: 
+                except:
                     continue
             
             if content:
@@ -285,10 +411,10 @@ class EnhancedCrawler:
             
             for img in soup.find_all("img", limit=20):
                 src = img.get("src") or img.get("data-src") or img.get("data-lazy-src")
-                if src: 
+                if src:
                     if not src.startswith("http"):
                         src = urljoin(url, src)
-                    if self._is_valid_image(src) and src not in images: 
+                    if self._is_valid_image(src) and src not in images:
                         images.append(src)
                         self.stats["images_found"] += 1
                 if len(images) >= 10:
@@ -297,22 +423,27 @@ class EnhancedCrawler:
             description = ""
             desc_tag = soup.find("meta", attrs={"name": "description"}) or soup.find("meta", property="og:description")
             if desc_tag and desc_tag.get("content"):
-                description = desc_tag.get("content", "")[: 500]
+                description = desc_tag.get("content", "")[:500]
             
             if not title or len(title) < 10:
                 return {}
             
-            return {
+            # 키워드 자동 추출
+            article_data = {
                 "url": url,
                 "title": title,
                 "text": content,
                 "description": description,
-                "images":  images[:10],
+                "images": images[:10],
                 "og_image": og_image,
                 "domain": urlparse(url).netloc
             }
-        except Exception as e: 
-            logger.error(f"Extract error: {url}:  {e}")
+            article_data["goods_keywords"] = generate_search_keywords(article_data, self.topic)
+            
+            return article_data
+            
+        except Exception as e:
+            logger.error(f"Extract error: {url}: {e}")
             return {}
     
     def _is_valid_image(self, src: str) -> bool:
@@ -323,7 +454,7 @@ class EnhancedCrawler:
                    "badge", "button", "arrow", "loading", "blank", "spacer", ".gif"]
         return not any(p in src_lower for p in exclude)
     
-    def discover_article_links(self, html:  str, base_url: str, max_links: int = 20) -> List[str]:
+    def discover_article_links(self, html: str, base_url: str, max_links: int = 20) -> List[str]:
         if not html:
             return []
         
@@ -339,30 +470,30 @@ class EnhancedCrawler:
                 
                 parsed = urlparse(href)
                 
-                if parsed.netloc == base_domain: 
+                if parsed.netloc == base_domain:
                     if self._is_article_url(href):
                         skip = ["/tag/", "/category/", "/author/", "/page/", "#", "javascript:",
                                 "/login", "/signup", "/cart", "/search", "/about", "/contact"]
                         if not any(p in href.lower() for p in skip):
-                            if href not in links: 
+                            if href not in links:
                                 links.append(href)
                 
-                if len(links) >= max_links: 
+                if len(links) >= max_links:
                     break
             
             return links
-        except: 
+        except:
             return []
     
     def crawl_urls(self, urls: List[str], discover_more: bool = True) -> Tuple[List[Dict], List[Dict]]:
         articles = []
         products = []
         all_urls = []
-        processed:  Set[str] = set()
+        processed: Set[str] = set()
         
-        for url in urls[:10]: 
+        for url in urls[:10]:
             html = self.fetch_html(url)
-            if html: 
+            if html:
                 article_links = self.discover_article_links(html, url, 15)
                 for link in article_links:
                     if link not in all_urls:
@@ -389,7 +520,7 @@ class EnhancedCrawler:
             processed.add(url)
             
             html = self.fetch_html(url)
-            if not html: 
+            if not html:
                 return None
             
             article = self.extract_article(html, url)
@@ -398,7 +529,7 @@ class EnhancedCrawler:
             return article
         
         with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
-            futures = {executor.submit(process_url, url): url for url in all_urls[: MAX_PAGES]}
+            futures = {executor.submit(process_url, url): url for url in all_urls[:MAX_PAGES]}
             
             for future in as_completed(futures):
                 try:
@@ -409,9 +540,9 @@ class EnhancedCrawler:
                         if self._can_add_from_domain(domain):
                             articles.append(article)
                             self._add_to_domain_count(domain)
-                            logger.info(f"✓ {article['title'][: 50]}... ({domain})")
-                except Exception as e: 
-                    logger.error(f"Error:  {e}")
+                            logger.info(f"✓ {article['title'][:50]}... ({domain})")
+                except Exception as e:
+                    logger.error(f"Error: {e}")
         
         logger.info(f"Crawled: {len(articles)} articles from {len(self.domain_count)} domains")
         return articles, products
@@ -429,8 +560,8 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
     
     topic_key = topic.lower().replace(" ", "-")
     
-    # ===== 1. 영화 주제 - TMDB (2개만, 매우 풍부하게) =====
-    if "movie" in topic_key or "film" in topic_key: 
+    # ===== 1. 영화 주제 - TMDB =====
+    if "movie" in topic_key or "film" in topic_key:
         try:
             from config.my_movies import get_random_movies, get_movie_with_details
             movies = get_random_movies(2)
@@ -452,119 +583,82 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                     trailer_url = details.get("trailer_url", "")
                     reviews = details.get("reviews", [])
                     
-                    import re
                     is_korean = bool(re.search(r'[가-힣]', title))
                     
-                    # ===== 매우 풍부한 본문 생성 (3배 확장) =====
+                    # ===== 매우 풍부한 본문 생성 =====
                     text_parts = []
                     
-                    # 1. 인트로 (확장)
-                    intro = ""
+                    # 1. 인트로
                     if is_korean and title_original:
                         intro = f"🎬 {title} / {title_original} ({year})\n\n"
                         intro += f"Today we're reviewing '{title}' (English: {title_original}), a remarkable Korean film that has captivated audiences worldwide. "
-                        intro += f"Released in {year}, this cinematic masterpiece showcases the best of Korean filmmaking with its compelling narrative and exceptional production values.\n\n"
-                        intro += "Korean cinema has gained tremendous global recognition in recent years, and this film is a perfect example of why. "
-                        intro += "The unique storytelling approach and cultural depth make it a must-watch for any film enthusiast."
+                        intro += f"Released in {year}, this cinematic masterpiece showcases the best of Korean filmmaking.\n\n"
+                        intro += "Korean cinema has gained tremendous global recognition, and this film is a perfect example of why."
                     else:
                         intro = f"🎬 {title} ({year})\n\n"
                         intro += f"Today we're featuring '{title}', a captivating film that has left an indelible mark on cinema. "
-                        intro += f"Released in {year}, this movie represents the pinnacle of filmmaking craft, combining stellar performances with masterful direction.\n\n"
-                        intro += "From the opening scene to the final credits, this film delivers an unforgettable cinematic experience. "
-                        intro += "Whether you're a casual moviegoer or a dedicated cinephile, this is one film that deserves your attention."
+                        intro += f"Released in {year}, this movie represents the pinnacle of filmmaking craft.\n\n"
+                        intro += "From the opening scene to the final credits, this film delivers an unforgettable experience."
                     text_parts.append(intro)
                     
-                    # 2. 장르 및 분위기 (확장)
+                    # 2. 장르
                     if genres:
+                        first_genre = genres.split(',')[0].strip()
                         genre_section = f"\n\n📂 Genre: {genres}\n\n"
-                        first_genre = genres.split(',')[0].strip() if genres else "drama"
-                        genre_section += f"As a {genres} film, '{title}' expertly blends multiple storytelling elements to create an immersive viewing experience. "
-                        genre_section += f"The {first_genre} elements are particularly well-executed, providing the emotional core of the narrative.\n\n"
-                        genre_section += "The genre combination offers a perfect balance of entertainment and artistic merit. "
-                        genre_section += "Viewers can expect a thoughtfully crafted story that engages both the mind and heart."
+                        genre_section += f"As a {genres} film, '{title}' expertly blends multiple storytelling elements. "
+                        genre_section += f"The {first_genre} elements provide the emotional core of the narrative."
                         text_parts.append(genre_section)
                     
-                    # 3. 줄거리 (확장)
+                    # 3. 줄거리
                     if overview:
                         plot_section = f"\n\n📖 Synopsis\n\n{overview}\n\n"
-                        plot_section += "The narrative unfolds with masterful pacing, keeping viewers engaged from start to finish. "
-                        plot_section += "Each plot development is carefully crafted to maintain tension while delivering meaningful character moments.\n\n"
-                        plot_section += "Without revealing spoilers, the story takes unexpected turns that challenge viewer expectations. "
-                        plot_section += "The screenplay balances exposition with action, ensuring that every scene serves a purpose in the overall narrative."
+                        plot_section += "The narrative unfolds with masterful pacing, keeping viewers engaged throughout."
                         text_parts.append(plot_section)
                     
-                    # 4. 감독 정보 (확장)
+                    # 4. 감독
                     if director:
                         director_section = f"\n\n🎥 Director: {director}\n\n"
-                        director_section += f"Under the skilled direction of {director}, every frame of '{title}' is meticulously composed. "
-                        director_section += f"{director}'s unique vision brings out the best in both the narrative and the performances.\n\n"
-                        director_section += f"The director's approach to storytelling elevates the material, creating memorable cinematic moments. "
-                        director_section += f"Fans of {director}'s previous work will recognize their signature style, while newcomers will discover a masterful filmmaker at the height of their craft.\n\n"
-                        director_section += "The directorial choices in framing, pacing, and visual storytelling demonstrate a deep understanding of the cinematic medium."
+                        director_section += f"Under {director}'s skilled direction, every frame is meticulously composed. "
+                        director_section += f"The director's unique vision elevates the material to new heights."
                         text_parts.append(director_section)
                     
-                    # 5. 출연진 정보 (확장)
+                    # 5. 출연진
                     if cast:
+                        first_actor = cast.split(",")[0].strip()
                         cast_section = f"\n\n⭐ Cast: {cast}\n\n"
-                        first_actor = cast.split(",")[0].strip() if cast else ""
-                        cast_section += f"The film boasts an exceptional ensemble cast, with each actor bringing depth and authenticity to their role. "
-                        if first_actor:
-                            cast_section += f"{first_actor} delivers a particularly standout performance that anchors the entire film.\n\n"
-                        cast_section += "The chemistry between the cast members enhances every scene, making the emotional beats land with powerful impact. "
-                        cast_section += "Supporting performances are equally impressive, creating a fully realized world populated by memorable characters.\n\n"
-                        cast_section += "It's rare to see such consistent quality across an entire cast, and this film achieves that rare feat."
+                        cast_section += f"The ensemble cast delivers exceptional performances. "
+                        cast_section += f"{first_actor} particularly stands out with a memorable portrayal."
                         text_parts.append(cast_section)
                     
-                    # 6. 기술적 성취 (새로 추가)
+                    # 6. 기술적 성취
                     technical = "\n\n🎞 Technical Excellence\n\n"
-                    technical += f"'{title}' showcases impressive technical achievements in cinematography, sound design, and visual effects. "
-                    technical += "The visual language of the film complements the narrative, using lighting and composition to enhance emotional moments.\n\n"
-                    technical += "The sound design deserves special mention, creating an immersive audio experience that draws viewers deeper into the story. "
-                    technical += "Whether in quiet, intimate scenes or intense action sequences, the technical craft is consistently excellent."
+                    technical += f"'{title}' showcases impressive cinematography, sound design, and visual effects. "
+                    technical += "The technical craft enhances every scene."
                     text_parts.append(technical)
                     
-                    # 7. 평점 및 런타임 (확장)
+                    # 7. 평점
                     if rating:
-                        rating_desc = "masterpiece" if rating >= 8.5 else "excellent" if rating >= 8 else "great" if rating >= 7 else "good" if rating >= 6 else "decent"
+                        rating_desc = "masterpiece" if rating >= 8.5 else "excellent" if rating >= 8 else "great" if rating >= 7 else "good"
                         rating_section = f"\n\n📊 Rating: {rating}/10 ({rating_desc})\n\n"
-                        rating_section += f"With an impressive score of {rating}/10 on TMDB, '{title}' has been widely praised by both critics and audiences. "
-                        rating_section += "This rating reflects the film's quality storytelling, strong performances, and overall production value.\n\n"
-                        rating_section += "The critical consensus highlights the film's strengths while acknowledging its lasting impact on viewers. "
-                        rating_section += "This is the kind of film that sparks conversations and stays with you long after the credits roll."
+                        rating_section += f"This rating reflects the film's quality storytelling and production value."
                         text_parts.append(rating_section)
                     
+                    # 8. 런타임
                     if runtime:
-                        runtime_section = f"\n\n⏱ Runtime: {runtime}\n\n"
-                        runtime_section += f"At {runtime}, the film is perfectly paced, never feeling rushed or overly drawn out. "
-                        runtime_section += "Every minute serves the story, with no unnecessary padding or filler content."
-                        text_parts.append(runtime_section)
+                        text_parts.append(f"\n\n⏱ Runtime: {runtime}")
                     
-                    # 8. 리뷰 (확장)
+                    # 9. 리뷰
                     if reviews:
                         review_section = "\n\n💬 What Viewers Say\n\n"
                         for review in reviews[:2]:
-                            author = review.get("author", "Viewer")
-                            content = review.get("content", "")[:300]
+                            content = review.get("content", "")[:250]
                             if content:
-                                review_section += f'"{content}..." — {author}\n\n'
-                        review_section += "These reviews reflect the film's ability to connect with diverse audiences and create meaningful viewing experiences."
+                                review_section += f'"{content}..." — {review.get("author", "Viewer")}\n\n'
                         text_parts.append(review_section)
                     
-                    # 9. 시청 추천 (새로 추가)
-                    viewing = "\n\n🎧 Viewing Recommendations\n\n"
-                    viewing += "For the best experience, we recommend watching this film in a quiet environment where you can fully immerse yourself in the story. "
-                    viewing += "If possible, use a large screen and quality audio to appreciate the technical craftsmanship.\n\n"
-                    viewing += "This is the kind of film that rewards attentive viewing, so minimize distractions and let yourself be drawn into the narrative."
-                    text_parts.append(viewing)
-                    
-                    # 10. 최종 평가 (확장)
+                    # 10. 최종 평가
                     verdict = f"\n\n🎯 Final Verdict\n\n"
-                    verdict += f"'{title}' is an essential watch for anyone who appreciates quality cinema. "
-                    if genres:
-                        verdict += f"Fans of {genres.split(',')[0].strip()} films will find much to love here, but the film's appeal extends far beyond genre boundaries.\n\n"
-                    verdict += "The combination of stellar performances, thoughtful direction, and engaging storytelling makes this a standout film. "
-                    verdict += "Whether you're watching for the first time or revisiting this gem, you're in for a memorable cinematic experience.\n\n"
-                    verdict += "Don't miss this film - add it to your watchlist today and discover why it has earned such critical acclaim!"
+                    verdict += f"'{title}' is an essential watch for cinema lovers. Highly recommended!"
                     text_parts.append(verdict)
                     
                     full_text = "\n".join(text_parts)
@@ -575,27 +669,8 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                         if img and str(img).startswith("http") and img not in images:
                             images.append(img)
                     
-                    # 관련 검색어 (영화/감독/배우 맞춤)
-                    goods_keywords = [
-                        f"{title} 포스터",
-                        f"{title} OST",
-                        f"{title} 굿즈",
-                        f"{title} DVD",
-                        f"{title} 블루레이",
-                    ]
-                    if director:
-                        goods_keywords.append(f"{director} 감독 영화")
-                    if cast:
-                        first_actor = cast.split(",")[0].strip()
-                        goods_keywords.append(f"{first_actor} 출연작")
-                    # 공통 영화 관련 제품
-                    goods_keywords.extend([
-                        "홈시어터",
-                        "프로젝터",
-                        "사운드바",
-                    ])
-                    
-                    articles.append({
+                    # 기사 데이터 생성
+                    article_data = {
                         "url": details.get("tmdb_url", "") or f"https://www.themoviedb.org/movie/{movie.get('id')}",
                         "title": f"{title} ({year})" if year else title,
                         "text": full_text,
@@ -604,7 +679,6 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                         "og_image": images[0] if images else "",
                         "domain": "themoviedb.org",
                         "trailer_url": trailer_url,
-                        "goods_keywords": goods_keywords,
                         "movie_title": title,
                         "movie_title_en": title_original if is_korean else title,
                         "director": director,
@@ -612,18 +686,23 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                         "year": year,
                         "genres": genres,
                         "rating": rating,
-                    })
+                    }
+                    
+                    # 키워드 자동 추출
+                    article_data["goods_keywords"] = generate_search_keywords(article_data, topic)
+                    
+                    articles.append(article_data)
                 
                 if articles:
-                    logger.info(f"[{topic}] Got {len(articles)} movies from TMDB (detailed)")
+                    logger.info(f"[{topic}] Got {len(articles)} movies from TMDB")
                     _crawl_stats = {"source": "tmdb", "count": len(articles)}
                     return articles, []
         except Exception as e:
             logger.warning(f"TMDB fetch failed: {e}")
             import traceback
             traceback.print_exc()
-    
-    # ===== 2. 음악 주제 - YouTube (2개만, 매우 풍부하게) =====
+
+    # ===== 2. 음악 주제 - YouTube =====
     if "music" in topic_key or "song" in topic_key:
         logger.info(f"[{topic}] Trying YouTube music fetch...")
         
@@ -645,7 +724,7 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                     
                     title = details.get("title", "") or track.get("title", "")
                     artist = details.get("artist", "") or track.get("artist", "")
-                    channel = details.get("channel", "") or track.get("channel", "") or details.get("videoOwnerChannelTitle", "")
+                    channel = details.get("channel", "") or track.get("channel", "")
                     song_title = details.get("song_title", "") or title
                     description_text = details.get("description", "") or track.get("description", "")
                     view_count = details.get("view_count", 0)
@@ -657,121 +736,62 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                     if not artist and channel:
                         artist = channel.replace(" - Topic", "").strip()
                     
-                    # ===== 매우 풍부한 본문 생성 (3배 확장) =====
+                    # ===== 매우 풍부한 본문 생성 =====
                     text_parts = []
                     
                     # 1. 인트로
                     intro = f"🎵 {song_title}\n\n"
-                    intro += f"Today we're featuring an incredible track that has captivated music lovers around the world. "
+                    intro += f"Today we're featuring an incredible track that has captivated music lovers worldwide. "
                     if artist:
-                        intro += f"Performed by the talented {artist}, this song showcases exceptional musical artistry and creative expression. "
-                    intro += f"'{song_title}' represents a perfect blend of melody, rhythm, and emotional depth that resonates with listeners of all backgrounds.\n\n"
-                    intro += "This track stands out for its unique sound and the way it connects with audiences on a deeper level. "
-                    intro += "Whether you're a long-time fan or discovering this artist for the first time, this song is sure to leave a lasting impression."
+                        intro += f"Performed by the talented {artist}, this song showcases exceptional musical artistry. "
+                    intro += f"'{song_title}' represents a perfect blend of melody, rhythm, and emotional depth."
                     text_parts.append(intro)
                     
-                    # 2. 아티스트 정보 (확장)
+                    # 2. 아티스트 정보
                     if artist:
                         artist_section = f"\n\n🎤 About the Artist: {artist}\n\n"
                         artist_section += f"{artist} has established themselves as a significant force in the music industry. "
-                        artist_section += f"Known for their distinctive style and artistic vision, {artist} continues to push creative boundaries with each release. "
-                        artist_section += f"Their music reflects a deep understanding of their craft and an unwavering commitment to quality.\n\n"
-                        artist_section += f"Fans of {artist} appreciate the authenticity and passion that shines through in every performance. "
-                        artist_section += f"From studio recordings to live shows, {artist} consistently delivers memorable musical experiences that resonate with audiences worldwide."
+                        artist_section += f"Known for their distinctive style, {artist} continues to push creative boundaries."
                         text_parts.append(artist_section)
                     
-                    # 3. 곡 분석 (새로 추가)
+                    # 3. 곡 분석
                     analysis = f"\n\n🎼 Musical Analysis\n\n"
                     analysis += f"'{song_title}' demonstrates masterful composition and production quality. "
-                    analysis += "The arrangement balances various musical elements to create a cohesive and engaging listening experience. "
-                    analysis += "From the opening notes to the final chord, the song maintains a compelling flow that keeps listeners engaged throughout.\n\n"
-                    analysis += "The production values are evident in the clarity of the mix and the thoughtful layering of instruments. "
-                    analysis += "Each element serves a purpose, contributing to the overall sonic landscape without overwhelming the core melody."
+                    analysis += "The arrangement balances various musical elements perfectly."
                     text_parts.append(analysis)
                     
-                    # 4. 가사/설명 (확장)
-                    if description_text:
-                        desc_clean = description_text[:1000].replace("\n", " ").strip()
-                        if desc_clean and len(desc_clean) > 50:
-                            desc_section = f"\n\n📝 Track Information\n\n{desc_clean}\n\n"
-                            desc_section += "The song's message resonates with listeners who appreciate thoughtful and meaningful music. "
-                            desc_section += "Each listen reveals new layers and nuances that deepen the appreciation for the artist's craft."
-                            text_parts.append(desc_section)
+                    # 4. 트랙 정보
+                    if description_text and len(description_text) > 50:
+                        desc_clean = description_text[:800].replace("\n", " ").strip()
+                        text_parts.append(f"\n\n📝 Track Information\n\n{desc_clean}")
                     
-                    # 5. 통계 (확장)
+                    # 5. 통계
                     if view_count > 0 or like_count > 0:
-                        stats_section = "\n\n📊 Popularity & Reception\n\n"
-                        if view_count > 0:
-                            if view_count >= 1000000000:
-                                view_str = f"{view_count/1000000000:.1f} billion"
-                            elif view_count >= 1000000:
-                                view_str = f"{view_count/1000000:.1f} million"
-                            else:
-                                view_str = f"{view_count:,}"
-                            stats_section += f"With an impressive {view_str} views, this track has clearly resonated with a massive global audience. "
-                        if like_count > 0:
-                            if like_count >= 1000000:
-                                like_str = f"{like_count/1000000:.1f} million"
-                            elif like_count >= 1000:
-                                like_str = f"{like_count/1000:.0f}K"
-                            else:
-                                like_str = f"{like_count:,}"
-                            stats_section += f"The track has received {like_str} likes, reflecting its overwhelmingly positive reception.\n\n"
-                        stats_section += "These numbers speak to the universal appeal of the music and its ability to connect with diverse audiences across different cultures and backgrounds."
+                        stats_section = "\n\n📊 Popularity\n\n"
+                        if view_count >= 1000000:
+                            stats_section += f"Views: {view_count/1000000:.1f}M | "
+                        elif view_count > 0:
+                            stats_section += f"Views: {view_count:,} | "
+                        if like_count >= 1000:
+                            stats_section += f"Likes: {like_count/1000:.0f}K"
                         text_parts.append(stats_section)
                     
-                    # 6. 태그/장르 (확장)
+                    # 6. 태그
                     if tags:
-                        tags_section = f"\n\n🏷 Genre & Style: {', '.join(tags[:8])}\n\n"
-                        tags_section += "These tags help categorize the track's style and mood, making it easier for music enthusiasts to discover similar artists and songs. "
-                        tags_section += "The genre-blending nature of this track showcases the artist's versatility and willingness to experiment with different musical influences."
-                        text_parts.append(tags_section)
+                        text_parts.append(f"\n\n🏷 Tags: {', '.join(tags[:6])}")
                     
-                    # 7. 청취 경험 (새로 추가)
-                    experience = "\n\n🎧 Listening Experience\n\n"
-                    experience += "For the best experience, we recommend listening with quality headphones or speakers to fully appreciate the production details. "
-                    experience += "The track works well in various settings - whether you're relaxing at home, commuting, working out, or simply need some background music.\n\n"
-                    experience += "Many listeners report that this song grows on them with repeated listens, revealing subtle details and nuances that weren't immediately apparent."
-                    text_parts.append(experience)
-                    
-                    # 8. 추천 (확장)
+                    # 7. 추천
                     recommendation = "\n\n🎯 Final Verdict\n\n"
                     recommendation += f"'{song_title}'"
                     if artist:
                         recommendation += f" by {artist}"
-                    recommendation += " is an essential addition to any music lover's playlist. "
-                    recommendation += "The combination of exceptional artistry, quality production, and emotional depth makes this a standout track.\n\n"
-                    recommendation += "Whether you're a dedicated fan or a casual listener, this song offers something special. "
-                    recommendation += "Don't miss out on this musical gem - add it to your favorites and share it with friends who appreciate great music!"
+                    recommendation += " is an essential addition to any playlist. Highly recommended!"
                     text_parts.append(recommendation)
                     
                     full_text = "\n".join(text_parts)
                     
-                    # 관련 검색어 (아티스트/곡 맞춤)
-                    goods_keywords = []
-                    if artist:
-                        goods_keywords = [
-                            f"{artist} 앨범",
-                            f"{artist} LP",
-                            f"{artist} 굿즈",
-                            f"{artist} 포스터",
-                            f"{artist} 콘서트",
-                            f"{artist} CD",
-                        ]
-                    else:
-                        goods_keywords = [
-                            f"{song_title} 앨범",
-                            "음악 LP",
-                            "음악 굿즈",
-                        ]
-                    # 공통 음악 관련 제품
-                    goods_keywords.extend([
-                        "프리미엄 헤드폰",
-                        "블루투스 스피커",
-                        "LP 턴테이블",
-                    ])
-                    
-                    articles.append({
+                    # 기사 데이터 생성
+                    article_data = {
                         "url": details.get("url", "") or track.get("url", ""),
                         "title": f"{artist} - {song_title}" if artist else song_title,
                         "text": full_text,
@@ -780,10 +800,14 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                         "og_image": thumbnail or "",
                         "domain": "youtube.com",
                         "embed_url": details.get("embed_url", "") or track.get("embed_url", ""),
-                        "goods_keywords": goods_keywords,
                         "artist": artist,
                         "song_title": song_title,
-                    })
+                    }
+                    
+                    # 키워드 자동 추출
+                    article_data["goods_keywords"] = generate_search_keywords(article_data, topic)
+                    
+                    articles.append(article_data)
                 
                 if articles:
                     logger.info(f"[{topic}] Successfully created {len(articles)} music articles")
@@ -796,20 +820,101 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
             logger.warning(f"[{topic}] YouTube fetch failed: {e}")
             import traceback
             traceback.print_exc()
+
+    # ===== 3. RSS 기반 주제 =====
+    RSS_FEEDS = {
+        "blockchain": [
+            "https://cointelegraph.com/rss",
+            "https://cryptonews.com/news/feed/",
+        ],
+        "economy": [
+            "https://rss.nytimes.com/services/xml/rss/nyt/Economy.xml",
+        ],
+        "it-tech": [
+            "https://feeds.feedburner.com/TechCrunch/",
+            "https://www.wired.com/feed/rss",
+        ],
+        "international": [
+            "https://rss.nytimes.com/services/xml/rss/nyt/World.xml",
+            "https://feeds.bbci.co.uk/news/world/rss.xml",
+        ],
+        "sports": [
+            "https://rss.nytimes.com/services/xml/rss/nyt/Sports.xml",
+        ],
+        "health": [
+            "https://rss.nytimes.com/services/xml/rss/nyt/Health.xml",
+        ],
+        "science": [
+            "https://rss.nytimes.com/services/xml/rss/nyt/Science.xml",
+        ],
+    }
     
-    # ===== 3. 블록체인/경제/IT - RSS =====
-    if topic_key in ["blockchain", "economy", "it-tech"]:
+    # RSS 피드 매칭
+    matched_feeds = []
+    for key, feeds in RSS_FEEDS.items():
+        if key in topic_key:
+            matched_feeds = feeds
+            break
+    
+    if matched_feeds:
+        logger.info(f"[{topic}] Trying RSS feeds...")
         try:
-            from crawler.rss_crawler import crawl_rss_for_topic
-            articles, products = crawl_rss_for_topic(topic)
+            import feedparser
+            
+            articles = []
+            for feed_url in matched_feeds:
+                if len(articles) >= 3:
+                    break
+                try:
+                    feed = feedparser.parse(feed_url)
+                    for entry in feed.entries[:3]:
+                        entry_title = entry.get("title", "")
+                        link = entry.get("link", "")
+                        summary = entry.get("summary", "") or entry.get("description", "")
+                        
+                        if entry_title and link:
+                            # 풍부한 본문 생성
+                            text = f"📰 {entry_title}\n\n"
+                            if summary:
+                                # HTML 태그 제거
+                                clean_summary = re.sub(r'<[^>]+>', '', summary)
+                                text += f"{clean_summary}\n\n"
+                            text += "This article provides important insights into current developments. "
+                            text += "Stay informed about the latest news and trends.\n\n"
+                            text += "🔗 Read the full article for more details."
+                            
+                            article_data = {
+                                "url": link,
+                                "title": entry_title,
+                                "text": text,
+                                "description": summary[:200] if summary else entry_title,
+                                "images": [],
+                                "og_image": "",
+                                "domain": urlparse(feed_url).netloc,
+                            }
+                            
+                            # 키워드 자동 추출
+                            article_data["goods_keywords"] = generate_search_keywords(article_data, topic)
+                            
+                            articles.append(article_data)
+                            
+                            if len(articles) >= 3:
+                                break
+                                
+                except Exception as e:
+                    logger.warning(f"RSS feed failed {feed_url}: {e}")
+                    continue
             
             if articles:
                 logger.info(f"[{topic}] Got {len(articles)} articles from RSS")
                 _crawl_stats = {"source": "rss", "count": len(articles)}
-                return articles, products
+                return articles, []
+                
+        except ImportError:
+            logger.warning("feedparser not installed, skipping RSS")
         except Exception as e:
             logger.warning(f"RSS crawl failed: {e}")
-    
+
     # ===== 4. 기본 웹 크롤링 =====
     try:
         from config.topics import get_topic_sources
@@ -823,4 +928,6 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
         _crawl_stats = crawler.get_stats()
         return articles, products
     
+    # ===== 5. 모든 방법 실패 시 빈 결과 =====
+    logger.warning(f"[{topic}] All crawl methods failed")
     return [], []
