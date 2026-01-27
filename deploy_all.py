@@ -198,7 +198,7 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
 
 
 def post_to_blogger(title: str, html: str, topic: str = ""):
-    """Blogger에 포스트 게시 - 썸네일만 포스트로 링크"""
+    """Blogger에 포스트 게시 - 썸네일만 포스트 본문으로 링크"""
     import re
     
     blog_id = os.getenv("BLOGGER_BLOG_ID", "").strip()
@@ -240,7 +240,7 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
         if not access_token:
             return False, "No access token", None
         
-        # 포스트 생성
+        # 먼저 포스트 생성해서 URL 획득
         resp = requests.post(
             f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts/",
             headers={
@@ -256,51 +256,34 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
             post_url = post_data.get("url", "")
             post_id = post_data.get("id")
             
-            # ===== 첫 번째 이미지(썸네일)만 포스트 링크로 =====
+            # ===== 블로거 썸네일: 첫 번째 이미지의 링크를 포스트 URL로 변경 =====
             if post_url and post_id:
                 html_updated = html
                 
-                # 첫 번째 img 태그 찾기
-                first_img = re.search(r'<img[^>]+>', html_updated)
-                if first_img:
-                    img_tag = first_img.group()
-                    start = first_img.start()
-                    end = first_img.end()
+                # 첫 번째 <a> 태그의 href를 포스트 URL로 변경
+                # 패턴: 첫 번째 <a href="..."> ... <img ...> 찾기
+                first_link_match = re.search(r'(<a\s+href=")[^"]*("[^>]*>[\s\S]*?<img[^>]+>)', html_updated)
+                
+                if first_link_match:
+                    # 첫 번째 링크의 href를 포스트 URL로 교체
+                    new_link = first_link_match.group(1) + post_url + first_link_match.group(2)
+                    html_updated = html_updated[:first_link_match.start()] + new_link + html_updated[first_link_match.end():]
                     
-                    # 앞 100자 확인 - 이미 a 태그로 감싸져 있는지
-                    before = html_updated[max(0, start-100):start]
+                    # 포스트 업데이트
+                    update_resp = requests.put(
+                        f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts/{post_id}",
+                        headers={
+                            "Authorization": f"Bearer {access_token}",
+                            "Content-Type": "application/json"
+                        },
+                        json={"title": title, "content": html_updated},
+                        timeout=30
+                    )
                     
-                    # <a 태그가 닫히지 않은 상태면 이미 감싸져 있음
-                    if '<a ' in before and '</a>' not in before.split('<a ')[-1]:
-                        # 이미 a 태그 안에 있음 - href만 포스트 URL로 변경
-                        # <a href="..." 부분 찾아서 교체
-                        a_start = html_updated.rfind('<a ', 0, start)
-                        if a_start >= 0:
-                            a_end = html_updated.find('>', a_start) + 1
-                            old_a_tag = html_updated[a_start:a_end]
-                            # href 교체
-                            new_a_tag = re.sub(r'href="[^"]*"', f'href="{post_url}"', old_a_tag)
-                            html_updated = html_updated[:a_start] + new_a_tag + html_updated[a_end:]
+                    if update_resp.status_code in (200, 201):
+                        logger.info("Blogger: thumbnail links to post")
                     else:
-                        # a 태그로 감싸기
-                        wrapped = f'<a href="{post_url}" target="_blank" style="display:block;">{img_tag}</a>'
-                        html_updated = html_updated[:start] + wrapped + html_updated[end:]
-                
-                # 포스트 업데이트
-                update_resp = requests.put(
-                    f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts/{post_id}",
-                    headers={
-                        "Authorization": f"Bearer {access_token}",
-                        "Content-Type": "application/json"
-                    },
-                    json={"title": title, "content": html_updated},
-                    timeout=30
-                )
-                
-                if update_resp.status_code in (200, 201):
-                    logger.info("Blogger: thumbnail now links to post")
-                else:
-                    logger.warning(f"Blogger update failed: {update_resp.status_code}")
+                        logger.warning(f"Blogger update failed: {update_resp.status_code}")
             
             return True, "Success", post_url
         return False, f"HTTP {resp.status_code}", None
