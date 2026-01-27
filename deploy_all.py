@@ -198,7 +198,7 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
 
 
 def post_to_blogger(title: str, html: str, topic: str = ""):
-    """Blogger에 포스트 게시 - 제목 검증 포함"""
+    """Blogger에 포스트 게시 - 썸네일/본문 클릭 가능하게"""
     blog_id = os.getenv("BLOGGER_BLOG_ID", "").strip()
     client_id = os.getenv("BLOGGER_CLIENT_ID", "").strip()
     client_secret = os.getenv("BLOGGER_CLIENT_SECRET", "").strip()
@@ -214,7 +214,6 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
         else:
             title = "Daily Review"
     
-    # 제목 정리 (너무 길면 자르기)
     if len(title) > 150:
         title = title[:150].rstrip(".,;:-")
     
@@ -253,37 +252,88 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
         if resp.status_code in (200, 201):
             post_data = resp.json()
             post_url = post_data.get("url", "")
+            post_id = post_data.get("id")
             
-            # ===== 첫 이미지에 포스트 링크 추가 =====
-            if post_url:
+            # ===== 이미지와 본문에 포스트 링크 추가 =====
+            if post_url and post_id:
                 import re
-                first_img = re.search(r'<img[^>]+>', html)
-                if first_img:
-                    img_tag = first_img.group()
-                    before_img = html[:first_img.start()]
-                    # 이미 a 태그로 감싸져 있지 않으면 추가
-                    if '<a' not in before_img.split('>')[-1]:
-                        new_img = f'<a href="{post_url}">{img_tag}</a>'
-                        html_updated = before_img + new_img + html[first_img.end():]
-                        
-                        # 포스트 업데이트
-                        post_id = post_data.get("id")
-                        if post_id:
-                            update_resp = requests.put(
-                                f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts/{post_id}",
-                                headers={
-                                    "Authorization": f"Bearer {access_token}",
-                                    "Content-Type": "application/json"
-                                },
-                                json={"title": title, "content": html_updated},
-                                timeout=30
-                            )
-                            if update_resp.status_code in (200, 201):
-                                logger.info("Blogger post updated with clickable thumbnail")
+                html_updated = html
+                
+                # 1. 모든 img 태그를 클릭 가능하게 (a 태그로 감싸기)
+                def wrap_img_with_link(match):
+                    img_tag = match.group(0)
+                    # 이미 a 태그 안에 있는지 확인 (간단 체크)
+                    return f'<a href="{post_url}" target="_blank" rel="noopener">{img_tag}</a>'
+                
+                # img 태그 중 a 태그로 감싸지지 않은 것들 처리
+                # 먼저 이미 a 태그로 감싼 img는 건드리지 않음
+                # 패턴: <img ...> 가 <a 태그 안에 없는 경우
+                
+                # 간단한 방법: 모든 독립 img 태그 찾기
+                img_pattern = r'(?<!<a[^>]*>)(<img[^>]+>)(?!</a>)'
+                
+                # 더 안전한 방법: 섹션별로 처리
+                # figure 태그 안의 img는 이미 a로 감싸져 있을 수 있음
+                
+                # 히어로 섹션의 첫 이미지 처리
+                first_img_match = re.search(r'<img[^>]+>', html_updated)
+                if first_img_match:
+                    img_tag = first_img_match.group()
+                    start = first_img_match.start()
+                    # 앞에 <a 태그가 바로 있는지 확인
+                    before = html_updated[max(0, start-50):start]
+                    if '<a ' not in before.split('>')[-1]:
+                        # a 태그로 감싸기
+                        wrapped = f'<a href="{post_url}" style="display:block;cursor:pointer;">{img_tag}</a>'
+                        html_updated = html_updated[:start] + wrapped + html_updated[first_img_match.end():]
+                
+                # 2. 섹션 제목들을 클릭 가능하게
+                def make_title_clickable(match):
+                    h2_tag = match.group(0)
+                    # 이미 a 태그가 있으면 스킵
+                    if '<a ' in h2_tag:
+                        return h2_tag
+                    # h2 내용 추출
+                    content_match = re.search(r'<h2([^>]*)>(.*?)</h2>', h2_tag, re.DOTALL)
+                    if content_match:
+                        attrs = content_match.group(1)
+                        content = content_match.group(2)
+                        return f'<h2{attrs}><a href="{post_url}" style="color:inherit;text-decoration:none;">{content}</a></h2>'
+                    return h2_tag
+                
+                html_updated = re.sub(r'<h2[^>]*>.*?</h2>', make_title_clickable, html_updated, flags=re.DOTALL)
+                
+                # 3. "더 보기" 버튼 추가 (각 섹션 끝에)
+                read_more_btn = f'''
+<div style="text-align:center;margin:20px 0;">
+  <a href="{post_url}" style="display:inline-block;background:#1976D2;color:white;padding:12px 28px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:bold;">📖 전체 글 보기 / Read Full Article</a>
+</div>'''
+                
+                # 첫 번째 섹션 뒤에 "더 보기" 버튼 추가
+                first_section_end = html_updated.find('</section>')
+                if first_section_end > 0:
+                    html_updated = html_updated[:first_section_end] + read_more_btn + html_updated[first_section_end:]
+                
+                # 4. 포스트 업데이트
+                update_resp = requests.put(
+                    f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts/{post_id}",
+                    headers={
+                        "Authorization": f"Bearer {access_token}",
+                        "Content-Type": "application/json"
+                    },
+                    json={"title": title, "content": html_updated},
+                    timeout=30
+                )
+                
+                if update_resp.status_code in (200, 201):
+                    logger.info("Blogger post updated with clickable elements")
+                else:
+                    logger.warning(f"Blogger update failed: {update_resp.status_code}")
             
             return True, "Success", post_url
         return False, f"HTTP {resp.status_code}", None
     except Exception as e:
+        logger.error(f"Blogger post error: {e}")
         return False, str(e), None
         
 def send_notification(status: str, results: dict, key_logs: list, crawl_details: dict, ai_details: dict):
