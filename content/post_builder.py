@@ -444,10 +444,13 @@ class PostBuilder:
         source_url = img.get("source_url", "") or "#"
         brand_badge = self._get_brand_badge(0)
         
+        # 클릭 시 현재 페이지 상단으로 (또는 소스로)
+        click_url = source_url if source_url != "#" else "#top"
+        
         return f'''
-<div style="position:relative;margin-bottom:35px;">
-  <a href="{source_url}" target="_blank" rel="noopener noreferrer" style="display:block;">
-    <img src="{img['url']}" alt="{topic_name}" style="width:100%;height:500px;object-fit:cover;border-radius:20px;box-shadow:0 6px 25px rgba(0,0,0,0.15);">
+<div id="top" style="position:relative;margin-bottom:35px;cursor:pointer;">
+  <a href="{click_url}" target="_blank" rel="noopener noreferrer" style="display:block;">
+    <img src="{img['url']}" alt="{topic_name}" style="width:100%;height:500px;object-fit:cover;border-radius:20px;box-shadow:0 6px 25px rgba(0,0,0,0.15);transition:transform 0.3s;" onmouseover="this.style.transform='scale(1.02)'" onmouseout="this.style.transform='scale(1)'">
   </a>
   <div style="position:absolute;bottom:30px;left:30px;background:rgba(0,0,0,0.85);color:white;padding:22px 32px;border-radius:14px;max-width:85%;">
     {f'<div style="margin-bottom:12px;">{brand_badge}</div>' if brand_badge else ''}
