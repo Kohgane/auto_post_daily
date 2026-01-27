@@ -254,40 +254,52 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
             
             logger.info(f"Blogger post created: {post_url}")
             
-            # ===== 첫 번째 <a href="..."> 를 포스트 URL로 변경 =====
+            # ===== 첫 번째 div 안의 a 태그 href를 포스트 URL로 변경 =====
             if post_url and post_id:
                 html_updated = html
                 
-                # 첫 번째 <a href="..."> 패턴 찾기
-                pattern = r'(<a\s+[^>]*href=")([^"]+)(")'
-                match = re.search(pattern, html_updated)
+                # 히어로 섹션의 첫 번째 a 태그 찾기
+                # 패턴: <div ... margin-bottom:35px ...> 안의 <a href="...">
+                hero_pattern = r'(<div[^>]*margin-bottom:\s*35px[^>]*>[\s\S]*?<a\s+href=")([^"]+)(")'
+                hero_match = re.search(hero_pattern, html_updated)
                 
-                if match:
-                    old_url = match.group(2)
-                    logger.info(f"Blogger: found first href: {old_url[:60]}...")
+                if hero_match:
+                    old_url = hero_match.group(2)
+                    logger.info(f"Blogger: found hero link: {old_url[:60]}...")
                     logger.info(f"Blogger: replacing with: {post_url}")
                     
-                    # 첫 번째만 교체
-                    new_a_tag = match.group(1) + post_url + match.group(3)
-                    html_updated = html_updated[:match.start()] + new_a_tag + html_updated[match.end():]
-                    
-                    # 포스트 업데이트
-                    update_resp = requests.put(
-                        f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts/{post_id}",
-                        headers={
-                            "Authorization": f"Bearer {access_token}",
-                            "Content-Type": "application/json"
-                        },
-                        json={"title": title, "content": html_updated},
-                        timeout=30
-                    )
-                    
-                    if update_resp.status_code in (200, 201):
-                        logger.info("Blogger: thumbnail URL updated successfully")
-                    else:
-                        logger.warning(f"Blogger update failed: {update_resp.status_code}")
+                    # 교체
+                    new_a = hero_match.group(1) + post_url + hero_match.group(3)
+                    html_updated = html_updated[:hero_match.start()] + new_a + html_updated[hero_match.end():]
                 else:
-                    logger.warning("Blogger: no <a href=...> found in HTML")
+                    # 폴백: 첫 번째 a href 교체
+                    first_a_pattern = r'(<a\s+href=")([^"]+)(")'
+                    first_match = re.search(first_a_pattern, html_updated)
+                    
+                    if first_match:
+                        old_url = first_match.group(2)
+                        logger.info(f"Blogger: fallback - found first href: {old_url[:60]}...")
+                        
+                        new_a = first_match.group(1) + post_url + first_match.group(3)
+                        html_updated = html_updated[:first_match.start()] + new_a + html_updated[first_match.end():]
+                    else:
+                        logger.warning("Blogger: no <a href=...> found in HTML")
+                
+                # 포스트 업데이트
+                update_resp = requests.put(
+                    f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts/{post_id}",
+                    headers={
+                        "Authorization": f"Bearer {access_token}",
+                        "Content-Type": "application/json"
+                    },
+                    json={"title": title, "content": html_updated},
+                    timeout=30
+                )
+                
+                if update_resp.status_code in (200, 201):
+                    logger.info("Blogger: thumbnail URL updated successfully")
+                else:
+                    logger.warning(f"Blogger update failed: {update_resp.status_code}")
             
             return True, "Success", post_url
         
