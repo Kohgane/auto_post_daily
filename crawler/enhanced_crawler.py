@@ -916,12 +916,12 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
     
     topic_key = topic.lower().replace(" ", "-")
     
-    # ===== 1. 영화 주제 - TMDB (3개, 각각 다른 스타일) =====
+    # ===== 1. 영화 주제 - TMDB (3개, 내용 3배) =====
     if "movie" in topic_key or "film" in topic_key:
         try:
             from config.my_movies import get_random_movies, get_movie_with_details
             
-            movies = get_random_movies(6)  # 6개 가져와서 3개 선택
+            movies = get_random_movies(6)
             
             if movies:
                 articles = []
@@ -941,152 +941,216 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                     reviews = details.get("reviews", [])
                     budget = details.get("budget", 0)
                     revenue = details.get("revenue", 0)
+                    tagline = details.get("tagline", "")
                     
                     is_korean = bool(re.search(r'[가-힣]', title))
-                    
-                    # ===== 스타일 인덱스 (각 영화마다 다르게) =====
                     style_idx = i % 3
                     
                     text_parts = []
                     
-                    # 1. 인트로 (스타일별로 다르게)
+                    # 1. 인트로 (확장)
+                    intro = f"🎬 {title} ({year})\n\n"
                     if style_idx == 0:
-                        intro = f"🎬 {title} ({year})\n\n"
-                        intro += f"오늘 리뷰할 영화는 '{title}'야. {year}년 개봉작인데, 진짜 인상 깊었거든. "
-                        if is_korean:
-                            intro += f"한국 영화의 저력을 보여주는 작품이라고 할 수 있어.\n\n"
-                        else:
-                            intro += f"해외에서도 엄청 화제였던 작품이야.\n\n"
-                        intro += f"처음 봤을 때 '와 이건 뭐지' 싶었어. 시작부터 끝까지 눈을 뗄 수가 없더라고. "
-                        intro += f"영화 끝나고도 한동안 여운이 남았어. 그 정도로 임팩트가 강한 영화야."
-                        
+                        intro += f"Today we're diving deep into '{title}', a {year} release that has captured the hearts of audiences worldwide. "
+                        intro += f"This isn't just another movie - it's an experience that stays with you long after the credits roll.\n\n"
+                        intro += f"From the moment the film begins, you can tell this is something special. The atmosphere is perfectly crafted, drawing you into its world within the first few minutes. "
+                        intro += f"Every scene is meticulously designed to evoke specific emotions, and the pacing keeps you engaged throughout.\n\n"
+                        intro += f"What sets '{title}' apart from other films in its genre is the attention to detail in every aspect of production. "
+                        intro += f"The cinematography is stunning, the performances are top-notch, and the story keeps you guessing until the very end."
                     elif style_idx == 1:
-                        intro = f"🎬 {title} ({year})\n\n"
-                        intro += f"'{title}' 봤어? 아직 안 봤으면 꼭 봐야 해. {year}년 영화인데 지금 봐도 전혀 안 질려. "
-                        intro += f"오히려 요즘 나오는 영화들보다 더 재밌을 수도 있어.\n\n"
-                        intro += f"솔직히 처음엔 별 기대 없이 봤거든. 근데 보다 보니까 완전 빠져들었어. "
-                        intro += f"중간에 화장실도 못 갔어, 그 정도로 몰입감이 장난 아니야."
-                        
+                        intro += f"Have you watched '{title}' yet? If not, you're seriously missing out. Released in {year}, this film has become a must-watch for cinema lovers.\n\n"
+                        intro += f"I went into this movie with high expectations, and I was not disappointed. In fact, it exceeded everything I had hoped for. "
+                        intro += f"The storytelling is masterful, weaving together multiple threads into a cohesive and emotionally resonant narrative.\n\n"
+                        intro += f"This is the kind of film that deserves to be experienced on the biggest screen possible with the best sound system you can find. "
+                        intro += f"Every technical aspect has been carefully considered to create maximum impact."
                     else:
-                        intro = f"🎬 {title} ({year})\n\n"
-                        intro += f"이번에 소개할 영화 '{title}'는 {year}년작이야. 왜 이제야 봤나 싶을 정도로 좋더라고. "
-                        intro += f"주변에서 추천 많이 받았는데 이제야 봤어.\n\n"
-                        intro += f"결론부터 말하면, 추천한 사람들한테 감사 인사 해야 할 것 같아. "
-                        intro += f"진짜 명작이야. 안 봤으면 큰일 날 뻔했어."
-                    
+                        intro += f"Let me introduce you to one of the best films of {year}: '{title}'. "
+                        intro += f"I discovered this gem recently and immediately knew I had to share it with you.\n\n"
+                        intro += f"What makes this movie so compelling is its ability to balance entertainment with substance. "
+                        intro += f"It never talks down to its audience but also doesn't sacrifice accessibility for pretension.\n\n"
+                        intro += f"The filmmakers have crafted something that works on multiple levels - it's thrilling, thought-provoking, and emotionally satisfying all at once."
                     text_parts.append(intro)
                     
-                    # 2. 장르 분석
+                    # 2. 태그라인
+                    if tagline:
+                        text_parts.append(f'\n\n📝 "{tagline}"\n')
+                    
+                    # 3. 장르 분석 (확장)
                     if genres:
+                        genre_text = f"\n\n📂 Genre: {genres}\n\n"
                         if style_idx == 0:
-                            genre_text = f"\n\n📂 장르: {genres}\n\n"
-                            genre_text += f"{genres} 장르인데, 이 조합이 진짜 잘 어울려. "
-                            genre_text += f"보통 이런 장르 영화들 많이 봤잖아? 근데 이건 좀 달라. "
-                            genre_text += f"클리셰에서 벗어나면서도 장르의 매력은 제대로 살렸어."
+                            genre_text += f"As a {genres} film, '{title}' hits all the right notes while bringing something fresh to the table. "
+                            genre_text += f"The genre elements are used skillfully to enhance the story rather than define it.\n\n"
+                            genre_text += f"What I appreciate most is how the film respects genre conventions while also subverting expectations at key moments. "
+                            genre_text += f"This keeps the viewing experience exciting and unpredictable.\n\n"
+                            genre_text += f"Fans of {genres.split(',')[0].strip()} will find plenty to love here, but the film's appeal extends far beyond genre enthusiasts. "
+                            genre_text += f"It's accessible to anyone who appreciates good storytelling."
                         elif style_idx == 1:
-                            genre_text = f"\n\n📂 장르: {genres}\n\n"
-                            genre_text += f"장르가 {genres}거든. 근데 딱 그 장르 느낌만 있는 게 아니라 여러 가지가 섞여있어. "
-                            genre_text += f"그래서 더 신선하게 느껴졌어. 예상을 자꾸 빗나가거든."
+                            genre_text += f"The {genres} combination might seem unusual at first, but it works beautifully in this film. "
+                            genre_text += f"The different genre elements complement each other perfectly, creating something unique.\n\n"
+                            genre_text += f"If you're a fan of genre-bending cinema, this is right up your alley. "
+                            genre_text += f"The film takes risks with its genre mixing and they all pay off handsomely.\n\n"
+                            genre_text += f"Even if you don't typically enjoy {genres.split(',')[0].strip()} movies, give this one a chance. It might change your mind about the genre entirely."
                         else:
-                            genre_text = f"\n\n📂 장르: {genres}\n\n"
-                            genre_text += f"{genres} 좋아하면 이거 무조건 봐. 기대 이상일 거야. "
-                            genre_text += f"이 장르 영화 많이 봤는데 손에 꼽을 정도로 잘 만들었어."
+                            genre_text += f"Don't let the {genres} label fool you - this film transcends easy categorization. "
+                            genre_text += f"Yes, it has all the hallmarks of its genre, but it's so much more than the sum of its parts.\n\n"
+                            genre_text += f"The filmmakers understand what makes the {genres.split(',')[0].strip()} genre work, and they've used that knowledge to craft something memorable. "
+                            genre_text += f"Every genre element serves the larger story being told.\n\n"
+                            genre_text += f"This is the kind of film that will make you appreciate the genre in new ways."
                         text_parts.append(genre_text)
                     
-                    # 3. 줄거리
+                    # 4. 줄거리 (확장)
                     if overview:
+                        plot_text = f"\n\n📖 Synopsis\n\n{overview}\n\n"
                         if style_idx == 0:
-                            plot_text = f"\n\n📖 줄거리\n\n{overview}\n\n"
-                            plot_text += f"스포 없이 말하면 이 정도야. 더 알고 싶으면 직접 봐! "
-                            plot_text += f"근데 진짜 예상 못한 전개가 있어서 미리 알면 재미 반감될 수도 있어."
+                            plot_text += f"The premise might sound familiar on paper, but the execution is anything but ordinary. "
+                            plot_text += f"The story unfolds in surprising ways, keeping you engaged from start to finish.\n\n"
+                            plot_text += f"Without giving away too much, I can say that the plot has several twists that genuinely caught me off guard. "
+                            plot_text += f"But these aren't cheap surprises - they're earned through careful storytelling and character development.\n\n"
+                            plot_text += f"The narrative structure is particularly impressive. The way information is revealed keeps you invested in unraveling the mystery alongside the characters."
                         elif style_idx == 1:
-                            plot_text = f"\n\n📖 줄거리\n\n{overview}\n\n"
-                            plot_text += f"대충 이런 내용인데, 반전이 있어서 더 말 못해. "
-                            plot_text += f"궁금하면 직접 봐. 후회 안 할 거야."
+                            plot_text += f"I won't spoil anything for you, but trust me when I say this story goes places you won't expect. "
+                            plot_text += f"The writers have crafted a narrative that respects your intelligence while still delivering entertainment.\n\n"
+                            plot_text += f"What I love about the story is how every element connects. There are no wasted scenes, no unnecessary subplots. "
+                            plot_text += f"Everything serves the larger narrative in meaningful ways.\n\n"
+                            plot_text += f"By the time you reach the ending, you'll want to watch it again immediately to catch all the details you missed."
                         else:
-                            plot_text = f"\n\n📖 줄거리\n\n{overview}\n\n"
-                            plot_text += f"여기까지만 말할게. 나머지는 직접 확인해봐. "
-                            plot_text += f"스포당하면 진짜 아깝거든."
+                            plot_text += f"The story manages to be both original and satisfying, which is rare in today's cinema landscape. "
+                            plot_text += f"It doesn't rely on shock value or gimmicks - just solid, honest storytelling.\n\n"
+                            plot_text += f"I was genuinely invested in the characters and their journey. The stakes feel real, and the emotional beats land perfectly. "
+                            plot_text += f"This is storytelling done right.\n\n"
+                            plot_text += f"If you're tired of predictable plots and formulaic narratives, this film is exactly what you need."
                         text_parts.append(plot_text)
                     
-                    # 4. 감독
+                    # 5. 감독 분석 (확장)
                     if director:
+                        dir_text = f"\n\n🎥 Director: {director}\n\n"
                         if style_idx == 0:
-                            dir_text = f"\n\n🎥 감독: {director}\n\n"
-                            dir_text += f"{director} 감독 작품이야. 이 감독 스타일 좋아하면 이것도 좋아할 거야. "
-                            dir_text += f"영상미가 진짜 예술이거든. 한 장면 한 장면이 다 그림 같아."
+                            dir_text += f"Under {director}'s direction, every frame feels intentional and meaningful. "
+                            dir_text += f"This is a director who understands visual storytelling at its deepest level.\n\n"
+                            dir_text += f"The directorial choices throughout the film are consistently excellent. From the camera angles to the editing rhythm, "
+                            dir_text += f"everything contributes to the overall impact of the story.\n\n"
+                            dir_text += f"{director} has created something that will be studied and discussed for years to come. "
+                            dir_text += f"This is filmmaking at its finest.\n\n"
+                            dir_text += f"If you've enjoyed {director}'s previous work, this film will not disappoint. "
+                            dir_text += f"And if you're new to their filmography, this is an excellent place to start."
                         elif style_idx == 1:
-                            dir_text = f"\n\n🎥 감독: {director}\n\n"
-                            dir_text += f"감독이 {director}인데, 연출력이 진짜 좋아. "
-                            dir_text += f"긴장감 조절을 기가 막히게 해. 심장이 쫄깃해지는 순간이 많아."
+                            dir_text += f"{director} proves once again why they're one of the most talented directors working today. "
+                            dir_text += f"The vision and execution are both impeccable.\n\n"
+                            dir_text += f"What strikes me most about the direction is the confidence. "
+                            dir_text += f"Every creative decision feels bold but also completely right for the story being told.\n\n"
+                            dir_text += f"The way {director} handles the more challenging scenes is particularly impressive. "
+                            dir_text += f"Nothing feels gratuitous or unnecessary - everything serves the narrative.\n\n"
+                            dir_text += f"I'm now committed to watching everything else {director} has made. This level of craft demands attention."
                         else:
-                            dir_text = f"\n\n🎥 감독: {director}\n\n"
-                            dir_text += f"{director} 감독 영화 처음 봤는데 완전 팬 됐어. "
-                            dir_text += f"다른 작품도 찾아봐야겠어. 이 정도 퀄리티면 다른 것도 기대돼."
+                            dir_text += f"I wasn't familiar with {director}'s work before this film, but now I'm a committed fan. "
+                            dir_text += f"The direction here is simply outstanding.\n\n"
+                            dir_text += f"Every scene is staged perfectly, every transition is smooth, and the overall flow of the film is seamless. "
+                            dir_text += f"This is the work of a true artist.\n\n"
+                            dir_text += f"{director} understands that great direction is often invisible - it serves the story without drawing attention to itself. "
+                            dir_text += f"That subtlety is what elevates this film.\n\n"
+                            dir_text += f"I can't wait to see what {director} does next. If it's anything like this, we're in for a treat."
                         text_parts.append(dir_text)
                     
-                    # 5. 출연진
+                    # 6. 출연진 (확장)
                     if cast:
                         actors = [a.strip() for a in cast.split(",")]
                         first_actor = actors[0] if actors else ""
+                        second_actor = actors[1] if len(actors) > 1 else ""
                         
+                        cast_text = f"\n\n⭐ Cast: {cast}\n\n"
                         if style_idx == 0:
-                            cast_text = f"\n\n⭐ 출연: {cast}\n\n"
-                            cast_text += f"캐스팅이 진짜 좋아. 연기력 하나는 다들 인정이지. "
+                            cast_text += f"The ensemble cast delivers performances that elevate the material to new heights. "
+                            cast_text += f"Every actor seems perfectly suited to their role.\n\n"
                             if first_actor:
-                                cast_text += f"특히 {first_actor} 연기가 미쳤어. 완전 몰입됐거든."
+                                cast_text += f"{first_actor} is absolutely phenomenal in the lead role. "
+                                cast_text += f"This is a career-defining performance that showcases incredible range and emotional depth.\n\n"
+                            if second_actor:
+                                cast_text += f"{second_actor} provides excellent support, bringing nuance and complexity to their character. "
+                                cast_text += f"The chemistry between the leads is electric.\n\n"
+                            cast_text += f"Even the smaller roles are filled with talented performers who make every scene count. "
+                            cast_text += f"There's not a weak link in the entire cast."
                         elif style_idx == 1:
-                            cast_text = f"\n\n⭐ 출연: {cast}\n\n"
-                            cast_text += f"이 배우들 조합 보고 바로 봐야겠다 싶었어. 케미가 미쳤거든. "
+                            cast_text += f"Let's talk about these performances, because they deserve special recognition. "
+                            cast_text += f"Every actor brings their A-game to this film.\n\n"
                             if first_actor:
-                                cast_text += f"{first_actor}는 말할 것도 없고, 조연들도 다 찢었어."
+                                cast_text += f"{first_actor} absolutely kills it. I've always been a fan, but this performance took it to another level. "
+                                cast_text += f"The emotional range on display is remarkable.\n\n"
+                            if second_actor:
+                                cast_text += f"And don't sleep on {second_actor} - they nearly steal the show with some unforgettable scenes. "
+                                cast_text += f"The supporting cast really elevates the entire production.\n\n"
+                            cast_text += f"The casting director deserves major credit. Every choice is perfect."
                         else:
-                            cast_text = f"\n\n⭐ 출연: {cast}\n\n"
-                            cast_text += f"출연진 보면 알겠지만 연기 걱정은 안 해도 돼. 다들 찢었어. "
+                            cast_text += f"The cast is one of the strongest elements of this film. "
+                            cast_text += f"These are actors at the top of their game, fully committed to their roles.\n\n"
                             if first_actor:
-                                cast_text += f"{first_actor} 팬이면 필수 시청이야. 커리어 최고 연기라고 봐도 돼."
+                                cast_text += f"I've seen {first_actor} in many films, but this might be my favorite performance. "
+                                cast_text += f"There's a vulnerability and authenticity that really resonates.\n\n"
+                            if second_actor:
+                                cast_text += f"{second_actor} deserves equal praise. Their scenes are some of the most memorable in the film. "
+                                cast_text += f"The interplay between the leads is consistently compelling.\n\n"
+                            cast_text += f"When the acting is this good, it makes everything else work better too."
                         text_parts.append(cast_text)
                     
-                    # 6. 평점
+                    # 7. 기술적 분석 (새로 추가)
+                    tech_text = "\n\n🎞 Technical Excellence\n\n"
+                    if style_idx == 0:
+                        tech_text += f"The technical aspects of '{title}' are nothing short of impressive. "
+                        tech_text += f"From cinematography to sound design, every element has been crafted with care.\n\n"
+                        tech_text += f"The visual composition is stunning. Every shot could be framed and hung on a wall. "
+                        tech_text += f"The use of color and light adds layers of meaning to the narrative.\n\n"
+                        tech_text += f"The sound design deserves special mention. It creates an immersive atmosphere that pulls you deeper into the story. "
+                        tech_text += f"When combined with the score, the audio experience is truly exceptional."
+                    elif style_idx == 1:
+                        tech_text += f"Technically, this film is a masterclass in filmmaking. "
+                        tech_text += f"Every department has clearly brought their best work to this project.\n\n"
+                        tech_text += f"The cinematography alone is worth the price of admission. "
+                        tech_text += f"There are shots in this film that will stick with you for days.\n\n"
+                        tech_text += f"And the score! The music enhances every emotional beat perfectly without ever becoming overbearing. "
+                        tech_text += f"It's the kind of soundtrack you'll want to listen to on its own."
+                    else:
+                        tech_text += f"On a technical level, '{title}' excels in every category. "
+                        tech_text += f"This is a film made by people who truly understand their craft.\n\n"
+                        tech_text += f"The editing is particularly impressive. The rhythm of the film feels organic, "
+                        tech_text += f"building tension and releasing it at exactly the right moments.\n\n"
+                        tech_text += f"Production design creates a world that feels lived-in and authentic. "
+                        tech_text += f"These details might go unnoticed consciously, but they contribute enormously to the overall experience."
+                    text_parts.append(tech_text)
+                    
+                    # 8. 평점
                     if rating:
+                        rate_text = f"\n\n📊 Rating: {rating}/10\n\n"
                         if style_idx == 0:
-                            rate_text = f"\n\n📊 평점: {rating}/10\n\n"
-                            rate_text += f"이 정도 점수면 볼 만하지 않아? 나도 비슷하게 줄 것 같아. "
+                            rate_text += f"The {rating}/10 rating is well-deserved. This film earns every point through excellent filmmaking. "
                             if rating >= 8:
-                                rate_text += f"8점 이상이면 거의 명작급이거든."
+                                rate_text += f"Scores above 8 are rare for a reason - they represent truly exceptional work.\n\n"
+                            rate_text += f"Personally, I might even rate it slightly higher. It's one of those films that stays with you."
                         elif style_idx == 1:
-                            rate_text = f"\n\n📊 평점: {rating}/10\n\n"
-                            rate_text += f"평점 {rating}점인데 충분히 그럴 만해. "
-                            rate_text += f"개인적으론 더 줘도 된다고 생각해."
+                            rate_text += f"A {rating}/10 seems about right, though I'd argue it deserves even higher. "
+                            rate_text += f"This is the kind of film that grows on you with each viewing.\n\n"
+                            rate_text += f"Don't let ratings alone guide you though - this is a film that needs to be experienced firsthand."
                         else:
-                            rate_text = f"\n\n📊 평점: {rating}/10\n\n"
-                            rate_text += f"{rating}점? 좀 낮게 준 것 같은데. 나는 더 높게 줄 듯. "
-                            rate_text += f"취향 타는 영화가 아니라서 대부분 재밌게 볼 거야."
+                            rate_text += f"With a {rating}/10 rating, '{title}' stands among the best in its genre. "
+                            rate_text += f"The consensus is clear: this is quality filmmaking.\n\n"
+                            rate_text += f"I find myself agreeing with the critical response. This is a film that deserves recognition."
                         text_parts.append(rate_text)
                     
-                    # 7. 런타임
+                    # 9. 런타임
                     if runtime:
-                        if style_idx == 0:
-                            text_parts.append(f"\n\n⏱ 러닝타임: {runtime}\n\n이 정도 길이인데 지루할 틈이 없어. 체감상 더 짧게 느껴져.")
-                        elif style_idx == 1:
-                            text_parts.append(f"\n\n⏱ 러닝타임: {runtime}\n\n시간 가는 줄 모르고 봤어. 엔딩 크레딧 뜨는데 벌써? 싶더라.")
-                        else:
-                            text_parts.append(f"\n\n⏱ 러닝타임: {runtime}\n\n길이 보고 좀 걱정했는데 괜한 걱정이었어. 몰입도가 장난 아니거든.")
+                        text_parts.append(f"\n\n⏱ Runtime: {runtime}\n\nThe pacing is perfect. Despite the runtime, there's never a dull moment. Time flies when you're this engaged.")
                     
-                    # 8. 예산/흥행
+                    # 10. 흥행
                     if budget > 0 or revenue > 0:
-                        box_text = "\n\n💰 흥행\n\n"
+                        box_text = "\n\n💰 Box Office\n\n"
                         if budget > 0:
-                            box_text += f"제작비 ${budget/1000000:.0f}M인데 "
+                            box_text += f"With a budget of ${budget/1000000:.0f}M, "
                         if revenue > 0:
-                            box_text += f"전 세계에서 ${revenue/1000000:.0f}M 벌었어. "
+                            box_text += f"the film earned ${revenue/1000000:.0f}M worldwide. "
                             if budget > 0 and revenue > budget * 2:
-                                box_text += f"대박 난 거지. 투자 대비 엄청난 성과야."
-                            else:
-                                box_text += f"꽤 잘한 편이야."
+                                box_text += f"That's an impressive return that proves quality filmmaking can also be commercially successful."
                         text_parts.append(box_text)
                     
-                    # 9. 개인 리뷰 (Reddit/Letterboxd)
+                    # 11. 개인 리뷰
                     try:
                         personal_reviews = get_mixed_reviews(
                             title=title_original if title_original else title,
@@ -1096,34 +1160,36 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                         )
                         
                         if personal_reviews:
-                            review_text = "\n\n💬 다른 사람들 반응\n\n"
-                            review_text += "해외 팬들은 이렇게 말하더라:\n\n"
-                            
+                            review_text = "\n\n💬 What Viewers Are Saying\n\n"
                             for review in personal_reviews:
                                 source = review.get("source", "")
-                                text = review.get("text", "")[:300]
+                                text = review.get("text", "")[:400]
                                 text = re.sub(r'\s+', ' ', text).strip()
                                 if text:
                                     review_text += f'"{text}..."\n— {source}\n\n'
-                            
                             text_parts.append(review_text)
                     except Exception as e:
-                        logger.debug(f"Personal reviews fetch failed: {e}")
+                        logger.debug(f"Personal reviews failed: {e}")
                     
-                    # 10. 트레일러
+                    # 12. 트레일러
                     if trailer_url:
-                        text_parts.append(f"\n\n🎬 트레일러\n\n궁금하면 예고편 먼저 봐봐: {trailer_url}\n\n")
+                        text_parts.append(f"\n\n🎬 Trailer\n\nWatch the trailer here: {trailer_url}")
                     
-                    # 11. 최종 평가
+                    # 13. 최종 평가 (확장)
+                    verdict = f"\n\n🎯 Final Verdict\n\n"
                     if style_idx == 0:
-                        verdict = f"\n\n🎯 총평\n\n'{title}' 강추야. 시간 나면 꼭 봐봐. 후회 안 할 거야! "
-                        verdict += f"주말에 뭐 볼지 고민되면 이거 틀어. 만족할 거야."
+                        verdict += f"'{title}' is a must-watch. It's rare to find a film that excels in every department, but this one does. "
+                        verdict += f"Whether you're a casual viewer or a dedicated cinephile, there's something here for you.\n\n"
+                        verdict += f"I highly recommend watching this as soon as possible. It's the kind of experience that deserves to be shared and discussed. "
+                        verdict += f"You won't regret the time spent with this remarkable film."
                     elif style_idx == 1:
-                        verdict = f"\n\n🎯 총평\n\n결론은 무조건 봐. '{title}' 안 보면 손해야. 믿고 봐도 돼! "
-                        verdict += f"보고 나서 나한테 고맙다고 할 걸?"
+                        verdict += f"Bottom line: watch '{title}'. Watch it now. Watch it twice. It's that good.\n\n"
+                        verdict += f"This is the kind of film that reminds you why you love movies in the first place. "
+                        verdict += f"Don't let it pass you by - add it to your watchlist immediately."
                     else:
-                        verdict = f"\n\n🎯 총평\n\n'{title}', 이거 진짜 괜찮아. 기대해도 좋아. "
-                        verdict += f"다 보고 나면 주변에 추천하고 싶어질 거야. 나처럼!"
+                        verdict += f"'{title}' gets my highest recommendation. It's one of those rare films that lives up to the hype and then some.\n\n"
+                        verdict += f"If you only watch one film this month, make it this one. You'll thank me later. "
+                        verdict += f"Trust me on this - it's worth every minute of your time."
                     text_parts.append(verdict)
                     
                     full_text = "\n".join(text_parts)
@@ -1134,7 +1200,6 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                         if img and str(img).startswith("http") and img not in images:
                             images.append(img)
                     
-                    # 기사 데이터 생성
                     article_data = {
                         "url": details.get("tmdb_url", "") or f"https://www.themoviedb.org/movie/{movie.get('id')}",
                         "title": f"{title} ({year})" if year else title,
@@ -1165,7 +1230,8 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
             logger.warning(f"TMDB fetch failed: {e}")
             import traceback
             traceback.print_exc()
-    # ===== 2. 음악 주제 - YouTube (3개, 각각 다른 스타일) =====
+            
+    # ===== 2. 음악 주제 - YouTube (3개, 내용 3배) =====
     if "music" in topic_key or "song" in topic_key:
         logger.info(f"[{topic}] Trying YouTube music fetch...")
         
@@ -1175,7 +1241,7 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
             total_tracks = get_track_count()
             logger.info(f"[{topic}] Total tracks in playlist: {total_tracks}")
             
-            tracks = get_random_tracks(6)  # 6개 가져와서 3개 선택
+            tracks = get_random_tracks(6)
             logger.info(f"[{topic}] Got {len(tracks)} random tracks")
             
             if tracks:
@@ -1195,123 +1261,200 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                     tags = details.get("tags", [])
                     thumbnail = details.get("thumbnail") or track.get("thumbnail")
                     duration = details.get("duration", "")
+                    published_at = details.get("published_at", "")
                     
                     if not artist and channel:
                         artist = channel.replace(" - Topic", "").strip()
                     
-                    # ===== 스타일 인덱스 (각 곡마다 다르게) =====
                     style_idx = i % 3
-                    
                     text_parts = []
                     
-                    # 1. 인트로 (스타일별로 다르게)
-                    if style_idx == 0:
-                        intro = f"🎵 {artist} - {song_title}\n\n" if artist else f"🎵 {song_title}\n\n"
-                        intro += f"오늘 소개할 곡은 "
-                        if artist:
-                            intro += f"{artist}의 '{song_title}'야. "
-                        else:
-                            intro += f"'{song_title}'야. "
-                        intro += f"이 곡 진짜 좋거든. 처음 듣자마자 반했어.\n\n"
-                        intro += f"요즘 이 노래만 계속 듣고 있어. 질리지가 않아. "
-                        intro += f"출퇴근길에도 듣고, 운동할 때도 듣고, 샤워할 때도 듣고..."
-                        
-                    elif style_idx == 1:
-                        intro = f"🎵 {artist} - {song_title}\n\n" if artist else f"🎵 {song_title}\n\n"
-                        if artist:
-                            intro += f"'{song_title}' 들어봤어? {artist} 노래인데 진짜 명곡이야. "
-                        else:
-                            intro += f"'{song_title}' 들어봤어? 진짜 명곡이야. "
-                        intro += f"안 들어봤으면 지금 당장 들어봐.\n\n"
-                        intro += f"처음엔 그냥 그런가 싶었는데, 듣다 보니까 중독돼. "
-                        intro += f"후렴구가 머리에서 안 떠나."
-                        
+                    # 1. 인트로 (확장)
+                    if artist:
+                        intro = f"🎵 {artist} - {song_title}\n\n"
                     else:
-                        intro = f"🎵 {artist} - {song_title}\n\n" if artist else f"🎵 {song_title}\n\n"
-                        intro += f"이번에 추천할 노래는 "
-                        if artist:
-                            intro += f"{artist}의 '{song_title}'야. "
-                        else:
-                            intro += f"'{song_title}'야. "
-                        intro += f"친구가 추천해줬는데 완전 취향 저격이더라.\n\n"
-                        intro += f"요즘 플레이리스트 1번 곡이야. 아침에 일어나면 제일 먼저 틀어."
+                        intro = f"🎵 {song_title}\n\n"
                     
+                    if style_idx == 0:
+                        intro += f"Today we're featuring an incredible track that deserves your attention. "
+                        if artist:
+                            intro += f"'{song_title}' by {artist} is the kind of song that grabs you from the first note and doesn't let go.\n\n"
+                        else:
+                            intro += f"'{song_title}' is the kind of song that grabs you from the first note and doesn't let go.\n\n"
+                        intro += f"I discovered this track recently and it's been on repeat ever since. "
+                        intro += f"There's something magical about the way the melody flows, the way the production builds, and the emotional resonance it creates.\n\n"
+                        intro += f"This isn't just background music - it's an experience. Every listen reveals new details, new layers that you might have missed before. "
+                        intro += f"It's the kind of song that becomes the soundtrack to important moments in your life."
+                    elif style_idx == 1:
+                        if artist:
+                            intro += f"Have you heard '{song_title}' yet? If not, you're missing out on one of {artist}'s best tracks. "
+                        else:
+                            intro += f"Have you heard '{song_title}' yet? If not, you're seriously missing out. "
+                        intro += f"This song has been getting a lot of attention lately, and for good reason.\n\n"
+                        intro += f"From the opening seconds, you know you're in for something special. "
+                        intro += f"The production is crisp, the melody is infectious, and the overall vibe is absolutely perfect.\n\n"
+                        intro += f"I've played this track more times than I can count, and somehow it never gets old. "
+                        intro += f"That's the mark of a truly great song - it stays fresh no matter how many times you hear it."
+                    else:
+                        intro += f"Let me introduce you to a track that's been absolutely dominating my playlist: "
+                        if artist:
+                            intro += f"'{song_title}' by {artist}.\n\n"
+                        else:
+                            intro += f"'{song_title}'.\n\n"
+                        intro += f"A friend recommended this to me and I was hooked immediately. "
+                        intro += f"You know that feeling when you discover a song that just fits perfectly? That's exactly what happened here.\n\n"
+                        intro += f"The more I listen to it, the more I appreciate its craftsmanship. "
+                        intro += f"Every element is carefully placed, every sound serves a purpose. This is music made with intention and skill."
                     text_parts.append(intro)
                     
-                    # 2. 아티스트 소개
+                    # 2. 아티스트 심층 분석 (확장)
                     if artist:
+                        artist_text = f"\n\n🎤 Artist: {artist}\n\n"
                         if style_idx == 0:
-                            artist_text = f"\n\n🎤 아티스트: {artist}\n\n"
-                            artist_text += f"{artist} 음악 좋아해? 나는 완전 팬이야. "
-                            artist_text += f"이 아티스트 특유의 감성이 있거든. 다른 곡들도 다 좋아."
+                            artist_text += f"{artist} has established themselves as a significant force in contemporary music. "
+                            artist_text += f"Their unique sound and artistic vision have earned them a dedicated following worldwide.\n\n"
+                            artist_text += f"What sets {artist} apart is their ability to blend different influences into something cohesive and fresh. "
+                            artist_text += f"You can hear elements of various genres, but the end result is unmistakably their own.\n\n"
+                            artist_text += f"Their discography is consistently excellent, with each release showing growth and evolution. "
+                            artist_text += f"If you enjoy this track, I highly recommend exploring their other work - you won't be disappointed.\n\n"
+                            artist_text += f"Beyond the music itself, {artist} brings a level of authenticity that resonates with listeners. "
+                            artist_text += f"In an era of manufactured pop, their genuine artistic vision is refreshing."
                         elif style_idx == 1:
-                            artist_text = f"\n\n🎤 아티스트: {artist}\n\n"
-                            artist_text += f"{artist}는 진짜 실력파야. 노래 하나하나가 다 명곡이거든. "
-                            artist_text += f"아직 잘 모르면 이번 기회에 알아가봐."
+                            artist_text += f"Let's talk about {artist} for a moment, because they deserve recognition. "
+                            artist_text += f"This is an artist who truly understands their craft.\n\n"
+                            artist_text += f"I've followed {artist}'s career for a while now, and this track represents some of their best work. "
+                            artist_text += f"The growth and refinement in their sound is evident - they keep getting better.\n\n"
+                            artist_text += f"What I love about {artist} is their consistency. "
+                            artist_text += f"You know that when you press play on one of their tracks, you're going to get quality.\n\n"
+                            artist_text += f"Their influence on contemporary music is significant, and I expect their impact will only grow."
                         else:
-                            artist_text = f"\n\n🎤 아티스트: {artist}\n\n"
-                            artist_text += f"{artist} 처음 알게 됐는데 왜 이제야 알았나 싶어. "
-                            artist_text += f"다른 곡들도 다 찾아듣는 중이야."
+                            artist_text += f"I'll admit, I wasn't familiar with {artist} before hearing this track. "
+                            artist_text += f"Now I'm wondering how I went so long without knowing their music.\n\n"
+                            artist_text += f"After diving into their catalog, I can say with confidence that this is an artist worth your time. "
+                            artist_text += f"The quality is consistent across their releases, and each song offers something unique.\n\n"
+                            artist_text += f"{artist} has a distinctive sound that's immediately recognizable. "
+                            artist_text += f"That kind of artistic identity is rare and valuable in today's music landscape.\n\n"
+                            artist_text += f"I'm now committed to following their career. Artists like this deserve support and attention."
                         text_parts.append(artist_text)
                     
-                    # 3. 곡 분석
+                    # 3. 곡 분석 (확장)
+                    song_text = f"\n\n🎼 Track Analysis: {song_title}\n\n"
                     if style_idx == 0:
-                        song_text = f"\n\n🎼 곡 분석\n\n"
-                        song_text += f"이 곡의 가장 큰 매력은 멜로디야. 한번 들으면 머리에서 안 떠나. "
-                        song_text += f"그리고 가사도 좋아. 공감 가는 부분이 많거든.\n\n"
-                        song_text += f"프로덕션도 깔끔해. 사운드 하나하나가 다 제자리에 있는 느낌이야."
+                        song_text += f"Let's break down what makes '{song_title}' such an exceptional track. "
+                        song_text += f"The song structure is perfectly crafted, building tension and releasing it at all the right moments.\n\n"
+                        song_text += f"The production quality is top-notch. Every element sits perfectly in the mix - "
+                        song_text += f"nothing is fighting for space, everything has its place. This is the work of skilled producers who understand their craft.\n\n"
+                        song_text += f"Melodically, the song is instantly memorable without being repetitive. "
+                        song_text += f"The hook catches you immediately, but the verses provide enough variation to keep things interesting.\n\n"
+                        song_text += f"The arrangement evolves throughout the track, keeping listeners engaged from beginning to end. "
+                        song_text += f"There are subtle details that reward repeated listens - you'll notice something new each time."
                     elif style_idx == 1:
-                        song_text = f"\n\n🎼 곡 분석\n\n"
-                        song_text += f"일단 비트가 좋아. 몸이 저절로 움직여. "
-                        song_text += f"보컬도 완전 내 스타일이고.\n\n"
-                        song_text += f"이어폰으로 들으면 더 좋아. 디테일이 살거든."
+                        song_text += f"From a musical standpoint, '{song_title}' hits all the right notes - literally and figuratively. "
+                        song_text += f"This is a masterclass in modern song construction.\n\n"
+                        song_text += f"The beat immediately grabs your attention. It's got that perfect balance of energy and groove "
+                        song_text += f"that makes you want to move while still being smooth enough to just vibe to.\n\n"
+                        song_text += f"The vocal performance is exceptional. There's emotion and technique in equal measure, "
+                        song_text += f"conveying the feeling of the song while also showcasing impressive skill.\n\n"
+                        song_text += f"I especially appreciate the bridge section - it's unexpected but works beautifully, "
+                        song_text += f"adding another dimension to an already strong track."
                     else:
-                        song_text = f"\n\n🎼 곡 분석\n\n"
-                        song_text += f"분위기가 진짜 좋아. 듣고 있으면 기분이 좋아져. "
-                        song_text += f"스트레스 받을 때 들으면 힐링 돼.\n\n"
-                        song_text += f"특히 후렴구가 킬링파트야. 여기서 소름 돋음."
+                        song_text += f"'{song_title}' demonstrates everything I love about well-crafted music. "
+                        song_text += f"It's accessible enough to enjoy casually, but complex enough to reward deeper listening.\n\n"
+                        song_text += f"The production choices are interesting without being distracting. "
+                        song_text += f"There are layers here that reveal themselves over time, keeping the track fresh.\n\n"
+                        song_text += f"The song's pacing is excellent. It knows when to push forward and when to pull back, "
+                        song_text += f"creating a dynamic listening experience that never feels monotonous.\n\n"
+                        song_text += f"Whether you're analyzing it closely or just letting it wash over you, the track works. "
+                        song_text += f"That versatility is the sign of truly great songwriting."
                     text_parts.append(song_text)
                     
-                    # 4. 조회수/좋아요
+                    # 4. 사운드 & 프로덕션 (새로 추가)
+                    sound_text = "\n\n🎚 Sound & Production\n\n"
+                    if style_idx == 0:
+                        sound_text += f"The sonic quality of this track is exceptional. "
+                        sound_text += f"Whether you're listening on high-end speakers or basic earbuds, it sounds great.\n\n"
+                        sound_text += f"The mix is clean and balanced, with each element occupying its own space. "
+                        sound_text += f"The low end is punchy without being overwhelming, and the highs are crisp without harshness.\n\n"
+                        sound_text += f"There are some really creative production choices throughout the track. "
+                        sound_text += f"Little details and textures add depth without cluttering the overall sound."
+                    elif style_idx == 1:
+                        sound_text += f"Let's appreciate the production on this track for a moment. "
+                        sound_text += f"This is the kind of quality that makes audiophiles happy.\n\n"
+                        sound_text += f"Every frequency has been carefully considered. The bass hits hard when it needs to, "
+                        sound_text += f"the mids are warm and present, and the highs sparkle without being fatiguing.\n\n"
+                        sound_text += f"For the best experience, I recommend listening with good headphones. "
+                        sound_text += f"You'll hear subtle details that really enhance the overall experience."
+                    else:
+                        sound_text += f"The production value on '{song_title}' is immediately evident. "
+                        sound_text += f"This is a track that's been crafted with care and expertise.\n\n"
+                        sound_text += f"The sound design is creative and modern without feeling gimmicky. "
+                        sound_text += f"Everything serves the song rather than existing just to show off.\n\n"
+                        sound_text += f"I've listened on multiple systems and it translates well to all of them. "
+                        sound_text += f"That consistency is a testament to the quality of the mixing and mastering."
+                    text_parts.append(sound_text)
+                    
+                    # 5. 통계 (확장)
                     if view_count > 0 or like_count > 0:
-                        if style_idx == 0:
-                            stats_text = "\n\n📊 인기도\n\n"
-                            if view_count >= 1000000:
-                                stats_text += f"조회수 {view_count/1000000:.1f}M이야. 이 정도면 대박 난 거지. "
-                            elif view_count > 0:
-                                stats_text += f"조회수 {view_count:,}인데 점점 늘고 있어. "
-                            if like_count >= 1000:
-                                stats_text += f"좋아요도 {like_count/1000:.0f}K개. 다들 좋아하는 거 맞지?"
-                        elif style_idx == 1:
-                            stats_text = "\n\n📊 인기도\n\n"
-                            if view_count >= 1000000:
-                                stats_text += f"{view_count/1000000:.1f}M 조회수? 괜히 이렇게 된 게 아니야. "
-                            elif view_count > 0:
-                                stats_text += f"조회수 {view_count:,}. 아직 숨은 명곡인 듯. "
-                            stats_text += f"듣고 나면 왜 인기 있는지 알 거야."
-                        else:
-                            stats_text = "\n\n📊 인기도\n\n"
-                            if view_count >= 1000000:
-                                stats_text += f"조회수 {view_count/1000000:.1f}M 돌파했어. 역시 명곡은 다르네. "
-                            elif view_count > 0:
-                                stats_text += f"아직 {view_count:,} 조회수인데 더 뜰 거야. 두고 봐. "
-                            stats_text += f"나도 이 숫자에 기여했지 ㅋㅋ"
+                        stats_text = "\n\n📊 Popularity & Reception\n\n"
+                        if view_count >= 1000000:
+                            stats_text += f"With over {view_count/1000000:.1f} million views, this track has clearly resonated with a massive audience. "
+                            stats_text += f"Numbers like these don't happen by accident - they reflect genuine quality and appeal.\n\n"
+                        elif view_count > 0:
+                            stats_text += f"Currently sitting at {view_count:,} views and growing steadily. "
+                            stats_text += f"This might still be a hidden gem, but word is spreading.\n\n"
+                        if like_count >= 1000:
+                            stats_text += f"The track has accumulated {like_count/1000:.0f}K likes, showing strong listener approval. "
+                            stats_text += f"That like-to-view ratio is impressive and indicates genuine appreciation.\n\n"
+                        stats_text += f"The engagement on this track speaks for itself. "
+                        stats_text += f"When people discover it, they tend to love it."
                         text_parts.append(stats_text)
                     
-                    # 5. 장르/태그
+                    # 6. 장르 & 태그 (확장)
                     if tags:
+                        tag_text = f"\n\n🏷 Genre & Style: {', '.join(tags[:6])}\n\n"
                         if style_idx == 0:
-                            tag_text = f"\n\n🏷 장르: {', '.join(tags[:5])}\n\n"
-                            tag_text += f"이런 장르 좋아하면 무조건 좋아할 거야. 취향 저격임."
+                            tag_text += f"The genre blend here is particularly effective. "
+                            tag_text += f"You can hear various influences, but they're woven together seamlessly.\n\n"
+                            tag_text += f"If you're a fan of any of these styles, this track will feel both familiar and fresh. "
+                            tag_text += f"It respects genre conventions while also pushing boundaries."
                         elif style_idx == 1:
-                            tag_text = f"\n\n🏷 장르: {', '.join(tags[:5])}\n\n"
-                            tag_text += f"장르 보면 대충 감 오지? 기대해도 좋아."
+                            tag_text += f"Don't let genre labels limit your expectations. "
+                            tag_text += f"While this track fits these categories, it transcends easy classification.\n\n"
+                            tag_text += f"The beauty of this song is how it draws from multiple influences "
+                            tag_text += f"to create something that feels genuinely new."
                         else:
-                            tag_text = f"\n\n🏷 장르: {', '.join(tags[:5])}\n\n"
-                            tag_text += f"이 장르 잘 안 듣는데 이건 좋더라. 장르 불문 명곡이야."
+                            tag_text += f"These tags give you a sense of what to expect, but the track is more than the sum of its influences. "
+                            tag_text += f"It's the kind of song that appeals to listeners across different genre preferences.\n\n"
+                            tag_text += f"Even if some of these genres aren't typically your thing, give it a chance. "
+                            tag_text += f"Good music transcends genre boundaries."
                         text_parts.append(tag_text)
                     
-                    # 6. 개인 리뷰 (Reddit/RYM)
+                    # 7. 청취 경험 (확장)
+                    listen_text = "\n\n🎧 Listening Experience\n\n"
+                    if style_idx == 0:
+                        listen_text += f"This track works in so many contexts. It's perfect for focused listening sessions, "
+                        listen_text += f"but it also works great as background music when you need something uplifting.\n\n"
+                        listen_text += f"I've found it's especially good for: commuting, working out, creative work, and relaxing at home. "
+                        listen_text += f"The versatility is one of its strengths.\n\n"
+                        listen_text += f"For the optimal experience, I recommend listening with good headphones at moderate volume. "
+                        listen_text += f"This allows you to appreciate all the nuances in the production."
+                    elif style_idx == 1:
+                        listen_text += f"There's something about this track that improves any moment. "
+                        listen_text += f"Morning coffee? Better with this song. Evening drive? Absolutely.\n\n"
+                        listen_text += f"I've tested it in various situations and it consistently delivers. "
+                        listen_text += f"It's energizing without being aggressive, chill without being boring.\n\n"
+                        listen_text += f"Turn it up, put on your best headphones, and really listen. "
+                        listen_text += f"You'll discover new favorite moments with each play."
+                    else:
+                        listen_text += f"I keep coming back to this track in different moods and situations, "
+                        listen_text += f"and it always fits perfectly. That adaptability is rare.\n\n"
+                        listen_text += f"It's become part of my daily playlist. "
+                        listen_text += f"Whether I'm starting the day or winding down, it works.\n\n"
+                        listen_text += f"Pro tip: late night listening hits different. "
+                        listen_text += f"There's something about the atmosphere that makes it even more impactful."
+                    text_parts.append(listen_text)
+                    
+                    # 8. 개인 리뷰 (Reddit/RYM)
                     try:
                         personal_reviews = get_mixed_reviews(
                             title=song_title,
@@ -1321,54 +1464,59 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                         )
                         
                         if personal_reviews:
-                            review_text = "\n\n💬 다른 사람들 반응\n\n"
-                            review_text += "해외 팬들 반응 보니까:\n\n"
-                            
+                            review_text = "\n\n💬 What Listeners Are Saying\n\n"
                             for review in personal_reviews:
                                 source = review.get("source", "")
                                 subreddit = review.get("subreddit", "")
-                                text = review.get("text", "")[:300]
+                                text = review.get("text", "")[:400]
                                 text = re.sub(r'\s+', ' ', text).strip()
-                                
                                 source_label = f"{source} ({subreddit})" if subreddit else source
                                 if text:
                                     review_text += f'"{text}..."\n— {source_label}\n\n'
-                            
                             text_parts.append(review_text)
                     except Exception as e:
-                        logger.debug(f"Personal reviews fetch failed: {e}")
+                        logger.debug(f"Personal reviews failed: {e}")
                     
-                    # 7. 추천 상황
+                    # 9. 유사 추천 (새로 추가)
+                    similar_text = "\n\n🔀 If You Like This\n\n"
                     if style_idx == 0:
-                        situation = "\n\n🎧 이럴 때 들어봐\n\n"
-                        situation += f"출퇴근길에 듣기 좋아. 기분 전환됨. "
-                        situation += f"운동할 때도 추천. 텐션 올라가거든."
-                    elif style_idx == 1:
-                        situation = "\n\n🎧 이럴 때 들어봐\n\n"
-                        situation += f"밤에 혼자 있을 때 들으면 분위기 좋아. "
-                        situation += f"드라이브할 때도 최고야."
-                    else:
-                        situation = "\n\n🎧 이럴 때 들어봐\n\n"
-                        situation += f"공부하거나 작업할 때 틀어놔봐. 집중 잘 돼. "
-                        situation += f"카페에서 들으면 더 좋음."
-                    text_parts.append(situation)
-                    
-                    # 8. 최종 평가
-                    if style_idx == 0:
-                        verdict = f"\n\n🎯 총평\n\n"
+                        similar_text += f"If '{song_title}' resonates with you, you'll probably enjoy exploring similar artists and tracks. "
+                        similar_text += f"The genre and style open up a whole world of great music to discover.\n\n"
                         if artist:
-                            verdict += f"'{song_title}' 강추야. {artist} 팬 아니어도 좋아할 거야. "
-                        else:
-                            verdict += f"'{song_title}' 강추야. "
-                        verdict += f"플레이리스트에 넣어둬. 후회 안 함!"
+                            similar_text += f"Start with more of {artist}'s catalog - there's plenty of quality material to explore."
                     elif style_idx == 1:
-                        verdict = f"\n\n🎯 총평\n\n"
-                        verdict += f"결론: 무조건 들어. '{song_title}' 안 들으면 손해야. "
-                        verdict += f"듣고 나서 나한테 고맙다고 할 걸?"
+                        similar_text += f"Once this track is in your rotation, you'll want more like it. "
+                        similar_text += f"The good news is there's a whole scene of artists making similarly excellent music.\n\n"
+                        if artist:
+                            similar_text += f"Check out {artist}'s other releases first, then branch out from there."
                     else:
-                        verdict = f"\n\n🎯 총평\n\n"
-                        verdict += f"'{song_title}', 이거 진짜 좋아. 믿고 들어봐. "
-                        verdict += f"주변에도 추천하고 다니는 중 ㅋㅋ"
+                        similar_text += f"This track serves as a great entry point into a broader musical landscape. "
+                        similar_text += f"Let it guide you to new artists and sounds.\n\n"
+                        if artist:
+                            similar_text += f"{artist}'s discography is a treasure trove waiting to be explored."
+                    text_parts.append(similar_text)
+                    
+                    # 10. 최종 평가 (확장)
+                    verdict = f"\n\n🎯 Final Verdict\n\n"
+                    if style_idx == 0:
+                        verdict += f"'{song_title}' earns my highest recommendation. "
+                        verdict += f"It's the kind of track that makes you fall in love with music all over again.\n\n"
+                        if artist:
+                            verdict += f"Whether you're already a {artist} fan or discovering them for the first time, this song delivers. "
+                        verdict += f"Add it to your playlist immediately - you won't regret it.\n\n"
+                        verdict += f"This is music that rewards attention and repeated listens. Give it the time it deserves."
+                    elif style_idx == 1:
+                        verdict += f"Bottom line: '{song_title}' is essential listening. "
+                        verdict += f"Don't skip this one - it's too good to miss.\n\n"
+                        verdict += f"I've shared this track with friends and the response has been universally positive. "
+                        verdict += f"That kind of across-the-board appeal says something about the quality.\n\n"
+                        verdict += f"Trust me on this one. Press play and let the music do the rest."
+                    else:
+                        verdict += f"'{song_title}' gets my full endorsement. "
+                        verdict += f"It's one of those rare tracks that lives up to the hype and then exceeds it.\n\n"
+                        verdict += f"I find myself recommending it constantly, and no one has been disappointed yet. "
+                        verdict += f"It's just that good.\n\n"
+                        verdict += f"Do yourself a favor and give it a listen. Your ears will thank you."
                     text_parts.append(verdict)
                     
                     full_text = "\n".join(text_parts)
