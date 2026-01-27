@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Daily Shorts Pipeline v3.0
-- 블로그 주제 연동
-- 주제별 스타일 프리셋
-- 멀티클립 Failover
-- 생동감 있는 영상
+Daily Shorts Pipeline v3.1
+- Failover 강화
+- 크레딧 부족 시 즉시 다음 서비스로
+- 클립 1개만 성공해도 실패 처리 → 다음 서비스
 """
 
 import os
@@ -19,7 +18,7 @@ import shutil
 import urllib.parse
 from pathlib import Path
 from datetime import datetime, timezone
-from typing import Dict, Any, List, Tuple
+from typing import Dict, Any, List, Tuple, Optional
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
@@ -249,6 +248,17 @@ STYLE_PRESETS = {
             "Achievement moment, growth charts suggested, confident future",
         ]
     },
+    "parenting": {
+        "style": "Warm family lifestyle commercial, nurturing moments",
+        "lighting": "soft natural home light, warm golden tones, cozy",
+        "camera": "gentle handheld, intimate family moments, authentic",
+        "mood": "loving, supportive, joyful family life",
+        "scenes": [
+            "Parent and child moment, product naturally integrated, warm home",
+            "Hands using product while caring for family, multitasking parent",
+            "Happy family scene, product as helpful companion, peaceful home",
+        ]
+    },
     # 기본값
     "default": {
         "style": "Authentic lifestyle commercial, real-life premium feel",
@@ -303,6 +313,66 @@ def send_telegram(message: str, success: bool = True, credits: dict = None) -> N
         _telegram_sent = True
     except Exception as e:
         print(f"[TELEGRAM] Error: {e}")
+
+
+# ============================================================
+# Credit Monitoring
+# ============================================================
+def check_luma_credits() -> Optional[float]:
+    """Luma 크레딧 잔액 확인"""
+    if not Config.LUMA_API_KEY:
+        return None
+    try:
+        r = requests.get(
+            "https://api.lumalabs.ai/dream-machine/v1/credits",
+            headers={"Authorization": f"Bearer {Config.LUMA_API_KEY}"},
+            timeout=10
+        )
+        if r.status_code == 200:
+            data = r.json()
+            balance = data.get("credit_balance", data.get("credits"))
+            if balance is not None:
+                log(f"[CREDITS] Luma: {balance:.2f} remaining")
+                return float(balance)
+    except Exception as e:
+        log(f"[CREDITS] Luma error: {e}")
+    return None
+
+
+def check_stability_credits() -> Optional[float]:
+    """Stability 크레딧 잔액 확인"""
+    if not Config.STABILITY_API_KEY:
+        return None
+    try:
+        r = requests.get(
+            "https://api.stability.ai/v1/user/balance",
+            headers={"Authorization": f"Bearer {Config.STABILITY_API_KEY}"},
+            timeout=10
+        )
+        if r.status_code == 200:
+            data = r.json()
+            balance = data.get("credits")
+            if balance is not None:
+                log(f"[CREDITS] Stability: {balance:.2f} remaining")
+                return float(balance)
+    except Exception as e:
+        log(f"[CREDITS] Stability error: {e}")
+    return None
+
+
+def check_all_credits() -> dict:
+    """모든 서비스 크레딧 체크"""
+    credits = {}
+    
+    luma = check_luma_credits()
+    if luma is not None:
+        credits["luma"] = round(luma, 2)
+    
+    stability = check_stability_credits()
+    if stability is not None:
+        credits["stability"] = round(stability, 2)
+    
+    return credits
 
 
 # ============================================================
@@ -374,14 +444,12 @@ def download_video(url: str, path: str, svc: str) -> bool:
 # Style Preset Helper
 # ============================================================
 def get_style_preset(topic: str) -> dict:
-    """주���에 맞는 스타일 프리셋 가져오기"""
+    """주제에 맞는 스타일 프리셋 가져오기"""
     topic_key = topic.lower().replace(" ", "-").replace("_", "-")
     
-    # 직접 매칭 시도
     if topic_key in STYLE_PRESETS:
         return STYLE_PRESETS[topic_key]
     
-    # 부분 매칭
     for key in STYLE_PRESETS:
         if key in topic_key or topic_key in key:
             return STYLE_PRESETS[key]
@@ -390,16 +458,26 @@ def get_style_preset(topic: str) -> dict:
 
 
 # ============================================================
-# Video Generation Clients
+# Video Generation Clients - Failover 강화
 # ============================================================
+
 class LumaClient:
+    """Luma AI - 크레딧 부족 시 즉시 False 반환"""
+    
     def __init__(self):
         self.key = Config.LUMA_API_KEY
         self.url = "https://api.lumalabs.ai/dream-machine/v1"
+        self.credits_exhausted = False  # 크레딧 소진 플래그
 
     def generate(self, prompt: str, out: str, product: dict = None) -> bool:
         if not self.key:
+            log("[LUMA] No API key")
             return False
+        
+        if self.credits_exhausted:
+            log("[LUMA] Credits already exhausted, skipping")
+            return False
+        
         log("[LUMA] Starting...")
         
         topic = product.get("blog_topic", "default") if product else "default"
@@ -408,7 +486,12 @@ class LumaClient:
         
         # 1차: 스토리 프롬프트로 시도
         story_prompt = self._build_story_prompt(prompt, preset)
-        if self._generate_single(story_prompt, out, "ray-2"):
+        result = self._generate_single(story_prompt, out, "ray-2")
+        
+        if result == "credits_exhausted":
+            return False
+        
+        if result == "success":
             duration = self._get_video_duration(out)
             if duration >= 8:
                 log(f"[LUMA] Story video success ({duration:.1f}s)")
@@ -419,7 +502,6 @@ class LumaClient:
         return self._generate_multi_clip(prompt, preset, product, out)
 
     def _build_story_prompt(self, base_prompt: str, preset: dict) -> str:
-        """주제별 스토리 프롬프트 생성"""
         return f"""{base_prompt}
 
 COMMERCIAL STYLE: {preset['style']}
@@ -436,14 +518,12 @@ Smooth transitions between scenes.
 NO TEXT. NO LOGOS. NO WORDS. Pure visual storytelling."""[:1000]
 
     def _generate_multi_clip(self, base_prompt: str, preset: dict, product: dict, out: str) -> bool:
-        """주제별 스타일로 멀티 클립 생성"""
         product_name = product.get("product_name", "product") if product else "product"
         
         log(f"[LUMA] Multi-clip mode ({preset['mood'][:20]}...)")
         
-        # 프리셋의 씬 설명 사용
         scene_prompts = []
-        for i, scene_desc in enumerate(preset["scenes"]):
+        for scene_desc in preset["scenes"]:
             prompt = f"""{scene_desc}
 Product: {product_name}.
 Style: {preset['style']}.
@@ -458,23 +538,26 @@ NO TEXT. NO LOGOS. NO WORDS. NO LETTERS. Pure visual only."""
             clip_path = f"/tmp/luma_clip_{i}.mp4"
             log(f"[LUMA] Generating clip {i+1}/{len(scene_prompts)}...")
             
-            if self._generate_single(scene_prompt, clip_path, "ray-flash-2"):
+            result = self._generate_single(scene_prompt, clip_path, "ray-flash-2")
+            
+            if result == "credits_exhausted":
+                log("[LUMA] Credits exhausted during multi-clip, stopping")
+                break
+            elif result == "success":
                 clips.append(clip_path)
             else:
                 log(f"[LUMA] Clip {i+1} failed")
         
+        # 최소 2개 클립 필요
         if len(clips) >= 2:
             return self._concat_clips(clips, out)
         
-        # 클립 1개라도 있으면 사용
-        if clips:
-            shutil.copy(clips[0], out)
-            return Path(out).stat().st_size > 50000
-        
+        # 클립 1개 이하면 실패 → Failover
+        log(f"[LUMA] Only {len(clips)} clip(s), not enough. Failover to next service.")
         return False
 
-    def _generate_single(self, prompt: str, out: str, model: str = "ray-2") -> bool:
-        """단일 영상 생성"""
+    def _generate_single(self, prompt: str, out: str, model: str = "ray-2") -> str:
+        """반환값: 'success', 'failed', 'credits_exhausted'"""
         try:
             log(f"[LUMA] Model: {model}")
             r = requests.post(
@@ -492,18 +575,25 @@ NO TEXT. NO LOGOS. NO WORDS. NO LETTERS. Pure visual only."""
             
             if r.status_code in [200, 201]:
                 gid = r.json().get("id")
-                if gid:
-                    return self._wait(gid, out)
-            elif r.status_code == 402:
-                log("[LUMA] Credits exhausted")
+                if gid and self._wait(gid, out):
+                    return "success"
+                return "failed"
+            elif r.status_code in [400, 402]:
+                error_text = r.text.lower()
+                if "insufficient credits" in error_text or "credit" in error_text:
+                    log("[LUMA] Credits exhausted!")
+                    self.credits_exhausted = True
+                    return "credits_exhausted"
+                log(f"[LUMA] Error: {r.text[:200]}")
+                return "failed"
             else:
                 log(f"[LUMA] Error: {r.text[:200]}")
+                return "failed"
         except Exception as e:
             log(f"[LUMA] {e}")
-        return False
+            return "failed"
 
     def _concat_clips(self, clips: list, out: str) -> bool:
-        """FFmpeg로 클립 합치기"""
         try:
             log(f"[LUMA] Concatenating {len(clips)} clips...")
             
@@ -533,7 +623,6 @@ NO TEXT. NO LOGOS. NO WORDS. NO LETTERS. Pure visual only."""
         return False
 
     def _get_video_duration(self, path: str) -> float:
-        """영상 길이 확인"""
         try:
             cmd = [
                 "ffprobe", "-v", "error",
@@ -547,7 +636,6 @@ NO TEXT. NO LOGOS. NO WORDS. NO LETTERS. Pure visual only."""
             return 5.0
 
     def _wait(self, gid: str, out: str) -> bool:
-        """생성 완료 대기"""
         start = time.time()
         while time.time() - start < 600:
             try:
@@ -564,22 +652,31 @@ NO TEXT. NO LOGOS. NO WORDS. NO LETTERS. Pure visual only."""
                         if url:
                             return download_video(url, out, "LUMA")
                     if state == "failed":
-                        log(f"[LUMA] Failed: {data.get('failure_reason', 'unknown')}")
+                        reason = data.get("failure_reason", "unknown")
+                        log(f"[LUMA] Failed: {reason}")
+                        if "credit" in reason.lower():
+                            self.credits_exhausted = True
                         return False
             except:
                 pass
             time.sleep(10)
         return False
 
+
 class StabilityClient:
+    """Stability AI - Image-to-Video"""
+    
     def __init__(self):
         self.key = Config.STABILITY_API_KEY
 
     def generate(self, prompt: str, out: str, product: dict = None) -> bool:
         if not self.key:
+            log("[STABILITY] No API key")
             return False
+        
         log("[STABILITY] Starting...")
         try:
+            # Step 1: 이미지 생성
             log("[STABILITY] Generating image first...")
             img_response = requests.post(
                 "https://api.stability.ai/v2beta/stable-image/generate/core",
@@ -597,7 +694,7 @@ class StabilityClient:
             )
             
             if img_response.status_code != 200:
-                log(f"[STABILITY] Image gen failed: {img_response.status_code}")
+                log(f"[STABILITY] Image gen failed: {img_response.status_code} - {img_response.text[:100]}")
                 return False
             
             img_path = "/tmp/stability_input.png"
@@ -605,6 +702,7 @@ class StabilityClient:
                 f.write(img_response.content)
             log("[STABILITY] Image generated, creating video...")
             
+            # Step 2: 비디오 생성
             with open(img_path, 'rb') as img_file:
                 vid_response = requests.post(
                     "https://api.stability.ai/v2beta/image-to-video",
@@ -615,12 +713,14 @@ class StabilityClient:
                 )
             
             if vid_response.status_code != 200:
-                log(f"[STABILITY] Video gen failed: {vid_response.status_code}")
+                log(f"[STABILITY] Video gen failed: {vid_response.status_code} - {vid_response.text[:100]}")
                 return False
             
             generation_id = vid_response.json().get("id")
             if generation_id:
+                log(f"[STABILITY] Generation ID: {generation_id}")
                 return self._wait(generation_id, out)
+            
         except Exception as e:
             log(f"[STABILITY] Error: {str(e)[:150]}")
         return False
@@ -646,28 +746,86 @@ class StabilityClient:
                     log(f"[STABILITY] Done! {size/1024/1024:.2f} MB")
                     return size > 50000
                 else:
-                    log(f"[STABILITY] Error: {r.status_code}")
+                    log(f"[STABILITY] Error: {r.status_code} - {r.text[:100]}")
                     return False
             except Exception as e:
                 log(f"[STABILITY] Wait error: {e}")
             time.sleep(10)
+        log("[STABILITY] Timeout")
+        return False
+
+
+class ReplicateClient:
+    """Replicate - 여러 모델 시도"""
+    
+    def __init__(self):
+        self.token = Config.REPLICATE_API_TOKEN
+
+    def generate(self, prompt: str, out: str, product: dict = None) -> bool:
+        if not self.token:
+            log("[REPLICATE] No API token")
+            return False
+        
+        log("[REPLICATE] Starting...")
+        try:
+            import replicate
+            os.environ["REPLICATE_API_TOKEN"] = self.token
+            
+            # 여러 모델 시도
+            models = [
+                ("minimax/video-01", {"prompt": prompt[:500]}),
+                ("minimax/video-01-live", {"prompt": prompt[:500]}),
+            ]
+            
+            for model_name, input_params in models:
+                try:
+                    log(f"[REPLICATE] Model: {model_name}")
+                    output = replicate.run(model_name, input=input_params)
+                    
+                    if output:
+                        url = output if isinstance(output, str) else (output[0] if isinstance(output, list) else None)
+                        if url and download_video(str(url), out, "REPLICATE"):
+                            return True
+                except Exception as e:
+                    error_str = str(e).lower()
+                    log(f"[REPLICATE] {model_name}: {str(e)[:100]}")
+                    
+                    # 크레딧/요금 문제면 중단
+                    if "402" in str(e) or "credit" in error_str or "payment" in error_str:
+                        log("[REPLICATE] Payment/credits issue, stopping")
+                        break
+                    # 404는 모델 없음, 다음 시도
+                    if "404" in str(e):
+                        continue
+                        
+        except ImportError:
+            log("[REPLICATE] SDK not installed")
+        except Exception as e:
+            log(f"[REPLICATE] Error: {str(e)[:100]}")
         return False
 
 
 class RunwayClient:
+    """Runway ML"""
+    
     def __init__(self):
         self.key = Config.RUNWAY_API_KEY
 
     def generate(self, prompt: str, out: str, product: dict = None) -> bool:
         if not self.key:
+            log("[RUNWAY] No API key")
             return False
+        
         log("[RUNWAY] Starting...")
         try:
             from runwayml import RunwayML
             os.environ["RUNWAYML_API_SECRET"] = self.key
             client = RunwayML()
             
-            for model in ["gen-3-alpha-turbo"]:
+            # 모델명 시도 (API 문서에 따라 조정 필요)
+            models = ["gen3a_turbo", "gen-3-alpha-turbo", "gen3_alpha_turbo"]
+            
+            for model in models:
                 try:
                     log(f"[RUNWAY] Model: {model}")
                     task = client.text_to_video.create(
@@ -684,82 +842,96 @@ class RunwayClient:
                         if url and download_video(url, out, "RUNWAY"):
                             return True
                 except Exception as e:
-                    log(f"[RUNWAY] {model}: {str(e)[:120]}")
-                    if "credits" in str(e).lower():
+                    error_str = str(e).lower()
+                    log(f"[RUNWAY] {model}: {str(e)[:100]}")
+                    if "credits" in error_str or "402" in str(e):
+                        log("[RUNWAY] Credits exhausted")
                         break
+                    # invalid_value는 모델명 문제, 다음 시도
+                    if "invalid_value" in error_str:
+                        continue
+                        
         except ImportError:
             log("[RUNWAY] SDK not installed")
         except Exception as e:
-            log(f"[RUNWAY] Error: {str(e)[:120]}")
-        return False
-
-
-class ReplicateClient:
-    def __init__(self):
-        self.token = Config.REPLICATE_API_TOKEN
-
-    def generate(self, prompt: str, out: str, product: dict = None) -> bool:
-        if not self.token:
-            return False
-        log("[REPLICATE] Starting...")
-        try:
-            import replicate
-            os.environ["REPLICATE_API_TOKEN"] = self.token
-            
-            for model in ["minimax/video-01"]:
-                try:
-                    log(f"[REPLICATE] Model: {model}")
-                    output = replicate.run(model, input={"prompt": prompt[:500]})
-                    if output:
-                        url = output if isinstance(output, str) else (output[0] if isinstance(output, list) else None)
-                        if url and download_video(url, out, "REPLICATE"):
-                            return True
-                except Exception as e:
-                    log(f"[REPLICATE] {model}: {str(e)[:100]}")
-                    if "402" in str(e) or "credit" in str(e).lower():
-                        break
-        except ImportError:
-            log("[REPLICATE] SDK not installed")
+            log(f"[RUNWAY] Error: {str(e)[:100]}")
         return False
 
 
 # ============================================================
-# Video Generator with Rotation
+# Video Generator - Failover 강화
 # ============================================================
 class VideoGenerator:
     def __init__(self):
         self.all_services = {}
+        self.credits = {}
 
+        # 크레딧 체크 먼저
+        luma_credits = check_luma_credits()
+        stability_credits = check_stability_credits()
+        
+        if luma_credits is not None:
+            self.credits["luma"] = luma_credits
+        if stability_credits is not None:
+            self.credits["stability"] = stability_credits
+
+        # 서비스 초기화 (크레딧 있는 것만)
         if Config.LUMA_API_KEY:
-            self.all_services["luma"] = LumaClient()
-            log("[INIT] Luma ✓")
+            if luma_credits is None or luma_credits > 10:  # 최소 10 크레딧
+                self.all_services["luma"] = LumaClient()
+                log("[INIT] Luma ✓")
+            else:
+                log(f"[INIT] Luma ✗ (credits: {luma_credits:.1f})")
+        
         if Config.STABILITY_API_KEY:
-            self.all_services["stability"] = StabilityClient()
-            log("[INIT] Stability ✓")
-        if Config.RUNWAY_API_KEY:
-            self.all_services["runway"] = RunwayClient()
-            log("[INIT] Runway ✓")
+            if stability_credits is None or stability_credits > 1:  # 최소 1 크레딧
+                self.all_services["stability"] = StabilityClient()
+                log("[INIT] Stability ✓")
+            else:
+                log(f"[INIT] Stability ✗ (credits: {stability_credits:.1f})")
+        
         if Config.REPLICATE_API_TOKEN:
             self.all_services["replicate"] = ReplicateClient()
             log("[INIT] Replicate ✓")
+        
+        if Config.RUNWAY_API_KEY:
+            self.all_services["runway"] = RunwayClient()
+            log("[INIT] Runway ✓")
 
         log(f"[INIT] {len(self.all_services)} services ready")
 
-    def _get_daily_order(self) -> list:
-        """요일별 서비스 우선순위"""
-        weekday = datetime.now().weekday()
-        primary = {
-            0: "luma", 1: "stability", 2: "luma", 3: "luma",
-            4: "luma", 5: "stability", 6: "luma",
-        }
-        first = primary.get(weekday, "luma")
-        fallback_order = ["luma", "stability", "runway", "replicate"]
-        order = [first] + [s for s in fallback_order if s != first]
-        log(f"[ROTATION] Day({weekday}): {' → '.join(order)}")
+    def _get_order(self) -> list:
+        """크레딧 기반 우선순위"""
+        # 크레딧 많은 순으로 정렬
+        order = []
+        
+        # Luma 크레딧 충분하면 먼저
+        if self.credits.get("luma", 0) > 50:
+            order.append("luma")
+        
+        # Stability 다음
+        if self.credits.get("stability", 0) > 5:
+            order.append("stability")
+        
+        # Replicate (pay-as-you-go)
+        order.append("replicate")
+        
+        # Runway
+        order.append("runway")
+        
+        # Luma 크레딧 적으면 나중에
+        if "luma" not in order and "luma" in self.all_services:
+            order.append("luma")
+        
+        # Stability 크레딧 적으면 나중에
+        if "stability" not in order and "stability" in self.all_services:
+            order.append("stability")
+        
+        log(f"[ROTATION] Order: {' → '.join(order)}")
         return order
 
     def generate(self, prompt: str, out: str, product: dict = None) -> Tuple[bool, str]:
-        order = self._get_daily_order()
+        order = self._get_order()
 
         for name in order:
             if name not in self.all_services:
@@ -771,17 +943,21 @@ class VideoGenerator:
             try:
                 if client.generate(prompt, out, product):
                     return True, name.capitalize()
+                else:
+                    log(f"[GEN] {name} failed, trying next...")
             except Exception as e:
-                log(f"[GEN] {name}: {e}")
+                log(f"[GEN] {name} error: {e}")
 
         return False, "None"
+    
+    def get_credits(self) -> dict:
+        return self.credits
 
 
 # ============================================================
 # Prompt Builder
 # ============================================================
 def build_prompt(product: Dict[str, Any]) -> str:
-    """제품 정보로 기본 프롬프트 생성"""
     name = product.get('product_name', 'premium product')
     visual = product.get('visual', '')
     
@@ -794,102 +970,6 @@ def build_prompt(product: Dict[str, Any]) -> str:
     
     return base[:500]
 
-def check_luma_credits() -> dict:
-    """Luma 크레딧 잔액 확인"""
-    if not Config.LUMA_API_KEY:
-        return {"error": "No API key"}
-    try:
-        r = requests.get(
-            "https://api.lumalabs.ai/dream-machine/v1/credits",
-            headers={"Authorization": f"Bearer {Config.LUMA_API_KEY}"},
-            timeout=10
-        )
-        if r.status_code == 200:
-            data = r.json()
-            log(f"[CREDITS] Luma: {data.get('credit_balance', '?')} remaining")
-            return data
-    except Exception as e:
-        log(f"[CREDITS] Luma check failed: {e}")
-    return {}
-
-
-def check_stability_credits() -> dict:
-    """Stability 크레딧 잔액 확인"""
-    if not Config.STABILITY_API_KEY:
-        return {"error": "No API key"}
-    try:
-        r = requests.get(
-            "https://api.stability.ai/v1/user/balance",
-            headers={"Authorization": f"Bearer {Config.STABILITY_API_KEY}"},
-            timeout=10
-        )
-        if r.status_code == 200:
-            data = r.json()
-            log(f"[CREDITS] Stability: {data.get('credits', '?')} remaining")
-            return data
-    except Exception as e:
-        log(f"[CREDITS] Stability check failed: {e}")
-    return {}
-
-# ============================================================
-# Credit Monitoring
-# ============================================================
-def check_luma_credits() -> dict:
-    """Luma 크레딧 잔액 확인"""
-    if not Config.LUMA_API_KEY:
-        return {"error": "No API key"}
-    try:
-        r = requests.get(
-            "https://api.lumalabs.ai/dream-machine/v1/credits",
-            headers={"Authorization": f"Bearer {Config.LUMA_API_KEY}"},
-            timeout=10
-        )
-        if r.status_code == 200:
-            data = r.json()
-            balance = data.get("credit_balance", data.get("credits", "?"))
-            log(f"[CREDITS] Luma: {balance} remaining")
-            return {"luma": balance}
-        else:
-            log(f"[CREDITS] Luma check failed: {r.status_code}")
-    except Exception as e:
-        log(f"[CREDITS] Luma error: {e}")
-    return {}
-
-def check_stability_credits() -> dict:
-    """Stability 크레딧 잔액 확인"""
-    if not Config.STABILITY_API_KEY:
-        return {"error": "No API key"}
-    try:
-        r = requests.get(
-            "https://api.stability.ai/v1/user/balance",
-            headers={"Authorization": f"Bearer {Config.STABILITY_API_KEY}"},
-            timeout=10
-        )
-        if r.status_code == 200:
-            data = r.json()
-            balance = data.get("credits", "?")
-            log(f"[CREDITS] Stability: {balance} remaining")
-            return {"stability": balance}
-        else:
-            log(f"[CREDITS] Stability check failed: {r.status_code}")
-    except Exception as e:
-        log(f"[CREDITS] Stability error: {e}")
-    return {}
-
-
-def check_all_credits() -> dict:
-    """모든 서비스 크레딧 체크"""
-    credits = {}
-    
-    luma = check_luma_credits()
-    if "luma" in luma:
-        credits["luma"] = luma["luma"]
-    
-    stability = check_stability_credits()
-    if "stability" in stability:
-        credits["stability"] = stability["stability"]
-    
-    return credits
 
 # ============================================================
 # Main
@@ -899,17 +979,20 @@ def main():
     Config.OUTPUT_DIR.mkdir(exist_ok=True)
     Config.ARTIFACTS_DIR.mkdir(exist_ok=True)
     out = str(Config.OUTPUT_DIR / "video.mp4")
+    
+    credits = {}
 
     try:
-        # 크레딧 체크
         log("\n[0] Credit check...")
         credits = check_all_credits()
-        credit_msg = " | ".join([f"{k}: {v}" for k, v in credits.items()]) if credits else "No credit info"
-        log(f"[CREDITS] {credit_msg}")
+        if credits:
+            credit_msg = " | ".join([f"{k}: {v}" for k, v in credits.items()])
+            log(f"[CREDITS] {credit_msg}")
+        else:
+            log("[CREDITS] No credit info available")
 
         log("\n[1] Product (블로그 연동)...")
 
-        # 공통 주제 시스템 사용
         try:
             from shared.daily_topic import load_shared_topic
             shared = load_shared_topic()
@@ -941,10 +1024,12 @@ def main():
         prompt = build_prompt(product)
         log(f"[PROMPT] {prompt[:80]}...")
         
-        success, svc = VideoGenerator().generate(prompt, out, product)
+        generator = VideoGenerator()
+        credits = generator.get_credits()  # 최신 크레딧 정보
+        success, svc = generator.generate(prompt, out, product)
 
         if not success:
-            send_telegram(f"❌ 영상 생성 실패\n\n📦 {name}\n💡 모든 AI 서비스 실패", False)
+            send_telegram(f"❌ 영상 생성 실패\n\n📦 {name}\n💡 모든 AI 서비스 실패", False, credits)
             return False
 
         log(f"\n[SUCCESS] {svc}")
@@ -971,12 +1056,10 @@ def main():
             vid = upload_video(file_path=out, title=title, description=desc, privacy=Config.YOUTUBE_PRIVACY)
             url = f"https://youtube.com/shorts/{vid}"
             log(f"\n[DONE] ✅ {url}")
-            # 성공 시
             send_telegram(f"🎬 업로드 완료!\n\n📦 {name}\n🎥 {svc}\n🔗 {url}", True, credits)
         except Exception as e:
             log(f"[UPLOAD] Error: {e}")
-            # 실패 시  
-            send_telegram(f"❌ 영상 생성 실패\n\n📦 {name}\n💡 모든 AI 서비스 실패", False, credits)
+            send_telegram(f"영상 생성 완료, 업로드 실패\n\n🎥 {svc}\n❌ {str(e)[:100]}", False, credits)
 
         return True
 
@@ -984,7 +1067,7 @@ def main():
         log(f"\n[FAILED] {e}")
         import traceback
         log(traceback.format_exc()[:500])
-        send_telegram(f"실패: {str(e)[:200]}", False)
+        send_telegram(f"실패: {str(e)[:200]}", False, credits)
         return False
 
 
