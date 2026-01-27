@@ -285,7 +285,6 @@ def log(msg: str) -> None:
     print(msg)
     _log_buffer.append(msg)
 
-
 def send_telegram(message: str, success: bool = True, credits: dict = None) -> None:
     global _telegram_sent
     if _telegram_sent:
@@ -293,17 +292,18 @@ def send_telegram(message: str, success: bool = True, credits: dict = None) -> N
     if not Config.TELEGRAM_BOT_TOKEN or not Config.TELEGRAM_CHAT_ID:
         return
     try:
-        # 크레딧 정보 추가
         if credits and isinstance(credits, dict):
             credit_str = " | ".join([f"{k}: {v}" for k, v in credits.items()])
             message += f"\n\n💳 크레딧: {credit_str}"
         
+        # 더 많은 로그 포함
         logs = [l for l in _log_buffer if any(k in l for k in
-            ["[RUNWAY]", "[LUMA]", "[PIKA]", "[KLING]", "[REPLICATE]", "[STABILITY]",
-             "[SUCCESS]", "[FAILED]", "[DONE]", "[ROTATION]", "[TOPIC]", "[STYLE]",
-             "[CREDITS]", "error", "Error"])][-15:]
+            ["[RUNWAY]", "[LUMA]", "[STABILITY]", "[REPLICATE]",
+             "[SUCCESS]", "[FAILED]", "[DONE]", "[TOPIC]", "[FALLBACK]",
+             "[CREDITS]", "[LINKS]", "[STORY]", "[DEBUG]", "error", "Error"])][-25:]
         if logs:
-            message += f"\n\n📋 로그:\n<code>{chr(10).join(logs)[:1500]}</code>"
+            message += f"\n\n📋 로그:\n<code>{chr(10).join(logs)[:2500]}</code>"
+        
         requests.post(
             f"https://api.telegram.org/bot{Config.TELEGRAM_BOT_TOKEN}/sendMessage",
             json={"chat_id": Config.TELEGRAM_CHAT_ID,
@@ -313,7 +313,6 @@ def send_telegram(message: str, success: bool = True, credits: dict = None) -> N
         _telegram_sent = True
     except Exception as e:
         print(f"[TELEGRAM] Error: {e}")
-
 
 # ============================================================
 # Credit Monitoring
@@ -1146,47 +1145,54 @@ def main():
         log("\n[0] Credit check...")
         credits = check_all_credits()
         if credits:
-            credit_msg = " | ".join([f"{k}: {v}" for k, v in credits.items()])
-            log(f"[CREDITS] {credit_msg}")
-        else:
-            log("[CREDITS] No credit info available")
+            log(f"[CREDITS] {' | '.join([f'{k}: {v}' for k, v in credits.items()])}")
 
         log("\n[1] Product (블로그 연동)...")
+
+        # 모듈 강제 리로드
+        import importlib
+        if 'shared.daily_topic' in sys.modules:
+            del sys.modules['shared.daily_topic']
 
         try:
             from shared.daily_topic import load_shared_topic
             shared = load_shared_topic()
-
+            
+            product_name = shared.get("product_name", "Product")
+            blog_topic = shared.get("blog_topic", "default")
+            
+            log(f"[TOPIC] Final: {blog_topic} → {product_name}")
+            
             product = {
-                "product_name": shared.get("product_name", shared.get("shorts_category", "Product")),
-                "tagline": f"Today's Pick: {shared.get('product_name', 'Premium')}",
+                "product_name": product_name,
+                "tagline": f"Today's Pick: {product_name}",
                 "emotional_hook": "Discover the best for you",
-                "blog_topic": shared.get("blog_topic", "default"),
+                "blog_topic": blog_topic,
                 "visual": shared.get("shorts_visual", ""),
-                "product_context": shared.get("product_context", {}),  # 추가!
+                "product_context": shared.get("product_context", {}),
             }
-            log(f"[TOPIC] {shared.get('blog_topic')} → {product['product_name']}")
-
+            
         except Exception as e:
-            log(f"[TOPIC] Shared topic failed: {e}")
+            log(f"[TOPIC] Failed: {e}")
+            import traceback
+            log(traceback.format_exc()[:300])
             product = {
                 "product_name": "Smart Lifestyle",
                 "tagline": "Upgrade Your Life",
-                "emotional_hook": "Innovation meets elegance",
                 "blog_topic": "default",
                 "visual": "",
+                "product_context": {},
             }
 
         name = product.get('product_name', 'Product')
-        topic = product.get('blog_topic', 'default')
-        log(f"[STORY] {name} (style: {topic})")
+        log(f"[STORY] Product: {name}")
 
         log("\n[2] Generate video...")
         prompt = build_prompt(product)
-        log(f"[PROMPT] {prompt[:80]}...")
+        log(f"[PROMPT] {prompt[:100]}...")
         
         generator = VideoGenerator()
-        credits = generator.get_credits()  # 최신 크레딧 정보
+        credits = generator.get_credits()
         success, svc = generator.generate(prompt, out, product)
 
         if not success:
@@ -1194,16 +1200,13 @@ def main():
             return False
 
         log(f"\n[SUCCESS] {svc}")
-        if not Path(out).exists() or Path(out).stat().st_size < 50000:
-            raise Exception("Invalid video file")
 
         log("\n[3] Affiliate links...")
-
-        # 검색어 결정 - Fallback인 경우 주제 기반
+        
+        # 검색어 결정
         search_keyword = name
         topic_key = product.get("blog_topic", "").lower().replace(" ", "-")
-
-        # 주제별 검색어 매핑
+        
         topic_search_keywords = {
             "it-tech": "wireless earbuds bluetooth",
             "tech": "smartwatch fitness tracker",
@@ -1217,7 +1220,7 @@ def main():
             "k-cafe": "coffee dripper set",
             "book": "bestseller book",
             "living": "desk lamp LED",
-            "music": "bluetooth speaker portable",
+            "music": "bluetooth headphones wireless",
             "movie": "streaming device 4K",
             "photo": "mirrorless camera",
             "parenting": "baby monitor camera",
@@ -1225,24 +1228,19 @@ def main():
             "blockchain": "hardware wallet crypto",
             "economy": "investment book",
         }
-
-        # Fallback 제품이면 주제 기반 검색어 사용
+        
         if "Essential" in name or "Premium" in name or "Kit" in name:
             for key, kw in topic_search_keywords.items():
                 if key in topic_key:
                     search_keyword = kw
                     break
-            if search_keyword == name:
-                search_keyword = topic_key.replace("-", " ")
-
+        
         log(f"[LINKS] Search: {search_keyword}")
         links = AffiliateLinkGenerator.generate_all(search_keyword)
 
         log("\n[4] Upload to YouTube...")
         title = f"{name} - {product.get('tagline', '')}"[:100]
-        desc = f"""{product.get('emotional_hook', '')}
-
-✨ {name}
+        desc = f"""✨ {name}
 
 🛒 쿠팡: {links['coupang']}
 🌐 아마존: {links['amazon']}
@@ -1268,7 +1266,6 @@ def main():
         log(traceback.format_exc()[:500])
         send_telegram(f"실패: {str(e)[:200]}", False, credits)
         return False
-
 
 if __name__ == "__main__":
     sys.exit(0 if main() else 1)
