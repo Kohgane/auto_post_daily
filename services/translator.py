@@ -279,19 +279,16 @@ def _load_style():
         _style_prompt = ""
 
 def safe_translate(text: str, max_length: int = 2000) -> str:
-    """영문 텍스트를 블로그 말투로 자연스럽게 번역"""
+    """영문 텍스트를 대화체 블로그 말투로 번역"""
     if not text or not text.strip():
         return text
     
-    # 이미 한글이면 그대로 반환
     if re.search(r'[가-힣]', text):
         korean_ratio = len(re.findall(r'[가-힣]', text)) / max(len(text), 1)
         if korean_ratio > 0.3:
             return text
     
     text = text[:max_length]
-    
-    # 스타일 로드
     _load_style()
     
     api_key = os.getenv("OPENAI_API_KEY", "")
@@ -302,7 +299,6 @@ def safe_translate(text: str, max_length: int = 2000) -> str:
         import openai
         client = openai.OpenAI(api_key=api_key)
         
-        # 스타일 프롬프트 포함
         style_instruction = _style_prompt if _style_prompt else ""
         
         response = client.chat.completions.create(
@@ -310,36 +306,39 @@ def safe_translate(text: str, max_length: int = 2000) -> str:
             messages=[
                 {
                     "role": "system",
-                    "content": f"""당신은 한국 블로거입니다. 영어 텍스트를 자연스러운 한국어 블로그 글로 번역하세요.
+                    "content": f"""넌 한국 블로거야. 영어를 친구한테 말하듯 편하게 번역해.
 
 핵심 규칙:
 1. 번역체 완전 금지:
-   - ❌ "~하는 것입니다", "~라고 할 수 있습니다"
-   - ❌ "~에 대해서", "~의 관점에서"
-   - ✅ "~해요", "~거든요", "~네요", "~더라고요"
+   - ❌ "~하는 것입니다", "~라고 할 수 있습니다", "~에 대하여"
+   - ❌ "~의 관점에서", "~측면에서", "~것으로 보입니다"
 
-2. 친근한 블로그 말투:
-   - "진짜", "완전", "너무", "솔직히" 등 자연스러운 표현 사용
-   - "~인 것 같아요", "~하더라고요", "~잖아요" 등 구어체
-   - 독자에게 말하듯이 편하게
+2. 이런 말투로:
+   - "진짜", "완전", "너무", "솔직히", "근데", "아무튼"
+   - "~거든", "~잖아", "~네", "~더라고", "~인 것 같아"
+   - "~해봤는데", "~했거든", "~인듯", "~같아"
 
-3. 아티스트/영화/곡 이름은 원어 유지:
-   - Ed Sheeran → Ed Sheeran (그대로)
-   - Tiny Desk → 타이니 데스크 (발음 표기)
+3. 실제 예시:
+   - "This is amazing" → "이거 진짜 대박이야"
+   - "I think this is good" → "이거 괜찮은 것 같아"
+   - "It can be said that" → 그냥 "~해" 로 끝내
+   - "In terms of quality" → "퀄리티가" 또는 그냥 생략
 
-4. 문장 구조:
-   - 짧고 읽기 쉽게
-   - 한 문장에 하나의 아이디어
-   - 적절히 줄바꿈
+4. 아티스트/영화 이름은 그대로:
+   - Ed Sheeran, Beyonce, BTS 등
+
+5. 문장 짧게:
+   - 한 문장에 하나의 생각만
+   - 읽기 편하게
 
 {style_instruction}"""
                 },
                 {
                     "role": "user",
-                    "content": f"다음 영어 텍스트를 블로그 말투로 번역하세요:\n\n{text}"
+                    "content": f"이거 번역해줘:\n\n{text}"
                 }
             ],
-            temperature=0.4,
+            temperature=0.5,
             max_tokens=2500
         )
         
@@ -442,17 +441,15 @@ def _translate_with_google(text: str) -> Optional[str]:
         return None
 
 def translate_title(title: str) -> str:
-    """제목 전용 번역 - 자연스럽고 간결하게"""
+    """제목 번역 - 자연스럽고 간결하게"""
     if not title or not title.strip():
         return title
     
-    # 이미 한글이면 그대로 반환
     if re.search(r'[가-힣]', title):
         korean_ratio = len(re.findall(r'[가-힣]', title)) / max(len(title), 1)
         if korean_ratio > 0.3:
             return title
     
-    # 스타일 로드
     _load_style()
     
     api_key = os.getenv("OPENAI_API_KEY", "")
@@ -468,24 +465,24 @@ def translate_title(title: str) -> str:
             messages=[
                 {
                     "role": "system",
-                    "content": """제목을 자연스러운 한국어로 번역하세요.
+                    "content": """제목을 자연스러운 한국어로 번역해.
 
 규칙:
-1. 아티스트/영화 이름은 그대로 유지 (예: Ed Sheeran, BTS)
-2. 리뷰/소개 느낌으로 간결하게
-3. "~리뷰", "~소개", "~추천" 형식 사용
-4. 번역체 금지 (예: "~에 대하여", "~의 중요성" 지양)
-5. 최대 20자 이내
+1. 아티스트/영화 이름 그대로 유지
+2. 간결하게 (15자 이내)
+3. "리뷰", "소개", "추천" 느낌으로
+4. 번역체 금지
 
 예시:
-- "Ed Sheeran: Tiny Desk Concert Review" → "Ed Sheeran 타이니 데스크 리뷰"
-- "The Dark Knight (2008) Review" → "다크 나이트 영화 리뷰"
-- "BTS Dynamite Music Analysis" → "BTS Dynamite 음악 분석"
+- "Ed Sheeran Tiny Desk Review" → "Ed Sheeran 타이니 데스크 리뷰"
+- "The Dark Knight Movie Analysis" → "다크 나이트 영화 리뷰"
+- "BTS Dynamite Song Review" → "BTS Dynamite 리뷰"
+- "Independence Day (1996)" → "인디펜던스 데이 (1996)"
 """
                 },
                 {
                     "role": "user",
-                    "content": f"제목 번역: {title}"
+                    "content": f"제목: {title}"
                 }
             ],
             temperature=0.3,
@@ -493,8 +490,6 @@ def translate_title(title: str) -> str:
         )
         
         result = response.choices[0].message.content.strip()
-        
-        # 따옴표/접두어 제거
         result = re.sub(r'^["\']|["\']$', '', result)
         result = re.sub(r'^(제목|번역)[:\s]*', '', result, flags=re.IGNORECASE)
         
@@ -503,7 +498,7 @@ def translate_title(title: str) -> str:
     except Exception as e:
         logger.warning(f"Title translation failed: {e}")
         return title
-
+        
 def translate_summary(text: str) -> str:
     """요약/결론 전용 번역 - 자연스럽고 읽기 쉽게"""
     if not text or not text.strip():
