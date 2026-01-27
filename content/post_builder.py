@@ -365,12 +365,12 @@ class PostBuilder:
             self._conclusion_ko = f"{self._get_topic_korean()}의 최신 트렌드와 인사이트를 확인해보세요."
     
     def _generate_title(self) -> Tuple[str, str]:
-        """제목 생성 - 간결하고 명확하게"""
+        """제목 생성 - 영문/한글 각각 한 줄"""
         self._generate_conclusion()
         
         topic_key = self.topic.lower().replace(" ", "-")
         
-        # 영화/음악 주제일 때 특별 처리
+        # 영화/음악 주제
         if self.articles and ("movie" in topic_key or "music" in topic_key):
             art = self.articles[0]
             
@@ -379,45 +379,38 @@ class PostBuilder:
             song_title = art.get("song_title", "")
             year = art.get("year", "")
             
+            # 영화
             if movie_title:
-                if not year:
-                    year_match = re.search(r'\((\d{4})\)', art.get("title", ""))
-                    if year_match:
-                        year = year_match.group(1)
-                
                 year_str = f" ({year})" if year else ""
-                title_en = f"{movie_title}{year_str} Review"
-                title_ko = f"{movie_title}{year_str} 리뷰"
+                title_en = f"{movie_title}{year_str}"
+                # 광고 카피 스타일 한글
+                title_ko = translate_title(title_en)
                 return title_en, title_ko
             
+            # 음악
             elif artist and song_title:
-                clean_song = song_title[:30].rstrip(".,;:-")
-                title_en = f"{artist} - {clean_song} Review"
-                title_ko = f"{artist} - {clean_song} 리뷰"
+                title_en = f"{artist} - {song_title}"
+                title_ko = translate_title(title_en)
                 return title_en, title_ko
             
             elif artist:
                 title_en = f"{artist} Music Review"
-                title_ko = f"{artist} 음악 리뷰"
+                title_ko = translate_title(title_en)
                 return title_en, title_ko
             
             elif song_title:
-                clean_song = song_title[:40].rstrip(".,;:-")
-                title_en = f"{clean_song} Review"
-                title_ko = f"{clean_song} 리뷰"
+                title_en = song_title
+                title_ko = translate_title(title_en)
                 return title_en, title_ko
         
         # 일반 주제
         if self.articles and self.articles[0].get("title"):
             raw_title = str(self.articles[0]["title"])
-            title_en = raw_title[:50].rstrip(".,;:-")
+            title_en = raw_title[:60].rstrip(".,;:-")
         else:
             title_en = f"{self.topic.replace('-', ' ').title()} Daily"
         
-        # 제목 전용 번역 사용
         title_ko = translate_title(title_en)
-        if title_ko == title_en:
-            title_ko = self._get_topic_korean()
         
         return title_en, title_ko
     
@@ -546,16 +539,18 @@ class PostBuilder:
             source_url = art.get("url", "") or "#"
             domain = art.get("domain", "Source")
             
-            if len(text_en) < 500:
+            # 본문이 너무 짧으면 확장
+            if len(text_en) < 1000:
                 text_en = self._expand_content(title, text_en, domain)
             
             brand_badge = self._get_brand_badge(i)
             
+            # 영문 문단 생성
             paragraphs = []
             current = []
             for sent in self._split_sentences(text_en):
                 current.append(sent)
-                if len(" ".join(current)) > 200:
+                if len(" ".join(current)) > 300:
                     paragraphs.append(" ".join(current))
                     current = []
             if current:
@@ -564,43 +559,39 @@ class PostBuilder:
             if not paragraphs:
                 paragraphs = [text_en]
             
-            para_html = "".join([
-                f'<p style="font-size:16px;line-height:2.1;color:#333;margin-bottom:20px;text-align:justify;">{p}</p>'
+            # 영문 HTML
+            para_html_en = "".join([
+                f'<p style="font-size:15px;line-height:1.9;color:#333;margin-bottom:16px;">{p}</p>'
                 for p in paragraphs if len(p) > 15
             ])
             
-            if not para_html:
-                para_html = f'<p style="font-size:16px;line-height:2.1;color:#333;margin-bottom:20px;">Discover more about {title} by clicking the source link below.</p>'
+            if not para_html_en:
+                para_html_en = f'<p style="font-size:15px;line-height:1.9;color:#333;">Discover more by clicking the source link below.</p>'
             
-            full_text_for_translate = " ".join(paragraphs)
-            text_chunks = [full_text_for_translate[j:j+2000] for j in range(0, len(full_text_for_translate), 2000)]
+            # 한글 번역
+            full_text = " ".join(paragraphs)
+            text_ko = safe_translate(full_text[:3000])
             
-            translated_chunks = []
-            for chunk in text_chunks[:4]:
-                translated = safe_translate(chunk)
-                if translated and translated != chunk:
-                    translated_chunks.append(translated)
-            
-            text_ko = " ".join(translated_chunks) if translated_chunks else self._expand_content_ko(title)
-            
+            # 한글 문단 생성
             ko_sentences = self._split_sentences(text_ko)
             ko_paragraphs = []
             ko_current = []
             for sent in ko_sentences:
                 ko_current.append(sent)
-                if len("".join(ko_current)) > 150:
+                if len("".join(ko_current)) > 200:
                     ko_paragraphs.append(" ".join(ko_current))
                     ko_current = []
             if ko_current:
                 ko_paragraphs.append(" ".join(ko_current))
             
-            ko_para_html = "".join([
-                f'<p style="font-size:15px;line-height:2.0;color:#333;margin-bottom:18px;">{p}</p>'
+            # 한글 HTML
+            para_html_ko = "".join([
+                f'<p style="font-size:15px;line-height:1.9;color:#333;margin-bottom:16px;">{p}</p>'
                 for p in ko_paragraphs if len(p) > 10
             ])
             
-            if not ko_para_html:
-                ko_para_html = f'<p style="font-size:15px;line-height:2.0;color:#333;margin-bottom:18px;">{text_ko}</p>'
+            if not para_html_ko:
+                para_html_ko = f'<p style="font-size:15px;line-height:1.9;color:#333;">{text_ko}</p>'
             
             img = self._get_article_image(i, 0)
             use_amazon = (i % 2 == 1)
@@ -608,34 +599,35 @@ class PostBuilder:
             btn_color = "#FF9900" if use_amazon else "#E4002B"
             
             sections.append(f'''
-<section id="section-{i+1}" style="margin-bottom:60px;padding-bottom:40px;border-bottom:3px solid #e8e8e8;">
-  <h2 style="font-size:24px;color:#222;border-left:6px solid #1976D2;padding-left:20px;margin-bottom:20px;line-height:1.4;">{title}</h2>
-  {f'<div style="margin-bottom:20px;">{brand_badge}</div>' if brand_badge else ''}
+<section id="section-{i+1}" style="margin-bottom:50px;padding-bottom:40px;border-bottom:2px solid #eee;">
+  <h2 style="font-size:22px;color:#222;border-left:5px solid #1976D2;padding-left:16px;margin-bottom:20px;">{title}</h2>
+  {f'<div style="margin-bottom:16px;">{brand_badge}</div>' if brand_badge else ''}
   
-  <figure style="margin:28px 0;text-align:center;">
+  <figure style="margin:24px 0;text-align:center;">
     <a href="{source_url}" target="_blank" rel="noopener noreferrer">
-      <img src="{img['url']}" alt="{title[:50]}" style="width:100%;height:400px;object-fit:cover;border-radius:16px;box-shadow:0 4px 18px rgba(0,0,0,0.12);">
+      <img src="{img['url']}" alt="{title[:50]}" style="width:100%;max-height:400px;object-fit:cover;border-radius:12px;box-shadow:0 4px 12px rgba(0,0,0,0.1);">
     </a>
-    <figcaption style="font-size:13px;color:#666;margin-top:12px;">📎 Click to read full article at {domain}</figcaption>
   </figure>
   
-  <div style="margin:28px 0;">
-    <p style="font-size:12px;color:#1976D2;margin:0 0 16px 0;font-weight:bold;">📖 Original Article (English)</p>
-    {para_html}
+  <!-- 영문 원문 -->
+  <div style="margin:24px 0;padding:20px;background:#f8f9fa;border-radius:12px;">
+    <p style="font-size:12px;color:#1976D2;margin:0 0 12px 0;font-weight:bold;">📖 English</p>
+    {para_html_en}
   </div>
   
-  <div style="background:linear-gradient(135deg,#e8f5e9 0%,#c8e6c9 100%);border-left:6px solid #4CAF50;padding:24px 28px;margin:28px 0;border-radius:0 16px 16px 0;">
-    <p style="font-size:13px;color:#2E7D32;margin:0 0 16px 0;font-weight:bold;">💬 한글 번역 (Korean Translation)</p>
-    {ko_para_html}
+  <!-- 한글 번역 -->
+  <div style="margin:24px 0;padding:20px;background:linear-gradient(135deg,#e8f5e9 0%,#c8e6c9 100%);border-radius:12px;border-left:5px solid #4CAF50;">
+    <p style="font-size:12px;color:#2E7D32;margin:0 0 12px 0;font-weight:bold;">💬 한글</p>
+    {para_html_ko}
   </div>
   
-  <div style="background:linear-gradient(135deg,#fff8e1 0%,#ffecb3 100%);border-radius:12px;padding:20px;margin:24px 0;">
-    <p style="margin:0 0 6px 0;font-size:12px;color:#666;">🛍�� Related Products: {keyword_ko}</p>
-    <p style="margin:0 0 12px 0;font-size:14px;color:#333;font-weight:bold;">{keyword_en}</p>
-    <a href="{product_url}" target="_blank" rel="noopener noreferrer nofollow" style="display:inline-block;background:{btn_color};color:white;padding:12px 24px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:bold;">🛒 Shop on {store}</a>
+  <!-- 상품 링크 -->
+  <div style="background:#fff8e1;border-radius:10px;padding:16px;margin:20px 0;text-align:center;">
+    <p style="margin:0 0 8px 0;font-size:13px;color:#333;"><strong>{keyword_en}</strong> · {keyword_ko}</p>
+    <a href="{product_url}" target="_blank" rel="noopener nofollow" style="display:inline-block;background:{btn_color};color:white;padding:10px 20px;border-radius:6px;text-decoration:none;font-size:13px;font-weight:bold;">🛒 {store}에서 보기</a>
   </div>
   
-  <p style="font-size:13px;color:#777;margin-top:24px;padding-top:18px;border-top:2px solid #e0e0e0;">📎 Source: <a href="{source_url}" target="_blank" rel="noopener" style="color:#1976D2;text-decoration:underline;">{domain}</a></p>
+  <p style="font-size:12px;color:#888;margin-top:20px;">📎 Source: <a href="{source_url}" target="_blank" rel="noopener" style="color:#1976D2;">{domain}</a></p>
 </section>''')
         
         return "\n".join(sections) if sections else self._build_no_content_message()
@@ -857,7 +849,10 @@ class PostBuilder:
         try:
             self._generate_conclusion()
             title_en, title_ko = self._generate_title()
+            
+            # 제목: 영문 / 한글 (한 줄씩)
             final_title = f"{title_en} / {title_ko}"
+            # ... 나머지 코드
             featured_img = self.get_featured_image()
             topic_name = self.topic.replace("-", " ").title()
             
