@@ -114,10 +114,9 @@ def extract_keywords_from_text(text: str, title: str = "", max_keywords: int = 6
     
     return result
 
-
-def generate_search_keywords(article: dict, topic: str = "") -> List[str]:
-    """기사 데이터에서 검색어 자동 생성 - 주제 우선"""
-    keywords = []
+def generate_search_keywords(article: dict, topic: str = "") -> List[Tuple[str, str]]:
+    """기사 데이터에서 검색어 자동 생성 - (한글, 영어) 튜플 리스트"""
+    keywords = []  # [(한글, 영어), ...]
     
     title = article.get("title", "")
     text = article.get("text", "")
@@ -134,91 +133,232 @@ def generate_search_keywords(article: dict, topic: str = "") -> List[str]:
     # 음악: 아티스트 기반
     if artist:
         keywords.extend([
-            f"{artist} 앨범",
-            f"{artist} 굿즈",
-            f"{artist} 콘서트",
+            (f"{artist} 앨범", f"{artist} album"),
+            (f"{artist} 굿즈", f"{artist} merchandise"),
+            (f"{artist} 콘서트", f"{artist} concert"),
+            (f"{artist} LP", f"{artist} vinyl"),
         ])
     if song_title and len(song_title) > 3:
-        keywords.append(song_title)
+        keywords.append((song_title, song_title))
     
     # 영화: 제목/감독/배우 기반
     if movie_title:
-        keywords.append(f"{movie_title} 포스터")
-        keywords.append(f"{movie_title} OST")
+        keywords.append((f"{movie_title} 포스터", f"{movie_title} poster"))
+        keywords.append((f"{movie_title} OST", f"{movie_title} OST"))
+        keywords.append((f"{movie_title} 굿즈", f"{movie_title} merchandise"))
     if director:
-        keywords.append(f"{director} 감독")
+        keywords.append((f"{director} 감독", f"{director} director"))
     if cast:
         first_actor = cast.split(",")[0].strip()
         if first_actor:
-            keywords.append(first_actor)
+            keywords.append((first_actor, first_actor))
     if genres:
         first_genre = genres.split(",")[0].strip()
         if first_genre:
-            keywords.append(first_genre)
+            keywords.append((first_genre, first_genre))
     
-    # ===== 주제별 기본 검색어 (하드코딩 but 주제 맞춤) =====
+    # ===== 주제별 기본 검색어 (한글, 영어) =====
     TOPIC_DEFAULT_KEYWORDS = {
-        "parenting": ["육아용품", "아기옷", "유아도서", "유모차", "아기띠"],
-        "pets": ["반려동물용품", "강아지사료", "고양이장난감", "펫간식"],
-        "coffee": ["커피원두", "에스프레소머신", "핸드드립", "커피그라인더"],
-        "food": ["요리책", "주방용품", "에어프라이어", "조리도구"],
-        "travel": ["여행가방", "캐리어", "여권케이스", "여행용파우치"],
-        "health": ["비타민", "건강보조제", "마사지건", "체중계"],
-        "fitness": ["운동복", "요가매트", "덤벨", "헬스용품"],
-        "gaming": ["게이밍마우스", "게이밍키보드", "게이밍헤드셋"],
-        "sports": ["운동화", "스포츠웨어", "운동기구"],
-        "book": ["베스트셀러", "신간도서", "전자책리더기"],
-        "fashion": ["명품가방", "디자이너신발", "향수"],
-        "blockchain": ["비트코인", "암호화폐지갑", "블록체인책"],
-        "economy": ["주식투자책", "재테크", "경제신문"],
-        "it-tech": ["스마트폰", "노트북", "스마트워치"],
-        "movie": ["영화포스터", "DVD블루레이", "홈시어터"],
-        "music": ["앨범", "LP", "헤드폰", "스피커"],
-        "living": ["인테리어소품", "가구", "홈데코"],
-        "photo": ["카메라", "렌즈", "삼각대"],
-        "art": ["미술도구", "스케치북", "아트프린트"],
-        "science": ["과학도서", "실험키트", "현미경"],
-        "education": ["학습도서", "전자사전", "온라인강의"],
-        "environment": ["에코백", "텀블러", "친환경제품"],
-        "k-beauty": ["한국화장품", "스킨케어", "마스크팩"],
-        "k-cafe": ["카페용품", "커피잔", "디저트"],
-        "self-improvement": ["자기계발서", "플래너", "다이어리"],
-        "international-affairs": ["세계사책", "외교전문서적", "세계지도"],
-        "politics": ["정치도서", "시사매거진"],
-        "business": ["경영도서", "창업가이드", "비즈니스서적"],
+        "parenting": [
+            ("육아용품", "baby products"),
+            ("아기옷", "baby clothes"),
+            ("유아도서", "children books"),
+            ("유모차", "stroller"),
+            ("아기띠", "baby carrier"),
+        ],
+        "pets": [
+            ("반려동물용품", "pet supplies"),
+            ("강아지사료", "dog food"),
+            ("고양이장난감", "cat toys"),
+            ("펫간식", "pet treats"),
+        ],
+        "coffee": [
+            ("커피원두", "coffee beans"),
+            ("에스프레소머신", "espresso machine"),
+            ("핸드드립", "pour over"),
+            ("커피그라인더", "coffee grinder"),
+        ],
+        "food": [
+            ("요리책", "cookbook"),
+            ("주방용품", "kitchen tools"),
+            ("에어프라이어", "air fryer"),
+            ("조리도구", "cooking utensils"),
+        ],
+        "travel": [
+            ("여행가방", "travel bag"),
+            ("캐리어", "luggage"),
+            ("여권케이스", "passport holder"),
+            ("여행용파우치", "travel pouch"),
+        ],
+        "health": [
+            ("비타민", "vitamins"),
+            ("건강보조제", "supplements"),
+            ("마사지건", "massage gun"),
+            ("체중계", "weight scale"),
+        ],
+        "fitness": [
+            ("운동복", "workout clothes"),
+            ("요가매트", "yoga mat"),
+            ("덤벨", "dumbbells"),
+            ("헬스용품", "gym equipment"),
+            ("런닝화", "running shoes"),
+        ],
+        "gaming": [
+            ("게이밍마우스", "gaming mouse"),
+            ("게이밍키보드", "gaming keyboard"),
+            ("게이밍헤드셋", "gaming headset"),
+            ("게이밍모니터", "gaming monitor"),
+        ],
+        "sports": [
+            ("운동화", "sneakers"),
+            ("스포츠웨어", "sportswear"),
+            ("운동기구", "sports equipment"),
+        ],
+        "book": [
+            ("베스트셀러", "bestseller"),
+            ("신간도서", "new books"),
+            ("전자책리더기", "e-reader"),
+        ],
+        "fashion": [
+            ("명품가방", "designer bag"),
+            ("디자이너신발", "designer shoes"),
+            ("향수", "perfume"),
+            ("선글라스", "sunglasses"),
+        ],
+        "blockchain": [
+            ("비트코인", "bitcoin"),
+            ("암호화폐지갑", "crypto wallet"),
+            ("블록체인책", "blockchain book"),
+            ("하드웨어월렛", "hardware wallet"),
+        ],
+        "economy": [
+            ("주식투자책", "stock investing book"),
+            ("재테크", "finance guide"),
+            ("경제신문", "economy news"),
+            ("ETF투자", "ETF investment"),
+        ],
+        "it-tech": [
+            ("스마트폰", "smartphone"),
+            ("노트북", "laptop"),
+            ("스마트워치", "smart watch"),
+            ("무선이어폰", "wireless earbuds"),
+        ],
+        "movie": [
+            ("영화포스터", "movie poster"),
+            ("블루레이", "blu-ray"),
+            ("홈시어터", "home theater"),
+            ("프로젝터", "projector"),
+        ],
+        "music": [
+            ("앨범", "album"),
+            ("LP", "vinyl"),
+            ("헤드폰", "headphones"),
+            ("스피커", "speaker"),
+            ("턴테이블", "turntable"),
+        ],
+        "living": [
+            ("인테리어소품", "home decor"),
+            ("가구", "furniture"),
+            ("홈데코", "interior design"),
+        ],
+        "photo": [
+            ("카메라", "camera"),
+            ("렌즈", "lens"),
+            ("삼각대", "tripod"),
+        ],
+        "art": [
+            ("미술도구", "art supplies"),
+            ("스케치북", "sketchbook"),
+            ("아트프린트", "art print"),
+        ],
+        "science": [
+            ("과학도서", "science book"),
+            ("실험키트", "experiment kit"),
+            ("현미경", "microscope"),
+        ],
+        "education": [
+            ("학습도서", "study book"),
+            ("전자사전", "electronic dictionary"),
+            ("온라인강의", "online course"),
+        ],
+        "environment": [
+            ("에코백", "eco bag"),
+            ("텀블러", "tumbler"),
+            ("친환경제품", "eco-friendly products"),
+        ],
+        "k-beauty": [
+            ("한국화장품", "korean cosmetics"),
+            ("스킨케어", "skincare"),
+            ("마스크팩", "face mask"),
+        ],
+        "k-cafe": [
+            ("카페용품", "cafe supplies"),
+            ("커피잔", "coffee mug"),
+            ("디저트", "dessert"),
+        ],
+        "self-improvement": [
+            ("자기계발서", "self-help book"),
+            ("플래너", "planner"),
+            ("다이어리", "diary"),
+        ],
+        "international-affairs": [
+            ("세계사책", "world history book"),
+            ("외교전문서적", "diplomacy book"),
+            ("세계지도", "world map"),
+        ],
+        "politics": [
+            ("정치도서", "politics book"),
+            ("시사매거진", "news magazine"),
+        ],
+        "business": [
+            ("경영도서", "business book"),
+            ("창업가이드", "startup guide"),
+            ("비즈니스서적", "business management"),
+        ],
     }
     
     # 주제별 기본 검색어 추가
     for key, default_kws in TOPIC_DEFAULT_KEYWORDS.items():
         if key in topic_key:
-            keywords.extend(default_kws[:3])  # 상위 3개
+            keywords.extend(default_kws[:4])  # 상위 4개
             break
     
     # 본문에서 키워드 추출 (주제 기본 검색어가 없을 때만)
     if len(keywords) < 3:
-        extracted = extract_keywords_from_text(text, title, max_keywords=5)
-        for kw in extracted:
-            if len(kw) >= 2 and kw.lower() not in [k.lower() for k in keywords]:
-                keywords.append(kw)
+        try:
+            extracted = extract_keywords_from_text(text, title, max_keywords=5)
+            for kw in extracted:
+                if len(kw) >= 2:
+                    # 추출된 키워드는 한/영 동일하게
+                    keywords.append((kw, kw))
+        except:
+            pass
     
     # 중복 제거 및 최대 8개
     seen = set()
     result = []
-    for kw in keywords:
-        kw_clean = kw.strip()
-        kw_lower = kw_clean.lower()
-        if kw_lower not in seen and len(kw_clean) >= 2:
+    for item in keywords:
+        if isinstance(item, tuple) and len(item) == 2:
+            kw_ko, kw_en = item
+        else:
+            # 기존 형식 호환
+            kw_ko = str(item)
+            kw_en = str(item)
+        
+        kw_lower = kw_ko.lower().strip()
+        if kw_lower not in seen and len(kw_ko.strip()) >= 2:
             seen.add(kw_lower)
-            result.append(kw_clean)
+            result.append((kw_ko.strip(), kw_en.strip()))
             if len(result) >= 8:
                 break
     
     # 결과가 없으면 주제 기반 기본값
     if not result:
-        result = [topic.replace("-", " ").title()]
+        topic_name = topic.replace("-", " ").title()
+        result = [(topic_name, topic_name)]
     
     return result
-
+    
 class EnhancedCrawler:
     def __init__(self, topic: str = ""):
         self.topic = topic
