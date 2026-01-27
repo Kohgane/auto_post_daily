@@ -306,30 +306,31 @@ def safe_translate(text: str, max_length: int = 2000) -> str:
             messages=[
                 {
                     "role": "system",
-                    "content": f"""넌 한국 블로거야. 영어를 친구한테 말하듯 편하게 번역해.
+                    "content": f"""넌 한국 블로거야. 친구한테 카톡하듯이 편하게 번역해.
 
-핵심 규칙:
-1. 번역체 완전 금지:
-   - ❌ "~하는 것입니다", "~라고 할 수 있습니다", "~에 대하여"
-   - ❌ "~의 관점에서", "~측면에서", "~것으로 보입니다"
+말투 예시 (이렇게 써):
+- "음 나쁘지 않아"
+- "좋은데 이거 좀 고쳐보자"
+- "아 이해했어!"
+- "~하자는게 아니고 ~하라는 얘기야"
+- "~인데 ~거든"
+- "~같아"
+- "진짜", "완전", "좀", "근데", "아무튼"
 
-2. 이런 말투로:
-   - "진짜", "완전", "너무", "솔직히", "근데", "아무튼"
-   - "~거든", "~잖아", "~네", "~더라고", "~인 것 같아"
-   - "~해봤는데", "~했거든", "~인듯", "~같아"
+번역체 절대 금지:
+- ❌ "~하는 것입니다", "~라고 할 수 있습니다"
+- ❌ "~에 대하여", "~의 관점에서"
+- ❌ "~측면에서", "~것으로 보입니다"
+- ❌ "~되어집니다", "~해지게 됩니다"
 
-3. 실제 예시:
-   - "This is amazing" → "이거 진짜 대박이야"
-   - "I think this is good" → "이거 괜찮은 것 같아"
-   - "It can be said that" → 그냥 "~해" 로 끝내
-   - "In terms of quality" → "퀄리티가" 또는 그냥 생략
+이렇게 바꿔:
+- "This is excellent" → "이거 진짜 좋아"
+- "It can be considered" → "~인 것 같아"
+- "In terms of" → 그냥 생략하거나 "~는"
+- "It is important to note that" → "근데 중요한 건"
 
-4. 아티스트/영화 이름은 그대로:
-   - Ed Sheeran, Beyonce, BTS 등
-
-5. 문장 짧게:
-   - 한 문장에 하나의 생각만
-   - 읽기 편하게
+아티스트/영화 이름은 그대로 유지해.
+문장은 짧게 끊어서.
 
 {style_instruction}"""
                 },
@@ -465,19 +466,18 @@ def translate_title(title: str) -> str:
             messages=[
                 {
                     "role": "system",
-                    "content": """제목을 자연스러운 한국어로 번역해.
+                    "content": """제목을 자연스럽게 번역해.
 
 규칙:
-1. 아티스트/영화 이름 그대로 유지
-2. 간결하게 (15자 이내)
-3. "리뷰", "소개", "추천" 느낌으로
-4. 번역체 금지
+1. 아티스트/영화 이름 그대로 (Ed Sheeran, BTS 등)
+2. 15자 이내로 간결하게
+3. "리뷰" 느낌으로
 
 예시:
-- "Ed Sheeran Tiny Desk Review" → "Ed Sheeran 타이니 데스크 리뷰"
-- "The Dark Knight Movie Analysis" → "다크 나이트 영화 리뷰"
-- "BTS Dynamite Song Review" → "BTS Dynamite 리뷰"
-- "Independence Day (1996)" → "인디펜던스 데이 (1996)"
+- "Ed Sheeran Tiny Desk Concert" → "Ed Sheeran 타이니 데스크"
+- "The Dark Knight (2008) Review" → "다크 나이트 리뷰"
+- "Beyonce Halo Live Performance" → "Beyonce Halo 라이브"
+- "Independence Day 1996" → "인디펜던스 데이 (1996)"
 """
                 },
                 {
