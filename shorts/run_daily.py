@@ -22,7 +22,6 @@ from typing import Dict, Any, List, Tuple, Optional
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-
 # ============================================================
 # Config
 # ============================================================
@@ -1066,18 +1065,70 @@ class VideoGenerator:
 # Prompt Builder
 # ============================================================
 def build_prompt(product: Dict[str, Any]) -> str:
+    """
+    영화급 시네마틱 프롬프트 생성
+    크롤링 컨텍스트 기반
+    """
     name = product.get('product_name', 'premium product')
     visual = product.get('visual', '')
+    context = product.get('product_context', {})
     
-    base = f"Cinematic product commercial for {name}."
+    # 컨텍스트에서 추가 정보 추출
+    features = context.get('features', [])
+    scenarios = context.get('scenarios', [])
+    colors = context.get('colors', [])
+    
+    # 영화급 프롬프트 구성
+    prompt_parts = []
+    
+    # 1. 촬영 스타일
+    prompt_parts.append("Cinematic commercial film, shot on ARRI Alexa, anamorphic lens flare")
+    
+    # 2. 제품 설명 (컨텍스트 기반)
+    product_desc = f"Product: {name}"
+    if features:
+        product_desc += f" ({', '.join(features[:2])})"
+    if colors:
+        product_desc += f", {colors[0]} color"
+    prompt_parts.append(product_desc)
+    
+    # 3. 씬 설명
     if visual:
-        base += f" {visual}"
+        prompt_parts.append(f"Scene: {visual}")
     
-    base += " Premium quality, aspirational lifestyle."
-    base += " NO TEXT. NO LOGOS. NO WORDS. Pure visual storytelling."
+    # 4. 영화적 요소
+    cinematic_elements = [
+        "shallow depth of field, bokeh background",
+        "professional color grading, teal and orange tones",
+        "smooth dolly movement, elegant camera motion",
+        "dramatic lighting, rim light on product",
+        "8K resolution, photorealistic quality",
+    ]
+    prompt_parts.append(random.choice(cinematic_elements))
     
-    return base[:500]
-
+    # 5. 분위기
+    mood_by_scenario = {
+        "travel": "sense of adventure and freedom, wanderlust feeling",
+        "office": "professional success, ambitious mood",
+        "outdoor": "epic and breathtaking, adventure spirit", 
+        "gym": "powerful energy, determination and strength",
+        "home": "cozy comfort, peaceful relaxation",
+        "cafe": "warm and inviting, morning ritual bliss",
+    }
+    
+    if scenarios:
+        mood = mood_by_scenario.get(scenarios[0], "aspirational luxury lifestyle")
+        prompt_parts.append(mood)
+    else:
+        prompt_parts.append("premium luxury, aspirational lifestyle")
+    
+    # 6. 필수 규칙
+    prompt_parts.append("NO TEXT, NO LOGOS, NO WORDS, NO LETTERS, NO NUMBERS on screen")
+    
+    # 조합
+    prompt = ". ".join(prompt_parts)
+    
+    return prompt[:500]
 
 # ============================================================
 # Main
