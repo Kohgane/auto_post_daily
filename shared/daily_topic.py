@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-공통 주제 생성기 - 크롤링 데이터 기반 + 강화된 Fallback
+공통 주제 생성기 - 정확한 주제 매칭
 """
 
 import os
@@ -16,7 +16,6 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 
 def get_blog_topic() -> str:
-    """오늘의 블로그 주제 가져오기"""
     try:
         from config.topics import get_today_topic
         return get_today_topic()
@@ -28,7 +27,6 @@ def get_blog_topic() -> str:
 
 
 def load_crawl_data() -> dict:
-    """블로그에서 저장한 크롤링 데이터 불러오기"""
     crawl_paths = [
         Path("artifacts/daily_crawl.json"),
         Path("out/daily_crawl.json"),
@@ -49,7 +47,6 @@ def load_crawl_data() -> dict:
 
 
 def extract_product_context_from_articles(articles: list) -> dict:
-    """기사에서 제품 정보 + 컨텍스트 추출"""
     if not articles:
         return {}
     
@@ -64,7 +61,6 @@ def extract_product_context_from_articles(articles: list) -> dict:
     
     all_text_lower = all_text.lower()
     
-    # 제품명 추출
     product_name = None
     patterns = [
         r'["\']([A-Z][a-zA-Z0-9\s\-]+)["\']',
@@ -85,7 +81,6 @@ def extract_product_context_from_articles(articles: list) -> dict:
         if product_name:
             break
     
-    # 특징 추출
     features = []
     feature_patterns = [
         r'(wireless|bluetooth|portable|rechargeable|waterproof|compact|lightweight)',
@@ -99,7 +94,6 @@ def extract_product_context_from_articles(articles: list) -> dict:
     
     features = list(set(features))[:5]
     
-    # 시나리오 추출
     scenarios = []
     scenario_keywords = {
         "travel": ["airport", "flight", "trip", "travel", "luggage"],
@@ -121,7 +115,6 @@ def extract_product_context_from_articles(articles: list) -> dict:
 
 
 def build_cinematic_visual(product_context: dict, topic: str) -> str:
-    """영화급 시각 설명 생성"""
     name = product_context.get("product_name", "product")
     features = product_context.get("features", [])
     scenarios = product_context.get("scenarios", [])
@@ -133,6 +126,7 @@ def build_cinematic_visual(product_context: dict, topic: str) -> str:
         "gym": "in premium fitness studio, dramatic lighting, energy",
         "home": "in Scandinavian living room, soft natural light, cozy",
         "cafe": "at artisan coffee shop, steam rising, warm ambiance",
+        "studio": "in professional music studio, neon lights, artistic atmosphere",
     }
     
     scene = "on elegant surface with soft studio lighting, premium atmosphere"
@@ -146,33 +140,63 @@ def build_cinematic_visual(product_context: dict, topic: str) -> str:
     return f"{name}{feature_desc}, {scene}"
 
 
-# 강화된 Fallback 제품
+# 주제별 Fallback 제품 (정확한 키 매칭용)
 FALLBACK_PRODUCTS = {
-    "it-tech": ("Wireless Bluetooth Earbuds", ["wireless", "bluetooth"], "tech"),
-    "tech": ("Smart Fitness Watch", ["smartwatch", "fitness"], "tech"),
+    # IT/테크
+    "it-tech": ("Wireless Bluetooth Earbuds", ["wireless", "bluetooth"], "office"),
+    "tech": ("Smart Fitness Watch", ["smartwatch", "fitness"], "office"),
+    
+    # 여행
     "travel": ("Carry-on Spinner Luggage", ["lightweight", "durable"], "travel"),
+    
+    # 건강/운동
     "health": ("Smart Fitness Tracker Band", ["heart rate", "sleep tracking"], "gym"),
     "fitness": ("Smart Fitness Tracker Band", ["workout", "calories"], "gym"),
+    
+    # 뷰티
     "k-beauty": ("Korean Skincare Serum Set", ["hydrating", "brightening"], "home"),
     "beauty": ("Skincare Essentials Set", ["moisturizing", "anti-aging"], "home"),
+    
+    # 패션
     "fashion": ("Leather Crossbody Bag", ["genuine leather", "compact"], "travel"),
+    
+    # 커피
     "coffee": ("Pour Over Coffee Maker Set", ["manual brew", "ceramic"], "cafe"),
     "k-cafe": ("Artisan Coffee Dripper", ["hand drip", "design"], "cafe"),
+    
+    # 책
     "book": ("Bestseller Novel Hardcover", ["fiction", "award-winning"], "home"),
+    
+    # 리빙
     "living": ("Minimalist LED Desk Lamp", ["dimmable", "USB charging"], "office"),
-    "music": ("Portable Bluetooth Speaker", ["360 sound", "waterproof"], "outdoor"),
+    
+    # 음악 ← 이거 중요!
+    "music": ("Wireless Over-Ear Headphones", ["noise canceling", "hi-fi audio"], "studio"),
+    
+    # 영화
     "movie": ("4K HDR Streaming Device", ["HDR", "voice control"], "home"),
+    
+    # 사진
     "photo": ("Mirrorless Camera Kit", ["4K video", "compact"], "outdoor"),
+    
+    # 육아
     "parenting": ("Smart Baby Monitor Camera", ["night vision", "two-way audio"], "home"),
+    
+    # 자기계발
     "self-improvement": ("Daily Productivity Planner", ["goal tracking", "habit"], "office"),
+    
+    # 블록체인
     "blockchain": ("Hardware Crypto Wallet", ["secure", "offline storage"], "office"),
+    
+    # 경제
     "economy": ("Investment Guide Book", ["stocks", "passive income"], "office"),
+    
+    # 국제
+    "international-affairs": ("World News Digest Book", ["global", "analysis"], "office"),
 }
 
 
 def generate_shared_topic() -> dict:
-    """블로그 + Shorts 공통 주제 생성"""
-    
     blog_topic = get_blog_topic()
     crawl_data = load_crawl_data()
     
@@ -197,31 +221,50 @@ def generate_shared_topic() -> dict:
                     source = "crawl_products"
                     break
     
-    # Fallback - 구체적인 제품명 사용
+    # Fallback - 정확한 주제 매칭
     if not product_context.get("product_name"):
         topic_key = blog_topic.lower().replace(" ", "-").replace("_", "-")
+        print(f"[FALLBACK] topic_key: '{topic_key}'")
         
         fallback = None
-        for key, value in FALLBACK_PRODUCTS.items():
-            if key in topic_key or topic_key in key:
-                fallback = value
-                break
+        
+        # 1. 정확한 매칭 (최우선)
+        if topic_key in FALLBACK_PRODUCTS:
+            fallback = FALLBACK_PRODUCTS[topic_key]
+            print(f"[FALLBACK] ✓ Exact match: {topic_key}")
+        
+        # 2. 부분 매칭 (정확한 매칭 없을 때만)
+        if not fallback:
+            for key, value in FALLBACK_PRODUCTS.items():
+                # key가 topic_key에 포함되어 있거나, topic_key가 key에 포함
+                if key == topic_key:
+                    fallback = value
+                    print(f"[FALLBACK] ✓ Key match: {key}")
+                    break
+                elif key in topic_key:
+                    fallback = value
+                    print(f"[FALLBACK] ✓ Partial (key in topic): {key} in {topic_key}")
+                    break
+                elif topic_key in key:
+                    fallback = value
+                    print(f"[FALLBACK] ✓ Partial (topic in key): {topic_key} in {key}")
+                    break
         
         if fallback:
             name, features, scenario = fallback
             product_context["product_name"] = name
             product_context["features"] = features
             product_context["scenarios"] = [scenario]
+            print(f"[FALLBACK] Result: {name}")
         else:
-            # 주제명 기반 제품명
             topic_name = blog_topic.replace("-", " ").replace("_", " ").title()
             product_context["product_name"] = f"{topic_name} Essential Kit"
             product_context["features"] = ["premium quality", "best seller"]
             product_context["scenarios"] = ["home"]
+            print(f"[FALLBACK] No match, using: {product_context['product_name']}")
         
         source = "fallback"
     
-    # 시각 설명 생성
     visual = build_cinematic_visual(product_context, blog_topic)
     
     print(f"[TOPIC] {blog_topic} → {product_context.get('product_name')} (source: {source})")
