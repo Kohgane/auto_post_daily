@@ -118,7 +118,6 @@ def log(msg: str) -> None:
     print(msg)
     _log_buffer.append(msg)
 
-
 def send_telegram(message: str, success: bool = True, credits: dict = None) -> None:
     if not Config.TELEGRAM_BOT_TOKEN or not Config.TELEGRAM_CHAT_ID:
         return
@@ -127,13 +126,20 @@ def send_telegram(message: str, success: bool = True, credits: dict = None) -> N
             credit_str = " | ".join([f"{k}: {v}" for k, v in credits.items()])
             message += f"\n\n💳 크레딧: {credit_str}"
         
-        # 모든 중요 로그 포함
-        keywords = ["[LUMA]", "[STABILITY]", "[REPLICATE]", "[RUNWAY]",
-                   "[SUCCESS]", "[FAILED]", "[DONE]", "[TOPIC]", "[FALLBACK]",
-                   "[CREDITS]", "[LINKS]", "[ROTATION]", "[GEN]", "error"]
-        logs = [l for l in _log_buffer if any(k in l for k in keywords)][-30:]
+        # 중요 로그만 (dreaming/queued 제외)
+        important = []
+        for l in _log_buffer:
+            if "dreaming" in l or "queued" in l:
+                continue
+            if any(k in l for k in ["[TOPIC]", "[FALLBACK]", "[ROTATION]", 
+                                     "[SUCCESS]", "[FAILED]", "[DONE]", "[GEN]", 
+                                     "[INIT]", "[LINKS]", "[CREDITS]",
+                                     "Done!", "Concat", "completed", "error"]):
+                important.append(l)
+        
+        logs = important[-25:]
         if logs:
-            message += f"\n\n📋 로그:\n<code>{chr(10).join(logs)[:3000]}</code>"
+            message += f"\n\n📋 로그:\n<code>{chr(10).join(logs)[:2500]}</code>"
         
         requests.post(
             f"https://api.telegram.org/bot{Config.TELEGRAM_BOT_TOKEN}/sendMessage",
@@ -143,7 +149,6 @@ def send_telegram(message: str, success: bool = True, credits: dict = None) -> N
             timeout=10)
     except Exception as e:
         print(f"[TELEGRAM] Error: {e}")
-
 
 # ============================================================
 # Credit Monitoring
