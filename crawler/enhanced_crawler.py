@@ -72,6 +72,185 @@ STOPWORDS = {
     '그리고', '하지만', '그러나', '때문에', '위해', '통해', '대한', '관한', '있습니다',
 }
 
+# ===== 개인 리뷰 크롤링 함수들 =====
+
+def fetch_reddit_reviews(query: str, limit: int = 5) -> List[Dict]:
+    """Reddit에서 리뷰/의견 가져오기"""
+    reviews = []
+    
+    try:
+        # Reddit JSON API (인증 불필요)
+        search_url = f"https://www.reddit.com/search.json?q={query}&sort=relevance&limit={limit * 2}"
+        
+        headers = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+        }
+        
+        resp = requests.get(search_url, headers=headers, timeout=10)
+        
+        if resp.status_code == 200:
+            data = resp.json()
+            posts = data.get("data", {}).get("children", [])
+            
+            for post in posts:
+                post_data = post.get("data", {})
+                title = post_data.get("title", "")
+                selftext = post_data.get("selftext", "")
+                score = post_data.get("score", 0)
+                subreddit = post_data.get("subreddit", "")
+                url = f"https://reddit.com{post_data.get('permalink', '')}"
+                
+                # 너무 짧거나 삭제된 글 제외
+                if len(selftext) > 100 and "[removed]" not in selftext and "[deleted]" not in selftext:
+                    reviews.append({
+                        "source": "Reddit",
+                        "subreddit": f"r/{subreddit}",
+                        "title": title,
+                        "text": selftext[:1000],
+                        "score": score,
+                        "url": url,
+                    })
+                    
+                    if len(reviews) >= limit:
+                        break
+        
+        logger.info(f"Reddit: got {len(reviews)} reviews for '{query}'")
+        
+    except Exception as e:
+        logger.warning(f"Reddit fetch failed: {e}")
+    
+    return reviews
+
+
+def fetch_letterboxd_reviews(movie_title: str, limit: int = 3) -> List[Dict]:
+    """Letterboxd에서 영화 리뷰 가져오기"""
+    reviews = []
+    
+    try:
+        # 영화 검색
+        search_query = movie_title.lower().replace(" ", "-").replace(":", "")
+        search_query = re.sub(r'[^a-z0-9\-]', '', search_query)
+        
+        # 인기 리뷰 페이지
+        url = f"https://letterboxd.com/film/{search_query}/reviews/by/activity/"
+        
+        headers = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+        }
+        
+        resp = requests.get(url, headers=headers, timeout=10)
+        
+        if resp.status_code == 200:
+            soup = BeautifulSoup(resp.text, "html.parser")
+            
+            # 리뷰 컨테이너 찾기
+            review_items = soup.select(".film-detail-content .body-text")
+            
+            for item in review_items[:limit * 2]:
+                text = item.get_text(strip=True)
+                
+                if len(text) > 50:
+                    # 별점 찾기
+                    parent = item.find_parent(class_="film-detail")
+                    rating = ""
+                    if parent:
+                        rating_span = parent.select_one(".rating")
+                        if rating_span:
+                            rating = rating_span.get_text(strip=True)
+                    
+                    reviews.append({
+                        "source": "Letterboxd",
+                        "text": text[:800],
+                        "rating": rating,
+                        "url": url,
+                    })
+                    
+                    if len(reviews) >= limit:
+                        break
+        
+        logger.info(f"Letterboxd: got {len(reviews)} reviews for '{movie_title}'")
+        
+    except Exception as e:
+        logger.warning(f"Letterboxd fetch failed: {e}")
+    
+    return reviews
+
+def fetch_rateyourmusic_reviews(artist: str, album: str = "", limit: int = 3) -> List[Dict]:
+    """RateYourMusic에서 음악 리뷰 가져오기"""
+    reviews = []
+    
+    try:
+        # 아티스트명 정리
+        artist_slug = artist.lower().replace(" ", "-").replace("'", "")
+        artist_slug = re.sub(r'[^a-z0-9\-]', '', artist_slug)
+        
+        # 아티스트 페이지
+        url = f"https://rateyourmusic.com/artist/{artist_slug}"
+        
+        headers = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+            "Accept-Language": "en-US,en;q=0.9",
+        }
+        
+        resp = requests.get(url, headers=headers, timeout=10)
+        
+        if resp.status_code == 200:
+            soup = BeautifulSoup(resp.text, "html.parser")
+            
+            # 리뷰 찾기
+            review_items = soup.select(".review_body")
+            
+            for item in review_items[:limit * 2]:
+                text = item.get_text(strip=True)
+                
+                if len(text) > 50:
+                    reviews.append({
+                        "source": "RateYourMusic",
+                        "text": text[:800],
+                        "artist": artist,
+                        "url": url,
+                    })
+                    
+                    if len(reviews) >= limit:
+                        break
+        
+        # RYM이 안 되면 Reddit 음악 서브레딧에서 가져오기
+        if not reviews:
+            reddit_reviews = fetch_reddit_reviews(f"{artist} review music", limit)
+            for r in reddit_reviews:
+                r["source"] = "Reddit Music"
+            reviews = reddit_reviews
+        
+        logger.info(f"RYM: got {len(reviews)} reviews for '{artist}'")
+        
+    except Exception as e:
+        logger.warning(f"RYM fetch failed: {e}")
+        # 폴백: Reddit
+        reviews = fetch_reddit_reviews(f"{artist} album review", limit)
+    
+    return reviews
+
+def get_mixed_reviews(title: str, artist_or_director: str = "", is_movie: bool = False, limit: int = 3) -> List[Dict]:
+    """여러 소스에서 리뷰 믹스해서 가져오기"""
+    all_reviews = []
+    
+    query = f"{title} {artist_or_director}".strip()
+    
+    if is_movie:
+        # 영화: Letterboxd + Reddit
+        letterboxd = fetch_letterboxd_reviews(title, limit=2)
+        reddit = fetch_reddit_reviews(f"{query} movie review", limit=2)
+        all_reviews = letterboxd + reddit
+    else:
+        # 음악: RYM + Reddit
+        rym = fetch_rateyourmusic_reviews(artist_or_director, title, limit=2)
+        reddit = fetch_reddit_reviews(f"{query} song review", limit=2)
+        all_reviews = rym + reddit
+    
+    # 섞기
+    random.shuffle(all_reviews)
+    
+    return all_reviews[:limit]
 
 def extract_keywords_from_text(text: str, title: str = "", max_keywords: int = 6) -> List[str]:
     """기사 본문에서 키워드 자동 추출"""
@@ -927,6 +1106,43 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                         review_section += "The remarkable range of interpretations, emotional responses, and analytical approaches speaks to the film's extraordinary richness, thematic depth, and artistic complexity. "
                         review_section += "Great films invite discussion and debate, and this one certainly delivers on that front."
                         text_parts.append(review_section)
+
+                    # ===== 개인 리뷰 가져와서 추가 =====
+                    personal_reviews = get_mixed_reviews(
+                        title=title,
+                        artist_or_director=director,
+                        is_movie=True,
+                        limit=3
+                    )
+                    
+                    if personal_reviews:
+                        review_section = "\n\n💬 What Viewers Are Saying (Fan Reviews)\n\n"
+                        review_section += "Here's what real movie fans and cinephiles are saying:\n\n"
+                        
+                        for i, review in enumerate(personal_reviews):
+                            source = review.get("source", "Viewer")
+                            text = review.get("text", "")[:400]
+                            rating = review.get("rating", "")
+                            subreddit = review.get("subreddit", "")
+                            
+                            # 텍스트 정리
+                            text = re.sub(r'\s+', ' ', text).strip()
+                            
+                            if subreddit:
+                                source_label = f"{source} ({subreddit})"
+                            elif rating:
+                                source_label = f"{source} {rating}"
+                            else:
+                                source_label = source
+                            
+                            review_section += f'"{text}..."\n— {source_label}\n\n'
+                        
+                        review_section += "These authentic viewer perspectives reveal the emotional impact this film has on real audiences. "
+                        review_section += "The diversity of reactions speaks to the film's ability to connect with viewers on multiple levels.\n"
+                        
+                        text_parts.append(review_section)
+                    
+                    # 기존 verdict 추가 전에 위 코드 삽입
                     
                     # 11. 최종 평가 & 추천 (대폭 확장)
                     verdict = f"\n\n🎯 Final Verdict & Strong Recommendation\n\n"
@@ -980,7 +1196,7 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
             import traceback
             traceback.print_exc()
 
-        # ===== 2. 음악 주제 - YouTube (3개, 내용 최대화) =====
+    # ===== 2. 음악 주제 - YouTube (3개, 내용 최대화) =====
     if "music" in topic_key or "song" in topic_key:
         logger.info(f"[{topic}] Trying YouTube music fetch...")
         
@@ -1131,6 +1347,38 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                     experience += "The emotional and musical journey of this track is best experienced from start to finish without interruption or distraction. "
                     experience += "While it certainly works great as part of a playlist or shuffled mix, there's something uniquely special and rewarding about giving it your complete, undivided attention for its entire duration and allowing yourself to be fully immersed in the sonic world it creates."
                     text_parts.append(experience)
+                    # ===== 개인 리뷰 가져와서 추가 =====
+                    personal_reviews = get_mixed_reviews(
+                        title=song_title,
+                        artist_or_director=artist,
+                        is_movie=False,
+                        limit=3
+                    )
+                    
+                    if personal_reviews:
+                        review_section = "\n\n💬 What People Are Saying (Fan Reviews)\n\n"
+                        review_section += "Here's what real fans and music lovers are saying about this track:\n\n"
+                        
+                        for i, review in enumerate(personal_reviews):
+                            source = review.get("source", "Fan")
+                            text = review.get("text", "")[:400]
+                            subreddit = review.get("subreddit", "")
+                            
+                            # 텍스트 정리
+                            text = re.sub(r'\s+', ' ', text).strip()
+                            
+                            if subreddit:
+                                source_label = f"{source} ({subreddit})"
+                            else:
+                                source_label = source
+                            
+                            review_section += f'"{text}..."\n— {source_label}\n\n'
+                        
+                        review_section += "These authentic fan perspectives show how this music connects with real listeners around the world. "
+                        review_section += "It's always fascinating to see the diverse ways people experience and interpret the same piece of music.\n"
+                        
+                        text_parts.append(review_section)
+                    # 기존 text_parts.append(recommendation) 전에 위 코드 삽입
                     
                     # 9. 최종 평가 & 추천 (대폭 확장)
                     recommendation = "\n\n🎯 Final Verdict & Strong Recommendations\n\n"
