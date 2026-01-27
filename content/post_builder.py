@@ -696,66 +696,58 @@ class PostBuilder:
 </section>'''
     
     def _build_product_section(self) -> str:
-        """추천 제품 섹션 - 6개 + AI 이미지"""
+        """추천 제품 섹션 - 6개 AI 이미지 + 가로 정렬"""
         topic_name = self.topic.replace("-", " ").title()
         topic_ko = self._get_topic_korean()
         
         TOPIC_KEYWORDS = {
-            "blockchain": [
-                ("비트코인", "Bitcoin"), ("이더리움", "Ethereum"), ("암호화폐 지갑", "Crypto Wallet"),
-                ("하드웨어 월렛", "Hardware Wallet"), ("블록체인 책", "Blockchain Book"), ("NFT 아트", "NFT Art")
-            ],
-            "economy": [
-                ("재테크 도서", "Finance Book"), ("주식 투자", "Stock Trading"), ("경제 신문", "Economy Magazine"),
-                ("ETF 투자", "ETF Guide"), ("부동산 책", "Real Estate Book"), ("금융 계산기", "Financial Calculator")
-            ],
-            "it-tech": [
-                ("스마트워치", "Smart Watch"), ("무선 이어폰", "Wireless Earbuds"), ("노트북 거치대", "Laptop Stand"),
-                ("USB 허브", "USB Hub"), ("기계식 키보드", "Mechanical Keyboard"), ("모니터", "Monitor")
-            ],
             "movie": [
-                ("영화 포스터", "Movie Poster"), ("블루레이", "Blu-ray"), ("홈시어터", "Home Theater"),
-                ("프로젝터", "Projector"), ("사운드바", "Soundbar"), ("팝콘 메이커", "Popcorn Maker")
+                ("영화 포스터", "Movie Poster"),
+                ("블루레이", "Blu-ray"),
+                ("홈시어터", "Home Theater"),
+                ("프로젝터", "Projector"),
+                ("사운드바", "Soundbar"),
+                ("팝콘 메이커", "Popcorn Maker"),
             ],
             "music": [
-                ("헤드폰", "Headphones"), ("블루투스 스피커", "Bluetooth Speaker"), ("LP 플레이어", "Vinyl Player"),
-                ("음악 앨범", "Music Album"), ("마이크", "Microphone"), ("오디오 믹서", "Audio Mixer")
-            ],
-            "parenting": [
-                ("육아용품", "Baby Products"), ("유아도서", "Children Books"), ("유모차", "Stroller"),
-                ("아기띠", "Baby Carrier"), ("젖병", "Baby Bottle"), ("기저귀", "Diapers")
+                ("헤드폰", "Headphones"),
+                ("블루투스 스피커", "Bluetooth Speaker"),
+                ("LP 플레이어", "Vinyl Player"),
+                ("음악 앨범", "Music Album"),
+                ("마이크", "Microphone"),
+                ("오디오 믹서", "Audio Mixer"),
             ],
             "fitness": [
-                ("운동복", "Workout Clothes"), ("요가매트", "Yoga Mat"), ("덤벨", "Dumbbells"),
-                ("런닝화", "Running Shoes"), ("프로틴", "Protein Powder"), ("스마트워치", "Fitness Watch")
+                ("운동복", "Workout Clothes"),
+                ("요가매트", "Yoga Mat"),
+                ("덤벨", "Dumbbells"),
+                ("런닝화", "Running Shoes"),
+                ("프로틴", "Protein"),
+                ("스마트워치", "Fitness Watch"),
+            ],
+            "parenting": [
+                ("육아용품", "Baby Products"),
+                ("유아도서", "Children Books"),
+                ("유모차", "Stroller"),
+                ("아기띠", "Baby Carrier"),
+                ("젖병", "Baby Bottle"),
+                ("기저귀", "Diapers"),
             ],
             "pets": [
-                ("강아지사료", "Dog Food"), ("고양이장난감", "Cat Toys"), ("펫간식", "Pet Treats"),
-                ("펫침대", "Pet Bed"), ("목줄", "Pet Leash"), ("펫캐리어", "Pet Carrier")
+                ("강아지사료", "Dog Food"),
+                ("고양이장난감", "Cat Toys"),
+                ("펫간식", "Pet Treats"),
+                ("펫침대", "Pet Bed"),
+                ("목줄", "Pet Leash"),
+                ("펫캐리어", "Pet Carrier"),
             ],
             "coffee": [
-                ("커피원두", "Coffee Beans"), ("에스프레소머신", "Espresso Machine"), ("핸드드립", "Pour Over"),
-                ("커피그라인더", "Coffee Grinder"), ("커피잔", "Coffee Mug"), ("모카포트", "Moka Pot")
-            ],
-            "food": [
-                ("요리책", "Cookbook"), ("주방용품", "Kitchen Tools"), ("에어프라이어", "Air Fryer"),
-                ("칼세트", "Knife Set"), ("냄비세트", "Pot Set"), ("도마", "Cutting Board")
-            ],
-            "travel": [
-                ("캐리어", "Luggage"), ("여행가방", "Travel Bag"), ("여권케이스", "Passport Case"),
-                ("목베개", "Travel Pillow"), ("보조배터리", "Power Bank"), ("여행용파우치", "Travel Pouch")
-            ],
-            "health": [
-                ("비타민", "Vitamins"), ("건강보조제", "Supplements"), ("마사지건", "Massage Gun"),
-                ("체중계", "Weight Scale"), ("혈압계", "Blood Pressure Monitor"), ("영양제", "Nutrients")
-            ],
-            "gaming": [
-                ("게이밍마우스", "Gaming Mouse"), ("게이밍키보드", "Gaming Keyboard"), ("게이밍헤드셋", "Gaming Headset"),
-                ("게이밍모니터", "Gaming Monitor"), ("게이밍의자", "Gaming Chair"), ("컨트롤러", "Controller")
-            ],
-            "fashion": [
-                ("명품가방", "Designer Bag"), ("스니커즈", "Sneakers"), ("향수", "Perfume"),
-                ("선글라스", "Sunglasses"), ("시계", "Watch"), ("지갑", "Wallet")
+                ("커피원두", "Coffee Beans"),
+                ("에스프레소머신", "Espresso Machine"),
+                ("핸드드립", "Pour Over"),
+                ("그라인더", "Grinder"),
+                ("커피잔", "Coffee Mug"),
+                ("모카포트", "Moka Pot"),
             ],
         }
         
@@ -765,8 +757,8 @@ class PostBuilder:
             (f"{topic_ko} 추천", f"Best {topic_name}"),
             (f"{topic_ko} 인기", f"Popular {topic_name}"),
             (f"{topic_ko} 베스트", f"Top {topic_name}"),
-            (f"{topic_ko} 필수템", f"{topic_name} Essentials"),
-            (f"{topic_ko} 선물", f"{topic_name} Gift"),
+            (f"{topic_ko} 필수템", f"Essentials"),
+            (f"{topic_ko} 선물", f"Gift"),
         ])
         
         while len(keywords) < 6:
@@ -780,46 +772,44 @@ class PostBuilder:
             if use_amazon:
                 link = f"https://www.amazon.com/s?k={quote_plus(keyword_en)}"
                 store = "Amazon"
-                btn_color = "#FF9900"
+                btn_bg = "#FF9900"
             else:
                 link = f"https://www.coupang.com/np/search?q={quote_plus(keyword_ko)}"
                 store = "쿠팡"
-                btn_color = "#E4002B"
+                btn_bg = "#E4002B"
             
-            # AI 이미지 사용 (인덱스 순환)
-            if self.ai_images:
-                img_idx = i % len(self.ai_images)
-                img_url = self.ai_images[img_idx]
-                if not img_url or not str(img_url).startswith("http"):
-                    img_url = None
+            # AI 이미지 사용 (순환)
+            if self.ai_images and len(self.ai_images) > 0:
+                img_url = self.ai_images[i % len(self.ai_images)]
             else:
-                img_url = None
+                img_url = ""
             
-            # 이미지가 없으면 이모지 카드
-            if img_url:
-                img_html = f'<img src="{img_url}" alt="{keyword_ko}" style="width:100%;height:120px;object-fit:cover;" onerror="this.parentElement.innerHTML=\'<div style=\\\'height:120px;display:flex;align-items:center;justify-content:center;font-size:40px;background:#f5f5f5;\\\'>🛍️</div>\'">'
+            # 이미지가 유효한지 확인
+            if img_url and str(img_url).startswith("http"):
+                img_html = f'<img src="{img_url}" alt="{keyword_ko}" style="width:100%;height:100px;object-fit:cover;border-radius:8px 8px 0 0;">'
             else:
-                emojis = ["🎧", "🎬", "💿", "🎮", "📚", "☕", "👟", "🎵", "📺", "💊"]
-                emoji = emojis[i % len(emojis)]
-                img_html = f'<div style="height:120px;display:flex;align-items:center;justify-content:center;font-size:48px;background:linear-gradient(135deg,#f5f5f5,#e8e8e8);">{emoji}</div>'
+                # 이미지 없으면 컬러 배경
+                colors = ["#FF6B6B", "#4ECDC4", "#45B7D1", "#96CEB4", "#FFEAA7", "#DDA0DD"]
+                img_html = f'<div style="width:100%;height:100px;background:{colors[i % 6]};border-radius:8px 8px 0 0;display:flex;align-items:center;justify-content:center;font-size:24px;color:white;">🛍️</div>'
             
-            cards.append(f'''
-<div style="border:1px solid #e0e0e0;border-radius:16px;overflow:hidden;flex:1;min-width:160px;max-width:200px;background:white;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
-  <a href="{link}" target="_blank" rel="noopener noreferrer nofollow" style="display:block;text-decoration:none;">
+            cards.append(f'''<div style="background:white;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.1);width:calc(33.33% - 12px);min-width:140px;max-width:180px;">
+  <a href="{link}" target="_blank" rel="noopener nofollow" style="text-decoration:none;display:block;">
     {img_html}
-    <div style="padding:12px;">
-      <p style="margin:0 0 4px 0;font-size:13px;font-weight:bold;color:#333;">{keyword_en}</p>
-      <p style="margin:0 0 10px 0;font-size:11px;color:#666;">{keyword_ko}</p>
-      <span style="display:inline-block;background:{btn_color};color:white;padding:6px 14px;border-radius:6px;font-size:11px;font-weight:bold;">🛒 {store}</span>
+    <div style="padding:10px;text-align:center;">
+      <div style="font-size:12px;font-weight:bold;color:#333;margin-bottom:2px;">{keyword_en}</div>
+      <div style="font-size:10px;color:#666;margin-bottom:8px;">{keyword_ko}</div>
+      <span style="background:{btn_bg};color:white;padding:5px 10px;border-radius:4px;font-size:10px;font-weight:bold;">🛒 {store}</span>
     </div>
   </a>
 </div>''')
         
         return f'''
-<section style="margin:55px 0;padding:32px;background:linear-gradient(135deg,#e3f2fd 0%,#bbdefb 100%);border-radius:20px;">
-  <h2 style="font-size:24px;text-align:center;margin-bottom:14px;color:#333;">🛍️ 추천 제품 / Recommended</h2>
-  <p style="text-align:center;color:#555;margin-bottom:26px;font-size:14px;">이미지 클릭하면 상품 페이지로 이동해요!</p>
-  <div style="display:flex;flex-wrap:wrap;gap:16px;justify-content:center;">{"".join(cards)}</div>
+<section style="margin:50px 0;padding:24px;background:linear-gradient(135deg,#e3f2fd 0%,#bbdefb 100%);border-radius:16px;">
+  <h2 style="font-size:20px;text-align:center;margin:0 0 8px 0;color:#333;">🛍️ 추천 제품</h2>
+  <p style="text-align:center;color:#666;margin:0 0 16px 0;font-size:12px;">클릭하면 상품 페이지로!</p>
+  <div style="display:flex;flex-wrap:wrap;gap:12px;justify-content:center;">
+    {"".join(cards)}
+  </div>
 </section>'''
     
     def _build_conclusion_section(self) -> str:
