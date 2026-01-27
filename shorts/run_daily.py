@@ -1198,7 +1198,45 @@ def main():
             raise Exception("Invalid video file")
 
         log("\n[3] Affiliate links...")
-        links = AffiliateLinkGenerator.generate_all(name)
+
+        # 검색어 결정 - Fallback인 경우 주제 기반
+        search_keyword = name
+        topic_key = product.get("blog_topic", "").lower().replace(" ", "-")
+
+        # 주제별 검색어 매핑
+        topic_search_keywords = {
+            "it-tech": "wireless earbuds bluetooth",
+            "tech": "smartwatch fitness tracker",
+            "travel": "carry-on luggage suitcase",
+            "health": "fitness tracker band",
+            "fitness": "fitness tracker smartwatch",
+            "k-beauty": "korean skincare serum",
+            "beauty": "skincare set",
+            "fashion": "leather bag crossbody",
+            "coffee": "pour over coffee maker",
+            "k-cafe": "coffee dripper set",
+            "book": "bestseller book",
+            "living": "desk lamp LED",
+            "music": "bluetooth speaker portable",
+            "movie": "streaming device 4K",
+            "photo": "mirrorless camera",
+            "parenting": "baby monitor camera",
+            "self-improvement": "planner productivity",
+            "blockchain": "hardware wallet crypto",
+            "economy": "investment book",
+        }
+
+        # Fallback 제품이면 주제 기반 검색어 사용
+        if "Essential" in name or "Premium" in name or "Kit" in name:
+            for key, kw in topic_search_keywords.items():
+                if key in topic_key:
+                    search_keyword = kw
+                    break
+            if search_keyword == name:
+                search_keyword = topic_key.replace("-", " ")
+
+        log(f"[LINKS] Search: {search_keyword}")
+        links = AffiliateLinkGenerator.generate_all(search_keyword)
 
         log("\n[4] Upload to YouTube...")
         title = f"{name} - {product.get('tagline', '')}"[:100]
