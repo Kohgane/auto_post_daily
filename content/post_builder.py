@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
 """
-포스트 빌더 - 완성본 (들여쓰기 수정)
+포스트 빌더 - 완성본
 """
 import os
+import re
 import random
 import logging
 import hashlib
@@ -12,26 +13,16 @@ from urllib.parse import quote_plus
 
 logger = logging.getLogger("post_builder")
 
-# 상단 import 부분에 추가
+# 번역 모듈 import
 try:
     from services.translator import safe_translate, translate_title, translate_summary
 except ImportError:
-    # 폴백: 번역 없이 원문 반환
-        def safe_translate(text, max_length=500):
-            return text
-        def translate_title(text):
-            return text
-        def translate_summary(text):
-            return text
-            
-def safe_translate(text: str) -> str:
-    if not text or len(text.strip()) < 10:
+    logger.warning("Translator module not found, using passthrough")
+    def safe_translate(text, max_length=500):
         return text
-    try:
-        from services.translator import translate_text
-        result = translate_text(text, "ko")
-        return result if result and result != text else text
-    except: 
+    def translate_title(text):
+        return text
+    def translate_summary(text):
         return text
 
 
@@ -42,7 +33,7 @@ TOPIC_COUPANG_KEYWORDS = {
     "fashion": "패션",
     "book": "베스트셀러 도서",
     "music": "음악 앨범",
-    "movie":  "영화 굿즈",
+    "movie": "영화 굿즈",
     "blockchain": "비트코인 투자",
     "economy": "재테크 경제",
     "it-tech": "IT 가젯",
@@ -51,6 +42,11 @@ TOPIC_COUPANG_KEYWORDS = {
     "travel": "여행 용품",
     "living": "인테리어 홈데코",
     "health": "건강 영양제",
+    "fitness": "피트니스 용품",
+    "parenting": "육아 용품",
+    "pets": "반려동물 용품",
+    "food": "요리 도구",
+    "gaming": "게이밍 기어",
 }
 
 MAP_TOPICS = ["k-cafe", "coffee", "travel"]
@@ -77,7 +73,7 @@ class PostBuilder:
         
         self._collect_article_images()
         self._analyze_articles()
-    
+
     def _analyze_articles(self):
         try:
             from config.topics import (
@@ -94,7 +90,7 @@ class PostBuilder:
                     self._article_brands[i] = brands[0]
                 
                 product_ko, gender = extract_detailed_product(self.topic, text)
-                if product_ko: 
+                if product_ko:
                     self._article_products[i] = product_ko
                 
                 detected_gender = detect_gender_from_text(text)
@@ -116,7 +112,7 @@ class PostBuilder:
             parts_ko.append(brand_ko)
             parts_en.append(brand_en.title())
         
-        if product: 
+        if product:
             parts_ko.append(product)
             parts_en.append(product)
         elif gender and gender != "unisex":
@@ -130,104 +126,121 @@ class PostBuilder:
         return self._get_topic_korean(), self.topic.replace("-", " ").title()
     
     def _get_article_product_link(self, article_index: int, use_amazon: bool = False) -> Tuple[str, str, str, str]:
-        """기사 기반 상품 링크 - 다양한 검색어"""
+        """기사 기반 상품 링크 - 주제별 다양한 검색어"""
         
-        # 주제별 다양한 검색어 (한글, 영문)
+        # 기사에서 goods_keywords 가져오기 (자동 추출된 것)
+        if article_index < len(self.articles):
+            article = self.articles[article_index]
+            goods_keywords = article.get("goods_keywords", [])
+            
+            if goods_keywords:
+                # 기사 인덱스에 따라 다른 키워드 선택
+                keyword = goods_keywords[article_index % len(goods_keywords)]
+                
+                if use_amazon:
+                    url = f"https://www.amazon.com/s?k={quote_plus(keyword)}"
+                    return url, "Amazon", keyword, keyword
+                else:
+                    url = f"https://www.coupang.com/np/search?q={quote_plus(keyword)}"
+                    return url, "쿠팡", keyword, keyword
+        
+        # goods_keywords가 없으면 주제별 기본 검색어
         TOPIC_SEARCH_KEYWORDS = {
             "blockchain": [
                 ("비트코인 지갑", "Bitcoin Wallet"),
-                ("이더리움 투자", "Ethereum Investment"),
+                ("이더리움", "Ethereum"),
                 ("암호화폐 거래소", "Crypto Exchange"),
                 ("하드웨어 월렛", "Hardware Wallet"),
                 ("블록체인 서적", "Blockchain Books"),
-                ("NFT 아트", "NFT Art"),
-                ("디파이 가이드", "DeFi Guide"),
-                ("코인 분석 도구", "Crypto Analysis Tools"),
-                ("채굴기 장비", "Mining Equipment"),
-                ("비트코인 도서", "Bitcoin Book"),
-                ("암호화폐 뉴스레터", "Crypto Newsletter"),
-                ("웹3 입문서", "Web3 Guide"),
             ],
             "economy": [
-                ("주식 투자 입문", "Stock Investing Book"),
-                ("부동산 재테크", "Real Estate Guide"),
-                ("펀드 가이드북", "Fund Investment Guide"),
-                ("경제 도서", "Economics Book"),
-                ("금융 계획 수첩", "Financial Planner"),
-                ("ETF 투자 가이드", "ETF Investment Guide"),
-                ("재테크 다이어리", "Finance Diary"),
-                ("투자 분석 도구", "Investment Tools"),
-                ("경제 신문 구독", "Economic News"),
-                ("주식 차트북", "Stock Chart Book"),
-                ("부의 추월차선", "Wealth Building"),
-                ("돈의 심리학", "Money Psychology"),
+                ("주식 투자 입문", "Stock Investing"),
+                ("재테크 도서", "Finance Book"),
+                ("경제 신문", "Economy News"),
+                ("ETF 투자", "ETF Investment"),
             ],
             "it-tech": [
-                ("최신 스마트폰", "Latest Smartphone"),
-                ("노트북 추천", "Best Laptop"),
+                ("스마트폰", "Smartphone"),
+                ("노트북", "Laptop"),
                 ("무선 이어폰", "Wireless Earbuds"),
                 ("스마트워치", "Smart Watch"),
-                ("태블릿 PC", "Tablet PC"),
-                ("게이밍 기어", "Gaming Gear"),
-                ("USB 허브", "USB Hub"),
-                ("모니터 암", "Monitor Arm"),
-                ("기계식 키보드", "Mechanical Keyboard"),
-                ("웹캠", "Webcam"),
-                ("외장 SSD", "External SSD"),
-                ("충전기", "Fast Charger"),
             ],
             "movie": [
                 ("영화 포스터", "Movie Poster"),
-                ("블루레이 컬렉션", "Blu-ray Collection"),
+                ("블루레이", "Blu-ray"),
                 ("홈시어터", "Home Theater"),
                 ("프로젝터", "Projector"),
-                ("팝콘 메이커", "Popcorn Maker"),
-                ("영화 굿즈", "Movie Merchandise"),
-                ("사운드바", "Soundbar"),
-                ("넷플릭스 굿즈", "Netflix Merch"),
-                ("영화 대본집", "Movie Script Book"),
-                ("시네마 조명", "Cinema Lighting"),
-                ("영화 OST", "Movie OST"),
-                ("감독판 DVD", "Director Cut DVD"),
             ],
             "music": [
-                ("프리미엄 헤드폰", "Premium Headphones"),
+                ("헤드폰", "Headphones"),
                 ("블루투스 스피커", "Bluetooth Speaker"),
                 ("LP 턴테이블", "Vinyl Turntable"),
-                ("음악 앨범 CD", "Music Album CD"),
-                ("USB 마이크", "USB Microphone"),
-                ("오디오 믹서", "Audio Mixer"),
-                ("이어폰 케이스", "Earphone Case"),
-                ("뮤직 스탠드", "Music Stand"),
-                ("기타 튜너", "Guitar Tuner"),
-                ("미디 키보드", "MIDI Keyboard"),
-                ("보컬 녹음기", "Vocal Recorder"),
-                ("음향 장비", "Audio Equipment"),
+                ("음악 앨범", "Music Album"),
             ],
             "fashion": [
                 ("명품 가방", "Designer Bag"),
                 ("스니커즈", "Sneakers"),
                 ("향수", "Perfume"),
                 ("선글라스", "Sunglasses"),
-                ("시계", "Watch"),
-                ("지갑", "Wallet"),
-                ("벨트", "Belt"),
-                ("스카프", "Scarf"),
-                ("모자", "Hat"),
-                ("주얼리", "Jewelry"),
-                ("넥타이", "Necktie"),
-                ("가죽 재킷", "Leather Jacket"),
+            ],
+            "parenting": [
+                ("육아용품", "Baby Products"),
+                ("아기옷", "Baby Clothes"),
+                ("유아도서", "Children Books"),
+                ("유모차", "Stroller"),
+                ("아기띠", "Baby Carrier"),
+            ],
+            "fitness": [
+                ("운동복", "Workout Clothes"),
+                ("요가매트", "Yoga Mat"),
+                ("덤벨", "Dumbbells"),
+                ("헬스용품", "Gym Equipment"),
+                ("운동화", "Running Shoes"),
+            ],
+            "pets": [
+                ("강아지사료", "Dog Food"),
+                ("고양이장난감", "Cat Toys"),
+                ("펫간식", "Pet Treats"),
+                ("반려동물용품", "Pet Supplies"),
+            ],
+            "coffee": [
+                ("커피원두", "Coffee Beans"),
+                ("에스프레소머신", "Espresso Machine"),
+                ("핸드드립", "Pour Over"),
+                ("커피그라인더", "Coffee Grinder"),
+            ],
+            "food": [
+                ("요리책", "Cookbook"),
+                ("주방용품", "Kitchen Tools"),
+                ("에어프라이어", "Air Fryer"),
+                ("조리도구", "Cooking Utensils"),
+            ],
+            "travel": [
+                ("캐리어", "Luggage"),
+                ("여행가방", "Travel Bag"),
+                ("여권케이스", "Passport Case"),
+                ("목베개", "Travel Pillow"),
+            ],
+            "health": [
+                ("비타민", "Vitamins"),
+                ("건강보조제", "Supplements"),
+                ("마사지건", "Massage Gun"),
+                ("체중계", "Weight Scale"),
+            ],
+            "gaming": [
+                ("게이밍마우스", "Gaming Mouse"),
+                ("게이밍키보드", "Gaming Keyboard"),
+                ("게이밍헤드셋", "Gaming Headset"),
+                ("게이밍모니터", "Gaming Monitor"),
             ],
         }
         
         topic_key = self.topic.lower().replace(" ", "-")
         keywords_list = TOPIC_SEARCH_KEYWORDS.get(topic_key, [])
         
-        # 기사 인덱스에 따라 다른 검색어 선택
         if keywords_list:
             keyword_ko, keyword_en = keywords_list[article_index % len(keywords_list)]
         else:
-            # 기본 폴백
             keyword_ko, keyword_en = self._get_article_search_keywords(article_index)
         
         if use_amazon:
@@ -241,7 +254,7 @@ class PostBuilder:
         if self._topic_ko:
             return self._topic_ko
         topic_key = self.topic.lower().replace(" ", "-")
-        if topic_key in TOPIC_COUPANG_KEYWORDS: 
+        if topic_key in TOPIC_COUPANG_KEYWORDS:
             self._topic_ko = TOPIC_COUPANG_KEYWORDS[topic_key]
         else:
             self._topic_ko = safe_translate(self.topic.replace("-", " ").title())
@@ -286,7 +299,7 @@ class PostBuilder:
         if self.ai_images:
             return {"url": self.ai_images[idx % len(self.ai_images)], "source_url": ""}
         color = hashlib.md5(f"{self.topic}{idx}".encode()).hexdigest()[:6]
-        return {"url": f"https://via.placeholder.com/800x450/{color}/FFFFFF? text=Image", "source_url": ""}
+        return {"url": f"https://via.placeholder.com/800x450/{color}/FFFFFF?text=Image", "source_url": ""}
     
     def _get_ai_image(self, idx: int) -> str:
         if idx < len(self.ai_images):
@@ -294,7 +307,7 @@ class PostBuilder:
         color = hashlib.md5(f"ai{idx}".encode()).hexdigest()[:6]
         return f"https://via.placeholder.com/800x450/{color}/FFFFFF?text=AI"
     
-    def _get_product_link(self, keyword: str, use_amazon: bool = False) -> Tuple[str, str]: 
+    def _get_product_link(self, keyword: str, use_amazon: bool = False) -> Tuple[str, str]:
         if use_amazon:
             return f"https://www.amazon.com/s?k={quote_plus(keyword or self.topic)}", "Amazon"
         kw_ko = TOPIC_COUPANG_KEYWORDS.get(self.topic.lower().replace(" ", "-"), self._get_topic_korean())
@@ -325,7 +338,7 @@ class PostBuilder:
         
         if self.articles:
             insights = []
-            for art in self.articles[:6]: 
+            for art in self.articles[:6]:
                 content = self._clean_text(art.get("description", "") or art.get("text", ""))
                 if content and len(content) > 30:
                     for s in self._split_sentences(content)[:2]:
@@ -338,69 +351,67 @@ class PostBuilder:
         if not self._conclusion_en:
             self._conclusion_en = f"Discover the latest {topic_name} trends, insights, and recommendations."
         
-        self._conclusion_ko = safe_translate(self._conclusion_en)
+        self._conclusion_ko = translate_summary(self._conclusion_en)
         if self._conclusion_ko == self._conclusion_en:
             self._conclusion_ko = f"{self._get_topic_korean()}의 최신 트렌드와 인사이트를 확인해보세요."
     
-    # _generate_title 함수에서 번역 부분 수정
-def _generate_title(self) -> Tuple[str, str]:
-    """제목 생성 - 간결하고 명확하게"""
-    self._generate_conclusion()
-    
-    topic_key = self.topic.lower().replace(" ", "-")
-    
-    # 영화/음악 주제일 때 특별 처리
-    if self.articles and ("movie" in topic_key or "music" in topic_key):
-        art = self.articles[0]
+    def _generate_title(self) -> Tuple[str, str]:
+        """제목 생성 - 간결하고 명확하게"""
+        self._generate_conclusion()
         
-        movie_title = art.get("movie_title", "")
-        artist = art.get("artist", "")
-        song_title = art.get("song_title", "")
-        year = art.get("year", "")
+        topic_key = self.topic.lower().replace(" ", "-")
         
-        if movie_title:
-            if not year:
-                import re
-                year_match = re.search(r'\((\d{4})\)', art.get("title", ""))
-                if year_match:
-                    year = year_match.group(1)
+        # 영화/음악 주제일 때 특별 처리
+        if self.articles and ("movie" in topic_key or "music" in topic_key):
+            art = self.articles[0]
             
-            year_str = f" ({year})" if year else ""
-            title_en = f"{movie_title}{year_str} Review"
-            title_ko = f"{movie_title}{year_str} 리뷰"
-            return title_en, title_ko
+            movie_title = art.get("movie_title", "")
+            artist = art.get("artist", "")
+            song_title = art.get("song_title", "")
+            year = art.get("year", "")
+            
+            if movie_title:
+                if not year:
+                    year_match = re.search(r'\((\d{4})\)', art.get("title", ""))
+                    if year_match:
+                        year = year_match.group(1)
+                
+                year_str = f" ({year})" if year else ""
+                title_en = f"{movie_title}{year_str} Review"
+                title_ko = f"{movie_title}{year_str} 리뷰"
+                return title_en, title_ko
+            
+            elif artist and song_title:
+                clean_song = song_title[:30].rstrip(".,;:-")
+                title_en = f"{artist} - {clean_song} Review"
+                title_ko = f"{artist} - {clean_song} 리뷰"
+                return title_en, title_ko
+            
+            elif artist:
+                title_en = f"{artist} Music Review"
+                title_ko = f"{artist} 음악 리뷰"
+                return title_en, title_ko
+            
+            elif song_title:
+                clean_song = song_title[:40].rstrip(".,;:-")
+                title_en = f"{clean_song} Review"
+                title_ko = f"{clean_song} 리뷰"
+                return title_en, title_ko
         
-        elif artist and song_title:
-            clean_song = song_title[:30].rstrip(".,;:-")
-            title_en = f"{artist} - {clean_song} Review"
-            title_ko = f"{artist} - {clean_song} 리뷰"
-            return title_en, title_ko
+        # 일반 주제
+        if self.articles and self.articles[0].get("title"):
+            raw_title = str(self.articles[0]["title"])
+            title_en = raw_title[:50].rstrip(".,;:-")
+        else:
+            title_en = f"{self.topic.replace('-', ' ').title()} Daily"
         
-        elif artist:
-            title_en = f"{artist} Music Review"
-            title_ko = f"{artist} 음악 리뷰"
-            return title_en, title_ko
+        # 제목 전용 번역 사용
+        title_ko = translate_title(title_en)
+        if title_ko == title_en:
+            title_ko = self._get_topic_korean()
         
-        elif song_title:
-            clean_song = song_title[:40].rstrip(".,;:-")
-            title_en = f"{clean_song} Review"
-            title_ko = f"{clean_song} 리뷰"
-            return title_en, title_ko
+        return title_en, title_ko
     
-    # 일반 주제
-    if self.articles and self.articles[0].get("title"):
-        raw_title = str(self.articles[0]["title"])
-        title_en = raw_title[:50].rstrip(".,;:-")
-    else:
-        title_en = f"{self.topic.replace('-', ' ').title()} Daily"
-    
-    # 제목 전용 번역 사용
-    title_ko = translate_title(title_en)
-    if title_ko == title_en:
-        title_ko = self._get_topic_korean()
-    
-    return title_en, title_ko
-        
     def _get_brand_badge(self, article_index: int) -> str:
         brand_info = self._article_brands.get(article_index)
         product = self._article_products.get(article_index, "")
@@ -421,13 +432,9 @@ def _generate_title(self) -> Tuple[str, str]:
         return "".join(badges)
     
     def _build_movie_section(self) -> str:
-        """내 영화 리스트 섹션 - 나중에 리뷰 쌓이면 활성화"""
-        # 일단 비활성화
         return ""
     
     def _build_music_section(self) -> str:
-        """내 음악 리스트 섹션 - 나중에 리뷰 쌓이면 활성화"""
-        # 일단 비활성화
         return ""
     
     def _build_hero_section(self) -> str:
@@ -439,13 +446,13 @@ def _generate_title(self) -> Tuple[str, str]:
         
         return f'''
 <div style="position:relative;margin-bottom:35px;">
-  <a href="{source_url}" target="_blank" rel="noopener noreferrer" style="display: block;">
+  <a href="{source_url}" target="_blank" rel="noopener noreferrer" style="display:block;">
     <img src="{img['url']}" alt="{topic_name}" style="width:100%;height:500px;object-fit:cover;border-radius:20px;box-shadow:0 6px 25px rgba(0,0,0,0.15);">
   </a>
   <div style="position:absolute;bottom:30px;left:30px;background:rgba(0,0,0,0.85);color:white;padding:22px 32px;border-radius:14px;max-width:85%;">
     {f'<div style="margin-bottom:12px;">{brand_badge}</div>' if brand_badge else ''}
     <h1 style="margin:0;font-size:30px;line-height:1.3;">{topic_name}</h1>
-    <p style="margin: 10px 0 0 0;font-size:17px;opacity:0.9;">{topic_ko}</p>
+    <p style="margin:10px 0 0 0;font-size:17px;opacity:0.9;">{topic_ko}</p>
   </div>
 </div>'''
     
@@ -456,7 +463,7 @@ def _generate_title(self) -> Tuple[str, str]:
         
         all_brands = [self._article_brands.get(i) for i in range(len(self.articles)) if self._article_brands.get(i)]
         brand_summary = ""
-        if all_brands: 
+        if all_brands:
             unique_brands = list(set([b[1] for b in all_brands]))[:5]
             brand_summary = f"<br>🏷️ 브랜드: {', '.join(unique_brands)}"
         
@@ -469,7 +476,7 @@ def _generate_title(self) -> Tuple[str, str]:
 <div style="background:linear-gradient(135deg,#f8f9fa 0%,#e9ecef 100%);padding:32px;border-radius:20px;margin-bottom:40px;">
   <h2 style="margin-top:0;color:#222;font-size:26px;margin-bottom:24px;">📌 {topic_name} Daily Digest</h2>
   <div style="background:white;padding:22px;border-radius:14px;margin-bottom:20px;">
-    <p style="font-size:16px;line-height:2.0;color:#333;margin: 0;">{intro_en}</p>
+    <p style="font-size:16px;line-height:2.0;color:#333;margin:0;">{intro_en}</p>
   </div>
   <div style="background:linear-gradient(135deg,#e3f2fd 0%,#bbdefb 100%);padding:20px 24px;border-radius:12px;border-left:5px solid #1976D2;margin-bottom:20px;">
     <p style="font-size:15px;line-height:1.9;color:#333;margin:0;">💬 {intro_ko}</p>
@@ -514,13 +521,11 @@ def _generate_title(self) -> Tuple[str, str]:
             source_url = art.get("url", "") or "#"
             domain = art.get("domain", "Source")
             
-            # ===== 본문이 짧으면 확장 =====
             if len(text_en) < 500:
                 text_en = self._expand_content(title, text_en, domain)
             
             brand_badge = self._get_brand_badge(i)
             
-            # 영문 본문 문단 생성
             paragraphs = []
             current = []
             for sent in self._split_sentences(text_en):
@@ -542,12 +547,11 @@ def _generate_title(self) -> Tuple[str, str]:
             if not para_html:
                 para_html = f'<p style="font-size:16px;line-height:2.1;color:#333;margin-bottom:20px;">Discover more about {title} by clicking the source link below.</p>'
             
-            # 한글 번역
             full_text_for_translate = " ".join(paragraphs)
             text_chunks = [full_text_for_translate[j:j+2000] for j in range(0, len(full_text_for_translate), 2000)]
             
             translated_chunks = []
-            for chunk in text_chunks[:4]: 
+            for chunk in text_chunks[:4]:
                 translated = safe_translate(chunk)
                 if translated and translated != chunk:
                     translated_chunks.append(translated)
@@ -583,27 +587,27 @@ def _generate_title(self) -> Tuple[str, str]:
   <h2 style="font-size:24px;color:#222;border-left:6px solid #1976D2;padding-left:20px;margin-bottom:20px;line-height:1.4;">{title}</h2>
   {f'<div style="margin-bottom:20px;">{brand_badge}</div>' if brand_badge else ''}
   
-  <figure style="margin: 28px 0;text-align:center;">
+  <figure style="margin:28px 0;text-align:center;">
     <a href="{source_url}" target="_blank" rel="noopener noreferrer">
       <img src="{img['url']}" alt="{title[:50]}" style="width:100%;height:400px;object-fit:cover;border-radius:16px;box-shadow:0 4px 18px rgba(0,0,0,0.12);">
     </a>
     <figcaption style="font-size:13px;color:#666;margin-top:12px;">📎 Click to read full article at {domain}</figcaption>
   </figure>
   
-  <div style="margin: 28px 0;">
-    <p style="font-size:12px;color:#1976D2;margin: 0 0 16px 0;font-weight:bold;">📖 Original Article (English)</p>
+  <div style="margin:28px 0;">
+    <p style="font-size:12px;color:#1976D2;margin:0 0 16px 0;font-weight:bold;">📖 Original Article (English)</p>
     {para_html}
   </div>
   
-  <div style="background: linear-gradient(135deg,#e8f5e9 0%,#c8e6c9 100%);border-left:6px solid #4CAF50;padding:24px 28px;margin:28px 0;border-radius: 0 16px 16px 0;">
-    <p style="font-size:13px;color:#2E7D32;margin:0 0 16px 0;font-weight: bold;">💬 한글 번역 (Korean Translation)</p>
+  <div style="background:linear-gradient(135deg,#e8f5e9 0%,#c8e6c9 100%);border-left:6px solid #4CAF50;padding:24px 28px;margin:28px 0;border-radius:0 16px 16px 0;">
+    <p style="font-size:13px;color:#2E7D32;margin:0 0 16px 0;font-weight:bold;">💬 한글 번역 (Korean Translation)</p>
     {ko_para_html}
   </div>
   
   <div style="background:linear-gradient(135deg,#fff8e1 0%,#ffecb3 100%);border-radius:12px;padding:20px;margin:24px 0;">
-    <p style="margin:0 0 6px 0;font-size:12px;color:#666;">🛍️ Related Products: {keyword_ko}</p>
+    <p style="margin:0 0 6px 0;font-size:12px;color:#666;">🛍�� Related Products: {keyword_ko}</p>
     <p style="margin:0 0 12px 0;font-size:14px;color:#333;font-weight:bold;">{keyword_en}</p>
-    <a href="{product_url}" target="_blank" rel="noopener noreferrer nofollow" style="display:inline-block;background:{btn_color};color:white;padding:12px 24px;border-radius:8px;text-decoration:none;font-size:14px;font-weight: bold;">🛒 Shop on {store}</a>
+    <a href="{product_url}" target="_blank" rel="noopener noreferrer nofollow" style="display:inline-block;background:{btn_color};color:white;padding:12px 24px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:bold;">🛒 Shop on {store}</a>
   </div>
   
   <p style="font-size:13px;color:#777;margin-top:24px;padding-top:18px;border-top:2px solid #e0e0e0;">📎 Source: <a href="{source_url}" target="_blank" rel="noopener" style="color:#1976D2;text-decoration:underline;">{domain}</a></p>
@@ -612,57 +616,30 @@ def _generate_title(self) -> Tuple[str, str]:
         return "\n".join(sections) if sections else self._build_no_content_message()
     
     def _expand_content(self, title: str, original: str, domain: str) -> str:
-        """짧은 본문을 확장 - 원본 기반"""
         topic_name = self.topic.replace("-", " ").title()
-        topic_ko = self._get_topic_korean()
         
-        # 원본이 있으면 그것을 기반으로 확장
         if original and len(original) > 50:
-            # 원본 문장들을 추출
             sentences = self._split_sentences(original)
-            
-            # 각 문장에 맥락 추가
             expanded_parts = []
             for i, sent in enumerate(sentences):
                 expanded_parts.append(sent)
-                # 2-3문장마다 연결 문구 추가
                 if i > 0 and i % 2 == 0 and i < len(sentences) - 1:
                     connectors = [
                         f"This development is significant for the {topic_name} industry.",
                         "Industry observers note the importance of these changes.",
                         "The implications extend across the broader market.",
-                        "Experts continue to monitor these developments closely.",
                     ]
                     expanded_parts.append(connectors[i % len(connectors)])
             
             expanded = " ".join(expanded_parts)
-            
-            # 결론 추가
-            expanded += f" For the complete analysis and additional context, visit the original article at {domain}."
-            expanded += f" Understanding these {topic_name} developments helps inform strategic decisions in this evolving space."
-            
+            expanded += f" For the complete analysis, visit the original article at {domain}."
             return expanded
         
-        # 원본이 없거나 너무 짧으면 제목 기반으로 생성
-        return f"""This article from {domain} covers: {title}.  
-
-The {topic_name} sector continues to evolve with new developments emerging regularly. This story highlights important trends and changes shaping the industry.
-
-For comprehensive coverage and expert analysis, we recommend visiting the original source at {domain}. The full article provides detailed insights and additional context on this topic.
-
-Key aspects of {topic_name} include market dynamics, technological innovations, and strategic developments by major participants. Stay informed with the latest updates in this rapidly changing landscape."""
+        return f"""This article from {domain} covers: {title}. The {topic_name} sector continues to evolve. For comprehensive coverage, visit the original source at {domain}."""
     
     def _expand_content_ko(self, title: str) -> str:
-        """한글 확장 콘텐츠 - 주제 기반"""
         topic_ko = self._get_topic_korean()
-        
-        return f"""이 기사는 {topic_ko} 분야의 주요 발전 사항을 다루고 있습니다: {title}
-
-{topic_ko} 산업은 지속적으로 발전하며 새로운 동향이 등장하고 있습니다. 이 기사는 업계를 형성하는 중요한 트렌드와 변화를 조명합니다.
-
-포괄적인 분석과 전문가 의견을 위해 원본 기사를 방문하시기 바랍니다. 전체 기사에서는 이 주제에 대한 상세한 인사이트와 추가적인 맥락을 제공합니다. 
-
-{topic_ko}의 주요 측면에는 시장 역학, 기술 혁신, 주요 참여자들의 전략적 발전이 포함됩니다."""
+        return f"""이 기사는 {topic_ko} 분야의 주요 발전 사항을 다루고 있습니다: {title}. {topic_ko} 산업은 지속적으로 발전하며 새로운 동향이 등장하고 있습니다. 포괄적인 분석을 위해 원본 기사를 방문하시기 바랍니다."""
     
     def _build_no_content_message(self) -> str:
         topic_name = self.topic.replace("-", " ").title()
@@ -671,7 +648,7 @@ Key aspects of {topic_name} include market dynamics, technological innovations, 
         ai_gallery = ""
         if self.ai_images:
             imgs = "".join([
-                f'<div style="flex:1;min-width:280px;max-width:400px;margin:10px;"><img src="{img}" alt="{topic_name} {i+1}" style="width: 100%;height:220px;object-fit:cover;border-radius:14px;box-shadow:0 3px 12px rgba(0,0,0,0.15);" onerror="this.style.display=\'none\'"><p style="text-align:center;font-size:13px;color:#666;margin-top:10px;">🎨 {topic_name} #{i+1}</p></div>'
+                f'<div style="flex:1;min-width:280px;max-width:400px;margin:10px;"><img src="{img}" alt="{topic_name} {i+1}" style="width:100%;height:220px;object-fit:cover;border-radius:14px;box-shadow:0 3px 12px rgba(0,0,0,0.15);"><p style="text-align:center;font-size:13px;color:#666;margin-top:10px;">🎨 {topic_name} #{i+1}</p></div>'
                 for i, img in enumerate(self.ai_images[:6])
             ])
             ai_gallery = f'<div style="margin:35px 0;"><h3 style="text-align:center;color:#444;font-size:22px;margin-bottom:25px;">🎨 AI Generated Images</h3><div style="display:flex;flex-wrap:wrap;justify-content:center;gap:20px;">{imgs}</div></div>'
@@ -680,19 +657,16 @@ Key aspects of {topic_name} include market dynamics, technological innovations, 
         link_amazon, _ = self._get_product_link(topic_name, True)
         
         return f'''
-<section style="padding:50px 30px;background:linear-gradient(135deg,#f5f5f5 0%,#e8e8e8 100%);border-radius:20px;margin: 40px 0;">
+<section style="padding:50px 30px;background:linear-gradient(135deg,#f5f5f5 0%,#e8e8e8 100%);border-radius:20px;margin:40px 0;">
   <h2 style="text-align:center;color:#444;font-size:28px;margin-bottom:15px;">🔥 {topic_name}</h2>
   <h3 style="text-align:center;color:#666;font-size:20px;margin-bottom:30px;">{topic_ko}</h3>
   <p style="text-align:center;color:#666;font-size:16px;margin:20px auto;max-width:600px;">
-    We're curating the best {topic_name.lower()} content for you. Check out AI visuals and products below! 
-  </p>
-  <p style="text-align:center;color:#888;font-size:14px;margin-bottom:30px;">
-    최고의 {topic_ko} 콘텐츠를 준비 중입니다. AI 이미지와 관련 제품을 확인해보세요!
+    We're curating the best {topic_name.lower()} content for you!
   </p>
   {ai_gallery}
   <div style="text-align:center;margin-top:35px;">
     <a href="{link_coupang}" target="_blank" rel="noopener noreferrer nofollow" style="display:inline-block;background:#E4002B;color:white;padding:16px 32px;border-radius:10px;text-decoration:none;margin:10px;font-size:16px;font-weight:bold;">🛒 쿠팡에서 보기</a>
-    <a href="{link_amazon}" target="_blank" rel="noopener noreferrer nofollow" style="display:inline-block;background:#FF9900;color:white;padding:16px 32px;border-radius:10px;text-decoration:none;margin: 10px;font-size:16px;font-weight:bold;">🛒 Amazon</a>
+    <a href="{link_amazon}" target="_blank" rel="noopener noreferrer nofollow" style="display:inline-block;background:#FF9900;color:white;padding:16px 32px;border-radius:10px;text-decoration:none;margin:10px;font-size:16px;font-weight:bold;">🛒 Amazon</a>
   </div>
 </section>'''
     
@@ -700,48 +674,17 @@ Key aspects of {topic_name} include market dynamics, technological innovations, 
         topic_name = self.topic.replace("-", " ").title()
         topic_ko = self._get_topic_korean()
         
-        # 주제별 다양한 검색어 목록
         TOPIC_KEYWORDS = {
-            "blockchain": [
-                ("비트코인", "Bitcoin"),
-                ("이더리움", "Ethereum"),
-                ("암호화폐 지갑", "Crypto Wallet"),
-                ("하드웨어 월렛", "Hardware Wallet"),
-                ("블록체인 책", "Blockchain Book"),
-                ("코인 투자", "Crypto Trading"),
-            ],
-            "economy": [
-                ("재테크 도서", "Finance Book"),
-                ("주식 투자", "Stock Trading"),
-                ("경제 신문", "Economy Magazine"),
-                ("금융 계산기", "Financial Calculator"),
-                ("투자 일지", "Investment Journal"),
-                ("ETF 가이드", "ETF Guide"),
-            ],
-            "it-tech": [
-                ("스마트워치", "Smart Watch"),
-                ("무선 이어폰", "Wireless Earbuds"),
-                ("노트북 거치대", "Laptop Stand"),
-                ("USB 허브", "USB Hub"),
-                ("기계식 키보드", "Mechanical Keyboard"),
-                ("모니터 암", "Monitor Arm"),
-            ],
-            "movie": [
-                ("영화 포스터", "Movie Poster"),
-                ("블루레이", "Blu-ray"),
-                ("홈시어터", "Home Theater"),
-                ("프로젝터", "Projector"),
-                ("팝콘 메이커", "Popcorn Maker"),
-                ("영화 굿즈", "Movie Merchandise"),
-            ],
-            "music": [
-                ("헤드폰", "Headphones"),
-                ("블루투스 스피커", "Bluetooth Speaker"),
-                ("LP 플레이어", "Vinyl Player"),
-                ("음악 앨범", "Music Album"),
-                ("마이크", "Microphone"),
-                ("믹서", "Audio Mixer"),
-            ],
+            "blockchain": [("비트코인", "Bitcoin"), ("이더리움", "Ethereum"), ("암호화폐 지갑", "Crypto Wallet")],
+            "economy": [("재테크 도서", "Finance Book"), ("주식 투자", "Stock Trading"), ("경제 신문", "Economy Magazine")],
+            "it-tech": [("스마트워치", "Smart Watch"), ("무선 이어폰", "Wireless Earbuds"), ("노트북 거치대", "Laptop Stand")],
+            "movie": [("영화 포스터", "Movie Poster"), ("블루레이", "Blu-ray"), ("홈시어터", "Home Theater")],
+            "music": [("헤드폰", "Headphones"), ("블루투스 스피커", "Bluetooth Speaker"), ("LP 플레이어", "Vinyl Player")],
+            "parenting": [("육아용품", "Baby Products"), ("유아도서", "Children Books"), ("유모차", "Stroller")],
+            "fitness": [("운동복", "Workout Clothes"), ("요가매트", "Yoga Mat"), ("덤벨", "Dumbbells")],
+            "pets": [("강아지사료", "Dog Food"), ("고양이장난감", "Cat Toys"), ("펫용품", "Pet Supplies")],
+            "coffee": [("커피원두", "Coffee Beans"), ("에스프레소머신", "Espresso Machine"), ("핸드드립", "Pour Over")],
+            "food": [("요리책", "Cookbook"), ("주방용품", "Kitchen Tools"), ("에어프라이어", "Air Fryer")],
         }
         
         topic_key = self.topic.lower().replace(" ", "-")
@@ -749,16 +692,15 @@ Key aspects of {topic_name} include market dynamics, technological innovations, 
             (topic_ko, topic_name),
             (f"{topic_ko} 추천", f"Best {topic_name}"),
             (f"{topic_ko} 인기", f"Popular {topic_name}"),
-            (f"{topic_ko} 베스트", f"Top {topic_name}"),
-            (f"{topic_ko} 필수템", f"{topic_name} Essentials"),
-            (f"{topic_ko} 선물", f"{topic_name} Gift"),
         ])
         
         cards = []
-        
-        for i in range(min(6, len(keywords))):
+        for i in range(min(6, max(3, len(keywords)))):
             use_amazon = (i % 2 == 1)
-            keyword_ko, keyword_en = keywords[i]
+            if i < len(keywords):
+                keyword_ko, keyword_en = keywords[i]
+            else:
+                keyword_ko, keyword_en = topic_ko, topic_name
             
             if use_amazon:
                 link = f"https://www.amazon.com/s?k={quote_plus(keyword_en)}"
@@ -769,18 +711,16 @@ Key aspects of {topic_name} include market dynamics, technological innovations, 
                 store = "쿠팡"
                 btn_color = "#E4002B"
             
-            # 이미지 - AI 이미지 또는 플레이스홀더
-            if i < len(self.ai_images) and self.ai_images[i] and str(self.ai_images[i]).startswith("http"):
+            if i < len(self.ai_images) and self.ai_images[i]:
                 img = self.ai_images[i]
             else:
-                # 플레이스홀더 대신 아이콘 스타일
                 color = hashlib.md5(f"{keyword_ko}{i}".encode()).hexdigest()[:6]
                 img = f"https://via.placeholder.com/200x160/{color}/FFFFFF?text={quote_plus(keyword_ko[:10])}"
             
             cards.append(f'''
 <div style="border:1px solid #e0e0e0;border-radius:16px;padding:20px;flex:1;min-width:200px;max-width:260px;background:white;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
   <a href="{link}" target="_blank" rel="noopener noreferrer nofollow" style="display:block;text-decoration:none;">
-    <img src="{img}" alt="{keyword_ko}" style="width:100%;height:160px;object-fit:cover;border-radius:12px;margin-bottom:14px;border:1px solid #eee;" onerror="this.src='https://via.placeholder.com/200x160/f5f5f5/333333?text=Product'">
+    <img src="{img}" alt="{keyword_ko}" style="width:100%;height:160px;object-fit:cover;border-radius:12px;margin-bottom:14px;border:1px solid #eee;">
     <p style="margin:0 0 6px 0;font-size:14px;font-weight:bold;color:#333;">{keyword_en}</p>
     <p style="margin:0 0 12px 0;font-size:13px;color:#666;">{keyword_ko}</p>
   </a>
@@ -819,7 +759,7 @@ Key aspects of {topic_name} include market dynamics, technological innovations, 
             return ""
         seen = set()
         items = []
-        for art in self.articles[: 12]:
+        for art in self.articles[:12]:
             url = art.get("url")
             title = str(art.get("title", ""))[:60]
             domain = art.get("domain", "")
@@ -831,39 +771,41 @@ Key aspects of {topic_name} include market dynamics, technological innovations, 
         return f'''
 <section style="margin:50px 0;padding:28px;background:#f5f5f5;border-radius:16px;">
   <h3 style="margin-top:0;font-size:19px;color:#333;">📚 References / 참고 자료</h3>
-  <ul style="margin: 0;padding-left:24px;line-height:1.7;">{"".join(items)}</ul>
+  <ul style="margin:0;padding-left:24px;line-height:1.7;">{"".join(items)}</ul>
 </section>'''
     
     def build(self) -> Tuple[str, str]:
-        self._generate_conclusion()
-        title_en, title_ko = self._generate_title()
-        final_title = f"{title_en} / {title_ko}"
-        featured_img = self.get_featured_image()
-        topic_name = self.topic.replace("-", " ").title()
-        
-        parts = [
-            self._build_hero_section(),
-            self._build_intro(),
-            self._build_movie_section(),
-            self._build_music_section(),
-            self._build_toc(),
-            self._build_adsense(),
-            self._build_article_sections(),
-            self._build_adsense(),
-            self._build_product_section(),
-            self._build_adsense(),
-            self._build_conclusion_section(),
-            self._build_sources(),
-            f'<footer style="text-align:center;padding:32px;color:#888;font-size:13px;border-top:2px solid #e0e0e0;margin-top:50px;"><p style="margin:6px 0;">AI Generated Content / AI 자동 생성</p><p style="margin:6px 0;">© {datetime.now().year} Auto Post Daily</p></footer>'
-        ]
-        
-        html = f'''<! DOCTYPE html>
+        """포스트 빌드 - 메인 메서드"""
+        try:
+            self._generate_conclusion()
+            title_en, title_ko = self._generate_title()
+            final_title = f"{title_en} / {title_ko}"
+            featured_img = self.get_featured_image()
+            topic_name = self.topic.replace("-", " ").title()
+            
+            parts = [
+                self._build_hero_section(),
+                self._build_intro(),
+                self._build_movie_section(),
+                self._build_music_section(),
+                self._build_toc(),
+                self._build_adsense(),
+                self._build_article_sections(),
+                self._build_adsense(),
+                self._build_product_section(),
+                self._build_adsense(),
+                self._build_conclusion_section(),
+                self._build_sources(),
+                f'<footer style="text-align:center;padding:32px;color:#888;font-size:13px;border-top:2px solid #e0e0e0;margin-top:50px;"><p style="margin:6px 0;">AI Generated Content / AI 자동 생성</p><p style="margin:6px 0;">© {datetime.now().year} Auto Post Daily</p></footer>'
+            ]
+            
+            html = f'''<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="{topic_name} - {title_en[:100]}">
-  <meta property="og:title" content="{final_title[: 60]}">
+  <meta property="og:title" content="{final_title[:60]}">
   <meta property="og:description" content="{self._conclusion_en[:150]}">
   <meta property="og:image" content="{featured_img}">
   <meta property="og:type" content="article">
@@ -871,17 +813,25 @@ Key aspects of {topic_name} include market dynamics, technological innovations, 
   <meta name="twitter:image" content="{featured_img}">
   <title>{final_title}</title>
   <style>
-    *{{box-sizing: border-box}}body{{margin:0;padding:0}}img{{max-width:100%;height:auto}}a{{text-decoration:none}}
-    article{{max-width:1350px;width:100%;margin:0 auto;padding: 30px 40px}}
-    @media(max-width:767px){{article{{padding:18px}}div[style*="display:flex"]{{flex-direction:column! important}}}}
+    *{{box-sizing:border-box}}body{{margin:0;padding:0}}img{{max-width:100%;height:auto}}a{{text-decoration:none}}
+    article{{max-width:1350px;width:100%;margin:0 auto;padding:30px 40px}}
+    @media(max-width:767px){{article{{padding:18px}}div[style*="display:flex"]{{flex-direction:column!important}}}}
   </style>
 </head>
 <body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#333;background:#fff;">
   <article>{"".join(parts)}</article>
 </body>
 </html>'''
-        
-        return final_title, html
+            
+            return final_title, html
+            
+        except Exception as e:
+            logger.error(f"Build failed: {e}")
+            import traceback
+            traceback.print_exc()
+            fallback_title = f"{self.topic.replace('-', ' ').title()} Daily"
+            fallback_html = f"<h1>{fallback_title}</h1><p>Content generation failed. Please try again.</p>"
+            return fallback_title, fallback_html
 
 
 def build_rich_post(topic: str, articles: List[Dict], products: List[Dict], ai_images: List[str] = None) -> Tuple[str, str]:
