@@ -16,8 +16,14 @@ logger = logging.getLogger("post_builder")
 try:
     from services.translator import safe_translate, translate_title, translate_summary
 except ImportError:
-    from translator import safe_translate, translate_title, translate_summary
-
+    # 폴백: 번역 없이 원문 반환
+        def safe_translate(text, max_length=500):
+            return text
+        def translate_title(text):
+            return text
+        def translate_summary(text):
+            return text
+            
 def safe_translate(text: str) -> str:
     if not text or len(text.strip()) < 10:
         return text
