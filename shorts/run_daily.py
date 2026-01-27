@@ -1162,6 +1162,7 @@ def main():
                 "emotional_hook": "Discover the best for you",
                 "blog_topic": shared.get("blog_topic", "default"),
                 "visual": shared.get("shorts_visual", ""),
+                "product_context": shared.get("product_context", {}),  # 추가!
             }
             log(f"[TOPIC] {shared.get('blog_topic')} → {product['product_name']}")
 
