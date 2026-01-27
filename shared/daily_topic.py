@@ -1,31 +1,41 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-공통 주제 생성기 - 주제 일치 확인 + 디버깅 강화
+공통 주제 생성기 v2.1 - print → log 통합
 """
 
 import os
 import sys
 import json
-import random
 import re
 from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
+# 로그 버퍼 (shorts/run_daily.py와 공유)
+_log_buffer = []
+
+def log(msg: str) -> None:
+    """로그 출력 + 버퍼 저장"""
+    print(msg)
+    _log_buffer.append(msg)
+
+def get_log_buffer() -> list:
+    """로그 버퍼 반환"""
+    return _log_buffer
+
 def get_blog_topic() -> str:
     try:
         from config.topics import get_today_topic
         topic = get_today_topic()
-        print(f"[TOPIC] get_today_topic() returned: '{topic}'")
+        log(f"[TOPIC] get_today_topic(): '{topic}'")
         return topic
     except Exception as e:
-        print(f"[TOPIC] config.topics 로드 실패: {e}")
-        topics = ["k-beauty", "fashion", "it-tech", "travel", "health", "book", "coffee"]
+        log(f"[TOPIC] config.topics 실패: {e}")
+        topics = ["k-beauty", "fashion", "it-tech", "travel", "health", "book", "coffee", "music"]
         idx = datetime.now().timetuple().tm_yday % len(topics)
         return topics[idx]
-
 
 def load_crawl_data() -> dict:
     crawl_paths = [
@@ -39,15 +49,14 @@ def load_crawl_data() -> dict:
             try:
                 with open(crawl_file, "r", encoding="utf-8") as f:
                     data = json.load(f)
-                print(f"[TOPIC] 크롤링 데이터 로드: {crawl_file}")
-                print(f"[TOPIC] 크롤링 주제: {data.get('topic', 'unknown')}")
+                log(f"[TOPIC] 크롤링 로드: {crawl_file.name}")
+                log(f"[TOPIC] 크롤링 주제: {data.get('topic', 'unknown')}")
                 return data
             except Exception as e:
-                print(f"[TOPIC] 로드 실패: {e}")
+                log(f"[TOPIC] 로드 실패: {e}")
     
-    print("[TOPIC] 크롤링 데이터 없음")
+    log("[TOPIC] 크롤링 데이터 없음")
     return {}
-
 
 def extract_product_context_from_articles(articles: list) -> dict:
     if not articles:
@@ -104,6 +113,7 @@ def extract_product_context_from_articles(articles: list) -> dict:
         "outdoor": ["outdoor", "hiking", "camping", "adventure"],
         "gym": ["gym", "workout", "fitness", "exercise"],
         "home": ["home", "living room", "bedroom", "cozy"],
+        "studio": ["studio", "music", "audio", "recording"],
     }
     
     for scenario, keywords in scenario_keywords.items():
@@ -116,23 +126,22 @@ def extract_product_context_from_articles(articles: list) -> dict:
         "scenarios": scenarios[:2],
     }
 
-
 def build_cinematic_visual(product_context: dict, topic: str) -> str:
     name = product_context.get("product_name", "product")
     features = product_context.get("features", [])
     scenarios = product_context.get("scenarios", [])
     
     scene_settings = {
-        "travel": "at luxury airport lounge, sunrise through floor-to-ceiling windows, golden light",
-        "office": "on minimalist executive desk, city skyline view, morning light",
+        "travel": "at luxury airport lounge, sunrise through windows, golden light",
+        "office": "on minimalist desk, city skyline, morning light",
         "outdoor": "on mountain overlook, epic landscape, golden hour",
-        "gym": "in premium fitness studio, dramatic lighting, energy",
-        "home": "in Scandinavian living room, soft natural light, cozy",
-        "cafe": "at artisan coffee shop, steam rising, warm ambiance",
-        "studio": "in professional music studio, neon lights, artistic atmosphere",
+        "gym": "in premium fitness studio, dramatic lighting",
+        "home": "in Scandinavian living room, soft natural light",
+        "cafe": "at artisan coffee shop, steam rising, warm",
+        "studio": "in professional music studio, neon lights, artistic",
     }
     
-    scene = "on elegant surface with soft studio lighting, premium atmosphere"
+    scene = "on elegant surface with soft studio lighting"
     if scenarios:
         scene = scene_settings.get(scenarios[0], scene)
     
@@ -141,7 +150,6 @@ def build_cinematic_visual(product_context: dict, topic: str) -> str:
         feature_desc = f", featuring {' and '.join(features[:2])}"
     
     return f"{name}{feature_desc}, {scene}"
-
 
 # 주제별 Fallback 제품
 FALLBACK_PRODUCTS = {
@@ -168,8 +176,9 @@ FALLBACK_PRODUCTS = {
     "pets": ("Smart Pet Feeder", ["automatic", "app control"], "home"),
 }
 
-
 def generate_shared_topic() -> dict:
+    log("[TOPIC] === 주제 생성 시작 ===")
+    
     blog_topic = get_blog_topic()
     crawl_data = load_crawl_data()
     
@@ -181,11 +190,11 @@ def generate_shared_topic() -> dict:
         crawl_topic = crawl_data.get("topic", "").lower().replace(" ", "-")
         current_topic = blog_topic.lower().replace(" ", "-")
         
-        print(f"[TOPIC] 비교: crawl='{crawl_topic}' vs current='{current_topic}'")
+        log(f"[TOPIC] 비교: crawl='{crawl_topic}' vs current='{current_topic}'")
         
         # 주제가 일치할 때만 크롤링 데이터 사용
         if crawl_topic == current_topic or crawl_topic in current_topic or current_topic in crawl_topic:
-            print(f"[TOPIC] ✓ 주제 일치, 크롤링 데이터 사용")
+            log(f"[TOPIC] ✓ 주제 일치!")
             articles = crawl_data.get("articles", [])
             products = crawl_data.get("products", [])
             
@@ -193,7 +202,7 @@ def generate_shared_topic() -> dict:
                 product_context = extract_product_context_from_articles(articles)
                 if product_context.get("product_name"):
                     source = "crawl_articles"
-                    print(f"[TOPIC] 기사에서 추출: {product_context.get('product_name')}")
+                    log(f"[TOPIC] 기사추출: {product_context.get('product_name')}")
             
             if products and not product_context.get("product_name"):
                 for p in products[:3]:
@@ -201,36 +210,37 @@ def generate_shared_topic() -> dict:
                     if name and len(name) > 2:
                         product_context["product_name"] = name
                         source = "crawl_products"
-                        print(f"[TOPIC] 제품에서 추출: {name}")
+                        log(f"[TOPIC] 제품추출: {name}")
                         break
         else:
-            print(f"[TOPIC] ✗ 주제 불일치! 크롤링 데이터 무시, Fallback 사용")
+            log(f"[TOPIC] ✗ 주제 불일치! Fallback 사용")
     
     # Fallback - 정확한 주제 매칭
     if not product_context.get("product_name"):
         topic_key = blog_topic.lower().replace(" ", "-").replace("_", "-")
-        print(f"[FALLBACK] topic_key: '{topic_key}'")
+        log(f"[FALLBACK] topic_key: '{topic_key}'")
         
         fallback = None
         
         # 1. 정확한 매칭
         if topic_key in FALLBACK_PRODUCTS:
             fallback = FALLBACK_PRODUCTS[topic_key]
-            print(f"[FALLBACK] ✓ Exact match: {topic_key}")
+            log(f"[FALLBACK] ✓ Exact: {topic_key}")
         
         # 2. 부분 매칭
         if not fallback:
             for key, value in FALLBACK_PRODUCTS.items():
                 if key == topic_key:
                     fallback = value
+                    log(f"[FALLBACK] ✓ Match: {key}")
                     break
                 elif key in topic_key:
                     fallback = value
-                    print(f"[FALLBACK] ✓ Partial: {key} in {topic_key}")
+                    log(f"[FALLBACK] ✓ Partial: {key} in {topic_key}")
                     break
                 elif topic_key in key:
                     fallback = value
-                    print(f"[FALLBACK] ✓ Partial: {topic_key} in {key}")
+                    log(f"[FALLBACK] ✓ Partial: {topic_key} in {key}")
                     break
         
         if fallback:
@@ -238,19 +248,19 @@ def generate_shared_topic() -> dict:
             product_context["product_name"] = name
             product_context["features"] = features
             product_context["scenarios"] = [scenario]
-            print(f"[FALLBACK] Result: {name}")
+            log(f"[FALLBACK] Result: {name}")
         else:
             topic_name = blog_topic.replace("-", " ").replace("_", " ").title()
             product_context["product_name"] = f"{topic_name} Essential Kit"
             product_context["features"] = ["premium quality", "best seller"]
             product_context["scenarios"] = ["home"]
-            print(f"[FALLBACK] No match: {product_context['product_name']}")
+            log(f"[FALLBACK] No match: {product_context['product_name']}")
         
         source = "fallback"
     
     visual = build_cinematic_visual(product_context, blog_topic)
     
-    print(f"[TOPIC] 최종: {blog_topic} → {product_context.get('product_name')} (source: {source})")
+    log(f"[TOPIC] 최종: {blog_topic} → {product_context.get('product_name')} ({source})")
     
     return {
         "date": datetime.now().strftime("%Y-%m-%d"),
