@@ -198,7 +198,9 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
 
 
 def post_to_blogger(title: str, html: str, topic: str = ""):
-    """Blogger에 포스트 게시 - 썸네일/본문 클릭 가능하게"""
+    """Blogger에 포스트 게시 - 썸네일만 포스트로 링크"""
+    import re
+    
     blog_id = os.getenv("BLOGGER_BLOG_ID", "").strip()
     client_id = os.getenv("BLOGGER_CLIENT_ID", "").strip()
     client_secret = os.getenv("BLOGGER_CLIENT_SECRET", "").strip()
@@ -207,7 +209,7 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
     if not all([blog_id, client_id, client_secret, refresh_token]):
         return False, "Missing credentials", None
     
-    # ===== 제목 검증 =====
+    # 제목 검증
     if not title or len(title.strip()) < 3:
         if topic:
             title = f"{topic.replace('-', ' ').title()} Daily Review"
@@ -254,67 +256,37 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
             post_url = post_data.get("url", "")
             post_id = post_data.get("id")
             
-            # ===== 이미지와 본문에 포스트 링크 추가 =====
+            # ===== 첫 번째 이미지(썸네일)만 포스트 링크로 =====
             if post_url and post_id:
-                import re
                 html_updated = html
                 
-                # 1. 모든 img 태그를 클릭 가능하게 (a 태그로 감싸기)
-                def wrap_img_with_link(match):
-                    img_tag = match.group(0)
-                    # 이미 a 태그 안에 있는지 확인 (간단 체크)
-                    return f'<a href="{post_url}" target="_blank" rel="noopener">{img_tag}</a>'
-                
-                # img 태그 중 a 태그로 감싸지지 않은 것들 처리
-                # 먼저 이미 a 태그로 감싼 img는 건드리지 않음
-                # 패턴: <img ...> 가 <a 태그 안에 없는 경우
-                
-                # 간단한 방법: 모든 독립 img 태그 찾기
-                img_pattern = r'(?<!<a[^>]*>)(<img[^>]+>)(?!</a>)'
-                
-                # 더 안전한 방법: 섹션별로 처리
-                # figure 태그 안의 img는 이미 a로 감싸져 있을 수 있음
-                
-                # 히어로 섹션의 첫 이미지 처리
-                first_img_match = re.search(r'<img[^>]+>', html_updated)
-                if first_img_match:
-                    img_tag = first_img_match.group()
-                    start = first_img_match.start()
-                    # 앞에 <a 태그가 바로 있는지 확인
-                    before = html_updated[max(0, start-50):start]
-                    if '<a ' not in before.split('>')[-1]:
+                # 첫 번째 img 태그 찾기
+                first_img = re.search(r'<img[^>]+>', html_updated)
+                if first_img:
+                    img_tag = first_img.group()
+                    start = first_img.start()
+                    end = first_img.end()
+                    
+                    # 앞 100자 확인 - 이미 a 태그로 감싸져 있는지
+                    before = html_updated[max(0, start-100):start]
+                    
+                    # <a 태그가 닫히지 않은 상태면 이미 감싸져 있음
+                    if '<a ' in before and '</a>' not in before.split('<a ')[-1]:
+                        # 이미 a 태그 안에 있음 - href만 포스트 URL로 변경
+                        # <a href="..." 부분 찾아서 교체
+                        a_start = html_updated.rfind('<a ', 0, start)
+                        if a_start >= 0:
+                            a_end = html_updated.find('>', a_start) + 1
+                            old_a_tag = html_updated[a_start:a_end]
+                            # href 교체
+                            new_a_tag = re.sub(r'href="[^"]*"', f'href="{post_url}"', old_a_tag)
+                            html_updated = html_updated[:a_start] + new_a_tag + html_updated[a_end:]
+                    else:
                         # a 태그로 감싸기
-                        wrapped = f'<a href="{post_url}" style="display:block;cursor:pointer;">{img_tag}</a>'
-                        html_updated = html_updated[:start] + wrapped + html_updated[first_img_match.end():]
+                        wrapped = f'<a href="{post_url}" target="_blank" style="display:block;">{img_tag}</a>'
+                        html_updated = html_updated[:start] + wrapped + html_updated[end:]
                 
-                # 2. 섹션 제목들을 클릭 가능하게
-                def make_title_clickable(match):
-                    h2_tag = match.group(0)
-                    # 이미 a 태그가 있으면 스킵
-                    if '<a ' in h2_tag:
-                        return h2_tag
-                    # h2 내용 추출
-                    content_match = re.search(r'<h2([^>]*)>(.*?)</h2>', h2_tag, re.DOTALL)
-                    if content_match:
-                        attrs = content_match.group(1)
-                        content = content_match.group(2)
-                        return f'<h2{attrs}><a href="{post_url}" style="color:inherit;text-decoration:none;">{content}</a></h2>'
-                    return h2_tag
-                
-                html_updated = re.sub(r'<h2[^>]*>.*?</h2>', make_title_clickable, html_updated, flags=re.DOTALL)
-                
-                # 3. "더 보기" 버튼 추가 (각 섹션 끝에)
-                read_more_btn = f'''
-<div style="text-align:center;margin:20px 0;">
-  <a href="{post_url}" style="display:inline-block;background:#1976D2;color:white;padding:12px 28px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:bold;">📖 전체 글 보기 / Read Full Article</a>
-</div>'''
-                
-                # 첫 번째 섹션 뒤에 "더 보기" 버튼 추가
-                first_section_end = html_updated.find('</section>')
-                if first_section_end > 0:
-                    html_updated = html_updated[:first_section_end] + read_more_btn + html_updated[first_section_end:]
-                
-                # 4. 포스트 업데이트
+                # 포스트 업데이트
                 update_resp = requests.put(
                     f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts/{post_id}",
                     headers={
@@ -326,7 +298,7 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
                 )
                 
                 if update_resp.status_code in (200, 201):
-                    logger.info("Blogger post updated with clickable elements")
+                    logger.info("Blogger: thumbnail now links to post")
                 else:
                     logger.warning(f"Blogger update failed: {update_resp.status_code}")
             
