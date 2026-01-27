@@ -509,23 +509,22 @@ class VideoGenerator:
         log(f"[INIT] {len(self.services)} services")
 
     def _get_order(self) -> list:
-        """요일 기반 로테이션"""
+        """요일 기반 로테이션 - Luma 아끼기"""
         weekday = datetime.now().weekday()
-        
-        # 요일별 우선 서비��
-        # 0=월, 1=화, 2=수, 3=목, 4=금, 5=토, 6=일
+    
+        # Luma는 주말에만, 평일은 다른 서비스
         rotation = {
-            0: ["stability", "luma", "replicate"],     # 월: Stability
-            1: ["luma", "stability", "replicate"],     # 화: Luma
-            2: ["replicate", "stability", "luma"],     # 수: Replicate
-            3: ["stability", "replicate", "luma"],     # 목: Stability
-            4: ["luma", "replicate", "stability"],     # 금: Luma
-            5: ["replicate", "luma", "stability"],     # 토: Replicate
-            6: ["stability", "luma", "replicate"],     # 일: Stability
+            0: ["stability", "replicate", "luma"],     # 월: Stability
+            1: ["replicate", "stability", "luma"],     # 화: Replicate
+            2: ["stability", "replicate", "luma"],     # 수: Stability
+            3: ["replicate", "stability", "luma"],     # 목: Replicate
+            4: ["stability", "replicate", "luma"],     # 금: Stability
+            5: ["luma", "stability", "replicate"],     # 토: Luma
+            6: ["luma", "replicate", "stability"],     # 일: Luma
         }
-        
-        order = rotation.get(weekday, ["stability", "luma", "replicate"])
-        
+    
+        order = rotation.get(weekday, ["stability", "replicate", "luma"])
+    
         # 크레딧 없는 서비스는 뒤로
         final_order = []
         for svc in order:
@@ -535,12 +534,12 @@ class VideoGenerator:
                 if svc == "stability" and self.credits.get("stability", 0) < 3:
                     continue
                 final_order.append(svc)
-        
-        # 나머지 서비스 추가
+    
+        # 나머지 추가
         for svc in self.services:
             if svc not in final_order:
                 final_order.append(svc)
-        
+    
         log(f"[ROTATION] Day {weekday}: {' → '.join(final_order)}")
         return final_order
 
