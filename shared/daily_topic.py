@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-공통 주제 생성기 - 정확한 주제 매칭
+공통 주제 생성기 - 주제 일치 확인 + 디버깅 강화
 """
 
 import os
@@ -14,11 +14,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-
 def get_blog_topic() -> str:
     try:
         from config.topics import get_today_topic
-        return get_today_topic()
+        topic = get_today_topic()
+        print(f"[TOPIC] get_today_topic() returned: '{topic}'")
+        return topic
     except Exception as e:
         print(f"[TOPIC] config.topics 로드 실패: {e}")
         topics = ["k-beauty", "fashion", "it-tech", "travel", "health", "book", "coffee"]
@@ -39,10 +40,12 @@ def load_crawl_data() -> dict:
                 with open(crawl_file, "r", encoding="utf-8") as f:
                     data = json.load(f)
                 print(f"[TOPIC] 크롤링 데이터 로드: {crawl_file}")
+                print(f"[TOPIC] 크롤링 주제: {data.get('topic', 'unknown')}")
                 return data
             except Exception as e:
                 print(f"[TOPIC] 로드 실패: {e}")
     
+    print("[TOPIC] 크롤링 데이터 없음")
     return {}
 
 
@@ -140,59 +143,29 @@ def build_cinematic_visual(product_context: dict, topic: str) -> str:
     return f"{name}{feature_desc}, {scene}"
 
 
-# 주제별 Fallback 제품 (정확한 키 매칭용)
+# 주제별 Fallback 제품
 FALLBACK_PRODUCTS = {
-    # IT/테크
     "it-tech": ("Wireless Bluetooth Earbuds", ["wireless", "bluetooth"], "office"),
     "tech": ("Smart Fitness Watch", ["smartwatch", "fitness"], "office"),
-    
-    # 여행
     "travel": ("Carry-on Spinner Luggage", ["lightweight", "durable"], "travel"),
-    
-    # 건강/운동
     "health": ("Smart Fitness Tracker Band", ["heart rate", "sleep tracking"], "gym"),
     "fitness": ("Smart Fitness Tracker Band", ["workout", "calories"], "gym"),
-    
-    # 뷰티
     "k-beauty": ("Korean Skincare Serum Set", ["hydrating", "brightening"], "home"),
     "beauty": ("Skincare Essentials Set", ["moisturizing", "anti-aging"], "home"),
-    
-    # 패션
     "fashion": ("Leather Crossbody Bag", ["genuine leather", "compact"], "travel"),
-    
-    # 커피
     "coffee": ("Pour Over Coffee Maker Set", ["manual brew", "ceramic"], "cafe"),
     "k-cafe": ("Artisan Coffee Dripper", ["hand drip", "design"], "cafe"),
-    
-    # 책
     "book": ("Bestseller Novel Hardcover", ["fiction", "award-winning"], "home"),
-    
-    # 리빙
     "living": ("Minimalist LED Desk Lamp", ["dimmable", "USB charging"], "office"),
-    
-    # 음악 ← 이거 중요!
     "music": ("Wireless Over-Ear Headphones", ["noise canceling", "hi-fi audio"], "studio"),
-    
-    # 영화
     "movie": ("4K HDR Streaming Device", ["HDR", "voice control"], "home"),
-    
-    # 사진
     "photo": ("Mirrorless Camera Kit", ["4K video", "compact"], "outdoor"),
-    
-    # 육아
     "parenting": ("Smart Baby Monitor Camera", ["night vision", "two-way audio"], "home"),
-    
-    # 자기계발
     "self-improvement": ("Daily Productivity Planner", ["goal tracking", "habit"], "office"),
-    
-    # 블록체인
     "blockchain": ("Hardware Crypto Wallet", ["secure", "offline storage"], "office"),
-    
-    # 경제
     "economy": ("Investment Guide Book", ["stocks", "passive income"], "office"),
-    
-    # 국제
     "international-affairs": ("World News Digest Book", ["global", "analysis"], "office"),
+    "pets": ("Smart Pet Feeder", ["automatic", "app control"], "home"),
 }
 
 
@@ -203,23 +176,35 @@ def generate_shared_topic() -> dict:
     product_context = {}
     source = "fallback"
     
-    # 크롤링 데이터에서 추출 시도
+    # 크롤링 데이터 주제 확인
     if crawl_data:
-        articles = crawl_data.get("articles", [])
-        products = crawl_data.get("products", [])
+        crawl_topic = crawl_data.get("topic", "").lower().replace(" ", "-")
+        current_topic = blog_topic.lower().replace(" ", "-")
         
-        if articles:
-            product_context = extract_product_context_from_articles(articles)
-            if product_context.get("product_name"):
-                source = "crawl_articles"
+        print(f"[TOPIC] 비교: crawl='{crawl_topic}' vs current='{current_topic}'")
         
-        if products and not product_context.get("product_name"):
-            for p in products[:3]:
-                name = p.get("name") or p.get("title") or p.get("product")
-                if name and len(name) > 2:
-                    product_context["product_name"] = name
-                    source = "crawl_products"
-                    break
+        # 주제가 일치할 때만 크롤링 데이터 사용
+        if crawl_topic == current_topic or crawl_topic in current_topic or current_topic in crawl_topic:
+            print(f"[TOPIC] ✓ 주제 일치, 크롤링 데이터 사용")
+            articles = crawl_data.get("articles", [])
+            products = crawl_data.get("products", [])
+            
+            if articles:
+                product_context = extract_product_context_from_articles(articles)
+                if product_context.get("product_name"):
+                    source = "crawl_articles"
+                    print(f"[TOPIC] 기사에서 추출: {product_context.get('product_name')}")
+            
+            if products and not product_context.get("product_name"):
+                for p in products[:3]:
+                    name = p.get("name") or p.get("title") or p.get("product")
+                    if name and len(name) > 2:
+                        product_context["product_name"] = name
+                        source = "crawl_products"
+                        print(f"[TOPIC] 제품에서 추출: {name}")
+                        break
+        else:
+            print(f"[TOPIC] ✗ 주제 불일치! 크롤링 데이터 무시, Fallback 사용")
     
     # Fallback - 정확한 주제 매칭
     if not product_context.get("product_name"):
@@ -228,26 +213,24 @@ def generate_shared_topic() -> dict:
         
         fallback = None
         
-        # 1. 정확한 매칭 (최우선)
+        # 1. 정확한 매칭
         if topic_key in FALLBACK_PRODUCTS:
             fallback = FALLBACK_PRODUCTS[topic_key]
             print(f"[FALLBACK] ✓ Exact match: {topic_key}")
         
-        # 2. 부분 매칭 (정확한 매칭 없을 때만)
+        # 2. 부분 매칭
         if not fallback:
             for key, value in FALLBACK_PRODUCTS.items():
-                # key가 topic_key에 포함되어 있거나, topic_key가 key에 포함
                 if key == topic_key:
                     fallback = value
-                    print(f"[FALLBACK] ✓ Key match: {key}")
                     break
                 elif key in topic_key:
                     fallback = value
-                    print(f"[FALLBACK] ✓ Partial (key in topic): {key} in {topic_key}")
+                    print(f"[FALLBACK] ✓ Partial: {key} in {topic_key}")
                     break
                 elif topic_key in key:
                     fallback = value
-                    print(f"[FALLBACK] ✓ Partial (topic in key): {topic_key} in {key}")
+                    print(f"[FALLBACK] ✓ Partial: {topic_key} in {key}")
                     break
         
         if fallback:
@@ -261,13 +244,13 @@ def generate_shared_topic() -> dict:
             product_context["product_name"] = f"{topic_name} Essential Kit"
             product_context["features"] = ["premium quality", "best seller"]
             product_context["scenarios"] = ["home"]
-            print(f"[FALLBACK] No match, using: {product_context['product_name']}")
+            print(f"[FALLBACK] No match: {product_context['product_name']}")
         
         source = "fallback"
     
     visual = build_cinematic_visual(product_context, blog_topic)
     
-    print(f"[TOPIC] {blog_topic} → {product_context.get('product_name')} (source: {source})")
+    print(f"[TOPIC] 최종: {blog_topic} → {product_context.get('product_name')} (source: {source})")
     
     return {
         "date": datetime.now().strftime("%Y-%m-%d"),
