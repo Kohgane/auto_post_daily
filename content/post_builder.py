@@ -14,7 +14,7 @@ logger = logging.getLogger("post_builder")
 
 # 상단 import 부분에 추가
 try:
-    from content.translator import safe_translate, translate_title, translate_summary
+    from services.translator import safe_translate, translate_title, translate_summary
 except ImportError:
     from translator import safe_translate, translate_title, translate_summary
 
