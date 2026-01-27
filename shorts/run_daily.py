@@ -672,9 +672,11 @@ def main():
             "it-tech": "wireless earbuds",
             "music": "bluetooth headphones",
             "health": "fitness tracker",
+            "fitness": "fitness tracker",
             "travel": "carry-on luggage",
             "coffee": "coffee maker",
             "book": "bestseller book",
+            "movie": "streaming device",
         }
         search = topic_search.get(topic_key, name)
         log(f"[LINKS] {search}")
@@ -691,8 +693,14 @@ def main():
             log(f"\n[DONE] ✅ {url}")
             send_telegram(f"🎬 완료!\n\n📦 {name}\n🎥 {svc}\n🔗 {url}", True, credits)
         except Exception as e:
-            log(f"[UPLOAD] Error: {e}")
-            send_telegram(f"영상 완료, 업로드 실패\n🎥 {svc}\n❌ {e}", False, credits)
+            error_msg = str(e)
+            log(f"[UPLOAD] Error: {error_msg[:150]}")
+            
+            if "uploadLimitExceeded" in error_msg or "quota" in error_msg.lower():
+                log("[UPLOAD] YouTube 일일 한도 초과!")
+                send_telegram(f"🎬 영상 생성 완료!\n\n📦 {name}\n🎥 {svc}\n⚠️ YouTube 한도 초과 (내일 재시도)", True, credits)
+            else:
+                send_telegram(f"🎬 영상 생성, 업로드 실패\n\n📦 {name}\n🎥 {svc}\n❌ {error_msg[:80]}", False, credits)
 
         return True
 
@@ -700,9 +708,8 @@ def main():
         log(f"\n[FAILED] {e}")
         import traceback
         log(traceback.format_exc()[:400])
-        send_telegram(f"실패: {e}", False, credits)
+        send_telegram(f"실패: {str(e)[:150]}", False, credits)
         return False
-
 
 if __name__ == "__main__":
     sys.exit(0 if main() else 1)
