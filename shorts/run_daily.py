@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Daily Shorts Pipeline v3.3
-- 서비스 로테이션 강화 (비용 절감)
-- 디버깅 로그 강화
-- 모듈 캐시 제거
+Daily Shorts Pipeline v3.5
+- 로그 통합 (print → log)
+- 요일 기반 서비스 로테이션
+- 디버깅 강화
 """
 
 import os
@@ -31,9 +31,6 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 class Config:
     RUNWAY_API_KEY = os.getenv("RUNWAY_API_KEY")
     LUMA_API_KEY = os.getenv("LUMA_API_KEY")
-    PIKA_API_KEY = os.getenv("PIKA_API_KEY")
-    KLING_ACCESS_KEY = os.getenv("KLING_ACCESS_KEY")
-    KLING_SECRET_KEY = os.getenv("KLING_SECRET_KEY")
     REPLICATE_API_TOKEN = os.getenv("REPLICATE_API_TOKEN")
     STABILITY_API_KEY = os.getenv("STABILITY_API_KEY")
     
@@ -46,9 +43,6 @@ class Config:
     AMAZON_PA_PARTNER_TAG = os.getenv("AMAZON_PA_PARTNER_TAG")
     OUTPUT_DIR = Path("out")
     ARTIFACTS_DIR = Path("artifacts")
-    
-    # 서비스 사용 기록 파일
-    SERVICE_HISTORY_FILE = Path("artifacts/service_history.json")
 
 
 # ============================================================
@@ -56,76 +50,47 @@ class Config:
 # ============================================================
 STYLE_PRESETS = {
     "it-tech": {
-        "style": "Futuristic tech commercial, clean minimal aesthetic",
-        "lighting": "blue LED accents, sleek studio lighting, dark background",
-        "camera": "smooth gimbal movement, slow reveal",
-        "mood": "innovative, premium, cutting-edge",
+        "style": "Futuristic tech commercial",
         "scenes": [
-            "Product rotating on dark reflective surface, blue LED reflection",
-            "Human hand picking up device, screen glowing, modern office",
-            "Close-up premium materials, metal and glass details",
-        ]
-    },
-    "travel": {
-        "style": "Epic adventure travel commercial, wanderlust",
-        "lighting": "golden hour, natural sunlight, scenic vistas",
-        "camera": "dynamic drone shots, sweeping landscapes",
-        "mood": "freedom, adventure, exploration",
-        "scenes": [
-            "Luggage at airport terminal, sunrise through windows",
-            "Traveler with product, mountain or beach vista",
-            "Product on scenic overlook, epic landscape",
-        ]
-    },
-    "health": {
-        "style": "Energetic fitness commercial, athletic motivation",
-        "lighting": "bright gym light, dramatic sweat glistening",
-        "camera": "dynamic tracking, slow-motion power moves",
-        "mood": "powerful, determined, transformation",
-        "scenes": [
-            "Athlete hands strapping on device, gym atmosphere",
-            "Intense workout, sweat drops, determined expression",
-            "Cool down, checking stats, satisfied smile",
+            "Product rotating on dark surface, blue LED reflection",
+            "Hand picking up device, screen glowing, modern office",
+            "Close-up premium materials, metal and glass",
         ]
     },
     "music": {
-        "style": "Music lifestyle commercial, audio experience",
-        "lighting": "neon accents, studio atmosphere, mood lighting",
-        "camera": "rhythm movement, close-up reactions",
-        "mood": "emotional, immersive, musical journey",
+        "style": "Music lifestyle commercial",
         "scenes": [
-            "Premium headphones with light reflections, dark background",
-            "Person putting on headphones, lost in music, bliss",
+            "Premium headphones, dark background, neon lights",
+            "Person putting on headphones, lost in music",
             "Product hero shot, artistic composition",
         ]
     },
+    "health": {
+        "style": "Energetic fitness commercial",
+        "scenes": [
+            "Athlete strapping on device, gym atmosphere",
+            "Intense workout, sweat, determination",
+            "Cool down, checking stats, satisfied smile",
+        ]
+    },
+    "travel": {
+        "style": "Epic travel commercial",
+        "scenes": [
+            "Luggage at airport, sunrise through windows",
+            "Traveler with product, mountain vista",
+            "Product on scenic overlook, golden light",
+        ]
+    },
     "coffee": {
-        "style": "Artisan coffee ritual, warm comfort",
-        "lighting": "warm golden tones, steam catching sunlight",
-        "camera": "slow intimate close-ups, steam rising",
-        "mood": "cozy, meditative, morning ritual",
+        "style": "Artisan coffee ritual",
         "scenes": [
             "Coffee beans cascading, close-up texture",
             "Steam from cup, hands wrapping around mug",
             "Person sipping by window, peaceful morning",
         ]
     },
-    "fashion": {
-        "style": "High fashion editorial, luxury runway",
-        "lighting": "dramatic spotlight, bold shadows",
-        "camera": "confident slow motion, striking angles",
-        "mood": "elegant, aspirational, confident",
-        "scenes": [
-            "Luxury item on velvet, spotlight revealing",
-            "Hand touching premium fabric, texture shot",
-            "Stylish person with product, urban street",
-        ]
-    },
     "book": {
-        "style": "Cozy reading sanctuary, intellectual",
-        "lighting": "warm lamp glow, rainy window light",
-        "camera": "intimate close-ups, peaceful stillness",
-        "mood": "contemplative, cozy, escape",
+        "style": "Cozy reading sanctuary",
         "scenes": [
             "Book in cozy nook, warm blanket, tea",
             "Hands turning pages, soft light",
@@ -133,13 +98,10 @@ STYLE_PRESETS = {
         ]
     },
     "default": {
-        "style": "Authentic lifestyle commercial, premium feel",
-        "lighting": "natural daylight, golden hour warmth",
-        "camera": "handheld authentic, documentary style",
-        "mood": "genuine, relatable, everyday luxury",
+        "style": "Authentic lifestyle commercial",
         "scenes": [
-            "Hands discovering product, natural home setting",
-            "Person using product, candid moment, smile",
+            "Hands discovering product, natural setting",
+            "Person using product, candid moment",
             "Product beauty shot, soft bokeh",
         ]
     }
@@ -147,9 +109,8 @@ STYLE_PRESETS = {
 
 
 # ============================================================
-# Logging & Telegram
+# Logging
 # ============================================================
-_telegram_sent = False
 _log_buffer = []
 
 
@@ -159,9 +120,6 @@ def log(msg: str) -> None:
 
 
 def send_telegram(message: str, success: bool = True, credits: dict = None) -> None:
-    global _telegram_sent
-    if _telegram_sent:
-        return
     if not Config.TELEGRAM_BOT_TOKEN or not Config.TELEGRAM_CHAT_ID:
         return
     try:
@@ -169,13 +127,13 @@ def send_telegram(message: str, success: bool = True, credits: dict = None) -> N
             credit_str = " | ".join([f"{k}: {v}" for k, v in credits.items()])
             message += f"\n\n💳 크레딧: {credit_str}"
         
-        # 더 많은 로그 포함 (TOPIC, FALLBACK 포함)
-        logs = [l for l in _log_buffer if any(k in l for k in
-            ["[LUMA]", "[STABILITY]", "[REPLICATE]", "[RUNWAY]",
-             "[SUCCESS]", "[FAILED]", "[DONE]", "[TOPIC]", "[FALLBACK]",
-             "[CREDITS]", "[LINKS]", "[STORY]", "[ROTATION]", "error"])][-25:]
+        # 모든 중요 로그 포함
+        keywords = ["[LUMA]", "[STABILITY]", "[REPLICATE]", "[RUNWAY]",
+                   "[SUCCESS]", "[FAILED]", "[DONE]", "[TOPIC]", "[FALLBACK]",
+                   "[CREDITS]", "[LINKS]", "[ROTATION]", "[GEN]", "error"]
+        logs = [l for l in _log_buffer if any(k in l for k in keywords)][-30:]
         if logs:
-            message += f"\n\n📋 로그:\n<code>{chr(10).join(logs)[:2500]}</code>"
+            message += f"\n\n📋 로그:\n<code>{chr(10).join(logs)[:3000]}</code>"
         
         requests.post(
             f"https://api.telegram.org/bot{Config.TELEGRAM_BOT_TOKEN}/sendMessage",
@@ -183,44 +141,8 @@ def send_telegram(message: str, success: bool = True, credits: dict = None) -> N
                   "text": f"{'✅' if success else '❌'} [Shorts]\n\n{message}",
                   "parse_mode": "HTML"},
             timeout=10)
-        _telegram_sent = True
     except Exception as e:
         print(f"[TELEGRAM] Error: {e}")
-
-
-# ============================================================
-# Service History (로테이션용)
-# ============================================================
-def load_service_history() -> dict:
-    """최근 서비스 사용 기록 로드"""
-    try:
-        if Config.SERVICE_HISTORY_FILE.exists():
-            with open(Config.SERVICE_HISTORY_FILE, "r") as f:
-                return json.load(f)
-    except:
-        pass
-    return {"last_service": None, "last_date": None, "usage_count": {}}
-
-
-def save_service_history(service: str) -> None:
-    """서비스 사용 기록 저장"""
-    try:
-        Config.SERVICE_HISTORY_FILE.parent.mkdir(exist_ok=True)
-        history = load_service_history()
-        
-        today = datetime.now().strftime("%Y-%m-%d")
-        history["last_service"] = service
-        history["last_date"] = today
-        
-        # 사용 횟수 기록
-        if "usage_count" not in history:
-            history["usage_count"] = {}
-        history["usage_count"][service] = history["usage_count"].get(service, 0) + 1
-        
-        with open(Config.SERVICE_HISTORY_FILE, "w") as f:
-            json.dump(history, f)
-    except Exception as e:
-        log(f"[HISTORY] Save failed: {e}")
 
 
 # ============================================================
@@ -235,8 +157,7 @@ def check_luma_credits() -> Optional[float]:
             headers={"Authorization": f"Bearer {Config.LUMA_API_KEY}"},
             timeout=10)
         if r.status_code == 200:
-            data = r.json()
-            balance = data.get("credit_balance", data.get("credits"))
+            balance = r.json().get("credit_balance", r.json().get("credits"))
             if balance is not None:
                 log(f"[CREDITS] Luma: {balance:.2f}")
                 return float(balance)
@@ -254,8 +175,7 @@ def check_stability_credits() -> Optional[float]:
             headers={"Authorization": f"Bearer {Config.STABILITY_API_KEY}"},
             timeout=10)
         if r.status_code == 200:
-            data = r.json()
-            balance = data.get("credits")
+            balance = r.json().get("credits")
             if balance is not None:
                 log(f"[CREDITS] Stability: {balance:.2f}")
                 return float(balance)
@@ -321,7 +241,7 @@ class AffiliateLinkGenerator:
 
 
 # ============================================================
-# Video Download Helper
+# Video Download
 # ============================================================
 def download_video(url: str, path: str, svc: str) -> bool:
     try:
@@ -341,10 +261,10 @@ def download_video(url: str, path: str, svc: str) -> bool:
 
 
 # ============================================================
-# Style Preset Helper
+# Style Helper
 # ============================================================
 def get_style_preset(topic: str) -> dict:
-    topic_key = topic.lower().replace(" ", "-").replace("_", "-")
+    topic_key = topic.lower().replace(" ", "-")
     if topic_key in STYLE_PRESETS:
         return STYLE_PRESETS[topic_key]
     for key in STYLE_PRESETS:
@@ -354,7 +274,7 @@ def get_style_preset(topic: str) -> dict:
 
 
 # ============================================================
-# Video Generation Clients
+# Video Clients
 # ============================================================
 class LumaClient:
     def __init__(self):
@@ -369,41 +289,32 @@ class LumaClient:
         log("[LUMA] Starting...")
         topic = product.get("blog_topic", "default") if product else "default"
         preset = get_style_preset(topic)
-        
-        # 멀티클립 모드
-        return self._generate_multi_clip(prompt, preset, product, out)
-
-    def _generate_multi_clip(self, base_prompt: str, preset: dict, product: dict, out: str) -> bool:
         product_name = product.get("product_name", "product") if product else "product"
-        log(f"[LUMA] Multi-clip for: {product_name}")
-        
-        scene_prompts = []
-        for scene_desc in preset.get("scenes", [])[:3]:
-            prompt = f"{scene_desc}. Product: {product_name}. {preset.get('style', '')}. NO TEXT NO LOGOS."
-            scene_prompts.append(prompt[:500])
         
         clips = []
-        for i, scene_prompt in enumerate(scene_prompts):
+        scenes = preset.get("scenes", [])[:3]
+        
+        for i, scene in enumerate(scenes):
             clip_path = f"/tmp/luma_clip_{i}.mp4"
-            log(f"[LUMA] Clip {i+1}/{len(scene_prompts)}...")
+            scene_prompt = f"{scene}. Product: {product_name}. {preset.get('style', '')}. NO TEXT NO LOGOS."
+            log(f"[LUMA] Clip {i+1}/{len(scenes)}...")
             
-            result = self._generate_single(scene_prompt, clip_path, "ray-flash-2")
-            if result == "credits_exhausted":
+            result = self._gen_single(scene_prompt[:500], clip_path)
+            if result == "exhausted":
                 break
             elif result == "success":
                 clips.append(clip_path)
         
         if len(clips) >= 2:
-            return self._concat_clips(clips, out)
-        
+            return self._concat(clips, out)
         return False
 
-    def _generate_single(self, prompt: str, out: str, model: str) -> str:
+    def _gen_single(self, prompt: str, out: str) -> str:
         try:
             r = requests.post(
                 f"{self.url}/generations",
                 headers={"Authorization": f"Bearer {self.key}", "Content-Type": "application/json"},
-                json={"model": model, "prompt": prompt, "aspect_ratio": "9:16", "loop": False},
+                json={"model": "ray-flash-2", "prompt": prompt, "aspect_ratio": "9:16"},
                 timeout=60)
             log(f"[LUMA] Status: {r.status_code}")
             
@@ -411,30 +322,13 @@ class LumaClient:
                 gid = r.json().get("id")
                 if gid and self._wait(gid, out):
                     return "success"
-            elif "insufficient credits" in r.text.lower() or "credit" in r.text.lower():
+            if "credit" in r.text.lower():
                 self.credits_exhausted = True
-                return "credits_exhausted"
+                log("[LUMA] Credits exhausted!")
+                return "exhausted"
         except Exception as e:
             log(f"[LUMA] Error: {e}")
         return "failed"
-
-    def _concat_clips(self, clips: list, out: str) -> bool:
-        try:
-            log(f"[LUMA] Concat {len(clips)} clips...")
-            concat_file = "/tmp/luma_concat.txt"
-            with open(concat_file, "w") as f:
-                for clip in clips:
-                    f.write(f"file '{clip}'\n")
-            result = subprocess.run(
-                ["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", concat_file, "-c", "copy", out],
-                capture_output=True, timeout=60)
-            if result.returncode == 0 and Path(out).exists():
-                size = Path(out).stat().st_size
-                log(f"[LUMA] Done! {size/1024/1024:.2f} MB")
-                return size > 50000
-        except Exception as e:
-            log(f"[LUMA] Concat error: {e}")
-        return False
 
     def _wait(self, gid: str, out: str) -> bool:
         start = time.time()
@@ -457,6 +351,24 @@ class LumaClient:
             time.sleep(10)
         return False
 
+    def _concat(self, clips: list, out: str) -> bool:
+        try:
+            log(f"[LUMA] Concat {len(clips)} clips...")
+            concat_file = "/tmp/concat.txt"
+            with open(concat_file, "w") as f:
+                for c in clips:
+                    f.write(f"file '{c}'\n")
+            r = subprocess.run(
+                ["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", concat_file, "-c", "copy", out],
+                capture_output=True, timeout=60)
+            if r.returncode == 0 and Path(out).exists():
+                size = Path(out).stat().st_size
+                log(f"[LUMA] Done! {size/1024/1024:.2f} MB")
+                return size > 50000
+        except Exception as e:
+            log(f"[LUMA] Concat error: {e}")
+        return False
+
 
 class StabilityClient:
     def __init__(self):
@@ -467,41 +379,37 @@ class StabilityClient:
             return False
         
         log("[STABILITY] Starting...")
-        return self._try_image_to_video(prompt, out)
-
-    def _try_image_to_video(self, prompt: str, out: str) -> bool:
         try:
             log("[STABILITY] Generating image...")
-            img_response = requests.post(
+            img_r = requests.post(
                 "https://api.stability.ai/v2beta/stable-image/generate/core",
                 headers={"Authorization": f"Bearer {self.key}", "Accept": "image/*"},
                 files={"none": ''},
                 data={"prompt": prompt[:500], "output_format": "png", "aspect_ratio": "9:16"},
                 timeout=120)
             
-            if img_response.status_code != 200:
-                log(f"[STABILITY] Image failed: {img_response.status_code}")
+            if img_r.status_code != 200:
+                log(f"[STABILITY] Image failed: {img_r.status_code}")
                 return False
             
-            img_path = "/tmp/stability_input.png"
+            img_path = "/tmp/stab_img.png"
             with open(img_path, 'wb') as f:
-                f.write(img_response.content)
+                f.write(img_r.content)
             
             log("[STABILITY] Creating video...")
-            with open(img_path, 'rb') as img_file:
-                vid_response = requests.post(
+            with open(img_path, 'rb') as f:
+                vid_r = requests.post(
                     "https://api.stability.ai/v2beta/image-to-video",
                     headers={"Authorization": f"Bearer {self.key}"},
-                    files={"image": ("image.png", img_file, "image/png")},
+                    files={"image": ("img.png", f, "image/png")},
                     data={"seed": 0, "cfg_scale": 2.5, "motion_bucket_id": 127},
                     timeout=120)
             
-            if vid_response.status_code == 200:
-                gen_id = vid_response.json().get("id")
+            if vid_r.status_code == 200:
+                gen_id = vid_r.json().get("id")
                 if gen_id:
                     return self._wait(gen_id, out)
-            else:
-                log(f"[STABILITY] Video failed: {vid_response.status_code}")
+            log(f"[STABILITY] Video failed: {vid_r.status_code}")
         except Exception as e:
             log(f"[STABILITY] Error: {e}")
         return False
@@ -523,6 +431,7 @@ class StabilityClient:
                     log(f"[STABILITY] Done! {size/1024/1024:.2f} MB")
                     return size > 50000
                 else:
+                    log(f"[STABILITY] Failed: {r.status_code}")
                     return False
             except:
                 pass
@@ -545,7 +454,6 @@ class ReplicateClient:
             
             models = [
                 ("minimax/video-01", {"prompt": prompt[:500], "prompt_optimizer": True}),
-                ("luma/ray", {"prompt": prompt[:500], "aspect_ratio": "9:16"}),
             ]
             
             for model_name, params in models:
@@ -557,50 +465,20 @@ class ReplicateClient:
                         if url and download_video(str(url), out, "REPLICATE"):
                             return True
                 except Exception as e:
-                    log(f"[REPLICATE] {model_name}: {str(e)[:60]}")
-                    if "402" in str(e) or "payment" in str(e).lower():
+                    log(f"[REPLICATE] {model_name}: {str(e)[:50]}")
+                    if "402" in str(e):
                         return False
         except ImportError:
             log("[REPLICATE] SDK not installed")
         return False
 
 
-class RunwayClient:
-    def __init__(self):
-        self.key = Config.RUNWAY_API_KEY
-
-    def generate(self, prompt: str, out: str, product: dict = None) -> bool:
-        if not self.key:
-            return False
-        log("[RUNWAY] Starting...")
-        try:
-            from runwayml import RunwayML
-            os.environ["RUNWAYML_API_SECRET"] = self.key
-            client = RunwayML()
-            
-            task = client.text_to_video.create(
-                model="gen3a_turbo",
-                prompt_text=prompt[:500],
-                ratio="9:16",
-                duration=5)
-            result = task.wait_for_task_output()
-            if result:
-                url = result.get("output") or result.get("url")
-                if isinstance(url, list):
-                    url = url[0]
-                if url and download_video(url, out, "RUNWAY"):
-                    return True
-        except Exception as e:
-            log(f"[RUNWAY] Error: {str(e)[:80]}")
-        return False
-
-
 # ============================================================
-# Video Generator - 로테이션 강화
+# Video Generator - 요일 기반 로테이션
 # ============================================================
 class VideoGenerator:
     def __init__(self):
-        self.all_services = {}
+        self.services = {}
         self.credits = {}
 
         luma_credits = check_luma_credits()
@@ -611,83 +489,68 @@ class VideoGenerator:
         if stability_credits is not None:
             self.credits["stability"] = stability_credits
 
-        # 서비스 초기화
         if Config.LUMA_API_KEY and (luma_credits is None or luma_credits > 10):
-            self.all_services["luma"] = LumaClient()
+            self.services["luma"] = LumaClient()
             log("[INIT] Luma ✓")
         
         if Config.STABILITY_API_KEY and (stability_credits is None or stability_credits > 1):
-            self.all_services["stability"] = StabilityClient()
+            self.services["stability"] = StabilityClient()
             log("[INIT] Stability ✓")
         
         if Config.REPLICATE_API_TOKEN:
-            self.all_services["replicate"] = ReplicateClient()
+            self.services["replicate"] = ReplicateClient()
             log("[INIT] Replicate ✓")
-        
-        if Config.RUNWAY_API_KEY:
-            self.all_services["runway"] = RunwayClient()
-            log("[INIT] Runway ✓")
 
-        log(f"[INIT] {len(self.all_services)} services ready")
+        log(f"[INIT] {len(self.services)} services")
 
-    def _get_rotation_order(self) -> list:
-        """로테이션 기반 순서 결정 - 어제 쓴 서비스는 맨 뒤로"""
-        
-        # 기본 순서 (크레딧 기반)
-        base_order = []
-        if self.credits.get("stability", 0) > 3:
-            base_order.append("stability")
-        if self.credits.get("luma", 0) > 50:
-            base_order.append("luma")
-        base_order.extend(["replicate", "runway"])
-        
-        # 어제 쓴 서비스 확인
-        history = load_service_history()
-        last_service = history.get("last_service")
-        last_date = history.get("last_date")
-        today = datetime.now().strftime("%Y-%m-%d")
-        
-        # 오늘 이미 성공한 서비스가 있으면 다른 서비스 우선
-        if last_service and last_date == today:
-            log(f"[ROTATION] Today already used: {last_service}")
-            if last_service in base_order:
-                base_order.remove(last_service)
-                base_order.append(last_service)  # 맨 뒤로
-        
-        # 어제 쓴 서비스도 뒤로
-        elif last_service and last_service in base_order:
-            log(f"[ROTATION] Yesterday used: {last_service}")
-            base_order.remove(last_service)
-            base_order.append(last_service)
-        
-        # 요일 기반 추가 로테이션
+    def _get_order(self) -> list:
+        """요일 기반 로테이션"""
         weekday = datetime.now().weekday()
-        if weekday % 2 == 0:  # 짝수 요일: stability 우선
-            if "stability" in base_order and base_order[0] != "stability":
-                base_order.remove("stability")
-                base_order.insert(0, "stability")
-        else:  # 홀수 요일: 다른 서비스
-            if "stability" in base_order and base_order[0] == "stability" and len(base_order) > 1:
-                base_order.remove("stability")
-                base_order.insert(1, "stability")
         
-        log(f"[ROTATION] Order: {' → '.join(base_order)}")
-        return base_order
+        # 요일별 우선 서비��
+        # 0=월, 1=화, 2=수, 3=목, 4=금, 5=토, 6=일
+        rotation = {
+            0: ["stability", "luma", "replicate"],     # 월: Stability
+            1: ["luma", "stability", "replicate"],     # 화: Luma
+            2: ["replicate", "stability", "luma"],     # 수: Replicate
+            3: ["stability", "replicate", "luma"],     # 목: Stability
+            4: ["luma", "replicate", "stability"],     # 금: Luma
+            5: ["replicate", "luma", "stability"],     # 토: Replicate
+            6: ["stability", "luma", "replicate"],     # 일: Stability
+        }
+        
+        order = rotation.get(weekday, ["stability", "luma", "replicate"])
+        
+        # 크레딧 없는 서비스는 뒤로
+        final_order = []
+        for svc in order:
+            if svc in self.services:
+                if svc == "luma" and self.credits.get("luma", 0) < 20:
+                    continue
+                if svc == "stability" and self.credits.get("stability", 0) < 3:
+                    continue
+                final_order.append(svc)
+        
+        # 나머지 서비스 추가
+        for svc in self.services:
+            if svc not in final_order:
+                final_order.append(svc)
+        
+        log(f"[ROTATION] Day {weekday}: {' → '.join(final_order)}")
+        return final_order
 
     def generate(self, prompt: str, out: str, product: dict = None) -> Tuple[bool, str]:
-        order = self._get_rotation_order()
+        order = self._get_order()
 
         for name in order:
-            if name not in self.all_services:
+            if name not in self.services:
                 continue
 
-            client = self.all_services[name]
-            log(f"\n{'='*30}\n[GEN] {name.upper()}\n{'='*30}")
+            client = self.services[name]
+            log(f"\n{'='*25}\n[GEN] {name.upper()}\n{'='*25}")
 
             try:
                 if client.generate(prompt, out, product):
-                    # 성공한 서비스 기록
-                    save_service_history(name)
                     return True, name.capitalize()
                 log(f"[GEN] {name} failed, next...")
             except Exception as e:
@@ -703,36 +566,31 @@ class VideoGenerator:
 # Prompt Builder
 # ============================================================
 def build_prompt(product: Dict[str, Any]) -> str:
-    name = product.get('product_name', 'premium product')
+    name = product.get('product_name', 'product')
     visual = product.get('visual', '')
     context = product.get('product_context', {})
-    
     features = context.get('features', [])
     
-    prompt_parts = [
-        "Cinematic commercial film, ARRI Alexa, anamorphic lens",
+    parts = [
+        "Cinematic commercial, ARRI Alexa, anamorphic lens",
         f"Product: {name}",
     ]
     
     if features:
-        prompt_parts.append(f"Features: {', '.join(features[:2])}")
-    
+        parts.append(f"Features: {', '.join(features[:2])}")
     if visual:
-        prompt_parts.append(f"Scene: {visual[:150]}")
+        parts.append(f"Scene: {visual[:100]}")
     
-    prompt_parts.extend([
-        "shallow depth of field, professional color grading",
-        "NO TEXT, NO LOGOS, NO WORDS"
-    ])
+    parts.append("shallow depth of field, professional color grading, NO TEXT NO LOGOS")
     
-    return ". ".join(prompt_parts)[:500]
+    return ". ".join(parts)[:500]
 
 
 # ============================================================
 # Main
 # ============================================================
 def main():
-    log(f"{'='*40}\n[SHORTS] {datetime.now().isoformat()}\n{'='*40}")
+    log(f"{'='*40}\n[SHORTS] v3.5 {datetime.now().isoformat()}\n{'='*40}")
     Config.OUTPUT_DIR.mkdir(exist_ok=True)
     Config.ARTIFACTS_DIR.mkdir(exist_ok=True)
     out = str(Config.OUTPUT_DIR / "video.mp4")
@@ -740,113 +598,98 @@ def main():
     credits = {}
 
     try:
-        log("\n[0] Credit check...")
+        log("\n[0] Credits...")
         credits = check_all_credits()
-        if credits:
-            log(f"[CREDITS] {' | '.join([f'{k}: {v}' for k, v in credits.items()])}")
 
-        log("\n[1] Product...")
+        log("\n[1] Topic...")
 
         # 모듈 캐시 제거
         if 'shared.daily_topic' in sys.modules:
             del sys.modules['shared.daily_topic']
 
         try:
-            from shared.daily_topic import load_shared_topic
+            from shared.daily_topic import load_shared_topic, get_log_buffer
             shared = load_shared_topic()
+            
+            # daily_topic 로그를 메인 버퍼에 추가
+            topic_logs = get_log_buffer()
+            _log_buffer.extend(topic_logs)
             
             product_name = shared.get("product_name", "Product")
             blog_topic = shared.get("blog_topic", "default")
             
-            log(f"[TOPIC] Final: {blog_topic} → {product_name}")
+            log(f"[TOPIC] Result: {blog_topic} → {product_name}")
             
             product = {
                 "product_name": product_name,
                 "tagline": f"Today's Pick: {product_name}",
-                "emotional_hook": "Discover the best for you",
                 "blog_topic": blog_topic,
                 "visual": shared.get("shorts_visual", ""),
                 "product_context": shared.get("product_context", {}),
             }
             
         except Exception as e:
-            log(f"[TOPIC] Failed: {e}")
+            log(f"[TOPIC] Error: {e}")
+            import traceback
+            log(traceback.format_exc()[:200])
             product = {
                 "product_name": "Smart Lifestyle",
-                "tagline": "Upgrade Your Life",
                 "blog_topic": "default",
                 "visual": "",
                 "product_context": {},
             }
 
         name = product.get('product_name', 'Product')
-        log(f"[STORY] {name}")
 
-        log("\n[2] Generate video...")
+        log("\n[2] Video...")
         prompt = build_prompt(product)
-        log(f"[PROMPT] {prompt[:80]}...")
+        log(f"[PROMPT] {prompt[:60]}...")
         
         generator = VideoGenerator()
         credits = generator.get_credits()
         success, svc = generator.generate(prompt, out, product)
 
         if not success:
-            send_telegram(f"❌ 영상 생성 실패\n\n📦 {name}\n💡 모든 서비스 실패", False, credits)
+            send_telegram(f"❌ 생성 실패\n\n📦 {name}", False, credits)
             return False
 
         log(f"\n[SUCCESS] {svc}")
 
-        log("\n[3] Affiliate links...")
-        
-        search_keyword = name
-        topic_key = product.get("blog_topic", "").lower().replace(" ", "-")
-        
+        log("\n[3] Links...")
+        topic_key = product.get("blog_topic", "").lower()
         topic_search = {
-            "it-tech": "wireless earbuds bluetooth",
-            "travel": "carry-on luggage",
+            "it-tech": "wireless earbuds",
+            "music": "bluetooth headphones",
             "health": "fitness tracker",
-            "fitness": "fitness tracker",
-            "k-beauty": "korean skincare",
-            "fashion": "leather bag",
+            "travel": "carry-on luggage",
             "coffee": "coffee maker",
             "book": "bestseller book",
-            "music": "bluetooth headphones",
-            "movie": "streaming device",
         }
-        
-        if "Essential" in name or "Kit" in name:
-            search_keyword = topic_search.get(topic_key, name)
-        
-        log(f"[LINKS] Search: {search_keyword}")
-        links = AffiliateLinkGenerator.generate_all(search_keyword)
+        search = topic_search.get(topic_key, name)
+        log(f"[LINKS] {search}")
+        links = AffiliateLinkGenerator.generate_all(search)
 
         log("\n[4] Upload...")
         title = f"{name} - Today's Pick"[:100]
-        desc = f"""✨ {name}
-
-🛒 쿠팡: {links['coupang']}
-🌐 아마존: {links['amazon']}
-🔍 네이버: {links['naver']}
-
-#shorts #추천 #꿀템"""
+        desc = f"✨ {name}\n\n🛒 {links['coupang']}\n🌐 {links['amazon']}\n\n#shorts"
 
         try:
             from shorts.youtube_uploader import upload_video
             vid = upload_video(file_path=out, title=title, description=desc, privacy=Config.YOUTUBE_PRIVACY)
             url = f"https://youtube.com/shorts/{vid}"
             log(f"\n[DONE] ✅ {url}")
-            send_telegram(f"🎬 업로드 완료!\n\n📦 {name}\n🎥 {svc}\n🔗 {url}", True, credits)
+            send_telegram(f"🎬 완료!\n\n📦 {name}\n🎥 {svc}\n🔗 {url}", True, credits)
         except Exception as e:
             log(f"[UPLOAD] Error: {e}")
-            send_telegram(f"영상 완료, 업로드 실패\n\n🎥 {svc}\n❌ {str(e)[:100]}", False, credits)
+            send_telegram(f"영상 완료, 업로드 실패\n🎥 {svc}\n❌ {e}", False, credits)
 
         return True
 
     except Exception as e:
         log(f"\n[FAILED] {e}")
         import traceback
-        log(traceback.format_exc()[:500])
-        send_telegram(f"실패: {str(e)[:200]}", False, credits)
+        log(traceback.format_exc()[:400])
+        send_telegram(f"실패: {e}", False, credits)
         return False
 
 
