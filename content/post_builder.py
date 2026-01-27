@@ -444,22 +444,31 @@ class PostBuilder:
         topic_ko = self._get_topic_korean()
         brand_badge = self._get_brand_badge(0)
         
-        # 첫 번째 기사 URL (크롤된 기사)
-        if self.articles and self.articles[0].get("url"):
-            article_url = self.articles[0]["url"]
-        else:
-            article_url = img.get("source_url", "") or "#"
+        # 첫 번째 기사 URL 가져오기
+        article_url = ""
+        if self.articles:
+            for art in self.articles:
+                url = art.get("url", "")
+                if url and url.startswith("http"):
+                    article_url = url
+                    logger.info(f"Hero image will link to: {url[:80]}...")
+                    break
+        
+        # 폴백
+        if not article_url:
+            article_url = img.get("source_url", "") or "https://www.google.com"
+            logger.info(f"Hero image fallback URL: {article_url[:80]}...")
         
         return f'''
 <div style="position:relative;margin-bottom:35px;">
   <a href="{article_url}" target="_blank" rel="noopener noreferrer" style="display:block;cursor:pointer;">
-    <img src="{img['url']}" alt="{topic_name}" style="width:100%;height:500px;object-fit:cover;border-radius:20px;box-shadow:0 6px 25px rgba(0,0,0,0.15);transition:transform 0.2s;" onmouseover="this.style.transform='scale(1.01)'" onmouseout="this.style.transform='scale(1)'">
+    <img src="{img['url']}" alt="{topic_name}" style="width:100%;height:500px;object-fit:cover;border-radius:20px;box-shadow:0 6px 25px rgba(0,0,0,0.15);">
   </a>
   <div style="position:absolute;bottom:30px;left:30px;background:rgba(0,0,0,0.85);color:white;padding:22px 32px;border-radius:14px;max-width:85%;">
     {f'<div style="margin-bottom:12px;">{brand_badge}</div>' if brand_badge else ''}
     <h1 style="margin:0;font-size:30px;line-height:1.3;">{topic_name}</h1>
     <p style="margin:10px 0 0 0;font-size:17px;opacity:0.9;">{topic_ko}</p>
-    <p style="margin:8px 0 0 0;font-size:12px;opacity:0.7;">📎 Click image to read the article</p>
+    <p style="margin:8px 0 0 0;font-size:12px;opacity:0.7;">📎 이미지 클릭 → 원문 기사</p>
   </div>
 </div>'''
     
