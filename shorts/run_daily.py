@@ -570,24 +570,31 @@ class VideoGenerator:
 # Prompt Builder
 # ============================================================
 def build_prompt(product: Dict[str, Any]) -> str:
+    """시각적 설명을 프롬프트에 포함"""
     name = product.get('product_name', 'product')
     visual = product.get('visual', '')
     context = product.get('product_context', {})
     features = context.get('features', [])
     
-    parts = [
-        "Cinematic commercial, ARRI Alexa, anamorphic lens",
-        f"Product: {name}",
-    ]
+    parts = ["Cinematic commercial, shot on ARRI Alexa, anamorphic lens flare"]
     
-    if features:
-        parts.append(f"Features: {', '.join(features[:2])}")
+    # 시각적 설명이 있으면 그대로 사용 (가장 중요!)
     if visual:
-        parts.append(f"Scene: {visual[:100]}")
+        parts.append(f"Scene: {visual}")
+    else:
+        parts.append(f"Product: {name}")
+        if features:
+            parts.append(f"Features: {', '.join(features[:2])}")
     
-    parts.append("shallow depth of field, professional color grading, NO TEXT NO LOGOS")
+    parts.extend([
+        "shallow depth of field, cinematic color grading",
+        "smooth camera movement, professional lighting",
+        "NO TEXT, NO LOGOS, NO WORDS, NO LETTERS on screen"
+    ])
     
-    return ". ".join(parts)[:500]
+    prompt = ". ".join(parts)
+    log(f"[PROMPT] {prompt[:80]}...")
+    return prompt[:500]
 
 
 # ============================================================
