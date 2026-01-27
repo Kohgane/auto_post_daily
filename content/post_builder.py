@@ -126,23 +126,31 @@ class PostBuilder:
         return self._get_topic_korean(), self.topic.replace("-", " ").title()
     
     def _get_article_product_link(self, article_index: int, use_amazon: bool = False) -> Tuple[str, str, str, str]:
-        """기사 기반 상품 링크 - 주제별 다양한 검색어"""
+        """기사 기반 상품 링크 - 아마존은 영어, 쿠팡은 한글"""
         
-        # 기사에서 goods_keywords 가져오기 (자동 추출된 것)
+        # 기사에서 goods_keywords 가져오기
         if article_index < len(self.articles):
             article = self.articles[article_index]
             goods_keywords = article.get("goods_keywords", [])
             
             if goods_keywords:
-                # 기사 인덱스에 따라 다른 키워드 선택
-                keyword = goods_keywords[article_index % len(goods_keywords)]
+                # (한글, 영어) 튜플 형식인지 확인
+                idx = article_index % len(goods_keywords)
+                keyword_item = goods_keywords[idx]
+                
+                if isinstance(keyword_item, tuple) and len(keyword_item) == 2:
+                    keyword_ko, keyword_en = keyword_item
+                else:
+                    # 기존 형식 (문자열만) 처리
+                    keyword_ko = keyword_item
+                    keyword_en = keyword_item
                 
                 if use_amazon:
-                    url = f"https://www.amazon.com/s?k={quote_plus(keyword)}"
-                    return url, "Amazon", keyword, keyword
+                    url = f"https://www.amazon.com/s?k={quote_plus(keyword_en)}"
+                    return url, "Amazon", keyword_ko, keyword_en
                 else:
-                    url = f"https://www.coupang.com/np/search?q={quote_plus(keyword)}"
-                    return url, "쿠팡", keyword, keyword
+                    url = f"https://www.coupang.com/np/search?q={quote_plus(keyword_ko)}"
+                    return url, "쿠팡", keyword_ko, keyword_en
         
         # goods_keywords가 없으면 주제별 기본 검색어
         TOPIC_SEARCH_KEYWORDS = {
@@ -212,7 +220,7 @@ class PostBuilder:
             "food": [
                 ("요리책", "Cookbook"),
                 ("주방용품", "Kitchen Tools"),
-                ("에어프라이어", "Air Fryer"),
+                ("에어프라이��", "Air Fryer"),
                 ("조리도구", "Cooking Utensils"),
             ],
             "travel": [
@@ -241,7 +249,8 @@ class PostBuilder:
         if keywords_list:
             keyword_ko, keyword_en = keywords_list[article_index % len(keywords_list)]
         else:
-            keyword_ko, keyword_en = self._get_article_search_keywords(article_index)
+            keyword_ko = self._get_topic_korean()
+            keyword_en = self.topic.replace("-", " ").title()
         
         if use_amazon:
             url = f"https://www.amazon.com/s?k={quote_plus(keyword_en)}"
