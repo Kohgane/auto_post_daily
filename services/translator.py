@@ -278,9 +278,8 @@ def _load_style():
         _style_data = {}
         _style_prompt = ""
 
-
-def safe_translate(text: str, max_length: int = 500) -> str:
-    """영문 텍스트를 자연스러운 한글로 번역 (기본 함수)"""
+def safe_translate(text: str, max_length: int = 2000) -> str:
+    """영문 텍스트를 블로그 말투로 자연스럽게 번역"""
     if not text or not text.strip():
         return text
     
@@ -295,49 +294,61 @@ def safe_translate(text: str, max_length: int = 500) -> str:
     # 스타일 로드
     _load_style()
     
+    api_key = os.getenv("OPENAI_API_KEY", "")
+    if not api_key:
+        return text
+    
     try:
-        from openai import OpenAI
-        
-        client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+        import openai
+        client = openai.OpenAI(api_key=api_key)
         
         # 스타일 프롬프트 포함
         style_instruction = _style_prompt if _style_prompt else ""
         
-        system_prompt = f"""당신은 전문 번역가입니다. 영어를 자연스럽고 읽기 쉬운 한국어로 번역하세요.
-
-번역 원칙:
-1. 직역보다 의역을 선호하여 자연스러운 한국어로 번역
-2. 존댓말(~입니다, ~합니다, ~해요) 사용
-3. 전문 용어는 한글로 번역하되, 필요시 영어 병기
-4. 문장이 너무 길면 적절히 분리
-5. 어색한 번역투 표현 금지 (예: "~하는 것이다", "~라고 할 수 있다" 등 지양)
-6. "~거든요", "~더라고요", "~네요" 같은 자연스러운 표현 사용
-{style_instruction}"""
-
         response = client.chat.completions.create(
             model="gpt-4o-mini",
             messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": f"다음 영어 텍스트를 자연스러운 한국어로 번역하세요. 번역문만 출력하세요:\n\n{text}"}
+                {
+                    "role": "system",
+                    "content": f"""당신은 한국 블로거입니다. 영어 텍스트를 자연스러운 한국어 블로그 글로 번역하세요.
+
+핵심 규칙:
+1. 번역체 완전 금지:
+   - ❌ "~하는 것입니다", "~라고 할 수 있습니다"
+   - ❌ "~에 대해서", "~의 관점에서"
+   - ✅ "~해요", "~거든요", "~네요", "~더라고요"
+
+2. 친근한 블로그 말투:
+   - "진짜", "완전", "너무", "솔직히" 등 자연스러운 표현 사용
+   - "~인 것 같아요", "~하더라고요", "~잖아요" 등 구어체
+   - 독자에게 말하듯이 편하게
+
+3. 아티스트/영화/곡 이름은 원어 유지:
+   - Ed Sheeran → Ed Sheeran (그대로)
+   - Tiny Desk → 타이니 데스크 (발음 표기)
+
+4. 문장 구조:
+   - 짧고 읽기 쉽게
+   - 한 문장에 하나의 아이디어
+   - 적절히 줄바꿈
+
+{style_instruction}"""
+                },
+                {
+                    "role": "user",
+                    "content": f"다음 영어 텍스트를 블로그 말투로 번역하세요:\n\n{text}"
+                }
             ],
-            temperature=0.3,
-            max_tokens=1000
+            temperature=0.4,
+            max_tokens=2500
         )
         
-        translated = response.choices[0].message.content.strip()
-        
-        # 따옴표 제거
-        if translated.startswith('"') and translated.endswith('"'):
-            translated = translated[1:-1]
-        if translated.startswith("'") and translated.endswith("'"):
-            translated = translated[1:-1]
-        
-        return translated
+        result = response.choices[0].message.content.strip()
+        return result
         
     except Exception as e:
         logger.warning(f"Translation failed: {e}")
         return text
-
 
 def translate_text(text: str, target_lang: str = "ko") -> str:
     """자연스러운 한국어 번역 - 블로그 스타일 적용"""
@@ -430,9 +441,8 @@ def _translate_with_google(text: str) -> Optional[str]:
         logger.debug(f"Google translation failed: {e}")
         return None
 
-
 def translate_title(title: str) -> str:
-    """제목 전용 번역 - 더 간결하고 임팩트 있게"""
+    """제목 전용 번역 - 자연스럽고 간결하게"""
     if not title or not title.strip():
         return title
     
@@ -442,53 +452,57 @@ def translate_title(title: str) -> str:
         if korean_ratio > 0.3:
             return title
     
+    # 스타일 로드
+    _load_style()
+    
     api_key = os.getenv("OPENAI_API_KEY", "")
     if not api_key:
-        return safe_translate(title)
+        return title
     
     try:
-        from openai import OpenAI
-        
-        client = OpenAI(api_key=api_key)
+        import openai
+        client = openai.OpenAI(api_key=api_key)
         
         response = client.chat.completions.create(
             model="gpt-4o-mini",
             messages=[
                 {
                     "role": "system",
-                    "content": """제목을 한국어로 번역하세요.
+                    "content": """제목을 자연스러운 한국어로 번역하세요.
 
-원칙:
-1. 간결하고 임팩트 있게 (20자 이내 권장)
-2. 핵심 키워드 유지
-3. 번역투 표현 금지 (예: "~에 대하여", "~의 중요성" 등 지양)
-4. 자연스러운 한국어 제목처럼"""
+규칙:
+1. 아티스트/영화 이름은 그대로 유지 (예: Ed Sheeran, BTS)
+2. 리뷰/소개 느낌으로 간결하게
+3. "~리뷰", "~소개", "~추천" 형식 사용
+4. 번역체 금지 (예: "~에 대하여", "~의 중요성" 지양)
+5. 최대 20자 이내
+
+예시:
+- "Ed Sheeran: Tiny Desk Concert Review" → "Ed Sheeran 타이니 데스크 리뷰"
+- "The Dark Knight (2008) Review" → "다크 나이트 영화 리뷰"
+- "BTS Dynamite Music Analysis" → "BTS Dynamite 음악 분석"
+"""
                 },
                 {
                     "role": "user",
-                    "content": f"제목 번역:\n{title}"
+                    "content": f"제목 번역: {title}"
                 }
             ],
             temperature=0.3,
             max_tokens=100
         )
         
-        translated = response.choices[0].message.content.strip()
+        result = response.choices[0].message.content.strip()
         
-        # 앞뒤 따옴표 제거
-        if translated.startswith('"') and translated.endswith('"'):
-            translated = translated[1:-1]
-        if translated.startswith("'") and translated.endswith("'"):
-            translated = translated[1:-1]
-        # "제목:" 등 접두어 제거
-        translated = re.sub(r'^(제목|번역)[:\s]*', '', translated, flags=re.IGNORECASE)
+        # 따옴표/접두어 제거
+        result = re.sub(r'^["\']|["\']$', '', result)
+        result = re.sub(r'^(제목|번역)[:\s]*', '', result, flags=re.IGNORECASE)
         
-        return translated.strip()
+        return result.strip()
         
     except Exception as e:
         logger.warning(f"Title translation failed: {e}")
-        return safe_translate(title)
-
+        return title
 
 def translate_summary(text: str) -> str:
     """요약/결론 전용 번역 - 자연스럽고 읽기 쉽게"""
@@ -552,7 +566,6 @@ def translate_summary(text: str) -> str:
         logger.warning(f"Summary translation failed: {e}")
         return safe_translate(text)
 
-
 def translate_article_body(text: str) -> str:
     """기사 본문 번역 - 문단 단위로 자연스럽게"""
     if not text or not text.strip():
@@ -611,7 +624,6 @@ def translate_article_body(text: str) -> str:
     except Exception as e:
         logger.warning(f"Article body translation failed: {e}")
         return safe_translate(text, max_length=2000)
-
 
 def refresh_style():
     """스타일 캐시 새로고침"""
