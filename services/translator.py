@@ -279,7 +279,7 @@ def _load_style():
         _style_prompt = ""
 
 def safe_translate(text: str, max_length: int = 2000) -> str:
-    """영문 텍스트를 대화체 블로그 말투로 번역"""
+    """영문 텍스트를 대화체로 번역 - 원문 내용만"""
     if not text or not text.strip():
         return text
     
@@ -299,47 +299,33 @@ def safe_translate(text: str, max_length: int = 2000) -> str:
         import openai
         client = openai.OpenAI(api_key=api_key)
         
-        style_instruction = _style_prompt if _style_prompt else ""
-        
         response = client.chat.completions.create(
             model="gpt-4o-mini",
             messages=[
                 {
                     "role": "system",
-                    "content": f"""넌 한국 블로거야. 친구한테 카톡하듯이 편하게 번역해.
+                    "content": """번역만 해. 원문에 없는 내용 절대 추가하지 마.
 
-말투 예시 (이렇게 써):
-- "음 나쁘지 않아"
-- "좋은데 이거 좀 고쳐보자"
-- "아 이해했어!"
-- "~하자는게 아니고 ~하라는 얘기야"
-- "~인데 ~거든"
-- "~같아"
-- "진짜", "완전", "좀", "근데", "아무튼"
+규칙:
+1. 원문 내용만 번역
+2. 없는 내용 추가 금지
+3. 해석이나 의견 추가 금지
 
-번역체 절대 금지:
-- ❌ "~하는 것입니다", "~라고 할 수 있습니다"
-- ❌ "~에 대하여", "~의 관점에서"
-- ❌ "~측면에서", "~것으로 보입니다"
-- ❌ "~되어집니다", "~해지게 됩니다"
+말투:
+- 편하게 ("~해", "~거든", "~잖아", "~네")
+- 번역체 금지 ("~것입니다", "~라고 할 수 있습니다")
 
-이렇게 바꿔:
-- "This is excellent" → "이거 진짜 좋아"
-- "It can be considered" → "~인 것 같아"
-- "In terms of" → 그냥 생략하거나 "~는"
-- "It is important to note that" → "근데 중요한 건"
-
-아티스트/영화 이름은 그대로 유지해.
-문장은 짧게 끊어서.
-
-{style_instruction}"""
+예시:
+- "This is great" → "이거 진짜 좋아"
+- "I loved it" → "완전 좋았어"
+"""
                 },
                 {
                     "role": "user",
-                    "content": f"이거 번역해줘:\n\n{text}"
+                    "content": f"번역해 (원문 내용만):\n\n{text}"
                 }
             ],
-            temperature=0.5,
+            temperature=0.3,
             max_tokens=2500
         )
         
@@ -442,7 +428,7 @@ def _translate_with_google(text: str) -> Optional[str]:
         return None
 
 def translate_title(title: str) -> str:
-    """제목 번역 - 자연스럽고 간결하게"""
+    """제목 번역 - 영화/음악은 광고문구처럼"""
     if not title or not title.strip():
         return title
     
@@ -466,18 +452,20 @@ def translate_title(title: str) -> str:
             messages=[
                 {
                     "role": "system",
-                    "content": """제목을 자연스럽게 번역해.
+                    "content": """영화/음악 제목을 광고 카피처럼 만들어.
 
 규칙:
-1. 아티스트/영화 이름 그대로 (Ed Sheeran, BTS 등)
-2. 15자 이내로 간결하게
-3. "리뷰" 느낌으로
+1. 아티스트/영화 이름 그대로 유지
+2. 호기심 자극하는 문구 추가
+3. 15-25자 사이
 
 예시:
-- "Ed Sheeran Tiny Desk Concert" → "Ed Sheeran 타이니 데스크"
-- "The Dark Knight (2008) Review" → "다크 나이트 리뷰"
-- "Beyonce Halo Live Performance" → "Beyonce Halo 라이브"
-- "Independence Day 1996" → "인디펜던스 데이 (1996)"
+- "Source Code (2011)" → "소스 코드, 8분 안에 세상을 구하라"
+- "Ed Sheeran - Shape of You" → "Ed Sheeran Shape of You, 중독주의보"
+- "The Dark Knight" → "다크 나이트, 역대급 빌런의 탄생"
+- "Beyonce - Halo" → "Beyonce Halo, 천상의 목소리"
+- "Inception" → "인셉션, 꿈인지 현실인지"
+- "BTS Dynamite" → "BTS Dynamite, 빌보드 1위 신화"
 """
                 },
                 {
@@ -485,7 +473,7 @@ def translate_title(title: str) -> str:
                     "content": f"제목: {title}"
                 }
             ],
-            temperature=0.3,
+            temperature=0.7,
             max_tokens=100
         )
         
