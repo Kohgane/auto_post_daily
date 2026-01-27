@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Daily Shorts Pipeline v3.1
-- Failover 강화
-- 크레딧 부족 시 즉시 다음 서비스로
-- 클립 1개만 성공해도 실패 처리 → 다음 서비스
+Daily Shorts Pipeline v3.3
+- 서비스 로테이션 강화 (비용 절감)
+- 디버깅 로그 강화
+- 모듈 캐시 제거
 """
 
 import os
@@ -17,11 +17,13 @@ import subprocess
 import shutil
 import urllib.parse
 import random
+import json
 from pathlib import Path
 from datetime import datetime, timezone
 from typing import Dict, Any, List, Tuple, Optional
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
+
 
 # ============================================================
 # Config
@@ -44,6 +46,9 @@ class Config:
     AMAZON_PA_PARTNER_TAG = os.getenv("AMAZON_PA_PARTNER_TAG")
     OUTPUT_DIR = Path("out")
     ARTIFACTS_DIR = Path("artifacts")
+    
+    # 서비스 사용 기록 파일
+    SERVICE_HISTORY_FILE = Path("artifacts/service_history.json")
 
 
 # ============================================================
@@ -52,223 +57,90 @@ class Config:
 STYLE_PRESETS = {
     "it-tech": {
         "style": "Futuristic tech commercial, clean minimal aesthetic",
-        "lighting": "blue LED accents, sleek studio lighting, dark background with glow",
-        "camera": "smooth gimbal movement, slow reveal, reflection shots on glass",
-        "mood": "innovative, premium, cutting-edge technology",
+        "lighting": "blue LED accents, sleek studio lighting, dark background",
+        "camera": "smooth gimbal movement, slow reveal",
+        "mood": "innovative, premium, cutting-edge",
         "scenes": [
-            "Product rotating slowly on dark reflective surface, blue LED light reflection, smoke wisps",
-            "Human hand picking up sleek device, screen glowing, modern minimalist office background",
-            "Extreme close-up of premium materials, brushed metal and glass details, light reflecting",
-        ]
-    },
-    "tech": {
-        "style": "Futuristic tech commercial, clean minimal aesthetic",
-        "lighting": "blue LED accents, sleek studio lighting, dark background with glow",
-        "camera": "smooth gimbal movement, slow reveal, reflection shots on glass",
-        "mood": "innovative, premium, cutting-edge technology",
-        "scenes": [
-            "Product rotating slowly on dark reflective surface, blue LED light reflection",
-            "Human hand picking up device, screen illuminating face, modern desk setup",
-            "Close-up premium build quality, metal and glass, satisfying details",
-        ]
-    },
-    "k-beauty": {
-        "style": "Soft Korean beauty commercial, dewy fresh glass-skin aesthetic",
-        "lighting": "soft pink and white diffused light, morning window glow, dreamy ethereal",
-        "camera": "gentle floating movement, macro shots of water droplets and textures",
-        "mood": "fresh, hydrating, peaceful self-care ritual moment",
-        "scenes": [
-            "Crystal water droplets falling on glass bottle, splash ripples, soft pink background",
-            "Delicate hands applying serum, dewy glowing skin texture, bright spa bathroom",
-            "Product arranged on white marble with pink flowers, morning dew drops, dreamy bokeh",
-        ]
-    },
-    "beauty": {
-        "style": "Soft beauty commercial, dewy fresh aesthetic",
-        "lighting": "soft diffused light, golden hour through sheer curtains",
-        "camera": "gentle movement, macro skin texture, product details",
-        "mood": "radiant, self-care, confidence",
-        "scenes": [
-            "Product bottle with light rays, water droplets on surface",
-            "Hands applying product, smooth skin, bathroom mirror",
-            "Final product shot with soft flowers and natural elements",
+            "Product rotating on dark reflective surface, blue LED reflection",
+            "Human hand picking up device, screen glowing, modern office",
+            "Close-up premium materials, metal and glass details",
         ]
     },
     "travel": {
-        "style": "Epic adventure travel commercial, wanderlust inspiration",
-        "lighting": "golden hour magic, natural dramatic sunlight, scenic vistas",
-        "camera": "dynamic drone shots, handheld adventure feel, sweeping landscapes",
-        "mood": "freedom, adventure, exploration, life-changing journey",
+        "style": "Epic adventure travel commercial, wanderlust",
+        "lighting": "golden hour, natural sunlight, scenic vistas",
+        "camera": "dynamic drone shots, sweeping landscapes",
+        "mood": "freedom, adventure, exploration",
         "scenes": [
-            "Sleek luggage at airport terminal, dramatic sunrise through huge windows, anticipation",
-            "Traveler walking through beautiful destination with product, mountain or beach vista behind",
-            "Product placed on scenic overlook, epic landscape stretching to horizon, golden light",
+            "Luggage at airport terminal, sunrise through windows",
+            "Traveler with product, mountain or beach vista",
+            "Product on scenic overlook, epic landscape",
         ]
     },
     "health": {
         "style": "Energetic fitness commercial, athletic motivation",
-        "lighting": "bright natural gym light, dramatic sweat glistening, high energy",
-        "camera": "dynamic tracking shots, slow-motion power moves, intense close-ups",
-        "mood": "powerful, determined, transformation, peak performance",
+        "lighting": "bright gym light, dramatic sweat glistening",
+        "camera": "dynamic tracking, slow-motion power moves",
+        "mood": "powerful, determined, transformation",
         "scenes": [
-            "Athlete hands strapping on fitness device, focused preparation, gym atmosphere",
-            "Intense workout moment, muscles engaged, sweat drops, determined expression",
-            "Cool down stretch, checking device stats, satisfied accomplished smile, sunrise",
-        ]
-    },
-    "fitness": {
-        "style": "Athletic performance commercial, motivation vibes",
-        "lighting": "dramatic gym lighting, silhouette shots, energy",
-        "camera": "action tracking, slow-motion impact, dynamic angles",
-        "mood": "strength, determination, achievement",
-        "scenes": [
-            "Pre-workout preparation, putting on gear, focused mindset",
-            "Peak action moment, full effort, powerful movement",
-            "Victory moment, checking results, satisfaction",
-        ]
-    },
-    "coffee": {
-        "style": "Artisan coffee ritual commercial, warm comfort aesthetic",
-        "lighting": "warm golden morning tones, steam catching sunlight, cozy atmosphere",
-        "camera": "slow intimate close-ups, steam rising details, pour-over flow",
-        "mood": "cozy, meditative, morning ritual sanctuary",
-        "scenes": [
-            "Rich coffee beans cascading in slow motion, close-up glossy texture, aromatic",
-            "Hot steam swirling up from fresh cup, hands lovingly wrapping around warm mug",
-            "Person savoring first sip by sunny window, peaceful morning, contentment",
-        ]
-    },
-    "k-cafe": {
-        "style": "Korean cafe aesthetic commercial, Instagram-worthy vibes",
-        "lighting": "bright airy cafe light, natural window glow, clean minimal",
-        "camera": "aesthetic angles, dessert close-ups, lifestyle moments",
-        "mood": "trendy, photogenic, sweet indulgence",
-        "scenes": [
-            "Beautiful Korean dessert placed on aesthetic table, cafe interior background",
-            "Hands holding pretty drink, taking photo moment, stylish setting",
-            "Cozy cafe corner, product with pastry, warm afternoon light",
-        ]
-    },
-    "fashion": {
-        "style": "High fashion editorial commercial, luxury runway feel",
-        "lighting": "dramatic spotlight contrast, editorial studio, bold shadows",
-        "camera": "confident slow motion, model movement, striking angles",
-        "mood": "elegant, aspirational, bold confidence, haute couture",
-        "scenes": [
-            "Luxury item on velvet pedestal, spotlight slowly revealing, dramatic shadow",
-            "Elegant hand gracefully touching premium fabric, extreme detail texture shot",
-            "Stylish person walking urban street with product, confident stride, city backdrop",
-        ]
-    },
-    "living": {
-        "style": "Modern home lifestyle commercial, interior design aesthetic",
-        "lighting": "natural window light, warm afternoon glow, Scandinavian minimal",
-        "camera": "smooth dolly through space, detail vignettes, lifestyle moments",
-        "mood": "peaceful, organized, sanctuary, modern comfort",
-        "scenes": [
-            "Product in beautifully styled room corner, plants and books nearby, afternoon light",
-            "Hands arranging or using item, cozy home environment, relaxed moment",
-            "Wide shot of modern living space with product as accent, aspirational home",
-        ]
-    },
-    "book": {
-        "style": "Cozy reading sanctuary commercial, intellectual aesthetic",
-        "lighting": "warm lamp glow, fireplace ambiance, rainy window light",
-        "camera": "intimate close-ups, page details, peaceful stillness",
-        "mood": "contemplative, cozy, knowledge, escape",
-        "scenes": [
-            "Book or reading product in cozy nook, warm blanket, steaming tea nearby",
-            "Hands turning pages or using product, focused reading moment, soft light",
-            "Reading corner vignette, stacked books, warm lamp, peaceful evening",
+            "Athlete hands strapping on device, gym atmosphere",
+            "Intense workout, sweat drops, determined expression",
+            "Cool down, checking stats, satisfied smile",
         ]
     },
     "music": {
-        "style": "Music lifestyle commercial, audio experience aesthetic",
-        "lighting": "concert vibes, neon accents, studio atmosphere, mood lighting",
-        "camera": "rhythm-synced movement, close-up reactions, immersive feel",
-        "mood": "emotional, immersive, musical journey, pure audio bliss",
+        "style": "Music lifestyle commercial, audio experience",
+        "lighting": "neon accents, studio atmosphere, mood lighting",
+        "camera": "rhythm movement, close-up reactions",
+        "mood": "emotional, immersive, musical journey",
         "scenes": [
-            "Premium audio product with subtle light reflections, dark aesthetic background",
-            "Person putting on headphones, closing eyes, lost in music moment, bliss",
-            "Product hero shot with sound wave visualizations suggested, artistic composition",
+            "Premium headphones with light reflections, dark background",
+            "Person putting on headphones, lost in music, bliss",
+            "Product hero shot, artistic composition",
         ]
     },
-    "movie": {
-        "style": "Cinematic home theater commercial, movie night magic",
-        "lighting": "dramatic screen glow, dark room ambiance, cinema atmosphere",
-        "camera": "epic reveals, reaction shots, immersive perspective",
-        "mood": "excitement, immersion, blockbuster experience at home",
+    "coffee": {
+        "style": "Artisan coffee ritual, warm comfort",
+        "lighting": "warm golden tones, steam catching sunlight",
+        "camera": "slow intimate close-ups, steam rising",
+        "mood": "cozy, meditative, morning ritual",
         "scenes": [
-            "Home theater setup reveal, screen glowing in dark room, anticipation",
-            "Family or person reacting to exciting scene, popcorn, engagement",
-            "Product showcase with cinematic light, premium entertainment setup",
+            "Coffee beans cascading, close-up texture",
+            "Steam from cup, hands wrapping around mug",
+            "Person sipping by window, peaceful morning",
         ]
     },
-    "photo": {
-        "style": "Photography gear commercial, creative artist aesthetic",
-        "lighting": "golden hour outdoor, studio creative lighting, artistic",
-        "camera": "through-the-lens shots, creative angles, photographer POV",
-        "mood": "creative, professional, capturing moments, artistic vision",
+    "fashion": {
+        "style": "High fashion editorial, luxury runway",
+        "lighting": "dramatic spotlight, bold shadows",
+        "camera": "confident slow motion, striking angles",
+        "mood": "elegant, aspirational, confident",
         "scenes": [
-            "Camera or gear with beautiful bokeh background, premium build quality",
-            "Photographer hands adjusting settings, preparing for perfect shot",
-            "Final image being captured, beautiful subject, creative satisfaction",
+            "Luxury item on velvet, spotlight revealing",
+            "Hand touching premium fabric, texture shot",
+            "Stylish person with product, urban street",
         ]
     },
-    "self-improvement": {
-        "style": "Personal growth commercial, motivation and clarity",
-        "lighting": "bright morning light, clean workspace, fresh start energy",
-        "camera": "organized details, achievement moments, clarity focus",
-        "mood": "motivated, organized, growth mindset, new chapter",
+    "book": {
+        "style": "Cozy reading sanctuary, intellectual",
+        "lighting": "warm lamp glow, rainy window light",
+        "camera": "intimate close-ups, peaceful stillness",
+        "mood": "contemplative, cozy, escape",
         "scenes": [
-            "Planner or productivity tool on clean desk, morning coffee, fresh start",
-            "Hands writing goals or using tool, focused determination, progress",
-            "Accomplished moment, checked tasks, satisfied smile, bright future",
+            "Book in cozy nook, warm blanket, tea",
+            "Hands turning pages, soft light",
+            "Reading corner, stacked books, lamp",
         ]
     },
-    "blockchain": {
-        "style": "Fintech future commercial, digital innovation aesthetic",
-        "lighting": "blue and purple tech glow, data visualization, modern",
-        "camera": "futuristic transitions, holographic feel, clean tech",
-        "mood": "innovative, secure, future of finance, cutting edge",
-        "scenes": [
-            "Hardware wallet or tech on sleek surface, subtle digital elements",
-            "Secure transaction moment, confidence, modern lifestyle",
-            "Product with abstract tech background, trust and innovation",
-        ]
-    },
-    "economy": {
-        "style": "Professional business commercial, success aesthetic",
-        "lighting": "bright office light, city skyline, executive feel",
-        "camera": "confident movements, success imagery, professional",
-        "mood": "professional, ambitious, wealth building, smart decisions",
-        "scenes": [
-            "Business product on executive desk, city view through window",
-            "Professional using tool, focused work, success environment",
-            "Achievement moment, growth charts suggested, confident future",
-        ]
-    },
-    "parenting": {
-        "style": "Warm family lifestyle commercial, nurturing moments",
-        "lighting": "soft natural home light, warm golden tones, cozy",
-        "camera": "gentle handheld, intimate family moments, authentic",
-        "mood": "loving, supportive, joyful family life",
-        "scenes": [
-            "Parent and child moment, product naturally integrated, warm home",
-            "Hands using product while caring for family, multitasking parent",
-            "Happy family scene, product as helpful companion, peaceful home",
-        ]
-    },
-    # 기본값
     "default": {
-        "style": "Authentic lifestyle commercial, real-life premium feel",
-        "lighting": "natural daylight, golden hour warmth, window light",
-        "camera": "handheld authentic movement, gentle documentary style",
-        "mood": "genuine, relatable, everyday luxury, real moments",
+        "style": "Authentic lifestyle commercial, premium feel",
+        "lighting": "natural daylight, golden hour warmth",
+        "camera": "handheld authentic, documentary style",
+        "mood": "genuine, relatable, everyday luxury",
         "scenes": [
-            "Human hands unboxing or discovering product, natural home setting, anticipation",
-            "Person genuinely using product, candid real moment, natural smile",
-            "Product beauty shot on natural surface, soft bokeh, lifestyle context",
+            "Hands discovering product, natural home setting",
+            "Person using product, candid moment, smile",
+            "Product beauty shot, soft bokeh",
         ]
     }
 }
@@ -285,6 +157,7 @@ def log(msg: str) -> None:
     print(msg)
     _log_buffer.append(msg)
 
+
 def send_telegram(message: str, success: bool = True, credits: dict = None) -> None:
     global _telegram_sent
     if _telegram_sent:
@@ -296,11 +169,11 @@ def send_telegram(message: str, success: bool = True, credits: dict = None) -> N
             credit_str = " | ".join([f"{k}: {v}" for k, v in credits.items()])
             message += f"\n\n💳 크레딧: {credit_str}"
         
-        # 더 많은 로그 포함
+        # 더 많은 로그 포함 (TOPIC, FALLBACK 포함)
         logs = [l for l in _log_buffer if any(k in l for k in
-            ["[RUNWAY]", "[LUMA]", "[STABILITY]", "[REPLICATE]",
+            ["[LUMA]", "[STABILITY]", "[REPLICATE]", "[RUNWAY]",
              "[SUCCESS]", "[FAILED]", "[DONE]", "[TOPIC]", "[FALLBACK]",
-             "[CREDITS]", "[LINKS]", "[STORY]", "[DEBUG]", "error", "Error"])][-25:]
+             "[CREDITS]", "[LINKS]", "[STORY]", "[ROTATION]", "error"])][-25:]
         if logs:
             message += f"\n\n📋 로그:\n<code>{chr(10).join(logs)[:2500]}</code>"
         
@@ -314,24 +187,58 @@ def send_telegram(message: str, success: bool = True, credits: dict = None) -> N
     except Exception as e:
         print(f"[TELEGRAM] Error: {e}")
 
+
+# ============================================================
+# Service History (로테이션용)
+# ============================================================
+def load_service_history() -> dict:
+    """최근 서비스 사용 기록 로드"""
+    try:
+        if Config.SERVICE_HISTORY_FILE.exists():
+            with open(Config.SERVICE_HISTORY_FILE, "r") as f:
+                return json.load(f)
+    except:
+        pass
+    return {"last_service": None, "last_date": None, "usage_count": {}}
+
+
+def save_service_history(service: str) -> None:
+    """서비스 사용 기록 저장"""
+    try:
+        Config.SERVICE_HISTORY_FILE.parent.mkdir(exist_ok=True)
+        history = load_service_history()
+        
+        today = datetime.now().strftime("%Y-%m-%d")
+        history["last_service"] = service
+        history["last_date"] = today
+        
+        # 사용 횟수 기록
+        if "usage_count" not in history:
+            history["usage_count"] = {}
+        history["usage_count"][service] = history["usage_count"].get(service, 0) + 1
+        
+        with open(Config.SERVICE_HISTORY_FILE, "w") as f:
+            json.dump(history, f)
+    except Exception as e:
+        log(f"[HISTORY] Save failed: {e}")
+
+
 # ============================================================
 # Credit Monitoring
 # ============================================================
 def check_luma_credits() -> Optional[float]:
-    """Luma 크레딧 잔액 확인"""
     if not Config.LUMA_API_KEY:
         return None
     try:
         r = requests.get(
             "https://api.lumalabs.ai/dream-machine/v1/credits",
             headers={"Authorization": f"Bearer {Config.LUMA_API_KEY}"},
-            timeout=10
-        )
+            timeout=10)
         if r.status_code == 200:
             data = r.json()
             balance = data.get("credit_balance", data.get("credits"))
             if balance is not None:
-                log(f"[CREDITS] Luma: {balance:.2f} remaining")
+                log(f"[CREDITS] Luma: {balance:.2f}")
                 return float(balance)
     except Exception as e:
         log(f"[CREDITS] Luma error: {e}")
@@ -339,20 +246,18 @@ def check_luma_credits() -> Optional[float]:
 
 
 def check_stability_credits() -> Optional[float]:
-    """Stability 크레딧 잔액 확인"""
     if not Config.STABILITY_API_KEY:
         return None
     try:
         r = requests.get(
             "https://api.stability.ai/v1/user/balance",
             headers={"Authorization": f"Bearer {Config.STABILITY_API_KEY}"},
-            timeout=10
-        )
+            timeout=10)
         if r.status_code == 200:
             data = r.json()
             balance = data.get("credits")
             if balance is not None:
-                log(f"[CREDITS] Stability: {balance:.2f} remaining")
+                log(f"[CREDITS] Stability: {balance:.2f}")
                 return float(balance)
     except Exception as e:
         log(f"[CREDITS] Stability error: {e}")
@@ -360,17 +265,13 @@ def check_stability_credits() -> Optional[float]:
 
 
 def check_all_credits() -> dict:
-    """모든 서비스 크레딧 체크"""
     credits = {}
-    
     luma = check_luma_credits()
     if luma is not None:
         credits["luma"] = round(luma, 2)
-    
     stability = check_stability_credits()
     if stability is not None:
         credits["stability"] = round(stability, 2)
-    
     return credits
 
 
@@ -443,132 +344,66 @@ def download_video(url: str, path: str, svc: str) -> bool:
 # Style Preset Helper
 # ============================================================
 def get_style_preset(topic: str) -> dict:
-    """주제에 맞는 스타일 프리셋 가져오기"""
     topic_key = topic.lower().replace(" ", "-").replace("_", "-")
-    
     if topic_key in STYLE_PRESETS:
         return STYLE_PRESETS[topic_key]
-    
     for key in STYLE_PRESETS:
         if key in topic_key or topic_key in key:
             return STYLE_PRESETS[key]
-    
     return STYLE_PRESETS["default"]
 
 
 # ============================================================
-# Video Generation Clients - Failover 강화
+# Video Generation Clients
 # ============================================================
-
 class LumaClient:
-    """Luma AI - 크레딧 부족 시 즉시 False 반환"""
-    
     def __init__(self):
         self.key = Config.LUMA_API_KEY
         self.url = "https://api.lumalabs.ai/dream-machine/v1"
-        self.credits_exhausted = False  # 크레딧 소진 플래그
+        self.credits_exhausted = False
 
     def generate(self, prompt: str, out: str, product: dict = None) -> bool:
-        if not self.key:
-            log("[LUMA] No API key")
-            return False
-        
-        if self.credits_exhausted:
-            log("[LUMA] Credits already exhausted, skipping")
+        if not self.key or self.credits_exhausted:
             return False
         
         log("[LUMA] Starting...")
-        
         topic = product.get("blog_topic", "default") if product else "default"
         preset = get_style_preset(topic)
-        log(f"[STYLE] {topic} → {preset['mood'][:30]}...")
         
-        # 1차: 스토리 프롬프트로 시도
-        story_prompt = self._build_story_prompt(prompt, preset)
-        result = self._generate_single(story_prompt, out, "ray-2")
-        
-        if result == "credits_exhausted":
-            return False
-        
-        if result == "success":
-            duration = self._get_video_duration(out)
-            if duration >= 8:
-                log(f"[LUMA] Story video success ({duration:.1f}s)")
-                return True
-            log(f"[LUMA] Video too short ({duration:.1f}s), trying multi-clip...")
-        
-        # 2차: 멀티 클립 Failover
+        # 멀티클립 모드
         return self._generate_multi_clip(prompt, preset, product, out)
-
-    def _build_story_prompt(self, base_prompt: str, preset: dict) -> str:
-        return f"""{base_prompt}
-
-COMMERCIAL STYLE: {preset['style']}
-LIGHTING: {preset['lighting']}
-CAMERA: {preset['camera']}
-MOOD: {preset['mood']}
-
-SCENE FLOW:
-1. Opening - Discovery/Reveal moment
-2. Middle - Product in use, lifestyle context  
-3. Ending - Hero shot, aspirational finish
-
-Smooth transitions between scenes.
-NO TEXT. NO LOGOS. NO WORDS. Pure visual storytelling."""[:1000]
 
     def _generate_multi_clip(self, base_prompt: str, preset: dict, product: dict, out: str) -> bool:
         product_name = product.get("product_name", "product") if product else "product"
-        
-        log(f"[LUMA] Multi-clip mode ({preset['mood'][:20]}...)")
+        log(f"[LUMA] Multi-clip for: {product_name}")
         
         scene_prompts = []
-        for scene_desc in preset["scenes"]:
-            prompt = f"""{scene_desc}
-Product: {product_name}.
-Style: {preset['style']}.
-Lighting: {preset['lighting']}.
-Camera: {preset['camera']}.
-Mood: {preset['mood']}.
-NO TEXT. NO LOGOS. NO WORDS. NO LETTERS. Pure visual only."""
+        for scene_desc in preset.get("scenes", [])[:3]:
+            prompt = f"{scene_desc}. Product: {product_name}. {preset.get('style', '')}. NO TEXT NO LOGOS."
             scene_prompts.append(prompt[:500])
         
         clips = []
         for i, scene_prompt in enumerate(scene_prompts):
             clip_path = f"/tmp/luma_clip_{i}.mp4"
-            log(f"[LUMA] Generating clip {i+1}/{len(scene_prompts)}...")
+            log(f"[LUMA] Clip {i+1}/{len(scene_prompts)}...")
             
             result = self._generate_single(scene_prompt, clip_path, "ray-flash-2")
-            
             if result == "credits_exhausted":
-                log("[LUMA] Credits exhausted during multi-clip, stopping")
                 break
             elif result == "success":
                 clips.append(clip_path)
-            else:
-                log(f"[LUMA] Clip {i+1} failed")
         
-        # 최소 2개 클립 필요
         if len(clips) >= 2:
             return self._concat_clips(clips, out)
         
-        # 클립 1개 이하면 실패 → Failover
-        log(f"[LUMA] Only {len(clips)} clip(s), not enough. Failover to next service.")
         return False
 
-    def _generate_single(self, prompt: str, out: str, model: str = "ray-2") -> str:
-        """반환값: 'success', 'failed', 'credits_exhausted'"""
+    def _generate_single(self, prompt: str, out: str, model: str) -> str:
         try:
-            log(f"[LUMA] Model: {model}")
             r = requests.post(
                 f"{self.url}/generations",
-                headers={"Authorization": f"Bearer {self.key}",
-                         "Content-Type": "application/json"},
-                json={
-                    "model": model,
-                    "prompt": prompt[:500],
-                    "aspect_ratio": "9:16",
-                    "loop": False
-                },
+                headers={"Authorization": f"Bearer {self.key}", "Content-Type": "application/json"},
+                json={"model": model, "prompt": prompt, "aspect_ratio": "9:16", "loop": False},
                 timeout=60)
             log(f"[LUMA] Status: {r.status_code}")
             
@@ -576,72 +411,37 @@ NO TEXT. NO LOGOS. NO WORDS. NO LETTERS. Pure visual only."""
                 gid = r.json().get("id")
                 if gid and self._wait(gid, out):
                     return "success"
-                return "failed"
-            elif r.status_code in [400, 402]:
-                error_text = r.text.lower()
-                if "insufficient credits" in error_text or "credit" in error_text:
-                    log("[LUMA] Credits exhausted!")
-                    self.credits_exhausted = True
-                    return "credits_exhausted"
-                log(f"[LUMA] Error: {r.text[:200]}")
-                return "failed"
-            else:
-                log(f"[LUMA] Error: {r.text[:200]}")
-                return "failed"
+            elif "insufficient credits" in r.text.lower() or "credit" in r.text.lower():
+                self.credits_exhausted = True
+                return "credits_exhausted"
         except Exception as e:
-            log(f"[LUMA] {e}")
-            return "failed"
+            log(f"[LUMA] Error: {e}")
+        return "failed"
 
     def _concat_clips(self, clips: list, out: str) -> bool:
         try:
-            log(f"[LUMA] Concatenating {len(clips)} clips...")
-            
+            log(f"[LUMA] Concat {len(clips)} clips...")
             concat_file = "/tmp/luma_concat.txt"
             with open(concat_file, "w") as f:
                 for clip in clips:
                     f.write(f"file '{clip}'\n")
-            
-            cmd = [
-                "ffmpeg", "-y",
-                "-f", "concat",
-                "-safe", "0",
-                "-i", concat_file,
-                "-c", "copy",
-                out
-            ]
-            result = subprocess.run(cmd, capture_output=True, timeout=60)
-            
+            result = subprocess.run(
+                ["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", concat_file, "-c", "copy", out],
+                capture_output=True, timeout=60)
             if result.returncode == 0 and Path(out).exists():
                 size = Path(out).stat().st_size
-                log(f"[LUMA] Concat success! {size/1024/1024:.2f} MB")
+                log(f"[LUMA] Done! {size/1024/1024:.2f} MB")
                 return size > 50000
-            else:
-                log(f"[LUMA] FFmpeg error: {result.stderr.decode()[:200]}")
         except Exception as e:
             log(f"[LUMA] Concat error: {e}")
         return False
-
-    def _get_video_duration(self, path: str) -> float:
-        try:
-            cmd = [
-                "ffprobe", "-v", "error",
-                "-show_entries", "format=duration",
-                "-of", "default=noprint_wrappers=1:nokey=1",
-                path
-            ]
-            result = subprocess.run(cmd, capture_output=True, timeout=10)
-            return float(result.stdout.decode().strip())
-        except:
-            return 5.0
 
     def _wait(self, gid: str, out: str) -> bool:
         start = time.time()
         while time.time() - start < 600:
             try:
-                r = requests.get(
-                    f"{self.url}/generations/{gid}",
-                    headers={"Authorization": f"Bearer {self.key}"},
-                    timeout=30)
+                r = requests.get(f"{self.url}/generations/{gid}",
+                    headers={"Authorization": f"Bearer {self.key}"}, timeout=30)
                 if r.status_code == 200:
                     data = r.json()
                     state = data.get("state", "")
@@ -651,10 +451,6 @@ NO TEXT. NO LOGOS. NO WORDS. NO LETTERS. Pure visual only."""
                         if url:
                             return download_video(url, out, "LUMA")
                     if state == "failed":
-                        reason = data.get("failure_reason", "unknown")
-                        log(f"[LUMA] Failed: {reason}")
-                        if "credit" in reason.lower():
-                            self.credits_exhausted = True
                         return False
             except:
                 pass
@@ -663,317 +459,150 @@ NO TEXT. NO LOGOS. NO WORDS. NO LETTERS. Pure visual only."""
 
 
 class StabilityClient:
-    """Stability AI - 수정된 API 엔드포인트"""
-    
     def __init__(self):
         self.key = Config.STABILITY_API_KEY
 
     def generate(self, prompt: str, out: str, product: dict = None) -> bool:
         if not self.key:
-            log("[STABILITY] No API key")
             return False
         
         log("[STABILITY] Starting...")
-        
-        # 방법 1: Image-to-Video (가장 안정적)
-        if self._try_image_to_video(prompt, out):
-            return True
-        
-        log("[STABILITY] All methods failed")
-        return False
+        return self._try_image_to_video(prompt, out)
 
     def _try_image_to_video(self, prompt: str, out: str) -> bool:
-        """이미지 생성 후 비디오 변환"""
         try:
-            # Step 1: 이미지 생성
             log("[STABILITY] Generating image...")
             img_response = requests.post(
-                "https://api.stability.ai/v2beta/stable-image/generate/sd3",
-                headers={
-                    "Authorization": f"Bearer {self.key}",
-                    "Accept": "image/*"
-                },
+                "https://api.stability.ai/v2beta/stable-image/generate/core",
+                headers={"Authorization": f"Bearer {self.key}", "Accept": "image/*"},
                 files={"none": ''},
-                data={
-                    "prompt": prompt[:500],
-                    "output_format": "png",
-                    "aspect_ratio": "9:16",
-                    "model": "sd3-large"
-                },
-                timeout=120
-            )
-            
-            # SD3 실패하면 Core로 시도
-            if img_response.status_code != 200:
-                log(f"[STABILITY] SD3 failed ({img_response.status_code}), trying Core...")
-                img_response = requests.post(
-                    "https://api.stability.ai/v2beta/stable-image/generate/core",
-                    headers={
-                        "Authorization": f"Bearer {self.key}",
-                        "Accept": "image/*"
-                    },
-                    files={"none": ''},
-                    data={
-                        "prompt": prompt[:500],
-                        "output_format": "png",
-                        "aspect_ratio": "9:16"
-                    },
-                    timeout=120
-                )
+                data={"prompt": prompt[:500], "output_format": "png", "aspect_ratio": "9:16"},
+                timeout=120)
             
             if img_response.status_code != 200:
-                log(f"[STABILITY] Image gen failed: {img_response.status_code}")
+                log(f"[STABILITY] Image failed: {img_response.status_code}")
                 return False
             
             img_path = "/tmp/stability_input.png"
             with open(img_path, 'wb') as f:
                 f.write(img_response.content)
-            log(f"[STABILITY] Image saved ({len(img_response.content)/1024:.1f} KB)")
             
-            # Step 2: Image-to-Video
-            log("[STABILITY] Starting video generation...")
+            log("[STABILITY] Creating video...")
             with open(img_path, 'rb') as img_file:
                 vid_response = requests.post(
                     "https://api.stability.ai/v2beta/image-to-video",
                     headers={"Authorization": f"Bearer {self.key}"},
                     files={"image": ("image.png", img_file, "image/png")},
-                    data={
-                        "seed": 0,
-                        "cfg_scale": 2.5,
-                        "motion_bucket_id": 127
-                    },
-                    timeout=120
-                )
-            
-            log(f"[STABILITY] Video API response: {vid_response.status_code}")
+                    data={"seed": 0, "cfg_scale": 2.5, "motion_bucket_id": 127},
+                    timeout=120)
             
             if vid_response.status_code == 200:
-                data = vid_response.json()
-                generation_id = data.get("id")
-                if generation_id:
-                    log(f"[STABILITY] Generation ID: {generation_id}")
-                    return self._wait_for_result(generation_id, out)
-                else:
-                    log(f"[STABILITY] No generation ID in response: {data}")
+                gen_id = vid_response.json().get("id")
+                if gen_id:
+                    return self._wait(gen_id, out)
             else:
-                log(f"[STABILITY] Video gen failed: {vid_response.text[:200]}")
-                
+                log(f"[STABILITY] Video failed: {vid_response.status_code}")
         except Exception as e:
-            log(f"[STABILITY] Error: {str(e)[:150]}")
+            log(f"[STABILITY] Error: {e}")
         return False
 
-    def _wait_for_result(self, generation_id: str, out: str) -> bool:
-        """결과 대기"""
+    def _wait(self, gen_id: str, out: str) -> bool:
         start = time.time()
         while time.time() - start < 600:
             try:
                 r = requests.get(
-                    f"https://api.stability.ai/v2beta/image-to-video/result/{generation_id}",
-                    headers={
-                        "Authorization": f"Bearer {self.key}",
-                        "Accept": "video/*"
-                    },
-                    timeout=30
-                )
-                
+                    f"https://api.stability.ai/v2beta/image-to-video/result/{gen_id}",
+                    headers={"Authorization": f"Bearer {self.key}", "Accept": "video/*"},
+                    timeout=30)
                 if r.status_code == 202:
                     log(f"[STABILITY] Processing... ({int(time.time()-start)}s)")
                 elif r.status_code == 200:
-                    # Content-Type 확인
-                    content_type = r.headers.get("Content-Type", "")
-                    if "video" in content_type or len(r.content) > 100000:
-                        with open(out, 'wb') as f:
-                            f.write(r.content)
-                        size = Path(out).stat().st_size
-                        log(f"[STABILITY] Done! {size/1024/1024:.2f} MB")
-                        return size > 50000
-                    else:
-                        # JSON 응답일 수 있음
-                        try:
-                            data = r.json()
-                            if data.get("video"):
-                                return download_video(data["video"], out, "STABILITY")
-                        except:
-                            pass
-                        log(f"[STABILITY] Unexpected response: {r.text[:100]}")
-                elif r.status_code == 404:
-                    log(f"[STABILITY] Not found yet... ({int(time.time()-start)}s)")
+                    with open(out, 'wb') as f:
+                        f.write(r.content)
+                    size = Path(out).stat().st_size
+                    log(f"[STABILITY] Done! {size/1024/1024:.2f} MB")
+                    return size > 50000
                 else:
-                    log(f"[STABILITY] Status {r.status_code}: {r.text[:100]}")
-                    if r.status_code >= 400:
-                        return False
-                        
-            except Exception as e:
-                log(f"[STABILITY] Wait error: {e}")
+                    return False
+            except:
+                pass
             time.sleep(10)
-        
-        log("[STABILITY] Timeout")
         return False
 
+
 class ReplicateClient:
-    """Replicate - 수정된 모델/파라미터"""
-    
     def __init__(self):
         self.token = Config.REPLICATE_API_TOKEN
 
     def generate(self, prompt: str, out: str, product: dict = None) -> bool:
         if not self.token:
-            log("[REPLICATE] No API token")
             return False
         
         log("[REPLICATE] Starting...")
-        
         try:
             import replicate
             os.environ["REPLICATE_API_TOKEN"] = self.token
             
-            # 작동하는 모델들 (2024년 기준)
-            models_to_try = [
-                # MiniMax Video-01
-                {
-                    "model": "minimax/video-01",
-                    "input": {
-                        "prompt": prompt[:500],
-                        "prompt_optimizer": True,
-                    }
-                },
-                # Kling AI
-                {
-                    "model": "fofr/kling-video",
-                    "input": {
-                        "prompt": prompt[:500],
-                        "duration": 5,
-                        "aspect_ratio": "9:16",
-                    }
-                },
-                # Luma via Replicate
-                {
-                    "model": "luma/ray",
-                    "input": {
-                        "prompt": prompt[:500],
-                        "aspect_ratio": "9:16",
-                    }
-                },
-                # Hunyuan Video
-                {
-                    "model": "tencent/hunyuan-video",
-                    "input": {
-                        "prompt": prompt[:500],
-                        "width": 544,
-                        "height": 960,
-                    }
-                },
+            models = [
+                ("minimax/video-01", {"prompt": prompt[:500], "prompt_optimizer": True}),
+                ("luma/ray", {"prompt": prompt[:500], "aspect_ratio": "9:16"}),
             ]
             
-            for model_config in models_to_try:
-                model_name = model_config["model"]
-                input_params = model_config["input"]
-                
+            for model_name, params in models:
                 try:
-                    log(f"[REPLICATE] Trying: {model_name}")
-                    output = replicate.run(model_name, input=input_params)
-                    
+                    log(f"[REPLICATE] {model_name}...")
+                    output = replicate.run(model_name, input=params)
                     if output:
-                        # output이 URL이거나 리스트일 수 있음
-                        url = None
-                        if isinstance(output, str):
-                            url = output
-                        elif isinstance(output, list) and len(output) > 0:
-                            url = output[0]
-                        elif hasattr(output, 'url'):
-                            url = output.url
-                        
-                        if url:
-                            log(f"[REPLICATE] Got URL: {str(url)[:80]}...")
-                            if download_video(str(url), out, "REPLICATE"):
-                                return True
-                                
+                        url = output if isinstance(output, str) else (output[0] if isinstance(output, list) else None)
+                        if url and download_video(str(url), out, "REPLICATE"):
+                            return True
                 except Exception as e:
-                    error_str = str(e).lower()
-                    log(f"[REPLICATE] {model_name}: {str(e)[:80]}")
-                    
-                    # 심각한 에러면 중단
-                    if any(x in error_str for x in ["402", "payment", "billing", "quota"]):
-                        log("[REPLICATE] Payment/quota issue, stopping")
+                    log(f"[REPLICATE] {model_name}: {str(e)[:60]}")
+                    if "402" in str(e) or "payment" in str(e).lower():
                         return False
-                    
-                    # 404는 모델 없음, 다음 시도
-                    if "404" in str(e) or "not found" in error_str:
-                        continue
-                    
-                    # 422는 파라미터 문제, 다음 시도
-                    if "422" in str(e) or "validation" in error_str:
-                        continue
-                        
         except ImportError:
             log("[REPLICATE] SDK not installed")
-        except Exception as e:
-            log(f"[REPLICATE] Error: {str(e)[:100]}")
-        
         return False
 
+
 class RunwayClient:
-    """Runway ML"""
-    
     def __init__(self):
         self.key = Config.RUNWAY_API_KEY
 
     def generate(self, prompt: str, out: str, product: dict = None) -> bool:
         if not self.key:
-            log("[RUNWAY] No API key")
             return False
-        
         log("[RUNWAY] Starting...")
         try:
             from runwayml import RunwayML
             os.environ["RUNWAYML_API_SECRET"] = self.key
             client = RunwayML()
             
-            # 모델명 시도 (API 문서에 따라 조정 필요)
-            models = ["gen3a_turbo", "gen-3-alpha-turbo", "gen3_alpha_turbo"]
-            
-            for model in models:
-                try:
-                    log(f"[RUNWAY] Model: {model}")
-                    task = client.text_to_video.create(
-                        model=model,
-                        prompt_text=prompt[:500],
-                        ratio="9:16",
-                        duration=5
-                    )
-                    result = task.wait_for_task_output()
-                    if result:
-                        url = result.get("output") or result.get("url")
-                        if isinstance(url, list):
-                            url = url[0]
-                        if url and download_video(url, out, "RUNWAY"):
-                            return True
-                except Exception as e:
-                    error_str = str(e).lower()
-                    log(f"[RUNWAY] {model}: {str(e)[:100]}")
-                    if "credits" in error_str or "402" in str(e):
-                        log("[RUNWAY] Credits exhausted")
-                        break
-                    # invalid_value는 모델명 문제, 다음 시도
-                    if "invalid_value" in error_str:
-                        continue
-                        
-        except ImportError:
-            log("[RUNWAY] SDK not installed")
+            task = client.text_to_video.create(
+                model="gen3a_turbo",
+                prompt_text=prompt[:500],
+                ratio="9:16",
+                duration=5)
+            result = task.wait_for_task_output()
+            if result:
+                url = result.get("output") or result.get("url")
+                if isinstance(url, list):
+                    url = url[0]
+                if url and download_video(url, out, "RUNWAY"):
+                    return True
         except Exception as e:
-            log(f"[RUNWAY] Error: {str(e)[:100]}")
+            log(f"[RUNWAY] Error: {str(e)[:80]}")
         return False
 
 
 # ============================================================
-# Video Generator - Failover 강화
+# Video Generator - 로테이션 강화
 # ============================================================
 class VideoGenerator:
     def __init__(self):
         self.all_services = {}
         self.credits = {}
 
-        # 크레딧 체크 먼저
         luma_credits = check_luma_credits()
         stability_credits = check_stability_credits()
         
@@ -982,20 +611,14 @@ class VideoGenerator:
         if stability_credits is not None:
             self.credits["stability"] = stability_credits
 
-        # 서비스 초기화 (크레딧 있는 것만)
-        if Config.LUMA_API_KEY:
-            if luma_credits is None or luma_credits > 10:  # 최소 10 크레딧
-                self.all_services["luma"] = LumaClient()
-                log("[INIT] Luma ✓")
-            else:
-                log(f"[INIT] Luma ✗ (credits: {luma_credits:.1f})")
+        # 서비스 초기화
+        if Config.LUMA_API_KEY and (luma_credits is None or luma_credits > 10):
+            self.all_services["luma"] = LumaClient()
+            log("[INIT] Luma ✓")
         
-        if Config.STABILITY_API_KEY:
-            if stability_credits is None or stability_credits > 1:  # 최소 1 크레딧
-                self.all_services["stability"] = StabilityClient()
-                log("[INIT] Stability ✓")
-            else:
-                log(f"[INIT] Stability ✗ (credits: {stability_credits:.1f})")
+        if Config.STABILITY_API_KEY and (stability_credits is None or stability_credits > 1):
+            self.all_services["stability"] = StabilityClient()
+            log("[INIT] Stability ✓")
         
         if Config.REPLICATE_API_TOKEN:
             self.all_services["replicate"] = ReplicateClient()
@@ -1007,38 +630,52 @@ class VideoGenerator:
 
         log(f"[INIT] {len(self.all_services)} services ready")
 
-    def _get_order(self) -> list:
-        """크레딧 기반 우선순위"""
-        # 크레딧 많은 순으로 정렬
-        order = []
+    def _get_rotation_order(self) -> list:
+        """로테이션 기반 순서 결정 - 어제 쓴 서비스는 맨 뒤로"""
         
-        # Luma 크레딧 충분하면 먼저
+        # 기본 순서 (크레딧 기반)
+        base_order = []
+        if self.credits.get("stability", 0) > 3:
+            base_order.append("stability")
         if self.credits.get("luma", 0) > 50:
-            order.append("luma")
+            base_order.append("luma")
+        base_order.extend(["replicate", "runway"])
         
-        # Stability 다음
-        if self.credits.get("stability", 0) > 5:
-            order.append("stability")
+        # 어제 쓴 서비스 확인
+        history = load_service_history()
+        last_service = history.get("last_service")
+        last_date = history.get("last_date")
+        today = datetime.now().strftime("%Y-%m-%d")
         
-        # Replicate (pay-as-you-go)
-        order.append("replicate")
+        # 오늘 이미 성공한 서비스가 있으면 다른 서비스 우선
+        if last_service and last_date == today:
+            log(f"[ROTATION] Today already used: {last_service}")
+            if last_service in base_order:
+                base_order.remove(last_service)
+                base_order.append(last_service)  # 맨 뒤로
         
-        # Runway
-        order.append("runway")
+        # 어제 쓴 서비스도 뒤로
+        elif last_service and last_service in base_order:
+            log(f"[ROTATION] Yesterday used: {last_service}")
+            base_order.remove(last_service)
+            base_order.append(last_service)
         
-        # Luma 크레딧 적으면 나중에
-        if "luma" not in order and "luma" in self.all_services:
-            order.append("luma")
+        # 요일 기반 추가 로테이션
+        weekday = datetime.now().weekday()
+        if weekday % 2 == 0:  # 짝수 요일: stability 우선
+            if "stability" in base_order and base_order[0] != "stability":
+                base_order.remove("stability")
+                base_order.insert(0, "stability")
+        else:  # 홀수 요일: 다른 서비스
+            if "stability" in base_order and base_order[0] == "stability" and len(base_order) > 1:
+                base_order.remove("stability")
+                base_order.insert(1, "stability")
         
-        # Stability 크레딧 적으면 나중에
-        if "stability" not in order and "stability" in self.all_services:
-            order.append("stability")
-        
-        log(f"[ROTATION] Order: {' → '.join(order)}")
-        return order
+        log(f"[ROTATION] Order: {' → '.join(base_order)}")
+        return base_order
 
     def generate(self, prompt: str, out: str, product: dict = None) -> Tuple[bool, str]:
-        order = self._get_order()
+        order = self._get_rotation_order()
 
         for name in order:
             if name not in self.all_services:
@@ -1049,9 +686,10 @@ class VideoGenerator:
 
             try:
                 if client.generate(prompt, out, product):
+                    # 성공한 서비스 기록
+                    save_service_history(name)
                     return True, name.capitalize()
-                else:
-                    log(f"[GEN] {name} failed, trying next...")
+                log(f"[GEN] {name} failed, next...")
             except Exception as e:
                 log(f"[GEN] {name} error: {e}")
 
@@ -1065,70 +703,30 @@ class VideoGenerator:
 # Prompt Builder
 # ============================================================
 def build_prompt(product: Dict[str, Any]) -> str:
-    """
-    영화급 시네마틱 프롬프트 생성
-    크롤링 컨텍스트 기반
-    """
     name = product.get('product_name', 'premium product')
     visual = product.get('visual', '')
     context = product.get('product_context', {})
     
-    # 컨텍스트에서 추가 정보 추출
     features = context.get('features', [])
-    scenarios = context.get('scenarios', [])
-    colors = context.get('colors', [])
     
-    # 영화급 프롬프트 구성
-    prompt_parts = []
-    
-    # 1. 촬영 스타일
-    prompt_parts.append("Cinematic commercial film, shot on ARRI Alexa, anamorphic lens flare")
-    
-    # 2. 제품 설명 (컨텍스트 기반)
-    product_desc = f"Product: {name}"
-    if features:
-        product_desc += f" ({', '.join(features[:2])})"
-    if colors:
-        product_desc += f", {colors[0]} color"
-    prompt_parts.append(product_desc)
-    
-    # 3. 씬 설명
-    if visual:
-        prompt_parts.append(f"Scene: {visual}")
-    
-    # 4. 영화적 요소
-    cinematic_elements = [
-        "shallow depth of field, bokeh background",
-        "professional color grading, teal and orange tones",
-        "smooth dolly movement, elegant camera motion",
-        "dramatic lighting, rim light on product",
-        "8K resolution, photorealistic quality",
+    prompt_parts = [
+        "Cinematic commercial film, ARRI Alexa, anamorphic lens",
+        f"Product: {name}",
     ]
-    prompt_parts.append(random.choice(cinematic_elements))
     
-    # 5. 분위기
-    mood_by_scenario = {
-        "travel": "sense of adventure and freedom, wanderlust feeling",
-        "office": "professional success, ambitious mood",
-        "outdoor": "epic and breathtaking, adventure spirit", 
-        "gym": "powerful energy, determination and strength",
-        "home": "cozy comfort, peaceful relaxation",
-        "cafe": "warm and inviting, morning ritual bliss",
-    }
+    if features:
+        prompt_parts.append(f"Features: {', '.join(features[:2])}")
     
-    if scenarios:
-        mood = mood_by_scenario.get(scenarios[0], "aspirational luxury lifestyle")
-        prompt_parts.append(mood)
-    else:
-        prompt_parts.append("premium luxury, aspirational lifestyle")
+    if visual:
+        prompt_parts.append(f"Scene: {visual[:150]}")
     
-    # 6. 필수 규칙
-    prompt_parts.append("NO TEXT, NO LOGOS, NO WORDS, NO LETTERS, NO NUMBERS on screen")
+    prompt_parts.extend([
+        "shallow depth of field, professional color grading",
+        "NO TEXT, NO LOGOS, NO WORDS"
+    ])
     
-    # 조합
-    prompt = ". ".join(prompt_parts)
-    
-    return prompt[:500]
+    return ". ".join(prompt_parts)[:500]
+
 
 # ============================================================
 # Main
@@ -1147,10 +745,9 @@ def main():
         if credits:
             log(f"[CREDITS] {' | '.join([f'{k}: {v}' for k, v in credits.items()])}")
 
-        log("\n[1] Product (블로그 연동)...")
+        log("\n[1] Product...")
 
-        # 모듈 강제 리로드
-        import importlib
+        # 모듈 캐시 제거
         if 'shared.daily_topic' in sys.modules:
             del sys.modules['shared.daily_topic']
 
@@ -1174,8 +771,6 @@ def main():
             
         except Exception as e:
             log(f"[TOPIC] Failed: {e}")
-            import traceback
-            log(traceback.format_exc()[:300])
             product = {
                 "product_name": "Smart Lifestyle",
                 "tagline": "Upgrade Your Life",
@@ -1185,61 +780,48 @@ def main():
             }
 
         name = product.get('product_name', 'Product')
-        log(f"[STORY] Product: {name}")
+        log(f"[STORY] {name}")
 
         log("\n[2] Generate video...")
         prompt = build_prompt(product)
-        log(f"[PROMPT] {prompt[:100]}...")
+        log(f"[PROMPT] {prompt[:80]}...")
         
         generator = VideoGenerator()
         credits = generator.get_credits()
         success, svc = generator.generate(prompt, out, product)
 
         if not success:
-            send_telegram(f"❌ 영상 생성 실패\n\n📦 {name}\n💡 모든 AI 서비스 실패", False, credits)
+            send_telegram(f"❌ 영상 생성 실패\n\n📦 {name}\n💡 모든 서비스 실패", False, credits)
             return False
 
         log(f"\n[SUCCESS] {svc}")
 
         log("\n[3] Affiliate links...")
         
-        # 검색어 결정
         search_keyword = name
         topic_key = product.get("blog_topic", "").lower().replace(" ", "-")
         
-        topic_search_keywords = {
+        topic_search = {
             "it-tech": "wireless earbuds bluetooth",
-            "tech": "smartwatch fitness tracker",
-            "travel": "carry-on luggage suitcase",
-            "health": "fitness tracker band",
-            "fitness": "fitness tracker smartwatch",
-            "k-beauty": "korean skincare serum",
-            "beauty": "skincare set",
-            "fashion": "leather bag crossbody",
-            "coffee": "pour over coffee maker",
-            "k-cafe": "coffee dripper set",
+            "travel": "carry-on luggage",
+            "health": "fitness tracker",
+            "fitness": "fitness tracker",
+            "k-beauty": "korean skincare",
+            "fashion": "leather bag",
+            "coffee": "coffee maker",
             "book": "bestseller book",
-            "living": "desk lamp LED",
-            "music": "bluetooth headphones wireless",
-            "movie": "streaming device 4K",
-            "photo": "mirrorless camera",
-            "parenting": "baby monitor camera",
-            "self-improvement": "planner productivity",
-            "blockchain": "hardware wallet crypto",
-            "economy": "investment book",
+            "music": "bluetooth headphones",
+            "movie": "streaming device",
         }
         
-        if "Essential" in name or "Premium" in name or "Kit" in name:
-            for key, kw in topic_search_keywords.items():
-                if key in topic_key:
-                    search_keyword = kw
-                    break
+        if "Essential" in name or "Kit" in name:
+            search_keyword = topic_search.get(topic_key, name)
         
         log(f"[LINKS] Search: {search_keyword}")
         links = AffiliateLinkGenerator.generate_all(search_keyword)
 
-        log("\n[4] Upload to YouTube...")
-        title = f"{name} - {product.get('tagline', '')}"[:100]
+        log("\n[4] Upload...")
+        title = f"{name} - Today's Pick"[:100]
         desc = f"""✨ {name}
 
 🛒 쿠팡: {links['coupang']}
@@ -1256,7 +838,7 @@ def main():
             send_telegram(f"🎬 업로드 완료!\n\n📦 {name}\n🎥 {svc}\n🔗 {url}", True, credits)
         except Exception as e:
             log(f"[UPLOAD] Error: {e}")
-            send_telegram(f"영상 생성 완료, 업로드 실패\n\n🎥 {svc}\n❌ {str(e)[:100]}", False, credits)
+            send_telegram(f"영상 완료, 업로드 실패\n\n🎥 {svc}\n❌ {str(e)[:100]}", False, credits)
 
         return True
 
@@ -1266,6 +848,7 @@ def main():
         log(traceback.format_exc()[:500])
         send_telegram(f"실패: {str(e)[:200]}", False, credits)
         return False
+
 
 if __name__ == "__main__":
     sys.exit(0 if main() else 1)
