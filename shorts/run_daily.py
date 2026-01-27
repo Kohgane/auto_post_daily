@@ -664,7 +664,7 @@ NO TEXT. NO LOGOS. NO WORDS. NO LETTERS. Pure visual only."""
 
 
 class StabilityClient:
-    """Stability AI - Image-to-Video"""
+    """Stability AI - 수정된 API 엔드포인트"""
     
     def __init__(self):
         self.key = Config.STABILITY_API_KEY
@@ -675,11 +675,21 @@ class StabilityClient:
             return False
         
         log("[STABILITY] Starting...")
+        
+        # 방법 1: Image-to-Video (가장 안정적)
+        if self._try_image_to_video(prompt, out):
+            return True
+        
+        log("[STABILITY] All methods failed")
+        return False
+
+    def _try_image_to_video(self, prompt: str, out: str) -> bool:
+        """이미지 생성 후 비디오 변환"""
         try:
             # Step 1: 이미지 생성
-            log("[STABILITY] Generating image first...")
+            log("[STABILITY] Generating image...")
             img_response = requests.post(
-                "https://api.stability.ai/v2beta/stable-image/generate/core",
+                "https://api.stability.ai/v2beta/stable-image/generate/sd3",
                 headers={
                     "Authorization": f"Bearer {self.key}",
                     "Accept": "image/*"
@@ -688,44 +698,73 @@ class StabilityClient:
                 data={
                     "prompt": prompt[:500],
                     "output_format": "png",
-                    "aspect_ratio": "9:16"
+                    "aspect_ratio": "9:16",
+                    "model": "sd3-large"
                 },
                 timeout=120
             )
             
+            # SD3 실패하면 Core로 시도
             if img_response.status_code != 200:
-                log(f"[STABILITY] Image gen failed: {img_response.status_code} - {img_response.text[:100]}")
+                log(f"[STABILITY] SD3 failed ({img_response.status_code}), trying Core...")
+                img_response = requests.post(
+                    "https://api.stability.ai/v2beta/stable-image/generate/core",
+                    headers={
+                        "Authorization": f"Bearer {self.key}",
+                        "Accept": "image/*"
+                    },
+                    files={"none": ''},
+                    data={
+                        "prompt": prompt[:500],
+                        "output_format": "png",
+                        "aspect_ratio": "9:16"
+                    },
+                    timeout=120
+                )
+            
+            if img_response.status_code != 200:
+                log(f"[STABILITY] Image gen failed: {img_response.status_code}")
                 return False
             
             img_path = "/tmp/stability_input.png"
             with open(img_path, 'wb') as f:
                 f.write(img_response.content)
-            log("[STABILITY] Image generated, creating video...")
+            log(f"[STABILITY] Image saved ({len(img_response.content)/1024:.1f} KB)")
             
-            # Step 2: 비디오 생성
+            # Step 2: Image-to-Video
+            log("[STABILITY] Starting video generation...")
             with open(img_path, 'rb') as img_file:
                 vid_response = requests.post(
                     "https://api.stability.ai/v2beta/image-to-video",
                     headers={"Authorization": f"Bearer {self.key}"},
-                    files={"image": img_file},
-                    data={"seed": 0, "cfg_scale": 2.5, "motion_bucket_id": 40},
+                    files={"image": ("image.png", img_file, "image/png")},
+                    data={
+                        "seed": 0,
+                        "cfg_scale": 2.5,
+                        "motion_bucket_id": 127
+                    },
                     timeout=120
                 )
             
-            if vid_response.status_code != 200:
-                log(f"[STABILITY] Video gen failed: {vid_response.status_code} - {vid_response.text[:100]}")
-                return False
+            log(f"[STABILITY] Video API response: {vid_response.status_code}")
             
-            generation_id = vid_response.json().get("id")
-            if generation_id:
-                log(f"[STABILITY] Generation ID: {generation_id}")
-                return self._wait(generation_id, out)
-            
+            if vid_response.status_code == 200:
+                data = vid_response.json()
+                generation_id = data.get("id")
+                if generation_id:
+                    log(f"[STABILITY] Generation ID: {generation_id}")
+                    return self._wait_for_result(generation_id, out)
+                else:
+                    log(f"[STABILITY] No generation ID in response: {data}")
+            else:
+                log(f"[STABILITY] Video gen failed: {vid_response.text[:200]}")
+                
         except Exception as e:
             log(f"[STABILITY] Error: {str(e)[:150]}")
         return False
 
-    def _wait(self, generation_id: str, out: str) -> bool:
+    def _wait_for_result(self, generation_id: str, out: str) -> bool:
+        """결과 대기"""
         start = time.time()
         while time.time() - start < 600:
             try:
@@ -737,26 +776,43 @@ class StabilityClient:
                     },
                     timeout=30
                 )
+                
                 if r.status_code == 202:
                     log(f"[STABILITY] Processing... ({int(time.time()-start)}s)")
                 elif r.status_code == 200:
-                    with open(out, 'wb') as f:
-                        f.write(r.content)
-                    size = Path(out).stat().st_size
-                    log(f"[STABILITY] Done! {size/1024/1024:.2f} MB")
-                    return size > 50000
+                    # Content-Type 확인
+                    content_type = r.headers.get("Content-Type", "")
+                    if "video" in content_type or len(r.content) > 100000:
+                        with open(out, 'wb') as f:
+                            f.write(r.content)
+                        size = Path(out).stat().st_size
+                        log(f"[STABILITY] Done! {size/1024/1024:.2f} MB")
+                        return size > 50000
+                    else:
+                        # JSON 응답일 수 있음
+                        try:
+                            data = r.json()
+                            if data.get("video"):
+                                return download_video(data["video"], out, "STABILITY")
+                        except:
+                            pass
+                        log(f"[STABILITY] Unexpected response: {r.text[:100]}")
+                elif r.status_code == 404:
+                    log(f"[STABILITY] Not found yet... ({int(time.time()-start)}s)")
                 else:
-                    log(f"[STABILITY] Error: {r.status_code} - {r.text[:100]}")
-                    return False
+                    log(f"[STABILITY] Status {r.status_code}: {r.text[:100]}")
+                    if r.status_code >= 400:
+                        return False
+                        
             except Exception as e:
                 log(f"[STABILITY] Wait error: {e}")
             time.sleep(10)
+        
         log("[STABILITY] Timeout")
         return False
 
-
 class ReplicateClient:
-    """Replicate - 여러 모델 시도"""
+    """Replicate - 수정된 모델/파라미터"""
     
     def __init__(self):
         self.token = Config.REPLICATE_API_TOKEN
@@ -767,43 +823,95 @@ class ReplicateClient:
             return False
         
         log("[REPLICATE] Starting...")
+        
         try:
             import replicate
             os.environ["REPLICATE_API_TOKEN"] = self.token
             
-            # 여러 모델 시도
-            models = [
-                ("minimax/video-01", {"prompt": prompt[:500]}),
-                ("minimax/video-01-live", {"prompt": prompt[:500]}),
+            # 작동하는 모델들 (2024년 기준)
+            models_to_try = [
+                # MiniMax Video-01
+                {
+                    "model": "minimax/video-01",
+                    "input": {
+                        "prompt": prompt[:500],
+                        "prompt_optimizer": True,
+                    }
+                },
+                # Kling AI
+                {
+                    "model": "fofr/kling-video",
+                    "input": {
+                        "prompt": prompt[:500],
+                        "duration": 5,
+                        "aspect_ratio": "9:16",
+                    }
+                },
+                # Luma via Replicate
+                {
+                    "model": "luma/ray",
+                    "input": {
+                        "prompt": prompt[:500],
+                        "aspect_ratio": "9:16",
+                    }
+                },
+                # Hunyuan Video
+                {
+                    "model": "tencent/hunyuan-video",
+                    "input": {
+                        "prompt": prompt[:500],
+                        "width": 544,
+                        "height": 960,
+                    }
+                },
             ]
             
-            for model_name, input_params in models:
+            for model_config in models_to_try:
+                model_name = model_config["model"]
+                input_params = model_config["input"]
+                
                 try:
-                    log(f"[REPLICATE] Model: {model_name}")
+                    log(f"[REPLICATE] Trying: {model_name}")
                     output = replicate.run(model_name, input=input_params)
                     
                     if output:
-                        url = output if isinstance(output, str) else (output[0] if isinstance(output, list) else None)
-                        if url and download_video(str(url), out, "REPLICATE"):
-                            return True
+                        # output이 URL이거나 리스트일 수 있음
+                        url = None
+                        if isinstance(output, str):
+                            url = output
+                        elif isinstance(output, list) and len(output) > 0:
+                            url = output[0]
+                        elif hasattr(output, 'url'):
+                            url = output.url
+                        
+                        if url:
+                            log(f"[REPLICATE] Got URL: {str(url)[:80]}...")
+                            if download_video(str(url), out, "REPLICATE"):
+                                return True
+                                
                 except Exception as e:
                     error_str = str(e).lower()
-                    log(f"[REPLICATE] {model_name}: {str(e)[:100]}")
+                    log(f"[REPLICATE] {model_name}: {str(e)[:80]}")
                     
-                    # 크레딧/요금 문제면 중단
-                    if "402" in str(e) or "credit" in error_str or "payment" in error_str:
-                        log("[REPLICATE] Payment/credits issue, stopping")
-                        break
+                    # 심각한 에러면 중단
+                    if any(x in error_str for x in ["402", "payment", "billing", "quota"]):
+                        log("[REPLICATE] Payment/quota issue, stopping")
+                        return False
+                    
                     # 404는 모델 없음, 다음 시도
-                    if "404" in str(e):
+                    if "404" in str(e) or "not found" in error_str:
+                        continue
+                    
+                    # 422는 파라미터 문제, 다음 시도
+                    if "422" in str(e) or "validation" in error_str:
                         continue
                         
         except ImportError:
             log("[REPLICATE] SDK not installed")
         except Exception as e:
             log(f"[REPLICATE] Error: {str(e)[:100]}")
+        
         return False
-
 
 class RunwayClient:
     """Runway ML"""
