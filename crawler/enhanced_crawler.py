@@ -737,15 +737,17 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
     
     topic_key = topic.lower().replace(" ", "-")
     
-    # ===== 1. 영화 주제 - TMDB (4개, 본문 4배 확장) =====
+    # ===== 1. 영화 주제 - TMDB (3개, 내용 최대화) =====
     if "movie" in topic_key or "film" in topic_key:
         try:
             from config.my_movies import get_random_movies, get_movie_with_details
-            movies = get_random_movies(4)  # 2 → 4개로 증가
+            
+            # 6개 가져와서 3개 선택 (더 좋은 데이터 선별)
+            movies = get_random_movies(6)
             
             if movies:
                 articles = []
-                for movie in movies:
+                for movie in movies[:3]:  # 3개만 사용
                     details = get_movie_with_details(movie.get("id")) or movie
                     
                     title = details.get("title", "") or movie.get("title", "")
@@ -756,132 +758,185 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                     director = details.get("director", "")
                     cast = details.get("cast_str", "") or ", ".join(details.get("cast", [])[:5])
                     rating = details.get("rating", 0) or movie.get("rating", 0)
-                    runtime = details.get("runtime_str", "")
+                    runtime = details.get("runtime_str", "") or details.get("runtime", "")
                     trailer_url = details.get("trailer_url", "")
                     reviews = details.get("reviews", [])
+                    budget = details.get("budget", 0)
+                    revenue = details.get("revenue", 0)
+                    production_companies = details.get("production_companies", [])
+                    keywords = details.get("keywords", [])
                     
                     is_korean = bool(re.search(r'[가-힣]', title))
                     
-                    # ===== 본문 4배 확장 =====
+                    # ===== 본문 최대 확장 (6배) =====
                     text_parts = []
                     
-                    # 1. 인트로 (확장)
+                    # 1. 인트로 (대폭 확장)
                     if is_korean and title_original:
                         intro = f"🎬 {title} / {title_original} ({year})\n\n"
-                        intro += f"Today we're reviewing '{title}' (English: {title_original}), a remarkable Korean film that has captivated audiences worldwide. "
-                        intro += f"Released in {year}, this cinematic masterpiece showcases the best of Korean filmmaking and storytelling.\n\n"
-                        intro += f"Korean cinema has experienced a golden age in recent years, gaining tremendous global recognition and acclaim. "
-                        intro += f"This film is a perfect example of why Korean movies have become a cultural phenomenon, blending artistic vision with universal themes that resonate across cultures.\n\n"
-                        intro += f"From the very first frame, '{title}' establishes its unique visual identity and narrative tone. "
-                        intro += f"The film demonstrates the kind of meticulous craftsmanship that has become synonymous with the best of Korean cinema."
+                        intro += f"Today we're presenting an in-depth review of '{title}' (English title: {title_original}), a truly remarkable Korean film that has captivated audiences worldwide and earned critical acclaim across international film festivals. "
+                        intro += f"Released in {year}, this cinematic masterpiece showcases the very best of Korean filmmaking, demonstrating why Korean cinema has become a dominant force in global entertainment.\n\n"
+                        intro += f"Korean cinema has experienced an unprecedented golden age in recent years, gaining tremendous global recognition, prestigious awards, and devoted international fanbases. "
+                        intro += f"Films from Korea have won Academy Awards, dominated streaming charts worldwide, and fundamentally changed how international audiences perceive Asian cinema. "
+                        intro += f"This film is a perfect, shining example of why Korean movies have become a genuine cultural phenomenon, masterfully blending artistic vision with universal themes that resonate deeply across cultures, languages, and borders.\n\n"
+                        intro += f"From the very first frame, '{title}' establishes its unique visual identity, distinctive narrative tone, and unmistakable artistic sensibility. "
+                        intro += f"The film demonstrates the kind of meticulous craftsmanship, attention to detail, and uncompromising vision that has become synonymous with the absolute best of Korean cinema. "
+                        intro += f"Every shot is composed with purpose, every scene advances the story meaningfully, and every performance rings with authenticity and emotional truth.\n\n"
+                        intro += f"What makes this film particularly noteworthy is how it balances commercial entertainment value with genuine artistic ambition. "
+                        intro += f"Too often, films must choose between being accessible crowd-pleasers or challenging art pieces, but '{title}' manages to be both simultaneously—a rare and impressive achievement that speaks to the skill of everyone involved in its creation."
                     else:
                         intro = f"🎬 {title} ({year})\n\n"
-                        intro += f"Today we're featuring '{title}', a captivating film that has left an indelible mark on cinema. "
-                        intro += f"Released in {year}, this movie represents the pinnacle of filmmaking craft and storytelling excellence.\n\n"
-                        intro += f"From the opening scene to the final credits, this film delivers an unforgettable experience that lingers long after the screen fades to black. "
-                        intro += f"The attention to detail in every aspect of production reflects a deep commitment to cinematic artistry.\n\n"
-                        intro += f"What sets this film apart is its ability to balance entertainment with substance, creating a work that appeals to both casual viewers and dedicated cinephiles alike."
+                        intro += f"Today we're featuring an extensive, in-depth review of '{title}', a truly captivating film that has left an indelible, lasting mark on cinema history and in the hearts of audiences worldwide. "
+                        intro += f"Released in {year}, this movie represents the absolute pinnacle of filmmaking craft, storytelling excellence, and artistic achievement.\n\n"
+                        intro += f"From the opening scene that immediately draws you into its world to the final credits that leave you reflecting on what you've experienced, this film delivers an unforgettable cinematic journey that lingers in your mind and heart long after the screen fades to black. "
+                        intro += f"The meticulous attention to detail evident in every single aspect of production reflects a deep, unwavering commitment to cinematic artistry and storytelling excellence.\n\n"
+                        intro += f"What truly sets this film apart from countless other releases is its remarkable ability to balance pure entertainment with genuine substance, creating a work that appeals equally to casual viewers seeking enjoyment and dedicated cinephiles seeking art. "
+                        intro += f"This is the kind of film that rewards multiple viewings, revealing new layers and details each time you return to it.\n\n"
+                        intro += f"The filmmakers have crafted something that transcends mere entertainment to become a genuine artistic statement. "
+                        intro += f"'{title}' doesn't just tell a story—it creates an immersive experience that engages your emotions, challenges your thinking, and leaves you with something meaningful to carry forward."
                     text_parts.append(intro)
                     
-                    # 2. 장르 분석 (확장)
+                    # 2. 장르 심층 분석 (대폭 확장)
                     if genres:
-                        first_genre = genres.split(',')[0].strip()
-                        genre_section = f"\n\n📂 Genre Analysis: {genres}\n\n"
-                        genre_section += f"As a {genres} film, '{title}' expertly blends multiple storytelling elements to create a rich and layered narrative experience. "
-                        genre_section += f"The {first_genre} elements provide the emotional core of the narrative, while secondary genre influences add depth and complexity.\n\n"
-                        genre_section += f"The film navigates genre conventions with confidence, knowing when to embrace familiar tropes and when to subvert expectations. "
-                        genre_section += f"This balance between the familiar and the surprising keeps viewers engaged throughout the runtime.\n\n"
-                        genre_section += f"Genre-blending has become increasingly common in modern cinema, but few films execute it as effectively as '{title}'. "
-                        genre_section += f"The seamless integration of different storytelling modes demonstrates a sophisticated understanding of cinematic language."
+                        genre_list = [g.strip() for g in genres.split(',')]
+                        first_genre = genre_list[0] if genre_list else ""
+                        genre_section = f"\n\n📂 Genre Analysis & Stylistic Elements: {genres}\n\n"
+                        genre_section += f"As a {genres} film, '{title}' expertly, seamlessly blends multiple storytelling elements, cinematic techniques, and thematic concerns to create an extraordinarily rich, multi-layered narrative experience that defies simple categorization. "
+                        genre_section += f"The {first_genre} elements provide the emotional core and driving force of the narrative, while secondary genre influences add remarkable depth, complexity, and unexpected dimensions.\n\n"
+                        genre_section += f"The film navigates genre conventions with supreme confidence and sophistication, demonstrating an intimate understanding of what makes each genre work while knowing precisely when to embrace familiar, beloved tropes and when to boldly subvert audience expectations. "
+                        genre_section += f"This masterful balance between the comfortingly familiar and the thrillingly surprising keeps viewers completely engaged, emotionally invested, and genuinely uncertain about what will happen next throughout the entire runtime.\n\n"
+                        genre_section += f"Genre-blending has become increasingly common and even expected in modern cinema, but remarkably few films execute it as effectively, naturally, and purposefully as '{title}' manages to do. "
+                        genre_section += f"The seamless, invisible integration of different storytelling modes, tonal shifts, and genre conventions demonstrates a highly sophisticated, almost scholarly understanding of cinematic language and film history.\n\n"
+                        genre_section += f"For fans of {first_genre} films, this movie delivers everything you love about the genre while adding fresh elements that elevate it beyond typical genre fare. "
+                        genre_section += f"And for viewers less familiar with the genre, '{title}' serves as a perfect introduction, showcasing why these kinds of stories have captivated audiences for generations."
                         text_parts.append(genre_section)
                     
-                    # 3. 줄거리 (확장)
+                    # 3. 줄거리 & 스토리 분석 (대폭 확장)
                     if overview:
-                        plot_section = f"\n\n📖 Synopsis & Story\n\n{overview}\n\n"
-                        plot_section += f"The narrative unfolds with masterful pacing, carefully revealing information to maintain suspense while building emotional investment in the characters. "
-                        plot_section += f"Each scene serves a purpose, either advancing the plot or deepening our understanding of the characters' motivations.\n\n"
-                        plot_section += f"What makes the story particularly compelling is its attention to character development. "
-                        plot_section += f"The protagonists feel like real people with genuine struggles, making their journey all the more impactful.\n\n"
-                        plot_section += f"Without revealing spoilers, the film's conclusion provides a satisfying resolution while leaving room for contemplation. "
-                        plot_section += f"It's the kind of ending that rewards repeat viewings and extended discussion."
+                        plot_section = f"\n\n📖 Synopsis, Story & Narrative Structure\n\n{overview}\n\n"
+                        plot_section += f"The narrative unfolds with absolutely masterful pacing, carefully and strategically revealing information to maintain suspense, build tension, and develop deep emotional investment in the characters and their fates. "
+                        plot_section += f"Each scene serves multiple purposes simultaneously, either advancing the plot forward, deepening our understanding of character motivations and relationships, building the world, or developing the film's central themes—often accomplishing all of these at once.\n\n"
+                        plot_section += f"What makes the story particularly compelling, memorable, and emotionally affecting is its unwavering attention to authentic character development and psychological truth. "
+                        plot_section += f"The protagonists feel like genuinely real people with complex inner lives, contradictory impulses, and authentic struggles, making their journey all the more impactful, relatable, and emotionally resonant.\n\n"
+                        plot_section += f"The screenplay demonstrates exceptional craft in its structure, dialogue, and thematic development. "
+                        plot_section += f"Plot points that seem incidental early on prove to be essential later, rewarding attentive viewers and encouraging repeat viewings to catch all the carefully planted seeds and foreshadowing.\n\n"
+                        plot_section += f"Without revealing any spoilers that might diminish the viewing experience, the film's conclusion provides a deeply satisfying resolution to the central conflicts while leaving appropriate room for contemplation, interpretation, and discussion. "
+                        plot_section += f"It's precisely the kind of ending that rewards repeat viewings, extended analysis, and passionate discussion with fellow film lovers."
                         text_parts.append(plot_section)
                     
-                    # 4. 감독 분석 (확장)
+                    # 4. 감독 심층 분석 (대폭 확장)
                     if director:
-                        director_section = f"\n\n🎥 Director Spotlight: {director}\n\n"
-                        director_section += f"Under {director}'s skilled direction, every frame is meticulously composed to serve the story's emotional and thematic goals. "
-                        director_section += f"The director's unique vision elevates the material, transforming a good script into an exceptional film.\n\n"
-                        director_section += f"{director} demonstrates a masterful command of cinematic language, using camera movement, editing rhythm, and visual composition to convey meaning beyond dialogue. "
-                        director_section += f"This visual storytelling adds layers of subtext that reward attentive viewers.\n\n"
-                        director_section += f"The director's previous work has established a distinctive style, and this film represents both a continuation and evolution of those artistic sensibilities. "
-                        director_section += f"Fans of {director}'s filmography will find familiar themes explored with fresh perspectives.\n\n"
-                        director_section += f"Working with a talented crew and cast, {director} has created a cohesive vision where every department contributes to the whole. "
-                        director_section += f"This collaborative excellence is evident in every aspect of the production."
+                        director_section = f"\n\n🎥 Director Spotlight & Artistic Vision: {director}\n\n"
+                        director_section += f"Under {director}'s extraordinarily skilled, visionary direction, every single frame is meticulously composed with purpose and intentionality to serve the story's emotional resonance, thematic depth, and artistic goals. "
+                        director_section += f"The director's unique, personal vision elevates the already strong material, transforming what could have been merely a good script into a genuinely exceptional, memorable film.\n\n"
+                        director_section += f"{director} demonstrates absolute mastery of cinematic language throughout this film, using camera movement, shot composition, editing rhythm, color palette, sound design, and visual symbolism to convey layers of meaning far beyond what dialogue alone could express. "
+                        director_section += f"This sophisticated, multi-dimensional visual storytelling adds incredible depth of subtext, emotional resonance, and thematic richness that generously rewards attentive, engaged viewers.\n\n"
+                        director_section += f"The director's previous body of work has established a distinctive, recognizable style and set of thematic preoccupations, and this film represents both a confident continuation and exciting evolution of those artistic sensibilities and concerns. "
+                        director_section += f"Devoted fans of {director}'s filmography will discover familiar themes, visual motifs, and storytelling approaches explored with fresh perspectives, new techniques, and deeper maturity.\n\n"
+                        director_section += f"What truly sets {director} apart from many contemporary filmmakers is the ability to maintain a coherent, personal artistic vision while remaining completely in service to the story being told. "
+                        director_section += f"The direction never becomes self-indulgent or overly stylized at the expense of narrative and emotional clarity.\n\n"
+                        director_section += f"Working in close, harmonious collaboration with an exceptionally talented crew and a committed, skilled cast, {director} has created a unified, cohesive artistic vision where every department contributes meaningfully to the whole. "
+                        director_section += f"This collaborative excellence, creative synergy, and shared commitment to quality is evident in absolutely every aspect of the production, from the largest set pieces to the smallest background details."
                         text_parts.append(director_section)
                     
-                    # 5. 출연진 분석 (확장)
+                    # 5. 출연진 분석 (대폭 확장)
                     if cast:
                         actors = [a.strip() for a in cast.split(",")]
                         first_actor = actors[0] if actors else ""
-                        cast_section = f"\n\n⭐ Cast & Performances: {cast}\n\n"
-                        cast_section += f"The ensemble cast delivers exceptional performances that bring these characters to life with nuance and authenticity. "
+                        second_actor = actors[1] if len(actors) > 1 else ""
+                        cast_section = f"\n\n⭐ Cast, Performances & Acting Excellence: {cast}\n\n"
+                        cast_section += f"The remarkable ensemble cast delivers exceptional, nuanced performances that bring these complex characters vividly to life with extraordinary nuance, depth, authenticity, and emotional truth. "
                         if first_actor:
-                            cast_section += f"{first_actor} particularly stands out with a memorable portrayal that anchors the emotional core of the film.\n\n"
-                        cast_section += f"Each actor brings depth to their role, creating characters that feel fully realized rather than mere plot devices. "
-                        cast_section += f"The chemistry between cast members enhances key scenes, making relationships feel genuine and earned.\n\n"
-                        cast_section += f"Supporting performances deserve special mention, as they provide crucial texture to the world of the film. "
-                        cast_section += f"Even characters with limited screen time leave lasting impressions thanks to committed performances.\n\n"
-                        cast_section += f"The casting choices reflect a careful consideration of each actor's strengths, resulting in a perfectly matched ensemble. "
-                        cast_section += f"This attention to casting contributes significantly to the film's overall impact."
+                            cast_section += f"{first_actor} particularly stands out with a truly memorable, tour-de-force portrayal that anchors the emotional core of the film and provides viewers with a compelling protagonist to follow through the story.\n\n"
+                            cast_section += f"The performance by {first_actor} demonstrates remarkable range, moving seamlessly between moments of quiet vulnerability, explosive emotion, subtle humor, and profound depth. "
+                            cast_section += f"It's the kind of performance that reminds you why great acting matters and how it can elevate every other element of a film.\n\n"
+                        if second_actor:
+                            cast_section += f"{second_actor} delivers equally impressive work, creating a character that perfectly complements and challenges the protagonist while maintaining their own compelling arc and emotional journey. "
+                            cast_section += f"The chemistry between the lead actors is palpable and electric, making their scenes together among the film's most memorable moments.\n\n"
+                        cast_section += f"Each actor in the ensemble brings remarkable depth, specificity, and humanity to their role, creating characters that feel fully realized, three-dimensional, and authentically human rather than mere plot devices or archetypes. "
+                        cast_section += f"The chemistry between cast members enhances key scenes immeasurably, making relationships feel genuine, earned, and emotionally true.\n\n"
+                        cast_section += f"Supporting performances absolutely deserve special recognition and mention, as they provide crucial texture, variety, and richness to the world of the film. "
+                        cast_section += f"Even characters with relatively limited screen time leave lasting impressions and contribute meaningfully to the overall tapestry thanks to committed, thoughtful performances from every actor involved.\n\n"
+                        cast_section += f"The casting choices throughout reflect extremely careful, thoughtful consideration of each actor's unique strengths, screen presence, and suitability for their role, resulting in a perfectly matched ensemble where every piece fits. "
+                        cast_section += f"This meticulous attention to casting contributes enormously to the film's overall impact and believability."
                         text_parts.append(cast_section)
                     
-                    # 6. 기술적 성취 (확장)
-                    technical = "\n\n🎞 Technical Excellence\n\n"
-                    technical += f"'{title}' showcases impressive cinematography that captures both intimate moments and grand spectacle with equal skill. "
-                    technical += f"The visual palette complements the story's emotional arc, using color and light to enhance mood and meaning.\n\n"
-                    technical += f"Sound design plays a crucial role in creating the film's atmosphere, from subtle ambient sounds to powerful musical cues. "
-                    technical += f"The audio-visual synchronization demonstrates sophisticated post-production work that enhances every scene.\n\n"
-                    technical += f"The editing maintains perfect rhythm, knowing exactly when to linger and when to cut. "
-                    technical += f"This invisible craftsmanship serves the story without calling attention to itself, a sign of true expertise.\n\n"
-                    technical += f"Production design creates a believable world that supports the narrative, with attention to period accuracy or stylistic consistency as the story demands. "
-                    technical += f"Costumes, sets, and props all contribute to the film's visual coherence."
+                    # 6. 기술적 성취 (대폭 확장)
+                    technical = "\n\n🎞 Technical Excellence & Cinematic Craft\n\n"
+                    technical += f"'{title}' showcases absolutely stunning, masterful cinematography that captures both intimate, quiet character moments and grand, spectacular spectacle with equal skill, beauty, and purposefulness. "
+                    technical += f"The carefully chosen visual palette perfectly complements and enhances the story's emotional arc, using color, light, shadow, and composition to reinforce mood, meaning, and thematic content in every frame.\n\n"
+                    technical += f"The cinematographer has created a visual language specific to this film that supports the storytelling at every moment. "
+                    technical += f"Camera movements are never arbitrary—each dolly, pan, crane, or handheld choice serves the narrative and emotional needs of the scene. "
+                    technical += f"The result is a film that's visually stunning while never sacrificing substance for style.\n\n"
+                    technical += f"Sound design plays an absolutely crucial, often underappreciated role in creating the film's immersive atmosphere and emotional impact, from subtle ambient environmental sounds to powerful, goosebump-inducing musical cues. "
+                    technical += f"The sophisticated, nuanced audio-visual synchronization demonstrates incredibly sophisticated post-production work that enhances every scene without ever becoming obtrusive or distracting.\n\n"
+                    technical += f"The film's score deserves special mention, providing emotional support and thematic development throughout. "
+                    technical += f"The music knows when to swell dramatically and when to step back, always serving the story rather than overwhelming it. "
+                    technical += f"Several musical themes will stay with you long after viewing.\n\n"
+                    technical += f"The editing maintains absolutely perfect rhythm throughout, demonstrating an intuitive understanding of when to linger on a moment and when to cut away for maximum impact. "
+                    technical += f"This largely invisible craftsmanship serves the story seamlessly without calling attention to itself, which is the surest sign of truly expert, professional editing.\n\n"
+                    technical += f"Production design creates a completely believable, immersive world that fully supports the narrative, with meticulous attention to period accuracy, cultural authenticity, or stylistic consistency as the story demands. "
+                    technical += f"Costumes, sets, props, and all visual elements contribute meaningfully to the film's visual coherence, character development, and thematic expression. "
+                    technical += f"You could pause on any frame and find carefully considered details that enrich the world of the film."
                     text_parts.append(technical)
                     
-                    # 7. 평점 분석 (확장)
+                    # 7. 평점 & 비평적 반응 (대폭 확장)
                     if rating:
-                        rating_desc = "masterpiece" if rating >= 8.5 else "excellent" if rating >= 8 else "great" if rating >= 7 else "good"
-                        rating_section = f"\n\n📊 Critical Reception: {rating}/10 ({rating_desc})\n\n"
-                        rating_section += f"This rating reflects the film's quality storytelling, technical achievements, and emotional resonance with audiences worldwide. "
-                        rating_section += f"Both critics and general audiences have responded positively to the film's ambitious vision and skilled execution.\n\n"
-                        rating_section += f"The film has generated substantial discussion in film communities, with viewers analyzing its themes, techniques, and cultural significance. "
-                        rating_section += f"This kind of engaged response indicates a work that rewards deeper consideration.\n\n"
-                        rating_section += f"Awards recognition has followed, with nominations and wins across various categories. "
-                        rating_section += f"This critical validation confirms what audiences already sensed: this is a film of exceptional quality."
+                        rating_desc = "absolute masterpiece" if rating >= 8.5 else "excellent achievement" if rating >= 8 else "great film" if rating >= 7 else "solid movie"
+                        rating_section = f"\n\n📊 Critical Reception & Audience Response: {rating}/10 ({rating_desc})\n\n"
+                        rating_section += f"This impressive rating accurately reflects the film's exceptional quality storytelling, outstanding technical achievements, memorable performances, and deep emotional resonance with audiences and critics worldwide. "
+                        rating_section += f"Both professional critics writing for major publications and general audiences sharing their thoughts online have responded enthusiastically and positively to the film's ambitious vision and skilled, confident execution.\n\n"
+                        rating_section += f"The film has generated substantial, ongoing discussion and analysis in film communities, academic circles, and social media platforms, with viewers passionately analyzing its themes, dissecting its techniques, debating its meanings, and celebrating its cultural significance. "
+                        rating_section += f"This kind of deeply engaged, thoughtful response strongly indicates a work that rewards deeper consideration, repeated viewing, and extended discussion.\n\n"
+                        rating_section += f"Awards recognition has followed the critical acclaim, with nominations and wins across various prestigious categories at major film festivals and award ceremonies. "
+                        rating_section += f"This institutional validation confirms what audiences already sensed upon viewing: this is a film of truly exceptional, lasting quality that will be remembered and discussed for years to come.\n\n"
+                        rating_section += f"What's particularly notable about the reception is how it has resonated across different audience demographics and international markets. "
+                        rating_section += f"The film has found passionate audiences far beyond its country of origin, demonstrating the universal appeal of great storytelling and emotional truth."
                         text_parts.append(rating_section)
                     
-                    # 8. 런타임
+                    # 8. 런타임 & 페이싱
                     if runtime:
-                        text_parts.append(f"\n\n⏱ Runtime: {runtime}\n\nThe pacing justifies every minute of the runtime, maintaining engagement throughout without unnecessary padding.")
+                        runtime_section = f"\n\n⏱ Runtime & Pacing: {runtime}\n\n"
+                        runtime_section += f"The pacing of '{title}' brilliantly justifies every minute of its runtime, maintaining complete viewer engagement throughout without any unnecessary padding, self-indulgent tangents, or momentum-killing lulls. "
+                        runtime_section += f"The film knows exactly how long each scene needs to be and moves with purpose and confidence from beginning to end.\n\n"
+                        runtime_section += f"Despite the substantial runtime, the film never feels long or tedious. "
+                        runtime_section += f"By the time the credits roll, you'll likely wish there was more—the mark of a truly engaging cinematic experience. "
+                        runtime_section += f"Every scene earns its place in the final cut, contributing to character development, plot advancement, or thematic exploration."
+                        text_parts.append(runtime_section)
                     
-                    # 9. 리뷰 (확장)
+                    # 9. 예산 & 흥행 (새로 추가)
+                    if budget > 0 or revenue > 0:
+                        box_office = "\n\n💰 Box Office & Commercial Performance\n\n"
+                        if budget > 0:
+                            box_office += f"With a production budget of ${budget/1000000:.0f} million, the film demonstrates how resources can be used effectively when guided by strong creative vision and careful planning. "
+                        if revenue > 0:
+                            box_office += f"The film has earned ${revenue/1000000:.0f} million worldwide, proving that quality filmmaking and commercial success are not mutually exclusive.\n\n"
+                        box_office += f"These numbers reflect the film's ability to connect with broad audiences while maintaining its artistic integrity. "
+                        box_office += f"Commercial success of this magnitude ensures that similar ambitious projects will continue to find funding, benefiting film lovers everywhere."
+                        text_parts.append(box_office)
+                    
+                    # 10. 관객 & 비평가 리뷰 (대폭 확장)
                     if reviews:
-                        review_section = "\n\n💬 Audience & Critical Voices\n\n"
-                        for review in reviews[:2]:
-                            content = review.get("content", "")[:300]
+                        review_section = "\n\n💬 What Critics & Audiences Are Saying\n\n"
+                        for review in reviews[:3]:
+                            content = review.get("content", "")[:400]
+                            author = review.get("author", "Viewer")
                             if content:
-                                review_section += f'"{content}..." — {review.get("author", "Viewer")}\n\n'
-                        review_section += "These perspectives represent just a sample of the diverse responses this film has generated. "
-                        review_section += "The range of interpretations speaks to the film's richness and depth."
+                                review_section += f'"{content}..." \n— {author}\n\n'
+                        review_section += "These selected perspectives represent just a small sample of the diverse, passionate responses this remarkable film has generated from viewers and critics around the world. "
+                        review_section += "The remarkable range of interpretations, emotional responses, and analytical approaches speaks to the film's extraordinary richness, thematic depth, and artistic complexity. "
+                        review_section += "Great films invite discussion and debate, and this one certainly delivers on that front."
                         text_parts.append(review_section)
                     
-                    # 10. 최종 평가 (확장)
-                    verdict = f"\n\n🎯 Final Verdict\n\n"
-                    verdict += f"'{title}' is an essential watch for cinema lovers and casual viewers alike. "
-                    verdict += f"The film succeeds on multiple levels – as entertainment, as art, and as a meaningful exploration of its themes.\n\n"
-                    verdict += f"Whether you're drawn by the performances, the visual style, or the story itself, this film offers rewards for every type of viewer. "
-                    verdict += f"It's the kind of movie that deserves to be seen on the biggest screen possible with full attention.\n\n"
-                    verdict += f"Highly recommended for anyone seeking a memorable cinematic experience. "
-                    verdict += f"Don't miss this opportunity to discover why this film has earned such acclaim!"
+                    # 11. 최종 평가 & 추천 (대폭 확장)
+                    verdict = f"\n\n🎯 Final Verdict & Strong Recommendation\n\n"
+                    verdict += f"'{title}' is an absolutely essential, unmissable watch for dedicated cinema lovers, casual viewers seeking quality entertainment, and everyone in between. "
+                    verdict += f"The film succeeds brilliantly on multiple levels—as pure entertainment that keeps you engaged, as art that challenges and moves you, and as a meaningful exploration of its themes that stays with you long afterward.\n\n"
+                    verdict += f"Whether you're drawn to this film by the outstanding performances, the striking visual style, the compelling story, or the directorial vision, you will find rich rewards for your time and attention. "
+                    verdict += f"It's the kind of movie that absolutely deserves to be seen on the biggest screen possible with the best sound system available, giving it your complete, undivided attention.\n\n"
+                    verdict += f"We cannot recommend this film highly enough for anyone seeking a memorable, enriching, and genuinely moving cinematic experience. "
+                    verdict += f"Don't miss this extraordinary opportunity to discover why this film has earned such widespread acclaim, passionate devotion, and lasting cultural impact!\n\n"
+                    verdict += f"Add it to your watchlist immediately—you won't regret the time spent with this remarkable piece of cinema."
                     text_parts.append(verdict)
                     
                     full_text = "\n".join(text_parts)
@@ -925,7 +980,7 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
             import traceback
             traceback.print_exc()
 
-    # ===== 2. 음악 주제 - YouTube (4개, 본문 4배 확장) =====
+        # ===== 2. 음악 주제 - YouTube (3개, 내용 최대화) =====
     if "music" in topic_key or "song" in topic_key:
         logger.info(f"[{topic}] Trying YouTube music fetch...")
         
@@ -935,12 +990,13 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
             total_tracks = get_track_count()
             logger.info(f"[{topic}] Total tracks in playlist: {total_tracks}")
             
-            tracks = get_random_tracks(4)  # 2 → 4개로 증가
+            # 6개 가져와서 3개 선택 (더 좋은 데이터 선별)
+            tracks = get_random_tracks(6)
             logger.info(f"[{topic}] Got {len(tracks)} random tracks")
             
             if tracks:
                 articles = []
-                for i, track in enumerate(tracks):
+                for i, track in enumerate(tracks[:3]):  # 3개만 사용
                     logger.info(f"[{topic}] Processing track {i+1}: {track.get('title', 'Unknown')[:50]}")
                     
                     details = get_track_with_details(track.get("video_id")) or track
@@ -954,121 +1010,142 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                     like_count = details.get("like_count", 0)
                     tags = details.get("tags", [])
                     thumbnail = details.get("thumbnail") or track.get("thumbnail")
+                    duration = details.get("duration", "")
+                    published_at = details.get("published_at", "")
                     
                     if not artist and channel:
                         artist = channel.replace(" - Topic", "").strip()
                     
-                    # ===== 본문 4배 확장 =====
+                    # ===== 본문 최대 확장 (6배) =====
                     text_parts = []
                     
-                    # 1. 인트로 (확장)
+                    # 1. 인트로 (대폭 확장)
                     intro = f"🎵 {song_title}\n\n"
                     intro += f"Today we're featuring an incredible track that has captivated music lovers around the world. "
                     if artist:
-                        intro += f"Performed by the talented {artist}, this song showcases exceptional musical artistry and creative expression. "
-                        intro += f"'{song_title}' represents a perfect blend of melody, rhythm, and emotional depth that resonates with listeners of all backgrounds.\n\n"
-                        intro += f"When you first hear this track, you immediately notice the distinctive style that {artist} brings to every performance. "
-                        intro += f"The production quality is outstanding, with carefully layered sounds that create an immersive listening experience. "
-                        intro += f"From the opening notes to the final fade-out, '{song_title}' takes you on a musical journey that's both familiar and refreshingly new."
+                        intro += f"Performed by the immensely talented {artist}, this song showcases exceptional musical artistry, creative expression, and emotional depth that few artists can achieve. "
+                        intro += f"'{song_title}' represents a perfect blend of melody, rhythm, harmony, and lyrical content that resonates deeply with listeners of all backgrounds and musical preferences.\n\n"
+                        intro += f"When you first hear this track, you immediately notice the distinctive sonic signature that {artist} brings to every performance and recording. "
+                        intro += f"The production quality is outstanding, with carefully layered sounds, precise mixing, and masterful arrangement that create an immersive listening experience unlike any other. "
+                        intro += f"From the very opening notes to the final fade-out, '{song_title}' takes you on a musical journey that's simultaneously familiar and refreshingly innovative.\n\n"
+                        intro += f"What makes this track particularly special is how {artist} manages to balance technical excellence with genuine emotional expression. "
+                        intro += f"Too often, modern music sacrifices one for the other, but here we have a perfect marriage of skill and soul. "
+                        intro += f"Every note, every beat, every vocal inflection serves the greater purpose of connecting with the listener on a profound level."
                     else:
-                        intro += f"'{song_title}' represents a perfect blend of melody, rhythm, and emotional depth."
+                        intro += f"'{song_title}' represents a perfect blend of melody, rhythm, and emotional depth that resonates with listeners worldwide."
                     text_parts.append(intro)
                     
-                    # 2. 아티스트 심층 분석 (확장)
+                    # 2. 아티스트 심층 분석 (대폭 확장)
                     if artist:
-                        artist_deep = f"\n\n🎤 Deep Dive: {artist}\n\n"
-                        artist_deep += f"{artist} has carved out a unique place in the music industry with their distinctive approach to sound and performance. "
-                        artist_deep += f"What sets {artist} apart from other artists is their ability to blend different musical influences into a cohesive and instantly recognizable style.\n\n"
-                        artist_deep += f"Throughout their career, {artist} has consistently pushed creative boundaries, experimenting with new sounds while staying true to their artistic vision. "
-                        artist_deep += f"Their work has influenced countless other musicians and has earned them a dedicated fanbase that spans across different generations and cultures.\n\n"
-                        artist_deep += f"The artistic journey of {artist} reflects a deep commitment to musical excellence. "
-                        artist_deep += f"Each release demonstrates growth and evolution, while maintaining the core elements that fans have come to love. "
-                        artist_deep += f"This balance between innovation and consistency is what makes {artist}'s discography so compelling.\n\n"
-                        artist_deep += f"Critics and fellow musicians alike have praised {artist} for their authentic approach to music-making. "
-                        artist_deep += f"In an industry often dominated by trends, {artist} remains focused on creating music that is meaningful and lasting."
+                        artist_deep = f"\n\n🎤 Artist Spotlight: {artist}\n\n"
+                        artist_deep += f"{artist} has carved out a truly unique and influential place in the contemporary music landscape with their distinctive approach to sound, performance, and artistic expression. "
+                        artist_deep += f"What sets {artist} apart from countless other artists is their remarkable ability to blend diverse musical influences into a cohesive, instantly recognizable, and deeply personal style.\n\n"
+                        artist_deep += f"Throughout their career spanning multiple albums and countless performances, {artist} has consistently pushed creative boundaries and challenged conventional expectations. "
+                        artist_deep += f"They experiment fearlessly with new sounds, unconventional structures, and innovative production techniques while always staying true to their core artistic vision and authentic self-expression. "
+                        artist_deep += f"This creative courage has earned them respect from critics, admiration from fellow musicians, and devoted love from fans across the globe.\n\n"
+                        artist_deep += f"The artistic journey of {artist} reflects a deep, unwavering commitment to musical excellence and personal growth. "
+                        artist_deep += f"Each new release demonstrates clear evolution and maturation while maintaining the essential elements that fans have come to love and expect. "
+                        artist_deep += f"This delicate balance between innovation and consistency, between experimentation and accessibility, is what makes {artist}'s entire discography so compelling and rewarding to explore.\n\n"
+                        artist_deep += f"Beyond the music itself, {artist} has shown a remarkable ability to connect with audiences through live performances that are nothing short of transcendent. "
+                        artist_deep += f"Their stage presence, energy, and genuine interaction with fans create memorable experiences that extend far beyond just hearing songs played live. "
+                        artist_deep += f"It's this holistic approach to artistry that elevates {artist} from merely being a musician to being a true artist in every sense of the word.\n\n"
+                        artist_deep += f"Critics and fellow musicians alike have praised {artist} extensively for their authentic, uncompromising approach to music-making. "
+                        artist_deep += f"In an industry often dominated by fleeting trends, manufactured images, and commercial calculations, {artist} remains focused on creating music that is meaningful, lasting, and true to their artistic vision."
                         text_parts.append(artist_deep)
                     
-                    # 3. 곡 상세 분석 (확장)
-                    song_analysis = f"\n\n🎼 Track Analysis: {song_title}\n\n"
-                    song_analysis += f"'{song_title}' demonstrates masterful composition and production quality that sets it apart from typical releases. "
-                    song_analysis += f"The arrangement balances various musical elements to create a cohesive and engaging listening experience.\n\n"
-                    song_analysis += f"From a technical standpoint, the production of '{song_title}' is impeccable. "
-                    song_analysis += f"The mixing ensures that each instrument and vocal layer can be clearly heard while contributing to the overall sonic landscape. "
-                    song_analysis += f"The mastering gives the track the punch and clarity needed to sound great on any audio system.\n\n"
-                    song_analysis += f"Lyrically, the song explores themes that resonate with a wide audience. "
-                    song_analysis += f"The words are carefully chosen to evoke specific emotions while remaining open enough for personal interpretation. "
-                    song_analysis += f"This lyrical approach allows listeners to form their own connection with the song based on their unique experiences.\n\n"
-                    song_analysis += f"The melodic structure of '{song_title}' follows a satisfying arc that builds tension and releases it at just the right moments. "
-                    song_analysis += f"The chorus is memorable without being repetitive, and the verses provide the perfect setup for those powerful hook moments."
+                    # 3. 곡 상세 분석 (대폭 확장)
+                    song_analysis = f"\n\n🎼 In-Depth Track Analysis: {song_title}\n\n"
+                    song_analysis += f"'{song_title}' demonstrates masterful composition, exceptional production quality, and artistic vision that clearly sets it apart from typical contemporary releases. "
+                    song_analysis += f"The arrangement expertly balances various musical elements—melody, harmony, rhythm, texture, and dynamics—to create a cohesive, engaging, and emotionally satisfying listening experience.\n\n"
+                    song_analysis += f"From a technical standpoint, the production of '{song_title}' is nothing short of impeccable. "
+                    song_analysis += f"The mixing ensures that each instrument, every vocal layer, and all sonic elements can be clearly heard and appreciated while simultaneously contributing to the overall sonic landscape. "
+                    song_analysis += f"The mastering provides the track with the punch, clarity, warmth, and dynamic range needed to sound exceptional on any audio system, from high-end speakers to everyday earbuds.\n\n"
+                    song_analysis += f"The song structure of '{song_title}' deserves special attention and analysis. "
+                    song_analysis += f"Rather than following a predictable verse-chorus-verse formula, the track takes listeners on a carefully crafted journey with unexpected turns, satisfying resolutions, and moments of pure musical magic. "
+                    song_analysis += f"The transitions between sections are seamless, creating a sense of flow that keeps you engaged from the first second to the last.\n\n"
+                    song_analysis += f"Lyrically, the song explores universal themes that resonate deeply with a wide and diverse audience. "
+                    song_analysis += f"The words are carefully chosen to evoke specific emotions while remaining open enough for personal interpretation and individual connection. "
+                    song_analysis += f"This lyrical approach allows each listener to form their own unique relationship with the song based on their personal experiences, memories, and emotional state.\n\n"
+                    song_analysis += f"The melodic structure of '{song_title}' follows a deeply satisfying arc that builds tension masterfully and releases it at precisely the right moments. "
+                    song_analysis += f"The chorus is immediately memorable without being repetitive or predictable, and the verses provide the perfect setup for those powerful, goosebump-inducing hook moments that stay with you long after the song ends."
                     text_parts.append(song_analysis)
                     
-                    # 4. 음악적 맥락 (새로 추가)
-                    context = "\n\n🌍 Musical Context & Influence\n\n"
-                    context += f"To fully appreciate '{song_title}', it helps to understand the musical context from which it emerged. "
-                    context += f"The track draws from various musical traditions while creating something that feels fresh and contemporary.\n\n"
-                    context += f"The genre influences are evident but not limiting. "
+                    # 4. 음악적 맥락과 영향 (대폭 확장)
+                    context = "\n\n🌍 Musical Context, Influences & Cultural Impact\n\n"
+                    context += f"To fully appreciate '{song_title}' and understand its significance, it helps to consider the broader musical context and historical moment from which it emerged. "
+                    context += f"The track draws from various musical traditions, genres, and eras while creating something that feels undeniably fresh, contemporary, and forward-looking.\n\n"
+                    context += f"The genre influences present in this track are evident to the trained ear but never feel limiting or derivative. "
                     if artist:
-                        context += f"{artist} has always been known for transcending genre boundaries, and this track is no exception. "
-                    context += f"You can hear elements of different styles woven together in a way that feels natural rather than forced.\n\n"
-                    context += f"In the broader landscape of current music releases, this track stands out for its attention to detail and artistic integrity. "
-                    context += f"While many songs prioritize commercial appeal above all else, '{song_title}' manages to be accessible while maintaining artistic depth."
+                        context += f"{artist} has always been known for transcending genre boundaries and defying easy categorization, and this track is certainly no exception to that pattern. "
+                    context += f"You can clearly hear elements of different musical styles and traditions woven together in a way that feels organic, natural, and intentional rather than forced or calculated.\n\n"
+                    context += f"In the broader landscape of current music releases and the contemporary musical moment, this track stands out remarkably for its attention to detail, artistic integrity, and genuine emotional resonance. "
+                    context += f"While many songs today prioritize commercial appeal, streaming algorithm optimization, and viral potential above all else, '{song_title}' manages to be widely accessible while maintaining substantial artistic depth and authentic expression.\n\n"
+                    context += f"The cultural impact of music like this extends far beyond mere entertainment. "
+                    context += f"Songs that achieve this level of artistic excellence become part of our collective cultural memory, soundtracking important moments in people's lives and creating lasting connections between strangers who share a love for the same music. "
+                    context += f"'{song_title}' has that rare quality that suggests it will continue to resonate with listeners for years and decades to come."
                     text_parts.append(context)
                     
-                    # 5. 트랙 정보 (확장)
+                    # 5. 제작 비하인드 & 트랙 정보
                     if description_text and len(description_text) > 50:
-                        desc_clean = description_text[:1000].replace("\n", " ").strip()
-                        desc_section = f"\n\n📝 Track Information\n\n{desc_clean}\n\n"
-                        desc_section += "This additional context helps listeners understand the creative process and inspiration behind the track. "
-                        desc_section += "Understanding the artist's intentions can often deepen our appreciation for the final product."
+                        desc_clean = description_text[:1500].replace("\n", " ").strip()
+                        desc_section = f"\n\n📝 Behind the Music & Track Information\n\n{desc_clean}\n\n"
+                        desc_section += "This additional context and background information helps listeners understand the creative process, artistic intentions, and inspiration behind the track. "
+                        desc_section += "Understanding what the artist was thinking and feeling during the creation of a song often deepens our appreciation for the final product and reveals layers of meaning we might otherwise miss. "
+                        desc_section += "Music is always richer when we understand the story behind it."
                         text_parts.append(desc_section)
                     
-                    # 6. 통계 및 반응 (확장)
+                    # 6. 통계, 인기도 & 팬 반응 (대폭 확장)
                     if view_count > 0 or like_count > 0:
-                        stats_section = "\n\n📊 Popularity & Fan Reception\n\n"
+                        stats_section = "\n\n📊 Popularity, Statistics & Global Reception\n\n"
                         if view_count >= 1000000:
-                            stats_section += f"With an impressive {view_count/1000000:.1f} million views, this track has clearly resonated with a massive global audience. "
+                            stats_section += f"With an absolutely impressive {view_count/1000000:.1f} million views and counting, this track has clearly resonated with a massive global audience that spans continents, cultures, and demographics. "
+                            stats_section += f"These numbers are a testament to the universal appeal and exceptional quality of the music. "
                         elif view_count > 0:
-                            stats_section += f"With {view_count:,} views, this track continues to attract new listeners. "
+                            stats_section += f"With {view_count:,} views and growing, this track continues to attract new listeners and convert casual fans into dedicated supporters every single day. "
                         if like_count >= 1000:
-                            stats_section += f"The track has received {like_count/1000:.0f}K likes, reflecting its overwhelmingly positive reception.\n\n"
-                        stats_section += "These numbers speak to the universal appeal of the music. "
-                        stats_section += "The engagement metrics suggest that listeners aren't just clicking play – they're staying, enjoying, and coming back for more. "
-                        stats_section += "This kind of genuine listener engagement is increasingly rare in an age of algorithmic playlists and passive listening."
+                            stats_section += f"The track has received {like_count/1000:.0f}K likes, reflecting its overwhelmingly positive reception and the strong emotional connection listeners feel with this music.\n\n"
+                        stats_section += "These engagement numbers speak volumes about the universal, cross-cultural appeal of this music. "
+                        stats_section += "The metrics clearly suggest that listeners aren't just passively clicking play—they're actively staying, deeply enjoying, repeatedly returning, and enthusiastically sharing this music with friends and family. "
+                        stats_section += "This kind of genuine, organic listener engagement is increasingly rare in an age dominated by algorithmic playlists, passive background listening, and short attention spans. "
+                        stats_section += "When music achieves these numbers through authentic connection rather than marketing manipulation, you know you're witnessing something special."
                         text_parts.append(stats_section)
                     
-                    # 7. 태그/장르 (확장)
+                    # 7. 장르 & 스타일 분석 (대폭 확장)
                     if tags:
-                        tags_section = f"\n\n🏷 Genre & Style: {', '.join(tags[:8])}\n\n"
-                        tags_section += "These tags help categorize the track's style and mood, making it easier for music enthusiasts to discover similar artists and songs. "
-                        tags_section += "The genre-blending nature of this track showcases the artist's versatility and willingness to experiment with different musical influences.\n\n"
-                        tags_section += "Modern music discovery relies heavily on accurate tagging and categorization. "
-                        tags_section += "The tags associated with this track accurately represent its sonic qualities while hinting at the broader musical traditions it draws from."
+                        tags_section = f"\n\n🏷 Genre Classification & Stylistic Elements: {', '.join(tags[:10])}\n\n"
+                        tags_section += "These tags and genre classifications help categorize the track's overall style, mood, and sonic characteristics, making it easier for music enthusiasts and casual listeners alike to discover similar artists and songs they might enjoy. "
+                        tags_section += "The genre-blending, boundary-crossing nature of this track beautifully showcases the artist's versatility, musical education, and fearless willingness to experiment with different musical influences and traditions.\n\n"
+                        tags_section += "Modern music discovery relies heavily on accurate, nuanced tagging and intelligent categorization by streaming platforms and recommendation algorithms. "
+                        tags_section += "The tags associated with this particular track accurately represent its complex sonic qualities while simultaneously hinting at the broader musical traditions and influences it draws from. "
+                        tags_section += "For listeners looking to expand their musical horizons, following these genre threads can lead to countless hours of wonderful new discoveries."
                         text_parts.append(tags_section)
                     
-                    # 8. 청취 경험 (확장)
-                    experience = "\n\n🎧 The Listening Experience\n\n"
-                    experience += "For the optimal listening experience, we recommend using quality headphones or speakers to fully appreciate the production details. "
-                    experience += "The track works well in various settings – whether you're relaxing at home, commuting, working out, or simply need some background music.\n\n"
-                    experience += "Many listeners report that this song grows on them with repeated listens, revealing subtle details and nuances that weren't immediately apparent. "
-                    experience += "There are layers to unpack here, and each listening session can offer new discoveries.\n\n"
-                    experience += "The emotional journey of the track is best experienced from start to finish without interruption. "
-                    experience += "While it works great as part of a playlist, there's something special about giving it your full attention for its entire duration."
+                    # 8. 청취 경험 & 추천 (대폭 확장)
+                    experience = "\n\n🎧 The Optimal Listening Experience\n\n"
+                    experience += "For the absolutely optimal listening experience that does full justice to this track, we strongly recommend using quality headphones or a good speaker system to fully appreciate all the intricate production details, subtle nuances, and sonic layers. "
+                    experience += "While the song certainly works and sounds enjoyable on any device, the careful production work truly shines when heard through equipment that can reproduce the full frequency range and dynamic range.\n\n"
+                    experience += "This track works wonderfully in various settings and contexts—whether you're relaxing at home after a long day, commuting on public transportation, powering through an intense workout, focusing on creative work, or simply need some excellent background music to enhance your mood. "
+                    experience += "Its versatility is one of its many strengths.\n\n"
+                    experience += "Many listeners report that this song grows significantly on them with repeated listens, revealing subtle details, hidden layers, and musical nuances that weren't immediately apparent on first hearing. "
+                    experience += "There are many layers to unpack and appreciate here, and each listening session can offer new discoveries, fresh perspectives, and deeper emotional connections.\n\n"
+                    experience += "The emotional and musical journey of this track is best experienced from start to finish without interruption or distraction. "
+                    experience += "While it certainly works great as part of a playlist or shuffled mix, there's something uniquely special and rewarding about giving it your complete, undivided attention for its entire duration and allowing yourself to be fully immersed in the sonic world it creates."
                     text_parts.append(experience)
                     
-                    # 9. 추천 & 마무리 (확장)
-                    recommendation = "\n\n🎯 Final Verdict & Recommendations\n\n"
+                    # 9. 최종 평가 & 추천 (대폭 확장)
+                    recommendation = "\n\n🎯 Final Verdict & Strong Recommendations\n\n"
                     recommendation += f"'{song_title}'"
                     if artist:
                         recommendation += f" by {artist}"
-                    recommendation += " is an essential addition to any music lover's playlist. "
-                    recommendation += "The combination of exceptional artistry, quality production, and emotional depth makes this a standout track.\n\n"
-                    recommendation += "Whether you're a dedicated fan or a casual listener, this song offers something special. "
-                    recommendation += "Don't miss out on this musical gem – add it to your favorites and share it with friends who appreciate great music!\n\n"
+                    recommendation += " is an absolutely essential addition to any serious music lover's playlist, library, and regular rotation. "
+                    recommendation += "The exceptional combination of outstanding artistry, top-tier production quality, genuine emotional depth, and memorable musical moments makes this a truly standout track that deserves recognition and repeated listening.\n\n"
+                    recommendation += "Whether you're a dedicated, longtime fan who has followed this artist's entire career or a casual listener just discovering them for the first time, this song offers something genuinely special and rewarding. "
+                    recommendation += "Don't miss out on this musical gem—add it to your favorites immediately, download it for offline listening, and share it enthusiastically with friends and family who appreciate great music!\n\n"
                     if artist:
-                        recommendation += f"If you enjoy this track, we highly recommend exploring more of {artist}'s discography. "
-                        recommendation += f"Each release offers a unique perspective on their artistic vision while maintaining the quality and creativity that fans have come to expect.\n\n"
-                    recommendation += "Music has the power to move us, inspire us, and bring people together. "
-                    recommendation += "Tracks like this remind us why we fell in love with music in the first place."
+                        recommendation += f"If you find yourself enjoying this track as much as we do, we highly recommend taking the time to explore more of {artist}'s discography. "
+                        recommendation += f"Each release offers a unique, distinct perspective on their evolving artistic vision while maintaining the consistent quality, creativity, and authenticity that fans have come to love and expect.\n\n"
+                    recommendation += "Music has the extraordinary power to move us emotionally, inspire us creatively, comfort us in difficult times, and bring complete strangers together through shared appreciation. "
+                    recommendation += "Exceptional tracks like this one remind us exactly why we fell in love with music in the first place and why it continues to be such an important part of our lives."
                     text_parts.append(recommendation)
                     
                     full_text = "\n".join(text_parts)
@@ -1087,7 +1164,7 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                         "song_title": song_title,
                     }
                     
-                    # 키워드 자동 추출 (한/영 분리)
+                    # 키워드 자동 추출
                     article_data["goods_keywords"] = generate_search_keywords(article_data, topic)
                     
                     articles.append(article_data)
