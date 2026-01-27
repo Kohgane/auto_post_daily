@@ -276,7 +276,7 @@ def log(msg: str) -> None:
     _log_buffer.append(msg)
 
 
-def send_telegram(message: str, success: bool = True) -> None:
+def send_telegram(message: str, success: bool = True, credits: dict = None) -> None:
     global _telegram_sent
     if _telegram_sent:
         return
@@ -284,13 +284,14 @@ def send_telegram(message: str, success: bool = True) -> None:
         return
     try:
         # 크레딧 정보 추가
-        if credits:
+        if credits and isinstance(credits, dict):
             credit_str = " | ".join([f"{k}: {v}" for k, v in credits.items()])
             message += f"\n\n💳 크레딧: {credit_str}"
-            
+        
         logs = [l for l in _log_buffer if any(k in l for k in
             ["[RUNWAY]", "[LUMA]", "[PIKA]", "[KLING]", "[REPLICATE]", "[STABILITY]",
-             "[SUCCESS]", "[FAILED]", "[DONE]", "[ROTATION]", "[TOPIC]", "[STYLE]", "error", "Error"])][-15:]
+             "[SUCCESS]", "[FAILED]", "[DONE]", "[ROTATION]", "[TOPIC]", "[STYLE]",
+             "[CREDITS]", "error", "Error"])][-15:]
         if logs:
             message += f"\n\n📋 로그:\n<code>{chr(10).join(logs)[:1500]}</code>"
         requests.post(
