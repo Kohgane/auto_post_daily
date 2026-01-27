@@ -695,7 +695,7 @@ class PostBuilder:
   </div>
 </section>'''
     
-        def _build_product_section(self) -> str:
+    def _build_product_section(self) -> str:
         """추천 제품 섹션 - 6개 + AI 이미지"""
         topic_name = self.topic.replace("-", " ").title()
         topic_ko = self._get_topic_korean()
@@ -786,18 +786,27 @@ class PostBuilder:
                 store = "쿠팡"
                 btn_color = "#E4002B"
             
-            # AI 이미지 사용 (있으면), 없으면 플레이스홀더
-            if i < len(self.ai_images) and self.ai_images[i] and str(self.ai_images[i]).startswith("http"):
-                img_url = self.ai_images[i]
+            # AI 이미지 사용 (인덱스 순환)
+            if self.ai_images:
+                img_idx = i % len(self.ai_images)
+                img_url = self.ai_images[img_idx]
+                if not img_url or not str(img_url).startswith("http"):
+                    img_url = None
             else:
-                # 컬러풀한 플레이스홀더
-                colors = ["FF6B6B", "4ECDC4", "45B7D1", "96CEB4", "FFEAA7", "DDA0DD"]
-                img_url = f"https://via.placeholder.com/200x140/{colors[i % len(colors)]}/FFFFFF?text={quote_plus(keyword_ko[:6])}"
+                img_url = None
+            
+            # 이미지가 없으면 이모지 카드
+            if img_url:
+                img_html = f'<img src="{img_url}" alt="{keyword_ko}" style="width:100%;height:120px;object-fit:cover;" onerror="this.parentElement.innerHTML=\'<div style=\\\'height:120px;display:flex;align-items:center;justify-content:center;font-size:40px;background:#f5f5f5;\\\'>🛍️</div>\'">'
+            else:
+                emojis = ["🎧", "🎬", "💿", "🎮", "📚", "☕", "👟", "🎵", "📺", "💊"]
+                emoji = emojis[i % len(emojis)]
+                img_html = f'<div style="height:120px;display:flex;align-items:center;justify-content:center;font-size:48px;background:linear-gradient(135deg,#f5f5f5,#e8e8e8);">{emoji}</div>'
             
             cards.append(f'''
 <div style="border:1px solid #e0e0e0;border-radius:16px;overflow:hidden;flex:1;min-width:160px;max-width:200px;background:white;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
   <a href="{link}" target="_blank" rel="noopener noreferrer nofollow" style="display:block;text-decoration:none;">
-    <img src="{img_url}" alt="{keyword_ko}" style="width:100%;height:120px;object-fit:cover;" onerror="this.style.display='none'">
+    {img_html}
     <div style="padding:12px;">
       <p style="margin:0 0 4px 0;font-size:13px;font-weight:bold;color:#333;">{keyword_en}</p>
       <p style="margin:0 0 10px 0;font-size:11px;color:#666;">{keyword_ko}</p>
