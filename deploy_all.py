@@ -198,7 +198,7 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
 
 
 def post_to_blogger(title: str, html: str, topic: str = ""):
-    """Blogger에 포스트 게시 - 썸네일만 포스트 본문으로 링크"""
+    """Blogger에 포스트 게시 - 썸네일을 포스트 본문으로 링크"""
     import re
     
     blog_id = os.getenv("BLOGGER_BLOG_ID", "").strip()
@@ -209,12 +209,8 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
     if not all([blog_id, client_id, client_secret, refresh_token]):
         return False, "Missing credentials", None
     
-    # 제목 검증
     if not title or len(title.strip()) < 3:
-        if topic:
-            title = f"{topic.replace('-', ' ').title()} Daily Review"
-        else:
-            title = "Daily Review"
+        title = f"{topic.replace('-', ' ').title()} Daily Review" if topic else "Daily Review"
     
     if len(title) > 150:
         title = title[:150].rstrip(".,;:-")
@@ -240,7 +236,7 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
         if not access_token:
             return False, "No access token", None
         
-        # 먼저 포스트 생성해서 URL 획득
+        # 포스트 생성
         resp = requests.post(
             f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts/",
             headers={
@@ -256,18 +252,24 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
             post_url = post_data.get("url", "")
             post_id = post_data.get("id")
             
-            # ===== 블로거 썸네일: 첫 번째 이미지의 링크를 포스트 URL로 변경 =====
+            logger.info(f"Blogger post created: {post_url}")
+            
+            # ===== 첫 번째 <a href="..."> 를 포스트 URL로 변경 =====
             if post_url and post_id:
                 html_updated = html
                 
-                # 첫 번째 <a> 태그의 href를 포스트 URL로 변경
-                # 패턴: 첫 번째 <a href="..."> ... <img ...> 찾기
-                first_link_match = re.search(r'(<a\s+href=")[^"]*("[^>]*>[\s\S]*?<img[^>]+>)', html_updated)
+                # 첫 번째 <a href="..."> 패턴 찾기
+                pattern = r'(<a\s+[^>]*href=")([^"]+)(")'
+                match = re.search(pattern, html_updated)
                 
-                if first_link_match:
-                    # 첫 번째 링크의 href를 포스트 URL로 교체
-                    new_link = first_link_match.group(1) + post_url + first_link_match.group(2)
-                    html_updated = html_updated[:first_link_match.start()] + new_link + html_updated[first_link_match.end():]
+                if match:
+                    old_url = match.group(2)
+                    logger.info(f"Blogger: found first href: {old_url[:60]}...")
+                    logger.info(f"Blogger: replacing with: {post_url}")
+                    
+                    # 첫 번째만 교체
+                    new_a_tag = match.group(1) + post_url + match.group(3)
+                    html_updated = html_updated[:match.start()] + new_a_tag + html_updated[match.end():]
                     
                     # 포스트 업데이트
                     update_resp = requests.put(
@@ -281,14 +283,21 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
                     )
                     
                     if update_resp.status_code in (200, 201):
-                        logger.info("Blogger: thumbnail links to post")
+                        logger.info("Blogger: thumbnail URL updated successfully")
                     else:
                         logger.warning(f"Blogger update failed: {update_resp.status_code}")
+                else:
+                    logger.warning("Blogger: no <a href=...> found in HTML")
             
             return True, "Success", post_url
+        
+        logger.error(f"Blogger post failed: {resp.status_code}")
         return False, f"HTTP {resp.status_code}", None
+        
     except Exception as e:
         logger.error(f"Blogger post error: {e}")
+        import traceback
+        traceback.print_exc()
         return False, str(e), None
         
 def send_notification(status: str, results: dict, key_logs: list, crawl_details: dict, ai_details: dict):
