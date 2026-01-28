@@ -542,12 +542,12 @@ class PostBuilder:
             domain = art.get("domain", "Source")
             
             # 본문이 너무 짧으면 확장
-            if len(text_en) < 1000:
+            if len(text_en) < 500:
                 text_en = self._expand_content(title, text_en, domain)
             
             brand_badge = self._get_brand_badge(i)
             
-            # 영문 문단 생성
+            # ===== 영문 문단 생성 =====
             paragraphs = []
             current = []
             for sent in self._split_sentences(text_en):
@@ -561,7 +561,6 @@ class PostBuilder:
             if not paragraphs:
                 paragraphs = [text_en]
             
-            # 영문 HTML
             para_html_en = "".join([
                 f'<p style="font-size:15px;line-height:1.9;color:#333;margin-bottom:16px;">{p}</p>'
                 for p in paragraphs if len(p) > 15
@@ -570,9 +569,23 @@ class PostBuilder:
             if not para_html_en:
                 para_html_en = f'<p style="font-size:15px;line-height:1.9;color:#333;">Discover more by clicking the source link below.</p>'
             
-            # 한글 번역
+            # ===== 한글 번역 =====
+            from services.translator import safe_translate
+            
             full_text = " ".join(paragraphs)
-            text_ko = safe_translate(full_text[:3000])
+            logger.info(f"Translating article {i+1}, text length: {len(full_text)}")
+            
+            try:
+                text_ko = safe_translate(full_text[:3000])
+                logger.info(f"Translation result length: {len(text_ko)}")
+            except Exception as e:
+                logger.error(f"Translation failed: {e}")
+                text_ko = ""
+            
+            # 한글이 없으면 영문 그대로 사용
+            if not text_ko or not re.search(r'[가-힣]', text_ko):
+                logger.warning(f"No Korean translation, using English")
+                text_ko = full_text
             
             # 한글 문단 생성
             ko_sentences = self._split_sentences(text_ko)
@@ -586,14 +599,13 @@ class PostBuilder:
             if ko_current:
                 ko_paragraphs.append(" ".join(ko_current))
             
-            # 한글 HTML
             para_html_ko = "".join([
                 f'<p style="font-size:15px;line-height:1.9;color:#333;margin-bottom:16px;">{p}</p>'
                 for p in ko_paragraphs if len(p) > 10
             ])
             
             if not para_html_ko:
-                para_html_ko = f'<p style="font-size:15px;line-height:1.9;color:#333;">{text_ko}</p>'
+                para_html_ko = f'<p style="font-size:15px;line-height:1.9;color:#333;">{text_ko[:500]}</p>'
             
             img = self._get_article_image(i, 0)
             use_amazon = (i % 2 == 1)
