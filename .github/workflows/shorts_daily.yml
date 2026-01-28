@@ -8,13 +8,13 @@ on:
         required: false
         default: ''
   schedule:  
-    - cron: "35 22 * * *"  # 블로그보다 5분 늦게
+    - cron: "35 22 * * *"
 
 jobs:
   run-shorts:  
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
 
       - name: Install deps
         run: |
@@ -22,9 +22,8 @@ jobs:
           pip install -r requirements.txt
           pip install requests PyJWT google-api-python-client google-auth-httplib2 google-auth-oauthlib runwayml replicate fal-client
 
-      # 블로그에서 저장한 주제 가져오기
       - name: Download topic from blog
-        uses: dawidd6/action-download-artifact@20319c5641d495c8a52e688b7dc5fada6c3a9fbc  # v8
+        uses: dawidd6/action-download-artifact@20319c5641d495c8a52e688b7dc5fada6c3a9fbc
         with:
           workflow: deploy.yml
           name: daily-topic
@@ -35,19 +34,16 @@ jobs:
 
       - name: Determine topic
         id: topic
+        env:
+          INPUT_CAT: ${{ github.event.inputs.category }}
         run: |
           echo "=== Topic Detection ==="
-          
-          # 1. 수동 입력 확인
-          INPUT_CAT="${{ github.event.inputs.category }}"
           
           if [[ -n "$INPUT_CAT" && "$INPUT_CAT" != "" ]]; then
             FINAL_TOPIC="$INPUT_CAT"
             echo "📌 Manual input: $FINAL_TOPIC"
-          
-          # 2. 블로그에서 저장한 주제 확인
           elif [[ -f "artifacts/daily_topic.json" ]]; then
-            echo "📥 Found blog topic file"
+            echo "📥 Found blog topic file:"
             cat artifacts/daily_topic.json
             FINAL_TOPIC=$(python3 -c "import json; print(json.load(open('artifacts/daily_topic.json'))['topic'])" 2>/dev/null || echo "")
             if [[ -n "$FINAL_TOPIC" && "$FINAL_TOPIC" != "" ]]; then
@@ -57,21 +53,19 @@ jobs:
             fi
           fi
           
-          # 3. 둘 다 없으면 오늘 주제 계산
           if [[ -z "$FINAL_TOPIC" || "$FINAL_TOPIC" == "" ]]; then
             echo "📅 Calculating today's topic..."
-            FINAL_TOPIC=$(python3 << 'EOF'
-            import sys
-            sys.path.insert(0, '.')
-            try:
-                from config.topics import get_today_topic
-                print(get_today_topic())
-            except:
-                from datetime import datetime
-                topics = ["k-beauty", "fashion", "it-tech", "travel", "health", "book", "coffee", "music", "movie"]
-                print(topics[datetime.now().timetuple().tm_yday % len(topics)])
-            EOF
-                        )
+            FINAL_TOPIC=$(python3 -c "
+          import sys
+          sys.path.insert(0, '.')
+          try:
+              from config.topics import get_today_topic
+              print(get_today_topic())
+          except:
+              from datetime import datetime
+              topics = ['k-beauty', 'fashion', 'it-tech', 'travel', 'health', 'book', 'coffee', 'music', 'movie']
+              print(topics[datetime.now().timetuple().tm_yday % len(topics)])
+          ")
             echo "📅 Auto topic: $FINAL_TOPIC"
           fi
           
@@ -106,7 +100,7 @@ jobs:
           echo "🎬 Running Shorts with CATEGORY=$CATEGORY"
           python3 -m shorts.run_daily 2>&1 | tee artifacts/build.log || true
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: shorts-output
