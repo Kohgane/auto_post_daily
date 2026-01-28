@@ -271,20 +271,39 @@ def generate_search_keywords(article: dict, topic: str = "") -> List[Tuple[str, 
     
     return result
 
+_crawl_stats = {}
+
+def get_crawl_stats() -> dict:
+    """크롤링 통계 반환"""
+    return _crawl_stats.copy()
+
 
 def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
-    """주제별 크롤링 - 모든 주제 크롤링 시도 2배"""
+    """주제별 크롤링"""
     global _crawl_stats
     
     topic_key = topic.lower().replace(" ", "-")
     
-    # ===== 1. 영화 주제 - TMDB (12개 시도, 3개 선택) =====
+    # 통계 초기화
+    _crawl_stats = {
+        "source": "none",
+        "requested": 0,
+        "received": 0,
+        "count": 0,
+    }
+    
+    # ===== 1. 영화 주제 =====
     if "movie" in topic_key or "film" in topic_key:
         try:
             from config.my_movies import get_random_movies, get_movie_with_details
             
-            movies = get_random_movies(12)  # 2배 증가
-            logger.info(f"[{topic}] Got {len(movies)} movies from TMDB")
+            request_count = 12
+            _crawl_stats["requested"] = request_count
+            
+            movies = get_random_movies(request_count)
+            _crawl_stats["received"] = len(movies)
+            
+            logger.info(f"[{topic}] Requested {request_count}, got {len(movies)} movies")
             
             if movies:
                 articles = []
@@ -497,7 +516,7 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
             import traceback
             traceback.print_exc()
 
-    # ===== 2. 음악 주제 - YouTube (12개 시도, 3개 선택) =====
+    # ===== 2. 음악 주제 =====
     if "music" in topic_key or "song" in topic_key:
         logger.info(f"[{topic}] Trying YouTube music fetch...")
         
@@ -507,8 +526,13 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
             total_tracks = get_track_count()
             logger.info(f"[{topic}] Total tracks in playlist: {total_tracks}")
             
-            tracks = get_random_tracks(12)  # 2배 증가
-            logger.info(f"[{topic}] Got {len(tracks)} random tracks")
+            request_count = 12
+            _crawl_stats["requested"] = request_count
+            
+            tracks = get_random_tracks(request_count)
+            _crawl_stats["received"] = len(tracks)
+            
+            logger.info(f"[{topic}] Requested {request_count}, got {len(tracks)} tracks")
             
             if tracks:
                 articles = []
@@ -693,36 +717,45 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
             import traceback
             traceback.print_exc()
 
-    # ===== 3. 일반 주제 - RSS (20개 시도, 8개 선택) =====
+    # ===== 3. 일반 주제 - RSS =====
     logger.info(f"[{topic}] Trying RSS feeds...")
     
     try:
         from crawler.rss_crawler import crawl_rss_for_topic
-        articles = crawl_rss_for_topic(topic, max_articles=20)  # 2배 증가
+        
+        request_count = 20
+        _crawl_stats["requested"] = request_count
+        
+        articles = crawl_rss_for_topic(topic, max_articles=request_count)
+        _crawl_stats["received"] = len(articles)
         
         if articles:
-            articles = articles[:8]  # 최대 8개 선택
-            logger.info(f"[{topic}] Got {len(articles)} articles from RSS")
-            _crawl_stats = {"source": "rss", "count": len(articles)}
+            articles = articles[:8]
+            _crawl_stats["source"] = "rss"
+            _crawl_stats["count"] = len(articles)
             return articles, []
     except Exception as e:
         logger.warning(f"RSS crawl failed: {e}")
 
-    # ===== 4. 폴백 - 웹 검색 (10개 시도) =====
+    # ===== 4. 폴백 - 웹 검색 =====
     logger.info(f"[{topic}] Trying web search fallback...")
     
     try:
         from crawler.web_crawler import search_and_crawl
-        articles = search_and_crawl(topic, max_results=10)  # 2배 증가
+        
+        request_count = 10
+        _crawl_stats["requested"] = request_count
+        
+        articles = search_and_crawl(topic, max_results=request_count)
+        _crawl_stats["received"] = len(articles)
         
         if articles:
             articles = articles[:5]
-            logger.info(f"[{topic}] Got {len(articles)} articles from web search")
-            _crawl_stats = {"source": "web", "count": len(articles)}
+            _crawl_stats["source"] = "web"
+            _crawl_stats["count"] = len(articles)
             return articles, []
     except Exception as e:
         logger.warning(f"Web search failed: {e}")
 
     logger.warning(f"[{topic}] No articles found from any source")
-    _crawl_stats = {"source": "none", "count": 0}
     return [], []
