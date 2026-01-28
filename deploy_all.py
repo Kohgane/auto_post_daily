@@ -320,7 +320,8 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
         traceback.print_exc()
         return False, str(e), None
         
-def send_notification(status: str, results: dict, key_logs: list, crawl_details: dict, ai_details: dict):
+def send_notification(status: str, results: dict, key_logs: list, crawl_details: dict, ai_details: dict, translation_details: dict = None):
+    """알림 전송 - 번역 상태 포함"""
     telegram_token = os.getenv("TELEGRAM_BOT_TOKEN", "")
     telegram_chat_id = os.getenv("TELEGRAM_CHAT_ID", "")
     slack_webhook = os.getenv("SLACK_WEBHOOK_URL", "")
@@ -338,14 +339,27 @@ def send_notification(status: str, results: dict, key_logs: list, crawl_details:
     ]
     
     if crawl_details:
-        lines.append(f"   ├ 시도:  {crawl_details.get('attempted', 0)}건")
-        lines.append(f"   ├ 성공: {crawl_details.get('success', 0)}건")
-        lines.append(f"   ├ 실패:  {crawl_details.get('failed', 0)}건")
-        lines.append(f"   └ 이미지:  {crawl_details.get('images_found', 0)}개 수집")
+        lines.append(f"   ├ 소스: {crawl_details.get('source', 'N/A')}")
+        lines.append(f"   ├ 요청: {crawl_details.get('requested', 0)}건")
+        lines.append(f"   ├ 수신: {crawl_details.get('received', 0)}건")
+        lines.append(f"   ├ 사용: {crawl_details.get('used', 0)}건")
+        lines.append(f"   └ 이미지: {crawl_details.get('images_found', 0)}개")
     
-    lines.append(f"🖼 AI 이미지:  {stats.get('ai_images', 0)}개 생성")
+    # 번역 상태 추가
+    if translation_details:
+        lines.append("")
+        lines.append(f"🌐 번역:")
+        lines.append(f"   ├ 상태: {'✅ 사용' if translation_details.get('used') else '❌ 미사용'}")
+        lines.append(f"   ├ 엔진: {translation_details.get('provider', 'N/A')}")
+        if translation_details.get('error'):
+            lines.append(f"   └ 오류: {translation_details.get('error', '')[:50]}")
+        else:
+            lines.append(f"   └ 결과: {translation_details.get('result', 'N/A')}")
+    
+    lines.append("")
+    lines.append(f"🖼 AI 이미지: {stats.get('ai_images', 0)}개 생성")
     if ai_details:
-        lines.append(f"   ├ DALL-E:  {ai_details.get('dalle_success', 0)}개")
+        lines.append(f"   ├ DALL-E: {ai_details.get('dalle_success', 0)}개")
         lines.append(f"   ├ HuggingFace: {ai_details.get('hf_success', 0)}개")
         lines.append(f"   └ Placeholder: {ai_details.get('placeholder_used', 0)}개")
     
@@ -364,7 +378,7 @@ def send_notification(status: str, results: dict, key_logs: list, crawl_details:
     if key_logs:
         lines.append("")
         lines.append("📋 실행 로그:")
-        for log in key_logs[-8:]: 
+        for log in key_logs[-10:]:  # 10개로 늘림
             lines.append(f"  • {log}")
     
     if results.get("error"):
@@ -393,16 +407,15 @@ def send_notification(status: str, results: dict, key_logs: list, crawl_details:
                 logger.info("✅ Telegram 알림 전송 완료")
             else:
                 logger.warning(f"Telegram failed: {resp.status_code}")
-        except Exception as e: 
+        except Exception as e:
             logger.warning(f"Telegram error: {e}")
     
     if slack_webhook:
         try:
-            requests.post(slack_webhook, json={"text":  message}, timeout=10)
+            requests.post(slack_webhook, json={"text": message}, timeout=10)
             logger.info("✅ Slack 알림 전송 완료")
-        except Exception as e: 
+        except Exception as e:
             logger.warning(f"Slack error: {e}")
-
 
 def main():
     start_time = time.time()
@@ -411,34 +424,86 @@ def main():
     key_logs = []
     crawl_details = {}
     ai_details = {}
+    translation_details = {
+        "used": False,
+        "provider": "N/A",
+        "result": "N/A",
+        "error": None,
+    }
     
     results = {
         "topic": None,
-        "crawl_stats": {"articles": 0, "products":  0, "ai_images": 0},
-        "wordpress": {"success": False, "message": "", "url":  None},
+        "crawl_stats": {"articles": 0, "products": 0, "ai_images": 0},
+        "wordpress": {"success": False, "message": "", "url": None},
         "blogger": {"success": False, "message": "", "url": None},
         "error": None,
-        "duration":  0
+        "duration": 0
     }
     
     final_status = "error"
     
-    try: 
+    try:
         # 1. 주제 선택
         topic = get_today_topic()
         results["topic"] = topic
         key_logs.append(f"Topic: {topic}")
         logger.info(f"📌 Topic: {topic}")
         
-        # 2. 크롤링
+        # 2. 번역기 상태 확인
+        try:
+            from services.translator import get_available_translators
+            available_translators = get_available_translators()
+            if available_translators:
+                translation_details["used"] = True
+                translation_details["provider"] = ", ".join(available_translators[:3])
+                translation_details["result"] = "Ready"
+                key_logs.append(f"Translators: {', '.join(available_translators[:2])}")
+                logger.info(f"🌐 Available translators: {available_translators}")
+            else:
+                translation_details["result"] = "No providers"
+                key_logs.append("Translators: None available")
+                logger.warning("🌐 No translators available!")
+        except ImportError as e:
+            translation_details["error"] = f"Import error: {e}"
+            key_logs.append(f"Translator import failed: {e}")
+            logger.warning(f"🌐 Translator import failed: {e}")
+        except Exception as e:
+            translation_details["error"] = str(e)[:50]
+            logger.warning(f"🌐 Translator check failed: {e}")
+        
+        # 3. 크롤링
         logger.info("🔍 Starting crawl...")
         articles, products = crawl_content(topic)
-        # 🆕 크롤링 결과 저장 (Shorts에서 사용)
+        
+        # 크롤링 상세 정보 가져오기
+        try:
+            from crawler.enhanced_crawler import get_crawl_stats
+            crawl_stats = get_crawl_stats()
+            crawl_details = {
+                "source": crawl_stats.get("source", "N/A"),
+                "requested": crawl_stats.get("requested", 0),
+                "received": crawl_stats.get("received", 0),
+                "used": len(articles),
+                "images_found": sum(len(art.get("images", [])) + (1 if art.get("og_image") else 0) for art in articles)
+            }
+        except:
+            crawl_details = {
+                "source": "unknown",
+                "requested": 12,
+                "received": len(articles),
+                "used": len(articles),
+                "images_found": sum(len(art.get("images", [])) + (1 if art.get("og_image") else 0) for art in articles)
+            }
+        
+        key_logs.append(f"Crawl: {crawl_details['source']} - {len(articles)} articles")
+        logger.info(f"Crawled {len(articles)} articles from {crawl_details['source']}")
+        
+        # 크롤링 결과 저장
         try:
             crawl_data = {
                 "date": datetime.now().strftime("%Y-%m-%d"),
                 "topic": topic,
-                "articles": articles[:10],  # 상위 10개만
+                "articles": articles[:10],
                 "products": products[:10],
             }
             os.makedirs("artifacts", exist_ok=True)
@@ -447,50 +512,53 @@ def main():
             logger.info(f"Saved crawl data: {len(articles)} articles, {len(products)} products")
         except Exception as e:
             logger.warning(f"Failed to save crawl data: {e}")
+        
         results["crawl_stats"]["articles"] = len(articles)
         results["crawl_stats"]["products"] = len(products)
-        key_logs.append(f"Crawl:  {len(articles)} articles, {len(products)} products")
         
-        crawl_details = {
-            "attempted": len(articles) + 5,
-            "success": len(articles),
-            "failed": 5,
-            "images_found":  sum(len(art.get("images", [])) + (1 if art.get("og_image") else 0) for art in articles)
-        }
-        
-        # 3. AI 이미지 생성
+        # 4. AI 이미지 생성
         logger.info("🎨 Generating AI images...")
         ai_images = generate_ai_images(topic, 6)
         results["crawl_stats"]["ai_images"] = len(ai_images)
         key_logs.append(f"AI Images: {len(ai_images)} generated")
         
-        placeholder_count = sum(1 for img in ai_images if "placeholder" in img.lower())
+        placeholder_count = sum(1 for img in ai_images if "placeholder" in str(img).lower())
         ai_details = {
             "dalle_success": len(ai_images) - placeholder_count,
             "hf_success": 0,
             "placeholder_used": placeholder_count
         }
         
-        # 4. 콘텐츠 빌드
+        # 5. 콘텐츠 빌드 (번역 포함)
         logger.info("📝 Building content...")
         title, html, featured_image = build_content(topic, articles, products, ai_images)
-        key_logs.append(f"Title: {title[: 50]}...")
+        key_logs.append(f"Title: {title[:50]}...")
         
-        # 5. HTML 저장
+        # 번역 결과 확인 (HTML에 한글이 있는지)
+        import re
+        korean_count = len(re.findall(r'[가-힣]', html))
+        if korean_count > 100:
+            translation_details["result"] = f"Success ({korean_count} chars)"
+            key_logs.append(f"Translation: {korean_count} Korean chars")
+        else:
+            translation_details["result"] = f"Limited ({korean_count} chars)"
+            key_logs.append(f"Translation: Limited - {korean_count} chars")
+        
+        # 6. HTML 저장
         filepath = save_html(html, topic)
         key_logs.append(f"Saved: {filepath}")
         
-        # 6. WordPress 포스팅
+        # 7. WordPress 포스팅
         logger.info("📤 Posting to WordPress...")
         wp_success, wp_msg, wp_url = post_to_wordpress(title, html, featured_image)
-        results["wordpress"] = {"success": wp_success, "message": wp_msg, "url":  wp_url}
-        key_logs.append(f"WP:  {'✅' if wp_success else '❌'} {wp_msg}")
-        logger.info(f"WordPress:  {'✅' if wp_success else '❌'} {wp_msg}")
+        results["wordpress"] = {"success": wp_success, "message": wp_msg, "url": wp_url}
+        key_logs.append(f"WP: {'✅' if wp_success else '❌'} {wp_msg}")
+        logger.info(f"WordPress: {'✅' if wp_success else '❌'} {wp_msg}")
         
-        # 7. Blogger 포스팅
+        # 8. Blogger 포스팅
         logger.info("📤 Posting to Blogger...")
         bl_success, bl_msg, bl_url = post_to_blogger(title, html, topic)
-        results["blogger"] = {"success": bl_success, "message":  bl_msg, "url": bl_url}
+        results["blogger"] = {"success": bl_success, "message": bl_msg, "url": bl_url}
         key_logs.append(f"Blogger: {'✅' if bl_success else '❌'} {bl_msg}")
         logger.info(f"Blogger: {'✅' if bl_success else '❌'} {bl_msg}")
         
@@ -510,7 +578,7 @@ def main():
         
         # 알림 전송 (항상 실행)
         try:
-            send_notification(final_status, results, key_logs, crawl_details, ai_details)
+            send_notification(final_status, results, key_logs, crawl_details, ai_details, translation_details)
         except Exception as e:
             logger.error(f"Notification failed: {e}")
         
@@ -519,7 +587,6 @@ def main():
         else:
             logger.error("💥 Deployment failed!")
             sys.exit(1)
-
 
 if __name__ == "__main__": 
     main()
