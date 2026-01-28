@@ -311,75 +311,108 @@ def _refine_with_openai(text: str) -> str:
 def safe_translate(text: str, max_length: int = 2000) -> str:
     """영문 텍스트를 자연스러운 한국어로 번역"""
     if not text or not text.strip():
-        logger.warning("Empty text, skipping translation")
         return text
     
     # 이미 한글이 많으면 그대로
     if re.search(r'[가-힣]', text):
         korean_ratio = len(re.findall(r'[가-힣]', text)) / max(len(text), 1)
         if korean_ratio > 0.3:
-            logger.info(f"Already Korean ({korean_ratio:.1%}), skipping")
             return text
     
     text = text[:max_length]
-    logger.info(f"Starting translation, text length: {len(text)}")
+    _load_style()
     
     # 사용 가능한 프로바이더 체크
     providers = []
     
     if os.getenv("DEEPL_API_KEY"):
         providers.append(("deepl", _translate_deepl))
-        logger.info("DeepL available")
     if os.getenv("PAPAGO_CLIENT_ID") and os.getenv("PAPAGO_CLIENT_SECRET"):
         providers.append(("papago", _translate_papago))
-        logger.info("Papago available")
     if os.getenv("AWS_TRANSLATE_ACCESS_KEY_ID"):
         providers.append(("aws", _translate_aws))
-        logger.info("AWS available")
     if os.getenv("AZURE_TRANSLATOR_KEY"):
         providers.append(("azure", _translate_azure))
-        logger.info("Azure available")
     
-    if not providers:
-        logger.warning("No translation providers available!")
-    
-    # 프로바이더 순서 섞기
     random.shuffle(providers)
     
     translated = ""
     used_provider = ""
     
-    # 전문 번역기로 먼저 시도
     for name, func in providers:
         try:
-            logger.info(f"Trying {name}...")
             result = func(text)
             if result and len(result) > 10:
                 translated = result
                 used_provider = name
-                logger.info(f"{name} success, length: {len(result)}")
+                logger.info(f"{name} translation success")
                 break
-            else:
-                logger.warning(f"{name} returned empty or short result")
         except Exception as e:
             logger.warning(f"{name} failed: {e}")
             continue
     
-    # 전문 번역기 성공 시, OpenAI로 다듬기
+    # 번역 성공 시, OpenAI로 말투 다듬기 (필수!)
     if translated:
-        logger.info(f"Translation by {used_provider}, refining with OpenAI...")
-        refined = _refine_with_openai(translated)
+        refined = _refine_with_style(translated)
         return refined if refined else translated
     
     # 전문 번역기 실패 시, OpenAI 직접 번역
-    logger.info("No translator succeeded, using OpenAI directly...")
-    result = _translate_openai(text, is_title=False)
+    return _translate_openai(text, is_title=False) or text
+
+
+def _refine_with_style(text: str) -> str:
+    """번역된 텍스트를 블로그 말투로 다듬기"""
+    api_key = os.getenv("OPENAI_API_KEY", "").strip()
+    if not api_key:
+        return text
     
-    if result:
-        logger.info(f"OpenAI translation success, length: {len(result)}")
+    _load_style()
+    
+    try:
+        import openai
+        client = openai.OpenAI(api_key=api_key)
+        
+        # 스타일 파일 내용 사용
+        style_instruction = _style_prompt if _style_prompt else ""
+        
+        instruction = f"""이 한국어 텍스트를 더 자연스러운 블로그 말투로 다듬어줘.
+
+핵심 규칙:
+1. 번역체 표현 → 자연스러운 표현
+   - "~하는 것입니다" → "~해"
+   - "~라고 할 수 있습니다" → "~야", "~거든"
+   - "~에 대해서" → 생략하거나 짧게
+   - "훌륭한/놀라운" → "진짜 좋은", "완전"
+
+2. 말투 예시:
+   - "음 나쁘지 않아"
+   - "이거 진짜 좋아"
+   - "완전 추천해"
+   - "근데 중요한 건"
+   - "~거든", "~잖아", "~네"
+
+3. 문장 짧게 끊기
+4. 아티스트/영화 이름 그대로 유지
+
+{style_instruction}"""
+        
+        response = client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[
+                {"role": "system", "content": instruction},
+                {"role": "user", "content": f"다듬어줘:\n\n{text}"}
+            ],
+            temperature=0.4,
+            max_tokens=2500
+        )
+        
+        result = response.choices[0].message.content.strip()
+        logger.info("Style refinement success")
         return result
+        
+    except Exception as e:
+        logger.warning(f"Style refinement failed: {e}")
     
-    logger.error("All translation methods failed!")
     return text
 
 def translate_title(title: str) -> str:
