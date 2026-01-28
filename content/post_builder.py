@@ -365,7 +365,7 @@ class PostBuilder:
             self._conclusion_ko = f"{self._get_topic_korean()}의 최신 트렌드와 인사이트를 확인해보세요."
     
     def _generate_title(self) -> Tuple[str, str]:
-        """제목 생성 - 영문/한글 각각 한 줄"""
+        """제목 생성 - 영문/한글 각각"""
         self._generate_conclusion()
         
         topic_key = self.topic.lower().replace(" ", "-")
@@ -375,6 +375,7 @@ class PostBuilder:
             art = self.articles[0]
             
             movie_title = art.get("movie_title", "")
+            movie_title_en = art.get("movie_title_en", "")
             artist = art.get("artist", "")
             song_title = art.get("song_title", "")
             year = art.get("year", "")
@@ -382,9 +383,16 @@ class PostBuilder:
             # 영화
             if movie_title:
                 year_str = f" ({year})" if year else ""
-                title_en = f"{movie_title}{year_str}"
-                # 광고 카피 스타일 한글
+                
+                # 영문 제목 (원제 사용)
+                if movie_title_en and movie_title_en != movie_title:
+                    title_en = f"{movie_title_en}{year_str}"
+                else:
+                    title_en = f"{movie_title}{year_str}"
+                
+                # 한글 제목 (광고 카피 스타일)
                 title_ko = translate_title(title_en)
+                
                 return title_en, title_ko
             
             # 음악
@@ -839,14 +847,18 @@ class PostBuilder:
 </section>'''
     
     def build(self) -> Tuple[str, str]:
-        """포스트 빌드 - 메인 메서드"""
+        """포스트 빌드"""
         try:
             self._generate_conclusion()
             title_en, title_ko = self._generate_title()
             
-            # 제목: 영문 / 한글 (한 줄씩)
-            final_title = f"{title_en} / {title_ko}"
-            # ... 나머지 코드
+            # 제목: 영문 / 한글
+            if title_en == title_ko:
+                final_title = title_en
+            else:
+                final_title = f"{title_en} / {title_ko}"
+            
+            # ... 나머지 기존 코드
             featured_img = self.get_featured_image()
             topic_name = self.topic.replace("-", " ").title()
             
