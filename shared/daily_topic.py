@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-공통 주제 생성기 v2.2 - 시각적 설명 강화
+공통 주제 생성기 v2.3 - CATEGORY 환경변수 디버깅 강화
 """
 
 import os
@@ -15,18 +15,23 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 _log_buffer = []
 
+
 def log(msg: str) -> None:
     print(msg)
     _log_buffer.append(msg)
 
+
 def get_log_buffer() -> list:
     return _log_buffer
 
+
 def get_blog_topic() -> str:
-    # 환경변수 CATEGORY가 있으면 우선 사용
+    # 환경변수 CATEGORY 확인 (디버깅)
     category = os.getenv("CATEGORY", "").strip()
-    if category and category != "auto":
-        log(f"[TOPIC] Using CATEGORY env: {category}")
+    log(f"[TOPIC] CATEGORY env = '{category}'")
+    
+    if category and category.lower() != "auto":
+        log(f"[TOPIC] ✓ Using CATEGORY: {category}")
         return category
     
     try:
@@ -36,9 +41,10 @@ def get_blog_topic() -> str:
         return topic
     except Exception as e:
         log(f"[TOPIC] config.topics 실패: {e}")
-        topics = ["k-beauty", "fashion", "it-tech", "travel", "health", "book", "coffee", "music"]
+        topics = ["k-beauty", "fashion", "it-tech", "travel", "health", "book", "coffee", "music", "movie"]
         idx = datetime.now().timetuple().tm_yday % len(topics)
         return topics[idx]
+
 
 def load_crawl_data() -> dict:
     crawl_paths = [
@@ -114,7 +120,6 @@ def extract_product_context_from_articles(articles: list) -> dict:
 
 # 주제별 Fallback 제품 (이름, 특징, 시나리오, 시각적 설명)
 FALLBACK_PRODUCTS = {
-    # IT/테크
     "it-tech": (
         "Wireless Bluetooth Earbuds",
         ["wireless", "bluetooth"],
@@ -127,8 +132,6 @@ FALLBACK_PRODUCTS = {
         "office",
         "smartwatch on human wrist showing digital display, round smart watch with health data on screen"
     ),
-    
-    # 건강/운동
     "health": (
         "Smart Fitness Tracker Band",
         ["heart rate", "sleep tracking"],
@@ -141,32 +144,24 @@ FALLBACK_PRODUCTS = {
         "gym",
         "fitness tracker band on athletic wrist, slim black band with digital display, gym environment"
     ),
-    
-    # 음악
     "music": (
         "Wireless Over-Ear Headphones",
         ["noise canceling", "hi-fi audio"],
         "studio",
         "large over-ear headphones with cushioned earpads on human head, premium black headphones, person listening to music eyes closed"
     ),
-    
-    # 영화
     "movie": (
         "4K Streaming Device",
         ["HDR", "voice control"],
         "home",
-        "small black streaming stick plugged into TV HDMI port, remote control nearby, living room TV setup"
+        "small black streaming stick plugged into TV HDMI port, remote control nearby, living room TV setup, cinematic movie night"
     ),
-    
-    # 여행
     "travel": (
         "Carry-on Spinner Luggage",
         ["lightweight", "durable"],
         "travel",
         "hardshell rolling suitcase at airport terminal, carry-on luggage with extended handle, travel scene"
     ),
-    
-    # 뷰티
     "k-beauty": (
         "Korean Skincare Serum Set",
         ["hydrating", "brightening"],
@@ -179,16 +174,12 @@ FALLBACK_PRODUCTS = {
         "home",
         "skincare bottles and jars arranged on bathroom counter, cream and serum products, spa atmosphere"
     ),
-    
-    # 패션
     "fashion": (
         "Leather Crossbody Bag",
         ["genuine leather", "compact"],
         "travel",
         "small leather crossbody bag on shoulder, brown leather purse with strap, urban street style"
     ),
-    
-    # 커피
     "coffee": (
         "Pour Over Coffee Maker Set",
         ["manual brew", "ceramic"],
@@ -201,72 +192,54 @@ FALLBACK_PRODUCTS = {
         "cafe",
         "aesthetic coffee dripper on wooden stand, hot water pouring over coffee grounds, cafe setting"
     ),
-    
-    # 책
     "book": (
         "Bestseller Novel Hardcover",
         ["fiction", "award-winning"],
         "home",
         "hardcover book with beautiful cover in cozy reading nook, book next to warm tea cup, soft lamp light"
     ),
-    
-    # 리빙
     "living": (
         "Minimalist LED Desk Lamp",
         ["dimmable", "USB charging"],
         "office",
         "sleek modern desk lamp illuminating workspace, adjustable LED lamp on clean desk, warm light"
     ),
-    
-    # 사진
     "photo": (
         "Mirrorless Camera Kit",
         ["4K video", "compact"],
         "outdoor",
         "mirrorless camera with lens, photographer holding camera, capturing beautiful landscape"
     ),
-    
-    # 육아
     "parenting": (
         "Smart Baby Monitor Camera",
         ["night vision", "two-way audio"],
         "home",
         "baby monitor camera on shelf overlooking crib, small white camera with lens, nursery room"
     ),
-    
-    # 자기계발
     "self-improvement": (
         "Daily Productivity Planner",
         ["goal tracking", "habit"],
         "office",
         "open planner notebook on desk with pen, organized daily schedule pages, morning planning routine"
     ),
-    
-    # 블록체인
     "blockchain": (
         "Hardware Crypto Wallet",
         ["secure", "offline storage"],
         "office",
         "small hardware wallet device similar to USB drive, crypto cold storage device on desk"
     ),
-    
-    # 경제
     "economy": (
         "Investment Guide Book",
         ["stocks", "passive income"],
         "office",
         "finance book on executive desk, investment guide next to laptop, professional office setting"
     ),
-    
-    # 반려동물
     "pets": (
         "Smart Pet Feeder",
         ["automatic", "app control"],
         "home",
         "automatic pet food dispenser, white smart feeder with food bowl, cat or dog approaching"
     ),
-    
-    # 국제
     "international-affairs": (
         "World News Digest Book",
         ["global", "analysis"],
@@ -277,15 +250,12 @@ FALLBACK_PRODUCTS = {
 
 
 def build_cinematic_visual(product_context: dict, topic: str, visual_desc: str = "") -> str:
-    """시각적 설명 생성"""
     name = product_context.get("product_name", "product")
     features = product_context.get("features", [])
     
-    # visual_desc가 있으면 그대로 사용
     if visual_desc:
         return visual_desc
     
-    # 없으면 기본 생성
     feature_desc = ""
     if features:
         feature_desc = f", {' and '.join(features[:2])}"
@@ -340,7 +310,6 @@ def generate_shared_topic() -> dict:
                     break
         
         if fallback:
-            # 4개 요소: (이름, 특징, 시나리오, 시각적설명)
             if len(fallback) >= 4:
                 name, features, scenario, visual_desc = fallback
             else:
@@ -359,7 +328,6 @@ def generate_shared_topic() -> dict:
         
         source = "fallback"
     
-    # 시각적 설명 생성
     visual = build_cinematic_visual(product_context, blog_topic, visual_desc)
     
     log(f"[TOPIC] 최종: {blog_topic} → {product_context.get('product_name')} ({source})")
@@ -374,8 +342,10 @@ def generate_shared_topic() -> dict:
         "source": source,
     }
 
+
 def load_shared_topic() -> dict:
     return generate_shared_topic()
+
 
 if __name__ == "__main__":
     topic = generate_shared_topic()
