@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Daily Shorts Pipeline v3.7
-- Replicate/Stability 에러 로그 강화
-- 다중 모델 시도
+Daily Shorts Pipeline v3.8
+- CATEGORY 환경변수 지원
+- Replicate FileOutput 수정
+- Stability API 수정
+- 텔레그램 강화
 """
 
 import os
@@ -14,7 +16,6 @@ import hashlib
 import requests
 import subprocess
 import urllib.parse
-import json
 from pathlib import Path
 from datetime import datetime, timezone
 from typing import Dict, Any, Tuple, Optional
@@ -26,6 +27,7 @@ class Config:
     LUMA_API_KEY = os.getenv("LUMA_API_KEY")
     REPLICATE_API_TOKEN = os.getenv("REPLICATE_API_TOKEN")
     STABILITY_API_KEY = os.getenv("STABILITY_API_KEY")
+    CATEGORY = os.getenv("CATEGORY", "").strip()  # 주제 환경변수
     
     YOUTUBE_PRIVACY = os.getenv("YOUTUBE_PRIVACY", "unlisted")
     TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
@@ -39,17 +41,20 @@ class Config:
 
 
 STYLE_PRESETS = {
-    "music": {"scenes": ["Premium headphones, neon", "Person with headphones, bliss", "Headphones artistic shot"]},
-    "health": {"scenes": ["Fitness band on wrist", "Workout tracking", "Stats check"]},
-    "fitness": {"scenes": ["Fitness tracker, gym", "Running with tracker", "Post-workout"]},
-    "travel": {"scenes": ["Luggage airport", "Traveler vista", "Scenic luggage"]},
-    "coffee": {"scenes": ["Pour over steam", "Coffee dripping", "Morning coffee window"]},
+    "music": {"scenes": ["Premium headphones neon", "Person headphones bliss", "Headphones artistic"]},
+    "movie": {"scenes": ["Streaming device on TV", "Remote in hand screen glow", "Movie night cozy setup"]},
+    "health": {"scenes": ["Fitness band wrist", "Workout tracking", "Stats satisfied"]},
+    "fitness": {"scenes": ["Fitness tracker gym", "Running tracker", "Post-workout"]},
+    "travel": {"scenes": ["Luggage airport sunrise", "Traveler vista", "Scenic luggage"]},
+    "coffee": {"scenes": ["Pour over steam", "Coffee dripping", "Morning window"]},
     "book": {"scenes": ["Book cozy nook", "Pages turning", "Reading lamp"]},
-    "movie": {"scenes": ["Streaming device TV", "Remote screen glow", "Movie night"]},
+    "k-beauty": {"scenes": ["Serum bottle glow", "Skincare routine", "Glass skin result"]},
+    "fashion": {"scenes": ["Bag elegant display", "Styling outfit", "Street style"]},
     "default": {"scenes": ["Product reveal", "Using product", "Beauty shot bokeh"]},
 }
 
 _log_buffer = []
+_telegram_sent = False
 
 
 def log(msg: str) -> None:
@@ -58,32 +63,41 @@ def log(msg: str) -> None:
 
 
 def send_telegram(message: str, success: bool = True, credits: dict = None) -> None:
-    if not Config.TELEGRAM_BOT_TOKEN or not Config.TELEGRAM_CHAT_ID:
+    global _telegram_sent
+    if _telegram_sent:
         return
+    if not Config.TELEGRAM_BOT_TOKEN or not Config.TELEGRAM_CHAT_ID:
+        log("[TELEGRAM] No token/chat_id")
+        return
+    
     try:
-        if credits and isinstance(credits, dict):
+        if credits:
             message += f"\n\n💳 크레딧: {' | '.join([f'{k}: {v}' for k, v in credits.items()])}"
         
+        # 모든 중요 로그 수집 (dreaming/queued 제외)
         important = []
         for l in _log_buffer:
             if "dreaming" in l or "queued" in l:
                 continue
-            if any(k in l for k in ["[TOPIC]", "[FALLBACK]", "[ROTATION]", "[SUCCESS]", "[FAILED]", 
-                                     "[DONE]", "[GEN]", "[INIT]", "[LINKS]", 
-                                     "[STABILITY]", "[REPLICATE]", "[LUMA]",
-                                     "Done!", "completed", "failed", "error", "Error",
-                                     "Poll", "response", "Output", "URL", "Trying"]):
-                important.append(l)
+            important.append(l)
         
-        if important:
-            message += f"\n\n📋 로그:\n<code>{chr(10).join(important[-30:])[:3000]}</code>"
+        # 마지막 35개
+        logs = important[-35:]
+        if logs:
+            message += f"\n\n📋 로그:\n<code>{chr(10).join(logs)[:3500]}</code>"
         
-        requests.post(
+        r = requests.post(
             f"https://api.telegram.org/bot{Config.TELEGRAM_BOT_TOKEN}/sendMessage",
             json={"chat_id": Config.TELEGRAM_CHAT_ID, "text": f"{'✅' if success else '❌'} [Shorts]\n\n{message}", "parse_mode": "HTML"},
-            timeout=10)
+            timeout=15)
+        
+        if r.status_code == 200:
+            _telegram_sent = True
+            log("[TELEGRAM] Sent!")
+        else:
+            log(f"[TELEGRAM] Failed: {r.status_code} - {r.text[:100]}")
     except Exception as e:
-        print(f"[TELEGRAM] Error: {e}")
+        log(f"[TELEGRAM] Error: {e}")
 
 
 def check_luma_credits() -> Optional[float]:
@@ -154,7 +168,7 @@ class AffiliateLinkGenerator:
 
 def download_video(url: str, path: str, svc: str) -> bool:
     try:
-        log(f"[{svc}] Downloading from {url[:60]}...")
+        log(f"[{svc}] Downloading...")
         r = requests.get(url, timeout=300, stream=True)
         r.raise_for_status()
         Path(path).parent.mkdir(parents=True, exist_ok=True)
@@ -165,6 +179,20 @@ def download_video(url: str, path: str, svc: str) -> bool:
         return size > 50000
     except Exception as e:
         log(f"[{svc}] Download error: {e}")
+        return False
+
+
+def save_video_direct(data: bytes, path: str, svc: str) -> bool:
+    """바이너리 데이터 직접 저장"""
+    try:
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        with open(path, 'wb') as f:
+            f.write(data)
+        size = len(data)
+        log(f"[{svc}] Saved {size/1024/1024:.2f} MB")
+        return size > 50000
+    except Exception as e:
+        log(f"[{svc}] Save error: {e}")
         return False
 
 
@@ -183,13 +211,17 @@ class LumaClient:
         log("[LUMA] Starting...")
         topic = product.get("blog_topic", "default") if product else "default"
         preset = get_style_preset(topic)
-        name = product.get("product_name", "product") if product else "product"
         visual = product.get("visual", "") if product else ""
+        name = product.get("product_name", "product") if product else "product"
         
         clips = []
         for i, scene in enumerate(preset.get("scenes", [])[:3]):
             clip_path = f"/tmp/luma_clip_{i}.mp4"
-            scene_prompt = f"{visual}. {scene}. Cinematic, NO TEXT." if visual else f"{scene}. Product: {name}. Cinematic, NO TEXT."
+            if visual:
+                scene_prompt = f"{visual}. {scene}. Cinematic, NO TEXT."
+            else:
+                scene_prompt = f"{scene}. Product: {name}. Cinematic, NO TEXT."
+            
             log(f"[LUMA] Clip {i+1}/3...")
             
             try:
@@ -204,6 +236,8 @@ class LumaClient:
                 elif "credit" in r.text.lower():
                     log("[LUMA] Credits exhausted!")
                     break
+                else:
+                    log(f"[LUMA] Error: {r.status_code}")
             except Exception as e:
                 log(f"[LUMA] Clip error: {e}")
         
@@ -251,7 +285,7 @@ class StabilityClient:
         
         log("[STABILITY] Starting...")
         try:
-            # Step 1: 이미��� 생성
+            # Step 1: 이미지 생성
             log("[STABILITY] Generating image...")
             img_r = requests.post(
                 "https://api.stability.ai/v2beta/stable-image/generate/core",
@@ -260,16 +294,16 @@ class StabilityClient:
                 data={"prompt": prompt[:500], "output_format": "png", "aspect_ratio": "9:16"},
                 timeout=120)
             
-            log(f"[STABILITY] Image response: {img_r.status_code}")
+            log(f"[STABILITY] Image: {img_r.status_code}")
             
             if img_r.status_code != 200:
-                log(f"[STABILITY] Image failed: {img_r.text[:100]}")
+                log(f"[STABILITY] Image failed: {img_r.text[:80]}")
                 return False
             
             img_path = "/tmp/stab_img.png"
             with open(img_path, 'wb') as f:
                 f.write(img_r.content)
-            log(f"[STABILITY] Image saved ({len(img_r.content)//1024}KB)")
+            log(f"[STABILITY] Image OK ({len(img_r.content)//1024}KB)")
             
             # Step 2: Image-to-Video
             log("[STABILITY] Creating video...")
@@ -281,30 +315,23 @@ class StabilityClient:
                     data={"seed": 0, "cfg_scale": 1.8, "motion_bucket_id": 127},
                     timeout=120)
             
-            log(f"[STABILITY] Video response: {vid_r.status_code}")
+            log(f"[STABILITY] Video: {vid_r.status_code}")
             
             if vid_r.status_code == 200:
-                try:
-                    data = vid_r.json()
-                    gen_id = data.get("id")
-                    log(f"[STABILITY] ID: {gen_id}")
-                    if gen_id:
-                        return self._wait_for_result(gen_id, out)
-                    else:
-                        log(f"[STABILITY] No ID: {data}")
-                except Exception as e:
-                    log(f"[STABILITY] Parse error: {e}")
-            else:
-                log(f"[STABILITY] Video failed: {vid_r.text[:100]}")
+                data = vid_r.json()
+                gen_id = data.get("id")
+                log(f"[STABILITY] ID: {gen_id}")
+                if gen_id:
+                    return self._wait(gen_id, out)
+            
+            log(f"[STABILITY] Video failed: {vid_r.text[:100]}")
                 
-        except requests.exceptions.Timeout:
-            log("[STABILITY] Timeout")
         except Exception as e:
             log(f"[STABILITY] Error: {e}")
         
         return False
 
-    def _wait_for_result(self, gen_id: str, out: str) -> bool:
+    def _wait(self, gen_id: str, out: str) -> bool:
         start = time.time()
         
         while time.time() - start < 600:
@@ -318,23 +345,17 @@ class StabilityClient:
                 log(f"[STABILITY] Poll: {r.status_code} ({elapsed}s)")
                 
                 if r.status_code == 202:
-                    pass  # 처리 중
+                    pass
                 elif r.status_code == 200:
-                    ct = r.headers.get("Content-Type", "")
-                    if "video" in ct or len(r.content) > 100000:
+                    if len(r.content) > 100000:
                         with open(out, 'wb') as f:
                             f.write(r.content)
                         log(f"[STABILITY] Done! {Path(out).stat().st_size/1024/1024:.2f} MB")
                         return Path(out).stat().st_size > 50000
-                    try:
-                        data = r.json()
-                        url = data.get("video") or data.get("output")
-                        if url: return download_video(url, out, "STABILITY")
-                    except: pass
                 elif r.status_code == 404:
-                    pass  # 아직 준비 안 됨
+                    pass
                 else:
-                    log(f"[STABILITY] Error: {r.status_code} - {r.text[:80]}")
+                    log(f"[STABILITY] Error: {r.text[:80]}")
                     if 400 <= r.status_code < 500:
                         return False
                     
@@ -343,7 +364,7 @@ class StabilityClient:
             
             time.sleep(10)
         
-        log("[STABILITY] Timeout 10min")
+        log("[STABILITY] Timeout")
         return False
 
 
@@ -363,37 +384,47 @@ class ReplicateClient:
             
             models = [
                 ("minimax/video-01", {"prompt": prompt[:500], "prompt_optimizer": True}),
-                ("tencent/hunyuan-video", {"prompt": prompt[:500], "width": 544, "height": 960, "video_length": 65}),
             ]
             
             for model_name, params in models:
                 try:
                     log(f"[REPLICATE] Trying {model_name}...")
                     output = replicate.run(model_name, input=params)
-                    log(f"[REPLICATE] Output type: {type(output)}")
                     
-                    url = None
-                    if isinstance(output, str):
-                        url = output
-                    elif isinstance(output, list) and len(output) > 0:
-                        url = str(output[0])
-                    elif hasattr(output, '__iter__'):
-                        for item in output:
-                            url = str(item)
-                            break
-                    
-                    if url:
-                        log(f"[REPLICATE] URL: {url[:60]}...")
-                        if download_video(url, out, "REPLICATE"):
+                    # FileOutput 처리
+                    if hasattr(output, 'read'):
+                        # FileOutput - 직접 읽기
+                        log("[REPLICATE] Reading FileOutput...")
+                        data = output.read()
+                        if save_video_direct(data, out, "REPLICATE"):
                             return True
+                    elif hasattr(output, 'url'):
+                        # URL 속성이 있는 경우
+                        log(f"[REPLICATE] URL: {output.url[:60]}...")
+                        if download_video(output.url, out, "REPLICATE"):
+                            return True
+                    elif isinstance(output, str) and output.startswith('http'):
+                        # 문자열 URL
+                        log(f"[REPLICATE] URL: {output[:60]}...")
+                        if download_video(output, out, "REPLICATE"):
+                            return True
+                    elif isinstance(output, list) and len(output) > 0:
+                        item = output[0]
+                        if hasattr(item, 'read'):
+                            data = item.read()
+                            if save_video_direct(data, out, "REPLICATE"):
+                                return True
+                        elif isinstance(item, str) and item.startswith('http'):
+                            if download_video(item, out, "REPLICATE"):
+                                return True
+                    else:
+                        log(f"[REPLICATE] Unknown output: {type(output)}")
                             
                 except Exception as e:
                     err = str(e)
                     log(f"[REPLICATE] {model_name} error: {err[:80]}")
-                    if "402" in err or "insufficient" in err.lower() or "payment" in err.lower():
-                        log("[REPLICATE] Payment issue")
+                    if "402" in err or "payment" in err.lower():
                         return False
-                    continue
                     
         except ImportError:
             log("[REPLICATE] SDK not installed!")
@@ -413,32 +444,38 @@ class VideoGenerator:
         if luma: self.credits["luma"] = luma
         if stab: self.credits["stability"] = stab
 
-        if Config.LUMA_API_KEY and (luma is None or luma > 10):
-            self.services["luma"] = LumaClient()
-            log("[INIT] Luma ✓")
-        if Config.STABILITY_API_KEY and (stab is None or stab > 1):
+        # Stability 크레딧 5 이상일 때만
+        if Config.STABILITY_API_KEY and (stab is None or stab > 5):
             self.services["stability"] = StabilityClient()
             log("[INIT] Stability ✓")
+        elif stab and stab <= 5:
+            log(f"[INIT] Stability ✗ (credits: {stab})")
+            
         if Config.REPLICATE_API_TOKEN:
             self.services["replicate"] = ReplicateClient()
             log("[INIT] Replicate ✓")
+            
+        # Luma는 마지막 (비용 절감)
+        if Config.LUMA_API_KEY and (luma is None or luma > 20):
+            self.services["luma"] = LumaClient()
+            log("[INIT] Luma ✓")
+            
         log(f"[INIT] {len(self.services)} services")
 
     def _get_order(self) -> list:
         weekday = datetime.now().weekday()
+        # Replicate 우선 (무료/저렴)
         rotation = {
-            0: ["stability", "replicate", "luma"],
+            0: ["replicate", "stability", "luma"],
             1: ["replicate", "stability", "luma"],
-            2: ["stability", "replicate", "luma"],
+            2: ["replicate", "stability", "luma"],
             3: ["replicate", "stability", "luma"],
-            4: ["stability", "replicate", "luma"],
-            5: ["luma", "stability", "replicate"],
-            6: ["luma", "replicate", "stability"],
+            4: ["replicate", "stability", "luma"],
+            5: ["replicate", "luma", "stability"],
+            6: ["replicate", "luma", "stability"],
         }
-        order = rotation.get(weekday, ["stability", "replicate", "luma"])
+        order = rotation.get(weekday, ["replicate", "stability", "luma"])
         final = [s for s in order if s in self.services]
-        for s in self.services:
-            if s not in final: final.append(s)
         log(f"[ROTATION] Day {weekday}: {' → '.join(final)}")
         return final
 
@@ -459,23 +496,21 @@ class VideoGenerator:
 
 
 def build_prompt(product: Dict[str, Any]) -> str:
-    name = product.get('product_name', 'product')
     visual = product.get('visual', '')
+    name = product.get('product_name', 'product')
     
     parts = ["Cinematic commercial, ARRI Alexa, anamorphic lens"]
     if visual:
         parts.append(f"Scene: {visual[:150]}")
     else:
         parts.append(f"Product: {name}")
-    parts.append("shallow depth of field, cinematic color grading, NO TEXT NO LOGOS")
+    parts.append("shallow depth of field, professional lighting, NO TEXT NO LOGOS")
     
-    prompt = ". ".join(parts)[:500]
-    log(f"[PROMPT] {prompt[:60]}...")
-    return prompt
+    return ". ".join(parts)[:500]
 
 
 def main():
-    log(f"{'='*40}\n[SHORTS] v3.7 {datetime.now().isoformat()}\n{'='*40}")
+    log(f"{'='*40}\n[SHORTS] v3.8 {datetime.now().isoformat()}\n{'='*40}")
     Config.OUTPUT_DIR.mkdir(exist_ok=True)
     Config.ARTIFACTS_DIR.mkdir(exist_ok=True)
     out = str(Config.OUTPUT_DIR / "video.mp4")
@@ -484,6 +519,10 @@ def main():
     try:
         log("\n[0] Credits...")
         credits = check_all_credits()
+
+        # 환경변수 CATEGORY 확인
+        if Config.CATEGORY and Config.CATEGORY != "auto":
+            log(f"[CONFIG] CATEGORY env: {Config.CATEGORY}")
 
         log("\n[1] Topic...")
         if 'shared.daily_topic' in sys.modules:
@@ -500,7 +539,7 @@ def main():
                 "visual": shared.get("shorts_visual", ""),
                 "product_context": shared.get("product_context", {}),
             }
-            log(f"[TOPIC] Result: {product['blog_topic']} → {product['product_name']}")
+            log(f"[TOPIC] Final: {product['blog_topic']} → {product['product_name']}")
         except Exception as e:
             log(f"[TOPIC] Error: {e}")
             product = {"product_name": "Smart Product", "blog_topic": "default", "visual": "", "product_context": {}}
@@ -509,6 +548,8 @@ def main():
 
         log("\n[2] Video...")
         prompt = build_prompt(product)
+        log(f"[PROMPT] {prompt[:60]}...")
+        
         generator = VideoGenerator()
         credits = generator.get_credits()
         success, svc = generator.generate(prompt, out, product)
@@ -520,8 +561,13 @@ def main():
         log(f"\n[SUCCESS] {svc}")
 
         log("\n[3] Links...")
-        topic_search = {"music": "bluetooth headphones", "health": "fitness tracker", "fitness": "fitness tracker", 
-                       "travel": "luggage", "coffee": "coffee maker", "book": "bestseller", "movie": "streaming device"}
+        topic_search = {
+            "music": "bluetooth headphones", "movie": "streaming device", 
+            "health": "fitness tracker", "fitness": "fitness tracker",
+            "travel": "luggage", "coffee": "coffee maker", 
+            "book": "bestseller", "k-beauty": "korean skincare",
+            "fashion": "leather bag"
+        }
         search = topic_search.get(product["blog_topic"].lower(), name)
         log(f"[LINKS] {search}")
         links = AffiliateLinkGenerator.generate_all(search)
@@ -540,9 +586,9 @@ def main():
             err = str(e)
             log(f"[UPLOAD] Error: {err[:100]}")
             if "uploadLimitExceeded" in err or "quota" in err.lower():
-                send_telegram(f"🎬 영상 완료!\n\n📦 {name}\n🎥 {svc}\n⚠️ YouTube 한도 초과", True, credits)
+                send_telegram(f"🎬 영상 완료!\n\n📦 {name}\n🎥 {svc}\n⚠️ YouTube 한도", True, credits)
             else:
-                send_telegram(f"🎬 영상 완료, 업로드 실패\n\n📦 {name}\n🎥 {svc}\n❌ {err[:60]}", False, credits)
+                send_telegram(f"🎬 영상 완료, 업로드 실패\n\n📦 {name}\n🎥 {svc}", False, credits)
 
         return True
 
