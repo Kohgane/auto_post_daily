@@ -1,12 +1,12 @@
-name:  Shorts Daily
+name: Shorts Daily
 
 on:
   workflow_dispatch:
-      inputs:
-          category:
-            description: 'Topic category'
-            required: false
-            default: 'auto'
+    inputs:
+      category:
+        description: 'Topic category (auto = 오늘 주제)'
+        required: false
+        default: 'auto'
   schedule:  
     - cron: "30 22 * * *"
 
@@ -20,30 +20,59 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-cjk
           pip install -r requirements.txt
-          pip install requests PyJWT google-api-python-client google-auth-httplib2 google-auth-oauthlib runwayml replicate
+          pip install requests PyJWT google-api-python-client google-auth-httplib2 google-auth-oauthlib runwayml replicate fal-client
 
-      - name: Run
+      - name: Determine topic
+        id: topic
+        run: |
+          INPUT="${{ github.event.inputs.category }}"
+          if [ -n "$INPUT" ] && [ "$INPUT" != "auto" ]; then
+            echo "category=$INPUT" >> $GITHUB_OUTPUT
+            echo "📌 Manual topic: $INPUT"
+          else
+            # 오늘 주제 자동 계산
+            TOPIC=$(python3 << 'EOF'
+          import sys
+          sys.path.insert(0, '.')
+          try:
+              from config.topics import get_today_topic
+              print(get_today_topic())
+          except Exception as e:
+              from datetime import datetime
+              topics = ["k-beauty", "fashion", "it-tech", "travel", "health", "book", "coffee", "music", "movie", "living"]
+              idx = datetime.now().timetuple().tm_yday % len(topics)
+              print(topics[idx])
+          EOF
+          )
+            echo "category=$TOPIC" >> $GITHUB_OUTPUT
+            echo "📅 Today's topic: $TOPIC"
+          fi
+
+      - name: Run Shorts
         env:
-          CATEGORY: ${{ github.event.inputs.category }}
+          CATEGORY: ${{ steps.topic.outputs.category }}
           RUNWAY_API_KEY: ${{ secrets.RUNWAY_API_KEY }}
           POLLO_API_KEY: ${{ secrets.POLLO_API_KEY }}
-          STABILITY_API_KEY: ${{ secrets.STABILITY_API_KEY }}  # ← 추가!
+          STABILITY_API_KEY: ${{ secrets.STABILITY_API_KEY }}
           REPLICATE_API_TOKEN: ${{ secrets.REPLICATE_API_TOKEN }}
           LUMA_API_KEY: ${{ secrets.LUMA_API_KEY }}
-          YOUTUBE_CLIENT_ID: ${{ secrets. YOUTUBE_CLIENT_ID }}
+          FAL_KEY: ${{ secrets.FAL_KEY }}
+          HUGGINGFACE_API_TOKEN: ${{ secrets.HUGGINGFACE_API_TOKEN }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
           YOUTUBE_PRIVACY: "unlisted"
-          TELEGRAM_BOT_TOKEN: ${{ secrets. TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           COUPANG_ACCESS_KEY: ${{ secrets.COUPANG_ACCESS_KEY }}
           COUPANG_SECRET_KEY: ${{ secrets.COUPANG_SECRET_KEY }}
-          COUPANG_PARTNERS_PARTNER_ID: ${{ secrets. COUPANG_PARTNERS_PARTNER_ID }}
+          COUPANG_PARTNERS_PARTNER_ID: ${{ secrets.COUPANG_PARTNERS_PARTNER_ID }}
           AMAZON_PA_PARTNER_TAG: ${{ secrets.AMAZON_PA_PARTNER_TAG }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           PYTHONPATH: ${{ github.workspace }}
         run: |
           mkdir -p artifacts out
+          echo "🎬 Running Shorts with CATEGORY=$CATEGORY"
           python3 -m shorts.run_daily 2>&1 | tee artifacts/build.log || true
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -54,3 +83,4 @@ jobs:
             out/
             artifacts/
           if-no-files-found: ignore
+          
