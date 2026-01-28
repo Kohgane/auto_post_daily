@@ -107,12 +107,10 @@ STYLE_PRESETS = {
     }
 }
 
-
 # ============================================================
 # Logging
 # ============================================================
 _log_buffer = []
-
 
 def log(msg: str) -> None:
     print(msg)
@@ -123,29 +121,26 @@ def send_telegram(message: str, success: bool = True, credits: dict = None) -> N
         return
     try:
         if credits and isinstance(credits, dict):
-            credit_str = " | ".join([f"{k}: {v}" for k, v in credits.items()])
-            message += f"\n\n💳 크레딧: {credit_str}"
+            message += f"\n\n💳 크레딧: {' | '.join([f'{k}: {v}' for k, v in credits.items()])}"
         
-        # 중요 로그만 (dreaming/queued 제외)
+        # 더 많은 키워드 포함
         important = []
         for l in _log_buffer:
             if "dreaming" in l or "queued" in l:
                 continue
-            if any(k in l for k in ["[TOPIC]", "[FALLBACK]", "[ROTATION]", 
-                                     "[SUCCESS]", "[FAILED]", "[DONE]", "[GEN]", 
-                                     "[INIT]", "[LINKS]", "[CREDITS]",
-                                     "Done!", "Concat", "completed", "error"]):
+            if any(k in l for k in ["[TOPIC]", "[FALLBACK]", "[ROTATION]", "[SUCCESS]", "[FAILED]", 
+                                     "[DONE]", "[GEN]", "[INIT]", "[LINKS]", 
+                                     "[STABILITY]", "[REPLICATE]", "[LUMA]",
+                                     "Done!", "completed", "failed", "error", "Error",
+                                     "Poll", "response", "Output", "URL"]):
                 important.append(l)
         
-        logs = important[-25:]
-        if logs:
-            message += f"\n\n📋 로그:\n<code>{chr(10).join(logs)[:2500]}</code>"
+        if important:
+            message += f"\n\n📋 로그:\n<code>{chr(10).join(important[-30:])[:3000]}</code>"
         
         requests.post(
             f"https://api.telegram.org/bot{Config.TELEGRAM_BOT_TOKEN}/sendMessage",
-            json={"chat_id": Config.TELEGRAM_CHAT_ID,
-                  "text": f"{'✅' if success else '❌'} [Shorts]\n\n{message}",
-                  "parse_mode": "HTML"},
+            json={"chat_id": Config.TELEGRAM_CHAT_ID, "text": f"{'✅' if success else '❌'} [Shorts]\n\n{message}", "parse_mode": "HTML"},
             timeout=10)
     except Exception as e:
         print(f"[TELEGRAM] Error: {e}")
@@ -374,6 +369,61 @@ class LumaClient:
             log(f"[LUMA] Concat error: {e}")
         return False
 
+class ReplicateClient:
+    def __init__(self):
+        self.token = Config.REPLICATE_API_TOKEN
+
+    def generate(self, prompt: str, out: str, product: dict = None) -> bool:
+        if not self.token:
+            log("[REPLICATE] No token")
+            return False
+        
+        log("[REPLICATE] Starting...")
+        try:
+            import replicate
+            os.environ["REPLICATE_API_TOKEN"] = self.token
+            
+            # 여러 모델 시도
+            models = [
+                ("minimax/video-01", {"prompt": prompt[:500], "prompt_optimizer": True}),
+                ("wavymulder/luma-dream-machine", {"prompt": prompt[:500]}),
+            ]
+            
+            for model_name, params in models:
+                try:
+                    log(f"[REPLICATE] Trying {model_name}...")
+                    output = replicate.run(model_name, input=params)
+                    log(f"[REPLICATE] Output: {type(output)} - {str(output)[:100]}")
+                    
+                    if output:
+                        url = None
+                        if isinstance(output, str):
+                            url = output
+                        elif isinstance(output, list) and len(output) > 0:
+                            url = output[0]
+                        elif hasattr(output, '__iter__'):
+                            for item in output:
+                                url = str(item)
+                                break
+                        
+                        if url:
+                            log(f"[REPLICATE] URL: {url[:80]}...")
+                            if download_video(str(url), out, "REPLICATE"):
+                                return True
+                except Exception as e:
+                    log(f"[REPLICATE] {model_name} error: {str(e)[:100]}")
+                    if "402" in str(e) or "insufficient" in str(e).lower():
+                        log("[REPLICATE] Payment issue, stopping")
+                        return False
+                    continue
+                    
+        except ImportError:
+            log("[REPLICATE] SDK not installed! Run: pip install replicate")
+        except Exception as e:
+            log(f"[REPLICATE] Fatal error: {str(e)[:100]}")
+        
+        return False
+
 
 class StabilityClient:
     def __init__(self):
@@ -381,10 +431,12 @@ class StabilityClient:
 
     def generate(self, prompt: str, out: str, product: dict = None) -> bool:
         if not self.key:
+            log("[STABILITY] No API key")
             return False
         
         log("[STABILITY] Starting...")
         try:
+            # Step 1: 이미지 생성
             log("[STABILITY] Generating image...")
             img_r = requests.post(
                 "https://api.stability.ai/v2beta/stable-image/generate/core",
@@ -393,90 +445,112 @@ class StabilityClient:
                 data={"prompt": prompt[:500], "output_format": "png", "aspect_ratio": "9:16"},
                 timeout=120)
             
+            log(f"[STABILITY] Image response: {img_r.status_code}")
+            
             if img_r.status_code != 200:
-                log(f"[STABILITY] Image failed: {img_r.status_code}")
+                log(f"[STABILITY] Image failed: {img_r.text[:150]}")
                 return False
             
             img_path = "/tmp/stab_img.png"
             with open(img_path, 'wb') as f:
                 f.write(img_r.content)
+            img_size = len(img_r.content) // 1024
+            log(f"[STABILITY] Image saved ({img_size}KB)")
             
+            # Step 2: Image-to-Video
             log("[STABILITY] Creating video...")
             with open(img_path, 'rb') as f:
                 vid_r = requests.post(
                     "https://api.stability.ai/v2beta/image-to-video",
                     headers={"Authorization": f"Bearer {self.key}"},
-                    files={"image": ("img.png", f, "image/png")},
-                    data={"seed": 0, "cfg_scale": 2.5, "motion_bucket_id": 127},
+                    files={"image": ("image.png", f, "image/png")},
+                    data={"seed": 0, "cfg_scale": 1.8, "motion_bucket_id": 127},
                     timeout=120)
             
+            log(f"[STABILITY] Video response: {vid_r.status_code}")
+            
             if vid_r.status_code == 200:
-                gen_id = vid_r.json().get("id")
-                if gen_id:
-                    return self._wait(gen_id, out)
-            log(f"[STABILITY] Video failed: {vid_r.status_code}")
+                try:
+                    data = vid_r.json()
+                    gen_id = data.get("id")
+                    log(f"[STABILITY] Generation ID: {gen_id}")
+                    if gen_id:
+                        return self._wait_for_result(gen_id, out)
+                    else:
+                        log(f"[STABILITY] No ID in response: {data}")
+                except Exception as e:
+                    log(f"[STABILITY] JSON parse error: {e}")
+            else:
+                log(f"[STABILITY] Video API failed: {vid_r.text[:150]}")
+                
+        except requests.exceptions.Timeout:
+            log("[STABILITY] Request timeout")
         except Exception as e:
-            log(f"[STABILITY] Error: {e}")
+            log(f"[STABILITY] Error: {str(e)[:100]}")
+        
         return False
 
-    def _wait(self, gen_id: str, out: str) -> bool:
+    def _wait_for_result(self, gen_id: str, out: str) -> bool:
         start = time.time()
+        poll_count = 0
+        
         while time.time() - start < 600:
+            poll_count += 1
             try:
                 r = requests.get(
                     f"https://api.stability.ai/v2beta/image-to-video/result/{gen_id}",
                     headers={"Authorization": f"Bearer {self.key}", "Accept": "video/*"},
                     timeout=30)
+                
+                elapsed = int(time.time() - start)
+                log(f"[STABILITY] Poll #{poll_count}: {r.status_code} ({elapsed}s)")
+                
                 if r.status_code == 202:
-                    log(f"[STABILITY] Processing... ({int(time.time()-start)}s)")
+                    # 처리 중
+                    pass
+                    
                 elif r.status_code == 200:
-                    with open(out, 'wb') as f:
-                        f.write(r.content)
-                    size = Path(out).stat().st_size
-                    log(f"[STABILITY] Done! {size/1024/1024:.2f} MB")
-                    return size > 50000
+                    ct = r.headers.get("Content-Type", "")
+                    content_len = len(r.content)
+                    log(f"[STABILITY] Got 200, type={ct}, size={content_len}")
+                    
+                    if "video" in ct or content_len > 100000:
+                        with open(out, 'wb') as f:
+                            f.write(r.content)
+                        size = Path(out).stat().st_size
+                        log(f"[STABILITY] Done! {size/1024/1024:.2f} MB")
+                        return size > 50000
+                    
+                    # JSON 응답 체크
+                    try:
+                        data = r.json()
+                        log(f"[STABILITY] JSON response: {data}")
+                        url = data.get("video") or data.get("output") or data.get("url")
+                        if url:
+                            return download_video(url, out, "STABILITY")
+                    except:
+                        pass
+                    
+                elif r.status_code == 404:
+                    log(f"[STABILITY] Not ready yet ({elapsed}s)")
+                    
+                elif r.status_code == 500:
+                    log(f"[STABILITY] Server error, retrying...")
+                    
                 else:
-                    log(f"[STABILITY] Failed: {r.status_code}")
-                    return False
-            except:
-                pass
-            time.sleep(10)
-        return False
-
-
-class ReplicateClient:
-    def __init__(self):
-        self.token = Config.REPLICATE_API_TOKEN
-
-    def generate(self, prompt: str, out: str, product: dict = None) -> bool:
-        if not self.token:
-            return False
-        
-        log("[REPLICATE] Starting...")
-        try:
-            import replicate
-            os.environ["REPLICATE_API_TOKEN"] = self.token
-            
-            models = [
-                ("minimax/video-01", {"prompt": prompt[:500], "prompt_optimizer": True}),
-            ]
-            
-            for model_name, params in models:
-                try:
-                    log(f"[REPLICATE] {model_name}...")
-                    output = replicate.run(model_name, input=params)
-                    if output:
-                        url = output if isinstance(output, str) else (output[0] if isinstance(output, list) else None)
-                        if url and download_video(str(url), out, "REPLICATE"):
-                            return True
-                except Exception as e:
-                    log(f"[REPLICATE] {model_name}: {str(e)[:50]}")
-                    if "402" in str(e):
+                    log(f"[STABILITY] Unexpected: {r.status_code} - {r.text[:100]}")
+                    if r.status_code >= 400 and r.status_code < 500:
                         return False
-        except ImportError:
-            log("[REPLICATE] SDK not installed")
+                    
+            except requests.exceptions.Timeout:
+                log("[STABILITY] Poll timeout")
+            except Exception as e:
+                log(f"[STABILITY] Poll error: {e}")
+            
+            time.sleep(10)
+        
+        log("[STABILITY] Timeout after 10min")
         return False
-
 
 # ============================================================
 # Video Generator - 요일 기반 로테이션
