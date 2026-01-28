@@ -69,8 +69,14 @@ def log(msg: str) -> None:
 def send_telegram(message: str, success: bool = True, credits: dict = None) -> None:
     global _telegram_sent
     if _telegram_sent:
+        log("[TELEGRAM] Skip (already sent)")
         return
+    
+    log(f"[TELEGRAM] Token: {'✓' if Config.TELEGRAM_BOT_TOKEN else '✗'}")
+    log(f"[TELEGRAM] ChatID: {'✓' if Config.TELEGRAM_CHAT_ID else '✗'}")
+    
     if not Config.TELEGRAM_BOT_TOKEN or not Config.TELEGRAM_CHAT_ID:
+        log("[TELEGRAM] Missing credentials!")
         return
     
     try:
@@ -78,19 +84,27 @@ def send_telegram(message: str, success: bool = True, credits: dict = None) -> N
             message += f"\n\n💳 크레딧: {' | '.join([f'{k}: {v}' for k, v in credits.items()])}"
         
         important = [l for l in _log_buffer if "dreaming" not in l and "queued" not in l]
-        if important:
-            message += f"\n\n📋 로그:\n<code>{chr(10).join(important[-40:])[:3800]}</code>"
+        log_text = chr(10).join(important[-35:])[:3500]
+        message += f"\n\n📋 로그:\n<code>{log_text}</code>"
+        
+        full_msg = f"{'✅' if success else '❌'} [Shorts]\n\n{message}"
+        if len(full_msg) > 4096:
+            full_msg = full_msg[:4080] + "...</code>"
         
         r = requests.post(
             f"https://api.telegram.org/bot{Config.TELEGRAM_BOT_TOKEN}/sendMessage",
-            json={"chat_id": Config.TELEGRAM_CHAT_ID, "text": f"{'✅' if success else '❌'} [Shorts]\n\n{message}", "parse_mode": "HTML"},
-            timeout=15)
+            json={"chat_id": Config.TELEGRAM_CHAT_ID, "text": full_msg, "parse_mode": "HTML"},
+            timeout=15
+        )
         
+        log(f"[TELEGRAM] Response: {r.status_code}")
         if r.status_code == 200:
             _telegram_sent = True
+        else:
+            log(f"[TELEGRAM] Error: {r.text[:100]}")
+            
     except Exception as e:
-        log(f"[TELEGRAM] Error: {e}")
-
+        log(f"[TELEGRAM] Exception: {e}")
 
 def check_luma_credits() -> Optional[float]:
     if not Config.LUMA_API_KEY: return None
