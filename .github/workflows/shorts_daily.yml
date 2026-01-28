@@ -4,17 +4,17 @@ on:
   workflow_dispatch:
     inputs:
       category:
-        description: 'Topic category (auto = 오늘 주제)'
+        description: '주제 (비워두면 블로그 주제 자동 사용)'
         required: false
-        default: 'auto'
+        default: ''
   schedule:  
-    - cron: "30 22 * * *"
+    - cron: "35 22 * * *"  # 블로그보다 5분 늦게
 
 jobs:
   run-shorts:  
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v6. 0 pinned
+      - uses: actions/checkout@v4
 
       - name: Install deps
         run: |
@@ -22,31 +22,62 @@ jobs:
           pip install -r requirements.txt
           pip install requests PyJWT google-api-python-client google-auth-httplib2 google-auth-oauthlib runwayml replicate fal-client
 
+      # 블로그에서 저장한 주제 가져오기
+      - name: Download topic from blog
+        uses: dawidd6/action-download-artifact@v3
+        with:
+          workflow: deploy.yml
+          name: daily-topic
+          path: artifacts/
+          search_artifacts: true
+          if_no_artifact_found: ignore
+        continue-on-error: true
+
       - name: Determine topic
         id: topic
         run: |
-          INPUT="${{ github.event.inputs.category }}"
-          if [ -n "$INPUT" ] && [ "$INPUT" != "auto" ]; then
-            echo "category=$INPUT" >> $GITHUB_OUTPUT
-            echo "📌 Manual topic: $INPUT"
-          else
-            # 오늘 주제 자동 계산
-            TOPIC=$(python3 << 'EOF'
-          import sys
-          sys.path.insert(0, '.')
-          try:
-              from config.topics import get_today_topic
-              print(get_today_topic())
-          except Exception as e:
-              from datetime import datetime
-              topics = ["k-beauty", "fashion", "it-tech", "travel", "health", "book", "coffee", "music", "movie", "living"]
-              idx = datetime.now().timetuple().tm_yday % len(topics)
-              print(topics[idx])
-          EOF
-          )
-            echo "category=$TOPIC" >> $GITHUB_OUTPUT
-            echo "📅 Today's topic: $TOPIC"
+          echo "=== Topic Detection ==="
+          
+          # 1. 수동 입력 확인
+          INPUT_CAT="${{ github.event.inputs.category }}"
+          
+          if [[ -n "$INPUT_CAT" && "$INPUT_CAT" != "" ]]; then
+            FINAL_TOPIC="$INPUT_CAT"
+            echo "📌 Manual input: $FINAL_TOPIC"
+          
+          # 2. 블로그에서 저장한 주제 확인
+          elif [[ -f "artifacts/daily_topic.json" ]]; then
+            echo "📥 Found blog topic file"
+            cat artifacts/daily_topic.json
+            FINAL_TOPIC=$(python3 -c "import json; print(json.load(open('artifacts/daily_topic.json'))['topic'])" 2>/dev/null || echo "")
+            if [[ -n "$FINAL_TOPIC" && "$FINAL_TOPIC" != "" ]]; then
+              echo "📥 From blog: $FINAL_TOPIC"
+            else
+              FINAL_TOPIC=""
+            fi
           fi
+          
+          # 3. 둘 다 없으면 오늘 주제 계산
+          if [[ -z "$FINAL_TOPIC" || "$FINAL_TOPIC" == "" ]]; then
+            echo "📅 Calculating today's topic..."
+            FINAL_TOPIC=$(python3 << 'EOF'
+            import sys
+            sys.path.insert(0, '.')
+            try:
+                from config.topics import get_today_topic
+                print(get_today_topic())
+            except:
+                from datetime import datetime
+                topics = ["k-beauty", "fashion", "it-tech", "travel", "health", "book", "coffee", "music", "movie"]
+                print(topics[datetime.now().timetuple().tm_yday % len(topics)])
+            EOF
+                        )
+            echo "📅 Auto topic: $FINAL_TOPIC"
+          fi
+          
+          echo "category=$FINAL_TOPIC" >> $GITHUB_OUTPUT
+          echo ""
+          echo "✅ Final CATEGORY = $FINAL_TOPIC"
 
       - name: Run Shorts
         env:
@@ -75,7 +106,7 @@ jobs:
           echo "🎬 Running Shorts with CATEGORY=$CATEGORY"
           python3 -m shorts.run_daily 2>&1 | tee artifacts/build.log || true
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: shorts-output
@@ -83,4 +114,3 @@ jobs:
             out/
             artifacts/
           if-no-files-found: ignore
-          
