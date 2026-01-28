@@ -1170,6 +1170,152 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                             text_parts.append(review_text)
                     except Exception as e:
                         logger.debug(f"Personal reviews failed: {e}")
+
+                                        # ===== 추가 섹션들 (기존 코드 뒤, verdict 전에 삽입) =====
+                    
+                    # 11. 영화적 영향력
+                    influence_text = "\n\n🌟 Cinematic Impact & Legacy\n\n"
+                    if style_idx == 0:
+                        influence_text += f"'{title}' represents a significant moment in cinema history. "
+                        influence_text += f"The storytelling techniques and visual approaches used here have influenced countless filmmakers since.\n\n"
+                        influence_text += f"You can see echoes of this film's influence in many recent releases. "
+                        influence_text += f"That's the mark of truly groundbreaking cinema - it shapes the art form itself.\n\n"
+                        influence_text += f"Years from now, film students will study this movie as an example of exceptional filmmaking. "
+                        influence_text += f"Being able to experience it fresh is a privilege."
+                    elif style_idx == 1:
+                        influence_text += f"This film is one of those that defines what cinema can achieve. "
+                        influence_text += f"It captures something essential about the human experience and puts it on screen.\n\n"
+                        influence_text += f"The impact goes beyond just box office numbers or awards. "
+                        influence_text += f"It's about how this movie makes people think and feel.\n\n"
+                        influence_text += f"Cinema like this becomes part of our cultural conversation. "
+                        influence_text += f"That kind of relevance is rare and valuable."
+                    else:
+                        influence_text += f"Looking at '{title}' in context, it's clear this is an important film. "
+                        influence_text += f"It pushes the boundaries of storytelling while remaining deeply engaging.\n\n"
+                        influence_text += f"The creative choices made here are bold but never self-indulgent. "
+                        influence_text += f"That balance is incredibly difficult to achieve.\n\n"
+                        influence_text += f"This is the kind of film that expands what's possible in cinema. "
+                        influence_text += f"It opens doors for future filmmakers to explore new territory."
+                    text_parts.append(influence_text)
+                    
+                    # 12. 개인적 연결
+                    personal_text = "\n\n💭 Personal Connection\n\n"
+                    if style_idx == 0:
+                        personal_text += f"There's something deeply personal about how '{title}' connects with viewers. "
+                        personal_text += f"The themes it explores are universal yet feel intimate.\n\n"
+                        personal_text += f"I've found myself thinking about this film long after the credits rolled. "
+                        personal_text += f"Certain scenes stay with you. That's the power of great filmmaking.\n\n"
+                        personal_text += f"Whether you're looking for entertainment, emotional catharsis, or food for thought, "
+                        personal_text += f"this film delivers. It meets you where you are."
+                    elif style_idx == 1:
+                        personal_text += f"The first time I watched this movie, I knew it would become important to me. "
+                        personal_text += f"Some films just speak to you on a level that's hard to explain.\n\n"
+                        personal_text += f"I've recommended it to friends and family, and watching them experience it is almost as good as my first viewing. "
+                        personal_text += f"Great films are meant to be shared.\n\n"
+                        personal_text += f"This is one of those movies I'll remember exactly how I felt watching it for the first time."
+                    else:
+                        personal_text += f"Cinema has the power to create lasting memories, and '{title}' has already done that for me. "
+                        personal_text += f"It's become associated with specific feelings and reflections.\n\n"
+                        personal_text += f"The way this film made me feel is hard to articulate. "
+                        personal_text += f"It's thrilling and contemplative at the same time.\n\n"
+                        personal_text += f"I suspect it will become one of those films I revisit regularly, "
+                        personal_text += f"finding new things to appreciate each time."
+                    text_parts.append(personal_text)
+                    
+                    # 13. 시네마토그래피 상세
+                    cinema_text = "\n\n📸 Cinematography Deep Dive\n\n"
+                    if style_idx == 0:
+                        cinema_text += f"The cinematography in '{title}' deserves special attention. "
+                        cinema_text += f"Every frame is composed with purpose and beauty.\n\n"
+                        cinema_text += f"The use of light and shadow creates atmosphere that enhances every scene. "
+                        cinema_text += f"The camera movements are deliberate, drawing your eye exactly where it needs to be.\n\n"
+                        cinema_text += f"There are shots in this film that will stay with you. "
+                        cinema_text += f"The visual storytelling is masterful - sometimes a single image conveys more than pages of dialogue could."
+                    elif style_idx == 1:
+                        cinema_text += f"Let's talk about the visuals, because they're stunning. "
+                        cinema_text += f"The cinematographer has created something special here.\n\n"
+                        cinema_text += f"The color palette perfectly complements the emotional journey of the story. "
+                        cinema_text += f"Warm tones for hope, cool tones for tension - it's all carefully considered.\n\n"
+                        cinema_text += f"Some sequences are so beautifully shot they could hang in a gallery. "
+                        cinema_text += f"This is visual poetry."
+                    else:
+                        cinema_text += f"The visual language of '{title}' is sophisticated and effective. "
+                        cinema_text += f"Every shot serves the story while also being aesthetically striking.\n\n"
+                        cinema_text += f"The composition draws you into scenes and holds your attention. "
+                        cinema_text += f"There's a rhythm to the visuals that mirrors the narrative pacing.\n\n"
+                        cinema_text += f"If you appreciate cinematography as an art form, this film is a treat."
+                    text_parts.append(cinema_text)
+                    
+                    # 14. 사운드트랙 & 스코어
+                    score_text = "\n\n🎵 Soundtrack & Score\n\n"
+                    if style_idx == 0:
+                        score_text += f"The musical score of '{title}' perfectly complements the visuals. "
+                        score_text += f"It enhances emotional moments without ever becoming overbearing.\n\n"
+                        score_text += f"There are themes that recur throughout the film, building familiarity and emotional resonance. "
+                        score_text += f"The composer understands exactly when to be present and when to step back.\n\n"
+                        score_text += f"I've found myself seeking out the soundtrack separately - it's that good."
+                    elif style_idx == 1:
+                        score_text += f"The music in this film is incredible. "
+                        score_text += f"It elevates already strong scenes into unforgettable moments.\n\n"
+                        score_text += f"The score creates atmosphere and builds tension expertly. "
+                        score_text += f"When a powerful scene is paired with perfect music, the impact multiplies.\n\n"
+                        score_text += f"The soundtrack deserves its own appreciation beyond the film."
+                    else:
+                        score_text += f"Sound design and music play crucial roles in '{title}'. "
+                        score_text += f"The audio experience is as carefully crafted as the visuals.\n\n"
+                        score_text += f"The score moves between subtle and powerful as the story demands. "
+                        score_text += f"It guides your emotional response without manipulating you.\n\n"
+                        score_text += f"Good headphones or a quality sound system will enhance your viewing experience significantly."
+                    text_parts.append(score_text)
+                    
+                    # 15. 재시청 가치
+                    rewatch_text = "\n\n🔄 Rewatch Value\n\n"
+                    if style_idx == 0:
+                        rewatch_text += f"'{title}' is absolutely worth watching more than once. "
+                        rewatch_text += f"There are details and nuances you'll catch on subsequent viewings.\n\n"
+                        rewatch_text += f"The first watch gives you the story. The second watch reveals the craft. "
+                        rewatch_text += f"Each viewing offers something new.\n\n"
+                        rewatch_text += f"I've already watched it multiple times and I'm not done finding new things to appreciate."
+                    elif style_idx == 1:
+                        rewatch_text += f"This is definitely a film that rewards repeat viewings. "
+                        rewatch_text += f"Knowing how things unfold changes how you see earlier scenes.\n\n"
+                        rewatch_text += f"There's foreshadowing and subtle details that only become apparent once you know the full story. "
+                        rewatch_text += f"It's a different experience the second time around.\n\n"
+                        rewatch_text += f"I plan to watch it again soon with friends who haven't seen it yet."
+                    else:
+                        rewatch_text += f"'{title}' has high rewatch value - maybe even higher than most films in its genre. "
+                        rewatch_text += f"The layers reveal themselves gradually.\n\n"
+                        rewatch_text += f"First viewing: entertainment. Second viewing: appreciation. Third viewing: deeper understanding. "
+                        rewatch_text += f"That's rare and valuable.\n\n"
+                        rewatch_text += f"Add it to your collection - you'll want to revisit it."
+                    text_parts.append(rewatch_text)
+                    
+                    # 16. 추천 대상
+                    recommend_text = "\n\n👥 Who Should Watch This\n\n"
+                    if style_idx == 0:
+                        recommend_text += f"'{title}' will appeal to a wide range of viewers:\n\n"
+                        recommend_text += f"• Fans of {genres.split(',')[0].strip() if genres else 'great cinema'} - this is essential viewing\n"
+                        recommend_text += f"• Anyone who appreciates strong storytelling\n"
+                        recommend_text += f"• Viewers looking for substance with their entertainment\n"
+                        recommend_text += f"• Film students and enthusiasts studying the craft\n\n"
+                        recommend_text += f"Basically, if you love movies, this one's for you."
+                    elif style_idx == 1:
+                        recommend_text += f"Who should watch '{title}'? Honestly, most people:\n\n"
+                        recommend_text += f"• People who love being emotionally invested in stories\n"
+                        recommend_text += f"• Anyone tired of predictable, formulaic films\n"
+                        recommend_text += f"• Viewers who want something to think about afterward\n"
+                        recommend_text += f"• Those who appreciate beautiful cinematography\n\n"
+                        recommend_text += f"If any of these describe you, you'll enjoy this."
+                    else:
+                        recommend_text += f"'{title}' is perfect for:\n\n"
+                        recommend_text += f"• Movie night with friends who appreciate quality\n"
+                        recommend_text += f"• Solo viewing when you want to be fully immersed\n"
+                        recommend_text += f"• Date night if you both like discussing films afterward\n"
+                        recommend_text += f"• Family viewing (depending on content ratings)\n\n"
+                        recommend_text += f"It's versatile enough to work in many contexts."
+                    text_parts.append(recommend_text)
+                    
+                    # 이제 verdict 추가
                     
                     # 12. 트레일러
                     if trailer_url:
@@ -1495,6 +1641,128 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                         if artist:
                             similar_text += f"{artist}'s discography is a treasure trove waiting to be explored."
                     text_parts.append(similar_text)
+
+                    # ===== 추가 섹션들 (기존 코드 뒤, verdict 전에 삽입) =====
+                    
+                    # 11. 음악적 영향력
+                    influence_text = "\n\n🌟 Musical Impact & Legacy\n\n"
+                    if style_idx == 0:
+                        influence_text += f"'{song_title}' represents more than just a great song - it's a statement about where music is heading. "
+                        influence_text += f"The production techniques and songwriting approaches used here are influencing other artists.\n\n"
+                        influence_text += f"You can already hear echoes of this track's influence in recent releases from other artists. "
+                        influence_text += f"That's the mark of truly innovative music - it shapes the landscape around it.\n\n"
+                        influence_text += f"Years from now, we'll look back at tracks like this as defining moments in music history. "
+                        influence_text += f"Being able to experience it in real-time is something special."
+                    elif style_idx == 1:
+                        influence_text += f"This track is one of those that defines a moment in music. "
+                        influence_text += f"It captures something in the cultural zeitgeist and puts it into sound.\n\n"
+                        influence_text += f"The impact goes beyond just chart positions or streaming numbers. "
+                        influence_text += f"It's about how this song makes people feel and the memories it creates.\n\n"
+                        influence_text += f"Music like this becomes the soundtrack to people's lives. "
+                        influence_text += f"That kind of cultural relevance is rare and valuable."
+                    else:
+                        influence_text += f"Looking at '{song_title}' in context, it's clear this is an important release. "
+                        influence_text += f"It pushes boundaries while remaining accessible.\n\n"
+                        influence_text += f"The artistic choices made here are bold but never alienating. "
+                        influence_text += f"That balance is incredibly difficult to achieve, and it's done masterfully.\n\n"
+                        influence_text += f"This is the kind of track that expands what's possible in music. "
+                        influence_text += f"It opens doors for future artists to explore new territory."
+                    text_parts.append(influence_text)
+                    
+                    # 12. 개인적 연결
+                    personal_text = "\n\n💭 Personal Connection\n\n"
+                    if style_idx == 0:
+                        personal_text += f"There's something deeply personal about how '{song_title}' connects with listeners. "
+                        personal_text += f"The themes and emotions it explores are universal yet feel intimate.\n\n"
+                        personal_text += f"I've found myself returning to this track during different moments in my life, "
+                        personal_text += f"and it hits differently each time. That's the beauty of great music - it grows with you.\n\n"
+                        personal_text += f"Whether you're celebrating, reflecting, or just need something to lift your spirits, "
+                        personal_text += f"this track delivers. It meets you where you are emotionally."
+                    elif style_idx == 1:
+                        personal_text += f"The first time I heard this song, I knew it would become important to me. "
+                        personal_text += f"Some music just speaks to you on a level that's hard to explain.\n\n"
+                        personal_text += f"I've shared it with friends and family, and watching them discover it is almost as good as hearing it myself. "
+                        personal_text += f"Good music is meant to be shared.\n\n"
+                        personal_text += f"This is one of those tracks I'll remember exactly where I was when I first heard it. "
+                        personal_text += f"It marks a moment in time."
+                    else:
+                        personal_text += f"Music has the power to create lasting memories, and '{song_title}' has already done that for me. "
+                        personal_text += f"It's become associated with specific moments and feelings.\n\n"
+                        personal_text += f"The way this track makes me feel is hard to put into words. "
+                        personal_text += f"It's energizing and calming at the same time, if that makes sense.\n\n"
+                        personal_text += f"I suspect it will become one of those songs I never skip, no matter how many times it comes up on shuffle. "
+                        personal_text += f"It's earned a permanent place in my rotation."
+                    text_parts.append(personal_text)
+                    
+                    # 13. 뮤직비디오 & 비주얼
+                    visual_text = "\n\n🎥 Visuals & Music Video\n\n"
+                    if style_idx == 0:
+                        visual_text += f"The visual presentation of '{song_title}' complements the music perfectly. "
+                        visual_text += f"Whether it's the official video or just the album artwork, the aesthetic choices enhance the listening experience.\n\n"
+                        visual_text += f"The imagery associated with this track adds another layer to appreciate. "
+                        visual_text += f"It's clear that the visual identity was carefully considered as part of the overall artistic vision.\n\n"
+                        visual_text += f"If you haven't watched the video yet, I highly recommend it. "
+                        visual_text += f"It adds context and depth that enriches the music."
+                    elif style_idx == 1:
+                        visual_text += f"The visual elements surrounding '{song_title}' are worth discussing. "
+                        visual_text += f"The artistic direction perfectly captures the mood and energy of the track.\n\n"
+                        visual_text += f"Modern music is a multi-sensory experience, and this release understands that. "
+                        visual_text += f"Every visual touchpoint feels intentional and connected to the sound.\n\n"
+                        visual_text += f"The attention to aesthetic detail shows a commitment to the complete artistic package."
+                    else:
+                        visual_text += f"Beyond just the audio, '{song_title}' presents a complete visual experience. "
+                        visual_text += f"The imagery and visual identity are extensions of the music itself.\n\n"
+                        visual_text += f"This holistic approach to releasing music is becoming more important, "
+                        visual_text += f"and it's executed beautifully here.\n\n"
+                        visual_text += f"The visuals don't distract from the music - they enhance it."
+                    text_parts.append(visual_text)
+                    
+                    # 14. 라이브 퍼포먼스
+                    live_text = "\n\n🎤 Live Performance Potential\n\n"
+                    if style_idx == 0:
+                        live_text += f"I can only imagine how '{song_title}' translates to a live setting. "
+                        live_text += f"The energy of this track would be incredible in a concert environment.\n\n"
+                        live_text += f"The song structure lends itself perfectly to live performance, with moments for crowd participation "
+                        live_text += f"and sections that would create amazing shared experiences.\n\n"
+                        live_text += f"If you ever get the chance to see this performed live, don't miss it."
+                    elif style_idx == 1:
+                        live_text += f"This is the kind of song that would absolutely kill at a live show. "
+                        live_text += f"The dynamics and energy are perfect for connecting with a live audience.\n\n"
+                        live_text += f"I'm adding this to my list of tracks I need to experience live someday. "
+                        live_text += f"The studio version is great, but live would be transcendent."
+                    else:
+                        live_text += f"Live music hits different, and '{song_title}' has all the ingredients for an amazing live moment. "
+                        live_text += f"The build-ups, the drops, the hooks - all perfect for a live setting.\n\n"
+                        live_text += f"Hopefully there will be opportunities to experience this track with a crowd of people who love it as much as I do."
+                    text_parts.append(live_text)
+                    
+                    # 15. 플레이리스트 추천
+                    playlist_text = "\n\n📋 Playlist Recommendations\n\n"
+                    if style_idx == 0:
+                        playlist_text += f"'{song_title}' fits perfectly into so many different playlist contexts. "
+                        playlist_text += f"Here are some situations where it shines:\n\n"
+                        playlist_text += f"• Morning motivation - start your day with energy\n"
+                        playlist_text += f"• Workout sessions - keep your intensity up\n"
+                        playlist_text += f"• Creative work - find your flow state\n"
+                        playlist_text += f"• Evening wind-down - transition into relaxation\n\n"
+                        playlist_text += f"The versatility of this track makes it a playlist essential."
+                    elif style_idx == 1:
+                        playlist_text += f"I've added '{song_title}' to multiple playlists because it works in so many contexts:\n\n"
+                        playlist_text += f"• Commute playlist - makes travel enjoyable\n"
+                        playlist_text += f"• Focus playlist - helps concentration\n"
+                        playlist_text += f"• Party playlist - brings the energy\n"
+                        playlist_text += f"• Chill playlist - surprisingly works here too\n\n"
+                        playlist_text += f"That's the sign of a truly great track - it adapts to your mood."
+                    else:
+                        playlist_text += f"If you're building playlists, '{song_title}' deserves a spot in several:\n\n"
+                        playlist_text += f"• Discover weekly alternatives - new music that hits\n"
+                        playlist_text += f"• Mood boosters - instant happiness\n"
+                        playlist_text += f"• Late night vibes - perfect atmosphere\n"
+                        playlist_text += f"• All-time favorites - where it belongs\n\n"
+                        playlist_text += f"Trust me, this one earns its place."
+                    text_parts.append(playlist_text)
+                    
+                    # 이제 verdict 추가
                     
                     # 10. 최종 평가 (확장)
                     verdict = f"\n\n🎯 Final Verdict\n\n"
