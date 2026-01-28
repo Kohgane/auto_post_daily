@@ -22,8 +22,13 @@ def log(msg: str) -> None:
 def get_log_buffer() -> list:
     return _log_buffer
 
-
 def get_blog_topic() -> str:
+    # 환경변수 CATEGORY가 있으면 우선 사용
+    category = os.getenv("CATEGORY", "").strip()
+    if category and category != "auto":
+        log(f"[TOPIC] Using CATEGORY env: {category}")
+        return category
+    
     try:
         from config.topics import get_today_topic
         topic = get_today_topic()
@@ -34,7 +39,6 @@ def get_blog_topic() -> str:
         topics = ["k-beauty", "fashion", "it-tech", "travel", "health", "book", "coffee", "music"]
         idx = datetime.now().timetuple().tm_yday % len(topics)
         return topics[idx]
-
 
 def load_crawl_data() -> dict:
     crawl_paths = [
