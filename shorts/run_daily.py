@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Daily Shorts Pipeline v3.9
-- Fal.ai 추가
-- HuggingFace 추가 (HUGGINGFACE_API_TOKEN)
-- Pollo 추가 (POLLO_API_KEY)
-- 더 많은 Failover
+Daily Shorts Pipeline v4.0
+- 영상 길이 15초로 증가
+- 스토리텔링 프롬프트 강화
+- 3개 씬 연결
 """
 
 import os
@@ -44,17 +43,68 @@ class Config:
     ARTIFACTS_DIR = Path("artifacts")
 
 
-STYLE_PRESETS = {
-    "music": {"scenes": ["Premium headphones neon", "Person headphones bliss", "Headphones artistic"]},
-    "movie": {"scenes": ["Streaming device TV glow", "Remote screen cinema", "Movie night cozy"]},
-    "health": {"scenes": ["Fitness band wrist gym", "Workout tracking sweat", "Stats check smile"]},
-    "fitness": {"scenes": ["Fitness tracker athlete", "Running with device", "Post-workout satisfied"]},
-    "travel": {"scenes": ["Luggage airport sunrise", "Traveler scenic vista", "Adventure gear"]},
-    "coffee": {"scenes": ["Pour over steam rising", "Coffee dripping golden", "Morning sip window"]},
-    "book": {"scenes": ["Book cozy blanket tea", "Pages turning soft light", "Reading nook lamp"]},
-    "k-beauty": {"scenes": ["Serum bottle glow drop", "Skincare routine mirror", "Glass skin result"]},
-    "fashion": {"scenes": ["Bag elegant pedestal", "Styling outfit mirror", "Street style walk"]},
-    "default": {"scenes": ["Product reveal premium", "Hands using product", "Beauty shot bokeh"]},
+# 주제별 3-Act 스토리 구조
+STORY_TEMPLATES = {
+    "k-beauty": {
+        "act1": "Close-up of woman's tired face in morning light, looking in bathroom mirror, touching dry skin with concern",
+        "act2": "Hands opening elegant serum bottle, golden liquid dropping onto fingertips, gentle application on face with satisfied smile",
+        "act3": "Same woman now with glowing dewy skin, confident smile, touching radiant cheek, soft golden hour lighting",
+        "emotion": "transformation, self-care ritual, confidence"
+    },
+    "music": {
+        "act1": "Person in busy noisy city street, stressed expression, covering ears from chaos",
+        "act2": "Putting on premium headphones, eyes closing, expression changing to peace as music fills",
+        "act3": "Lost in music, subtle smile, world fading away, pure audio bliss, cinematic slow motion",
+        "emotion": "escape, immersion, pure joy"
+    },
+    "movie": {
+        "act1": "Empty living room, TV off, person looking bored on couch scrolling phone",
+        "act2": "Plugging in streaming device, TV lighting up with content, remote in hand excitement",
+        "act3": "Cozy movie night setup, popcorn, blanket, person fully immersed watching epic scene on screen",
+        "emotion": "entertainment, cozy, cinematic experience"
+    },
+    "coffee": {
+        "act1": "Early morning, person waking up groggy, yawning, reaching for something",
+        "act2": "Hands carefully pouring hot water over coffee grounds, steam rising beautifully, dripping into cup",
+        "act3": "First sip of fresh coffee, eyes closing in pleasure, morning sunlight, ready for the day",
+        "emotion": "morning ritual, awakening, simple pleasure"
+    },
+    "fitness": {
+        "act1": "Person preparing for workout, putting on fitness band, checking wrist display",
+        "act2": "Intense workout montage, sweat glistening, tracker showing heart rate and calories",
+        "act3": "Post-workout satisfaction, checking stats on band, accomplished smile, healthy glow",
+        "emotion": "determination, progress, achievement"
+    },
+    "health": {
+        "act1": "Person waking up, checking fitness tracker, reviewing sleep data",
+        "act2": "Throughout day activities with tracker, walking, exercising, hydrating",
+        "act3": "Evening review of daily stats, satisfied with progress, healthy lifestyle achieved",
+        "emotion": "wellness, mindfulness, healthy living"
+    },
+    "travel": {
+        "act1": "Packing suitcase, excitement visible, passport and tickets ready",
+        "act2": "Airport scene, rolling carry-on luggage confidently through terminal",
+        "act3": "Arriving at beautiful destination, luggage by scenic view, adventure begins",
+        "emotion": "wanderlust, freedom, adventure"
+    },
+    "book": {
+        "act1": "Person in busy stressful environment, looking overwhelmed",
+        "act2": "Finding quiet corner, opening book, world starting to fade away",
+        "act3": "Completely absorbed in reading, cozy blanket, warm tea, peaceful escape",
+        "emotion": "escape, imagination, peace"
+    },
+    "fashion": {
+        "act1": "Person looking at outfit options, uncertain expression",
+        "act2": "Choosing the perfect bag, styling the outfit, checking mirror",
+        "act3": "Confident walk down street, bag completing the look, heads turning",
+        "emotion": "style, confidence, self-expression"
+    },
+    "default": {
+        "act1": "Person discovering the product, curious expression, examining it",
+        "act2": "Using the product for the first time, experiencing its features",
+        "act3": "Satisfied with the product, genuine smile, improved life moment",
+        "emotion": "discovery, satisfaction, improvement"
+    }
 }
 
 _log_buffer = []
@@ -70,30 +120,21 @@ def send_telegram(message: str, success: bool = True, credits: dict = None) -> N
     global _telegram_sent
     if _telegram_sent:
         return
-    
     if not Config.TELEGRAM_BOT_TOKEN or not Config.TELEGRAM_CHAT_ID:
-        log("[TELEGRAM] Missing credentials")
         return
     
     try:
         if credits:
             message += f"\n\n💳 크레딧: {' | '.join([f'{k}: {v}' for k, v in credits.items()])}"
         
-        # 로그 수집 (특수문자 이스케이프)
         important = [l for l in _log_buffer if "dreaming" not in l and "queued" not in l]
         log_text = chr(10).join(important[-35:])[:3500]
-        # HTML 특수문자 이스케이프
         log_text = log_text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-        
         message += f"\n\n📋 로그:\n<code>{log_text}</code>"
         
         full_msg = f"{'✅' if success else '❌'} [Shorts]\n\n{message}"
-        
-        # 길이 제한
         if len(full_msg) > 4096:
             full_msg = full_msg[:4080] + "...</code>"
-        
-        log(f"[TELEGRAM] Sending ({len(full_msg)} chars)...")
         
         r = requests.post(
             f"https://api.telegram.org/bot{Config.TELEGRAM_BOT_TOKEN}/sendMessage",
@@ -103,12 +144,9 @@ def send_telegram(message: str, success: bool = True, credits: dict = None) -> N
         
         if r.status_code == 200:
             _telegram_sent = True
-            log("[TELEGRAM] ✓ Sent")
-        else:
-            log(f"[TELEGRAM] ✗ {r.status_code}: {r.text[:80]}")
-            
     except Exception as e:
-        log(f"[TELEGRAM] ✗ {e}")
+        log(f"[TELEGRAM] Error: {e}")
+
 
 def check_luma_credits() -> Optional[float]:
     if not Config.LUMA_API_KEY: return None
@@ -205,9 +243,14 @@ def save_video_direct(data: bytes, path: str, svc: str) -> bool:
         return False
 
 
-def get_style_preset(topic: str) -> dict:
-    tk = topic.lower().replace(" ", "-")
-    return STYLE_PRESETS.get(tk, STYLE_PRESETS["default"])
+def get_story_template(topic: str) -> dict:
+    tk = topic.lower().replace(" ", "-").replace("_", "-")
+    if tk in STORY_TEMPLATES:
+        return STORY_TEMPLATES[tk]
+    for key in STORY_TEMPLATES:
+        if key in tk or tk in key:
+            return STORY_TEMPLATES[key]
+    return STORY_TEMPLATES["default"]
 
 
 # ============================================================
@@ -215,373 +258,174 @@ def get_style_preset(topic: str) -> dict:
 # ============================================================
 
 class PolloClient:
-    """Pollo AI - Video Generation (Pollo 2.0)"""
     def __init__(self):
         self.key = Config.POLLO_API_KEY
         self.base_url = "https://pollo.ai/api/platform"
 
     def generate(self, prompt: str, out: str, product: dict = None) -> bool:
         if not self.key:
-            log("[POLLO] No API key")
             return False
         
         log("[POLLO] Starting...")
-        
         try:
-            # Pollo 2.0 Text-to-Video
-            log("[POLLO] Creating video (Pollo 2.0)...")
-            
             r = requests.post(
                 f"{self.base_url}/generation/pollo/pollo-v2-0",
-                headers={
-                    "x-api-key": self.key,
-                    "Content-Type": "application/json"
-                },
-                json={
-                    "input": {
-                        "prompt": prompt[:500],
-                        "seed": 42,
-                        "generateAudio": False,
-                        "length": 5,
-                        "resolution": "720p"
-                    }
-                },
+                headers={"x-api-key": self.key, "Content-Type": "application/json"},
+                json={"input": {"prompt": prompt[:500], "seed": 42, "generateAudio": False, "length": 10, "resolution": "720p"}},
                 timeout=60
             )
             
             log(f"[POLLO] Response: {r.status_code}")
-            
             if r.status_code == 200:
                 data = r.json()
                 task_id = data.get("taskId")
-                status = data.get("status")
-                
-                log(f"[POLLO] Task: {task_id}, Status: {status}")
-                
                 if task_id:
                     return self._wait(task_id, out)
             else:
                 log(f"[POLLO] Error: {r.text[:100]}")
-                
         except Exception as e:
             log(f"[POLLO] Error: {e}")
-        
         return False
 
     def _wait(self, task_id: str, out: str) -> bool:
         start = time.time()
-        
         while time.time() - start < 600:
             try:
-                # Task 상태 확인
-                r = requests.get(
-                    f"{self.base_url}/task/{task_id}",
-                    headers={"x-api-key": self.key},
-                    timeout=30
-                )
-                
-                elapsed = int(time.time() - start)
-                
+                r = requests.get(f"{self.base_url}/task/{task_id}", headers={"x-api-key": self.key}, timeout=30)
                 if r.status_code == 200:
                     data = r.json()
                     status = data.get("status", "").lower()
-                    
-                    log(f"[POLLO] {status} ({elapsed}s)")
-                    
-                    if status in ["completed", "success", "done", "finished"]:
-                        # 비디오 URL 찾기
-                        video_url = (
-                            data.get("output", {}).get("video") or
-                            data.get("output", {}).get("url") or
-                            data.get("video_url") or
-                            data.get("videoUrl") or
-                            data.get("url")
-                        )
-                        
-                        if video_url:
-                            log(f"[POLLO] URL: {video_url[:50]}...")
-                            return download_video(video_url, out, "POLLO")
-                        else:
-                            log(f"[POLLO] No URL in: {data}")
-                            
+                    log(f"[POLLO] {status} ({int(time.time()-start)}s)")
+                    if status in ["completed", "success", "done"]:
+                        url = data.get("output", {}).get("video") or data.get("video_url")
+                        if url: return download_video(url, out, "POLLO")
                     elif status in ["failed", "error"]:
-                        log(f"[POLLO] Failed: {data.get('error', 'Unknown')}")
                         return False
-                        
-                    elif status in ["waiting", "processing", "pending", "running"]:
-                        pass  # 계속 대기
-                        
-                else:
-                    log(f"[POLLO] Poll error: {r.status_code}")
-                        
-            except Exception as e:
-                log(f"[POLLO] Poll error: {e}")
-            
+            except: pass
             time.sleep(10)
-        
-        log("[POLLO] Timeout")
         return False
 
-class FalClient:
-    """Fal.ai - 빠르고 다양한 모델"""
+
+class ReplicateClient:
     def __init__(self):
-        self.key = Config.FAL_KEY
+        self.token = Config.REPLICATE_API_TOKEN
 
     def generate(self, prompt: str, out: str, product: dict = None) -> bool:
-        if not self.key:
-            log("[FAL] No API key")
+        if not self.token:
             return False
         
-        log("[FAL] Starting...")
-        
+        log("[REPLICATE] Starting...")
         try:
-            import fal_client
-            os.environ["FAL_KEY"] = self.key
+            import replicate
+            os.environ["REPLICATE_API_TOKEN"] = self.token
             
-            models = [
-                "fal-ai/minimax-video",
-                "fal-ai/hunyuan-video", 
-                "fal-ai/luma-dream-machine",
-                "fal-ai/kling-video/v1/standard/text-to-video",
+            # 3개 클립 생성 후 합치기
+            topic = product.get("blog_topic", "default") if product else "default"
+            story = get_story_template(topic)
+            visual = product.get("visual", "") if product else ""
+            name = product.get("product_name", "product") if product else "product"
+            
+            clips = []
+            acts = [
+                ("Act 1", story["act1"]),
+                ("Act 2", story["act2"]),
+                ("Act 3", story["act3"]),
             ]
             
-            for model in models:
+            for act_name, act_desc in acts:
+                clip_path = f"/tmp/rep_clip_{len(clips)}.mp4"
+                
+                # 스토리 프롬프트 생성
+                story_prompt = f"{act_desc}. Product featured: {name}. {visual[:100]}. Cinematic, emotional, NO TEXT NO LOGOS."
+                
+                log(f"[REPLICATE] {act_name}...")
+                
                 try:
-                    log(f"[FAL] {model}...")
-                    
-                    result = fal_client.subscribe(
-                        model,
-                        arguments={"prompt": prompt[:500]},
-                        with_logs=False,
+                    output = replicate.run(
+                        "minimax/video-01",
+                        input={"prompt": story_prompt[:500], "prompt_optimizer": True}
                     )
                     
-                    video_url = None
-                    if isinstance(result, dict):
-                        video_url = (result.get("video", {}).get("url") if isinstance(result.get("video"), dict) else result.get("video")) or result.get("video_url") or result.get("url")
-                    
-                    if video_url:
-                        log(f"[FAL] URL: {video_url[:50]}...")
-                        if download_video(video_url, out, "FAL"):
-                            return True
-                        
+                    if hasattr(output, 'read'):
+                        data = output.read()
+                        if save_video_direct(data, clip_path, "REPLICATE"):
+                            clips.append(clip_path)
+                    elif isinstance(output, str) and output.startswith('http'):
+                        if download_video(output, clip_path, "REPLICATE"):
+                            clips.append(clip_path)
+                            
                 except Exception as e:
-                    log(f"[FAL] {model}: {str(e)[:60]}")
-                    if "402" in str(e) or "insufficient" in str(e).lower():
-                        return False
-                    continue
-                    
+                    log(f"[REPLICATE] {act_name} error: {str(e)[:50]}")
+                    if "402" in str(e):
+                        break
+            
+            # 클립 합치기
+            if len(clips) >= 2:
+                return self._concat(clips, out)
+            elif len(clips) == 1:
+                # 1개만 성공해도 사용
+                import shutil
+                shutil.copy(clips[0], out)
+                log(f"[REPLICATE] Using single clip")
+                return True
+                
         except ImportError:
-            log("[FAL] SDK not installed!")
+            log("[REPLICATE] SDK not installed!")
         except Exception as e:
-            log(f"[FAL] Error: {e}")
-        
+            log(f"[REPLICATE] Error: {e}")
+        return False
+
+    def _concat(self, clips: list, out: str) -> bool:
+        try:
+            log(f"[REPLICATE] Concat {len(clips)} clips...")
+            with open("/tmp/concat.txt", "w") as f:
+                for c in clips:
+                    f.write(f"file '{c}'\n")
+            r = subprocess.run(
+                ["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", "/tmp/concat.txt", "-c", "copy", out],
+                capture_output=True, timeout=120
+            )
+            if r.returncode == 0 and Path(out).exists():
+                size = Path(out).stat().st_size
+                log(f"[REPLICATE] Done! {size/1024/1024:.2f} MB ({len(clips)} clips)")
+                return size > 50000
+        except Exception as e:
+            log(f"[REPLICATE] Concat error: {e}")
         return False
 
 
 class HuggingFaceClient:
-    """HuggingFace Inference API"""
     def __init__(self):
         self.token = Config.HUGGINGFACE_API_TOKEN
         self.model = Config.HUGGINGFACE_MODEL
 
     def generate(self, prompt: str, out: str, product: dict = None) -> bool:
         if not self.token:
-            log("[HF] No token")
             return False
         
         log("[HF] Starting...")
-        
-        models = [
-            self.model,  # 환경변수 모델 우선
-            "ali-vilab/text-to-video-ms-1.7b",
-            "damo-vilab/text-to-video-ms-1.7b",
-            "cerspense/zeroscope_v2_576w",
-        ]
-        # 중복 제거
-        models = list(dict.fromkeys(models))
-        
         headers = {"Authorization": f"Bearer {self.token}"}
+        
+        models = [self.model, "ali-vilab/text-to-video-ms-1.7b", "cerspense/zeroscope_v2_576w"]
+        models = list(dict.fromkeys(models))
         
         for model in models:
             try:
                 log(f"[HF] {model}...")
-                
-                r = requests.post(
-                    f"https://api-inference.huggingface.co/models/{model}",
-                    headers=headers,
-                    json={"inputs": prompt[:200]},
-                    timeout=300
-                )
-                
-                log(f"[HF] Response: {r.status_code}")
-                
-                if r.status_code == 200:
-                    ct = r.headers.get("Content-Type", "")
-                    if "video" in ct or len(r.content) > 100000:
-                        if save_video_direct(r.content, out, "HF"):
-                            return True
-                    try:
-                        data = r.json()
-                        if isinstance(data, list) and len(data) > 0:
-                            url = data[0].get("url") or data[0].get("generated_video")
-                            if url and download_video(url, out, "HF"):
-                                return True
-                    except: pass
-                elif r.status_code == 503:
-                    log("[HF] Model loading...")
-                else:
-                    log(f"[HF] Error: {r.text[:60]}")
-                    
-            except Exception as e:
-                log(f"[HF] {model}: {str(e)[:50]}")
-        
-        return False
-
-
-class ReplicateClient:
-    """Replicate - 다중 모델"""
-    def __init__(self):
-        self.token = Config.REPLICATE_API_TOKEN
-
-    def generate(self, prompt: str, out: str, product: dict = None) -> bool:
-        if not self.token:
-            log("[REPLICATE] No token")
-            return False
-        
-        log("[REPLICATE] Starting...")
-        
-        try:
-            import replicate
-            os.environ["REPLICATE_API_TOKEN"] = self.token
-            
-            models = [
-                ("minimax/video-01", {"prompt": prompt[:500], "prompt_optimizer": True}),
-                ("minimax/video-01-live", {"prompt": prompt[:500]}),
-                ("luma/ray", {"prompt": prompt[:500], "aspect_ratio": "9:16"}),
-                ("genmo/mochi-1-preview", {"prompt": prompt[:500]}),
-                ("lightricks/ltx-video", {"prompt": prompt[:500]}),
-                ("tencent/hunyuan-video", {"prompt": prompt[:500], "width": 544, "height": 960}),
-            ]
-            
-            for model_name, params in models:
-                try:
-                    log(f"[REPLICATE] {model_name}...")
-                    output = replicate.run(model_name, input=params)
-                    
-                    if hasattr(output, 'read'):
-                        log("[REPLICATE] Reading FileOutput...")
-                        data = output.read()
-                        if save_video_direct(data, out, "REPLICATE"):
-                            return True
-                    elif hasattr(output, 'url'):
-                        if download_video(output.url, out, "REPLICATE"):
-                            return True
-                    elif isinstance(output, str) and output.startswith('http'):
-                        if download_video(output, out, "REPLICATE"):
-                            return True
-                    elif isinstance(output, list) and len(output) > 0:
-                        item = output[0]
-                        if hasattr(item, 'read'):
-                            if save_video_direct(item.read(), out, "REPLICATE"):
-                                return True
-                        elif isinstance(item, str) and item.startswith('http'):
-                            if download_video(item, out, "REPLICATE"):
-                                return True
-                    elif hasattr(output, '__iter__'):
-                        for item in output:
-                            if hasattr(item, 'read'):
-                                if save_video_direct(item.read(), out, "REPLICATE"):
-                                    return True
-                            break
-                            
-                except Exception as e:
-                    err = str(e)
-                    log(f"[REPLICATE] {model_name}: {err[:50]}")
-                    if "402" in err or "payment" in err.lower():
-                        return False
-                    continue
-                    
-        except ImportError:
-            log("[REPLICATE] SDK not installed!")
-        
-        return False
-
-
-class StabilityClient:
-    """Stability AI"""
-    def __init__(self):
-        self.key = Config.STABILITY_API_KEY
-
-    def generate(self, prompt: str, out: str, product: dict = None) -> bool:
-        if not self.key:
-            return False
-        
-        log("[STABILITY] Starting...")
-        
-        try:
-            log("[STABILITY] Image...")
-            img_r = requests.post(
-                "https://api.stability.ai/v2beta/stable-image/generate/core",
-                headers={"Authorization": f"Bearer {self.key}", "Accept": "image/*"},
-                files={"none": ''},
-                data={"prompt": prompt[:500], "output_format": "png", "aspect_ratio": "9:16"},
-                timeout=120)
-            
-            log(f"[STABILITY] Image: {img_r.status_code}")
-            if img_r.status_code != 200:
-                return False
-            
-            img_path = "/tmp/stab.png"
-            with open(img_path, 'wb') as f:
-                f.write(img_r.content)
-            
-            log("[STABILITY] Video...")
-            with open(img_path, 'rb') as f:
-                vid_r = requests.post(
-                    "https://api.stability.ai/v2beta/image-to-video",
-                    headers={"Authorization": f"Bearer {self.key}"},
-                    files={"image": ("img.png", f, "image/png")},
-                    data={"seed": 0, "cfg_scale": 1.8, "motion_bucket_id": 127},
-                    timeout=120)
-            
-            log(f"[STABILITY] Video: {vid_r.status_code}")
-            if vid_r.status_code == 200:
-                gen_id = vid_r.json().get("id")
-                if gen_id:
-                    return self._wait(gen_id, out)
-                    
-        except Exception as e:
-            log(f"[STABILITY] Error: {e}")
-        
-        return False
-
-    def _wait(self, gen_id: str, out: str) -> bool:
-        start = time.time()
-        while time.time() - start < 600:
-            try:
-                r = requests.get(
-                    f"https://api.stability.ai/v2beta/image-to-video/result/{gen_id}",
-                    headers={"Authorization": f"Bearer {self.key}", "Accept": "video/*"},
-                    timeout=30)
-                
-                log(f"[STABILITY] Poll: {r.status_code} ({int(time.time()-start)}s)")
+                r = requests.post(f"https://api-inference.huggingface.co/models/{model}",
+                    headers=headers, json={"inputs": prompt[:200]}, timeout=300)
                 
                 if r.status_code == 200 and len(r.content) > 100000:
-                    with open(out, 'wb') as f:
-                        f.write(r.content)
-                    log(f"[STABILITY] Done! {Path(out).stat().st_size/1024/1024:.2f} MB")
-                    return True
-                elif r.status_code in [202, 404]:
-                    pass
-                elif 400 <= r.status_code < 500:
-                    return False
-            except: pass
-            time.sleep(10)
+                    if save_video_direct(r.content, out, "HF"):
+                        return True
+                elif r.status_code == 503:
+                    log("[HF] Model loading...")
+            except Exception as e:
+                log(f"[HF] {model}: {str(e)[:40]}")
         return False
 
 
 class LumaClient:
-    """Luma - 마지막 보루"""
     def __init__(self):
         self.key = Config.LUMA_API_KEY
         self.url = "https://api.lumalabs.ai/dream-machine/v1"
@@ -592,14 +436,16 @@ class LumaClient:
         
         log("[LUMA] Starting...")
         topic = product.get("blog_topic", "default") if product else "default"
-        preset = get_style_preset(topic)
+        story = get_story_template(topic)
         visual = product.get("visual", "") if product else ""
         name = product.get("product_name", "product") if product else "product"
         
         clips = []
-        for i, scene in enumerate(preset.get("scenes", [])[:3]):
+        acts = [story["act1"], story["act2"], story["act3"]]
+        
+        for i, act in enumerate(acts):
             clip_path = f"/tmp/luma_{i}.mp4"
-            sp = f"{visual}. {scene}. Cinematic, NO TEXT." if visual else f"{scene}. {name}. Cinematic, NO TEXT."
+            sp = f"{act}. {name}. {visual[:80]}. Cinematic, emotional, NO TEXT."
             
             log(f"[LUMA] Clip {i+1}/3...")
             try:
@@ -641,7 +487,7 @@ class LumaClient:
             log(f"[LUMA] Concat {len(clips)}...")
             with open("/tmp/concat.txt", "w") as f:
                 for c in clips: f.write(f"file '{c}'\n")
-            r = subprocess.run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", "/tmp/concat.txt", "-c", "copy", out], capture_output=True, timeout=60)
+            r = subprocess.run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", "/tmp/concat.txt", "-c", "copy", out], capture_output=True, timeout=120)
             if r.returncode == 0:
                 log(f"[LUMA] Done! {Path(out).stat().st_size/1024/1024:.2f} MB")
                 return Path(out).stat().st_size > 50000
@@ -664,15 +510,10 @@ class VideoGenerator:
         if luma: self.credits["luma"] = luma
         if stab: self.credits["stability"] = stab
 
-        # 서비스 초기화 (저렴한 순서)
         if Config.POLLO_API_KEY:
             self.services["pollo"] = PolloClient()
             log("[INIT] Pollo ✓")
             
-        if Config.FAL_KEY:
-            self.services["fal"] = FalClient()
-            log("[INIT] Fal ✓")
-        
         if Config.REPLICATE_API_TOKEN:
             self.services["replicate"] = ReplicateClient()
             log("[INIT] Replicate ✓")
@@ -681,19 +522,14 @@ class VideoGenerator:
             self.services["huggingface"] = HuggingFaceClient()
             log("[INIT] HuggingFace ✓")
         
-        if Config.STABILITY_API_KEY and (stab is None or stab > 5):
-            self.services["stability"] = StabilityClient()
-            log("[INIT] Stability ✓")
-        
-        if Config.LUMA_API_KEY and (luma is None or luma > 30):
+        if Config.LUMA_API_KEY and (luma is None or luma > 50):
             self.services["luma"] = LumaClient()
             log("[INIT] Luma ✓")
             
         log(f"[INIT] {len(self.services)} services ready")
 
     def _get_order(self) -> list:
-        # Pollo → Fal → Replicate → HF → Stability → Luma
-        order = ["pollo", "fal", "replicate", "huggingface", "stability", "luma"]
+        order = ["pollo", "replicate", "huggingface", "luma"]
         final = [s for s in order if s in self.services]
         log(f"[ROTATION] {' → '.join(final)}")
         return final
@@ -719,22 +555,33 @@ class VideoGenerator:
 # Main
 # ============================================================
 
-def build_prompt(product: Dict[str, Any]) -> str:
-    visual = product.get('visual', '')
-    name = product.get('product_name', 'product')
+def build_story_prompt(product: Dict[str, Any]) -> str:
+    """스토리텔링 프롬프트 생성"""
+    topic = product.get("blog_topic", "default")
+    visual = product.get("visual", "")
+    name = product.get("product_name", "product")
+    story = get_story_template(topic)
     
-    parts = ["Cinematic commercial, ARRI Alexa, anamorphic lens"]
-    if visual:
-        parts.append(f"Scene: {visual[:150]}")
-    else:
-        parts.append(f"Product: {name}")
-    parts.append("shallow depth of field, professional lighting, NO TEXT NO LOGOS")
-    
-    return ". ".join(parts)[:500]
+    prompt = f"""Cinematic short film, shot on ARRI Alexa, anamorphic lens.
+
+Story: A person discovers and falls in love with {name}.
+
+Scene 1: {story['act1']}
+Scene 2: {story['act2']}  
+Scene 3: {story['act3']}
+
+Mood: {story['emotion']}
+Visual style: {visual[:100]}
+
+Professional color grading, shallow depth of field, emotional storytelling.
+NO TEXT, NO LOGOS, NO WORDS on screen."""
+
+    log(f"[PROMPT] Story-based, 3 acts, mood: {story['emotion'][:30]}...")
+    return prompt[:500]
 
 
 def main():
-    log(f"{'='*40}\n[SHORTS] v3.9 {datetime.now().isoformat()}\n{'='*40}")
+    log(f"{'='*40}\n[SHORTS] v4.0 {datetime.now().isoformat()}\n{'='*40}")
     Config.OUTPUT_DIR.mkdir(exist_ok=True)
     Config.ARTIFACTS_DIR.mkdir(exist_ok=True)
     out = str(Config.OUTPUT_DIR / "video.mp4")
@@ -743,9 +590,6 @@ def main():
     try:
         log("\n[0] Credits...")
         credits = check_all_credits()
-
-        if Config.CATEGORY and Config.CATEGORY != "auto":
-            log(f"[CONFIG] CATEGORY: {Config.CATEGORY}")
 
         log("\n[1] Topic...")
         if 'shared.daily_topic' in sys.modules:
@@ -769,16 +613,15 @@ def main():
 
         name = product['product_name']
 
-        log("\n[2] Video...")
-        prompt = build_prompt(product)
-        log(f"[PROMPT] {prompt[:60]}...")
+        log("\n[2] Video (3-Act Story)...")
+        prompt = build_story_prompt(product)
         
         generator = VideoGenerator()
         credits = generator.get_credits()
         success, svc = generator.generate(prompt, out, product)
 
         if not success:
-            send_telegram(f"❌ 생성 실패\n\n📦 {name}\n💡 모든 서비스 실패", False, credits)
+            send_telegram(f"❌ 생성 실패\n\n📦 {name}", False, credits)
             return False
 
         log(f"\n[SUCCESS] {svc}")
@@ -792,7 +635,6 @@ def main():
             "fashion": "leather bag"
         }
         search = topic_search.get(product["blog_topic"].lower(), name)
-        log(f"[LINKS] {search}")
         links = AffiliateLinkGenerator.generate_all(search)
 
         log("\n[4] Upload...")
