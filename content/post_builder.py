@@ -440,37 +440,31 @@ class PostBuilder:
         return ""
     
     def _build_hero_section(self) -> str:
-        """히어로 섹션 - 이미지 클릭 시 첫 번째 기사로 이동"""
+        """히어로 섹션 - 블로거용 썸네일 링크"""
         img = self._get_article_image(0, 0)
         topic_name = self.topic.replace("-", " ").title()
         topic_ko = self._get_topic_korean()
         brand_badge = self._get_brand_badge(0)
         
-        # 첫 번째 기사 URL 가져오기
-        article_url = ""
+        # 첫 번째 기사 URL
+        article_url = "#"
         if self.articles:
             for art in self.articles:
                 url = art.get("url", "")
                 if url and url.startswith("http"):
                     article_url = url
-                    logger.info(f"Hero image will link to: {url[:80]}...")
                     break
         
-        # 폴백
-        if not article_url:
-            article_url = img.get("source_url", "") or "https://www.google.com"
-            logger.info(f"Hero image fallback URL: {article_url[:80]}...")
-        
+        # data-hero="true" 마커 추가 (블로거에서 찾기 쉽게)
         return f'''
-<div style="position:relative;margin-bottom:35px;">
-  <a href="{article_url}" target="_blank" rel="noopener noreferrer" style="display:block;cursor:pointer;">
+<div data-hero="true" style="position:relative;margin-bottom:35px;">
+  <a href="{article_url}" target="_blank" rel="noopener noreferrer" class="hero-thumbnail" style="display:block;cursor:pointer;">
     <img src="{img['url']}" alt="{topic_name}" style="width:100%;height:500px;object-fit:cover;border-radius:20px;box-shadow:0 6px 25px rgba(0,0,0,0.15);">
   </a>
   <div style="position:absolute;bottom:30px;left:30px;background:rgba(0,0,0,0.85);color:white;padding:22px 32px;border-radius:14px;max-width:85%;">
     {f'<div style="margin-bottom:12px;">{brand_badge}</div>' if brand_badge else ''}
     <h1 style="margin:0;font-size:30px;line-height:1.3;">{topic_name}</h1>
     <p style="margin:10px 0 0 0;font-size:17px;opacity:0.9;">{topic_ko}</p>
-    <p style="margin:8px 0 0 0;font-size:12px;opacity:0.7;">📎 이미지 클릭 → 원문 기사</p>
   </div>
 </div>'''
     
@@ -688,7 +682,7 @@ class PostBuilder:
 </section>'''
     
     def _build_product_section(self) -> str:
-        """추천 제품 섹션 - 6개 AI 이미지 + 가로 정렬"""
+        """추천 제품 섹션 - 6개 + AI 이미지"""
         topic_name = self.topic.replace("-", " ").title()
         topic_ko = self._get_topic_korean()
         
@@ -771,26 +765,26 @@ class PostBuilder:
                 btn_bg = "#E4002B"
             
             # AI 이미지 사용 (순환)
+            img_url = ""
             if self.ai_images and len(self.ai_images) > 0:
                 img_url = self.ai_images[i % len(self.ai_images)]
-            else:
-                img_url = ""
             
-            # 이미지가 유효한지 확인
+            # 이미지가 유효하면 img 태그, 아니면 이모지
             if img_url and str(img_url).startswith("http"):
-                img_html = f'<img src="{img_url}" alt="{keyword_ko}" style="width:100%;height:100px;object-fit:cover;border-radius:8px 8px 0 0;">'
+                img_html = f'''<div style="width:100%;height:100px;overflow:hidden;border-radius:8px 8px 0 0;">
+                    <img src="{img_url}" alt="{keyword_ko}" style="width:100%;height:100%;object-fit:cover;" onerror="this.parentElement.innerHTML='<div style=\\'height:100%;display:flex;align-items:center;justify-content:center;background:#f0f0f0;font-size:32px;\\'>🛍️</div>'">
+                </div>'''
             else:
-                # 이미지 없으면 컬러 배경
-                colors = ["#FF6B6B", "#4ECDC4", "#45B7D1", "#96CEB4", "#FFEAA7", "#DDA0DD"]
-                img_html = f'<div style="width:100%;height:100px;background:{colors[i % 6]};border-radius:8px 8px 0 0;display:flex;align-items:center;justify-content:center;font-size:24px;color:white;">🛍️</div>'
+                emojis = ["🎧", "🎬", "💿", "🎮", "📚", "☕"]
+                img_html = f'<div style="width:100%;height:100px;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);border-radius:8px 8px 0 0;font-size:36px;">{emojis[i % len(emojis)]}</div>'
             
-            cards.append(f'''<div style="background:white;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.1);width:calc(33.33% - 12px);min-width:140px;max-width:180px;">
+            cards.append(f'''<div style="background:white;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.1);width:calc(33% - 10px);min-width:140px;max-width:180px;box-sizing:border-box;">
   <a href="{link}" target="_blank" rel="noopener nofollow" style="text-decoration:none;display:block;">
     {img_html}
     <div style="padding:10px;text-align:center;">
-      <div style="font-size:12px;font-weight:bold;color:#333;margin-bottom:2px;">{keyword_en}</div>
+      <div style="font-size:12px;font-weight:bold;color:#333;margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{keyword_en}</div>
       <div style="font-size:10px;color:#666;margin-bottom:8px;">{keyword_ko}</div>
-      <span style="background:{btn_bg};color:white;padding:5px 10px;border-radius:4px;font-size:10px;font-weight:bold;">🛒 {store}</span>
+      <span style="background:{btn_bg};color:white;padding:5px 10px;border-radius:4px;font-size:10px;font-weight:bold;display:inline-block;">🛒 {store}</span>
     </div>
   </a>
 </div>''')
@@ -799,7 +793,7 @@ class PostBuilder:
 <section style="margin:50px 0;padding:24px;background:linear-gradient(135deg,#e3f2fd 0%,#bbdefb 100%);border-radius:16px;">
   <h2 style="font-size:20px;text-align:center;margin:0 0 8px 0;color:#333;">🛍️ 추천 제품</h2>
   <p style="text-align:center;color:#666;margin:0 0 16px 0;font-size:12px;">클릭하면 상품 페이지로!</p>
-  <div style="display:flex;flex-wrap:wrap;gap:12px;justify-content:center;">
+  <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:center;">
     {"".join(cards)}
   </div>
 </section>'''
