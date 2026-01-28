@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Auto Post Daily - 메인 실행 파일 (버그 수정)
+Auto Post Daily - 메인 실행 파일
 """
 import os
 import sys
@@ -8,6 +8,7 @@ import time
 import logging
 import requests
 import json
+import re
 from datetime import datetime
 from dotenv import load_dotenv
 
@@ -24,7 +25,7 @@ def get_today_topic() -> str:
     try:
         from config.topics import get_today_topic as _get_today_topic
         return _get_today_topic()
-    except: 
+    except:
         pass
     
     topics = [
@@ -50,7 +51,7 @@ def crawl_content(topic: str):
     except ImportError:
         pass
     except Exception as e:
-        logger.warning(f"crawler.enhanced_crawler failed:  {e}")
+        logger.warning(f"crawler.enhanced_crawler failed: {e}")
     
     try:
         from crawlers.enhanced_crawler import crawl_topic
@@ -58,7 +59,7 @@ def crawl_content(topic: str):
         if articles:
             logger.info(f"Crawled {len(articles)} articles from crawlers.enhanced_crawler")
             return articles, products
-    except ImportError: 
+    except ImportError:
         pass
     except Exception as e:
         logger.warning(f"crawlers.enhanced_crawler failed: {e}")
@@ -80,23 +81,35 @@ def generate_ai_images(topic: str, count: int = 6):
 
 
 def build_content(topic: str, articles: list, products: list, ai_images: list):
+    """콘텐츠 빌드 - PostBuilder 사용"""
     try:
         from content.post_builder import PostBuilder
         
-        builder = PostBuilder(topic, articles, products)
-        builder.set_ai_images(ai_images)
+        logger.info(f"Building content: {len(articles)} articles, {len(ai_images)} AI images")
+        
+        if not articles:
+            logger.warning("No articles to build!")
+            title = f"{topic.replace('-', ' ').title()} Daily"
+            html = f"<h1>{title}</h1><p>No content available today.</p>"
+            return title, html, ""
+        
+        # PostBuilder에 ai_images도 함께 전달
+        builder = PostBuilder(topic, articles, products, ai_images)
         title, html = builder.build()
         featured_image = builder.get_featured_image()
         
-        logger.info(f"Built rich post: {title}")
+        logger.info(f"Built post: {title[:50]}...")
         return title, html, featured_image
+        
     except Exception as e:
-        logger.warning(f"Rich post build failed: {e}")
-        today = datetime.now().strftime("%Y-%m-%d")
-        topic_name = topic.replace("-", " ").title()
-        title = f"{topic_name} Daily Update - {today}"
-        html = f"<h1>{title}</h1><p>Today's {topic} update. </p>"
-        return title, html, None
+        logger.error(f"Build content error: {e}")
+        import traceback
+        traceback.print_exc()
+        
+        title = f"{topic.replace('-', ' ').title()} Daily"
+        html = f"<h1>{title}</h1><p>Content generation failed.</p>"
+        return title, html, ""
+
 
 def save_html(html: str, topic: str):
     os.makedirs("out", exist_ok=True)
@@ -104,8 +117,9 @@ def save_html(html: str, topic: str):
     filepath = f"out/{topic}_{today}.html"
     with open(filepath, "w", encoding="utf-8") as f:
         f.write(html)
-    logger.info(f"Saved:  {filepath}")
+    logger.info(f"Saved: {filepath}")
     return filepath
+
 
 def upload_image_to_wordpress(image_url: str) -> int:
     """이미지를 WordPress 미디어 라이브러리에 업로드"""
@@ -116,15 +130,14 @@ def upload_image_to_wordpress(image_url: str) -> int:
     if not all([site_url, username, app_password, image_url]):
         return None
     
-    # placeholder 이미지는 업로드하지 않음
     if "placeholder" in image_url.lower():
         logger.info("Skipping placeholder image upload")
         return None
-        
+    
     try:
         img_response = requests.get(image_url, timeout=30)
         if img_response.status_code != 200:
-            logger.warning(f"Failed to download image:  {img_response.status_code}")
+            logger.warning(f"Failed to download image: {img_response.status_code}")
             return None
         
         filename = image_url.split("/")[-1].split("?")[0]
@@ -152,7 +165,7 @@ def upload_image_to_wordpress(image_url: str) -> int:
             media_id = response.json().get("id")
             logger.info(f"✅ Uploaded featured image: ID={media_id}")
             return media_id
-        else: 
+        else:
             logger.warning(f"Media upload failed: {response.status_code}")
         return None
     except Exception as e:
@@ -168,7 +181,7 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
     if not all([site_url, username, app_password]):
         return False, "Missing credentials", None
     
-    try: 
+    try:
         featured_media_id = None
         if featured_image_url:
             featured_media_id = upload_image_to_wordpress(featured_image_url)
@@ -190,16 +203,15 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
             headers={"Content-Type": "application/json"},
             timeout=60
         )
-        if resp.status_code in (200,201):
+        if resp.status_code in (200, 201):
             return True, "Success", resp.json().get("link")
         return False, f"HTTP {resp.status_code}", None
-    except Exception as e: 
+    except Exception as e:
         return False, str(e), None
 
+
 def post_to_blogger(title: str, html: str, topic: str = ""):
-    """Blogger에 포스트 게시 - 썸네일을 포스트 본문으로 링크"""
-    import re
-    
+    """Blogger에 포스트 게시"""
     blog_id = os.getenv("BLOGGER_BLOG_ID", "").strip()
     client_id = os.getenv("BLOGGER_CLIENT_ID", "").strip()
     client_secret = os.getenv("BLOGGER_CLIENT_SECRET", "").strip()
@@ -217,7 +229,6 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
     logger.info(f"Blogger title: {title}")
     
     try:
-        # OAuth 토큰 갱신
         token_resp = requests.post(
             "https://oauth2.googleapis.com/token",
             data={
@@ -235,20 +246,17 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
         if not access_token:
             return False, "No access token", None
         
-        # ===== 히어로 섹션의 a 태그를 플레이스홀더로 교체 =====
         placeholder = "___BLOGGER_POST_URL___"
         html_modified = html
         
-        # 방법 1: position:relative가 있는 첫 번째 div 안의 a href
         hero_pattern = r'(<div[^>]*position:\s*relative[^>]*>[\s\S]*?<a\s+href=")([^"]+)(")'
         hero_match = re.search(hero_pattern, html_modified)
         
         if hero_match:
             original_url = hero_match.group(2)
-            logger.info(f"Blogger: found hero link (position:relative): {original_url[:60]}...")
+            logger.info(f"Blogger: found hero link: {original_url[:60]}...")
             html_modified = html_modified[:hero_match.start()] + hero_match.group(1) + placeholder + hero_match.group(3) + html_modified[hero_match.end():]
         else:
-            # 방법 2: 첫 번째 img 태그를 감싸는 a 태그
             img_link_pattern = r'(<a\s+href=")([^"]+)("[^>]*>[\s\S]*?<img[^>]+>)'
             img_match = re.search(img_link_pattern, html_modified)
             
@@ -257,7 +265,6 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
                 logger.info(f"Blogger: found img link: {original_url[:60]}...")
                 html_modified = html_modified[:img_match.start()] + img_match.group(1) + placeholder + img_match.group(3) + html_modified[img_match.end():]
             else:
-                # 방법 3: 그냥 첫 번째 a href
                 first_a_pattern = r'(<a\s+href=")([^"]+)(")'
                 first_match = re.search(first_a_pattern, html_modified)
                 
@@ -268,7 +275,6 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
                 else:
                     logger.warning("Blogger: no <a href> found in HTML")
         
-        # 포스트 생성
         resp = requests.post(
             f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts/",
             headers={
@@ -286,12 +292,10 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
             
             logger.info(f"Blogger post created: {post_url}")
             
-            # ===== 플레이스홀더를 포스트 URL로 교체 =====
             if post_url and post_id and placeholder in html_modified:
                 html_final = html_modified.replace(placeholder, post_url)
                 logger.info(f"Blogger: replacing placeholder with {post_url}")
                 
-                # 포스트 업데이트
                 update_resp = requests.put(
                     f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts/{post_id}",
                     headers={
@@ -306,8 +310,6 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
                     logger.info("Blogger: thumbnail URL updated successfully")
                 else:
                     logger.warning(f"Blogger update failed: {update_resp.status_code}")
-            else:
-                logger.warning("Blogger: placeholder not found, skipping update")
             
             return True, "Success", post_url
         
@@ -319,9 +321,10 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
         import traceback
         traceback.print_exc()
         return False, str(e), None
-        
+
+
 def send_notification(status: str, results: dict, key_logs: list, crawl_details: dict, ai_details: dict, translation_details: dict = None):
-    """알림 전송 - 번역 상태 포함"""
+    """알림 전송"""
     telegram_token = os.getenv("TELEGRAM_BOT_TOKEN", "")
     telegram_chat_id = os.getenv("TELEGRAM_CHAT_ID", "")
     slack_webhook = os.getenv("SLACK_WEBHOOK_URL", "")
@@ -335,7 +338,7 @@ def send_notification(status: str, results: dict, key_logs: list, crawl_details:
         f"📅 {now}",
         f"📌 주제: {results.get('topic', 'N/A')}",
         "",
-        f"📊 크롤링:  {stats.get('articles', 0)}개 기사, {stats.get('products', 0)}개 제품"
+        f"📊 크롤링: {stats.get('articles', 0)}개 기사, {stats.get('products', 0)}개 제품"
     ]
     
     if crawl_details:
@@ -345,7 +348,6 @@ def send_notification(status: str, results: dict, key_logs: list, crawl_details:
         lines.append(f"   ├ 사용: {crawl_details.get('used', 0)}건")
         lines.append(f"   └ 이미지: {crawl_details.get('images_found', 0)}개")
     
-    # 번역 상태 추가
     if translation_details:
         lines.append("")
         lines.append(f"🌐 번역:")
@@ -378,7 +380,7 @@ def send_notification(status: str, results: dict, key_logs: list, crawl_details:
     if key_logs:
         lines.append("")
         lines.append("📋 실행 로그:")
-        for log in key_logs[-10:]:  # 10개로 늘림
+        for log in key_logs[-10:]:
             lines.append(f"  • {log}")
     
     if results.get("error"):
@@ -416,6 +418,7 @@ def send_notification(status: str, results: dict, key_logs: list, crawl_details:
             logger.info("✅ Slack 알림 전송 완료")
         except Exception as e:
             logger.warning(f"Slack error: {e}")
+
 
 def main():
     start_time = time.time()
@@ -464,8 +467,8 @@ def main():
                 key_logs.append("Translators: None available")
                 logger.warning("🌐 No translators available!")
         except ImportError as e:
-            translation_details["error"] = f"Import error: {e}"
-            key_logs.append(f"Translator import failed: {e}")
+            translation_details["error"] = f"Import error"
+            key_logs.append(f"Translator import failed")
             logger.warning(f"🌐 Translator import failed: {e}")
         except Exception as e:
             translation_details["error"] = str(e)[:50]
@@ -475,7 +478,7 @@ def main():
         logger.info("🔍 Starting crawl...")
         articles, products = crawl_content(topic)
         
-        # 크롤링 상세 정보 가져오기
+        # 크롤링 상세 정보
         try:
             from crawler.enhanced_crawler import get_crawl_stats
             crawl_stats = get_crawl_stats()
@@ -509,7 +512,6 @@ def main():
             os.makedirs("artifacts", exist_ok=True)
             with open("artifacts/daily_crawl.json", "w", encoding="utf-8") as f:
                 json.dump(crawl_data, f, ensure_ascii=False, indent=2)
-            logger.info(f"Saved crawl data: {len(articles)} articles, {len(products)} products")
         except Exception as e:
             logger.warning(f"Failed to save crawl data: {e}")
         
@@ -529,13 +531,12 @@ def main():
             "placeholder_used": placeholder_count
         }
         
-        # 5. 콘텐츠 빌드 (번역 포함)
+        # 5. 콘텐츠 빌드
         logger.info("📝 Building content...")
         title, html, featured_image = build_content(topic, articles, products, ai_images)
         key_logs.append(f"Title: {title[:50]}...")
         
-        # 번역 결과 확인 (HTML에 한글이 있는지)
-        import re
+        # 번역 결과 확인
         korean_count = len(re.findall(r'[가-힣]', html))
         if korean_count > 100:
             translation_details["result"] = f"Success ({korean_count} chars)"
@@ -576,7 +577,6 @@ def main():
         key_logs.append(f"Duration: {duration:.1f}s")
         logger.info(f"⏱ Duration: {duration:.1f}s")
         
-        # 알림 전송 (항상 실행)
         try:
             send_notification(final_status, results, key_logs, crawl_details, ai_details, translation_details)
         except Exception as e:
@@ -588,5 +588,6 @@ def main():
             logger.error("💥 Deployment failed!")
             sys.exit(1)
 
-if __name__ == "__main__": 
+
+if __name__ == "__main__":
     main()
