@@ -196,7 +196,6 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
     except Exception as e: 
         return False, str(e), None
 
-
 def post_to_blogger(title: str, html: str, topic: str = ""):
     """Blogger에 포스트 게시 - 썸네일을 포스트 본문으로 링크"""
     import re
@@ -236,14 +235,34 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
         if not access_token:
             return False, "No access token", None
         
-        # 포스트 생성
+        # ===== 먼저 HTML에서 첫 번째 a 태그의 href를 플레이스홀더로 교체 =====
+        placeholder = "___BLOGGER_POST_URL_PLACEHOLDER___"
+        
+        # 첫 번째 <a href="..."> 찾기
+        first_a_match = re.search(r'<a\s+href="([^"]*)"', html)
+        original_first_url = ""
+        
+        if first_a_match:
+            original_first_url = first_a_match.group(1)
+            # 플레이스홀더로 교체 (첫 번째만)
+            html_with_placeholder = html.replace(
+                f'href="{original_first_url}"',
+                f'href="{placeholder}"',
+                1
+            )
+            logger.info(f"Blogger: placeholder inserted, original URL: {original_first_url[:50]}...")
+        else:
+            html_with_placeholder = html
+            logger.warning("Blogger: no <a href> found in HTML")
+        
+        # 포스트 생성 (플레이스홀더 포함)
         resp = requests.post(
             f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts/",
             headers={
                 "Authorization": f"Bearer {access_token}",
                 "Content-Type": "application/json"
             },
-            json={"title": title, "content": html},
+            json={"title": title, "content": html_with_placeholder},
             timeout=60
         )
         
@@ -254,36 +273,11 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
             
             logger.info(f"Blogger post created: {post_url}")
             
-            # ===== 첫 번째 div 안의 a 태그 href를 포스트 URL로 변경 =====
+            # ===== 플레이스홀더를 실제 포스트 URL로 교체 =====
             if post_url and post_id:
-                html_updated = html
+                html_final = html_with_placeholder.replace(placeholder, post_url)
                 
-                # 히어로 섹션의 첫 번째 a 태그 찾기
-                # 패턴: <div ... margin-bottom:35px ...> 안의 <a href="...">
-                hero_pattern = r'(<div[^>]*margin-bottom:\s*35px[^>]*>[\s\S]*?<a\s+href=")([^"]+)(")'
-                hero_match = re.search(hero_pattern, html_updated)
-                
-                if hero_match:
-                    old_url = hero_match.group(2)
-                    logger.info(f"Blogger: found hero link: {old_url[:60]}...")
-                    logger.info(f"Blogger: replacing with: {post_url}")
-                    
-                    # 교체
-                    new_a = hero_match.group(1) + post_url + hero_match.group(3)
-                    html_updated = html_updated[:hero_match.start()] + new_a + html_updated[hero_match.end():]
-                else:
-                    # 폴백: 첫 번째 a href 교체
-                    first_a_pattern = r'(<a\s+href=")([^"]+)(")'
-                    first_match = re.search(first_a_pattern, html_updated)
-                    
-                    if first_match:
-                        old_url = first_match.group(2)
-                        logger.info(f"Blogger: fallback - found first href: {old_url[:60]}...")
-                        
-                        new_a = first_match.group(1) + post_url + first_match.group(3)
-                        html_updated = html_updated[:first_match.start()] + new_a + html_updated[first_match.end():]
-                    else:
-                        logger.warning("Blogger: no <a href=...> found in HTML")
+                logger.info(f"Blogger: replacing placeholder with {post_url}")
                 
                 # 포스트 업데이트
                 update_resp = requests.put(
@@ -292,18 +286,18 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
                         "Authorization": f"Bearer {access_token}",
                         "Content-Type": "application/json"
                     },
-                    json={"title": title, "content": html_updated},
+                    json={"title": title, "content": html_final},
                     timeout=30
                 )
                 
                 if update_resp.status_code in (200, 201):
                     logger.info("Blogger: thumbnail URL updated successfully")
                 else:
-                    logger.warning(f"Blogger update failed: {update_resp.status_code}")
+                    logger.warning(f"Blogger update failed: {update_resp.status_code} - {update_resp.text[:200]}")
             
             return True, "Success", post_url
         
-        logger.error(f"Blogger post failed: {resp.status_code}")
+        logger.error(f"Blogger post failed: {resp.status_code} - {resp.text[:200]}")
         return False, f"HTTP {resp.status_code}", None
         
     except Exception as e:
