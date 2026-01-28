@@ -2,29 +2,33 @@
 """
 포스트 빌더 - 완성본
 """
+import random
+import hashlib
+"""Post builder module"""
 import os
 import re
-import random
+import json
 import logging
-import hashlib
-from datetime import datetime
-from typing import List, Dict, Tuple
+from typing import Dict, List, Tuple, Optional
 from urllib.parse import quote_plus
+from datetime import datetime
 
-logger = logging.getLogger("post_builder")
+logger = logging.getLogger(__name__)
 
-# 번역 모듈 import
+# 번역 모듈 import (경로 수정)
 try:
-    from services.translator import safe_translate, translate_title, translate_summary
-except ImportError:
-    logger.warning("Translator module not found, using passthrough")
-    def safe_translate(text, max_length=500):
+    from services.translator import safe_translate, translate_title
+    TRANSLATOR_AVAILABLE = True
+    logger.info("Translator module loaded successfully")
+except ImportError as e:
+    logger.warning(f"Translator module not found: {e}")
+    TRANSLATOR_AVAILABLE = False
+    
+    def safe_translate(text, max_length=2000):
         return text
-    def translate_title(text):
-        return text
-    def translate_summary(text):
-        return text
-
+    
+    def translate_title(title):
+        return title
 
 TOPIC_COUPANG_KEYWORDS = {
     "self-improvement": "자기계발",
