@@ -69,27 +69,31 @@ def log(msg: str) -> None:
 def send_telegram(message: str, success: bool = True, credits: dict = None) -> None:
     global _telegram_sent
     if _telegram_sent:
-        log("[TELEGRAM] Skip (already sent)")
         return
     
-    log(f"[TELEGRAM] Token: {'✓' if Config.TELEGRAM_BOT_TOKEN else '✗'}")
-    log(f"[TELEGRAM] ChatID: {'✓' if Config.TELEGRAM_CHAT_ID else '✗'}")
-    
     if not Config.TELEGRAM_BOT_TOKEN or not Config.TELEGRAM_CHAT_ID:
-        log("[TELEGRAM] Missing credentials!")
+        log("[TELEGRAM] Missing credentials")
         return
     
     try:
         if credits:
             message += f"\n\n💳 크레딧: {' | '.join([f'{k}: {v}' for k, v in credits.items()])}"
         
+        # 로그 수집 (특수문자 이스케이프)
         important = [l for l in _log_buffer if "dreaming" not in l and "queued" not in l]
         log_text = chr(10).join(important[-35:])[:3500]
+        # HTML 특수문자 이스케이프
+        log_text = log_text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        
         message += f"\n\n📋 로그:\n<code>{log_text}</code>"
         
         full_msg = f"{'✅' if success else '❌'} [Shorts]\n\n{message}"
+        
+        # 길이 제한
         if len(full_msg) > 4096:
             full_msg = full_msg[:4080] + "...</code>"
+        
+        log(f"[TELEGRAM] Sending ({len(full_msg)} chars)...")
         
         r = requests.post(
             f"https://api.telegram.org/bot{Config.TELEGRAM_BOT_TOKEN}/sendMessage",
@@ -97,14 +101,14 @@ def send_telegram(message: str, success: bool = True, credits: dict = None) -> N
             timeout=15
         )
         
-        log(f"[TELEGRAM] Response: {r.status_code}")
         if r.status_code == 200:
             _telegram_sent = True
+            log("[TELEGRAM] ✓ Sent")
         else:
-            log(f"[TELEGRAM] Error: {r.text[:100]}")
+            log(f"[TELEGRAM] ✗ {r.status_code}: {r.text[:80]}")
             
     except Exception as e:
-        log(f"[TELEGRAM] Exception: {e}")
+        log(f"[TELEGRAM] ✗ {e}")
 
 def check_luma_credits() -> Optional[float]:
     if not Config.LUMA_API_KEY: return None
@@ -211,10 +215,10 @@ def get_style_preset(topic: str) -> dict:
 # ============================================================
 
 class PolloClient:
-    """Pollo AI - Video Generation"""
+    """Pollo AI - Video Generation (Pollo 2.0)"""
     def __init__(self):
         self.key = Config.POLLO_API_KEY
-        self.base_url = "https://api.pollo.ai/v1"
+        self.base_url = "https://pollo.ai/api/platform"
 
     def generate(self, prompt: str, out: str, product: dict = None) -> bool:
         if not self.key:
@@ -224,39 +228,38 @@ class PolloClient:
         log("[POLLO] Starting...")
         
         try:
-            # 비디오 생성 요청
-            log("[POLLO] Creating video...")
+            # Pollo 2.0 Text-to-Video
+            log("[POLLO] Creating video (Pollo 2.0)...")
+            
             r = requests.post(
-                f"{self.base_url}/text-to-video",
+                f"{self.base_url}/generation/pollo/pollo-v2-0",
                 headers={
-                    "Authorization": f"Bearer {self.key}",
+                    "x-api-key": self.key,
                     "Content-Type": "application/json"
                 },
                 json={
-                    "prompt": prompt[:500],
-                    "aspect_ratio": "9:16",
-                    "duration": 5
+                    "input": {
+                        "prompt": prompt[:500],
+                        "seed": 42,
+                        "generateAudio": False,
+                        "length": 5,
+                        "resolution": "720p"
+                    }
                 },
                 timeout=60
             )
             
             log(f"[POLLO] Response: {r.status_code}")
             
-            if r.status_code in [200, 201, 202]:
+            if r.status_code == 200:
                 data = r.json()
+                task_id = data.get("taskId")
+                status = data.get("status")
                 
-                # 즉시 URL 반환하는 경우
-                video_url = data.get("video_url") or data.get("url") or data.get("output")
-                if video_url:
-                    return download_video(video_url, out, "POLLO")
+                log(f"[POLLO] Task: {task_id}, Status: {status}")
                 
-                # 비동기 처리 (task_id)
-                task_id = data.get("task_id") or data.get("id") or data.get("generation_id")
                 if task_id:
-                    log(f"[POLLO] Task ID: {task_id}")
                     return self._wait(task_id, out)
-                
-                log(f"[POLLO] Unknown response: {data}")
             else:
                 log(f"[POLLO] Error: {r.text[:100]}")
                 
@@ -267,27 +270,49 @@ class PolloClient:
 
     def _wait(self, task_id: str, out: str) -> bool:
         start = time.time()
+        
         while time.time() - start < 600:
             try:
+                # Task 상태 확인
                 r = requests.get(
-                    f"{self.base_url}/tasks/{task_id}",
-                    headers={"Authorization": f"Bearer {self.key}"},
+                    f"{self.base_url}/task/{task_id}",
+                    headers={"x-api-key": self.key},
                     timeout=30
                 )
                 
-                log(f"[POLLO] Poll: {r.status_code} ({int(time.time()-start)}s)")
+                elapsed = int(time.time() - start)
                 
                 if r.status_code == 200:
                     data = r.json()
                     status = data.get("status", "").lower()
                     
-                    if status in ["completed", "success", "done"]:
-                        url = data.get("video_url") or data.get("url") or data.get("output")
-                        if url:
-                            return download_video(url, out, "POLLO")
+                    log(f"[POLLO] {status} ({elapsed}s)")
+                    
+                    if status in ["completed", "success", "done", "finished"]:
+                        # 비디오 URL 찾기
+                        video_url = (
+                            data.get("output", {}).get("video") or
+                            data.get("output", {}).get("url") or
+                            data.get("video_url") or
+                            data.get("videoUrl") or
+                            data.get("url")
+                        )
+                        
+                        if video_url:
+                            log(f"[POLLO] URL: {video_url[:50]}...")
+                            return download_video(video_url, out, "POLLO")
+                        else:
+                            log(f"[POLLO] No URL in: {data}")
+                            
                     elif status in ["failed", "error"]:
                         log(f"[POLLO] Failed: {data.get('error', 'Unknown')}")
                         return False
+                        
+                    elif status in ["waiting", "processing", "pending", "running"]:
+                        pass  # 계속 대기
+                        
+                else:
+                    log(f"[POLLO] Poll error: {r.status_code}")
                         
             except Exception as e:
                 log(f"[POLLO] Poll error: {e}")
@@ -296,7 +321,6 @@ class PolloClient:
         
         log("[POLLO] Timeout")
         return False
-
 
 class FalClient:
     """Fal.ai - 빠르고 다양한 모델"""
