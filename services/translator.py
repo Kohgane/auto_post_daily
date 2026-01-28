@@ -1,620 +1,407 @@
-# -*- coding: utf-8 -*-
-"""
-번역 서비스 - 네이버 블로그에서 말투 자동 학습 + 개선된 번역
-"""
+"""Translation service with multiple providers"""
 import os
 import re
-import json
-import random
 import logging
-import requests
-from pathlib import Path
-from typing import Optional, List
-from datetime import datetime, timedelta
+import random
 
-logger = logging.getLogger("translator")
+logger = logging.getLogger(__name__)
 
-# 캐시 파일
-STYLE_CACHE_FILE = Path(__file__).parent.parent / "config" / "blog_style_cache.json"
-CACHE_EXPIRY_DAYS = 30
-
-# 네이버 블로그 설정
-NAVER_BLOG_ID = os.getenv("NAVER_BLOG_ID", "diwlslzpdltus_88")
-
-
-class BlogStyleAnalyzer:
-    """네이버 블로그에서 말투 분석"""
-    
-    def __init__(self, blog_id: str):
-        self.blog_id = blog_id
-        self.session = requests.Session()
-        self.session.headers.update({
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
-            "Accept-Language": "ko-KR,ko;q=0.9",
-        })
-        self.style_examples: List[str] = []
-        self.common_phrases: List[str] = []
-        self.sentence_endings: List[str] = []
-    
-    def fetch_blog_posts(self, count: int = 20) -> List[str]:
-        """블로그 포스트 텍스트 가져오기"""
-        texts = []
-        
-        try:
-            list_url = f"https://m.blog.naver.com/api/blogs/{self.blog_id}/post-list?categoryNo=0&itemCount={count}"
-            
-            resp = self.session.get(list_url, timeout=15)
-            if resp.status_code == 200:
-                data = resp.json()
-                post_list = data.get("result", {}).get("postList", [])
-                
-                for post in post_list[:count]:
-                    log_no = post.get("logNo")
-                    if log_no:
-                        post_text = self._fetch_post_content(log_no)
-                        if post_text:
-                            texts.append(post_text)
-                
-                logger.info(f"Fetched {len(texts)} posts from blog {self.blog_id}")
-            else:
-                texts = self._fetch_from_main_page(count)
-                
-        except Exception as e:
-            logger.warning(f"Failed to fetch blog posts: {e}")
-            texts = self._fetch_from_main_page(count)
-        
-        return texts
-    
-    def _fetch_post_content(self, log_no: str) -> Optional[str]:
-        """개별 포스트 내용 가져오기"""
-        try:
-            url = f"https://m.blog.naver.com/PostView.naver?blogId={self.blog_id}&logNo={log_no}"
-            resp = self.session.get(url, timeout=10)
-            
-            if resp.status_code == 200:
-                from bs4 import BeautifulSoup
-                soup = BeautifulSoup(resp.text, "html.parser")
-                
-                content_div = soup.select_one(".se-main-container") or soup.select_one("#postViewArea") or soup.select_one(".post_ct")
-                
-                if content_div:
-                    for tag in content_div.find_all(["script", "style", "a", "img"]):
-                        tag.decompose()
-                    
-                    text = content_div.get_text(separator=" ", strip=True)
-                    text = re.sub(r'\s+', ' ', text)
-                    
-                    if len(text) > 100:
-                        return text
-            
-            return None
-        except Exception as e:
-            logger.debug(f"Failed to fetch post {log_no}: {e}")
-            return None
-    
-    def _fetch_from_main_page(self, count: int) -> List[str]:
-        """블로그 메인 페이지에서 포스트 링크 추출 후 크롤링"""
-        texts = []
-        
-        try:
-            main_url = f"https://m.blog.naver.com/{self.blog_id}"
-            resp = self.session.get(main_url, timeout=15)
-            
-            if resp.status_code == 200:
-                from bs4 import BeautifulSoup
-                soup = BeautifulSoup(resp.text, "html.parser")
-                
-                post_links = soup.select("a[href*='logNo=']")
-                log_nos = set()
-                
-                for link in post_links:
-                    href = link.get("href", "")
-                    match = re.search(r'logNo=(\d+)', href)
-                    if match:
-                        log_nos.add(match.group(1))
-                
-                for log_no in list(log_nos)[:count]:
-                    text = self._fetch_post_content(log_no)
-                    if text:
-                        texts.append(text)
-                
-        except Exception as e:
-            logger.warning(f"Failed to fetch from main page: {e}")
-        
-        return texts
-    
-    def analyze_style(self, texts: List[str]) -> dict:
-        """텍스트에서 말투 패턴 분석"""
-        all_text = " ".join(texts)
-        
-        ending_patterns = re.findall(r'([가-힣]+(?:요|네요|거든요|더라고요|잖아요|죠|데요|래요|던데요|었어요|았어요|해요|는데요|어요|예요|이에요|할게요|볼게요|드릴게요|싶어요|같아요|네|당|음|듯)[.!?~]*)', all_text)
-        
-        ending_freq = {}
-        for ending in ending_patterns:
-            for length in [4, 3, 2]:
-                if len(ending) >= length:
-                    suffix = ending[-length:]
-                    if re.match(r'^[가-힣]+$', suffix):
-                        ending_freq[suffix] = ending_freq.get(suffix, 0) + 1
-                        break
-        
-        top_endings = sorted(ending_freq.items(), key=lambda x: x[1], reverse=True)[:30]
-        self.sentence_endings = [e[0] for e in top_endings]
-        
-        common_patterns = [
-            r'진짜[가-힣]*',
-            r'완전[가-힣]*',
-            r'엄청[가-힣]*',
-            r'너무[가-힣]*',
-            r'솔직히[가-힣]*',
-            r'개인적으로[가-힣]*',
-            r'사실[가-힣]*',
-            r'근데[가-힣]*',
-            r'그래서[가-힣]*',
-            r'아무튼[가-힣]*',
-            r'일단[가-힣]*',
-            r'확실히[가-힣]*',
-            r'[가-힣]+인 것 같아요',
-            r'[가-힣]+하더라고요',
-            r'[가-힣]+거든요',
-        ]
-        
-        phrases = []
-        for pattern in common_patterns:
-            matches = re.findall(pattern, all_text)
-            phrases.extend(matches[:5])
-        
-        self.common_phrases = list(set(phrases))[:30]
-        
-        sentences = re.split(r'[.!?]\s*', all_text)
-        good_sentences = [
-            s.strip() + "." for s in sentences
-            if 20 < len(s.strip()) < 100
-            and re.search(r'[요네죠]$', s.strip())
-        ]
-        self.style_examples = random.sample(good_sentences, min(20, len(good_sentences)))
-        
-        return {
-            "sentence_endings": self.sentence_endings,
-            "common_phrases": self.common_phrases,
-            "style_examples": self.style_examples,
-            "analyzed_at": datetime.now().isoformat(),
-            "blog_id": self.blog_id,
-        }
-    
-    def get_style_prompt(self) -> str:
-        """번역용 스타일 프롬프트 생성"""
-        if not self.style_examples:
-            return ""
-        
-        examples = "\n".join([f"- {ex}" for ex in self.style_examples[:10]])
-        endings = ", ".join(self.sentence_endings[:15])
-        phrases = ", ".join(self.common_phrases[:15])
-        
-        return f"""
-이 블로거의 말투를 참고해서 번역해주세요:
-
-[자주 쓰는 문장 끝 표현]
-{endings}
-
-[자주 쓰는 표현]
-{phrases}
-
-[실제 글 예시]
-{examples}
-
-위 스타일을 참고해서 자연스럽게 번역하되, 너무 과하게 흉내내지 말고 자연스럽게 적용해주세요.
-"""
-
-
-class StyleCache:
-    """스타일 캐시 관리"""
-    
-    @staticmethod
-    def load() -> Optional[dict]:
-        """캐시 로드"""
-        if STYLE_CACHE_FILE.exists():
-            try:
-                with open(STYLE_CACHE_FILE, "r", encoding="utf-8") as f:
-                    data = json.load(f)
-                
-                analyzed_at = datetime.fromisoformat(data.get("analyzed_at", "2000-01-01"))
-                if datetime.now() - analyzed_at < timedelta(days=CACHE_EXPIRY_DAYS):
-                    return data
-            except Exception as e:
-                logger.warning(f"Cache load failed: {e}")
-        return None
-    
-    @staticmethod
-    def save(data: dict):
-        """캐시 저장"""
-        try:
-            STYLE_CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
-            with open(STYLE_CACHE_FILE, "w", encoding="utf-8") as f:
-                json.dump(data, f, ensure_ascii=False, indent=2)
-            logger.info("Style cache saved")
-        except Exception as e:
-            logger.warning(f"Cache save failed: {e}")
-
-
-# 전역 스타일 데이터
-_style_data: Optional[dict] = None
-_style_prompt: str = ""
+_style_prompt = ""
+_style_loaded = False
 
 
 def _load_style():
-    """스타일 데이터 로드 (캐시 또는 크롤링)"""
-    global _style_data, _style_prompt
+    """블로그 스타일 로드"""
+    global _style_prompt, _style_loaded
     
-    if _style_data:
+    if _style_loaded:
         return
     
-    cached = StyleCache.load()
-    if cached:
-        _style_data = cached
-        analyzer = BlogStyleAnalyzer(NAVER_BLOG_ID)
-        analyzer.sentence_endings = cached.get("sentence_endings", [])
-        analyzer.common_phrases = cached.get("common_phrases", [])
-        analyzer.style_examples = cached.get("style_examples", [])
-        _style_prompt = analyzer.get_style_prompt()
-        logger.info(f"Loaded style from cache ({len(analyzer.style_examples)} examples)")
-        return
+    _style_loaded = True
+    
+    style_file = os.getenv("BLOG_STYLE_FILE", "config/blog_style.txt")
+    
+    if os.path.exists(style_file):
+        try:
+            with open(style_file, "r", encoding="utf-8") as f:
+                _style_prompt = f.read().strip()
+            logger.info(f"Loaded blog style from {style_file}")
+        except Exception as e:
+            logger.warning(f"Failed to load style file: {e}")
+
+
+# ===== 번역 프로바이더들 =====
+
+def _translate_deepl(text: str, target_lang: str = "KO") -> str:
+    """DeepL 번역"""
+    api_key = os.getenv("DEEPL_API_KEY", "").strip()
+    if not api_key:
+        return ""
     
     try:
-        analyzer = BlogStyleAnalyzer(NAVER_BLOG_ID)
-        texts = analyzer.fetch_blog_posts(20)
+        import requests
         
-        if texts:
-            _style_data = analyzer.analyze_style(texts)
-            _style_prompt = analyzer.get_style_prompt()
-            StyleCache.save(_style_data)
-            logger.info(f"Analyzed blog style ({len(texts)} posts)")
+        # Free API vs Pro API
+        if api_key.endswith(":fx"):
+            url = "https://api-free.deepl.com/v2/translate"
         else:
-            logger.warning("No blog posts found, using default style")
-            _style_data = {}
-            _style_prompt = ""
+            url = "https://api.deepl.com/v2/translate"
+        
+        resp = requests.post(
+            url,
+            data={
+                "auth_key": api_key,
+                "text": text,
+                "target_lang": target_lang,
+            },
+            timeout=30
+        )
+        
+        if resp.status_code == 200:
+            result = resp.json()
+            translated = result.get("translations", [{}])[0].get("text", "")
+            if translated:
+                logger.info("DeepL translation success")
+                return translated
+        else:
+            logger.warning(f"DeepL failed: {resp.status_code}")
+            
     except Exception as e:
-        logger.warning(f"Style analysis failed: {e}")
-        _style_data = {}
-        _style_prompt = ""
+        logger.warning(f"DeepL error: {e}")
+    
+    return ""
 
-def safe_translate(text: str, max_length: int = 2000) -> str:
-    """영문 텍스트를 대화체로 번역 - 원문 내용만"""
-    if not text or not text.strip():
-        return text
+
+def _translate_papago(text: str) -> str:
+    """네이버 파파고 번역"""
+    client_id = os.getenv("PAPAGO_CLIENT_ID", "").strip()
+    client_secret = os.getenv("PAPAGO_CLIENT_SECRET", "").strip()
     
-    if re.search(r'[가-힣]', text):
-        korean_ratio = len(re.findall(r'[가-힣]', text)) / max(len(text), 1)
-        if korean_ratio > 0.3:
-            return text
+    if not client_id or not client_secret:
+        return ""
     
-    text = text[:max_length]
-    _load_style()
+    try:
+        import requests
+        
+        resp = requests.post(
+            "https://openapi.naver.com/v1/papago/n2mt",
+            headers={
+                "X-Naver-Client-Id": client_id,
+                "X-Naver-Client-Secret": client_secret,
+                "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8"
+            },
+            data={
+                "source": "en",
+                "target": "ko",
+                "text": text
+            },
+            timeout=30
+        )
+        
+        if resp.status_code == 200:
+            result = resp.json()
+            translated = result.get("message", {}).get("result", {}).get("translatedText", "")
+            if translated:
+                logger.info("Papago translation success")
+                return translated
+        else:
+            logger.warning(f"Papago failed: {resp.status_code}")
+            
+    except Exception as e:
+        logger.warning(f"Papago error: {e}")
     
-    api_key = os.getenv("OPENAI_API_KEY", "")
+    return ""
+
+
+def _translate_aws(text: str) -> str:
+    """AWS Translate 번역"""
+    access_key = os.getenv("AWS_TRANSLATE_ACCESS_KEY_ID", "").strip()
+    secret_key = os.getenv("AWS_TRANSLATE_SECRET_ACCESS_KEY", "").strip()
+    region = os.getenv("AWS_TRANSLATE_REGION", "us-east-1").strip()
+    
+    if not access_key or not secret_key:
+        return ""
+    
+    try:
+        import boto3
+        
+        client = boto3.client(
+            "translate",
+            aws_access_key_id=access_key,
+            aws_secret_access_key=secret_key,
+            region_name=region
+        )
+        
+        result = client.translate_text(
+            Text=text,
+            SourceLanguageCode="en",
+            TargetLanguageCode="ko"
+        )
+        
+        translated = result.get("TranslatedText", "")
+        if translated:
+            logger.info("AWS Translate success")
+            return translated
+            
+    except Exception as e:
+        logger.warning(f"AWS Translate error: {e}")
+    
+    return ""
+
+
+def _translate_azure(text: str) -> str:
+    """Azure Translator 번역"""
+    api_key = os.getenv("AZURE_TRANSLATOR_KEY", "").strip()
+    region = os.getenv("AZURE_TRANSLATOR_REGION", "").strip()
+    
     if not api_key:
-        return text
+        return ""
+    
+    try:
+        import requests
+        import uuid
+        
+        endpoint = "https://api.cognitive.microsofttranslator.com"
+        path = "/translate"
+        url = endpoint + path
+        
+        headers = {
+            "Ocp-Apim-Subscription-Key": api_key,
+            "Ocp-Apim-Subscription-Region": region,
+            "Content-type": "application/json",
+            "X-ClientTraceId": str(uuid.uuid4())
+        }
+        
+        params = {
+            "api-version": "3.0",
+            "from": "en",
+            "to": "ko"
+        }
+        
+        body = [{"text": text}]
+        
+        resp = requests.post(url, params=params, headers=headers, json=body, timeout=30)
+        
+        if resp.status_code == 200:
+            result = resp.json()
+            translated = result[0].get("translations", [{}])[0].get("text", "")
+            if translated:
+                logger.info("Azure Translator success")
+                return translated
+        else:
+            logger.warning(f"Azure failed: {resp.status_code}")
+            
+    except Exception as e:
+        logger.warning(f"Azure error: {e}")
+    
+    return ""
+
+
+def _translate_openai(text: str, is_title: bool = False) -> str:
+    """OpenAI GPT 번역 (스타일 적용)"""
+    api_key = os.getenv("OPENAI_API_KEY", "").strip()
+    if not api_key:
+        return ""
+    
+    _load_style()
     
     try:
         import openai
         client = openai.OpenAI(api_key=api_key)
         
+        style_instruction = _style_prompt if _style_prompt else ""
+        
+        if is_title:
+            base_instruction = """영화/음악 제목을 광고 카피처럼 만들어.
+
+규칙:
+- 영화/아티스트 이름은 한글로 표기
+- 호기심 자극하는 짧은 문구 추가
+- 15-25자 사이"""
+        else:
+            base_instruction = """넌 한국 블로거야. 영어를 자연스러운 한국어로 번역해.
+
+번역체 금지:
+- ~하는 것입니다, ~라고 할 수 있습니다
+- ~에 대해서, ~의 관점에서
+
+자연스러운 표현:
+- ~해, ~야, ~거든, ~잖아, ~네
+- 진짜, 완전, 좀, 되게
+
+아티스트/영화 이름은 그대로 유지.
+문장은 짧게."""
+        
+        full_instruction = f"{base_instruction}\n\n{style_instruction}" if style_instruction else base_instruction
+        
         response = client.chat.completions.create(
             model="gpt-4o-mini",
             messages=[
-                {
-                    "role": "system",
-                    "content": """번역만 해. 원문에 없는 내용 절대 추가하지 마.
+                {"role": "system", "content": full_instruction},
+                {"role": "user", "content": f"번역해줘:\n\n{text}"}
+            ],
+            temperature=0.5 if is_title else 0.4,
+            max_tokens=150 if is_title else 2500
+        )
+        
+        result = response.choices[0].message.content.strip()
+        
+        if is_title:
+            result = re.sub(r'^["\']|["\']$', '', result)
+            result = re.sub(r'^(제목|번역)[:\s]*', '', result, flags=re.IGNORECASE)
+        
+        logger.info("OpenAI translation success")
+        return result.strip()
+        
+    except Exception as e:
+        logger.warning(f"OpenAI error: {e}")
+    
+    return ""
+
+
+def _refine_with_openai(text: str) -> str:
+    """번역된 텍스트를 OpenAI로 다듬기"""
+    api_key = os.getenv("OPENAI_API_KEY", "").strip()
+    if not api_key:
+        return text
+    
+    _load_style()
+    
+    try:
+        import openai
+        client = openai.OpenAI(api_key=api_key)
+        
+        style_instruction = _style_prompt if _style_prompt else ""
+        
+        instruction = """이 한국어 텍스트를 더 자연스럽게 다듬어줘.
 
 규칙:
-1. 원문 내용만 번역
-2. 없는 내용 추가 금지
-3. 해석이나 의견 추가 금지
-
-말투:
-- 편하게 ("~해", "~거든", "~잖아", "~네")
-- 번역체 금지 ("~것입니다", "~라고 할 수 있습니다")
-
-예시:
-- "This is great" → "이거 진짜 좋아"
-- "I loved it" → "완전 좋았어"
-"""
-                },
-                {
-                    "role": "user",
-                    "content": f"번역해 (원문 내용만):\n\n{text}"
-                }
+- 번역체 표현을 자연스러운 표현으로 바꿔
+- ~하는 것입니다 → ~해
+- ~라고 할 수 있습니다 → ~야, ~거든
+- ~에 대해서 → 그냥 생략하거나 짧게
+- 과한 수식어 줄이기 (훌륭한, 놀라운 → 진짜 좋은)
+- 문장 짧게 끊기
+- 아티스트/영화 이름은 그대로 유지"""
+        
+        if style_instruction:
+            instruction += f"\n\n{style_instruction}"
+        
+        response = client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[
+                {"role": "system", "content": instruction},
+                {"role": "user", "content": f"다듬어줘:\n\n{text}"}
             ],
             temperature=0.3,
             max_tokens=2500
         )
         
         result = response.choices[0].message.content.strip()
+        logger.info("OpenAI refinement success")
         return result
         
     except Exception as e:
-        logger.warning(f"Translation failed: {e}")
-        return text
-
-def translate_text(text: str, target_lang: str = "ko") -> str:
-    """자연스러운 한국어 번역 - 블로그 스타일 적용"""
-    if not text or len(text.strip()) < 10:
-        return text
-    
-    # 이미 한글이 많으면 번역 불필요
-    korean_chars = len(re.findall(r'[가-힣]', text))
-    if korean_chars > len(text) * 0.3:
-        return text
-    
-    # 스타일 로드
-    _load_style()
-    
-    # OpenAI 번역 시도
-    result = _translate_with_openai(text)
-    if result and result != text:
-        return result
-    
-    # Google 번역 시도
-    result = _translate_with_google(text)
-    if result and result != text:
-        return result
+        logger.warning(f"OpenAI refinement error: {e}")
     
     return text
 
 
-def _translate_with_openai(text: str) -> Optional[str]:
-    """OpenAI GPT로 블로그 스타일 번역"""
-    api_key = os.getenv("OPENAI_API_KEY", "")
-    if not api_key:
-        return None
-    
-    try:
-        import openai
-        client = openai.OpenAI(api_key=api_key)
-        
-        # 스타일 프롬프트 포함
-        style_instruction = _style_prompt if _style_prompt else """
-친근하고 자연스러운 한국어로 번역해주세요.
-- "~해요", "~거든요", "~더라고요" 같은 표현 사용
-- 직역보다 의역 선호
-- 번역체 피하기
-"""
-        
-        prompt = f"""{style_instruction}
+# ===== 메인 번역 함수들 =====
 
-다음 영문을 위 스타일로 번역해주세요:
-
-{text}
-
-번역:"""
-
-        response = client.chat.completions.create(
-            model="gpt-4o-mini",
-            messages=[
-                {"role": "system", "content": "당신은 한국 블로거입니다. 친근하고 자연스러운 말투로 번역합니다."},
-                {"role": "user", "content": prompt}
-            ],
-            max_tokens=2500,
-            temperature=0.4
-        )
-        
-        result = response.choices[0].message.content.strip()
-        result = re.sub(r'^(번역|Translation|한국어)[:\s]*', '', result, flags=re.IGNORECASE)
-        
-        return result.strip()
-        
-    except Exception as e:
-        logger.warning(f"OpenAI translation failed: {e}")
-        return None
-
-
-def _translate_with_google(text: str) -> Optional[str]:
-    """Google Cloud Translation 폴백"""
-    try:
-        from google.cloud import translate_v2 as translate
-        
-        client = translate.Client()
-        result = client.translate(text, target_language="ko")
-        
-        translated = result.get("translatedText", "")
-        
-        import html
-        translated = html.unescape(translated)
-        
-        return translated
-        
-    except Exception as e:
-        logger.debug(f"Google translation failed: {e}")
-        return None
-
-def translate_title(title: str) -> str:
-    """제목 번역 - 영화/음악은 광고문구처럼"""
-    if not title or not title.strip():
-        return title
-    
-    if re.search(r'[가-힣]', title):
-        korean_ratio = len(re.findall(r'[가-힣]', title)) / max(len(title), 1)
-        if korean_ratio > 0.3:
-            return title
-    
-    _load_style()
-    
-    api_key = os.getenv("OPENAI_API_KEY", "")
-    if not api_key:
-        return title
-    
-    try:
-        import openai
-        client = openai.OpenAI(api_key=api_key)
-        
-        response = client.chat.completions.create(
-            model="gpt-4o-mini",
-            messages=[
-                {
-                    "role": "system",
-                    "content": """영화/음악 제목을 광고 카피처럼 만들어.
-
-규칙:
-1. 아티스트/영화 이름 그대로 유지
-2. 호기심 자극하는 문구 추가
-3. 15-25자 사이
-
-예시:
-- "Source Code (2011)" → "소스 코드, 8분 안에 세상을 구하라"
-- "Ed Sheeran - Shape of You" → "Ed Sheeran Shape of You, 중독주의보"
-- "The Dark Knight" → "다크 나이트, 역대급 빌런의 탄생"
-- "Beyonce - Halo" → "Beyonce Halo, 천상의 목소리"
-- "Inception" → "인셉션, 꿈인지 현실인지"
-- "BTS Dynamite" → "BTS Dynamite, 빌보드 1위 신화"
-"""
-                },
-                {
-                    "role": "user",
-                    "content": f"제목: {title}"
-                }
-            ],
-            temperature=0.7,
-            max_tokens=100
-        )
-        
-        result = response.choices[0].message.content.strip()
-        result = re.sub(r'^["\']|["\']$', '', result)
-        result = re.sub(r'^(제목|번역)[:\s]*', '', result, flags=re.IGNORECASE)
-        
-        return result.strip()
-        
-    except Exception as e:
-        logger.warning(f"Title translation failed: {e}")
-        return title
-        
-def translate_summary(text: str) -> str:
-    """요약/결론 전용 번역 - 자연스럽고 읽기 쉽게"""
+def safe_translate(text: str, max_length: int = 2000) -> str:
+    """영문 텍스트를 자연스러운 한국어로 번역 (다중 프로바이더)"""
     if not text or not text.strip():
         return text
     
-    # 이미 한글이면 그대로 반환
+    # 이미 한글이 많으면 그대로
     if re.search(r'[가-힣]', text):
         korean_ratio = len(re.findall(r'[가-힣]', text)) / max(len(text), 1)
         if korean_ratio > 0.3:
             return text
     
-    # 스타일 로드
-    _load_style()
+    text = text[:max_length]
     
-    api_key = os.getenv("OPENAI_API_KEY", "")
-    if not api_key:
-        return safe_translate(text)
+    # 번역 시도 순서 (랜덤하게 섞어서 부하 분산)
+    providers = []
     
-    try:
-        from openai import OpenAI
-        
-        client = OpenAI(api_key=api_key)
-        
-        style_instruction = _style_prompt if _style_prompt else ""
-        
-        response = client.chat.completions.create(
-            model="gpt-4o-mini",
-            messages=[
-                {
-                    "role": "system",
-                    "content": f"""요약문을 자연스러운 한국어로 번역하세요.
+    # 사용 가능한 프로바이더 체크
+    if os.getenv("DEEPL_API_KEY"):
+        providers.append(("deepl", _translate_deepl))
+    if os.getenv("PAPAGO_CLIENT_ID") and os.getenv("PAPAGO_CLIENT_SECRET"):
+        providers.append(("papago", _translate_papago))
+    if os.getenv("AWS_TRANSLATE_ACCESS_KEY_ID"):
+        providers.append(("aws", _translate_aws))
+    if os.getenv("AZURE_TRANSLATOR_KEY"):
+        providers.append(("azure", _translate_azure))
+    
+    # 프로바이더 순서 섞기
+    random.shuffle(providers)
+    
+    translated = ""
+    used_provider = ""
+    
+    # 전문 번역기로 먼저 시도
+    for name, func in providers:
+        try:
+            result = func(text)
+            if result and len(result) > 10:
+                translated = result
+                used_provider = name
+                break
+        except Exception as e:
+            logger.warning(f"{name} failed: {e}")
+            continue
+    
+    # 전문 번역기 성공 시, OpenAI로 다듬기
+    if translated:
+        logger.info(f"Translation by {used_provider}, refining with OpenAI...")
+        refined = _refine_with_openai(translated)
+        return refined if refined else translated
+    
+    # 전문 번역기 실패 시, OpenAI 직접 번역
+    logger.info("No translator available, using OpenAI directly...")
+    return _translate_openai(text, is_title=False) or text
 
-원칙:
-1. 존댓말(~입니다, ~합니다, ~해요) 사용
-2. 자연스러운 한국어 문장
-3. 핵심 내용 유지
-4. 읽기 쉽게 문장 분리
-5. 번역투 표현 금지 (예: "~하는 것이다", "~라고 할 수 있다" 지양)
-6. "~거든요", "~더라고요", "~네요" 같은 자연스러운 표현 사용
-{style_instruction}"""
-                },
-                {
-                    "role": "user",
-                    "content": f"요약문 번역:\n{text}"
-                }
-            ],
-            temperature=0.3,
-            max_tokens=800
-        )
-        
-        translated = response.choices[0].message.content.strip()
-        
-        # 앞뒤 따옴표 제거
-        if translated.startswith('"') and translated.endswith('"'):
-            translated = translated[1:-1]
-        
-        return translated.strip()
-        
-    except Exception as e:
-        logger.warning(f"Summary translation failed: {e}")
-        return safe_translate(text)
 
-def translate_article_body(text: str) -> str:
-    """기사 본문 번역 - 문단 단위로 자연스럽게"""
-    if not text or not text.strip():
-        return text
+def translate_title(title: str) -> str:
+    """제목 번역 - 광고 카피 스타일"""
+    if not title or not title.strip():
+        return title
     
-    # 이미 한글이 많으면 번역 불필요
-    korean_chars = len(re.findall(r'[가-힣]', text))
-    if korean_chars > len(text) * 0.3:
-        return text
+    # 이미 한글이 많으면 그대로
+    if re.search(r'[가-힣]', title):
+        korean_ratio = len(re.findall(r'[가-힣]', title)) / max(len(title), 1)
+        if korean_ratio > 0.3:
+            return title
     
-    # 스타일 로드
-    _load_style()
-    
-    api_key = os.getenv("OPENAI_API_KEY", "")
-    if not api_key:
-        return safe_translate(text, max_length=2000)
-    
-    try:
-        from openai import OpenAI
-        
-        client = OpenAI(api_key=api_key)
-        
-        style_instruction = _style_prompt if _style_prompt else ""
-        
-        response = client.chat.completions.create(
-            model="gpt-4o-mini",
-            messages=[
-                {
-                    "role": "system",
-                    "content": f"""기사/블로그 본문을 자연스러운 한국어로 번역하세요.
+    # 제목은 OpenAI로 직접 (광고 카피 스타일 필요)
+    result = _translate_openai(title, is_title=True)
+    return result if result else title
 
-번역 원칙:
-1. 존댓말(~입니다, ~합니다, ~해요) 일관되게 사용
-2. 직역보다 의역 선호 - 한국어답게
-3. 문장이 길면 적절히 분리
-4. 문단 구조 유지
-5. 번역투 표현 금지:
-   - "~하는 것이다" → "~해요", "~합니다"
-   - "~라고 할 수 있다" → "~네요", "~거든요"
-   - "~에 대하여" → "~에 대해", "~관련해서"
-6. 자연스러운 연결어 사용 (그래서, 그런데, 또한, 특히)
-{style_instruction}"""
-                },
-                {
-                    "role": "user",
-                    "content": f"다음 본문을 자연스러운 한국어로 번역하세요:\n\n{text}"
-                }
-            ],
-            temperature=0.4,
-            max_tokens=3000
-        )
-        
-        translated = response.choices[0].message.content.strip()
-        return translated
-        
-    except Exception as e:
-        logger.warning(f"Article body translation failed: {e}")
-        return safe_translate(text, max_length=2000)
 
-def refresh_style():
-    """스타일 캐시 새로고침"""
-    global _style_data, _style_prompt
-    _style_data = None
-    _style_prompt = ""
+def translate_batch(texts: list, max_length: int = 500) -> list:
+    """여러 텍스트 일괄 번역"""
+    results = []
+    for text in texts:
+        translated = safe_translate(text, max_length)
+        results.append(translated)
+    return results
+
+
+def get_available_translators() -> list:
+    """사용 가능한 번역기 목록"""
+    available = []
     
-    if STYLE_CACHE_FILE.exists():
-        STYLE_CACHE_FILE.unlink()
+    if os.getenv("DEEPL_API_KEY"):
+        available.append("DeepL")
+    if os.getenv("PAPAGO_CLIENT_ID") and os.getenv("PAPAGO_CLIENT_SECRET"):
+        available.append("Papago")
+    if os.getenv("AWS_TRANSLATE_ACCESS_KEY_ID"):
+        available.append("AWS Translate")
+    if os.getenv("AZURE_TRANSLATOR_KEY"):
+        available.append("Azure Translator")
+    if os.getenv("OPENAI_API_KEY"):
+        available.append("OpenAI GPT")
     
-    _load_style()
+    return available
