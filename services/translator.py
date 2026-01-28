@@ -306,34 +306,42 @@ def _refine_with_openai(text: str) -> str:
     
     return text
 
-
 # ===== 메인 번역 함수들 =====
 
 def safe_translate(text: str, max_length: int = 2000) -> str:
-    """영문 텍스트를 자연스러운 한국어로 번역 (다중 프로바이더)"""
+    """영문 텍스트를 자연스러운 한국어로 번역"""
     if not text or not text.strip():
+        logger.warning("Empty text, skipping translation")
         return text
     
     # 이미 한글이 많으면 그대로
     if re.search(r'[가-힣]', text):
         korean_ratio = len(re.findall(r'[가-힣]', text)) / max(len(text), 1)
         if korean_ratio > 0.3:
+            logger.info(f"Already Korean ({korean_ratio:.1%}), skipping")
             return text
     
     text = text[:max_length]
-    
-    # 번역 시도 순서 (랜덤하게 섞어서 부하 분산)
-    providers = []
+    logger.info(f"Starting translation, text length: {len(text)}")
     
     # 사용 가능한 프로바이더 체크
+    providers = []
+    
     if os.getenv("DEEPL_API_KEY"):
         providers.append(("deepl", _translate_deepl))
+        logger.info("DeepL available")
     if os.getenv("PAPAGO_CLIENT_ID") and os.getenv("PAPAGO_CLIENT_SECRET"):
         providers.append(("papago", _translate_papago))
+        logger.info("Papago available")
     if os.getenv("AWS_TRANSLATE_ACCESS_KEY_ID"):
         providers.append(("aws", _translate_aws))
+        logger.info("AWS available")
     if os.getenv("AZURE_TRANSLATOR_KEY"):
         providers.append(("azure", _translate_azure))
+        logger.info("Azure available")
+    
+    if not providers:
+        logger.warning("No translation providers available!")
     
     # 프로바이더 순서 섞기
     random.shuffle(providers)
@@ -344,11 +352,15 @@ def safe_translate(text: str, max_length: int = 2000) -> str:
     # 전문 번역기로 먼저 시도
     for name, func in providers:
         try:
+            logger.info(f"Trying {name}...")
             result = func(text)
             if result and len(result) > 10:
                 translated = result
                 used_provider = name
+                logger.info(f"{name} success, length: {len(result)}")
                 break
+            else:
+                logger.warning(f"{name} returned empty or short result")
         except Exception as e:
             logger.warning(f"{name} failed: {e}")
             continue
@@ -360,9 +372,15 @@ def safe_translate(text: str, max_length: int = 2000) -> str:
         return refined if refined else translated
     
     # 전문 번역기 실패 시, OpenAI 직접 번역
-    logger.info("No translator available, using OpenAI directly...")
-    return _translate_openai(text, is_title=False) or text
-
+    logger.info("No translator succeeded, using OpenAI directly...")
+    result = _translate_openai(text, is_title=False)
+    
+    if result:
+        logger.info(f"OpenAI translation success, length: {len(result)}")
+        return result
+    
+    logger.error("All translation methods failed!")
+    return text
 
 def translate_title(title: str) -> str:
     """제목 번역 - 광고 카피 스타일"""
