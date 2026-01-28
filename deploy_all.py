@@ -235,34 +235,47 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
         if not access_token:
             return False, "No access token", None
         
-        # ===== 먼저 HTML에서 첫 번째 a 태그의 href를 플레이스홀더로 교체 =====
-        placeholder = "___BLOGGER_POST_URL_PLACEHOLDER___"
+        # ===== 히어로 섹션의 a 태그를 플레이스홀더로 교체 =====
+        placeholder = "___BLOGGER_POST_URL___"
+        html_modified = html
         
-        # 첫 번째 <a href="..."> 찾기
-        first_a_match = re.search(r'<a\s+href="([^"]*)"', html)
-        original_first_url = ""
+        # 방법 1: position:relative가 있는 첫 번째 div 안의 a href
+        hero_pattern = r'(<div[^>]*position:\s*relative[^>]*>[\s\S]*?<a\s+href=")([^"]+)(")'
+        hero_match = re.search(hero_pattern, html_modified)
         
-        if first_a_match:
-            original_first_url = first_a_match.group(1)
-            # 플레이스홀더로 교체 (첫 번째만)
-            html_with_placeholder = html.replace(
-                f'href="{original_first_url}"',
-                f'href="{placeholder}"',
-                1
-            )
-            logger.info(f"Blogger: placeholder inserted, original URL: {original_first_url[:50]}...")
+        if hero_match:
+            original_url = hero_match.group(2)
+            logger.info(f"Blogger: found hero link (position:relative): {original_url[:60]}...")
+            html_modified = html_modified[:hero_match.start()] + hero_match.group(1) + placeholder + hero_match.group(3) + html_modified[hero_match.end():]
         else:
-            html_with_placeholder = html
-            logger.warning("Blogger: no <a href> found in HTML")
+            # 방법 2: 첫 번째 img 태그를 감싸는 a 태그
+            img_link_pattern = r'(<a\s+href=")([^"]+)("[^>]*>[\s\S]*?<img[^>]+>)'
+            img_match = re.search(img_link_pattern, html_modified)
+            
+            if img_match:
+                original_url = img_match.group(2)
+                logger.info(f"Blogger: found img link: {original_url[:60]}...")
+                html_modified = html_modified[:img_match.start()] + img_match.group(1) + placeholder + img_match.group(3) + html_modified[img_match.end():]
+            else:
+                # 방법 3: 그냥 첫 번째 a href
+                first_a_pattern = r'(<a\s+href=")([^"]+)(")'
+                first_match = re.search(first_a_pattern, html_modified)
+                
+                if first_match:
+                    original_url = first_match.group(2)
+                    logger.info(f"Blogger: fallback first href: {original_url[:60]}...")
+                    html_modified = html_modified[:first_match.start()] + first_match.group(1) + placeholder + first_match.group(3) + html_modified[first_match.end():]
+                else:
+                    logger.warning("Blogger: no <a href> found in HTML")
         
-        # 포스트 생성 (플레이스홀더 포함)
+        # 포스트 생성
         resp = requests.post(
             f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts/",
             headers={
                 "Authorization": f"Bearer {access_token}",
                 "Content-Type": "application/json"
             },
-            json={"title": title, "content": html_with_placeholder},
+            json={"title": title, "content": html_modified},
             timeout=60
         )
         
@@ -273,10 +286,9 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
             
             logger.info(f"Blogger post created: {post_url}")
             
-            # ===== 플레이스홀더를 실제 포스트 URL로 교체 =====
-            if post_url and post_id:
-                html_final = html_with_placeholder.replace(placeholder, post_url)
-                
+            # ===== 플레이스홀더를 포스트 URL로 교체 =====
+            if post_url and post_id and placeholder in html_modified:
+                html_final = html_modified.replace(placeholder, post_url)
                 logger.info(f"Blogger: replacing placeholder with {post_url}")
                 
                 # 포스트 업데이트
@@ -293,11 +305,13 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
                 if update_resp.status_code in (200, 201):
                     logger.info("Blogger: thumbnail URL updated successfully")
                 else:
-                    logger.warning(f"Blogger update failed: {update_resp.status_code} - {update_resp.text[:200]}")
+                    logger.warning(f"Blogger update failed: {update_resp.status_code}")
+            else:
+                logger.warning("Blogger: placeholder not found, skipping update")
             
             return True, "Success", post_url
         
-        logger.error(f"Blogger post failed: {resp.status_code} - {resp.text[:200]}")
+        logger.error(f"Blogger post failed: {resp.status_code}")
         return False, f"HTTP {resp.status_code}", None
         
     except Exception as e:
