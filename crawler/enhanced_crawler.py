@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-"""Enhanced crawler - 크롤링 3배, 내용 2배, 다중 소스"""
+"""
+Enhanced crawler - API 연동 + 정보 추출
+"""
 import os
 import re
 import json
@@ -8,11 +10,31 @@ import logging
 import requests
 from typing import List, Dict, Tuple, Optional
 from datetime import datetime
-from bs4 import BeautifulSoup
-from urllib.parse import quote_plus, urlparse
+from urllib.parse import quote_plus
 import feedparser
 
 logger = logging.getLogger(__name__)
+
+# API 클라이언트 import
+try:
+    from crawler.api_clients import (
+        KBeautyClient, TechClient, BlockchainClient, BookClient,
+        GamingClient, FoodClient, FitnessClient, TravelClient,
+        HealthClient, PetsClient, EconomyClient, FashionClient,
+        ParentingClient, CoffeeClient
+    )
+    API_CLIENTS_AVAILABLE = True
+except ImportError:
+    API_CLIENTS_AVAILABLE = False
+    logger.warning("API clients not available")
+
+# 정보 추출기 import
+try:
+    from crawler.content_extractor import enrich_article, ContentExtractor
+    EXTRACTOR_AVAILABLE = True
+except ImportError:
+    EXTRACTOR_AVAILABLE = False
+    logger.warning("Content extractor not available")
 
 _crawl_stats = {}
 
@@ -1081,7 +1103,1053 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
         except Exception as e:
             logger.warning(f"YouTube failed: {e}")
 
-    # ===== 3. 일반 주제 - RSS (60개 시도, 다중 피드) =====
+    # ===== 3. K-Beauty =====
+    if "k-beauty" in topic_key or "beauty" in topic_key or "skincare" in topic_key:
+        logger.info(f"[{topic}] Trying K-Beauty APIs...")
+        
+        try:
+            if API_CLIENTS_AVAILABLE:
+                client = KBeautyClient()
+                products = client.search_products("korean skincare", limit=10)
+                
+                if products:
+                    articles = []
+                    for i, product in enumerate(products[:3]):
+                        # 성분 분석
+                        ingredients_info = client.extract_ingredients_info(product.get("ingredients", ""))
+                        
+                        text_parts = []
+                        text_parts.append(f"🧴 {product.get('name', 'Product')}\n\n")
+                        text_parts.append(f"**Brand:** {product.get('brand', 'Unknown')}\n\n")
+                        
+                        if product.get("categories"):
+                            text_parts.append(f"**Category:** {product.get('categories')}\n\n")
+                        
+                        # 성분 분석 섹션
+                        if ingredients_info.get("key_ingredients"):
+                            text_parts.append("## 🔬 Key Ingredients Analysis\n\n")
+                            for ing in ingredients_info["key_ingredients"]:
+                                text_parts.append(f"- **{ing['name_en'].title()}** ({ing['name_ko']}): {ing['benefit']}\n")
+                            text_parts.append("\n")
+                        
+                        text_parts.append("""
+## 💆 Application Tips
+
+The Korean skincare philosophy emphasizes gentle, layered care. Apply this product as part of your routine, patting gently into skin rather than rubbing.
+
+For best results:
+1. Start with clean, toned skin
+2. Apply a small amount to fingertips
+3. Gently pat into skin until absorbed
+4. Follow with moisturizer if needed
+
+## 👩 Skin Type Recommendations
+
+Understanding your skin type helps maximize product effectiveness. Listen to your skin and adjust usage based on how it responds.
+
+## 🌟 K-Beauty Philosophy
+
+Korean skincare focuses on prevention and gentle care rather than aggressive treatments. This approach has revolutionized global skincare routines.
+""")
+                        
+                        full_text = "".join(text_parts)
+                        
+                        articles.append({
+                            "url": f"https://world.openbeautyfacts.org/product/{product.get('name', '')}",
+                            "title": product.get("name", "K-Beauty Product"),
+                            "text": full_text,
+                            "description": f"K-Beauty product: {product.get('name')} by {product.get('brand')}",
+                            "images": [product.get("image")] if product.get("image") else [],
+                            "og_image": product.get("image", ""),
+                            "domain": "openbeautyfacts.org",
+                            "enriched": {
+                                "ingredients": ingredients_info,
+                                "brand": product.get("brand"),
+                                "categories": product.get("categories"),
+                            }
+                        })
+                    
+                    if articles:
+                        _crawl_stats["source"] = "openbeautyfacts"
+                        _crawl_stats["count"] = len(articles)
+                        return articles, []
+        except Exception as e:
+            logger.warning(f"K-Beauty API failed: {e}")
+
+    # ===== 4. IT/Tech =====
+    if "it-tech" in topic_key or "tech" in topic_key or "technology" in topic_key:
+        logger.info(f"[{topic}] Trying Tech APIs...")
+        
+        try:
+            if API_CLIENTS_AVAILABLE:
+                client = TechClient()
+                products = client.get_product_hunt_trending(limit=15)
+                
+                if products:
+                    articles = []
+                    for i, product in enumerate(products[:3]):
+                        text_parts = []
+                        text_parts.append(f"🚀 {product.get('name', 'Product')}\n\n")
+                        text_parts.append(f"{product.get('tagline', '')}\n\n")
+                        
+                        if product.get("votes"):
+                            text_parts.append(f"**Upvotes:** {product.get('votes')} 🔥\n\n")
+                        
+                        text_parts.append("""
+## ⚙️ Technical Deep Dive
+
+Understanding the technical aspects helps you make informed decisions about new products and technologies.
+
+Key considerations when evaluating tech products:
+- Performance specifications
+- Build quality and materials
+- Software ecosystem compatibility
+- Long-term support expectations
+- Value proposition vs alternatives
+
+## 💡 Tips & Best Practices
+
+Getting the most from new technology requires understanding its capabilities and limitations. Take time to explore features and customize settings for your workflow.
+
+## 🔄 Upgrade Considerations
+
+Not every new release requires immediate adoption. Evaluate whether new features genuinely benefit your use case before upgrading.
+
+## 🌐 Ecosystem Integration
+
+Modern tech works best as part of an integrated ecosystem. Consider how new products communicate with your existing setup.
+""")
+                        
+                        full_text = "".join(text_parts)
+                        
+                        # 스펙 추출
+                        specs = client.extract_specs(full_text)
+                        
+                        articles.append({
+                            "url": product.get("website", ""),
+                            "title": product.get("name", "Tech Product"),
+                            "text": full_text,
+                            "description": product.get("tagline", ""),
+                            "images": [product.get("image")] if product.get("image") else [],
+                            "og_image": product.get("image", ""),
+                            "domain": "producthunt.com",
+                            "enriched": {"specs": specs, "votes": product.get("votes")}
+                        })
+                    
+                    if articles:
+                        _crawl_stats["source"] = "producthunt"
+                        _crawl_stats["count"] = len(articles)
+                        return articles, []
+        except Exception as e:
+            logger.warning(f"Tech API failed: {e}")
+
+    # ===== 5. Blockchain/Crypto =====
+    if "blockchain" in topic_key or "crypto" in topic_key or "bitcoin" in topic_key:
+        logger.info(f"[{topic}] Trying Blockchain APIs...")
+        
+        try:
+            if API_CLIENTS_AVAILABLE:
+                client = BlockchainClient()
+                trending = client.get_trending_coins(limit=10)
+                market = client.get_market_data()
+                
+                if trending:
+                    articles = []
+                    for i, coin in enumerate(trending[:3]):
+                        details = client.get_coin_details(coin.get("name", "").lower().replace(" ", "-"))
+                        
+                        text_parts = []
+                        text_parts.append(f"₿ {coin.get('name', '')} ({coin.get('symbol', '')})\n\n")
+                        
+                        if details:
+                            if details.get("current_price_usd"):
+                                text_parts.append(f"**Current Price:** ${details['current_price_usd']:,.2f}\n")
+                            if details.get("price_change_24h"):
+                                change = details['price_change_24h']
+                                emoji = "📈" if change > 0 else "📉"
+                                text_parts.append(f"**24h Change:** {emoji} {change:.2f}%\n")
+                            if details.get("market_cap_usd"):
+                                text_parts.append(f"**Market Cap:** ${details['market_cap_usd']:,.0f}\n\n")
+                            if details.get("description"):
+                                text_parts.append(f"{details['description'][:500]}...\n\n")
+                        
+                        if market:
+                            text_parts.append("## 📊 Market Overview\n\n")
+                            if market.get("total_market_cap_usd"):
+                                text_parts.append(f"- Total Market Cap: ${market['total_market_cap_usd']/1e12:.2f}T\n")
+                            if market.get("btc_dominance"):
+                                text_parts.append(f"- BTC Dominance: {market['btc_dominance']:.1f}%\n")
+                        
+                        text_parts.append("""
+## 🔗 Technical Analysis
+
+Understanding blockchain technology helps evaluate projects beyond price movements. Consider the underlying technology, use cases, and development activity.
+
+## 🔐 Security Essentials
+
+Self-custody brings responsibility. Hardware wallets provide security for significant holdings. Never share private keys or seed phrases.
+
+## 📜 Regulatory Landscape
+
+Regulations vary by jurisdiction and continue to evolve. Stay informed about developments in your region.
+""")
+                        
+                        full_text = "".join(text_parts)
+                        
+                        articles.append({
+                            "url": details.get("homepage", "") or f"https://www.coingecko.com/en/coins/{coin.get('name', '').lower()}",
+                            "title": f"{coin.get('name', '')} ({coin.get('symbol', '')}) - Crypto Update",
+                            "text": full_text,
+                            "description": f"Cryptocurrency update for {coin.get('name')}",
+                            "images": [coin.get("thumb")] if coin.get("thumb") else [],
+                            "og_image": details.get("image", "") or coin.get("thumb", ""),
+                            "domain": "coingecko.com",
+                            "enriched": {"price_data": details, "market_data": market}
+                        })
+                    
+                    if articles:
+                        _crawl_stats["source"] = "coingecko"
+                        _crawl_stats["count"] = len(articles)
+                        return articles, []
+        except Exception as e:
+            logger.warning(f"Blockchain API failed: {e}")
+
+    # ===== 6. Books =====
+    if "book" in topic_key or "reading" in topic_key:
+        logger.info(f"[{topic}] Trying Book APIs...")
+        
+        try:
+            if API_CLIENTS_AVAILABLE:
+                client = BookClient()
+                books = client.search_books("bestseller 2024", limit=15)
+                
+                if books:
+                    articles = []
+                    for i, book in enumerate(books[:3]):
+                        text_parts = []
+                        text_parts.append(f"📚 {book.get('title', 'Book')}\n\n")
+                        
+                        if book.get("authors"):
+                            text_parts.append(f"**Author:** {', '.join(book['authors'])}\n")
+                        if book.get("publisher"):
+                            text_parts.append(f"**Publisher:** {book['publisher']}\n")
+                        if book.get("published_date"):
+                            text_parts.append(f"**Published:** {book['published_date']}\n")
+                        if book.get("page_count"):
+                            text_parts.append(f"**Pages:** {book['page_count']}\n")
+                        if book.get("average_rating"):
+                            text_parts.append(f"**Rating:** ⭐ {book['average_rating']}/5 ({book.get('ratings_count', 0)} reviews)\n")
+                        
+                        text_parts.append("\n")
+                        
+                        if book.get("description"):
+                            text_parts.append(f"## 📖 Synopsis\n\n{book['description']}\n\n")
+                        
+                        if book.get("categories"):
+                            text_parts.append(f"**Genres:** {', '.join(book['categories'])}\n\n")
+                        
+                        text_parts.append("""
+## ✍️ Author Spotlight
+
+Understanding an author's background enriches the reading experience. Their life experiences and perspectives shape the themes and style of their work.
+
+## 💬 Discussion Points
+
+Great books spark conversation. Consider the themes, character development, and how the story resonates with your own experiences.
+
+## 📚 Reading Recommendations
+
+If you enjoy this book, explore similar works by the author or within the genre. Building diverse reading habits expands perspectives.
+""")
+                        
+                        full_text = "".join(text_parts)
+                        
+                        articles.append({
+                            "url": book.get("preview_link", ""),
+                            "title": book.get("title", "Book"),
+                            "text": full_text,
+                            "description": f"Book review: {book.get('title')} by {', '.join(book.get('authors', []))}",
+                            "images": [book.get("image")] if book.get("image") else [],
+                            "og_image": book.get("image", ""),
+                            "domain": "books.google.com",
+                            "enriched": {
+                                "authors": book.get("authors"),
+                                "rating": book.get("average_rating"),
+                                "categories": book.get("categories"),
+                            }
+                        })
+                    
+                    if articles:
+                        _crawl_stats["source"] = "googlebooks"
+                        _crawl_stats["count"] = len(articles)
+                        return articles, []
+        except Exception as e:
+            logger.warning(f"Book API failed: {e}")
+
+    # ===== 7. Gaming =====
+    if "gaming" in topic_key or "game" in topic_key:
+        logger.info(f"[{topic}] Trying Gaming APIs...")
+        
+        try:
+            if API_CLIENTS_AVAILABLE:
+                client = GamingClient()
+                games = client.get_trending_games(limit=15)
+                
+                if games:
+                    articles = []
+                    for i, game in enumerate(games[:3]):
+                        text_parts = []
+                        text_parts.append(f"🎮 {game.get('name', 'Game')}\n\n")
+                        
+                        if game.get("released"):
+                            text_parts.append(f"**Released:** {game['released']}\n")
+                        if game.get("rating"):
+                            text_parts.append(f"**Rating:** ⭐ {game['rating']}/5\n")
+                        if game.get("metacritic"):
+                            text_parts.append(f"**Metacritic:** {game['metacritic']}/100\n")
+                        if game.get("playtime"):
+                            text_parts.append(f"**Average Playtime:** {game['playtime']} hours\n")
+                        
+                        text_parts.append("\n")
+                        
+                        if game.get("platforms"):
+                            text_parts.append(f"**Platforms:** {', '.join(game['platforms'][:5])}\n")
+                        if game.get("genres"):
+                            text_parts.append(f"**Genres:** {', '.join(game['genres'])}\n")
+                        
+                        text_parts.append("""
+## 🎮 Gameplay Deep Dive
+
+Mastering any game requires understanding its systems. Spend time learning mechanics before worrying about optimization.
+
+## 🏆 Strategy & Tips
+
+Practice with intention. Focused practice on specific skills produces better results than mindless repetition.
+
+## 🎨 Visual & Audio
+
+Games represent the work of many talented artists and designers. Take time to appreciate the visual design, music, and craft that creates the experience.
+
+## 👥 Community
+
+Gaming communities can be wonderful sources of connection. Find groups aligned with your values and play style.
+""")
+                        
+                        full_text = "".join(text_parts)
+                        
+                        articles.append({
+                            "url": f"https://rawg.io/games/{game.get('name', '').lower().replace(' ', '-')}",
+                            "title": game.get("name", "Game"),
+                            "text": full_text,
+                            "description": f"Game review: {game.get('name')}",
+                            "images": [game.get("image")] if game.get("image") else [],
+                            "og_image": game.get("image", ""),
+                            "domain": "rawg.io",
+                            "enriched": {
+                                "rating": game.get("rating"),
+                                "metacritic": game.get("metacritic"),
+                                "platforms": game.get("platforms"),
+                                "genres": game.get("genres"),
+                            }
+                        })
+                    
+                    if articles:
+                        _crawl_stats["source"] = "rawg"
+                        _crawl_stats["count"] = len(articles)
+                        return articles, []
+        except Exception as e:
+            logger.warning(f"Gaming API failed: {e}")
+
+        # ===== 8. Food/Recipe =====
+    if "food" in topic_key or "recipe" in topic_key or "cooking" in topic_key:
+        logger.info(f"[{topic}] Trying Food APIs...")
+        
+        try:
+            if API_CLIENTS_AVAILABLE:
+                client = FoodClient()
+                recipes = client.search_recipes("popular recipes", limit=15)
+                
+                if recipes:
+                    articles = []
+                    for i, recipe in enumerate(recipes[:3]):
+                        details = {}
+                        if recipe.get("id"):
+                            details = client.get_recipe_details(recipe["id"])
+                        
+                        text_parts = []
+                        text_parts.append(f"🍳 {recipe.get('title', 'Recipe')}\n\n")
+                        
+                        if recipe.get("ready_in_minutes"):
+                            text_parts.append(f"**Prep Time:** {recipe['ready_in_minutes']} minutes\n")
+                        if recipe.get("servings"):
+                            text_parts.append(f"**Servings:** {recipe['servings']}\n")
+                        
+                        text_parts.append("\n")
+                        
+                        if details.get("ingredients"):
+                            text_parts.append("## 🥘 Ingredients\n\n")
+                            for ing in details["ingredients"][:10]:
+                                text_parts.append(f"- {ing}\n")
+                            text_parts.append("\n")
+                        
+                        if details.get("instructions"):
+                            text_parts.append(f"## 📝 Instructions\n\n{details['instructions'][:1000]}\n\n")
+                        
+                        if details.get("cuisines"):
+                            text_parts.append(f"**Cuisine:** {', '.join(details['cuisines'])}\n")
+                        if details.get("diets"):
+                            text_parts.append(f"**Dietary:** {', '.join(details['diets'])}\n")
+                        
+                        if details.get("nutrition"):
+                            text_parts.append("\n## 📊 Nutrition Facts\n\n")
+                            for nutrient in details["nutrition"][:5]:
+                                text_parts.append(f"- {nutrient.get('name', '')}: {nutrient.get('amount', '')} {nutrient.get('unit', '')}\n")
+                        
+                        text_parts.append("""
+## 👨‍🍳 Cooking Tips
+
+Master basic techniques before attempting complex recipes. Knife skills, heat control, and seasoning are foundations that improve everything you cook.
+
+**Mise en place** - preparing ingredients before cooking - prevents mistakes and reduces stress.
+
+## 🥘 Recipe Variations
+
+Recipes are guidelines, not laws. Once you understand the principles, adapt based on preferences and available ingredients.
+
+## 🍽️ Presentation
+
+We eat with our eyes first. Simple attention to plating elevates any meal - color contrast, height variation, and clean plate edges.
+""")
+                        
+                        full_text = "".join(text_parts)
+                        
+                        articles.append({
+                            "url": recipe.get("source_url", ""),
+                            "title": recipe.get("title", "Recipe"),
+                            "text": full_text,
+                            "description": f"Recipe: {recipe.get('title')}",
+                            "images": [recipe.get("image")] if recipe.get("image") else [],
+                            "og_image": recipe.get("image", ""),
+                            "domain": "spoonacular.com",
+                            "enriched": {
+                                "ingredients": details.get("ingredients", []),
+                                "nutrition": details.get("nutrition", []),
+                                "cuisines": details.get("cuisines", []),
+                                "time": recipe.get("ready_in_minutes"),
+                            }
+                        })
+                    
+                    if articles:
+                        _crawl_stats["source"] = "spoonacular"
+                        _crawl_stats["count"] = len(articles)
+                        return articles, []
+        except Exception as e:
+            logger.warning(f"Food API failed: {e}")
+
+    # ===== 9. Fitness =====
+    if "fitness" in topic_key or "workout" in topic_key or "exercise" in topic_key:
+        logger.info(f"[{topic}] Trying Fitness APIs...")
+        
+        try:
+            if API_CLIENTS_AVAILABLE:
+                client = FitnessClient()
+                exercises = client.get_exercises(limit=15)
+                
+                if exercises:
+                    articles = []
+                    # 운동별로 그룹화
+                    body_parts = {}
+                    for ex in exercises:
+                        bp = ex.get("body_part", "general")
+                        if bp not in body_parts:
+                            body_parts[bp] = []
+                        body_parts[bp].append(ex)
+                    
+                    for i, (body_part, exs) in enumerate(list(body_parts.items())[:3]):
+                        text_parts = []
+                        text_parts.append(f"💪 {body_part.title()} Workout Guide\n\n")
+                        
+                        text_parts.append("## 🏋️ Exercises\n\n")
+                        for ex in exs[:4]:
+                            text_parts.append(f"### {ex.get('name', 'Exercise').title()}\n")
+                            text_parts.append(f"- **Target:** {ex.get('target', 'N/A')}\n")
+                            text_parts.append(f"- **Equipment:** {ex.get('equipment', 'N/A')}\n\n")
+                        
+                        text_parts.append("""
+## 🏋️ Training Methodology
+
+Effective training follows principles of progressive overload - gradually increasing demands on your body to drive adaptation.
+
+**Key principles:**
+- Rest and recovery are as important as the workouts themselves
+- Consistency trumps intensity - regular moderate workouts beat sporadic intense sessions
+- Track your progress to identify what's working
+
+## 🥗 Nutrition Foundations
+
+Nutrition fuels performance and recovery:
+- **Protein** supports muscle maintenance and growth
+- **Carbohydrates** fuel intense activity
+- **Fats** support hormonal health
+
+## 📊 Progress Tracking
+
+Track workout performance, body measurements, or simply how you feel. Progress isn't always linear - trust the process during plateaus.
+
+## 🧘 Recovery Strategies
+
+- Active recovery promotes blood flow without adding training stress
+- Sleep quality directly impacts recovery and performance
+- Manage life stress as part of your fitness approach
+""")
+                        
+                        full_text = "".join(text_parts)
+                        
+                        articles.append({
+                            "url": "https://exercisedb.io",
+                            "title": f"{body_part.title()} Workout Guide",
+                            "text": full_text,
+                            "description": f"Complete {body_part} workout guide with exercises and tips",
+                            "images": [exs[0].get("gif_url")] if exs and exs[0].get("gif_url") else [],
+                            "og_image": exs[0].get("gif_url", "") if exs else "",
+                            "domain": "exercisedb.io",
+                            "enriched": {
+                                "body_part": body_part,
+                                "exercises": exs[:4],
+                            }
+                        })
+                    
+                    if articles:
+                        _crawl_stats["source"] = "exercisedb"
+                        _crawl_stats["count"] = len(articles)
+                        return articles, []
+        except Exception as e:
+            logger.warning(f"Fitness API failed: {e}")
+
+    # ===== 10. Travel =====
+    if "travel" in topic_key:
+        logger.info(f"[{topic}] Trying Travel sources...")
+        
+        try:
+            if API_CLIENTS_AVAILABLE:
+                client = TravelClient()
+                destinations = client.search_destinations("travel guide", limit=15)
+                
+                if destinations:
+                    articles = []
+                    for i, dest in enumerate(destinations[:3]):
+                        text_parts = []
+                        text_parts.append(f"✈️ {dest.get('title', 'Travel Guide')}\n\n")
+                        
+                        if dest.get("description"):
+                            text_parts.append(f"{dest['description']}\n\n")
+                        
+                        # 여행 정보 추출
+                        travel_info = client.extract_travel_info(dest.get("description", ""))
+                        
+                        if travel_info.get("price_mentioned"):
+                            text_parts.append(f"**Budget:** {travel_info['price_mentioned']}\n")
+                        if travel_info.get("duration"):
+                            text_parts.append(f"**Duration:** {travel_info['duration']}\n")
+                        if travel_info.get("season"):
+                            text_parts.append(f"**Best Season:** {travel_info['season']}\n")
+                        
+                        text_parts.append("""
+## 🗺️ Destination Insights
+
+Every destination has a rhythm. Understanding local pace of life, cultural norms, and peak times helps you experience places more authentically.
+
+**Tips:**
+- Look beyond tourist highlights - memorable experiences often happen in ordinary places
+- Weather and seasons dramatically affect your experience
+- Shoulder seasons offer the best balance of good weather and fewer crowds
+
+## 🍜 Culinary Exploration
+
+Food is a window into culture. Seek out where locals eat rather than tourist-oriented restaurants. Street food offers authentic flavors at lower prices.
+
+## 💡 Practical Tips
+
+- Pack light - you can always buy what you forgot
+- Learn basic local phrases - even imperfect attempts are appreciated
+- Travel insurance is essential for medical emergencies and trip cancellations
+
+## 🌐 Cultural Connection
+
+Research local customs around greetings, dress, photography, and tipping. What's polite at home might be rude elsewhere.
+""")
+                        
+                        full_text = "".join(text_parts)
+                        
+                        articles.append({
+                            "url": dest.get("url", ""),
+                            "title": dest.get("title", "Travel Guide"),
+                            "text": full_text,
+                            "description": dest.get("description", "")[:200],
+                            "images": [],
+                            "og_image": "",
+                            "domain": "travel",
+                            "enriched": travel_info
+                        })
+                    
+                    if articles:
+                        _crawl_stats["source"] = "travel_rss"
+                        _crawl_stats["count"] = len(articles)
+                        return articles, []
+        except Exception as e:
+            logger.warning(f"Travel sources failed: {e}")
+
+    # ===== 11. Health =====
+    if "health" in topic_key or "wellness" in topic_key:
+        logger.info(f"[{topic}] Trying Health sources...")
+        
+        try:
+            if API_CLIENTS_AVAILABLE:
+                client = HealthClient()
+                
+                # PubMed + RSS 조합
+                pubmed_articles = client.search_pubmed("health wellness nutrition", limit=3)
+                rss_articles = client.get_health_rss(limit=10)
+                
+                if rss_articles or pubmed_articles:
+                    articles = []
+                    
+                    for i, article in enumerate(rss_articles[:3]):
+                        text_parts = []
+                        text_parts.append(f"🏥 {article.get('title', 'Health Article')}\n\n")
+                        
+                        if article.get("summary"):
+                            text_parts.append(f"{article['summary']}\n\n")
+                        
+                        # 관련 연구 추가
+                        if pubmed_articles and i < len(pubmed_articles):
+                            pm = pubmed_articles[i]
+                            text_parts.append(f"## 📚 Related Research\n\n")
+                            text_parts.append(f"**{pm.get('title', '')}**\n")
+                            text_parts.append(f"Published in: {pm.get('source', '')}\n\n")
+                        
+                        text_parts.append("""
+## 🏥 Understanding the Science
+
+Health information varies in quality. Peer-reviewed research is more reliable than anecdotes. Learn to evaluate sources critically.
+
+Individual variation is significant - what works for one person may not work for another.
+
+## 💊 Evidence-Based Approaches
+
+- Most healthy people with varied diets don't need extensive supplementation
+- Mental health is health - psychological well-being affects physical health
+- Prevention is more effective than treatment
+
+## 👩‍⚕️ Professional Guidance
+
+Self-research is valuable but has limits. Healthcare professionals have training that complements your personal knowledge.
+
+## 🌿 Lifestyle Foundations
+
+- **Sleep** affects almost every aspect of health
+- **Social connection** correlates with better health outcomes
+- **Stress management** is essential self-care
+""")
+                        
+                        full_text = "".join(text_parts)
+                        
+                        articles.append({
+                            "url": article.get("url", ""),
+                            "title": article.get("title", "Health Article"),
+                            "text": full_text,
+                            "description": article.get("summary", "")[:200],
+                            "images": [],
+                            "og_image": "",
+                            "domain": "healthline.com",
+                            "enriched": {
+                                "pubmed_reference": pubmed_articles[i] if i < len(pubmed_articles) else None
+                            }
+                        })
+                    
+                    if articles:
+                        _crawl_stats["source"] = "health_rss"
+                        _crawl_stats["count"] = len(articles)
+                        return articles, []
+        except Exception as e:
+            logger.warning(f"Health sources failed: {e}")
+
+    # ===== 12. Pets =====
+    if "pet" in topic_key or "dog" in topic_key or "cat" in topic_key:
+        logger.info(f"[{topic}] Trying Pet sources...")
+        
+        try:
+            if API_CLIENTS_AVAILABLE:
+                client = PetsClient()
+                
+                breeds = client.get_pet_breeds("dog", limit=5)
+                care_articles = client.get_pet_care_rss(limit=10)
+                
+                if care_articles or breeds:
+                    articles = []
+                    
+                    for i, article in enumerate(care_articles[:3]):
+                        text_parts = []
+                        text_parts.append(f"🐾 {article.get('title', 'Pet Care')}\n\n")
+                        
+                        if article.get("summary"):
+                            text_parts.append(f"{article['summary']}\n\n")
+                        
+                        # 품종 정보 추가
+                        if breeds and i < len(breeds):
+                            breed = breeds[i]
+                            text_parts.append(f"## 🐕 Featured Breed: {breed.get('name', '')}\n\n")
+                            if breed.get("temperament"):
+                                text_parts.append(f"**Temperament:** {breed['temperament']}\n")
+                            if breed.get("size"):
+                                text_parts.append(f"**Size:** {breed['size']}\n\n")
+                        
+                        text_parts.append("""
+## 🐾 Pet Care Essentials
+
+Every pet species has specific needs. Research thoroughly before adopting to ensure you can provide appropriate care for the animal's entire lifespan.
+
+**Key responsibilities:**
+- Regular veterinary care including check-ups and vaccinations
+- Quality nutrition appropriate for species, age, and health conditions
+- Mental stimulation and appropriate outlets for natural behaviors
+
+## 🏠 Creating Good Environments
+
+Enrichment prevents boredom and behavioral problems. Puzzle feeders, toys, and interactive play all help.
+
+## 💕 Building Bonds
+
+Patience is key in developing relationships. Trust builds gradually through consistent, positive interactions. Let the animal set the pace.
+
+## 🏥 Health Awareness
+
+Know what's normal for your pet. Changes in behavior, appetite, or bathroom habits can signal health issues. Early intervention leads to better outcomes.
+""")
+                        
+                        full_text = "".join(text_parts)
+                        
+                        articles.append({
+                            "url": article.get("url", ""),
+                            "title": article.get("title", "Pet Care"),
+                            "text": full_text,
+                            "description": article.get("summary", "")[:200],
+                            "images": [],
+                            "og_image": "",
+                            "domain": "akc.org",
+                            "enriched": {
+                                "breeds": breeds[:3] if breeds else []
+                            }
+                        })
+                    
+                    if articles:
+                        _crawl_stats["source"] = "pet_rss"
+                        _crawl_stats["count"] = len(articles)
+                        return articles, []
+        except Exception as e:
+            logger.warning(f"Pet sources failed: {e}")
+
+    # ===== 13. Economy/Finance =====
+    if "economy" in topic_key or "finance" in topic_key or "money" in topic_key:
+        logger.info(f"[{topic}] Trying Economy sources...")
+        
+        try:
+            if API_CLIENTS_AVAILABLE:
+                client = EconomyClient()
+                
+                market = client.get_market_overview()
+                crypto = client.get_crypto_prices()
+                news = client.get_finance_news_rss(limit=10)
+                
+                if news:
+                    articles = []
+                    
+                    for i, article in enumerate(news[:3]):
+                        text_parts = []
+                        text_parts.append(f"📈 {article.get('title', 'Finance News')}\n\n")
+                        
+                        if article.get("summary"):
+                            text_parts.append(f"{article['summary']}\n\n")
+                        
+                        # 시장 데이터 추가
+                        if market and i == 0:
+                            text_parts.append("## 📊 Market Overview\n\n")
+                            if market.get("sp500"):
+                                sp = market["sp500"]
+                                text_parts.append(f"**S&P 500:** ${sp.get('price', 'N/A')} ({sp.get('change_percent', '')})\n")
+                        
+                        if crypto and i == 0:
+                            text_parts.append("\n## ₿ Crypto Prices\n\n")
+                            for c in crypto[:3]:
+                                emoji = "📈" if c.get("change_24h", 0) > 0 else "📉"
+                                text_parts.append(f"- **{c['symbol'].upper()}:** ${c['price_usd']:,.2f} {emoji} {c.get('change_24h', 0):.1f}%\n")
+                        
+                        text_parts.append("""
+## 📈 Market Analysis
+
+Economic indicators provide insight into market direction. Key metrics include GDP growth, unemployment, inflation, and consumer sentiment.
+
+Central bank policy significantly impacts markets - interest rate decisions and forward guidance influence asset prices.
+
+## 💰 Investment Strategy
+
+- **Diversification** remains the only free lunch in investing
+- **Time horizon** shapes strategy - long-term investors can weather volatility
+- **Costs matter** enormously over time - minimize friction costs
+
+## 🎓 Expert Perspectives
+
+Economists often disagree, which is informative. Understanding different schools of thought helps you interpret analysis and form your own views.
+
+## 🌍 Global Considerations
+
+International diversification exposes you to different economic cycles. Currency movements add another layer of return and risk.
+""")
+                        
+                        full_text = "".join(text_parts)
+                        
+                        articles.append({
+                            "url": article.get("url", ""),
+                            "title": article.get("title", "Finance News"),
+                            "text": full_text,
+                            "description": article.get("summary", "")[:200],
+                            "images": [],
+                            "og_image": "",
+                            "domain": "reuters.com",
+                            "enriched": {
+                                "market_data": market,
+                                "crypto_prices": crypto,
+                            }
+                        })
+                    
+                    if articles:
+                        _crawl_stats["source"] = "finance_rss"
+                        _crawl_stats["count"] = len(articles)
+                        return articles, []
+        except Exception as e:
+            logger.warning(f"Economy sources failed: {e}")
+
+    # ===== 14. Fashion =====
+    if "fashion" in topic_key or "style" in topic_key:
+        logger.info(f"[{topic}] Trying Fashion sources...")
+        
+        try:
+            if API_CLIENTS_AVAILABLE:
+                client = FashionClient()
+                trends = client.get_fashion_trends(limit=15)
+                
+                if trends:
+                    articles = []
+                    
+                    for i, article in enumerate(trends[:3]):
+                        text_parts = []
+                        text_parts.append(f"👗 {article.get('title', 'Fashion Trend')}\n\n")
+                        
+                        if article.get("summary"):
+                            text_parts.append(f"{article['summary']}\n\n")
+                        
+                        # 패션 정보 추출
+                        fashion_info = client.extract_fashion_info(article.get("summary", "") + article.get("title", ""))
+                        
+                        if fashion_info.get("brands"):
+                            text_parts.append(f"**Featured Brands:** {', '.join(fashion_info['brands'][:5])}\n")
+                        if fashion_info.get("items"):
+                            text_parts.append(f"**Key Items:** {', '.join(fashion_info['items'][:5])}\n")
+                        if fashion_info.get("colors"):
+                            text_parts.append(f"**Colors:** {', '.join(fashion_info['colors'][:5])}\n")
+                        
+                        text_parts.append("""
+## 👗 Styling Deep Dive
+
+Fashion is about personal expression. The key to great style is understanding what works for your body type, lifestyle, and personality.
+
+**Key principles:**
+- Proportion is everything - balance fitted pieces with looser ones
+- Color coordination elevates any outfit
+- Invest in quality basics and build from there
+
+## 🧵 Fabric & Material Guide
+
+Understanding fabrics helps you make better purchasing decisions. Natural fibers like cotton, wool, and silk often last longer than synthetics.
+
+## 🏷️ Brand Heritage
+
+Fashion houses have rich histories that influence their design philosophy. Understanding a brand's heritage helps you find pieces that resonate with your style.
+
+## 📅 Seasonal Transitions
+
+Transitional dressing is an art. Key pieces like light jackets and layerable items help you navigate changing weather with style.
+""")
+                        
+                        full_text = "".join(text_parts)
+                        
+                        articles.append({
+                            "url": article.get("url", ""),
+                            "title": article.get("title", "Fashion Trend"),
+                            "text": full_text,
+                            "description": article.get("summary", "")[:200],
+                            "images": [],
+                            "og_image": "",
+                            "domain": article.get("source", "vogue.com"),
+                            "enriched": fashion_info
+                        })
+                    
+                    if articles:
+                        _crawl_stats["source"] = "fashion_rss"
+                        _crawl_stats["count"] = len(articles)
+                        return articles, []
+        except Exception as e:
+            logger.warning(f"Fashion sources failed: {e}")
+
+    # ===== 15. Parenting =====
+    if "parenting" in topic_key or "baby" in topic_key or "child" in topic_key:
+        logger.info(f"[{topic}] Trying Parenting sources...")
+        
+        try:
+            if API_CLIENTS_AVAILABLE:
+                client = ParentingClient()
+                parenting_articles = client.get_parenting_articles(limit=15)
+                
+                if parenting_articles:
+                    articles = []
+                    
+                    for i, article in enumerate(parenting_articles[:3]):
+                        text_parts = []
+                        text_parts.append(f"👶 {article.get('title', 'Parenting Guide')}\n\n")
+                        
+                        if article.get("summary"):
+                            text_parts.append(f"{article['summary']}\n\n")
+                        
+                        # 연령 정보 추출
+                        age_info = client.extract_age_info(article.get("summary", "") + article.get("title", ""))
+                        
+                        if age_info.get("age_mentioned"):
+                            text_parts.append(f"**Age Group:** {age_info['age_mentioned']}\n")
+                        if age_info.get("developmental_stage"):
+                            text_parts.append(f"**Stage:** {age_info['developmental_stage']}\n")
+                        
+                        text_parts.append("""
+## 👶 Developmental Understanding
+
+Children develop at different rates. Milestones are guidelines, not deadlines. Consult professionals if you have concerns, but avoid unnecessary comparison anxiety.
+
+**Key principles:**
+- Play is learning - what looks like "just playing" is crucial developmental work
+- Consistency provides security - children thrive with predictable routines
+- Different children learn differently
+
+## 📚 Educational Approaches
+
+Learning happens everywhere, not just in formal settings. Everyday activities offer rich learning opportunities.
+
+## 💪 Practical Strategies
+
+- Self-care enables better parenting
+- Ask for help - parenting isn't meant to be done in isolation
+- Good enough is good enough - perfectionism creates stress for everyone
+
+## ❤️ Connection Focus
+
+Quality of attention matters more than quantity of time. Fully present moments create stronger bonds than distracted hours.
+""")
+                        
+                        full_text = "".join(text_parts)
+                        
+                        articles.append({
+                            "url": article.get("url", ""),
+                            "title": article.get("title", "Parenting Guide"),
+                            "text": full_text,
+                            "description": article.get("summary", "")[:200],
+                            "images": [],
+                            "og_image": "",
+                            "domain": "parents.com",
+                            "enriched": age_info
+                        })
+                    
+                    if articles:
+                        _crawl_stats["source"] = "parenting_rss"
+                        _crawl_stats["count"] = len(articles)
+                        return articles, []
+        except Exception as e:
+            logger.warning(f"Parenting sources failed: {e}")
+
+    # ===== 16. Coffee =====
+    if "coffee" in topic_key or "cafe" in topic_key or "k-cafe" in topic_key:
+        logger.info(f"[{topic}] Trying Coffee sources...")
+        
+        try:
+            if API_CLIENTS_AVAILABLE:
+                client = CoffeeClient()
+                coffee_articles = client.get_coffee_articles(limit=15)
+                
+                if coffee_articles:
+                    articles = []
+                    
+                    for i, article in enumerate(coffee_articles[:3]):
+                        text_parts = []
+                        text_parts.append(f"☕ {article.get('title', 'Coffee Article')}\n\n")
+                        
+                        if article.get("summary"):
+                            text_parts.append(f"{article['summary']}\n\n")
+                        
+                        # 커피 정보 추출
+                        coffee_info = client.extract_coffee_info(article.get("summary", "") + article.get("title", ""))
+                        
+                        if coffee_info.get("origins"):
+                            text_parts.append(f"**Origins:** {', '.join([o['en'] for o in coffee_info['origins']])}\n")
+                        if coffee_info.get("methods"):
+                            text_parts.append(f"**Brew Methods:** {', '.join([m['en'] for m in coffee_info['methods']])}\n")
+                        if coffee_info.get("flavors"):
+                            text_parts.append(f"**Flavor Notes:** {', '.join([f['en'] for f in coffee_info['flavors']])}\n")
+                        
+                        text_parts.append("""
+## ☕ Bean Deep Dive
+
+Coffee beans vary dramatically based on origin, variety, and processing. Single-origin coffees showcase terroir; blends combine beans for balanced profiles.
+
+**Processing methods:**
+- Washed coffees: cleaner, brighter
+- Natural process: fruitier, more complex
+- Honey process: sweetness with clarity
+
+## 🔥 Roasting Insights
+
+Roast level is about preference, not quality. Light roasts preserve origin characteristics; dark roasts emphasize roast flavors.
+
+**Freshness matters** - coffee is best consumed within 2-4 weeks of roasting.
+
+## 🫖 Brewing Methods
+
+Different methods highlight different aspects:
+- **Pour-over:** clarity and complexity
+- **French press:** full-bodied cups
+- **Espresso:** concentrated flavor
+
+## 🍰 Perfect Pairings
+
+Bright, acidic coffees complement pastries; fuller-bodied coffees stand up to chocolate and nuts.
+""")
+                        
+                        full_text = "".join(text_parts)
+                        
+                        articles.append({
+                            "url": article.get("url", ""),
+                            "title": article.get("title", "Coffee Article"),
+                            "text": full_text,
+                            "description": article.get("summary", "")[:200],
+                            "images": [],
+                            "og_image": "",
+                            "domain": "sprudge.com",
+                            "enriched": coffee_info
+                        })
+                    
+                    if articles:
+                        _crawl_stats["source"] = "coffee_rss"
+                        _crawl_stats["count"] = len(articles)
+                        return articles, []
+        except Exception as e:
+            logger.warning(f"Coffee sources failed: {e}")
+            
     logger.info(f"[{topic}] Trying RSS feeds...")
     
     feeds = RSS_FEEDS.get(topic_key, [])
