@@ -2150,7 +2150,8 @@ Bright, acidic coffees complement pastries; fuller-bodied coffees stand up to ch
         except Exception as e:
             logger.warning(f"Coffee sources failed: {e}")
             
-    logger.info(f"[{topic}] Trying RSS feeds...")
+    # ===== 일반 RSS (폴백) =====
+    logger.info(f"[{topic}] Trying RSS feeds as fallback...")
     
     feeds = RSS_FEEDS.get(topic_key, [])
     
@@ -2168,6 +2169,7 @@ Bright, acidic coffees complement pastries; fuller-bodied coffees stand up to ch
             "https://techcrunch.com/feed/",
             "https://www.wired.com/feed/rss",
             "https://feeds.arstechnica.com/arstechnica/technology-lab",
+            "https://www.engadget.com/rss.xml",
         ]
     
     request_count = 60
@@ -2175,33 +2177,44 @@ Bright, acidic coffees complement pastries; fuller-bodied coffees stand up to ch
     
     all_articles = []
     for feed_url in feeds:
-        articles = fetch_rss_articles(feed_url, max_articles=15)
-        all_articles.extend(articles)
-        if len(all_articles) >= request_count:
-            break
+        try:
+            articles = fetch_rss_articles(feed_url, max_articles=15)
+            all_articles.extend(articles)
+            if len(all_articles) >= request_count:
+                break
+        except Exception as e:
+            logger.debug(f"RSS feed failed: {feed_url} - {e}")
+            continue
     
     _crawl_stats["received"] = len(all_articles)
-    logger.info(f"[{topic}] RSS: got {len(all_articles)} articles from {len(feeds)} feeds")
+    logger.info(f"[{topic}] RSS fallback: got {len(all_articles)} articles from {len(feeds)} feeds")
     
     if all_articles:
-        # 내용 확장
+        # 정보 추출 + 내용 확장
         for article in all_articles[:10]:
+            # 정보 추출 (EXTRACTOR_AVAILABLE 확인)
+            if EXTRACTOR_AVAILABLE:
+                try:
+                    article = enrich_article(article, topic)
+                except:
+                    pass
+            
             expand_article_content(article, topic)
             article["goods_keywords"] = generate_search_keywords(article, topic)
         
-        _crawl_stats["source"] = "rss"
+        _crawl_stats["source"] = "rss_fallback"
         _crawl_stats["count"] = min(len(all_articles), 10)
         return all_articles[:10], []
 
-    # ===== 4. 웹 검색 (30개 시도) =====
-    logger.info(f"[{topic}] Trying web search...")
+    # ===== 웹 검색 (최후의 폴백) =====
+    logger.info(f"[{topic}] Trying web search as last resort...")
     
     topic_name = topic.replace("-", " ")
     queries = [
-        f"{topic_name} latest news",
-        f"{topic_name} trends 2024",
+        f"{topic_name} latest news 2024",
+        f"{topic_name} trends",
         f"{topic_name} guide",
-        f"best {topic_name}",
+        f"best {topic_name} review",
     ]
     
     request_count = 30
@@ -2209,28 +2222,45 @@ Bright, acidic coffees complement pastries; fuller-bodied coffees stand up to ch
     
     all_urls = []
     for query in queries:
-        urls = search_google(query, num_results=10)
-        all_urls.extend(urls)
+        try:
+            urls = search_google(query, num_results=10)
+            all_urls.extend(urls)
+        except:
+            continue
     
     all_urls = list(set(all_urls))[:request_count]
     
     web_articles = []
     for url in all_urls[:15]:
-        article = crawl_web_page(url)
-        if article and article.get("text") and len(article.get("text", "")) > 200:
-            expand_article_content(article, topic)
-            article["goods_keywords"] = generate_search_keywords(article, topic)
-            web_articles.append(article)
-            if len(web_articles) >= 6:
-                break
+        try:
+            article = crawl_web_page(url)
+            if article and article.get("text") and len(article.get("text", "")) > 200:
+                # 정보 추출
+                if EXTRACTOR_AVAILABLE:
+                    try:
+                        article = enrich_article(article, topic)
+                    except:
+                        pass
+                
+                expand_article_content(article, topic)
+                article["goods_keywords"] = generate_search_keywords(article, topic)
+                web_articles.append(article)
+                
+                if len(web_articles) >= 6:
+                    break
+        except:
+            continue
     
     _crawl_stats["received"] = len(web_articles)
-    logger.info(f"[{topic}] Web: got {len(web_articles)} articles")
+    logger.info(f"[{topic}] Web search: got {len(web_articles)} articles")
     
     if web_articles:
-        _crawl_stats["source"] = "web"
+        _crawl_stats["source"] = "web_search"
         _crawl_stats["count"] = len(web_articles)
         return web_articles, []
 
-    logger.warning(f"[{topic}] No articles found from any source")
+    # 진짜 아무것도 없으면
+    logger.warning(f"[{topic}] ❌ No articles found from any source")
+    _crawl_stats["source"] = "none"
+    _crawl_stats["count"] = 0
     return [], []
