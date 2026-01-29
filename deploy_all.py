@@ -211,7 +211,7 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
 
 
 def post_to_blogger(title: str, html: str, topic: str = ""):
-    """Blogger에 포스트 게시"""
+    """Blogger에 포스트 게시 - 썸네일 클릭 수정"""
     blog_id = os.getenv("BLOGGER_BLOG_ID", "").strip()
     client_id = os.getenv("BLOGGER_CLIENT_ID", "").strip()
     client_secret = os.getenv("BLOGGER_CLIENT_SECRET", "").strip()
@@ -249,31 +249,34 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
         placeholder = "___BLOGGER_POST_URL___"
         html_modified = html
         
-        hero_pattern = r'(<div[^>]*position:\s*relative[^>]*>[\s\S]*?<a\s+href=")([^"]+)(")'
-        hero_match = re.search(hero_pattern, html_modified)
+        # 방법 1: data-hero="true" 속성이 있는 div 안의 첫 번째 a 태그
+        hero_pattern = r'(<div[^>]*data-hero="true"[^>]*>[\s\S]*?<a\s+href=")([^"]+)(")'
+        hero_match = re.search(hero_pattern, html_modified, re.IGNORECASE)
         
         if hero_match:
             original_url = hero_match.group(2)
-            logger.info(f"Blogger: found hero link: {original_url[:60]}...")
+            logger.info(f"Blogger: found data-hero link: {original_url[:60]}...")
             html_modified = html_modified[:hero_match.start()] + hero_match.group(1) + placeholder + hero_match.group(3) + html_modified[hero_match.end():]
         else:
-            img_link_pattern = r'(<a\s+href=")([^"]+)("[^>]*>[\s\S]*?<img[^>]+>)'
-            img_match = re.search(img_link_pattern, html_modified)
+            # 방법 2: position:relative가 있는 div 안의 첫 번째 a 태그
+            pos_pattern = r'(<div[^>]*style="[^"]*position:\s*relative[^"]*"[^>]*>[\s\S]*?<a\s+href=")([^"]+)(")'
+            pos_match = re.search(pos_pattern, html_modified, re.IGNORECASE)
             
-            if img_match:
-                original_url = img_match.group(2)
-                logger.info(f"Blogger: found img link: {original_url[:60]}...")
-                html_modified = html_modified[:img_match.start()] + img_match.group(1) + placeholder + img_match.group(3) + html_modified[img_match.end():]
+            if pos_match:
+                original_url = pos_match.group(2)
+                logger.info(f"Blogger: found position:relative link: {original_url[:60]}...")
+                html_modified = html_modified[:pos_match.start()] + pos_match.group(1) + placeholder + pos_match.group(3) + html_modified[pos_match.end():]
             else:
-                first_a_pattern = r'(<a\s+href=")([^"]+)(")'
-                first_match = re.search(first_a_pattern, html_modified)
+                # 방법 3: 첫 번째 img를 감싸는 a 태그
+                img_pattern = r'(<a\s+href=")([^"]+)("[^>]*>\s*<img[^>]+>)'
+                img_match = re.search(img_pattern, html_modified, re.IGNORECASE)
                 
-                if first_match:
-                    original_url = first_match.group(2)
-                    logger.info(f"Blogger: fallback first href: {original_url[:60]}...")
-                    html_modified = html_modified[:first_match.start()] + first_match.group(1) + placeholder + first_match.group(3) + html_modified[first_match.end():]
+                if img_match:
+                    original_url = img_match.group(2)
+                    logger.info(f"Blogger: found img wrapper link: {original_url[:60]}...")
+                    html_modified = html_modified[:img_match.start()] + img_match.group(1) + placeholder + img_match.group(3) + html_modified[img_match.end():]
                 else:
-                    logger.warning("Blogger: no <a href> found in HTML")
+                    logger.warning("Blogger: no suitable link found for thumbnail")
         
         resp = requests.post(
             f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts/",
@@ -294,7 +297,7 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
             
             if post_url and post_id and placeholder in html_modified:
                 html_final = html_modified.replace(placeholder, post_url)
-                logger.info(f"Blogger: replacing placeholder with {post_url}")
+                logger.info(f"Blogger: updating with self-link: {post_url}")
                 
                 update_resp = requests.put(
                     f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts/{post_id}",
@@ -307,7 +310,7 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
                 )
                 
                 if update_resp.status_code in (200, 201):
-                    logger.info("Blogger: thumbnail URL updated successfully")
+                    logger.info("Blogger: thumbnail self-link updated successfully")
                 else:
                     logger.warning(f"Blogger update failed: {update_resp.status_code}")
             
@@ -321,7 +324,6 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
         import traceback
         traceback.print_exc()
         return False, str(e), None
-
 
 def send_notification(status: str, results: dict, key_logs: list, crawl_details: dict, ai_details: dict, translation_details: dict = None):
     """알림 전송"""
