@@ -732,8 +732,8 @@ class PostBuilder:
   </div>
 </section>'''
     
-    def _build_product_section(self) -> str:
-        """추천 제품 섹션 - 6개 + AI 이미지"""
+        def _build_product_section(self) -> str:
+        """추천 제품 섹션 - AI 이미지 사용"""
         topic_name = self.topic.replace("-", " ").title()
         topic_ko = self._get_topic_korean()
         
