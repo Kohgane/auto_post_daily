@@ -266,7 +266,7 @@ class PostBuilder:
             badges.append(f'<span style="background:#fff3e0;color:#e65100;padding:4px 10px;border-radius:6px;font-size:12px;">📦 {product}</span>')
         return "".join(badges)
 
-        def _build_hero_section(self) -> str:
+    def _build_hero_section(self) -> str:
         """히어로 섹션 - 블로거 썸네일 클릭용 (단순화)"""
         img = self._get_article_image(0, 0)
         topic_name = self.topic.replace("-", " ").title()
