@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       category:
-        description: '주제 (비워두면 블로그 주제 자동 사용)'
+        description: '주제'
         required: false
         default: ''
   schedule:  
@@ -22,38 +22,18 @@ jobs:
           pip install -r requirements.txt
           pip install requests PyJWT google-api-python-client google-auth-httplib2 google-auth-oauthlib runwayml replicate fal-client
 
-      - name: Download topic from blog
-        uses: dawidd6/action-download-artifact@20319c5641d495c8a52e688b7dc5fada6c3a9fbc
-        with:
-          workflow: deploy.yml
-          name: daily-topic
-          path: artifacts/
-          search_artifacts: true
-          if_no_artifact_found: ignore
-        continue-on-error: true
-
       - name: Determine topic
         id: topic
         env:
           INPUT_CAT: ${{ github.event.inputs.category }}
         run: |
           echo "=== Topic Detection ==="
+          echo "Input: '$INPUT_CAT'"
           
           if [[ -n "$INPUT_CAT" && "$INPUT_CAT" != "" ]]; then
             FINAL_TOPIC="$INPUT_CAT"
-            echo "📌 Manual input: $FINAL_TOPIC"
-          elif [[ -f "artifacts/daily_topic.json" ]]; then
-            echo "📥 Found blog topic file:"
-            cat artifacts/daily_topic.json
-            FINAL_TOPIC=$(python3 -c "import json; print(json.load(open('artifacts/daily_topic.json'))['topic'])" 2>/dev/null || echo "")
-            if [[ -n "$FINAL_TOPIC" && "$FINAL_TOPIC" != "" ]]; then
-              echo "📥 From blog: $FINAL_TOPIC"
-            else
-              FINAL_TOPIC=""
-            fi
-          fi
-          
-          if [[ -z "$FINAL_TOPIC" || "$FINAL_TOPIC" == "" ]]; then
+            echo "📌 From input: $FINAL_TOPIC"
+          else
             echo "📅 Calculating today's topic..."
             FINAL_TOPIC=$(python3 -c "
           import sys
@@ -66,11 +46,10 @@ jobs:
               topics = ['k-beauty', 'fashion', 'it-tech', 'travel', 'health', 'book', 'coffee', 'music', 'movie']
               print(topics[datetime.now().timetuple().tm_yday % len(topics)])
           ")
-            echo "📅 Auto topic: $FINAL_TOPIC"
+            echo "📅 Auto: $FINAL_TOPIC"
           fi
           
           echo "category=$FINAL_TOPIC" >> $GITHUB_OUTPUT
-          echo ""
           echo "✅ Final CATEGORY = $FINAL_TOPIC"
 
       - name: Run Shorts
