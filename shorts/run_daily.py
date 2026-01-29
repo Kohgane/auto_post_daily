@@ -439,7 +439,7 @@ class KlingClient(BaseVideoClient):
 
 
 class RunwayClient(BaseVideoClient):
-    """Runway Gen-3 - 10초, 헤더 수정"""
+    """Runway - 모델명 수정"""
     name = "RUNWAY"
     
     def __init__(self):
@@ -455,7 +455,7 @@ class RunwayClient(BaseVideoClient):
         headers = {
             "Authorization": f"Bearer {self.key}",
             "Content-Type": "application/json",
-            "X-Runway-Version": "2024-11-06"  # 버전 헤더 추가!
+            "X-Runway-Version": "2024-11-06"
         }
         
         clips = []
@@ -464,27 +464,42 @@ class RunwayClient(BaseVideoClient):
             act_prompt = build_act_prompt(act_desc, act_focus, name, visual, style)
             
             log(f"[RUNWAY] {act_name}...")
-            try:
-                r = requests.post(f"{self.base_url}/text_to_video",
-                    headers=headers,
-                    json={
-                        "model": "gen3a_turbo",
-                        "promptText": act_prompt,
-                        "duration": 10,  # 10초
-                        "ratio": "9:16",
-                        "watermark": False
-                    },
-                    timeout=60)
-                
-                if r.status_code in [200, 201]:
-                    task_id = r.json().get("id")
-                    if task_id and self._wait(task_id, clip_path, headers):
-                        clips.append(clip_path)
-                        log(f"[RUNWAY] {act_name} ✓")
-                else:
-                    log(f"[RUNWAY] {act_name}: {r.status_code} - {r.text[:60]}")
-            except Exception as e:
-                log(f"[RUNWAY] {act_name} error: {str(e)[:50]}")
+            
+            # 여러 모델 시도
+            models = ["gen4_turbo", "gen3a_turbo", "gen3"]
+            success = False
+            
+            for model in models:
+                try:
+                    r = requests.post(f"{self.base_url}/text_to_video",
+                        headers=headers,
+                        json={
+                            "model": model,
+                            "promptText": act_prompt,
+                            "duration": 10,
+                            "ratio": "9:16",
+                            "watermark": False
+                        },
+                        timeout=60)
+                    
+                    if r.status_code in [200, 201]:
+                        task_id = r.json().get("id")
+                        if task_id and self._wait(task_id, clip_path, headers):
+                            clips.append(clip_path)
+                            log(f"[RUNWAY] {act_name} ✓ ({model})")
+                            success = True
+                            break
+                    elif r.status_code == 403 and "not available" in r.text:
+                        log(f"[RUNWAY] {model} not available, trying next...")
+                        continue
+                    else:
+                        log(f"[RUNWAY] {model}: {r.status_code}")
+                        break
+                except Exception as e:
+                    log(f"[RUNWAY] {model} error: {str(e)[:40]}")
+            
+            if not success and not clips:
+                return False
         
         return concat_clips(clips, out, "RUNWAY")
 
@@ -502,12 +517,10 @@ class RunwayClient(BaseVideoClient):
                         if url:
                             return download_video(url, out, "RUNWAY")
                     elif status == "FAILED":
-                        log(f"[RUNWAY] Failed: {data.get('failure', '')}")
                         return False
             except: pass
             time.sleep(15)
         return False
-
 
 class PolloClient(BaseVideoClient):
     """Pollo AI - 10초"""
@@ -569,67 +582,8 @@ class PolloClient(BaseVideoClient):
         return False
 
 
-class ReplicateClient(BaseVideoClient):
-    """Replicate - MiniMax 고퀄리티"""
-    name = "REPLICATE"
-    
-    def __init__(self):
-        self.token = Config.REPLICATE_API_TOKEN
-
-    def generate(self, prompt: str, out: str, product: dict = None) -> bool:
-        if not self.token:
-            return False
-        
-        log("[REPLICATE] Starting...")
-        try:
-            import replicate
-            os.environ["REPLICATE_API_TOKEN"] = self.token
-            
-            clips = []
-            for act_name, act_desc, act_focus, name, visual, style in self.get_acts(product):
-                clip_path = f"/tmp/rep_{len(clips)}.mp4"
-                act_prompt = build_act_prompt(act_desc, act_focus, name, visual, style)
-                
-                log(f"[REPLICATE] {act_name}...")
-                try:
-                    # MiniMax video-01-live (더 긴 영상 가능)
-                    output = replicate.run("minimax/video-01-live",
-                        input={
-                            "prompt": act_prompt,
-                            "prompt_optimizer": True
-                        })
-                    
-                    if hasattr(output, 'read'):
-                        if save_video_direct(output.read(), clip_path, "REPLICATE"):
-                            clips.append(clip_path)
-                            log(f"[REPLICATE] {act_name} ✓")
-                    elif isinstance(output, str) and output.startswith('http'):
-                        if download_video(output, clip_path, "REPLICATE"):
-                            clips.append(clip_path)
-                            log(f"[REPLICATE] {act_name} ✓")
-                except Exception as e:
-                    # Fallback to video-01
-                    log(f"[REPLICATE] {act_name} live failed, trying standard...")
-                    try:
-                        output = replicate.run("minimax/video-01",
-                            input={"prompt": act_prompt, "prompt_optimizer": True})
-                        if hasattr(output, 'read'):
-                            if save_video_direct(output.read(), clip_path, "REPLICATE"):
-                                clips.append(clip_path)
-                                log(f"[REPLICATE] {act_name} ✓")
-                    except Exception as e2:
-                        log(f"[REPLICATE] {act_name}: {str(e2)[:50]}")
-                        if "402" in str(e2):
-                            break
-            
-            return concat_clips(clips, out, "REPLICATE")
-        except ImportError:
-            log("[REPLICATE] SDK not installed!")
-        return False
-
-
 class LumaClient(BaseVideoClient):
-    """Luma AI - ray-2 고퀄리티"""
+    """Luma AI - duration 수정"""
     name = "LUMA"
     
     def __init__(self):
@@ -648,29 +602,42 @@ class LumaClient(BaseVideoClient):
             act_prompt = build_act_prompt(act_desc, act_focus, name, visual, style)
             
             log(f"[LUMA] {act_name}...")
-            try:
-                r = requests.post(f"{self.url}/generations",
-                    headers={"Authorization": f"Bearer {self.key}", "Content-Type": "application/json"},
-                    json={
-                        "model": "ray-2",  # 최신 고퀄 모델
-                        "prompt": act_prompt,
-                        "aspect_ratio": "9:16",
-                        "duration": "10s"  # 10초
-                    },
-                    timeout=60)
-                
-                if r.status_code in [200, 201]:
-                    gid = r.json().get("id")
-                    if gid and self._wait(gid, clip_path):
-                        clips.append(clip_path)
-                        log(f"[LUMA] {act_name} ✓")
-                elif "credit" in r.text.lower():
-                    log("[LUMA] Credits exhausted!")
-                    break
-                else:
-                    log(f"[LUMA] {act_name}: {r.status_code}")
-            except Exception as e:
-                log(f"[LUMA] {act_name}: {str(e)[:50]}")
+            
+            # 여러 모델/설정 시도
+            configs = [
+                {"model": "ray-2", "aspect_ratio": "9:16"},
+                {"model": "ray-flash-2", "aspect_ratio": "9:16"},
+                {"model": "ray2", "aspect_ratio": "9:16"},
+            ]
+            
+            success = False
+            for cfg in configs:
+                try:
+                    r = requests.post(f"{self.url}/generations",
+                        headers={"Authorization": f"Bearer {self.key}", "Content-Type": "application/json"},
+                        json={
+                            "prompt": act_prompt,
+                            **cfg
+                        },
+                        timeout=60)
+                    
+                    if r.status_code in [200, 201]:
+                        gid = r.json().get("id")
+                        if gid and self._wait(gid, clip_path):
+                            clips.append(clip_path)
+                            log(f"[LUMA] {act_name} ✓")
+                            success = True
+                            break
+                    elif "credit" in r.text.lower():
+                        log("[LUMA] Credits exhausted!")
+                        return concat_clips(clips, out, "LUMA") if clips else False
+                    else:
+                        log(f"[LUMA] {cfg['model']}: {r.status_code} - {r.text[:50]}")
+                except Exception as e:
+                    log(f"[LUMA] {cfg['model']}: {str(e)[:40]}")
+            
+            if not success and not clips:
+                return False
         
         return concat_clips(clips, out, "LUMA")
 
@@ -693,6 +660,143 @@ class LumaClient(BaseVideoClient):
             time.sleep(15)
         return False
 
+
+class FalClient(BaseVideoClient):
+    """Fal.ai - 빠르고 안정적"""
+    name = "FAL"
+    
+    def __init__(self):
+        self.key = Config.FAL_KEY
+
+    def generate(self, prompt: str, out: str, product: dict = None) -> bool:
+        if not self.key:
+            log("[FAL] No API key")
+            return False
+        
+        log("[FAL] Starting...")
+        
+        try:
+            import fal_client
+            os.environ["FAL_KEY"] = self.key
+            
+            clips = []
+            for act_name, act_desc, act_focus, name, visual, style in self.get_acts(product):
+                clip_path = f"/tmp/fal_{len(clips)}.mp4"
+                act_prompt = build_act_prompt(act_desc, act_focus, name, visual, style)
+                
+                log(f"[FAL] {act_name}...")
+                
+                try:
+                    # MiniMax on Fal
+                    result = fal_client.subscribe(
+                        "fal-ai/minimax-video",
+                        arguments={"prompt": act_prompt},
+                        with_logs=False
+                    )
+                    
+                    if result and result.get("video", {}).get("url"):
+                        url = result["video"]["url"]
+                        if download_video(url, clip_path, "FAL"):
+                            clips.append(clip_path)
+                            log(f"[FAL] {act_name} ✓")
+                except Exception as e:
+                    log(f"[FAL] {act_name}: {str(e)[:50]}")
+                    
+                    # Fallback: Kling on Fal
+                    try:
+                        result = fal_client.subscribe(
+                            "fal-ai/kling-video/v1.5/pro/text-to-video",
+                            arguments={"prompt": act_prompt, "duration": "10", "aspect_ratio": "9:16"},
+                            with_logs=False
+                        )
+                        if result and result.get("video", {}).get("url"):
+                            if download_video(result["video"]["url"], clip_path, "FAL"):
+                                clips.append(clip_path)
+                                log(f"[FAL] {act_name} ✓ (Kling)")
+                    except Exception as e2:
+                        log(f"[FAL] {act_name} Kling: {str(e2)[:40]}")
+            
+            return concat_clips(clips, out, "FAL")
+        except ImportError:
+            log("[FAL] SDK not installed!")
+        return False
+
+
+class ReplicateClient(BaseVideoClient):
+    """Replicate - 레이트리밋 대응"""
+    name = "REPLICATE"
+    
+    def __init__(self):
+        self.token = Config.REPLICATE_API_TOKEN
+
+    def generate(self, prompt: str, out: str, product: dict = None) -> bool:
+        if not self.token:
+            return False
+        
+        log("[REPLICATE] Starting...")
+        try:
+            import replicate
+            os.environ["REPLICATE_API_TOKEN"] = self.token
+            
+            clips = []
+            retry_delay = 5  # 레이트리밋 대응
+            
+            for act_name, act_desc, act_focus, name, visual, style in self.get_acts(product):
+                clip_path = f"/tmp/rep_{len(clips)}.mp4"
+                act_prompt = build_act_prompt(act_desc, act_focus, name, visual, style)
+                
+                log(f"[REPLICATE] {act_name}...")
+                
+                # 여러 모델 시도
+                models = [
+                    "minimax/video-01",
+                    "tencent/hunyuan-video",
+                    "wavespeed/wan-2.1-t2v-480p",
+                ]
+                
+                success = False
+                for model in models:
+                    for attempt in range(3):
+                        try:
+                            output = replicate.run(model,
+                                input={"prompt": act_prompt, "prompt_optimizer": True})
+                            
+                            if hasattr(output, 'read'):
+                                if save_video_direct(output.read(), clip_path, "REPLICATE"):
+                                    clips.append(clip_path)
+                                    log(f"[REPLICATE] {act_name} ✓ ({model.split('/')[1]})")
+                                    success = True
+                                    break
+                            elif isinstance(output, str) and output.startswith('http'):
+                                if download_video(output, clip_path, "REPLICATE"):
+                                    clips.append(clip_path)
+                                    log(f"[REPLICATE] {act_name} ✓")
+                                    success = True
+                                    break
+                        except Exception as e:
+                            err = str(e)
+                            if "429" in err:
+                                log(f"[REPLICATE] Rate limit, waiting {retry_delay}s...")
+                                time.sleep(retry_delay)
+                                retry_delay *= 2
+                                continue
+                            elif "402" in err:
+                                log("[REPLICATE] No credits!")
+                                return concat_clips(clips, out, "REPLICATE") if clips else False
+                            else:
+                                log(f"[REPLICATE] {model}: {err[:40]}")
+                                break
+                    
+                    if success:
+                        break
+                
+                if not success:
+                    log(f"[REPLICATE] {act_name} all models failed")
+            
+            return concat_clips(clips, out, "REPLICATE")
+        except ImportError:
+            log("[REPLICATE] SDK not installed!")
+        return False
 
 class HuggingFaceClient(BaseVideoClient):
     """HuggingFace - 단일 영상"""
@@ -751,6 +855,10 @@ class VideoGenerator:
         if Config.RUNWAY_API_KEY:
             self.services["runway"] = RunwayClient()
             log("[INIT] Runway ✓")
+        
+        if Config.FAL_KEY:
+            self.services["fal"] = FalClient()
+            log("[INIT] Fal ✓")
             
         if Config.POLLO_API_KEY:
             self.services["pollo"] = PolloClient()
@@ -771,7 +879,8 @@ class VideoGenerator:
         log(f"[INIT] {len(self.services)} services")
 
     def _get_order(self) -> list:
-        order = ["kling", "runway", "pollo", "replicate", "huggingface", "luma"]
+        # Kling → Runway → Fal → Pollo → Replicate → HF → Luma
+        order = ["kling", "runway", "fal", "pollo", "replicate", "huggingface", "luma"]
         return [s for s in order if s in self.services]
 
     def generate(self, prompt: str, out: str, product: dict = None) -> Tuple[bool, str]:
