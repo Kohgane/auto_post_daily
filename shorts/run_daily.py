@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Daily Shorts Pipeline v4.3
-- 모든 클라이언트 통일된 프롬프트
-- Kling AI 추가
-- Runway 추가
-- 실사용 중심 스토리
+Daily Shorts Pipeline v4.4
+- 영상 길이 10초 (2배)
+- Runway 헤더 수정
+- 검색어 디테일
+- 텔레그램 주제 매칭 표시
 """
 
 import os
@@ -46,82 +46,101 @@ class Config:
     ARTIFACTS_DIR = Path("artifacts")
 
 
-# 실사용 중심 스토리 템플릿
+# 실사용 중심 스토리 템플릿 + 검색어
 STORY_TEMPLATES = {
     "k-beauty": {
-        "act1": "Close-up of bathroom vanity, hand reaching for elegant glass serum bottle, soft morning light through window",
-        "act2": "Extreme close-up of golden serum drops falling onto fingertips, smooth texture visible, gentle touch on cheek",
-        "act3": "Mirror reflection showing glowing healthy skin, gentle smile, hand touching soft radiant cheek",
-        "emotion": "self-care, glow, confidence",
-        "style": "macro shots, soft diffused lighting, bathroom setting"
+        "act1": "Close-up of bathroom vanity, hand reaching for elegant glass serum bottle, soft morning light",
+        "act2": "Extreme close-up of golden serum drops on fingertips, gentle application on cheek",
+        "act3": "Mirror reflection showing glowing skin, hand touching radiant cheek, satisfied smile",
+        "emotion": "self-care, glow",
+        "style": "macro shots, soft lighting",
+        "search": "korean skincare serum hyaluronic acid vitamin c"
     },
     "music": {
-        "act1": "Close-up of premium headphones on desk, hand reaching to pick them up, sleek design visible",
-        "act2": "Hands placing headphones over ears, adjusting for comfort, eyes closing peacefully",
-        "act3": "Person relaxed with headphones, subtle head movement to music rhythm, peaceful smile",
-        "emotion": "immersion, escape, audio bliss",
-        "style": "intimate close-ups, warm indoor lighting"
+        "act1": "Close-up of premium headphones on desk, hand picking them up, sleek design visible",
+        "act2": "Hands placing headphones over ears, adjusting fit, eyes closing peacefully",
+        "act3": "Person relaxed with headphones, subtle head movement to rhythm, peaceful expression",
+        "emotion": "immersion, escape",
+        "style": "intimate close-ups, warm lighting",
+        "search": "wireless noise cancelling headphones bluetooth over ear"
     },
     "movie": {
-        "act1": "Close-up of hand holding small streaming device, plugging it into TV HDMI port, cable connection detail",
-        "act2": "TV screen lighting up with colorful streaming interface, hand holding remote, scrolling through content",
-        "act3": "POV from couch: TV playing cinematic movie scene, popcorn bowl in foreground, cozy blanket visible",
-        "emotion": "entertainment, comfort, movie night",
-        "style": "screen glow lighting, cozy living room, evening atmosphere"
+        "act1": "Hand holding streaming device, plugging into TV HDMI port, connection detail visible",
+        "act2": "TV screen lighting up with streaming interface, hand with remote scrolling content",
+        "act3": "POV from couch, TV showing movie scene, popcorn bowl foreground, cozy blanket",
+        "emotion": "entertainment, cozy",
+        "style": "screen glow, living room",
+        "search": "4k streaming device smart tv stick hdr"
     },
     "coffee": {
-        "act1": "Close-up of hand grinding fresh coffee beans, pour-over dripper on wooden counter, morning sunlight",
-        "act2": "Hot water pouring from gooseneck kettle over coffee grounds, steam rising, dripping into glass carafe",
-        "act3": "Hands wrapping around warm coffee mug, first sip, steam near face, satisfied expression",
-        "emotion": "morning ritual, warmth, awakening",
-        "style": "steam details, warm morning light, kitchen counter"
+        "act1": "Hand grinding coffee beans, pour-over dripper on counter, morning sunlight",
+        "act2": "Hot water pouring from kettle over grounds, steam rising, dripping into carafe",
+        "act3": "Hands around warm mug, first sip, steam near face, satisfied expression",
+        "emotion": "morning ritual, warmth",
+        "style": "steam details, warm light",
+        "search": "pour over coffee maker dripper gooseneck kettle"
+    },
+    "k-cafe": {
+        "act1": "Hand grinding coffee beans, pour-over dripper on counter, morning sunlight",
+        "act2": "Hot water pouring from kettle over grounds, steam rising, dripping into carafe",
+        "act3": "Hands around warm mug, first sip, steam near face, satisfied expression",
+        "emotion": "morning ritual, warmth",
+        "style": "steam details, warm light",
+        "search": "artisan coffee dripper hand drip pour over set"
     },
     "fitness": {
-        "act1": "Close-up of wrist, hand strapping on fitness tracker band, LED display lighting up with heart icon",
-        "act2": "Arm with tracker during workout, sweat droplets visible, display showing heart rate numbers",
-        "act3": "Post-workout, finger tapping tracker screen, stats displayed, towel on shoulder, satisfied look",
-        "emotion": "progress, achievement, health",
-        "style": "gym lighting, close-up on device, active movement"
+        "act1": "Wrist close-up, hand strapping on fitness tracker, LED display lighting up",
+        "act2": "Arm with tracker during workout, sweat visible, heart rate on display",
+        "act3": "Post-workout, tapping tracker screen, stats shown, satisfied look",
+        "emotion": "progress, achievement",
+        "style": "gym lighting, device focus",
+        "search": "fitness tracker smart band heart rate monitor waterproof"
     },
     "health": {
-        "act1": "Morning bedside, hand reaching for fitness band on nightstand, putting it on wrist",
-        "act2": "Walking outdoors, wrist with tracker visible, step count on display, nature background",
-        "act3": "Evening relaxation, checking daily stats on tracker, phone syncing data, accomplished feeling",
-        "emotion": "wellness, daily tracking, healthy habits",
-        "style": "natural daylight, outdoor scenes, clean aesthetics"
+        "act1": "Morning bedside, hand reaching for fitness band, putting on wrist",
+        "act2": "Walking outdoors, tracker on wrist, step count visible, nature background",
+        "act3": "Evening, checking daily stats on tracker, accomplished feeling",
+        "emotion": "wellness, habits",
+        "style": "natural daylight, outdoor",
+        "search": "health fitness tracker sleep monitor step counter"
     },
     "travel": {
-        "act1": "Hands zipping up carry-on suitcase, passport placed on top, packing complete",
-        "act2": "Rolling suitcase through airport terminal, smooth wheels on floor, departure signs visible",
-        "act3": "Suitcase handle extended at scenic destination viewpoint, travel adventure beginning",
-        "emotion": "adventure, freedom, exploration",
-        "style": "travel locations, wide shots, golden hour"
+        "act1": "Hands zipping carry-on suitcase, passport on top, packing complete",
+        "act2": "Rolling suitcase through airport, smooth wheels, departure signs visible",
+        "act3": "Suitcase at scenic viewpoint, adventure beginning",
+        "emotion": "adventure, freedom",
+        "style": "travel locations, golden hour",
+        "search": "carry on luggage spinner suitcase lightweight"
     },
     "book": {
-        "act1": "Hand selecting hardcover book from shelf, beautiful cover design visible, cozy room background",
-        "act2": "Book open on lap, hands turning pages, reading glasses nearby, warm lamp light",
-        "act3": "Person curled up reading, tea cup steaming beside book, completely absorbed, peaceful corner",
-        "emotion": "escape, imagination, cozy reading",
-        "style": "warm lamp lighting, cozy interior, book details"
+        "act1": "Hand selecting book from shelf, cover visible, cozy room",
+        "act2": "Book open on lap, turning pages, warm lamp light",
+        "act3": "Curled up reading, tea cup steaming, peaceful corner",
+        "emotion": "escape, cozy",
+        "style": "warm lamp, book details",
+        "search": "bestseller novel hardcover fiction book"
     },
     "fashion": {
-        "act1": "Elegant leather bag displayed on shelf, hand reaching to pick it up, quality material visible",
-        "act2": "Adjusting bag strap on shoulder, checking mirror reflection, styling with outfit",
-        "act3": "Walking confidently, bag swinging naturally, street style shot, urban background",
-        "emotion": "style, confidence, fashion forward",
-        "style": "fashion photography, urban setting, stylish angles"
+        "act1": "Leather bag on shelf, hand reaching for it, quality material visible",
+        "act2": "Adjusting strap on shoulder, mirror reflection, styling outfit",
+        "act3": "Walking confidently, bag swinging, street style, urban background",
+        "emotion": "style, confidence",
+        "style": "fashion photography, urban",
+        "search": "leather crossbody bag genuine leather shoulder bag"
     },
     "default": {
-        "act1": "Close-up of product packaging being opened, hands revealing the item, first impression",
-        "act2": "Hands actively using the product, key features demonstrated, practical application",
-        "act3": "Product integrated into daily life, user satisfied, genuine real-world usage",
-        "emotion": "discovery, practical use, satisfaction",
-        "style": "product focus, natural lighting, authentic moments"
+        "act1": "Product packaging opening, hands revealing item, first impression",
+        "act2": "Hands using product, features demonstrated, practical use",
+        "act3": "Product in daily life, user satisfied, real usage",
+        "emotion": "discovery, satisfaction",
+        "style": "product focus, natural lighting",
+        "search": ""
     }
 }
 
 _log_buffer = []
 _telegram_sent = False
+_topic_matched = False  # 주제 매칭 여부
 
 
 def log(msg: str) -> None:
@@ -129,22 +148,36 @@ def log(msg: str) -> None:
     _log_buffer.append(msg)
 
 
-def send_telegram(message: str, success: bool = True, credits: dict = None) -> None:
+def send_telegram(message: str, success: bool = True, credits: dict = None, topic_info: dict = None) -> None:
     global _telegram_sent
     if _telegram_sent:
         return
     if not Config.TELEGRAM_BOT_TOKEN or not Config.TELEGRAM_CHAT_ID:
         return
     try:
+        # 주제 매칭 정보 추가
+        if topic_info:
+            expected = topic_info.get("expected", "")
+            actual = topic_info.get("actual", "")
+            matched = topic_info.get("matched", False)
+            
+            if matched:
+                message = f"✅ 주제 일치: {actual}\n\n" + message
+            else:
+                message = f"⚠️ 주제 불일치!\n요청: {expected}\n실제: {actual}\n\n" + message
+        
         if credits:
             message += f"\n\n💳 크레딧: {' | '.join([f'{k}: {v}' for k, v in credits.items()])}"
-        important = [l for l in _log_buffer if "dreaming" not in l and "queued" not in l and "Poll" not in l]
-        log_text = chr(10).join(important[-35:])[:3500]
+        
+        important = [l for l in _log_buffer if "Poll" not in l and "dreaming" not in l]
+        log_text = chr(10).join(important[-30:])[:3000]
         log_text = log_text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
         message += f"\n\n📋 로그:\n<code>{log_text}</code>"
+        
         full_msg = f"{'✅' if success else '❌'} [Shorts]\n\n{message}"
         if len(full_msg) > 4096:
             full_msg = full_msg[:4080] + "...</code>"
+        
         r = requests.post(
             f"https://api.telegram.org/bot{Config.TELEGRAM_BOT_TOKEN}/sendMessage",
             json={"chat_id": Config.TELEGRAM_CHAT_ID, "text": full_msg, "parse_mode": "HTML"},
@@ -257,18 +290,20 @@ def get_story_template(topic: str) -> dict:
 
 
 def build_act_prompt(act_desc: str, act_focus: str, name: str, visual: str, style: str) -> str:
-    """통일된 Act 프롬프트 생성"""
-    return f"""Realistic product commercial, professional camera:
+    """각 Act별 실제 프롬프트 - 고퀄리티"""
+    return f"""Cinematic product commercial, shot on RED camera, 4K quality:
 
 {act_desc}
 
 Product: {name}
 Focus: {act_focus}
 Style: {style}
-Visual: {visual[:60]}
+Visual: {visual[:80]}
 
-Requirements: Photorealistic, natural hand movements, shallow depth of field.
-CRITICAL: NO TEXT, NO LETTERS, NO WORDS, NO SUBTITLES anywhere on screen."""[:500]
+Technical: Shallow depth of field, professional color grading, smooth motion.
+Acting: Natural hand movements, authentic expressions, real product interaction.
+
+CRITICAL: ABSOLUTELY NO TEXT, NO LETTERS, NO WORDS, NO SUBTITLES, NO WATERMARKS anywhere on screen."""[:500]
 
 
 def concat_clips(clips: list, out: str, svc: str) -> bool:
@@ -300,12 +335,13 @@ def concat_clips(clips: list, out: str, svc: str) -> bool:
 
 
 # ============================================================
-# Video Clients - 모든 클라이언트 통일된 구조
+# Video Clients - 영상 길이 10초
 # ============================================================
 
 class BaseVideoClient:
     """기본 비디오 클라이언트"""
     name = "BASE"
+    duration = 10  # 10초로 증가
     
     def get_acts(self, product: dict) -> list:
         """3-Act 구조 생성"""
@@ -323,7 +359,7 @@ class BaseVideoClient:
 
 
 class KlingClient(BaseVideoClient):
-    """Kling AI"""
+    """Kling AI - 10초"""
     name = "KLING"
     
     def __init__(self):
@@ -360,7 +396,13 @@ class KlingClient(BaseVideoClient):
             try:
                 r = requests.post(f"{self.base_url}/videos/text2video",
                     headers=headers,
-                    json={"model": "kling-v1", "prompt": act_prompt, "duration": "5", "aspect_ratio": "9:16"},
+                    json={
+                        "model": "kling-v1-5",
+                        "prompt": act_prompt,
+                        "duration": "10",  # 10초
+                        "aspect_ratio": "9:16",
+                        "mode": "pro"  # 고퀄리티
+                    },
                     timeout=60)
                 
                 if r.status_code == 200:
@@ -369,7 +411,7 @@ class KlingClient(BaseVideoClient):
                         clips.append(clip_path)
                         log(f"[KLING] {act_name} ✓")
                 else:
-                    log(f"[KLING] {act_name} failed: {r.status_code}")
+                    log(f"[KLING] {act_name}: {r.status_code} - {r.text[:60]}")
             except Exception as e:
                 log(f"[KLING] {act_name} error: {str(e)[:50]}")
         
@@ -377,7 +419,7 @@ class KlingClient(BaseVideoClient):
 
     def _wait(self, task_id: str, out: str, headers: dict) -> bool:
         start = time.time()
-        while time.time() - start < 600:
+        while time.time() - start < 900:  # 15분 대기
             try:
                 r = requests.get(f"{self.base_url}/videos/text2video/{task_id}",
                     headers=headers, timeout=30)
@@ -389,14 +431,15 @@ class KlingClient(BaseVideoClient):
                         if videos:
                             return download_video(videos[0].get("url"), out, "KLING")
                     elif status == "failed":
+                        log(f"[KLING] Task failed: {data.get('task_status_msg', '')}")
                         return False
             except: pass
-            time.sleep(10)
+            time.sleep(15)
         return False
 
 
 class RunwayClient(BaseVideoClient):
-    """Runway Gen-3"""
+    """Runway Gen-3 - 10초, 헤더 수정"""
     name = "RUNWAY"
     
     def __init__(self):
@@ -409,7 +452,11 @@ class RunwayClient(BaseVideoClient):
             return False
         
         log("[RUNWAY] Starting...")
-        headers = {"Authorization": f"Bearer {self.key}", "Content-Type": "application/json"}
+        headers = {
+            "Authorization": f"Bearer {self.key}",
+            "Content-Type": "application/json",
+            "X-Runway-Version": "2024-11-06"  # 버전 헤더 추가!
+        }
         
         clips = []
         for act_name, act_desc, act_focus, name, visual, style in self.get_acts(product):
@@ -420,7 +467,13 @@ class RunwayClient(BaseVideoClient):
             try:
                 r = requests.post(f"{self.base_url}/text_to_video",
                     headers=headers,
-                    json={"model": "gen3a_turbo", "prompt": act_prompt, "duration": 5, "ratio": "9:16"},
+                    json={
+                        "model": "gen3a_turbo",
+                        "promptText": act_prompt,
+                        "duration": 10,  # 10초
+                        "ratio": "9:16",
+                        "watermark": False
+                    },
                     timeout=60)
                 
                 if r.status_code in [200, 201]:
@@ -429,7 +482,7 @@ class RunwayClient(BaseVideoClient):
                         clips.append(clip_path)
                         log(f"[RUNWAY] {act_name} ✓")
                 else:
-                    log(f"[RUNWAY] {act_name}: {r.status_code} - {r.text[:50]}")
+                    log(f"[RUNWAY] {act_name}: {r.status_code} - {r.text[:60]}")
             except Exception as e:
                 log(f"[RUNWAY] {act_name} error: {str(e)[:50]}")
         
@@ -437,7 +490,7 @@ class RunwayClient(BaseVideoClient):
 
     def _wait(self, task_id: str, out: str, headers: dict) -> bool:
         start = time.time()
-        while time.time() - start < 600:
+        while time.time() - start < 900:
             try:
                 r = requests.get(f"{self.base_url}/tasks/{task_id}",
                     headers=headers, timeout=30)
@@ -449,14 +502,15 @@ class RunwayClient(BaseVideoClient):
                         if url:
                             return download_video(url, out, "RUNWAY")
                     elif status == "FAILED":
+                        log(f"[RUNWAY] Failed: {data.get('failure', '')}")
                         return False
             except: pass
-            time.sleep(10)
+            time.sleep(15)
         return False
 
 
 class PolloClient(BaseVideoClient):
-    """Pollo AI"""
+    """Pollo AI - 10초"""
     name = "POLLO"
     
     def __init__(self):
@@ -478,7 +532,7 @@ class PolloClient(BaseVideoClient):
             try:
                 r = requests.post(f"{self.base_url}/generation/pollo/pollo-v2-0",
                     headers={"x-api-key": self.key, "Content-Type": "application/json"},
-                    json={"input": {"prompt": act_prompt, "length": 5, "resolution": "720p"}},
+                    json={"input": {"prompt": act_prompt, "length": 10, "resolution": "1080p"}},  # 10초, 1080p
                     timeout=60)
                 
                 if r.status_code == 200:
@@ -497,7 +551,7 @@ class PolloClient(BaseVideoClient):
 
     def _wait(self, task_id: str, out: str) -> bool:
         start = time.time()
-        while time.time() - start < 600:
+        while time.time() - start < 900:
             try:
                 r = requests.get(f"{self.base_url}/task/{task_id}",
                     headers={"x-api-key": self.key}, timeout=30)
@@ -511,12 +565,12 @@ class PolloClient(BaseVideoClient):
                     elif status in ["failed", "error"]:
                         return False
             except: pass
-            time.sleep(10)
+            time.sleep(15)
         return False
 
 
 class ReplicateClient(BaseVideoClient):
-    """Replicate - MiniMax"""
+    """Replicate - MiniMax 고퀄리티"""
     name = "REPLICATE"
     
     def __init__(self):
@@ -538,8 +592,12 @@ class ReplicateClient(BaseVideoClient):
                 
                 log(f"[REPLICATE] {act_name}...")
                 try:
-                    output = replicate.run("minimax/video-01",
-                        input={"prompt": act_prompt, "prompt_optimizer": True})
+                    # MiniMax video-01-live (더 긴 영상 가능)
+                    output = replicate.run("minimax/video-01-live",
+                        input={
+                            "prompt": act_prompt,
+                            "prompt_optimizer": True
+                        })
                     
                     if hasattr(output, 'read'):
                         if save_video_direct(output.read(), clip_path, "REPLICATE"):
@@ -550,9 +608,19 @@ class ReplicateClient(BaseVideoClient):
                             clips.append(clip_path)
                             log(f"[REPLICATE] {act_name} ✓")
                 except Exception as e:
-                    log(f"[REPLICATE] {act_name}: {str(e)[:50]}")
-                    if "402" in str(e):
-                        break
+                    # Fallback to video-01
+                    log(f"[REPLICATE] {act_name} live failed, trying standard...")
+                    try:
+                        output = replicate.run("minimax/video-01",
+                            input={"prompt": act_prompt, "prompt_optimizer": True})
+                        if hasattr(output, 'read'):
+                            if save_video_direct(output.read(), clip_path, "REPLICATE"):
+                                clips.append(clip_path)
+                                log(f"[REPLICATE] {act_name} ✓")
+                    except Exception as e2:
+                        log(f"[REPLICATE] {act_name}: {str(e2)[:50]}")
+                        if "402" in str(e2):
+                            break
             
             return concat_clips(clips, out, "REPLICATE")
         except ImportError:
@@ -561,7 +629,7 @@ class ReplicateClient(BaseVideoClient):
 
 
 class LumaClient(BaseVideoClient):
-    """Luma AI"""
+    """Luma AI - ray-2 고퀄리티"""
     name = "LUMA"
     
     def __init__(self):
@@ -583,7 +651,12 @@ class LumaClient(BaseVideoClient):
             try:
                 r = requests.post(f"{self.url}/generations",
                     headers={"Authorization": f"Bearer {self.key}", "Content-Type": "application/json"},
-                    json={"model": "ray-flash-2", "prompt": act_prompt, "aspect_ratio": "9:16"},
+                    json={
+                        "model": "ray-2",  # 최신 고퀄 모델
+                        "prompt": act_prompt,
+                        "aspect_ratio": "9:16",
+                        "duration": "10s"  # 10초
+                    },
                     timeout=60)
                 
                 if r.status_code in [200, 201]:
@@ -594,6 +667,8 @@ class LumaClient(BaseVideoClient):
                 elif "credit" in r.text.lower():
                     log("[LUMA] Credits exhausted!")
                     break
+                else:
+                    log(f"[LUMA] {act_name}: {r.status_code}")
             except Exception as e:
                 log(f"[LUMA] {act_name}: {str(e)[:50]}")
         
@@ -601,7 +676,7 @@ class LumaClient(BaseVideoClient):
 
     def _wait(self, gid: str, out: str) -> bool:
         start = time.time()
-        while time.time() - start < 600:
+        while time.time() - start < 900:
             try:
                 r = requests.get(f"{self.url}/generations/{gid}",
                     headers={"Authorization": f"Bearer {self.key}"}, timeout=30)
@@ -615,12 +690,12 @@ class LumaClient(BaseVideoClient):
                     if st == "failed":
                         return False
             except: pass
-            time.sleep(10)
+            time.sleep(15)
         return False
 
 
 class HuggingFaceClient(BaseVideoClient):
-    """HuggingFace"""
+    """HuggingFace - 단일 영상"""
     name = "HF"
     
     def __init__(self):
@@ -632,12 +707,11 @@ class HuggingFaceClient(BaseVideoClient):
         
         log("[HF] Starting...")
         
-        # HF는 단일 영상만 (3-Act 어려움)
         topic = product.get("blog_topic", "default") if product else "default"
         story = get_story_template(topic)
         name = product.get("product_name", "product") if product else "product"
         
-        full_prompt = f"Product commercial: {name}. {story['act2']}. {story['style']}. NO TEXT."
+        full_prompt = f"Cinematic product commercial: {name}. {story['act2']}. {story['style']}. NO TEXT."
         
         models = ["ali-vilab/text-to-video-ms-1.7b", "cerspense/zeroscope_v2_576w"]
         headers = {"Authorization": f"Bearer {self.token}"}
@@ -670,7 +744,6 @@ class VideoGenerator:
         if luma: self.credits["luma"] = luma
         if stab: self.credits["stability"] = stab
 
-        # 서비스 초기화 (우선순위 순)
         if Config.KLINGAI_ACCESS_KEY and Config.KLINGAI_SECRET_KEY:
             self.services["kling"] = KlingClient()
             log("[INIT] Kling ✓")
@@ -698,7 +771,6 @@ class VideoGenerator:
         log(f"[INIT] {len(self.services)} services")
 
     def _get_order(self) -> list:
-        # Kling → Runway → Pollo → Replicate → HF → Luma
         order = ["kling", "runway", "pollo", "replicate", "huggingface", "luma"]
         return [s for s in order if s in self.services]
 
@@ -724,56 +796,21 @@ class VideoGenerator:
 # Main
 # ============================================================
 
-def build_story_prompt(product: Dict[str, Any]) -> str:
-    """메인 로깅용 + 전체 스토리 요약"""
-    topic = product.get("blog_topic", "default")
-    visual = product.get("visual", "")
-    name = product.get("product_name", "product")
-    story = get_story_template(topic)
-    
-    prompt = f"""3-Act Product Story for {name}:
-
-Act 1: {story['act1'][:50]}...
-Act 2: {story['act2'][:50]}...
-Act 3: {story['act3'][:50]}...
-
-Style: {story['style']}
-Mood: {story['emotion']}
-Visual: {visual[:50]}"""
-
-    log(f"[PROMPT] 3-Act Story, topic: {topic}, mood: {story['emotion']}")
-    return prompt
-
-
-def build_act_prompt(act_desc: str, act_focus: str, name: str, visual: str, style: str) -> str:
-    """각 Act별 실제 프롬프트 (AI에게 전달)"""
-    return f"""Realistic product commercial, professional camera:
-
-{act_desc}
-
-Product: {name}
-Focus: {act_focus}
-Style: {style}
-Visual: {visual[:60]}
-
-Requirements:
-- Photorealistic humans with natural hand movements
-- Shallow depth of field, professional lighting
-- Smooth cinematic motion
-- Focus on HANDS interacting with PRODUCT
-
-CRITICAL: ABSOLUTELY NO TEXT, NO LETTERS, NO WORDS, NO SUBTITLES anywhere on screen."""[:500]
-
 def main():
-    log(f"{'='*40}\n[SHORTS] v4.3 {datetime.now().isoformat()}\n{'='*40}")
+    log(f"{'='*40}\n[SHORTS] v4.4 {datetime.now().isoformat()}\n{'='*40}")
     Config.OUTPUT_DIR.mkdir(exist_ok=True)
     Config.ARTIFACTS_DIR.mkdir(exist_ok=True)
     out = str(Config.OUTPUT_DIR / "video.mp4")
     credits = {}
+    topic_info = {}
 
     try:
         log("\n[0] Credits...")
         credits = check_all_credits()
+
+        # 환경변수에서 요청된 주제
+        expected_topic = Config.CATEGORY
+        log(f"[TOPIC] Expected: '{expected_topic}'")
 
         log("\n[1] Topic...")
         if 'shared.daily_topic' in sys.modules:
@@ -789,31 +826,56 @@ def main():
                 "blog_topic": shared.get("blog_topic", "default"),
                 "visual": shared.get("shorts_visual", ""),
             }
+            
+            actual_topic = product["blog_topic"]
+            
+            # 주제 매칭 확인
+            topic_matched = (
+                not expected_topic or 
+                expected_topic.lower() == "auto" or 
+                expected_topic.lower() == actual_topic.lower()
+            )
+            
+            topic_info = {
+                "expected": expected_topic if expected_topic and expected_topic.lower() != "auto" else "(auto)",
+                "actual": actual_topic,
+                "matched": topic_matched
+            }
+            
+            if topic_matched:
+                log(f"[TOPIC] ✅ 주제 일치: {actual_topic}")
+            else:
+                log(f"[TOPIC] ⚠️ 주제 불일치! 요청: {expected_topic}, 실제: {actual_topic}")
+            
             log(f"[TOPIC] {product['blog_topic']} → {product['product_name']}")
         except Exception as e:
             log(f"[TOPIC] Error: {e}")
             product = {"product_name": "Product", "blog_topic": "default", "visual": ""}
+            topic_info = {"expected": expected_topic, "actual": "default", "matched": False}
 
         name = product['product_name']
 
-        log("\n[2] Video (3-Act Story)...")
-        prompt = build_story_prompt(product)
-        log(f"[PROMPT] {prompt[:60]}...")
+        log("\n[2] Video (3-Act Story, 10s each)...")
+        story = get_story_template(product["blog_topic"])
+        log(f"[PROMPT] Style: {story['style']}, Mood: {story['emotion']}")
         
         generator = VideoGenerator()
         credits = generator.get_credits()
-        success, svc = generator.generate(prompt, out, product)
+        success, svc = generator.generate("", out, product)
 
         if not success:
-            send_telegram(f"❌ 생성 실패\n\n📦 {name}", False, credits)
+            send_telegram(f"❌ 생성 실패\n\n📦 {name}", False, credits, topic_info)
             return False
 
         log(f"\n[SUCCESS] {svc}")
 
         log("\n[3] Links...")
-        topic_search = {"music": "headphones", "movie": "streaming device", "k-beauty": "korean skincare",
-            "coffee": "coffee maker", "fitness": "fitness tracker", "travel": "luggage", "book": "bestseller", "fashion": "leather bag"}
-        links = AffiliateLinkGenerator.generate_all(topic_search.get(product["blog_topic"].lower(), name))
+        # 디테일한 검색어
+        search_query = story.get("search", "")
+        if not search_query:
+            search_query = name
+        log(f"[LINKS] Search: {search_query}")
+        links = AffiliateLinkGenerator.generate_all(search_query)
 
         log("\n[4] Upload...")
         title = f"{name} - Today's Pick"[:100]
@@ -824,16 +886,16 @@ def main():
             vid = upload_video(file_path=out, title=title, description=desc, privacy=Config.YOUTUBE_PRIVACY)
             url = f"https://youtube.com/shorts/{vid}"
             log(f"\n[DONE] ✅ {url}")
-            send_telegram(f"🎬 완료!\n\n📦 {name}\n🎥 {svc}\n🔗 {url}", True, credits)
+            send_telegram(f"🎬 완료!\n\n📦 {name}\n🎥 {svc}\n🔗 {url}", True, credits, topic_info)
         except Exception as e:
             log(f"[UPLOAD] Error: {str(e)[:80]}")
-            send_telegram(f"🎬 영상 완료, 업로드 실패\n\n📦 {name}\n🎥 {svc}", False, credits)
+            send_telegram(f"🎬 영상 완료, 업로드 실패\n\n📦 {name}\n🎥 {svc}", False, credits, topic_info)
 
         return True
 
     except Exception as e:
         log(f"\n[FAILED] {e}")
-        send_telegram(f"실패: {e}", False, credits)
+        send_telegram(f"실패: {e}", False, credits, topic_info)
         return False
 
 
