@@ -267,9 +267,12 @@ class PostBuilder:
         return "".join(badges)
 
     def _build_hero_section(self) -> str:
+        """히어로 섹션 - 블로거 썸네일 클릭용"""
         img = self._get_article_image(0, 0)
         topic_name = self.topic.replace("-", " ").title()
         topic_ko = self._get_topic_korean()
+        
+        # 첫 번째 기사 URL (기본값)
         article_url = "#"
         if self.articles:
             for art in self.articles:
@@ -277,15 +280,17 @@ class PostBuilder:
                 if url and url.startswith("http"):
                     article_url = url
                     break
+        
+        # data-hero="true" 명확하게 추가, a 태그에 href 확실히
         return f'''
-<div data-hero="true" style="position:relative;margin-bottom:35px;">
-  <a href="{article_url}" target="_blank" rel="noopener noreferrer" style="display:block;">
-    <img src="{img['url']}" alt="{topic_name}" style="width:100%;height:500px;object-fit:cover;border-radius:20px;box-shadow:0 6px 25px rgba(0,0,0,0.15);">
+<div data-hero="true" style="position:relative;margin-bottom:35px;overflow:hidden;border-radius:20px;box-shadow:0 6px 25px rgba(0,0,0,0.15);">
+  <a href="{article_url}" target="_blank" rel="noopener noreferrer" style="display:block;text-decoration:none;">
+    <img src="{img['url']}" alt="{topic_name}" style="width:100%;height:500px;object-fit:cover;display:block;">
+    <div style="position:absolute;bottom:0;left:0;right:0;background:linear-gradient(transparent,rgba(0,0,0,0.8));padding:40px 30px 30px;">
+      <h1 style="margin:0;font-size:32px;color:white;line-height:1.3;text-shadow:0 2px 4px rgba(0,0,0,0.3);">{topic_name}</h1>
+      <p style="margin:12px 0 0 0;font-size:18px;color:rgba(255,255,255,0.9);">{topic_ko}</p>
+    </div>
   </a>
-  <div style="position:absolute;bottom:30px;left:30px;background:rgba(0,0,0,0.85);color:white;padding:22px 32px;border-radius:14px;max-width:85%;">
-    <h1 style="margin:0;font-size:30px;line-height:1.3;">{topic_name}</h1>
-    <p style="margin:10px 0 0 0;font-size:17px;opacity:0.9;">{topic_ko}</p>
-  </div>
 </div>'''
 
     def _build_intro(self) -> str:
