@@ -229,6 +229,7 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
     logger.info(f"Blogger title: {title}")
     
     try:
+        # OAuth 토큰 갱신
         token_resp = requests.post(
             "https://oauth2.googleapis.com/token",
             data={
@@ -246,38 +247,60 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
         if not access_token:
             return False, "No access token", None
         
-        placeholder = "___BLOGGER_POST_URL___"
+        # ===== 썸네일 링크 플레이스홀더 삽입 =====
+        placeholder = "___BLOGGER_SELF_LINK___"
         html_modified = html
+        link_found = False
         
-        # 방법 1: data-hero="true" 속성이 있는 div 안의 첫 번째 a 태그
-        hero_pattern = r'(<div[^>]*data-hero="true"[^>]*>[\s\S]*?<a\s+href=")([^"]+)(")'
-        hero_match = re.search(hero_pattern, html_modified, re.IGNORECASE)
+        # 방법 1: data-hero 속성 찾기 (가장 정확)
+        # <div data-hero="true"...><a href="...">
+        pattern1 = r'(<div[^>]*data-hero\s*=\s*["\']true["\'][^>]*>[\s\S]*?<a\s+[^>]*href\s*=\s*["\'])([^"\']+)(["\'])'
+        match1 = re.search(pattern1, html_modified, re.IGNORECASE)
         
-        if hero_match:
-            original_url = hero_match.group(2)
-            logger.info(f"Blogger: found data-hero link: {original_url[:60]}...")
-            html_modified = html_modified[:hero_match.start()] + hero_match.group(1) + placeholder + hero_match.group(3) + html_modified[hero_match.end():]
-        else:
-            # 방법 2: position:relative가 있는 div 안의 첫 번째 a 태그
-            pos_pattern = r'(<div[^>]*style="[^"]*position:\s*relative[^"]*"[^>]*>[\s\S]*?<a\s+href=")([^"]+)(")'
-            pos_match = re.search(pos_pattern, html_modified, re.IGNORECASE)
+        if match1:
+            original_url = match1.group(2)
+            logger.info(f"Blogger: found data-hero link: {original_url[:50]}...")
+            html_modified = html_modified[:match1.start(2)] + placeholder + html_modified[match1.end(2):]
+            link_found = True
+        
+        if not link_found:
+            # 방법 2: 첫 번째 이미지를 감싸는 a 태그
+            # <a href="..."><img ... > 또는 <a href="...">...<img
+            pattern2 = r'(<a\s+[^>]*href\s*=\s*["\'])([^"\']+)(["\'][^>]*>[\s\S]{0,200}?<img\s)'
+            match2 = re.search(pattern2, html_modified, re.IGNORECASE)
             
-            if pos_match:
-                original_url = pos_match.group(2)
-                logger.info(f"Blogger: found position:relative link: {original_url[:60]}...")
-                html_modified = html_modified[:pos_match.start()] + pos_match.group(1) + placeholder + pos_match.group(3) + html_modified[pos_match.end():]
-            else:
-                # 방법 3: 첫 번째 img를 감싸는 a 태그
-                img_pattern = r'(<a\s+href=")([^"]+)("[^>]*>\s*<img[^>]+>)'
-                img_match = re.search(img_pattern, html_modified, re.IGNORECASE)
-                
-                if img_match:
-                    original_url = img_match.group(2)
-                    logger.info(f"Blogger: found img wrapper link: {original_url[:60]}...")
-                    html_modified = html_modified[:img_match.start()] + img_match.group(1) + placeholder + img_match.group(3) + html_modified[img_match.end():]
-                else:
-                    logger.warning("Blogger: no suitable link found for thumbnail")
+            if match2:
+                original_url = match2.group(2)
+                logger.info(f"Blogger: found img wrapper link: {original_url[:50]}...")
+                html_modified = html_modified[:match2.start(2)] + placeholder + html_modified[match2.end(2):]
+                link_found = True
         
+        if not link_found:
+            # 방법 3: style에 position:relative 있는 div 내부의 a 태그
+            pattern3 = r'(<div[^>]*style\s*=\s*["\'][^"\']*position\s*:\s*relative[^"\']*["\'][^>]*>[\s\S]*?<a\s+[^>]*href\s*=\s*["\'])([^"\']+)(["\'])'
+            match3 = re.search(pattern3, html_modified, re.IGNORECASE)
+            
+            if match3:
+                original_url = match3.group(2)
+                logger.info(f"Blogger: found position:relative link: {original_url[:50]}...")
+                html_modified = html_modified[:match3.start(2)] + placeholder + html_modified[match3.end(2):]
+                link_found = True
+        
+        if not link_found:
+            # 방법 4: 그냥 첫 번째 a href
+            pattern4 = r'(<a\s+[^>]*href\s*=\s*["\'])([^"\']+)(["\'])'
+            match4 = re.search(pattern4, html_modified, re.IGNORECASE)
+            
+            if match4:
+                original_url = match4.group(2)
+                logger.info(f"Blogger: fallback first link: {original_url[:50]}...")
+                html_modified = html_modified[:match4.start(2)] + placeholder + html_modified[match4.end(2):]
+                link_found = True
+        
+        if not link_found:
+            logger.warning("Blogger: no link found for thumbnail replacement")
+        
+        # ===== 포스트 생성 =====
         resp = requests.post(
             f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts/",
             headers={
@@ -295,9 +318,10 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
             
             logger.info(f"Blogger post created: {post_url}")
             
+            # ===== 플레이스홀더를 포스트 URL로 교체 =====
             if post_url and post_id and placeholder in html_modified:
                 html_final = html_modified.replace(placeholder, post_url)
-                logger.info(f"Blogger: updating with self-link: {post_url}")
+                logger.info(f"Blogger: replacing placeholder with self-link: {post_url}")
                 
                 update_resp = requests.put(
                     f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts/{post_id}",
@@ -310,13 +334,18 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
                 )
                 
                 if update_resp.status_code in (200, 201):
-                    logger.info("Blogger: thumbnail self-link updated successfully")
+                    logger.info("Blogger: thumbnail self-link updated successfully ✅")
                 else:
-                    logger.warning(f"Blogger update failed: {update_resp.status_code}")
+                    logger.warning(f"Blogger update failed: {update_resp.status_code} - {update_resp.text[:200]}")
+            else:
+                if not post_url:
+                    logger.warning("Blogger: no post_url received")
+                if placeholder not in html_modified:
+                    logger.warning("Blogger: placeholder not in html_modified")
             
             return True, "Success", post_url
         
-        logger.error(f"Blogger post failed: {resp.status_code}")
+        logger.error(f"Blogger post failed: {resp.status_code} - {resp.text[:300]}")
         return False, f"HTTP {resp.status_code}", None
         
     except Exception as e:
