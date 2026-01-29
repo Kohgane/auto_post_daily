@@ -43,73 +43,80 @@ class Config:
     ARTIFACTS_DIR = Path("artifacts")
 
 
-# 주제별 3-Act 스토리 구조
+# STORY_TEMPLATES 수정 - 더 자연스럽고 글자 없게
+
 STORY_TEMPLATES = {
     "k-beauty": {
-        "act1": "Close-up of woman's tired face in morning light, looking in bathroom mirror, touching dry skin with concern",
-        "act2": "Hands opening elegant serum bottle, golden liquid dropping onto fingertips, gentle application on face with satisfied smile",
-        "act3": "Same woman now with glowing dewy skin, confident smile, touching radiant cheek, soft golden hour lighting",
-        "emotion": "transformation, self-care ritual, confidence"
+        "act1": "Young woman looking in bathroom mirror in soft morning light, gently touching her face, natural expression, real skin texture",
+        "act2": "Elegant hands holding glass serum bottle, golden liquid dropping onto fingertips, smooth gentle application on cheek, relaxed smile",
+        "act3": "Same woman with healthy glowing skin, soft natural smile, touching radiant cheek, warm golden hour sunlight through window",
+        "emotion": "self-care, natural beauty, confidence",
+        "style": "soft focus, natural lighting, intimate bathroom setting"
     },
     "music": {
-        "act1": "Person in busy noisy city street, stressed expression, covering ears from chaos",
-        "act2": "Putting on premium headphones, eyes closing, expression changing to peace as music fills",
-        "act3": "Lost in music, subtle smile, world fading away, pure audio bliss, cinematic slow motion",
-        "emotion": "escape, immersion, pure joy"
+        "act1": "Person walking through busy city street, overwhelmed expression, urban noise chaos, looking for escape",
+        "act2": "Sitting down, putting on sleek over-ear headphones, closing eyes, face transforming to peaceful expression",
+        "act3": "Lost in music, gentle smile, head slightly moving to rhythm, complete serenity, world fading away",
+        "emotion": "escape, peace, audio bliss",
+        "style": "cinematic depth of field, warm tones, intimate close-ups"
     },
     "movie": {
-        "act1": "Empty living room, TV off, person looking bored on couch scrolling phone",
-        "act2": "Plugging in streaming device, TV lighting up with content, remote in hand excitement",
-        "act3": "Cozy movie night setup, popcorn, blanket, person fully immersed watching epic scene on screen",
-        "emotion": "entertainment, cozy, cinematic experience"
+        "act1": "Empty cozy living room, person looking bored on sofa, dim lighting, nothing to do",
+        "act2": "Hand plugging streaming device into TV, screen lighting up with colorful content, excited expression",
+        "act3": "Perfect movie night setup, warm blanket, popcorn, person fully immersed watching screen, cozy atmosphere",
+        "emotion": "entertainment, comfort, cinematic joy",
+        "style": "warm interior lighting, cozy home setting, screen glow"
     },
     "coffee": {
-        "act1": "Early morning, person waking up groggy, yawning, reaching for something",
-        "act2": "Hands carefully pouring hot water over coffee grounds, steam rising beautifully, dripping into cup",
-        "act3": "First sip of fresh coffee, eyes closing in pleasure, morning sunlight, ready for the day",
-        "emotion": "morning ritual, awakening, simple pleasure"
+        "act1": "Early morning, person waking up slowly, stretching, soft yawn, reaching for something",
+        "act2": "Hands carefully preparing pour-over coffee, hot water pouring over grounds, steam rising beautifully",
+        "act3": "First sip of fresh coffee, eyes closing in pleasure, satisfied smile, morning sunlight streaming in",
+        "emotion": "morning ritual, awakening, simple pleasure",
+        "style": "warm morning light, steam details, intimate kitchen"
     },
     "fitness": {
-        "act1": "Person preparing for workout, putting on fitness band, checking wrist display",
-        "act2": "Intense workout montage, sweat glistening, tracker showing heart rate and calories",
-        "act3": "Post-workout satisfaction, checking stats on band, accomplished smile, healthy glow",
-        "emotion": "determination, progress, achievement"
+        "act1": "Athlete preparing for workout, putting on fitness tracker, checking wrist display, determined look",
+        "act2": "Intense exercise montage, running or lifting, sweat visible, tracker on wrist showing progress",
+        "act3": "Post-workout, catching breath, checking stats on tracker, proud satisfied expression",
+        "emotion": "determination, progress, achievement",
+        "style": "dynamic angles, gym lighting, energetic movement"
     },
     "health": {
-        "act1": "Person waking up, checking fitness tracker, reviewing sleep data",
-        "act2": "Throughout day activities with tracker, walking, exercising, hydrating",
-        "act3": "Evening review of daily stats, satisfied with progress, healthy lifestyle achieved",
-        "emotion": "wellness, mindfulness, healthy living"
+        "act1": "Person waking up refreshed, stretching in bed, checking fitness band for sleep data",
+        "act2": "Active day with tracker, walking outdoors, drinking water, staying healthy",
+        "act3": "Evening relaxation, reviewing daily health stats, content with healthy lifestyle choices",
+        "emotion": "wellness, balance, healthy living",
+        "style": "bright natural light, outdoor scenes, peaceful mood"
     },
     "travel": {
-        "act1": "Packing suitcase, excitement visible, passport and tickets ready",
-        "act2": "Airport scene, rolling carry-on luggage confidently through terminal",
-        "act3": "Arriving at beautiful destination, luggage by scenic view, adventure begins",
-        "emotion": "wanderlust, freedom, adventure"
+        "act1": "Excited traveler packing carry-on suitcase, passport ready, anticipation visible",
+        "act2": "Walking through airport terminal with rolling luggage, confident stride, departure boards visible",
+        "act3": "Arriving at beautiful destination, luggage beside stunning scenic view, adventure begins",
+        "emotion": "wanderlust, freedom, adventure",
+        "style": "wide shots, travel locations, golden hour"
     },
     "book": {
-        "act1": "Person in busy stressful environment, looking overwhelmed",
-        "act2": "Finding quiet corner, opening book, world starting to fade away",
-        "act3": "Completely absorbed in reading, cozy blanket, warm tea, peaceful escape",
-        "emotion": "escape, imagination, peace"
+        "act1": "Person in busy stressful environment, looking overwhelmed, seeking escape",
+        "act2": "Finding quiet cozy corner, opening hardcover book, world starting to fade",
+        "act3": "Completely absorbed in reading, wrapped in blanket, warm tea nearby, peaceful expression",
+        "emotion": "escape, imagination, tranquility",
+        "style": "warm lamp lighting, cozy interior, soft focus"
     },
     "fashion": {
-        "act1": "Person looking at outfit options, uncertain expression",
-        "act2": "Choosing the perfect bag, styling the outfit, checking mirror",
-        "act3": "Confident walk down street, bag completing the look, heads turning",
-        "emotion": "style, confidence, self-expression"
+        "act1": "Person looking at outfit options in mirror, uncertain expression, trying to decide",
+        "act2": "Choosing elegant leather bag, styling complete outfit, checking reflection with growing confidence",
+        "act3": "Walking down street with perfect style, bag completing the look, confident posture",
+        "emotion": "style, self-expression, confidence",
+        "style": "fashion photography, urban setting, stylish angles"
     },
     "default": {
-        "act1": "Person discovering the product, curious expression, examining it",
-        "act2": "Using the product for the first time, experiencing its features",
-        "act3": "Satisfied with the product, genuine smile, improved life moment",
-        "emotion": "discovery, satisfaction, improvement"
+        "act1": "Person discovering new product, curious expression, examining with interest",
+        "act2": "Using the product naturally, experiencing its features, genuine reaction",
+        "act3": "Satisfied with product, authentic smile, improved moment in daily life",
+        "emotion": "discovery, satisfaction, genuine happiness",
+        "style": "clean product shots, natural lighting, authentic moments"
     }
 }
-
-_log_buffer = []
-_telegram_sent = False
-
 
 def log(msg: str) -> None:
     print(msg)
@@ -319,11 +326,11 @@ class ReplicateClient:
             import replicate
             os.environ["REPLICATE_API_TOKEN"] = self.token
             
-            # 3개 클립 생성 후 합치기
             topic = product.get("blog_topic", "default") if product else "default"
             story = get_story_template(topic)
             visual = product.get("visual", "") if product else ""
             name = product.get("product_name", "product") if product else "product"
+            style = story.get("style", "cinematic")
             
             clips = []
             acts = [
@@ -332,11 +339,19 @@ class ReplicateClient:
                 ("Act 3", story["act3"]),
             ]
             
+            # 글자 없음 강조
+            no_text = "ABSOLUTELY NO TEXT, NO LETTERS, NO WORDS, NO WRITING, NO SUBTITLES anywhere in the video."
+            
             for act_name, act_desc in acts:
                 clip_path = f"/tmp/rep_clip_{len(clips)}.mp4"
                 
-                # 스토리 프롬프트 생성
-                story_prompt = f"{act_desc}. Product featured: {name}. {visual[:100]}. Cinematic, emotional, NO TEXT NO LOGOS."
+                # 각 Act별 프롬프트
+                story_prompt = f"""Cinematic scene, photorealistic:
+{act_desc}
+Product: {name}. {visual[:60]}
+Style: {style}
+{no_text}
+Natural human movement, smooth motion, professional lighting."""
                 
                 log(f"[REPLICATE] {act_name}...")
                 
@@ -350,20 +365,20 @@ class ReplicateClient:
                         data = output.read()
                         if save_video_direct(data, clip_path, "REPLICATE"):
                             clips.append(clip_path)
+                            log(f"[REPLICATE] {act_name} ✓")
                     elif isinstance(output, str) and output.startswith('http'):
                         if download_video(output, clip_path, "REPLICATE"):
                             clips.append(clip_path)
+                            log(f"[REPLICATE] {act_name} ✓")
                             
                 except Exception as e:
                     log(f"[REPLICATE] {act_name} error: {str(e)[:50]}")
                     if "402" in str(e):
                         break
             
-            # 클립 합치기
             if len(clips) >= 2:
                 return self._concat(clips, out)
             elif len(clips) == 1:
-                # 1개만 성공해도 사용
                 import shutil
                 shutil.copy(clips[0], out)
                 log(f"[REPLICATE] Using single clip")
@@ -556,28 +571,34 @@ class VideoGenerator:
 # ============================================================
 
 def build_story_prompt(product: Dict[str, Any]) -> str:
-    """스토리텔링 프롬프트 생성"""
+    """스토리텔링 프롬프트 생성 - 글자 없음 강조"""
     topic = product.get("blog_topic", "default")
     visual = product.get("visual", "")
     name = product.get("product_name", "product")
     story = get_story_template(topic)
     
-    prompt = f"""Cinematic short film, shot on ARRI Alexa, anamorphic lens.
+    style = story.get("style", "cinematic, professional")
+    
+    prompt = f"""Cinematic short film, ARRI Alexa camera, anamorphic lens.
 
-Story: A person discovers and falls in love with {name}.
+STORY featuring {name}:
+Act 1: {story['act1']}
+Act 2: {story['act2']}
+Act 3: {story['act3']}
 
-Scene 1: {story['act1']}
-Scene 2: {story['act2']}  
-Scene 3: {story['act3']}
+MOOD: {story['emotion']}
+STYLE: {style}
+VISUAL: {visual[:80]}
 
-Mood: {story['emotion']}
-Visual style: {visual[:100]}
+IMPORTANT: Photorealistic humans, natural movements, smooth transitions.
+CRITICAL: ABSOLUTELY NO TEXT, NO LETTERS, NO WORDS, NO WRITING, NO SUBTITLES, NO CAPTIONS on screen.
+Pure visual storytelling only."""
 
-Professional color grading, shallow depth of field, emotional storytelling.
-NO TEXT, NO LOGOS, NO WORDS on screen."""
-
-    log(f"[PROMPT] Story-based, 3 acts, mood: {story['emotion'][:30]}...")
+    log(f"[PROMPT] 3-Act Story, mood: {story['emotion'][:30]}...")
     return prompt[:500]
+
+_log_buffer = []
+_telegram_sent = False
 
 
 def main():
