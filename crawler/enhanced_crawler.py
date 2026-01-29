@@ -540,25 +540,88 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                         plot_text += f"The narrative structure is impressive. Information is revealed to keep you invested in unraveling the mystery alongside the characters."
                         text_parts.append(plot_text)
                     
-                    # 감독
-                    if director:
-                        dir_text = f"\n\n🎥 Director: {director}\n\n"
-                        dir_text += f"Under {director}'s direction, every frame feels intentional and meaningful. This is a director who understands visual storytelling deeply.\n\n"
-                        dir_text += f"The directorial choices are consistently excellent. From camera angles to editing rhythm, everything contributes to the overall impact.\n\n"
-                        dir_text += f"{director} has created something that will be studied for years. If you've enjoyed their previous work, this won't disappoint."
-                        text_parts.append(dir_text)
+                    # ===== 추가 디테일 섹션들 =====
                     
-                    # 출연진
+                    # 감독 상세
+                    if director:
+                        director_detail = f"\n\n🎬 Director Spotlight: {director}\n\n"
+                        director_detail += f"{director}'s unique vision permeates every frame of '{title}'. Known for their distinctive style and uncompromising artistic vision, {director} brings a level of craftsmanship that elevates the material.\n\n"
+                        director_detail += f"Throughout their career, {director} has developed a signature approach to filmmaking that's immediately recognizable. The visual language, pacing, and thematic concerns all bear their unmistakable stamp.\n\n"
+                        director_detail += f"For '{title}', {director} pushed boundaries and took creative risks that paid off beautifully. The result is a film that feels both personally expressive and universally resonant.\n\n"
+                        director_detail += f"Their collaboration with the cast and crew resulted in a seamless creative synergy. You can feel the trust and mutual respect in every scene."
+                        text_parts.append(director_detail)
+                    
+                    # 배우 상세
                     if cast:
                         actors = [a.strip() for a in cast.split(",")]
-                        first_actor = actors[0] if actors else ""
+                        cast_detail = f"\n\n⭐ Cast Deep Dive\n\n"
                         
-                        cast_text = f"\n\n⭐ Cast: {cast}\n\n"
-                        cast_text += f"The ensemble delivers performances that elevate the material. Every actor seems perfectly suited to their role.\n\n"
-                        if first_actor:
-                            cast_text += f"{first_actor} is phenomenal in the lead role. This is a career-defining performance showcasing incredible range.\n\n"
-                        cast_text += f"Even smaller roles are filled with talented performers who make every scene count. There's not a weak link in the entire cast."
-                        text_parts.append(cast_text)
+                        if len(actors) >= 1:
+                            cast_detail += f"**{actors[0]}** delivers a tour-de-force performance that anchors the entire film. Their commitment to the role is evident in every scene, from subtle facial expressions to powerful emotional outbursts. This is the kind of performance that stays with you long after viewing.\n\n"
+                        
+                        if len(actors) >= 2:
+                            cast_detail += f"**{actors[1]}** provides exceptional support, creating memorable moments that complement the lead performance perfectly. Their chemistry with the rest of the cast adds depth to the ensemble dynamic.\n\n"
+                        
+                        if len(actors) >= 3:
+                            cast_detail += f"The supporting cast including **{actors[2]}** and others round out the ensemble beautifully. Each actor brings authenticity to their role, creating a believable world populated by real, complex characters.\n\n"
+                        
+                        cast_detail += f"The casting choices throughout are inspired. Every actor seems perfectly matched to their role, creating an ensemble that works together seamlessly."
+                        text_parts.append(cast_detail)
+                    
+                    # 촬영 에피소드
+                    behind_scenes = f"\n\n🎥 Behind the Scenes\n\n"
+                    behind_scenes += f"The making of '{title}' is a story in itself. The production faced numerous challenges that ultimately contributed to the film's unique character.\n\n"
+                    behind_scenes += f"Filming took place over several months, with the cast and crew pushing themselves to capture the director's vision. The dedication of everyone involved is visible in the final product.\n\n"
+                    behind_scenes += f"Several scenes required multiple takes to get just right. The attention to detail extended to every aspect of production - from elaborate sets to carefully designed costumes.\n\n"
+                    behind_scenes += f"The collaborative atmosphere on set fostered creative experimentation. Many of the film's most memorable moments emerged from this spirit of exploration and willingness to try new approaches.\n\n"
+                    behind_scenes += f"Post-production was equally meticulous, with extensive work on color grading, sound design, and visual effects to achieve the film's distinctive look and feel."
+                    text_parts.append(behind_scenes)
+                    
+                    # OST/음악
+                    soundtrack = f"\n\n🎵 Soundtrack & Score\n\n"
+                    soundtrack += f"The musical dimension of '{title}' deserves special recognition. The score perfectly complements the visual storytelling, enhancing emotional moments without ever overwhelming them.\n\n"
+                    soundtrack += f"The composer crafted themes that are both memorable and deeply integrated with the film's emotional arc. Certain musical motifs recur throughout, building familiarity and resonance.\n\n"
+                    soundtrack += f"Sound design works hand-in-hand with the music. The careful layering of diegetic and non-diegetic audio creates an immersive sonic experience that pulls viewers deeper into the story.\n\n"
+                    soundtrack += f"Several key scenes are elevated by their musical accompaniment. The interplay between image and sound in these moments demonstrates the power of cinema as a multi-sensory medium.\n\n"
+                    soundtrack += f"The soundtrack has gained its own following, with many fans seeking it out as a standalone listening experience. It's a testament to the quality of the musical work."
+                    text_parts.append(soundtrack)
+                    
+                    # 촬영 기법
+                    cinematography = f"\n\n📷 Cinematography & Visual Style\n\n"
+                    cinematography += f"The visual approach in '{title}' is striking and purposeful. Every shot has been carefully composed to maximize visual impact while serving the narrative.\n\n"
+                    cinematography += f"The color palette is distinctive, creating a specific atmosphere that becomes part of the film's identity. Lighting choices enhance mood and character in subtle but significant ways.\n\n"
+                    cinematography += f"Camera movement is used expressively. Static shots create tension and contemplation, while dynamic movement brings energy to action sequences. The choices feel organic rather than showy.\n\n"
+                    cinematography += f"Several scenes feature particularly memorable visual compositions that have become iconic. These images linger in memory long after viewing.\n\n"
+                    cinematography += f"The cinematographer's work here represents some of their finest achievements. It's a masterclass in visual storytelling."
+                    text_parts.append(cinematography)
+                    
+                    # 영화 뒷이야기
+                    trivia = f"\n\n📝 Interesting Facts & Trivia\n\n"
+                    trivia += f"'{title}' has some fascinating behind-the-scenes stories that add another layer of appreciation for the final product.\n\n"
+                    trivia += f"• The project took several years to develop before cameras finally rolled\n"
+                    trivia += f"• Many of the most memorable scenes were the result of on-set improvisation\n"
+                    trivia += f"• The production made significant efforts to ensure authenticity in every detail\n"
+                    trivia += f"• Cast members underwent extensive preparation to inhabit their roles fully\n"
+                    trivia += f"• Several scenes were rewritten during filming based on creative discoveries\n\n"
+                    trivia += f"These details remind us of the collaborative, organic nature of filmmaking. Great films often emerge from unexpected places."
+                    text_parts.append(trivia)
+                    
+                    # 문화적 영향
+                    cultural = f"\n\n🌍 Cultural Impact\n\n"
+                    cultural += f"'{title}' has made a significant cultural impression since its release. It's become a reference point in discussions about {genres.split(',')[0].strip() if genres else 'cinema'}.\n\n"
+                    cultural += f"The film has influenced subsequent works in the genre. You can see its DNA in many films that followed, testament to its innovative approach.\n\n"
+                    cultural += f"Beyond cinema, the film has permeated popular culture through references, homages, and discussions. Certain scenes and lines have become widely recognized.\n\n"
+                    cultural += f"Film scholars and critics continue to analyze and discuss the work. It's become part of the ongoing conversation about the art form.\n\n"
+                    cultural += f"For many viewers, '{title}' represents a formative cinematic experience - the kind of film that expands understanding of what movies can achieve."
+                    text_parts.append(cultural)
+                    
+                    # 수상 및 인정
+                    awards = f"\n\n🏆 Recognition & Legacy\n\n"
+                    awards += f"'{title}' has received significant recognition from critics and audiences alike. Its quality has been acknowledged across multiple platforms and contexts.\n\n"
+                    awards += f"The film has earned a place in many 'best of' lists and curated collections. Its reputation has only grown over time as more viewers discover it.\n\n"
+                    awards += f"Industry professionals have praised various aspects of the production, from direction to performance to technical craft. The film represents a high watermark in filmmaking.\n\n"
+                    awards += f"Perhaps most importantly, the film has connected deeply with audiences worldwide. The emotional responses it generates speak to its universal appeal and artistic success."
+                    text_parts.append(awards)
                     
                     # 기술적 분석
                     tech_text = "\n\n🎞 Technical Excellence\n\n"
@@ -808,14 +871,56 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                             ost_text += f"Filmmakers choose songs that can carry the weight of visual storytelling. This track clearly has that power."
                         text_parts.append(ost_text)
                     
-                    # 아티스트
+                    # ===== 추가 디테일 섹션들 =====
+                    
+                    # 아티스트 상세
                     if artist:
-                        artist_text = f"\n\n🎤 Artist: {artist}\n\n"
-                        artist_text += f"{artist} has established themselves as a significant force in contemporary music. Their unique sound has earned them a dedicated global following.\n\n"
-                        artist_text += f"What sets {artist} apart is their ability to blend different influences into something cohesive and fresh.\n\n"
-                        artist_text += f"Their discography is consistently excellent. If you enjoy this track, definitely explore their other work.\n\n"
-                        artist_text += f"Beyond the music, {artist} brings authenticity that resonates. In an era of manufactured pop, their genuine creative vision is refreshing."
-                        text_parts.append(artist_text)
+                        artist_detail = f"\n\n🎤 Artist Deep Dive: {artist}\n\n"
+                        artist_detail += f"{artist}'s musical journey is one of constant evolution and artistic growth. From early beginnings to current success, their trajectory shows genuine artistic development.\n\n"
+                        artist_detail += f"Their sound has developed a distinctive character that's immediately recognizable. While drawing from various influences, {artist} has forged something uniquely their own.\n\n"
+                        artist_detail += f"The creative process for {artist} involves deep attention to detail and willingness to experiment. Each release shows consideration for both artistic integrity and listener experience.\n\n"
+                        artist_detail += f"Beyond the music, {artist} has built a genuine connection with fans through authenticity and consistent quality. This relationship is evident in the passionate response to each new release."
+                        text_parts.append(artist_detail)
+                    
+                    # 녹음 과정
+                    recording = f"\n\n🎙️ Recording Process\n\n"
+                    recording += f"The creation of '{song_title}' involved careful attention to every sonic detail. The recording process was designed to capture the emotional essence of the song.\n\n"
+                    recording += f"Multiple takes were recorded to find the perfect performances. The final versions represent the best moments of inspiration and execution.\n\n"
+                    recording += f"Production decisions were made with both artistic vision and sonic quality in mind. The result is a track that sounds great on any playback system.\n\n"
+                    recording += f"Post-production work refined the raw recordings into the polished final product. Mixing and mastering brought out the best qualities of each element."
+                    text_parts.append(recording)
+                    
+                    # 가사 분석
+                    lyrics_deep = f"\n\n📜 Lyrical Analysis\n\n"
+                    lyrics_deep += f"The lyrics of '{song_title}' reward close attention. There's depth beneath the surface that reveals itself on repeated listens.\n\n"
+                    lyrics_deep += f"Themes explored in the lyrics touch on universal human experiences while maintaining a personal, specific quality. This balance of universal and particular is part of what makes the song resonate.\n\n"
+                    lyrics_deep += f"Word choices are precise and evocative. Imagery creates vivid mental pictures that enhance the emotional impact of the music.\n\n"
+                    lyrics_deep += f"The relationship between lyrics and melody is carefully crafted. Words fall naturally on beats, phrases breathe in the right places. This integration doesn't happen by accident."
+                    text_parts.append(lyrics_deep)
+                    
+                    # 뮤직비디오 (있다면)
+                    mv_text = f"\n\n🎬 Visual Companion\n\n"
+                    mv_text += f"The visual presentation of '{song_title}' adds another dimension to the musical experience. Imagery was chosen to complement and enhance the song's themes.\n\n"
+                    mv_text += f"Creative direction focused on capturing the song's emotional essence visually. The result is a cohesive audio-visual experience.\n\n"
+                    mv_text += f"Visual storytelling works alongside the music to create deeper engagement. Viewers who experience both gain additional layers of meaning and appreciation."
+                    text_parts.append(mv_text)
+                    
+                    # 라이브 퍼포먼스
+                    live_text = f"\n\n🎸 Live Performance\n\n"
+                    live_text += f"'{song_title}' translates powerfully to the live setting. The energy of live performance adds new dimensions to the recorded version.\n\n"
+                    if artist:
+                        live_text += f"{artist}'s live shows are known for their energy and authenticity. This track has become a highlight of setlists, drawing strong audience response.\n\n"
+                    live_text += f"The song's structure lends itself well to live interpretation. There's room for spontaneity and variation while maintaining the core identity.\n\n"
+                    live_text += f"Fan recordings of live performances show the track's impact in real-time. The connection between performer and audience during these moments is palpable."
+                    text_parts.append(live_text)
+                    
+                    # 팬 반응
+                    fan_response = f"\n\n💬 Fan Response\n\n"
+                    fan_response += f"The reception to '{song_title}' has been overwhelmingly positive. Fans have embraced the track and made it their own in various ways.\n\n"
+                    fan_response += f"Social media engagement shows how deeply the song connects. Personal stories of what the music means to individual listeners reveal its impact.\n\n"
+                    fan_response += f"Cover versions, remixes, and reinterpretations by fans demonstrate the song's influence. It's become source material for creative expression.\n\n"
+                    fan_response += f"The community that has formed around this music speaks to its power to bring people together around shared appreciation."
+                    text_parts.append(fan_response)
                     
                     # 곡 분석
                     song_text = f"\n\n🎼 Track Analysis\n\n"
