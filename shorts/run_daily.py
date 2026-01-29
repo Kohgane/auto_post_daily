@@ -43,80 +43,80 @@ class Config:
     ARTIFACTS_DIR = Path("artifacts")
 
 
-# STORY_TEMPLATES 수정 - 더 자연스럽고 글자 없게
-
+# 실사용 중심 스토리 템플릿
 STORY_TEMPLATES = {
     "k-beauty": {
-        "act1": "Young woman looking in bathroom mirror in soft morning light, gently touching her face, natural expression, real skin texture",
-        "act2": "Elegant hands holding glass serum bottle, golden liquid dropping onto fingertips, smooth gentle application on cheek, relaxed smile",
-        "act3": "Same woman with healthy glowing skin, soft natural smile, touching radiant cheek, warm golden hour sunlight through window",
-        "emotion": "self-care, natural beauty, confidence",
-        "style": "soft focus, natural lighting, intimate bathroom setting"
+        "act1": "Close-up of bathroom vanity, hand reaching for elegant glass serum bottle, soft morning light through window",
+        "act2": "Extreme close-up of golden serum drops falling onto fingertips, smooth texture visible, gentle touch on cheek",
+        "act3": "Mirror reflection showing glowing healthy skin, gentle smile, hand touching soft radiant cheek",
+        "emotion": "self-care, glow, confidence",
+        "style": "macro shots, soft diffused lighting, bathroom setting"
     },
     "music": {
-        "act1": "Person walking through busy city street, overwhelmed expression, urban noise chaos, looking for escape",
-        "act2": "Sitting down, putting on sleek over-ear headphones, closing eyes, face transforming to peaceful expression",
-        "act3": "Lost in music, gentle smile, head slightly moving to rhythm, complete serenity, world fading away",
-        "emotion": "escape, peace, audio bliss",
-        "style": "cinematic depth of field, warm tones, intimate close-ups"
+        "act1": "Close-up of premium headphones on desk, hand reaching to pick them up, sleek design visible",
+        "act2": "Hands placing headphones over ears, adjusting for comfort, eyes closing peacefully",
+        "act3": "Person relaxed with headphones, subtle head movement to music rhythm, peaceful smile",
+        "emotion": "immersion, escape, audio bliss",
+        "style": "intimate close-ups, warm indoor lighting"
     },
     "movie": {
-        "act1": "Empty cozy living room, person looking bored on sofa, dim lighting, nothing to do",
-        "act2": "Hand plugging streaming device into TV, screen lighting up with colorful content, excited expression",
-        "act3": "Perfect movie night setup, warm blanket, popcorn, person fully immersed watching screen, cozy atmosphere",
-        "emotion": "entertainment, comfort, cinematic joy",
-        "style": "warm interior lighting, cozy home setting, screen glow"
+        "act1": "Close-up of hand holding small streaming device, plugging it into TV HDMI port, cable connection detail",
+        "act2": "TV screen lighting up with colorful streaming interface, hand holding remote, scrolling through content",
+        "act3": "POV from couch: TV playing cinematic movie scene, popcorn bowl in foreground, cozy blanket visible",
+        "emotion": "entertainment, comfort, movie night",
+        "style": "screen glow lighting, cozy living room, evening atmosphere"
     },
     "coffee": {
-        "act1": "Early morning, person waking up slowly, stretching, soft yawn, reaching for something",
-        "act2": "Hands carefully preparing pour-over coffee, hot water pouring over grounds, steam rising beautifully",
-        "act3": "First sip of fresh coffee, eyes closing in pleasure, satisfied smile, morning sunlight streaming in",
-        "emotion": "morning ritual, awakening, simple pleasure",
-        "style": "warm morning light, steam details, intimate kitchen"
+        "act1": "Close-up of hand grinding fresh coffee beans, pour-over dripper on wooden counter, morning sunlight",
+        "act2": "Hot water pouring from gooseneck kettle over coffee grounds, steam rising, dripping into glass carafe",
+        "act3": "Hands wrapping around warm coffee mug, first sip, steam near face, satisfied expression",
+        "emotion": "morning ritual, warmth, awakening",
+        "style": "steam details, warm morning light, kitchen counter"
     },
     "fitness": {
-        "act1": "Athlete preparing for workout, putting on fitness tracker, checking wrist display, determined look",
-        "act2": "Intense exercise montage, running or lifting, sweat visible, tracker on wrist showing progress",
-        "act3": "Post-workout, catching breath, checking stats on tracker, proud satisfied expression",
-        "emotion": "determination, progress, achievement",
-        "style": "dynamic angles, gym lighting, energetic movement"
+        "act1": "Close-up of wrist, hand strapping on fitness tracker band, LED display lighting up with heart icon",
+        "act2": "Arm with tracker during workout, sweat droplets visible, display showing heart rate numbers",
+        "act3": "Post-workout, finger tapping tracker screen, stats displayed, towel on shoulder, satisfied look",
+        "emotion": "progress, achievement, health",
+        "style": "gym lighting, close-up on device, active movement"
     },
     "health": {
-        "act1": "Person waking up refreshed, stretching in bed, checking fitness band for sleep data",
-        "act2": "Active day with tracker, walking outdoors, drinking water, staying healthy",
-        "act3": "Evening relaxation, reviewing daily health stats, content with healthy lifestyle choices",
-        "emotion": "wellness, balance, healthy living",
-        "style": "bright natural light, outdoor scenes, peaceful mood"
+        "act1": "Morning bedside, hand reaching for fitness band on nightstand, putting it on wrist",
+        "act2": "Walking outdoors, wrist with tracker visible, step count on display, nature background",
+        "act3": "Evening relaxation, checking daily stats on tracker, phone syncing data, accomplished feeling",
+        "emotion": "wellness, daily tracking, healthy habits",
+        "style": "natural daylight, outdoor scenes, clean aesthetics"
     },
     "travel": {
-        "act1": "Excited traveler packing carry-on suitcase, passport ready, anticipation visible",
-        "act2": "Walking through airport terminal with rolling luggage, confident stride, departure boards visible",
-        "act3": "Arriving at beautiful destination, luggage beside stunning scenic view, adventure begins",
-        "emotion": "wanderlust, freedom, adventure",
-        "style": "wide shots, travel locations, golden hour"
+        "act1": "Hands zipping up carry-on suitcase, passport placed on top, packing complete",
+        "act2": "Rolling suitcase through airport terminal, smooth wheels on floor, departure signs visible",
+        "act3": "Suitcase handle extended at scenic destination viewpoint, travel adventure beginning",
+        "emotion": "adventure, freedom, exploration",
+        "style": "travel locations, wide shots, golden hour"
     },
     "book": {
-        "act1": "Person in busy stressful environment, looking overwhelmed, seeking escape",
-        "act2": "Finding quiet cozy corner, opening hardcover book, world starting to fade",
-        "act3": "Completely absorbed in reading, wrapped in blanket, warm tea nearby, peaceful expression",
-        "emotion": "escape, imagination, tranquility",
-        "style": "warm lamp lighting, cozy interior, soft focus"
+        "act1": "Hand selecting hardcover book from shelf, beautiful cover design visible, cozy room background",
+        "act2": "Book open on lap, hands turning pages, reading glasses nearby, warm lamp light",
+        "act3": "Person curled up reading, tea cup steaming beside book, completely absorbed, peaceful corner",
+        "emotion": "escape, imagination, cozy reading",
+        "style": "warm lamp lighting, cozy interior, book details"
     },
     "fashion": {
-        "act1": "Person looking at outfit options in mirror, uncertain expression, trying to decide",
-        "act2": "Choosing elegant leather bag, styling complete outfit, checking reflection with growing confidence",
-        "act3": "Walking down street with perfect style, bag completing the look, confident posture",
-        "emotion": "style, self-expression, confidence",
+        "act1": "Elegant leather bag displayed on shelf, hand reaching to pick it up, quality material visible",
+        "act2": "Adjusting bag strap on shoulder, checking mirror reflection, styling with outfit",
+        "act3": "Walking confidently, bag swinging naturally, street style shot, urban background",
+        "emotion": "style, confidence, fashion forward",
         "style": "fashion photography, urban setting, stylish angles"
     },
     "default": {
-        "act1": "Person discovering new product, curious expression, examining with interest",
-        "act2": "Using the product naturally, experiencing its features, genuine reaction",
-        "act3": "Satisfied with product, authentic smile, improved moment in daily life",
-        "emotion": "discovery, satisfaction, genuine happiness",
-        "style": "clean product shots, natural lighting, authentic moments"
+        "act1": "Close-up of product packaging being opened, hands revealing the item, first impression",
+        "act2": "Hands actively using the product, key features demonstrated, practical application",
+        "act3": "Product integrated into daily life, user satisfied, genuine real-world usage",
+        "emotion": "discovery, practical use, satisfaction",
+        "style": "product focus, natural lighting, authentic moments"
     }
 }
+
 
 def log(msg: str) -> None:
     print(msg)
@@ -571,7 +571,7 @@ class VideoGenerator:
 # ============================================================
 
 def build_story_prompt(product: Dict[str, Any]) -> str:
-    """스토리텔링 프롬프트 생성 - 글자 없음 강조"""
+    """실사용 중심 스토리 프롬프트"""
     topic = product.get("blog_topic", "default")
     visual = product.get("visual", "")
     name = product.get("product_name", "product")
@@ -579,20 +579,24 @@ def build_story_prompt(product: Dict[str, Any]) -> str:
     
     style = story.get("style", "cinematic, professional")
     
-    prompt = f"""Cinematic short film, ARRI Alexa camera, anamorphic lens.
+    prompt = f"""Realistic product commercial, shot on professional camera.
 
-STORY featuring {name}:
-Act 1: {story['act1']}
-Act 2: {story['act2']}
-Act 3: {story['act3']}
+PRODUCT: {name}
+VISUAL REFERENCE: {visual[:100]}
 
-MOOD: {story['emotion']}
+SCENE 1 (Unboxing/Discovery): {story['act1']}
+SCENE 2 (Active Usage): {story['act2']}
+SCENE 3 (Satisfaction/Result): {story['act3']}
+
 STYLE: {style}
-VISUAL: {visual[:80]}
+MOOD: {story['emotion']}
 
-IMPORTANT: Photorealistic humans, natural movements, smooth transitions.
-CRITICAL: ABSOLUTELY NO TEXT, NO LETTERS, NO WORDS, NO WRITING, NO SUBTITLES, NO CAPTIONS on screen.
-Pure visual storytelling only."""
+REQUIREMENTS:
+- Focus on HANDS and PRODUCT interaction
+- Show REAL usage, not abstract concepts
+- Photorealistic quality
+- Smooth natural movements
+- ABSOLUTELY NO TEXT, LETTERS, WORDS, SUBTITLES on screen"""
 
     log(f"[PROMPT] 3-Act Story, mood: {story['emotion'][:30]}...")
     return prompt[:500]
