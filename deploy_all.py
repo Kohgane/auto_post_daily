@@ -211,7 +211,7 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
 
 
 def post_to_blogger(title: str, html: str, topic: str = ""):
-    """Blogger에 포스트 게시 - 썸네일 클릭 수정"""
+    """Blogger에 포스트 게시 - 썸네일 자기 링크"""
     blog_id = os.getenv("BLOGGER_BLOG_ID", "").strip()
     client_id = os.getenv("BLOGGER_CLIENT_ID", "").strip()
     client_secret = os.getenv("BLOGGER_CLIENT_SECRET", "").strip()
@@ -241,115 +241,65 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
             timeout=15
         )
         if token_resp.status_code != 200:
+            logger.error(f"Token refresh failed: {token_resp.status_code}")
             return False, "Token error", None
         
         access_token = token_resp.json().get("access_token")
         if not access_token:
             return False, "No access token", None
         
-        # ===== 썸네일 링크 플레이스홀더 삽입 =====
-        placeholder = "___BLOGGER_SELF_LINK___"
-        html_modified = html
-        link_found = False
+        # ===== 1단계: 플레이스홀더가 있는지 확인 =====
+        placeholder = "BLOGGER_SELF_LINK_PLACEHOLDER"
+        has_placeholder = placeholder in html
+        logger.info(f"Blogger: placeholder in HTML = {has_placeholder}")
         
-        # 방법 1: data-hero 속성 찾기 (가장 정확)
-        # <div data-hero="true"...><a href="...">
-        pattern1 = r'(<div[^>]*data-hero\s*=\s*["\']true["\'][^>]*>[\s\S]*?<a\s+[^>]*href\s*=\s*["\'])([^"\']+)(["\'])'
-        match1 = re.search(pattern1, html_modified, re.IGNORECASE)
-        
-        if match1:
-            original_url = match1.group(2)
-            logger.info(f"Blogger: found data-hero link: {original_url[:50]}...")
-            html_modified = html_modified[:match1.start(2)] + placeholder + html_modified[match1.end(2):]
-            link_found = True
-        
-        if not link_found:
-            # 방법 2: 첫 번째 이미지를 감싸는 a 태그
-            # <a href="..."><img ... > 또는 <a href="...">...<img
-            pattern2 = r'(<a\s+[^>]*href\s*=\s*["\'])([^"\']+)(["\'][^>]*>[\s\S]{0,200}?<img\s)'
-            match2 = re.search(pattern2, html_modified, re.IGNORECASE)
-            
-            if match2:
-                original_url = match2.group(2)
-                logger.info(f"Blogger: found img wrapper link: {original_url[:50]}...")
-                html_modified = html_modified[:match2.start(2)] + placeholder + html_modified[match2.end(2):]
-                link_found = True
-        
-        if not link_found:
-            # 방법 3: style에 position:relative 있는 div 내부의 a 태그
-            pattern3 = r'(<div[^>]*style\s*=\s*["\'][^"\']*position\s*:\s*relative[^"\']*["\'][^>]*>[\s\S]*?<a\s+[^>]*href\s*=\s*["\'])([^"\']+)(["\'])'
-            match3 = re.search(pattern3, html_modified, re.IGNORECASE)
-            
-            if match3:
-                original_url = match3.group(2)
-                logger.info(f"Blogger: found position:relative link: {original_url[:50]}...")
-                html_modified = html_modified[:match3.start(2)] + placeholder + html_modified[match3.end(2):]
-                link_found = True
-        
-        if not link_found:
-            # 방법 4: 그냥 첫 번째 a href
-            pattern4 = r'(<a\s+[^>]*href\s*=\s*["\'])([^"\']+)(["\'])'
-            match4 = re.search(pattern4, html_modified, re.IGNORECASE)
-            
-            if match4:
-                original_url = match4.group(2)
-                logger.info(f"Blogger: fallback first link: {original_url[:50]}...")
-                html_modified = html_modified[:match4.start(2)] + placeholder + html_modified[match4.end(2):]
-                link_found = True
-        
-        if not link_found:
-            logger.warning("Blogger: no link found for thumbnail replacement")
-        
-        # ===== 포스트 생성 =====
+        # ===== 2단계: 먼저 포스트 생성 =====
         resp = requests.post(
             f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts/",
             headers={
                 "Authorization": f"Bearer {access_token}",
                 "Content-Type": "application/json"
             },
-            json={"title": title, "content": html_modified},
+            json={"title": title, "content": html},
             timeout=60
         )
         
-        if resp.status_code in (200, 201):
-            post_data = resp.json()
-            post_url = post_data.get("url", "")
-            post_id = post_data.get("id")
-            
-            logger.info(f"Blogger post created: {post_url}")
-            
-            # ===== 플레이스홀더를 포스트 URL로 교체 =====
-            if post_url and post_id and placeholder in html_modified:
-                html_final = html_modified.replace(placeholder, post_url)
-                logger.info(f"Blogger: replacing placeholder with self-link: {post_url}")
-                
-                update_resp = requests.put(
-                    f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts/{post_id}",
-                    headers={
-                        "Authorization": f"Bearer {access_token}",
-                        "Content-Type": "application/json"
-                    },
-                    json={"title": title, "content": html_final},
-                    timeout=30
-                )
-                
-                if update_resp.status_code in (200, 201):
-                    logger.info("Blogger: thumbnail self-link updated successfully ✅")
-                else:
-                    logger.warning(f"Blogger update failed: {update_resp.status_code} - {update_resp.text[:200]}")
-            else:
-                if not post_url:
-                    logger.warning("Blogger: no post_url received")
-                if placeholder not in html_modified:
-                    logger.warning("Blogger: placeholder not in html_modified")
-            
-            return True, "Success", post_url
+        if resp.status_code not in (200, 201):
+            logger.error(f"Blogger create failed: {resp.status_code} - {resp.text[:300]}")
+            return False, f"HTTP {resp.status_code}", None
         
-        logger.error(f"Blogger post failed: {resp.status_code} - {resp.text[:300]}")
-        return False, f"HTTP {resp.status_code}", None
+        post_data = resp.json()
+        post_url = post_data.get("url", "")
+        post_id = post_data.get("id")
+        
+        logger.info(f"Blogger post created: {post_url} (ID: {post_id})")
+        
+        # ===== 3단계: 플레이스홀더를 실제 URL로 교체 =====
+        if post_url and post_id and has_placeholder:
+            html_updated = html.replace(placeholder, post_url)
+            logger.info(f"Blogger: replacing placeholder with {post_url}")
+            
+            update_resp = requests.put(
+                f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts/{post_id}",
+                headers={
+                    "Authorization": f"Bearer {access_token}",
+                    "Content-Type": "application/json"
+                },
+                json={"title": title, "content": html_updated},
+                timeout=30
+            )
+            
+            if update_resp.status_code in (200, 201):
+                logger.info("Blogger: ✅ thumbnail link updated to self-link")
+            else:
+                logger.warning(f"Blogger update failed: {update_resp.status_code}")
+        else:
+            logger.warning(f"Blogger: skipping update - url={bool(post_url)}, id={bool(post_id)}, placeholder={has_placeholder}")
+        
+        return True, "Success", post_url
         
     except Exception as e:
-        logger.error(f"Blogger post error: {e}")
+        logger.error(f"Blogger error: {e}")
         import traceback
         traceback.print_exc()
         return False, str(e), None
