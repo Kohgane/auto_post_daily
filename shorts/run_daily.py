@@ -294,71 +294,69 @@ def get_story_template(topic: str) -> dict:
 
 
 def build_act_prompt(act_desc: str, act_focus: str, name: str, visual: str, style: str) -> str:
-    """각 Act별 실제 프롬프트 - 고퀄리티, 깨짐 방지"""
-    return f"""Ultra high quality cinematic commercial, 4K resolution, professional production:
+    """각 Act별 프롬프트 - 자연스러운 실사용"""
+    return f"""Cinematic product advertisement, shot on Sony FX6, shallow depth of field:
 
 SCENE: {act_desc}
 
-PRODUCT: {name}
+SUBJECT: Real person naturally using {name}
+CAMERA: Slow dolly movement, stable shot, 24fps cinematic
+LIGHTING: Soft natural light, golden hour warmth
 FOCUS: {act_focus}
-STYLE: {style}
 
-TECHNICAL REQUIREMENTS:
-- Photorealistic humans with natural skin texture
-- Smooth continuous motion, no jittering
-- Professional studio lighting
-- Shallow depth of field, bokeh background
-- Stable camera, subtle movements only
-- High detail textures on product
+REQUIREMENTS:
+- Real human with natural expressions and movements
+- Hands interacting with product realistically  
+- Smooth slow motion, no jerky movements
+- Professional color grading
+- Cozy lifestyle atmosphere
 
-CRITICAL RULES:
-- NO text, letters, words, subtitles, watermarks
-- NO distorted faces or hands
-- NO glitches or artifacts
-- NO unnatural movements
+FORBIDDEN:
+- No text, titles, subtitles, watermarks
+- No distorted faces or unnatural hands
+- No glitches, artifacts, flickering
+- No robotic or mechanical movements
 
-Visual reference: {visual[:60]}"""[:500]
+Style: {style}
+Reference: {visual[:50]}"""[:500]
 
 
-def concat_clips(clips: list, out: str, svc: str, extend: bool = True) -> bool:
-    """클립 합치기 + 선택적으로 길이 늘리기"""
+def concat_clips(clips: list, out: str, svc: str) -> bool:
+    """클립 2배 늘리기 + 합치기"""
     try:
         if len(clips) == 0:
             return False
         
-        final_clips = clips
-        
-        # 클립 늘리기 (1.5배)
-        if extend and len(clips) > 1:
-            extended = []
-            for i, clip in enumerate(clips):
-                ext_path = f"/tmp/{svc.lower()}_ext_{i}.mp4"
-                try:
-                    r = subprocess.run([
-                        "ffmpeg", "-y", "-i", clip,
-                        "-filter:v", "setpts=1.5*PTS,minterpolate=fps=30:mi_mode=mci",  # 1.5배 + 보간
-                        "-an",
-                        ext_path
-                    ], capture_output=True, timeout=120)
-                    
-                    if r.returncode == 0 and Path(ext_path).exists() and Path(ext_path).stat().st_size > 50000:
-                        extended.append(ext_path)
-                    else:
-                        extended.append(clip)
-                except:
+        extended = []
+        for i, clip in enumerate(clips):
+            ext_path = f"/tmp/{svc.lower()}_ext_{i}.mp4"
+            try:
+                # 2배 늘리기 (setpts=2.0*PTS)
+                r = subprocess.run([
+                    "ffmpeg", "-y", "-i", clip,
+                    "-filter:v", "setpts=2.0*PTS",
+                    "-an",
+                    ext_path
+                ], capture_output=True, timeout=120)
+                
+                if r.returncode == 0 and Path(ext_path).exists() and Path(ext_path).stat().st_size > 50000:
+                    extended.append(ext_path)
+                    log(f"[{svc}] Clip {i+1} extended 2x")
+                else:
                     extended.append(clip)
-            final_clips = extended
-            log(f"[{svc}] Extended {len(extended)} clips")
+            except:
+                extended.append(clip)
         
-        if len(final_clips) == 1:
+        log(f"[{svc}] Extended {len(extended)} clips (2x speed)")
+        
+        if len(extended) == 1:
             import shutil
-            shutil.copy(final_clips[0], out)
-            log(f"[{svc}] Using single clip")
+            shutil.copy(extended[0], out)
             return Path(out).stat().st_size > 50000
             
-        log(f"[{svc}] Concat {len(final_clips)} clips...")
+        log(f"[{svc}] Concat {len(extended)} clips...")
         with open("/tmp/concat.txt", "w") as f:
-            for c in final_clips:
+            for c in extended:
                 f.write(f"file '{c}'\n")
         
         r = subprocess.run(
@@ -368,7 +366,7 @@ def concat_clips(clips: list, out: str, svc: str, extend: bool = True) -> bool:
         
         if r.returncode == 0 and Path(out).exists():
             size = Path(out).stat().st_size
-            log(f"[{svc}] Done! {size/1024/1024:.2f} MB ({len(final_clips)} clips)")
+            log(f"[{svc}] Done! {size/1024/1024:.2f} MB")
             return size > 50000
     except Exception as e:
         log(f"[{svc}] Concat error: {e}")
