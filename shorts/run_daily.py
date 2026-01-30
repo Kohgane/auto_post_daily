@@ -46,94 +46,94 @@ class Config:
     ARTIFACTS_DIR = Path("artifacts")
 
 
-# 스토리 중심 템플릿 - 제품은 조연
+# 스토리 + 제품 밸런스
 STORY_TEMPLATES = {
     "k-beauty": {
-        "act1": "Young woman waking up, stretching in bed, soft morning light on her face, touching her skin looking worried",
-        "act2": "Bathroom mirror moment, gentle skincare routine, peaceful expression, small glass bottle visible on counter",
-        "act3": "Walking out confidently, natural smile, glowing skin catching sunlight, ready for the day",
-        "emotion": "transformation, confidence",
-        "style": "warm morning tones, intimate bedroom and bathroom",
+        "act1": "Woman looking in mirror touching dry skin, worried expression, morning bathroom light",
+        "act2": "Hands opening elegant serum bottle, golden drops on fingers, applying to cheek with care",
+        "act3": "Same woman hours later, glowing skin in sunlight, confident smile, touching radiant face",
+        "emotion": "transformation, glow-up",
+        "style": "before/after feel, skincare ritual",
         "search": "korean skincare serum hyaluronic acid vitamin c"
     },
     "music": {
-        "act1": "Person in crowded noisy cafe, overwhelmed expression, covering ears slightly, seeking escape",
-        "act2": "Finding quiet corner, putting on sleek headphones, world fading away, eyes closing peacefully",
-        "act3": "Lost in music, subtle smile, city blurs outside window, complete serenity achieved",
-        "emotion": "escape, peace, personal sanctuary",
-        "style": "contrast busy vs calm, shallow depth of field",
+        "act1": "Person on crowded subway, stressed face, noise everywhere, desperate for escape",
+        "act2": "Putting on premium headphones, closing eyes, world fading to blur, music taking over",
+        "act3": "Walking through same crowd now, peaceful smile, in their own world, headphones visible",
+        "emotion": "escape, personal sanctuary",
+        "style": "noisy vs peaceful contrast, urban setting",
         "search": "wireless noise cancelling headphones bluetooth over ear"
     },
     "movie": {
-        "act1": "Rainy evening, person coming home tired, empty apartment, looking for comfort",
-        "act2": "Cozy setup moment, blanket wrapping, warm drink in hand, TV lighting up the room",
-        "act3": "Completely absorbed in film, smile during emotional scene, perfect cozy night achieved",
-        "emotion": "comfort, escape, cozy solitude",
-        "style": "warm interior, rain on window, screen glow",
+        "act1": "Person coming home exhausted, rain outside, dark empty apartment, seeking comfort",
+        "act2": "Hand plugging in streaming stick, TV glowing to life, grabbing blanket and snacks",
+        "act3": "Cozy on couch, face lit by screen, completely absorbed, laughing at movie scene",
+        "emotion": "cozy escape, comfort",
+        "style": "rainy night, warm glow, living room comfort",
         "search": "4k streaming device smart tv stick hdr"
     },
     "coffee": {
-        "act1": "Early dawn, person half-asleep stumbling to kitchen, yawning, searching for energy",
-        "act2": "Ritual moment, steam rising, careful pour-over process, aroma visible in expression",
-        "act3": "First sip by window, sunrise light, eyes opening fully, peaceful start to day",
-        "emotion": "awakening, ritual, morning peace",
-        "style": "golden dawn light, steam details, kitchen warmth",
+        "act1": "Groggy morning, person stumbling to kitchen, desperate need for caffeine",
+        "act2": "Hands preparing pour-over, hot water spiral, steam rising, coffee dripping slowly",
+        "act3": "First sip by window, sunrise, eyes widening with satisfaction, peaceful morning achieved",
+        "emotion": "morning ritual, awakening",
+        "style": "golden morning light, steam close-ups",
         "search": "pour over coffee maker dripper gooseneck kettle"
     },
     "k-cafe": {
-        "act1": "Busy morning rush, person grabbing instant coffee, unsatisfied expression",
-        "act2": "Weekend morning, taking time, artisan brewing process, patience and care",
-        "act3": "Savoring moment on balcony, city view, genuine contentment, slow living achieved",
-        "emotion": "slow living, mindfulness, quality over speed",
-        "style": "contrast rush vs calm, warm weekend morning",
+        "act1": "Rushed morning, grabbing bad instant coffee, unsatisfied grimace",
+        "act2": "Weekend: carefully setting up artisan dripper, patient brewing, enjoying the process",
+        "act3": "Sipping perfect cup on sunny balcony, genuine contentment, slow living moment",
+        "emotion": "slow living, craft appreciation",
+        "style": "rush vs calm contrast, artisan process",
         "search": "artisan coffee dripper hand drip pour over set"
     },
     "fitness": {
-        "act1": "Person looking at old photos, touching stomach, determined expression forming",
-        "act2": "Training montage, sweat and effort, checking progress on wrist device",
-        "act3": "Mirror moment months later, confident pose, proud smile, transformation complete",
-        "emotion": "determination, progress, self-improvement",
-        "style": "motivational, before/after feeling, gym and home",
+        "act1": "Person struggling with stairs, out of breath, deciding to make a change",
+        "act2": "Workout montage, fitness tracker on wrist showing heart rate, sweat and determination",
+        "act3": "Weeks later, running up same stairs easily, checking achievement on tracker, proud smile",
+        "emotion": "transformation, achievement",
+        "style": "before/after energy, workout intensity",
         "search": "fitness tracker smart band heart rate monitor waterproof"
     },
     "health": {
-        "act1": "Restless night, tossing in bed, checking phone anxiously, poor sleep visible",
-        "act2": "New routine, evening walk, deep breathing, wrist band tracking calmly",
-        "act3": "Peaceful morning wake, stretching happily, checking sleep score with satisfaction",
-        "emotion": "balance, wellness journey, healthy habits",
-        "style": "contrast restless vs peaceful, natural outdoor light",
+        "act1": "Tossing in bed unable to sleep, checking phone anxiously, exhausted face",
+        "act2": "New routine: evening walk with tracker, deep breaths, winding down properly",
+        "act3": "Morning: waking naturally before alarm, stretching happily, checking great sleep score",
+        "emotion": "wellness journey, better habits",
+        "style": "restless vs peaceful contrast",
         "search": "health fitness tracker sleep monitor step counter"
     },
     "travel": {
-        "act1": "Person at desk, looking at photos on wall, wanderlust in eyes, dreaming of escape",
-        "act2": "Packing moment, excitement building, passport in hand, adventure beginning",
-        "act3": "Standing at breathtaking viewpoint, arms spread, freedom achieved, dream realized",
-        "emotion": "wanderlust, freedom, dream fulfillment",
-        "style": "contrast office vs nature, epic landscape reveal",
+        "act1": "Stuck at desk, staring at travel photos, dreaming of adventure, restless energy",
+        "act2": "Packing carry-on suitcase, passport ready, excitement building, adventure calling",
+        "act3": "Standing at epic viewpoint, luggage beside, arms wide, dream destination reached",
+        "emotion": "wanderlust, freedom achieved",
+        "style": "office escape to epic landscape",
         "search": "carry on luggage spinner suitcase lightweight"
     },
     "book": {
-        "act1": "Stressed person at computer, rubbing temples, information overload, seeking escape",
-        "act2": "Discovering book in cozy corner, opening first page, world beginning to fade",
-        "act3": "Hours later, emotional reaction to story, tear or smile, deeply moved",
+        "act1": "Doom-scrolling on phone, bored expression, wasting time, seeking meaning",
+        "act2": "Discovering a book, curling up in cozy corner, getting lost in pages",
+        "act3": "Hours later, emotional reaction to story, book clutched to chest, deeply moved",
         "emotion": "escape, imagination, emotional journey",
-        "style": "contrast digital stress vs analog peace, warm reading nook",
+        "style": "phone addiction vs book peace",
         "search": "bestseller novel hardcover fiction book"
     },
     "fashion": {
-        "act1": "Person looking in mirror, unsure expression, trying different poses, lacking confidence",
-        "act2": "Styling moment, adding final accessory, transformation happening, confidence building",
-        "act3": "Walking down street, heads turning subtly, owning the moment, unstoppable energy",
-        "emotion": "transformation, confidence, self-expression",
-        "style": "mirror moments, street style, golden hour city",
+        "act1": "Looking in closet frustrated, nothing feels right, lacking confidence for event",
+        "act2": "Trying on outfit, adding leather bag as finishing touch, transformation in mirror",
+        "act3": "Walking into event confidently, bag catching light, heads turning, owning the room",
+        "emotion": "confidence transformation",
+        "style": "mirror moment, street style, golden hour",
         "search": "leather crossbody bag genuine leather shoulder bag"
     },
     "default": {
-        "act1": "Person facing small daily frustration, seeking solution, curious expression",
-        "act2": "Discovery moment, trying something new, pleasant surprise on face",
-        "act3": "Problem solved, genuine satisfaction, small victory celebrated",
-        "emotion": "discovery, satisfaction, life improved",
-        "style": "relatable daily life, authentic moments",
+        "act1": "Person facing everyday frustration, looking for solution",
+        "act2": "Discovering product, trying it out, pleasant surprise",
+        "act3": "Problem solved, satisfied smile, life improved",
+        "emotion": "discovery, satisfaction",
+        "style": "relatable daily life",
         "search": ""
     }
 }
@@ -294,32 +294,34 @@ def get_story_template(topic: str) -> dict:
 
 
 def build_act_prompt(act_desc: str, act_focus: str, name: str, visual: str, style: str) -> str:
-    """스토리 중심 프롬프트 - 제품은 자연스럽게"""
-    return f"""Cinematic short film, emotional storytelling, shot on Arri Alexa:
+    """균형잡힌 프롬프트 - 스토리 + 제품 적당히"""
+    return f"""Cinematic product story, shot on RED Komodo, 4K:
 
-STORY MOMENT: {act_desc}
+SCENE: {act_desc}
 
-DIRECTION:
-- Focus on HUMAN EMOTION and JOURNEY
-- Product "{name}" appears naturally in scene, not forced
-- Viewer should feel curious about the lifestyle, not sold to
-- Authentic, relatable, aspirational
+PRODUCT PLACEMENT:
+- "{name}" visible but not forced
+- Product is part of the story, not interrupting it
+- Show product being USED naturally, not just displayed
 
 CINEMATOGRAPHY:
-- Slow contemplative camera movements
-- Shallow depth of field on face/emotions  
-- Product slightly out of focus or in background
-- Natural lighting, golden hour preferred
-- 24fps cinematic motion blur
+- Dynamic camera movement (dolly, subtle push-in)
+- Mix of wide establishing and close-up detail shots
+- Shallow depth of field, cinematic color grading
+- Golden hour or warm interior lighting
 
-MOOD: {style}
-The product enhances the story, never dominates it.
+ENERGY:
+- Each shot should have movement and life
+- Avoid static boring compositions
+- Capture genuine emotion and reaction
 
-CRITICAL: 
-- NO text, NO titles, NO watermarks
-- NO looking at camera
-- NO unnatural poses or expressions
-- Feels like a moment from someone's real life"""[:500]
+Style: {style}
+
+RULES:
+- NO text, titles, subtitles, watermarks
+- NO awkward poses or fake expressions  
+- NO glitches or distortions
+- Feels like high-end brand commercial"""[:500]
 
 
 def concat_clips(clips: list, out: str, svc: str) -> bool:
@@ -924,38 +926,54 @@ class VideoGenerator:
         if luma: self.credits["luma"] = luma
         if stab: self.credits["stability"] = stab
 
+        # 각 서비스 초기화 + 로그
         if Config.KLINGAI_ACCESS_KEY and Config.KLINGAI_SECRET_KEY:
             self.services["kling"] = KlingClient()
             log("[INIT] Kling ✓")
+        else:
+            log("[INIT] Kling ✗ (no keys)")
             
         if Config.RUNWAY_API_KEY:
             self.services["runway"] = RunwayClient()
             log("[INIT] Runway ✓")
+        else:
+            log("[INIT] Runway ✗ (no key)")
         
         if Config.FAL_KEY:
             self.services["fal"] = FalClient()
             log("[INIT] Fal ✓")
+        else:
+            log("[INIT] Fal ✗ (no key)")
             
         if Config.POLLO_API_KEY:
             self.services["pollo"] = PolloClient()
             log("[INIT] Pollo ✓")
+        else:
+            log("[INIT] Pollo ✗ (no key)")
             
         if Config.REPLICATE_API_TOKEN:
             self.services["replicate"] = ReplicateClient()
             log("[INIT] Replicate ✓")
+        else:
+            log("[INIT] Replicate ✗ (no token)")
         
         if Config.HUGGINGFACE_API_TOKEN:
             self.services["huggingface"] = HuggingFaceClient()
             log("[INIT] HuggingFace ✓")
+        else:
+            log("[INIT] HuggingFace ✗ (no token)")
         
         if Config.LUMA_API_KEY and (luma is None or luma > 50):
             self.services["luma"] = LumaClient()
             log("[INIT] Luma ✓")
+        else:
+            log("[INIT] Luma ✗ (no key or low credits)")
             
-        log(f"[INIT] {len(self.services)} services")
+        log(f"[INIT] {len(self.services)} services ready")
+        log(f"[INIT] Order: {' → '.join(self._get_order())}")
 
     def _get_order(self) -> list:
-        # Kling → Runway → Fal → Pollo → Replicate → HF → Luma
+        # 우선순위: Kling → Runway → Fal → Pollo → Replicate → HF → Luma
         order = ["kling", "runway", "fal", "pollo", "replicate", "huggingface", "luma"]
         return [s for s in order if s in self.services]
 
