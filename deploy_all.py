@@ -68,29 +68,40 @@ def crawl_content(topic: str):
     return [], []
 
 def generate_ai_images(topic: str, count: int = 6, articles: list = None):
-    """AI 이미지 생성 - 기사 내용 반영"""
+    """AI 이미지 생성"""
     try:
         from services.ai_image import generate_topic_images
         
+        logger.info(f"AI Image: Starting generation for {topic}")
+        logger.info(f"AI Image: articles count = {len(articles) if articles else 0}")
+        
         # 키워드 생성
-        keywords = [topic, "trending", "featured", "best", "review", "guide"]
-        
-        # 기사가 있으면 기사 제목에서 키워드 추출
+        keywords = [topic.replace("-", " ")]
         if articles:
-            for i, article in enumerate(articles[:6]):
+            for article in articles[:5]:
                 title = article.get("title", "")
-                if title and i < len(keywords):
-                    # 제목의 첫 2-3 단어를 키워드로
-                    words = title.split()[:3]
-                    keywords[i] = " ".join(words)
+                if title:
+                    words = title.split()[:2]
+                    keywords.append(" ".join(words))
         
-        # 기사 정보와 함께 이미지 생성
+        while len(keywords) < 6:
+            keywords.append(topic.replace("-", " "))
+        
+        logger.info(f"AI Image: keywords = {keywords[:3]}...")
+        
+        # 이미지 생성
         images = generate_topic_images(topic, keywords, count, articles)
-        logger.info(f"Generated {len(images)} AI images for {topic}")
+        
+        logger.info(f"AI Image: Generated {len(images)} images")
         return images
         
+    except ImportError as e:
+        logger.error(f"AI Image: Import error - {e}")
+        return []
     except Exception as e:
-        logger.warning(f"AI image generation failed: {e}")
+        logger.error(f"AI Image: Generation error - {e}")
+        import traceback
+        traceback.print_exc()
         return []
 
 
@@ -262,13 +273,20 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
         if not access_token:
             return False, "No access token", None
         
-        # 2. 플레이스홀더 확인
+        # 플레이스홀더 확인 - 더 자세한 로그
         placeholder = "BLOGGER_SELF_LINK_PLACEHOLDER"
         has_placeholder = placeholder in html
-        logger.info(f"Blogger: placeholder in HTML = {has_placeholder}")
+        
+        # HTML 앞부분 로그 (디버깅용)
+        logger.info(f"Blogger: HTML starts with: {html[:200]}...")
+        logger.info(f"Blogger: placeholder found = {has_placeholder}")
         
         if not has_placeholder:
-            logger.warning("Blogger: placeholder NOT found in HTML!")
+            # 왜 없는지 확인
+            if "<a href=" in html[:500]:
+                logger.info("Blogger: has <a href= but no placeholder")
+            else:
+                logger.warning("Blogger: no <a href= in first 500 chars")
         
         # 3. 포스트 생성 (플레이스홀더 포함 상태로)
         create_resp = requests.post(
