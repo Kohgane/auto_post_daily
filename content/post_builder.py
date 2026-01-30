@@ -469,18 +469,27 @@ class PostBuilder:
 </section>'''
 
     def _build_product_section(self) -> str:
-        """추천 제품 섹션 - AI 이미지 필수 사용"""
+        """추천 제품 섹션 - AI 이미지 필수 적용"""
         topic_ko = self._get_topic_korean()
         topic_name = self.topic.replace("-", " ").title()
         
         TOPIC_KEYWORDS = {
             "movie": [("영화 포스터", "Movie Poster"), ("블루레이", "Blu-ray"), ("홈시어터", "Home Theater"), ("프로젝터", "Projector"), ("사운드바", "Soundbar"), ("팝콘 메이커", "Popcorn Maker")],
             "music": [("헤드폰", "Headphones"), ("블루투스 스피커", "Bluetooth Speaker"), ("LP 플레이어", "Vinyl Player"), ("음악 앨범", "Music Album"), ("마이크", "Microphone"), ("오디오 믹서", "Audio Mixer")],
+            "k-cafe": [("커피원두", "Coffee Beans"), ("에스프레소머신", "Espresso Machine"), ("핸드드립", "Pour Over"), ("커피그라인더", "Coffee Grinder"), ("커피잔", "Coffee Mug"), ("모카포트", "Moka Pot")],
+            "coffee": [("커피원두", "Coffee Beans"), ("에스프레소머신", "Espresso Machine"), ("핸드드립", "Pour Over"), ("커피그라인더", "Coffee Grinder"), ("커피잔", "Coffee Mug"), ("모카포트", "Moka Pot")],
             "fitness": [("운동복", "Workout Clothes"), ("요가매트", "Yoga Mat"), ("덤벨", "Dumbbells"), ("런닝화", "Running Shoes"), ("프로틴", "Protein"), ("스마트워치", "Fitness Watch")],
             "it-tech": [("스마트폰", "Smartphone"), ("노트북", "Laptop"), ("무선이어폰", "Earbuds"), ("스마트워치", "Smart Watch"), ("태블릿", "Tablet"), ("충전기", "Charger")],
-            "blockchain": [("하드웨어월렛", "Hardware Wallet"), ("비트코인", "Bitcoin"), ("블록체인도서", "Blockchain Book"), ("채굴기", "Mining Rig"), ("모니터", "Monitor"), ("보안USB", "Security USB")],
+            "blockchain": [("하드웨어월렛", "Hardware Wallet"), ("비트코인", "Bitcoin"), ("블록체인도서", "Blockchain Book"), ("모니터", "Monitor"), ("보안USB", "Security USB"), ("마우스패드", "Mouse Pad")],
             "k-beauty": [("스킨케어", "Skincare"), ("마스크팩", "Face Mask"), ("선크림", "Sunscreen"), ("클렌저", "Cleanser"), ("세럼", "Serum"), ("토너", "Toner")],
-            "coffee": [("커피원두", "Coffee Beans"), ("에스프레소머신", "Espresso Machine"), ("핸드드립", "Pour Over"), ("그라인더", "Grinder"), ("커피잔", "Coffee Mug"), ("모카포트", "Moka Pot")],
+            "fashion": [("의류", "Clothing"), ("가방", "Bag"), ("신발", "Shoes"), ("액세서리", "Accessories"), ("시계", "Watch"), ("선글라스", "Sunglasses")],
+            "book": [("베스트셀러", "Bestseller"), ("자기계발", "Self-help"), ("소설", "Novel"), ("에세이", "Essay"), ("경제경영", "Business"), ("독서등", "Reading Light")],
+            "health": [("비타민", "Vitamins"), ("건강보조제", "Supplements"), ("마사지건", "Massage Gun"), ("체중계", "Weight Scale"), ("혈압계", "Blood Pressure"), ("휴식용품", "Relaxation")],
+            "travel": [("캐리어", "Luggage"), ("여행가방", "Travel Bag"), ("여권케이스", "Passport Case"), ("목베개", "Travel Pillow"), ("어댑터", "Adapter"), ("카메라", "Camera")],
+            "gaming": [("게이밍마우스", "Gaming Mouse"), ("게이밍키보드", "Gaming Keyboard"), ("게이밍헤드셋", "Gaming Headset"), ("게이밍모니터", "Gaming Monitor"), ("게이밍의자", "Gaming Chair"), ("조이스틱", "Joystick")],
+            "pets": [("강아지사료", "Dog Food"), ("고양이장난감", "Cat Toys"), ("펫간식", "Pet Treats"), ("펫침대", "Pet Bed"), ("목줄", "Pet Leash"), ("펫캐리어", "Pet Carrier")],
+            "food": [("에어프라이어", "Air Fryer"), ("믹서기", "Blender"), ("냄비세트", "Pot Set"), ("칼세트", "Knife Set"), ("도마", "Cutting Board"), ("요리책", "Cookbook")],
+            "parenting": [("육아용품", "Baby Products"), ("유아도서", "Children Books"), ("유모차", "Stroller"), ("아기띠", "Baby Carrier"), ("젖병", "Baby Bottle"), ("기저귀", "Diapers")],
         }
         
         topic_key = self.topic.lower().replace(" ", "-")
@@ -492,18 +501,9 @@ class PostBuilder:
             (f"{topic_ko} 필수템", "Essentials"),
             (f"{topic_ko} 선물", "Gift"),
         ])
+        
         while len(keywords) < 6:
             keywords.append((topic_ko, topic_name))
-        
-        # 그라데이션 색상 (이미지 없을 때 배경)
-        gradients = [
-            "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
-            "linear-gradient(135deg, #f093fb 0%, #f5576c 100%)",
-            "linear-gradient(135deg, #4facfe 0%, #00f2fe 100%)",
-            "linear-gradient(135deg, #43e97b 0%, #38f9d7 100%)",
-            "linear-gradient(135deg, #fa709a 0%, #fee140 100%)",
-            "linear-gradient(135deg, #a8edea 0%, #fed6e3 100%)",
-        ]
         
         cards = []
         for i in range(6):
@@ -517,42 +517,51 @@ class PostBuilder:
                 link = f"https://www.coupang.com/np/search?q={quote_plus(keyword_ko)}"
                 store, btn_bg = "쿠팡", "#E4002B"
             
-            # AI 이미지 우선 사용, 없으면 그라데이션 배경
-            if self.ai_images and i < len(self.ai_images) and self.ai_images[i]:
-                img_url = self.ai_images[i]
-                img_html = f'''<div style="width:100%;height:120px;overflow:hidden;border-radius:12px 12px 0 0;">
-                    <img src="{img_url}" alt="{keyword_ko}" style="width:100%;height:100%;object-fit:cover;" loading="lazy">
-                </div>'''
-            elif self.ai_images and len(self.ai_images) > 0:
+            # ===== AI 이미지 강제 적용 =====
+            img_html = ""
+            if self.ai_images and len(self.ai_images) > 0:
                 # 순환해서 사용
-                img_url = self.ai_images[i % len(self.ai_images)]
-                img_html = f'''<div style="width:100%;height:120px;overflow:hidden;border-radius:12px 12px 0 0;">
-                    <img src="{img_url}" alt="{keyword_ko}" style="width:100%;height:100%;object-fit:cover;" loading="lazy">
-                </div>'''
-            else:
-                # 그라데이션 배경 (폴백)
-                img_html = f'''<div style="width:100%;height:120px;display:flex;align-items:center;justify-content:center;background:{gradients[i]};border-radius:12px 12px 0 0;">
-                    <span style="font-size:40px;opacity:0.8;">🛍️</span>
-                </div>'''
+                img_idx = i % len(self.ai_images)
+                img_url = self.ai_images[img_idx]
+                
+                if img_url and str(img_url).startswith("http"):
+                    img_html = f'''<div style="width:100%;height:120px;overflow:hidden;border-radius:12px 12px 0 0;background:#f0f0f0;">
+<img src="{img_url}" alt="{keyword_ko}" style="width:100%;height:100%;object-fit:cover;display:block;" onerror="this.style.display='none'">
+</div>'''
             
-            cards.append(f'''<div style="background:white;border-radius:12px;overflow:hidden;box-shadow:0 4px 15px rgba(0,0,0,0.1);width:calc(33.33% - 12px);min-width:150px;max-width:200px;transition:transform 0.2s;">
-  <a href="{link}" target="_blank" rel="noopener nofollow" style="text-decoration:none;display:block;">
-    {img_html}
-    <div style="padding:14px;text-align:center;">
-      <div style="font-size:13px;font-weight:bold;color:#333;margin-bottom:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{keyword_en}</div>
-      <div style="font-size:11px;color:#666;margin-bottom:10px;">{keyword_ko}</div>
-      <span style="background:{btn_bg};color:white;padding:8px 16px;border-radius:6px;font-size:11px;font-weight:bold;display:inline-block;">🛒 {store}</span>
-    </div>
-  </a>
+            # 이미지 없으면 그라데이션 배경
+            if not img_html:
+                gradients = [
+                    "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
+                    "linear-gradient(135deg, #f093fb 0%, #f5576c 100%)",
+                    "linear-gradient(135deg, #4facfe 0%, #00f2fe 100%)",
+                    "linear-gradient(135deg, #43e97b 0%, #38f9d7 100%)",
+                    "linear-gradient(135deg, #fa709a 0%, #fee140 100%)",
+                    "linear-gradient(135deg, #a8edea 0%, #fed6e3 100%)",
+                ]
+                emojis = ["☕", "🛍️", "🎵", "🎬", "📚", "💄"]
+                img_html = f'''<div style="width:100%;height:120px;display:flex;align-items:center;justify-content:center;background:{gradients[i % len(gradients)]};border-radius:12px 12px 0 0;">
+<span style="font-size:40px;">{emojis[i % len(emojis)]}</span>
+</div>'''
+            
+            cards.append(f'''<div style="background:white;border-radius:12px;overflow:hidden;box-shadow:0 4px 15px rgba(0,0,0,0.1);width:calc(33.33% - 12px);min-width:150px;max-width:200px;">
+<a href="{link}" target="_blank" rel="noopener nofollow" style="text-decoration:none;display:block;">
+{img_html}
+<div style="padding:14px;text-align:center;">
+<div style="font-size:13px;font-weight:bold;color:#333;margin-bottom:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{keyword_en}</div>
+<div style="font-size:11px;color:#666;margin-bottom:10px;">{keyword_ko}</div>
+<span style="background:{btn_bg};color:white;padding:8px 16px;border-radius:6px;font-size:11px;font-weight:bold;display:inline-block;">🛒 {store}</span>
+</div>
+</a>
 </div>''')
         
         return f'''
 <section style="margin:50px 0;padding:30px;background:linear-gradient(135deg,#f5f7fa 0%,#e4e8ec 100%);border-radius:20px;">
-  <h2 style="font-size:22px;text-align:center;margin:0 0 10px 0;color:#333;">🛍️ 추천 제품</h2>
-  <p style="text-align:center;color:#666;margin:0 0 20px 0;font-size:13px;">클릭하면 상품 페이지로 이동합니다</p>
-  <div style="display:flex;flex-wrap:wrap;gap:15px;justify-content:center;">
-    {"".join(cards)}
-  </div>
+<h2 style="font-size:22px;text-align:center;margin:0 0 10px 0;color:#333;">🛍️ 추천 제품</h2>
+<p style="text-align:center;color:#666;margin:0 0 20px 0;font-size:13px;">클릭하면 상품 페이지로 이동합니다</p>
+<div style="display:flex;flex-wrap:wrap;gap:15px;justify-content:center;">
+{"".join(cards)}
+</div>
 </section>'''
 
     def _build_conclusion_section(self) -> str:
