@@ -4,13 +4,18 @@ AI 이미지 생성 서비스 - 크롤링 이미지 우선 사용
 DALL-E 없어도 작동하도록 개선
 """
 import os
-import base64
+import re
+import random
 import logging
 import requests
-from typing import List, Dict, Optional  # ← 이거 추가!
+from typing import List, Dict, Optional, Any
+from urllib.parse import quote_plus
 
-logger = logging.getLogger("ai_image")
+logger = logging.getLogger(__name__)
 
+# API 키
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
+HUGGINGFACE_API_KEY = os.getenv("HUGGINGFACE_API_KEY", "")
 
 class AIImageGenerator:
     def __init__(self):
