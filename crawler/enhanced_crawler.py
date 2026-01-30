@@ -1115,7 +1115,6 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                 if products:
                     articles = []
                     for i, product in enumerate(products[:3]):
-                        # 성분 분석
                         ingredients_info = client.extract_ingredients_info(product.get("ingredients", ""))
                         
                         text_parts = []
@@ -1125,31 +1124,162 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                         if product.get("categories"):
                             text_parts.append(f"**Category:** {product.get('categories')}\n\n")
                         
-                        # 성분 분석 섹션
                         if ingredients_info.get("key_ingredients"):
                             text_parts.append("## 🔬 Key Ingredients Analysis\n\n")
                             for ing in ingredients_info["key_ingredients"]:
                                 text_parts.append(f"- **{ing['name_en'].title()}** ({ing['name_ko']}): {ing['benefit']}\n")
                             text_parts.append("\n")
                         
+                        # ===== 확장된 내용 (2배) =====
                         text_parts.append("""
-## 💆 Application Tips
 
-The Korean skincare philosophy emphasizes gentle, layered care. Apply this product as part of your routine, patting gently into skin rather than rubbing.
+## 🧴 Understanding K-Beauty Philosophy
 
-For best results:
-1. Start with clean, toned skin
-2. Apply a small amount to fingertips
-3. Gently pat into skin until absorbed
-4. Follow with moisturizer if needed
+Korean skincare isn't just about products—it's a philosophy centered on prevention, hydration, and gentle care. This approach has revolutionized how people worldwide think about their skin.
+
+### The K-Beauty Difference
+
+**Prevention over Treatment:** Rather than waiting for problems to appear and then treating them aggressively, K-beauty focuses on maintaining healthy skin through consistent, gentle care.
+
+**Layering Technique:** The famous multi-step routine isn't about using more products—it's about layering lightweight formulas that work synergistically. Each layer builds upon the previous one.
+
+**Ingredient Innovation:** Korean beauty brands are at the forefront of ingredient research, often introducing novel ingredients years before they become mainstream elsewhere.
+
+### The Science of Hydration
+
+Hydration is the cornerstone of K-beauty. Well-hydrated skin functions better, looks healthier, and ages more gracefully.
+
+**Why Hydration Matters:**
+- Maintains skin barrier integrity
+- Improves elasticity and plumpness
+- Reduces appearance of fine lines
+- Helps other products absorb better
+- Creates a healthy, dewy glow
+
+**Hydrating Ingredients to Look For:**
+- Hyaluronic Acid (히알루론산): Holds 1000x its weight in water
+- Glycerin: Classic humectant that draws moisture
+- Beta-Glucan: Soothing hydrator for sensitive skin
+- Panthenol: Vitamin B5 that repairs and hydrates
+- Squalane: Mimics natural skin oils
+
+## 💆 Application Techniques
+
+How you apply products matters as much as what you apply. Korean beauty emphasizes gentle, intentional application.
+
+### The Patting Method
+Instead of rubbing products in, gently pat them onto skin. This:
+- Increases absorption
+- Prevents tugging and irritation
+- Warms the product for better penetration
+- Stimulates circulation
+
+### The 7-Skin Method
+For extra hydration, apply thin layers of toner up to 7 times, allowing each to absorb before adding the next. This builds deep, lasting hydration.
+
+### Facial Massage
+Incorporate gentle massage when applying serums and creams:
+- Promotes lymphatic drainage
+- Reduces puffiness
+- Improves product absorption
+- Relaxes facial muscles
 
 ## 👩 Skin Type Recommendations
 
-Understanding your skin type helps maximize product effectiveness. Listen to your skin and adjust usage based on how it responds.
+### Oily Skin (지성 피부)
+**Focus on:** Oil control without stripping
+**Key ingredients:** Niacinamide, BHA, Tea Tree, Green Tea
+**Texture preference:** Gel, water-based, lightweight
+**Tips:** Don't skip moisturizer—dehydrated oily skin produces more oil
 
-## 🌟 K-Beauty Philosophy
+### Dry Skin (건성 피부)
+**Focus on:** Deep hydration and barrier repair
+**Key ingredients:** Ceramides, Squalane, Shea Butter, Hyaluronic Acid
+**Texture preference:** Rich creams, oils, sleeping masks
+**Tips:** Layer multiple hydrating products, use occlusive final step
 
-Korean skincare focuses on prevention and gentle care rather than aggressive treatments. This approach has revolutionized global skincare routines.
+### Combination Skin (복합성 피부)
+**Focus on:** Balance—hydrate dry areas, control oily zones
+**Key ingredients:** Lightweight hydrators, gentle acids
+**Texture preference:** Gel-creams, essences
+**Tips:** Consider multi-masking with different products for different zones
+
+### Sensitive Skin (민감성 피부)
+**Focus on:** Calming, barrier repair, minimal ingredients
+**Key ingredients:** Centella Asiatica, Madecassoside, Aloe, Oat
+**Texture preference:** Fragrance-free, simple formulas
+**Tips:** Patch test everything, introduce new products slowly
+
+### Acne-Prone Skin (여드름성 피부)
+**Focus on:** Gentle exfoliation, non-comedogenic products
+**Key ingredients:** Salicylic Acid, Propolis, Tea Tree, Zinc
+**Texture preference:** Non-comedogenic, oil-free
+**Tips:** Don't over-exfoliate, maintain hydration
+
+## 🏢 Understanding K-Beauty Brands
+
+### Heritage Brands
+**Sulwhasoo (설화수):** Luxury brand rooted in Korean herbal medicine, known for ginseng formulas
+**The History of Whoo:** Premium brand inspired by royal Korean beauty secrets
+**Amorepacific:** Parent company of many K-beauty brands, known for green tea expertise
+
+### Innovation Leaders
+**COSRX:** Cult favorite for effective, no-nonsense formulas
+**Some By Mi:** Known for the 30-day miracle line
+**Klairs:** Gentle, sensitive-skin friendly formulations
+**Beauty of Joseon:** Traditional ingredients in modern formulas
+
+### Accessible Favorites
+**Innisfree:** Nature-inspired, affordable quality
+**Etude House:** Fun, youthful branding with solid formulas
+**Missha:** Great value, often compared to luxury alternatives
+
+## 📋 Building Your Routine
+
+### Morning Routine
+1. **Gentle Cleanser:** Remove overnight buildup
+2. **Toner:** Prep skin for absorption
+3. **Essence:** Lightweight hydration layer
+4. **Serum:** Targeted treatment (Vitamin C for brightening)
+5. **Moisturizer:** Seal in hydration
+6. **Sunscreen:** Non-negotiable protection (SPF 30+)
+
+### Evening Routine
+1. **Oil Cleanser:** Remove makeup and sunscreen
+2. **Water Cleanser:** Deep clean pores
+3. **Exfoliant:** 2-3x weekly (AHA/BHA)
+4. **Toner:** Balance and prep
+5. **Essence:** Hydration base
+6. **Serum:** Treatment (Retinol, Niacinamide)
+7. **Eye Cream:** Delicate area care
+8. **Moisturizer:** Nourish and protect
+9. **Sleeping Mask:** 2-3x weekly for extra boost
+
+## 🌟 Trending Ingredients
+
+### Centella Asiatica (병풀)
+The "tiger grass" is beloved for its soothing, healing properties. Look for it as CICA, Madecassoside, or Asiaticoside.
+
+### Propolis (프로폴리스)
+Bee-derived ingredient rich in antioxidants and antibacterial properties. Excellent for acne-prone skin.
+
+### Fermented Ingredients
+Fermentation increases ingredient potency and bioavailability. Popular fermented ingredients include Galactomyces, Bifida, and fermented rice.
+
+### Mugwort (쑥)
+Traditional Korean ingredient for calming sensitive, irritated skin. Often found in toners and masks.
+
+### Rice (쌀)
+Brightening and softening, rice water and rice bran are staples in Korean beauty for achieving luminous skin.
+
+## 💡 Pro Tips
+
+1. **Double Cleanse Always:** Even if you didn't wear makeup, sunscreen needs proper removal
+2. **Essence is Not Optional:** This is the heart of Korean skincare
+3. **Sunscreen Reapplication:** Every 2 hours when exposed to sun
+4. **Less is More for Actives:** Don't use all potent ingredients together
+5. **Listen to Your Skin:** Adjust routine based on how your skin feels
+6. **Consistency Over Products:** Regular basic routine beats sporadic fancy products
 """)
                         
                         full_text = "".join(text_parts)
@@ -1162,11 +1292,7 @@ Korean skincare focuses on prevention and gentle care rather than aggressive tre
                             "images": [product.get("image")] if product.get("image") else [],
                             "og_image": product.get("image", ""),
                             "domain": "openbeautyfacts.org",
-                            "enriched": {
-                                "ingredients": ingredients_info,
-                                "brand": product.get("brand"),
-                                "categories": product.get("categories"),
-                            }
+                            "enriched": {"ingredients": ingredients_info, "brand": product.get("brand")}
                         })
                     
                     if articles:
@@ -1175,7 +1301,7 @@ Korean skincare focuses on prevention and gentle care rather than aggressive tre
                         return articles, []
         except Exception as e:
             logger.warning(f"K-Beauty API failed: {e}")
-
+            
     # ===== 4. IT/Tech =====
     if "it-tech" in topic_key or "tech" in topic_key or "technology" in topic_key:
         logger.info(f"[{topic}] Trying Tech APIs...")
@@ -1195,35 +1321,191 @@ Korean skincare focuses on prevention and gentle care rather than aggressive tre
                         if product.get("votes"):
                             text_parts.append(f"**Upvotes:** {product.get('votes')} 🔥\n\n")
                         
+                        specs = client.extract_specs(product.get("tagline", ""))
+                        
+                        # ===== 확장된 내용 (2배) =====
                         text_parts.append("""
+
 ## ⚙️ Technical Deep Dive
 
-Understanding the technical aspects helps you make informed decisions about new products and technologies.
+Understanding the technical aspects of new technology helps you make informed decisions and get the most out of your devices.
 
-Key considerations when evaluating tech products:
-- Performance specifications
-- Build quality and materials
-- Software ecosystem compatibility
-- Long-term support expectations
-- Value proposition vs alternatives
+### Evaluating Tech Products
+
+When assessing any new tech product, consider these key factors:
+
+**Performance Specifications**
+- Processor: The brain of the device. Look for recent generations (M-series for Apple, Snapdragon 8 Gen for Android, latest Intel/AMD for PCs)
+- RAM: More is better for multitasking. 8GB minimum for most users, 16GB+ for power users
+- Storage: SSDs are now standard. Consider your storage needs carefully—cloud options can supplement local storage
+- Display: Resolution, refresh rate, and panel type (OLED vs LCD) all impact experience
+
+**Build Quality**
+- Materials matter for durability and feel
+- Water resistance ratings (IP67, IP68) for mobile devices
+- Keyboard and trackpad quality for laptops
+- Port selection and connectivity options
+
+**Software Ecosystem**
+- Operating system updates and support timeline
+- App availability and optimization
+- Integration with other devices you own
+- Privacy and security features
+
+### Understanding Specifications
+
+**Processors Explained:**
+- **Apple M-series:** Industry-leading efficiency and performance for Mac
+- **Snapdragon:** Premium Android mobile chips, excellent for AI tasks
+- **Intel Core:** Traditional PC standard, ultra/i5/i7/i9 tiers
+- **AMD Ryzen:** Strong multi-core performance, great value
+
+**Display Technologies:**
+- **OLED:** Perfect blacks, vibrant colors, potential for burn-in
+- **Mini-LED:** Excellent HDR, no burn-in risk
+- **IPS LCD:** Good color accuracy, more affordable
+- **Refresh Rate:** 60Hz standard, 90-144Hz smoother experience
+
+**Battery Considerations:**
+- mAh capacity indicates total charge
+- Actual battery life depends on efficiency
+- Fast charging speeds vary significantly
+- Battery health degrades over time—consider replaceable options
 
 ## 💡 Tips & Best Practices
 
-Getting the most from new technology requires understanding its capabilities and limitations. Take time to explore features and customize settings for your workflow.
+### Getting Started with New Devices
+
+1. **Initial Setup**
+   - Take time during setup to configure privacy settings
+   - Enable two-factor authentication immediately
+   - Set up backup solutions before storing important data
+   - Register the product for warranty coverage
+
+2. **Optimization**
+   - Disable unnecessary notifications and background apps
+   - Configure power settings for your usage pattern
+   - Learn keyboard shortcuts for efficiency
+   - Explore accessibility features—many are useful for everyone
+
+3. **Maintenance**
+   - Keep software updated for security and performance
+   - Regularly clean physical components
+   - Monitor storage usage and clear unnecessary files
+   - Check battery health periodically
+
+### Security Fundamentals
+
+**Essential Security Practices:**
+- Use unique, strong passwords for each account
+- Enable two-factor authentication everywhere possible
+- Keep all software and firmware updated
+- Be cautious with email attachments and links
+- Use reputable security software
+- Regular backups protect against ransomware
+
+**Privacy Considerations:**
+- Review app permissions regularly
+- Limit location tracking to when necessary
+- Consider using a VPN on public networks
+- Be mindful of data collection in free services
 
 ## 🔄 Upgrade Considerations
 
-Not every new release requires immediate adoption. Evaluate whether new features genuinely benefit your use case before upgrading.
+### When to Upgrade
+
+Not every new release requires an upgrade. Consider upgrading when:
+
+- Current device no longer receives security updates
+- Performance significantly impacts productivity
+- New features genuinely benefit your workflow
+- Repair costs approach replacement cost
+- Battery no longer holds reasonable charge
+
+### When to Wait
+
+- New release is incremental improvement
+- Current device meets all your needs
+- Waiting for next-generation technology
+- Financial considerations suggest waiting
+
+### Making the Transition
+
+**Before Upgrading:**
+- Back up all important data
+- Document accounts and passwords
+- List apps and settings to restore
+- Check trade-in values for current device
+
+**After Upgrading:**
+- Properly erase old device before selling/recycling
+- Take time to learn new features
+- Reconfigure settings for your preferences
+- Update linked devices and accounts
 
 ## 🌐 Ecosystem Integration
 
-Modern tech works best as part of an integrated ecosystem. Consider how new products communicate with your existing setup.
+### Building a Connected Setup
+
+Modern tech works best as part of an integrated ecosystem. Consider how devices communicate:
+
+**Apple Ecosystem:**
+- AirDrop for seamless file sharing
+- Handoff for continuity between devices
+- iCloud for synced data
+- Universal Clipboard across devices
+
+**Android/Google Ecosystem:**
+- Google Drive integration
+- Phone Hub on Chromebooks
+- Nearby Share for file transfer
+- Cross-device clipboard
+
+**Windows Ecosystem:**
+- Phone Link for Android integration
+- OneDrive sync
+- Microsoft 365 across devices
+- Windows Hello for authentication
+
+### Cross-Platform Considerations
+
+If you use multiple ecosystems:
+- Choose cloud services that work everywhere (Google Drive, Dropbox)
+- Use cross-platform apps when possible
+- Be aware of feature limitations across platforms
+- Consider your primary platform for major purchases
+
+## 🔮 Emerging Technologies
+
+### What's Coming Next
+
+**AI Integration:**
+- On-device AI processing becoming standard
+- AI assistants more capable and contextual
+- Generative AI in creative applications
+- AI-powered photography improvements
+
+**Connectivity:**
+- Wi-Fi 7 for faster, more reliable connections
+- 5G Advanced for improved mobile speeds
+- Satellite connectivity for remote areas
+- Matter standard for smart home unification
+
+**Display Technology:**
+- Foldable displays maturing
+- AR/VR headsets evolving
+- Higher refresh rates becoming standard
+- Mini-LED and micro-LED advancement
+
+### Future-Proofing Purchases
+
+- Buy for today's needs, not theoretical future use
+- Prioritize devices with longer software support
+- Consider upgradability where possible
+- Balance cutting-edge features with proven reliability
 """)
                         
                         full_text = "".join(text_parts)
-                        
-                        # 스펙 추출
-                        specs = client.extract_specs(full_text)
                         
                         articles.append({
                             "url": product.get("website", ""),
@@ -1278,20 +1560,193 @@ Modern tech works best as part of an integrated ecosystem. Consider how new prod
                             if market.get("total_market_cap_usd"):
                                 text_parts.append(f"- Total Market Cap: ${market['total_market_cap_usd']/1e12:.2f}T\n")
                             if market.get("btc_dominance"):
-                                text_parts.append(f"- BTC Dominance: {market['btc_dominance']:.1f}%\n")
+                                text_parts.append(f"- BTC Dominance: {market['btc_dominance']:.1f}%\n\n")
                         
+                        # ===== 확장된 내용 (2배) =====
                         text_parts.append("""
-## 🔗 Technical Analysis
 
-Understanding blockchain technology helps evaluate projects beyond price movements. Consider the underlying technology, use cases, and development activity.
+## 🔗 Understanding Blockchain Technology
+
+Blockchain technology extends far beyond cryptocurrency. At its core, it's a distributed ledger technology that enables secure, transparent, and immutable record-keeping.
+
+### How Blockchain Works
+
+**Basic Concepts:**
+- **Blocks:** Containers of transaction data linked together
+- **Chain:** The sequence of blocks forming a complete history
+- **Nodes:** Computers that maintain copies of the blockchain
+- **Consensus:** The mechanism by which nodes agree on the state
+
+**Key Properties:**
+- **Immutability:** Once recorded, data cannot be altered
+- **Transparency:** All transactions are visible on public chains
+- **Decentralization:** No single point of control or failure
+- **Security:** Cryptographic protection of all data
+
+### Consensus Mechanisms
+
+**Proof of Work (PoW):**
+- Original mechanism used by Bitcoin
+- Miners compete to solve complex puzzles
+- Very secure but energy-intensive
+- Slower transaction processing
+
+**Proof of Stake (PoS):**
+- Validators stake tokens as collateral
+- Energy-efficient alternative to PoW
+- Ethereum transitioned to PoS in 2022
+- Different centralization trade-offs
+
+**Other Mechanisms:**
+- Delegated Proof of Stake (DPoS)
+- Proof of Authority (PoA)
+- Proof of History (PoH) - used by Solana
+
+## 📊 Market Dynamics
+
+### Understanding Crypto Markets
+
+Cryptocurrency markets are notoriously volatile but follow certain patterns:
+
+**Market Cycles:**
+- Bull markets can see exponential gains
+- Bear markets test conviction and patience
+- Halving events historically precede Bitcoin rallies
+- Altcoin seasons often follow Bitcoin strength
+
+**Key Indicators:**
+- Market capitalization trends
+- Trading volume analysis
+- Fear and Greed Index
+- On-chain metrics (active addresses, transaction counts)
+- Exchange inflows/outflows
+
+**Correlation Factors:**
+- Macro economic conditions
+- Regulatory developments
+- Institutional adoption news
+- Technological upgrades and launches
+
+### Risk Management
+
+**Essential Strategies:**
+- Never invest more than you can afford to lose
+- Dollar-cost averaging reduces timing risk
+- Diversification across projects and sectors
+- Take profits on the way up
+- Have a clear investment thesis
 
 ## 🔐 Security Essentials
 
-Self-custody brings responsibility. Hardware wallets provide security for significant holdings. Never share private keys or seed phrases.
+### Protecting Your Assets
+
+**Wallet Types:**
+- **Hardware Wallets:** Most secure for long-term storage (Ledger, Trezor)
+- **Software Wallets:** Convenient for active use (MetaMask, Trust Wallet)
+- **Exchange Wallets:** Easiest but you don't control keys
+- **Paper Wallets:** Cold storage option, requires careful handling
+
+**Security Best Practices:**
+1. Use hardware wallets for significant holdings
+2. Never share your seed phrase with anyone
+3. Verify addresses carefully before sending
+4. Enable all available security features
+5. Be skeptical of too-good-to-be-true offers
+
+### Common Threats
+
+**Phishing:**
+- Fake websites mimicking legitimate services
+- Social media scams with "giveaways"
+- Impersonation of support staff
+
+**Smart Contract Risks:**
+- Always verify contract addresses
+- Be cautious with token approvals
+- Research protocols before interacting
+
+**Exchange Risks:**
+- Not your keys, not your coins
+- Consider withdrawal limits and KYC requirements
+- Monitor exchange solvency news
 
 ## 📜 Regulatory Landscape
 
-Regulations vary by jurisdiction and continue to evolve. Stay informed about developments in your region.
+### Global Regulatory Status
+
+Regulation varies significantly by jurisdiction and continues to evolve:
+
+**United States:**
+- SEC increasing enforcement actions
+- Ongoing debate about security classification
+- State-by-state money transmitter requirements
+- Tax reporting requirements on exchanges
+
+**European Union:**
+- MiCA regulation providing framework
+- Generally more accommodating approach
+- Focus on consumer protection
+
+**Asia:**
+- Japan: Progressive, licensed exchanges
+- South Korea: Regulated but active market
+- China: Comprehensive ban on crypto activities
+- Singapore: Balanced regulatory approach
+
+### Tax Considerations
+
+- Most jurisdictions treat crypto as property for tax purposes
+- Trading triggers capital gains/losses
+- Mining and staking income is often taxable
+- Keep detailed records of all transactions
+- Consult with tax professionals familiar with crypto
+
+## 🛠️ DeFi and Web3
+
+### Decentralized Finance (DeFi)
+
+DeFi recreates traditional financial services on blockchain:
+
+**Key DeFi Applications:**
+- **DEXs (Decentralized Exchanges):** Trade without intermediaries
+- **Lending Protocols:** Earn yield or borrow against crypto
+- **Yield Farming:** Provide liquidity for rewards
+- **Stablecoins:** Crypto pegged to fiat currencies
+
+**Risks to Consider:**
+- Smart contract vulnerabilities
+- Impermanent loss in liquidity provision
+- Protocol governance risks
+- Regulatory uncertainty
+
+### NFTs and Digital Ownership
+
+**Beyond Art:**
+- Gaming assets and virtual worlds
+- Event tickets and memberships
+- Digital identity and credentials
+- Music royalties and licensing
+
+## 🔮 Future Developments
+
+### Scaling Solutions
+
+**Layer 2 Technologies:**
+- Lightning Network for Bitcoin
+- Rollups (Optimistic and ZK) for Ethereum
+- Sidechains for specific applications
+
+**Cross-Chain Communication:**
+- Bridge protocols connecting networks
+- Interoperability standards emerging
+- Multi-chain future becoming reality
+
+### Institutional Adoption
+
+- Spot ETF approvals expanding access
+- Corporate treasury allocations
+- Traditional finance integration
+- Central Bank Digital Currencies (CBDCs)
 """)
                         
                         full_text = "".join(text_parts)
@@ -1338,7 +1793,7 @@ Regulations vary by jurisdiction and continue to evolve. Stay informed about dev
                         if book.get("page_count"):
                             text_parts.append(f"**Pages:** {book['page_count']}\n")
                         if book.get("average_rating"):
-                            text_parts.append(f"**Rating:** ⭐ {book['average_rating']}/5 ({book.get('ratings_count', 0)} reviews)\n")
+                            text_parts.append(f"**Rating:** ⭐ {book['average_rating']}/5\n")
                         
                         text_parts.append("\n")
                         
@@ -1348,18 +1803,161 @@ Regulations vary by jurisdiction and continue to evolve. Stay informed about dev
                         if book.get("categories"):
                             text_parts.append(f"**Genres:** {', '.join(book['categories'])}\n\n")
                         
+                        # ===== 확장된 내용 (2배) =====
                         text_parts.append("""
+
+## 📖 Literary Analysis
+
+Great books work on multiple levels. The surface narrative engages readers initially, while deeper themes and symbolism reward rereading and reflection.
+
+### Understanding the Craft
+
+**Narrative Structure:**
+Pay attention to how the author constructs the story. The choice of when to reveal information, how to pace events, and what perspective to use all significantly impact reader experience.
+
+**Character Development:**
+Compelling characters feel like real people with genuine motivations, flaws, and growth arcs. Notice how the author reveals character through action, dialogue, and internal thought.
+
+**Thematic Depth:**
+Most significant literature explores themes that transcend the immediate story. These might include identity, mortality, love, power, justice, or the human condition.
+
+**Prose Style:**
+Each author has a distinctive voice. Some favor sparse, economical prose while others embrace lush, descriptive passages. Neither is inherently better—what matters is how well the style serves the story.
+
+### Reading Strategies
+
+**Active Reading:**
+- Annotate as you read (marginalia, highlighting)
+- Take notes on key themes and character developments
+- Ask questions about the author's choices
+- Make predictions and track whether they're confirmed
+
+**Re-reading:**
+Great literature rewards multiple readings. Each pass reveals new dimensions as you bring fresh perspective and accumulated experience.
+
 ## ✍️ Author Spotlight
 
-Understanding an author's background enriches the reading experience. Their life experiences and perspectives shape the themes and style of their work.
+Understanding an author's background enriches appreciation of their work.
+
+### Context Matters
+
+**Historical Period:**
+When was this written? What was happening in the world? How might historical events have influenced the author's perspective?
+
+**Literary Movement:**
+Authors often write in conversation with contemporaries and predecessors. Knowing the literary context helps you understand what's conventional and what's innovative.
+
+**Personal Biography:**
+While we shouldn't reduce literature to autobiography, knowing an author's life experiences can illuminate their thematic concerns and artistic choices.
+
+### Building Author Knowledge
+
+If you enjoy a book, consider:
+- Reading more by the same author
+- Learning about their influences
+- Exploring critical analysis of their work
+- Reading interviews where they discuss their craft
 
 ## 💬 Discussion Points
 
-Great books spark conversation. Consider the themes, character development, and how the story resonates with your own experiences.
+Books are meant to be discussed. Sharing reactions and interpretations reveals dimensions you might miss reading alone.
 
-## 📚 Reading Recommendations
+### Engaging with Literature
 
-If you enjoy this book, explore similar works by the author or within the genre. Building diverse reading habits expands perspectives.
+**Questions to Consider:**
+- What is the author trying to communicate?
+- How do you relate to the characters?
+- What surprised you about the story?
+- What would you change if you could?
+- How does this connect to other books you've read?
+
+**Book Club Dynamics:**
+- Everyone's interpretation has value
+- Disagreement often leads to insight
+- Personal connections enhance discussion
+- Consider historical and cultural context
+
+### Connecting Literature to Life
+
+**Contemporary Relevance:**
+Even older works often speak to current issues. Great literature addresses timeless human concerns that remain relevant across generations.
+
+**Personal Growth:**
+Reading fiction develops empathy by allowing us to experience lives different from our own. This expansion of perspective is one of literature's greatest gifts.
+
+## 📚 Building a Reading Life
+
+### Finding Your Next Read
+
+**Follow Your Curiosity:**
+The best reading happens when you're genuinely interested. Don't force yourself through books that don't engage you—life is too short, and there are too many books.
+
+**Vary Your Reading:**
+- Mix fiction and non-fiction
+- Explore different genres and periods
+- Balance familiar favorites with new discoveries
+- Include voices different from your own
+
+**Recommendations:**
+- Personal recommendations from trusted readers
+- Award winners and critics' picks
+- Reading lists by authors you admire
+- Bookstore staff picks
+
+### Reading Habits
+
+**Making Time to Read:**
+- Carry a book everywhere
+- Set aside dedicated reading time
+- Replace some screen time with reading
+- Audio books count as reading
+
+**Tracking Your Reading:**
+- Keep a reading journal
+- Use apps like Goodreads
+- Note memorable quotes and passages
+- Write brief reactions to books
+
+## 🏆 Awards and Recognition
+
+Major literary awards can guide reading choices:
+
+**General Fiction:**
+- Pulitzer Prize for Fiction
+- National Book Award
+- Man Booker Prize
+- Nobel Prize in Literature
+
+**Genre Awards:**
+- Hugo and Nebula (Science Fiction/Fantasy)
+- Edgar Awards (Mystery)
+- RITA Awards (Romance)
+
+**Note:** Awards represent critical opinion, not objective quality. Use them as suggestions, not mandates.
+
+## 📖 The Physical vs Digital Debate
+
+Both formats have merits:
+
+**Physical Books:**
+- Tactile experience many prefer
+- Easier to annotate
+- No battery or eye strain concerns
+- Support local bookstores
+
+**E-books:**
+- Portable library in one device
+- Adjustable text size
+- Instant access to purchases
+- Often less expensive
+
+**Audio Books:**
+- Great for commutes and exercise
+- Narrators can enhance experience
+- Accessibility for various needs
+- Different cognitive engagement
+
+Choose based on context and preference. Many readers use all formats depending on situation.
 """)
                         
                         full_text = "".join(text_parts)
@@ -1368,15 +1966,11 @@ If you enjoy this book, explore similar works by the author or within the genre.
                             "url": book.get("preview_link", ""),
                             "title": book.get("title", "Book"),
                             "text": full_text,
-                            "description": f"Book review: {book.get('title')} by {', '.join(book.get('authors', []))}",
+                            "description": f"Book review: {book.get('title')}",
                             "images": [book.get("image")] if book.get("image") else [],
                             "og_image": book.get("image", ""),
                             "domain": "books.google.com",
-                            "enriched": {
-                                "authors": book.get("authors"),
-                                "rating": book.get("average_rating"),
-                                "categories": book.get("categories"),
-                            }
+                            "enriched": {"authors": book.get("authors"), "rating": book.get("average_rating")}
                         })
                     
                     if articles:
@@ -1385,7 +1979,7 @@ If you enjoy this book, explore similar works by the author or within the genre.
                         return articles, []
         except Exception as e:
             logger.warning(f"Book API failed: {e}")
-
+            
     # ===== 7. Gaming =====
     if "gaming" in topic_key or "game" in topic_key:
         logger.info(f"[{topic}] Trying Gaming APIs...")
@@ -1409,30 +2003,206 @@ If you enjoy this book, explore similar works by the author or within the genre.
                             text_parts.append(f"**Metacritic:** {game['metacritic']}/100\n")
                         if game.get("playtime"):
                             text_parts.append(f"**Average Playtime:** {game['playtime']} hours\n")
-                        
-                        text_parts.append("\n")
-                        
                         if game.get("platforms"):
                             text_parts.append(f"**Platforms:** {', '.join(game['platforms'][:5])}\n")
                         if game.get("genres"):
                             text_parts.append(f"**Genres:** {', '.join(game['genres'])}\n")
                         
+                        text_parts.append("\n")
+                        
+                        # ===== 확장된 내용 (2배) =====
                         text_parts.append("""
+
 ## 🎮 Gameplay Deep Dive
 
-Mastering any game requires understanding its systems. Spend time learning mechanics before worrying about optimization.
+### Mastering the Game
+
+Every game has depth beyond what's immediately apparent. Taking time to understand core mechanics before focusing on optimization leads to better long-term skill development.
+
+**Learning Approach:**
+1. Complete tutorials without rushing
+2. Experiment with different play styles
+3. Don't be afraid to fail while learning
+4. Watch experienced players for techniques
+5. Practice specific skills deliberately
+
+**Difficulty Settings:**
+Games offer difficulty options for a reason. There's no shame in playing on easier modes—games are meant to be enjoyed. Challenge yourself when you want to, not because you feel obligated.
+
+### Game Design Appreciation
+
+Modern games represent incredible technical and artistic achievement:
+
+**Visual Design:**
+- Art direction creates atmosphere and mood
+- Technical graphics push hardware capabilities
+- Animation brings characters to life
+- UI/UX design affects player experience
+
+**Audio Design:**
+- Music sets emotional tone
+- Sound effects provide feedback
+- Voice acting develops character
+- Spatial audio enhances immersion
+
+**Narrative Design:**
+- Story structure and pacing
+- Character development
+- World-building and lore
+- Player agency in narrative
 
 ## 🏆 Strategy & Tips
 
-Practice with intention. Focused practice on specific skills produces better results than mindless repetition.
+### General Gaming Wisdom
 
-## 🎨 Visual & Audio
+**Resource Management:**
+- Don't hoard consumables forever
+- Understand economy systems
+- Balance risk and reward
+- Plan for long-term progression
 
-Games represent the work of many talented artists and designers. Take time to appreciate the visual design, music, and craft that creates the experience.
+**Combat Tips:**
+- Learn enemy patterns
+- Manage stamina/resources
+- Know when to retreat
+- Use environment to advantage
 
-## 👥 Community
+**Exploration:**
+- Thorough exploration rewards curiosity
+- Return to areas with new abilities
+- Talk to NPCs multiple times
+- Read in-game lore and documents
 
-Gaming communities can be wonderful sources of connection. Find groups aligned with your values and play style.
+### Community Resources
+
+**Finding Help:**
+- Official wikis and guides
+- Reddit communities
+- YouTube tutorials
+- Discord servers
+- Streaming channels
+
+**Engaging Constructively:**
+- Be respectful in discussions
+- Help newer players
+- Report bugs constructively
+- Provide feedback through proper channels
+
+## 🎨 Gaming as Art
+
+### Appreciating the Medium
+
+Games are art. They represent the collaborative work of many talented people across disciplines:
+
+**Development Teams:**
+- Designers create systems and experiences
+- Artists craft visuals and aesthetics
+- Programmers bring it all to life
+- Writers develop narrative and dialogue
+- Composers create memorable music
+- QA testers ensure quality
+
+**Industry Awareness:**
+Understanding development challenges, business models, and industry dynamics provides context for the games you play.
+
+### Cultural Impact
+
+Games have become a significant cultural force:
+- Shared experiences and references
+- Esports as competitive entertainment
+- Games as storytelling medium
+- Impact on other media
+- Community and social connection
+
+## 👥 Community & Multiplayer
+
+### Building Positive Experiences
+
+**Finding Your Community:**
+- Seek groups aligned with your values
+- Look for inclusive communities
+- Don't tolerate toxicity
+- Report harmful behavior
+
+**Being a Good Community Member:**
+- Welcome newcomers
+- Share knowledge freely
+- Celebrate others' achievements
+- Provide constructive feedback
+
+### Multiplayer Dynamics
+
+**Competitive Gaming:**
+- Focus on personal improvement
+- Learn from losses
+- Congratulate good plays by anyone
+- Take breaks when frustrated
+
+**Cooperative Gaming:**
+- Communication is key
+- Play your role
+- Support teammates
+- Celebrate group success
+
+## ⚖️ Healthy Gaming
+
+### Balance and Well-being
+
+Gaming is best enjoyed as part of a balanced life:
+
+**Setting Boundaries:**
+- Establish play time limits
+- Take regular breaks (20-20-20 rule)
+- Maintain sleep schedule
+- Balance with other activities
+
+**Physical Considerations:**
+- Ergonomic setup prevents strain
+- Regular stretching and movement
+- Eye care (screen brightness, distance)
+- Hydration and nutrition
+
+**Mental Health:**
+- If gaming feels like obligation, reassess
+- Recognize when to step away
+- Gaming should enhance life, not replace it
+- Seek help if gaming becomes problematic
+
+## 🔮 Gaming Landscape
+
+### Platform Considerations
+
+**Console Gaming:**
+- Curated experiences
+- Consistent hardware
+- Exclusive titles
+- Couch gaming focus
+
+**PC Gaming:**
+- Hardware flexibility
+- Mod support
+- Competitive advantages
+- Broader game selection
+
+**Mobile Gaming:**
+- Accessibility and convenience
+- Different game types
+- Free-to-play models
+- Casual and serious options
+
+**Cloud Gaming:**
+- Hardware independence
+- Internet requirement
+- Subscription models
+- Emerging technology
+
+### Future Trends
+
+- VR/AR integration growing
+- AI in game development
+- Cross-platform play expanding
+- Subscription services evolving
+- Indie scene thriving
 """)
                         
                         full_text = "".join(text_parts)
@@ -1445,12 +2215,7 @@ Gaming communities can be wonderful sources of connection. Find groups aligned w
                             "images": [game.get("image")] if game.get("image") else [],
                             "og_image": game.get("image", ""),
                             "domain": "rawg.io",
-                            "enriched": {
-                                "rating": game.get("rating"),
-                                "metacritic": game.get("metacritic"),
-                                "platforms": game.get("platforms"),
-                                "genres": game.get("genres"),
-                            }
+                            "enriched": {"rating": game.get("rating"), "metacritic": game.get("metacritic")}
                         })
                     
                     if articles:
@@ -1460,92 +2225,236 @@ Gaming communities can be wonderful sources of connection. Find groups aligned w
         except Exception as e:
             logger.warning(f"Gaming API failed: {e}")
 
-        # ===== 8. Food/Recipe =====
-    if "food" in topic_key or "recipe" in topic_key or "cooking" in topic_key:
-        logger.info(f"[{topic}] Trying Food APIs...")
+    # ===== 9. Fitness =====
+    if "fitness" in topic_key or "workout" in topic_key or "exercise" in topic_key:
+        logger.info(f"[{topic}] Trying Fitness APIs...")
         
         try:
             if API_CLIENTS_AVAILABLE:
-                client = FoodClient()
-                recipes = client.search_recipes("popular recipes", limit=15)
+                client = FitnessClient()
+                exercises = client.get_exercises(limit=15)
                 
-                if recipes:
+                if exercises:
                     articles = []
-                    for i, recipe in enumerate(recipes[:3]):
-                        details = {}
-                        if recipe.get("id"):
-                            details = client.get_recipe_details(recipe["id"])
-                        
+                    body_parts = {}
+                    for ex in exercises:
+                        bp = ex.get("body_part", "general")
+                        if bp not in body_parts:
+                            body_parts[bp] = []
+                        body_parts[bp].append(ex)
+                    
+                    for i, (body_part, exs) in enumerate(list(body_parts.items())[:3]):
                         text_parts = []
-                        text_parts.append(f"🍳 {recipe.get('title', 'Recipe')}\n\n")
+                        text_parts.append(f"💪 {body_part.title()} Workout Guide\n\n")
                         
-                        if recipe.get("ready_in_minutes"):
-                            text_parts.append(f"**Prep Time:** {recipe['ready_in_minutes']} minutes\n")
-                        if recipe.get("servings"):
-                            text_parts.append(f"**Servings:** {recipe['servings']}\n")
+                        text_parts.append("## 🏋️ Featured Exercises\n\n")
+                        for ex in exs[:4]:
+                            text_parts.append(f"### {ex.get('name', 'Exercise').title()}\n")
+                            text_parts.append(f"- **Target:** {ex.get('target', 'N/A')}\n")
+                            text_parts.append(f"- **Equipment:** {ex.get('equipment', 'N/A')}\n\n")
                         
-                        text_parts.append("\n")
-                        
-                        if details.get("ingredients"):
-                            text_parts.append("## 🥘 Ingredients\n\n")
-                            for ing in details["ingredients"][:10]:
-                                text_parts.append(f"- {ing}\n")
-                            text_parts.append("\n")
-                        
-                        if details.get("instructions"):
-                            text_parts.append(f"## 📝 Instructions\n\n{details['instructions'][:1000]}\n\n")
-                        
-                        if details.get("cuisines"):
-                            text_parts.append(f"**Cuisine:** {', '.join(details['cuisines'])}\n")
-                        if details.get("diets"):
-                            text_parts.append(f"**Dietary:** {', '.join(details['diets'])}\n")
-                        
-                        if details.get("nutrition"):
-                            text_parts.append("\n## 📊 Nutrition Facts\n\n")
-                            for nutrient in details["nutrition"][:5]:
-                                text_parts.append(f"- {nutrient.get('name', '')}: {nutrient.get('amount', '')} {nutrient.get('unit', '')}\n")
-                        
+                        # ===== 확장된 내용 (2배) =====
                         text_parts.append("""
-## 👨‍🍳 Cooking Tips
 
-Master basic techniques before attempting complex recipes. Knife skills, heat control, and seasoning are foundations that improve everything you cook.
+## 🏋️ Training Methodology
 
-**Mise en place** - preparing ingredients before cooking - prevents mistakes and reduces stress.
+### Principles of Effective Training
 
-## 🥘 Recipe Variations
+**Progressive Overload:**
+The fundamental principle of fitness improvement. Gradually increase demands on your body to drive adaptation:
+- Increase weight lifted
+- Add repetitions or sets
+- Reduce rest periods
+- Increase training frequency
+- Improve exercise technique
 
-Recipes are guidelines, not laws. Once you understand the principles, adapt based on preferences and available ingredients.
+**Specificity:**
+Training adaptations are specific to the demands you impose:
+- Want to run faster? Run more
+- Want to lift heavier? Lift heavy
+- Want better endurance? Train endurance
 
-## 🍽️ Presentation
+**Recovery is Growth:**
+Muscles grow and adapt during recovery, not during training:
+- Sleep 7-9 hours for optimal recovery
+- Allow 48-72 hours between training same muscle groups
+- Manage overall stress levels
+- Listen to your body's signals
 
-We eat with our eyes first. Simple attention to plating elevates any meal - color contrast, height variation, and clean plate edges.
+### Designing Your Program
+
+**Training Split Options:**
+
+*Full Body (3x/week):*
+Best for beginners and those with limited time. Each session trains all major muscle groups.
+
+*Upper/Lower (4x/week):*
+Good balance of frequency and recovery. Alternate upper and lower body sessions.
+
+*Push/Pull/Legs (6x/week):*
+Popular among intermediate lifters. Each muscle group trained twice weekly.
+
+**Volume and Intensity:**
+- Beginners: 10-15 sets per muscle group weekly
+- Intermediate: 15-20 sets per muscle group weekly
+- Advanced: 20+ sets per muscle group weekly
+- Intensity varies by goal (strength vs. hypertrophy)
+
+## 🥗 Nutrition Foundations
+
+### Fueling Performance
+
+**Macronutrients:**
+
+*Protein:*
+- Builds and repairs muscle tissue
+- 1.6-2.2g per kg body weight for active individuals
+- Distribute throughout day (20-40g per meal)
+- Quality sources: lean meats, fish, eggs, dairy, legumes
+
+*Carbohydrates:*
+- Primary fuel for intense exercise
+- Timing around workouts optimizes performance
+- Complex carbs for sustained energy
+- Simple carbs for immediate fuel
+
+*Fats:*
+- Essential for hormonal health
+- 0.5-1g per kg body weight minimum
+- Focus on unsaturated sources
+- Don't fear dietary fat
+
+**Caloric Balance:**
+- Muscle gain requires caloric surplus
+- Fat loss requires caloric deficit
+- Maintenance maintains current weight
+- Rate of change matters for outcomes
+
+### Hydration
+
+Water is essential for:
+- Nutrient transport
+- Temperature regulation
+- Joint lubrication
+- Muscle function
+
+**Guidelines:**
+- Drink consistently throughout day
+- Additional fluid for exercise
+- Monitor urine color (pale yellow ideal)
+- Electrolytes for extended exercise
+
+## 📊 Progress Tracking
+
+### Measuring Success
+
+**Workout Logs:**
+- Track exercises, sets, reps, weight
+- Note how you felt during session
+- Record rest periods and tempo
+- Document any modifications
+
+**Body Measurements:**
+- Scale weight (track trends, not daily fluctuations)
+- Body measurements (waist, chest, arms, legs)
+- Progress photos (consistent conditions)
+- Strength benchmarks
+
+**Performance Metrics:**
+- Max lifts for key exercises
+- Workout completion times
+- Volume increases over time
+- Movement quality improvements
+
+### Dealing with Plateaus
+
+Plateaus are normal and indicate adaptation:
+- Increase intensity or volume
+- Change exercise selection
+- Adjust nutrition
+- Improve recovery practices
+- Consider deload week
+
+## 🧘 Recovery Strategies
+
+### Active Recovery
+
+Light activity on rest days promotes recovery:
+- Walking or light cycling
+- Mobility work and stretching
+- Foam rolling and self-massage
+- Swimming or yoga
+
+### Sleep Optimization
+
+Quality sleep is non-negotiable:
+- Consistent sleep/wake times
+- Cool, dark sleeping environment
+- Limit screens before bed
+- Avoid caffeine late in day
+- 7-9 hours for most adults
+
+### Stress Management
+
+High stress impairs recovery:
+- Meditation and breathing exercises
+- Time in nature
+- Social connection
+- Hobbies outside fitness
+- Professional help if needed
+
+## 💪 Mindset & Motivation
+
+### Building Lasting Habits
+
+**Start Small:**
+- Begin with manageable commitments
+- Build consistency before intensity
+- Celebrate small wins
+- Focus on showing up
+
+**Find Your Why:**
+- Connect fitness to deeper values
+- Set meaningful goals
+- Visualize your success
+- Remember your reasons during hard times
+
+**Community Support:**
+- Find workout partners
+- Join fitness communities
+- Share your journey
+- Help others on theirs
+
+### Overcoming Obstacles
+
+Common barriers and solutions:
+- **Time:** Shorter, efficient workouts count
+- **Motivation:** Build habits, don't rely on motivation
+- **Injury:** Modify, don't stop completely
+- **Resources:** Bodyweight training needs no equipment
+- **Knowledge:** Start with basics, learn as you go
 """)
                         
                         full_text = "".join(text_parts)
                         
                         articles.append({
-                            "url": recipe.get("source_url", ""),
-                            "title": recipe.get("title", "Recipe"),
+                            "url": "https://exercisedb.io",
+                            "title": f"{body_part.title()} Workout Guide",
                             "text": full_text,
-                            "description": f"Recipe: {recipe.get('title')}",
-                            "images": [recipe.get("image")] if recipe.get("image") else [],
-                            "og_image": recipe.get("image", ""),
-                            "domain": "spoonacular.com",
-                            "enriched": {
-                                "ingredients": details.get("ingredients", []),
-                                "nutrition": details.get("nutrition", []),
-                                "cuisines": details.get("cuisines", []),
-                                "time": recipe.get("ready_in_minutes"),
-                            }
+                            "description": f"Complete {body_part} workout guide",
+                            "images": [exs[0].get("gif_url")] if exs and exs[0].get("gif_url") else [],
+                            "og_image": exs[0].get("gif_url", "") if exs else "",
+                            "domain": "exercisedb.io",
+                            "enriched": {"body_part": body_part, "exercises": exs[:4]}
                         })
                     
                     if articles:
-                        _crawl_stats["source"] = "spoonacular"
+                        _crawl_stats["source"] = "exercisedb"
                         _crawl_stats["count"] = len(articles)
                         return articles, []
         except Exception as e:
-            logger.warning(f"Food API failed: {e}")
-
+            logger.warning(f"Fitness API failed: {e}")
+            
     # ===== 9. Fitness =====
     if "fitness" in topic_key or "workout" in topic_key or "exercise" in topic_key:
         logger.info(f"[{topic}] Trying Fitness APIs...")
