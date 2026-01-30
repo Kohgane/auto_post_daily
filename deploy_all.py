@@ -522,9 +522,9 @@ def main():
         results["crawl_stats"]["articles"] = len(articles)
         results["crawl_stats"]["products"] = len(products)
         
-        # 4. AI 이미지 생성
+        # 4. AI 이미지 생성 (기사 정보 전달)
         logger.info("🎨 Generating AI images...")
-        ai_images = generate_ai_images(topic, 6)
+        ai_images = generate_ai_images(topic, 6, articles)  # articles 추가!
         results["crawl_stats"]["ai_images"] = len(ai_images)
         key_logs.append(f"AI Images: {len(ai_images)} generated")
         
