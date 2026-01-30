@@ -211,7 +211,7 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
 
 
 def post_to_blogger(title: str, html: str, topic: str = ""):
-    """Blogger에 포스트 게시"""
+    """Blogger에 포스트 게시 - 썸네일 자기 링크"""
     blog_id = os.getenv("BLOGGER_BLOG_ID", "").strip()
     client_id = os.getenv("BLOGGER_CLIENT_ID", "").strip()
     client_secret = os.getenv("BLOGGER_CLIENT_SECRET", "").strip()
@@ -221,13 +221,15 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
         return False, "Missing credentials", None
     
     if not title or len(title.strip()) < 3:
-        title = f"{topic.replace('-', ' ').title()} Daily Review" if topic else "Daily Review"
+        title = f"{topic.replace('-', ' ').title()} Daily" if topic else "Daily Review"
     
     if len(title) > 150:
-        title = title[:150].rstrip(".,;:-")
+        title = title[:147] + "..."
+    
+    logger.info(f"Blogger: title = {title[:50]}...")
     
     try:
-        # 토큰 갱신
+        # 1. 토큰 갱신
         token_resp = requests.post(
             "https://oauth2.googleapis.com/token",
             data={
@@ -239,18 +241,23 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
             timeout=15
         )
         if token_resp.status_code != 200:
+            logger.error(f"Blogger token error: {token_resp.status_code}")
             return False, "Token error", None
         
         access_token = token_resp.json().get("access_token")
         if not access_token:
             return False, "No access token", None
         
-        # 플레이스홀더 확인
+        # 2. 플레이스홀더 확인
         placeholder = "BLOGGER_SELF_LINK_PLACEHOLDER"
-        logger.info(f"Blogger: placeholder found = {placeholder in html}")
+        has_placeholder = placeholder in html
+        logger.info(f"Blogger: placeholder in HTML = {has_placeholder}")
         
-        # 1단계: 포스트 생성
-        resp = requests.post(
+        if not has_placeholder:
+            logger.warning("Blogger: placeholder NOT found in HTML!")
+        
+        # 3. 포스트 생성 (플레이스홀더 포함 상태로)
+        create_resp = requests.post(
             f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts/",
             headers={
                 "Authorization": f"Bearer {access_token}",
@@ -260,39 +267,50 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
             timeout=60
         )
         
-        if resp.status_code not in (200, 201):
-            logger.error(f"Blogger create failed: {resp.status_code}")
-            return False, f"HTTP {resp.status_code}", None
+        if create_resp.status_code not in (200, 201):
+            logger.error(f"Blogger create failed: {create_resp.status_code} - {create_resp.text[:200]}")
+            return False, f"HTTP {create_resp.status_code}", None
         
-        post_data = resp.json()
+        post_data = create_resp.json()
         post_url = post_data.get("url", "")
         post_id = post_data.get("id")
         
-        logger.info(f"Blogger created: {post_url}")
+        logger.info(f"Blogger: created post ID={post_id}, URL={post_url}")
         
-        # 2단계: 플레이스홀더 교체
-        if post_url and post_id and placeholder in html:
-            html_updated = html.replace(placeholder, post_url)
+        # 4. 플레이스홀더를 실제 URL로 교체
+        if post_url and post_id and has_placeholder:
+            html_final = html.replace(placeholder, post_url)
             
+            # 교체 확인
+            if placeholder in html_final:
+                logger.error("Blogger: placeholder still in HTML after replace!")
+            else:
+                logger.info(f"Blogger: replaced placeholder with {post_url}")
+            
+            # 포스트 업데이트
             update_resp = requests.put(
                 f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts/{post_id}",
                 headers={
                     "Authorization": f"Bearer {access_token}",
                     "Content-Type": "application/json"
                 },
-                json={"title": title, "content": html_updated},
+                json={"title": title, "content": html_final},
                 timeout=30
             )
             
             if update_resp.status_code in (200, 201):
-                logger.info("Blogger: ✅ Self-link updated")
+                logger.info("Blogger: ✅ thumbnail self-link updated!")
             else:
-                logger.warning(f"Blogger update failed: {update_resp.status_code}")
+                logger.warning(f"Blogger: update failed {update_resp.status_code}")
+        else:
+            logger.warning(f"Blogger: skipped update - url={bool(post_url)}, id={bool(post_id)}, placeholder={has_placeholder}")
         
         return True, "Success", post_url
         
     except Exception as e:
         logger.error(f"Blogger error: {e}")
+        import traceback
+        traceback.print_exc()
         return False, str(e), None
 
 def send_notification(status: str, results: dict, key_logs: list, crawl_details: dict, ai_details: dict, translation_details: dict = None):
