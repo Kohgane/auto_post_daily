@@ -267,22 +267,13 @@ class PostBuilder:
         return "".join(badges)
 
     def _build_hero_section(self) -> str:
-        """히어로 섹션 - 블로거 썸네일 클릭용 (단순화)"""
+        """히어로 섹션"""
         img = self._get_article_image(0, 0)
         topic_name = self.topic.replace("-", " ").title()
         topic_ko = self._get_topic_korean()
         
-        # ===== 핵심: 첫 번째 a 태그의 href를 나중에 교체할 것 =====
-        # 블로거에서 찾기 쉽게 id 추가
-        return f'''<div id="hero-thumbnail" style="position:relative;margin-bottom:35px;">
-<a id="hero-link" href="BLOGGER_SELF_LINK_PLACEHOLDER" style="display:block;">
-<img src="{img['url']}" alt="{topic_name}" style="width:100%;height:500px;object-fit:cover;border-radius:20px;box-shadow:0 6px 25px rgba(0,0,0,0.15);">
-</a>
-<div style="position:absolute;bottom:30px;left:30px;background:rgba(0,0,0,0.85);color:white;padding:22px 32px;border-radius:14px;max-width:85%;pointer-events:none;">
-<h1 style="margin:0;font-size:30px;line-height:1.3;">{topic_name}</h1>
-<p style="margin:10px 0 0 0;font-size:17px;opacity:0.9;">{topic_ko}</p>
-</div>
-</div>'''
+        # 플레이스홀더 - 블로거에서 나중에 교체됨
+        return f'''<div style="position:relative;margin-bottom:35px;"><a href="BLOGGER_SELF_LINK_PLACEHOLDER" target="_blank" rel="noopener" style="display:block;"><img src="{img['url']}" alt="{topic_name}" style="width:100%;height:500px;object-fit:cover;border-radius:20px;box-shadow:0 6px 25px rgba(0,0,0,0.15);"></a><div style="position:absolute;bottom:30px;left:30px;background:rgba(0,0,0,0.85);color:white;padding:22px 32px;border-radius:14px;max-width:85%;pointer-events:none;"><h1 style="margin:0;font-size:30px;line-height:1.3;">{topic_name}</h1><p style="margin:10px 0 0 0;font-size:17px;opacity:0.9;">{topic_ko}</p></div></div>'''
 
     def _build_intro(self) -> str:
         topic_name = self.topic.replace("-", " ").title()
@@ -469,27 +460,29 @@ class PostBuilder:
 </section>'''
 
     def _build_product_section(self) -> str:
-        """추천 제품 섹션 - AI 이미지 필수 적용"""
+        """추천 제품 섹션 - AI 이미지 + 아마존 영어 검색"""
         topic_ko = self._get_topic_korean()
         topic_name = self.topic.replace("-", " ").title()
         
+        # (한글, 영어) 튜플
         TOPIC_KEYWORDS = {
-            "movie": [("영화 포스터", "Movie Poster"), ("블루레이", "Blu-ray"), ("홈시어터", "Home Theater"), ("프로젝터", "Projector"), ("사운드바", "Soundbar"), ("팝콘 메이커", "Popcorn Maker")],
-            "music": [("헤드폰", "Headphones"), ("블루투스 스피커", "Bluetooth Speaker"), ("LP 플레이어", "Vinyl Player"), ("음악 앨범", "Music Album"), ("마이크", "Microphone"), ("오디오 믹서", "Audio Mixer")],
-            "k-cafe": [("커피원두", "Coffee Beans"), ("에스프레소머신", "Espresso Machine"), ("핸드드립", "Pour Over"), ("커피그라인더", "Coffee Grinder"), ("커피잔", "Coffee Mug"), ("모카포트", "Moka Pot")],
-            "coffee": [("커피원두", "Coffee Beans"), ("에스프레소머신", "Espresso Machine"), ("핸드드립", "Pour Over"), ("커피그라인더", "Coffee Grinder"), ("커피잔", "Coffee Mug"), ("모카포트", "Moka Pot")],
-            "fitness": [("운동복", "Workout Clothes"), ("요가매트", "Yoga Mat"), ("덤벨", "Dumbbells"), ("런닝화", "Running Shoes"), ("프로틴", "Protein"), ("스마트워치", "Fitness Watch")],
-            "it-tech": [("스마트폰", "Smartphone"), ("노트북", "Laptop"), ("무선이어폰", "Earbuds"), ("스마트워치", "Smart Watch"), ("태블릿", "Tablet"), ("충전기", "Charger")],
-            "blockchain": [("하드웨어월렛", "Hardware Wallet"), ("비트코인", "Bitcoin"), ("블록체인도서", "Blockchain Book"), ("모니터", "Monitor"), ("보안USB", "Security USB"), ("마우스패드", "Mouse Pad")],
-            "k-beauty": [("스킨케어", "Skincare"), ("마스크팩", "Face Mask"), ("선크림", "Sunscreen"), ("클렌저", "Cleanser"), ("세럼", "Serum"), ("토너", "Toner")],
-            "fashion": [("의류", "Clothing"), ("가방", "Bag"), ("신발", "Shoes"), ("액세서리", "Accessories"), ("시계", "Watch"), ("선글라스", "Sunglasses")],
-            "book": [("베스트셀러", "Bestseller"), ("자기계발", "Self-help"), ("소설", "Novel"), ("에세이", "Essay"), ("경제경영", "Business"), ("독서등", "Reading Light")],
-            "health": [("비타민", "Vitamins"), ("건강보조제", "Supplements"), ("마사지건", "Massage Gun"), ("체중계", "Weight Scale"), ("혈압계", "Blood Pressure"), ("휴식용품", "Relaxation")],
-            "travel": [("캐리어", "Luggage"), ("여행가방", "Travel Bag"), ("여권케이스", "Passport Case"), ("목베개", "Travel Pillow"), ("어댑터", "Adapter"), ("카메라", "Camera")],
-            "gaming": [("게이밍마우스", "Gaming Mouse"), ("게이밍키보드", "Gaming Keyboard"), ("게이밍헤드셋", "Gaming Headset"), ("게이밍모니터", "Gaming Monitor"), ("게이밍의자", "Gaming Chair"), ("조이스틱", "Joystick")],
-            "pets": [("강아지사료", "Dog Food"), ("고양이장난감", "Cat Toys"), ("펫간식", "Pet Treats"), ("펫침대", "Pet Bed"), ("목줄", "Pet Leash"), ("펫캐리어", "Pet Carrier")],
-            "food": [("에어프라이어", "Air Fryer"), ("믹서기", "Blender"), ("냄비세트", "Pot Set"), ("칼세트", "Knife Set"), ("도마", "Cutting Board"), ("요리책", "Cookbook")],
-            "parenting": [("육아용품", "Baby Products"), ("유아도서", "Children Books"), ("유모차", "Stroller"), ("아기띠", "Baby Carrier"), ("젖병", "Baby Bottle"), ("기저귀", "Diapers")],
+            "movie": [("영화 포스터", "Movie Poster"), ("블루레이", "Blu-ray DVD"), ("홈시어터", "Home Theater System"), ("프로젝터", "4K Projector"), ("사운드바", "Soundbar Speaker"), ("팝콘 메이커", "Popcorn Maker Machine")],
+            "music": [("헤드폰", "Wireless Headphones"), ("블루투스 스피커", "Bluetooth Speaker"), ("LP 플레이어", "Vinyl Record Player"), ("음악 앨범", "Music Album CD"), ("마이크", "Studio Microphone"), ("오디오 믹서", "Audio Mixer")],
+            "k-cafe": [("커피원두", "Coffee Beans"), ("에스프레소머신", "Espresso Machine"), ("핸드드립", "Pour Over Coffee"), ("커피그라인더", "Coffee Grinder"), ("커피잔", "Coffee Mug Set"), ("모카포트", "Moka Pot")],
+            "coffee": [("커피원두", "Coffee Beans"), ("에스프레소머신", "Espresso Machine"), ("핸드드립", "Pour Over Coffee"), ("커피그라인더", "Coffee Grinder"), ("커피잔", "Coffee Mug Set"), ("모카포트", "Moka Pot")],
+            "fitness": [("운동복", "Workout Clothes"), ("요가매트", "Yoga Mat"), ("덤벨", "Adjustable Dumbbells"), ("런닝화", "Running Shoes"), ("프로틴", "Whey Protein Powder"), ("스마트워치", "Fitness Smartwatch")],
+            "it-tech": [("스마트폰", "Smartphone Unlocked"), ("노트북", "Laptop Computer"), ("무선이어폰", "Wireless Earbuds"), ("스마트워치", "Smart Watch"), ("태블릿", "Tablet"), ("고속충전기", "Fast Charger")],
+            "blockchain": [("하드웨어월렛", "Hardware Wallet Crypto"), ("비트코인", "Bitcoin Book"), ("블록체인도서", "Blockchain Guide Book"), ("모니터", "Trading Monitor"), ("보안USB", "Security USB Drive"), ("마우스패드", "Large Desk Pad")],
+            "k-beauty": [("스킨케어", "Korean Skincare Set"), ("마스크팩", "Korean Face Mask"), ("선크림", "Korean Sunscreen"), ("클렌저", "Gentle Cleanser"), ("세럼", "Hyaluronic Acid Serum"), ("토너", "Hydrating Toner")],
+            "fashion": [("의류", "Fashion Clothing"), ("가방", "Designer Bag"), ("신발", "Sneakers Shoes"), ("액세서리", "Fashion Accessories"), ("시계", "Wrist Watch"), ("선글라스", "Sunglasses")],
+            "book": [("베스트셀러", "Bestseller Books"), ("자기계발", "Self Help Book"), ("소설", "Fiction Novel"), ("에세이", "Essay Book"), ("경제경영", "Business Book"), ("독서등", "Reading Light")],
+            "health": [("비타민", "Multivitamin"), ("건강보조제", "Health Supplements"), ("마사지건", "Massage Gun"), ("체중계", "Smart Scale"), ("혈압계", "Blood Pressure Monitor"), ("휴식용품", "Relaxation Products")],
+            "travel": [("캐리어", "Luggage Suitcase"), ("여행가방", "Travel Backpack"), ("여권케이스", "Passport Holder"), ("목베개", "Travel Neck Pillow"), ("어댑터", "Universal Travel Adapter"), ("카메라", "Travel Camera")],
+            "gaming": [("게이밍마우스", "Gaming Mouse"), ("게이밍키보드", "Gaming Keyboard"), ("게이밍헤드셋", "Gaming Headset"), ("게이밍모니터", "Gaming Monitor"), ("게이밍의자", "Gaming Chair"), ("게임패드", "Game Controller")],
+            "pets": [("강아지사료", "Dog Food Premium"), ("고양이장난감", "Cat Toys"), ("펫간식", "Pet Treats"), ("펫침대", "Pet Bed"), ("목줄", "Dog Leash"), ("펫캐리어", "Pet Carrier")],
+            "food": [("에어프라이어", "Air Fryer"), ("믹서기", "Blender"), ("냄비세트", "Cookware Set"), ("칼세트", "Kitchen Knife Set"), ("도마", "Cutting Board"), ("요리책", "Cookbook")],
+            "parenting": [("육아용품", "Baby Products"), ("유아도서", "Children Books"), ("유모차", "Baby Stroller"), ("아기띠", "Baby Carrier"), ("젖병", "Baby Bottles"), ("기저귀", "Diapers")],
+            "economy": [("재테크도서", "Investing Book"), ("주식입문", "Stock Market Book"), ("경제신문", "Financial News"), ("계산기", "Financial Calculator"), ("다이어리", "Planner"), ("노트북", "Laptop")],
         }
         
         topic_key = self.topic.lower().replace(" ", "-")
@@ -498,8 +491,8 @@ class PostBuilder:
             (f"{topic_ko} 추천", f"Best {topic_name}"),
             (f"{topic_ko} 인기", f"Popular {topic_name}"),
             (f"{topic_ko} 베스트", f"Top {topic_name}"),
-            (f"{topic_ko} 필수템", "Essentials"),
-            (f"{topic_ko} 선물", "Gift"),
+            (f"{topic_ko} 필수템", f"{topic_name} Essentials"),
+            (f"{topic_ko} 선물", f"{topic_name} Gift"),
         ])
         
         while len(keywords) < 6:
@@ -511,26 +504,28 @@ class PostBuilder:
             keyword_ko, keyword_en = keywords[i][:2]
             
             if use_amazon:
+                # 아마존은 영어로 검색
                 link = f"https://www.amazon.com/s?k={quote_plus(keyword_en)}"
                 store, btn_bg = "Amazon", "#FF9900"
+                display_keyword = keyword_en  # 영어 표시
             else:
+                # 쿠팡은 한글로 검색
                 link = f"https://www.coupang.com/np/search?q={quote_plus(keyword_ko)}"
                 store, btn_bg = "쿠팡", "#E4002B"
+                display_keyword = keyword_ko  # 한글 표시
             
             # ===== AI 이미지 강제 적용 =====
-            img_html = ""
-            if self.ai_images and len(self.ai_images) > 0:
-                # 순환해서 사용
+            img_url = ""
+            if self.ai_images:
                 img_idx = i % len(self.ai_images)
-                img_url = self.ai_images[img_idx]
-                
-                if img_url and str(img_url).startswith("http"):
-                    img_html = f'''<div style="width:100%;height:120px;overflow:hidden;border-radius:12px 12px 0 0;background:#f0f0f0;">
-<img src="{img_url}" alt="{keyword_ko}" style="width:100%;height:100%;object-fit:cover;display:block;" onerror="this.style.display='none'">
-</div>'''
+                img_url = self.ai_images[img_idx] if img_idx < len(self.ai_images) else ""
             
-            # 이미지 없으면 그라데이션 배경
-            if not img_html:
+            if img_url and str(img_url).startswith("http") and "placeholder" not in img_url.lower():
+                img_html = f'''<div style="width:100%;height:120px;overflow:hidden;border-radius:12px 12px 0 0;background:#f5f5f5;">
+<img src="{img_url}" alt="{keyword_en}" style="width:100%;height:100%;object-fit:cover;display:block;">
+</div>'''
+            else:
+                # 그라데이션 폴백
                 gradients = [
                     "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
                     "linear-gradient(135deg, #f093fb 0%, #f5576c 100%)",
@@ -548,16 +543,19 @@ class PostBuilder:
 <a href="{link}" target="_blank" rel="noopener nofollow" style="text-decoration:none;display:block;">
 {img_html}
 <div style="padding:14px;text-align:center;">
-<div style="font-size:13px;font-weight:bold;color:#333;margin-bottom:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{keyword_en}</div>
-<div style="font-size:11px;color:#666;margin-bottom:10px;">{keyword_ko}</div>
+<div style="font-size:13px;font-weight:bold;color:#333;margin-bottom:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{display_keyword}</div>
+<div style="font-size:11px;color:#666;margin-bottom:10px;">{keyword_ko if use_amazon else keyword_en}</div>
 <span style="background:{btn_bg};color:white;padding:8px 16px;border-radius:6px;font-size:11px;font-weight:bold;display:inline-block;">🛒 {store}</span>
 </div>
 </a>
 </div>''')
         
+        # 로그 추가
+        logger.info(f"Product section: {len(self.ai_images)} AI images available")
+        
         return f'''
 <section style="margin:50px 0;padding:30px;background:linear-gradient(135deg,#f5f7fa 0%,#e4e8ec 100%);border-radius:20px;">
-<h2 style="font-size:22px;text-align:center;margin:0 0 10px 0;color:#333;">🛍️ 추천 제품</h2>
+<h2 style="font-size:22px;text-align:center;margin:0 0 10px 0;color:#333;">🛍️ 추천 제품 / Recommended Products</h2>
 <p style="text-align:center;color:#666;margin:0 0 20px 0;font-size:13px;">클릭하면 상품 페이지로 이동합니다</p>
 <div style="display:flex;flex-wrap:wrap;gap:15px;justify-content:center;">
 {"".join(cards)}
