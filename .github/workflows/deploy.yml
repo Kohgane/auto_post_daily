@@ -194,22 +194,37 @@ jobs:
     if: success()
     runs-on: ubuntu-latest
     steps:
+      - name: Debug category
+        run: |
+          echo "📋 Category from deploy job: '${{ needs.deploy.outputs.category }}'"
+      
       - name: Trigger Shorts workflow
         uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea
         with:
           github-token: ${{ secrets.PAT_TOKEN }}
           script: |
             const category = '${{ needs.deploy.outputs.category }}';
+            console.log(`📋 Category value: "${category}"`);
+            console.log(`📋 Category length: ${category.length}`);
+            
+            if (!category || category.trim() === '') {
+              console.log('⚠️ Category is empty! Not triggering Shorts.');
+              return;
+            }
+            
             console.log(`🎬 Triggering Shorts with category: ${category}`);
             
-            await github.rest.actions.createWorkflowDispatch({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              workflow_id: 'shorts_daily.yml',
-              ref: 'main',
-              inputs: {
-                category: category
-              }
-            });
-            
-            console.log('✅ Shorts workflow triggered!');
+            try {
+              await github.rest.actions.createWorkflowDispatch({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                workflow_id: 'shorts_daily.yml',
+                ref: 'main',
+                inputs: {
+                  category: category.trim()
+                }
+              });
+              console.log('✅ Shorts workflow triggered successfully!');
+            } catch (error) {
+              console.log(`❌ Failed to trigger: ${error.message}`);
+            }
