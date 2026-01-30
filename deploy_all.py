@@ -211,7 +211,7 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
 
 
 def post_to_blogger(title: str, html: str, topic: str = ""):
-    """Blogger에 포스트 게시 - 썸네일 자기 링크"""
+    """Blogger에 포스트 게시"""
     blog_id = os.getenv("BLOGGER_BLOG_ID", "").strip()
     client_id = os.getenv("BLOGGER_CLIENT_ID", "").strip()
     client_secret = os.getenv("BLOGGER_CLIENT_SECRET", "").strip()
@@ -226,10 +226,8 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
     if len(title) > 150:
         title = title[:150].rstrip(".,;:-")
     
-    logger.info(f"Blogger title: {title}")
-    
     try:
-        # OAuth 토큰 갱신
+        # 토큰 갱신
         token_resp = requests.post(
             "https://oauth2.googleapis.com/token",
             data={
@@ -241,19 +239,17 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
             timeout=15
         )
         if token_resp.status_code != 200:
-            logger.error(f"Token refresh failed: {token_resp.status_code}")
             return False, "Token error", None
         
         access_token = token_resp.json().get("access_token")
         if not access_token:
             return False, "No access token", None
         
-        # ===== 1단계: 플레이스홀더가 있는지 확인 =====
+        # 플레이스홀더 확인
         placeholder = "BLOGGER_SELF_LINK_PLACEHOLDER"
-        has_placeholder = placeholder in html
-        logger.info(f"Blogger: placeholder in HTML = {has_placeholder}")
+        logger.info(f"Blogger: placeholder found = {placeholder in html}")
         
-        # ===== 2단계: 먼저 포스트 생성 =====
+        # 1단계: 포스트 생성
         resp = requests.post(
             f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts/",
             headers={
@@ -265,19 +261,18 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
         )
         
         if resp.status_code not in (200, 201):
-            logger.error(f"Blogger create failed: {resp.status_code} - {resp.text[:300]}")
+            logger.error(f"Blogger create failed: {resp.status_code}")
             return False, f"HTTP {resp.status_code}", None
         
         post_data = resp.json()
         post_url = post_data.get("url", "")
         post_id = post_data.get("id")
         
-        logger.info(f"Blogger post created: {post_url} (ID: {post_id})")
+        logger.info(f"Blogger created: {post_url}")
         
-        # ===== 3단계: 플레이스홀더를 실제 URL로 교체 =====
-        if post_url and post_id and has_placeholder:
+        # 2단계: 플레이스홀더 교체
+        if post_url and post_id and placeholder in html:
             html_updated = html.replace(placeholder, post_url)
-            logger.info(f"Blogger: replacing placeholder with {post_url}")
             
             update_resp = requests.put(
                 f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts/{post_id}",
@@ -290,18 +285,14 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
             )
             
             if update_resp.status_code in (200, 201):
-                logger.info("Blogger: ✅ thumbnail link updated to self-link")
+                logger.info("Blogger: ✅ Self-link updated")
             else:
                 logger.warning(f"Blogger update failed: {update_resp.status_code}")
-        else:
-            logger.warning(f"Blogger: skipping update - url={bool(post_url)}, id={bool(post_id)}, placeholder={has_placeholder}")
         
         return True, "Success", post_url
         
     except Exception as e:
         logger.error(f"Blogger error: {e}")
-        import traceback
-        traceback.print_exc()
         return False, str(e), None
 
 def send_notification(status: str, results: dict, key_logs: list, crawl_details: dict, ai_details: dict, translation_details: dict = None):
