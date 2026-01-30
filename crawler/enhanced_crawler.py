@@ -60,10 +60,23 @@ except ImportError:
 
 _crawl_stats = {}
 
-
 def get_crawl_stats() -> dict:
     return _crawl_stats.copy()
 
+def update_crawl_stats(source: str, requested: int, received: int, used: int, articles: list = None):
+    """크롤링 통계 업데이트"""
+    _crawl_stats["source"] = source
+    _crawl_stats["requested"] = requested
+    _crawl_stats["received"] = received
+    _crawl_stats["count"] = used
+    
+    if articles:
+        _crawl_stats["images"] = sum(
+            len(a.get("images", [])) + (1 if a.get("og_image") else 0) 
+            for a in articles
+        )
+    else:
+        _crawl_stats["images"] = 0
 
 # ===== RSS 피드 설정 =====
 RSS_FEEDS = {
