@@ -28,6 +28,14 @@ except ImportError:
     API_CLIENTS_AVAILABLE = False
     logger.warning("API clients not available")
 
+# 다국어 소스 import
+try:
+    from crawler.multilingual_sources import get_multilingual_feeds, get_search_queries, MULTILINGUAL_RSS
+    MULTILINGUAL_AVAILABLE = True
+except ImportError:
+    MULTILINGUAL_AVAILABLE = False
+    logger.warning("Multilingual sources not available")
+
 # 정보 추출기 import
 try:
     from crawler.content_extractor import enrich_article, ContentExtractor
@@ -481,6 +489,109 @@ Whether you're a newcomer or a seasoned veteran, there's always something new to
     
     return article
 
+# ===== 다국어 크롤링 함수들 =====
+
+def fetch_multilingual_articles(topic: str, max_per_lang: int = 5) -> List[Dict]:
+    """다국어 RSS에서 기사 수집"""
+    if not MULTILINGUAL_AVAILABLE:
+        return []
+    
+    all_articles = []
+    feeds = get_multilingual_feeds(topic)
+    
+    for lang, feed_urls in feeds.items():
+        logger.info(f"[{topic}] Fetching {lang} feeds...")
+        
+        for feed_url in feed_urls:
+            try:
+                articles = fetch_rss_articles(feed_url, max_articles=max_per_lang)
+                
+                for article in articles:
+                    article["source_lang"] = lang
+                    article["original_lang"] = lang
+                    if lang != "ko":
+                        article["needs_translation"] = True
+                    
+                all_articles.extend(articles)
+                logger.info(f"[{topic}] Got {len(articles)} from {lang}: {feed_url[:40]}...")
+                
+            except Exception as e:
+                logger.debug(f"Feed failed: {feed_url} - {e}")
+                continue
+    
+    logger.info(f"[{topic}] Total multilingual articles: {len(all_articles)}")
+    return all_articles
+
+
+def merge_multilingual_content(articles: List[Dict], topic: str) -> List[Dict]:
+    """다국어 기사들을 합쳐서 풍부한 콘텐츠 생성"""
+    if not articles:
+        return []
+    
+    # 언어별로 그룹화
+    by_lang = {}
+    for article in articles:
+        lang = article.get("source_lang", "en")
+        if lang not in by_lang:
+            by_lang[lang] = []
+        by_lang[lang].append(article)
+    
+    merged_articles = []
+    
+    # 영어 또는 한국어 기사를 기본으로
+    base_articles = by_lang.get("en", []) or by_lang.get("ko", [])
+    if not base_articles and by_lang:
+        base_articles = list(by_lang.values())[0]
+    
+    for i, base in enumerate(base_articles[:3]):
+        merged = base.copy()
+        
+        # 다른 언어에서 추가 정보 수집
+        additional_insights = []
+        
+        for lang, lang_articles in by_lang.items():
+            if lang == base.get("source_lang"):
+                continue
+            
+            for other in lang_articles[:2]:
+                other_text = other.get("text", "") or other.get("description", "")
+                if other_text:
+                    additional_insights.append({
+                        "lang": lang,
+                        "title": other.get("title", ""),
+                        "summary": other_text[:300],
+                        "url": other.get("url", ""),
+                    })
+        
+        # 멀티언어 인사이트 추가
+        if additional_insights:
+            insight_text = "\n\n## 🌍 Global Perspectives\n\n"
+            
+            lang_names = {
+                "ko": "🇰🇷 한국",
+                "en": "🇺🇸 English",
+                "ja": "🇯🇵 日本語",
+                "zh": "🇨🇳 中文",
+                "fr": "🇫🇷 Français",
+                "de": "🇩🇪 Deutsch",
+                "es": "🇪🇸 Español",
+                "it": "🇮🇹 Italiano",
+            }
+            
+            for insight in additional_insights[:4]:
+                lang = insight["lang"]
+                lang_name = lang_names.get(lang, lang.upper())
+                insight_text += f"### {lang_name}\n\n"
+                insight_text += f"**{insight['title']}**\n\n"
+                insight_text += f"{insight['summary']}...\n\n"
+            
+            merged["text"] = (merged.get("text", "") or "") + insight_text
+            merged["multilingual_sources"] = additional_insights
+        
+        merged_articles.append(merged)
+    
+    return merged_articles
+    
 
 def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
     """주제별 크롤링 - 모든 주제 3배 시도, 내용 2배"""
@@ -4548,35 +4659,44 @@ Popular K-Cafe drinks:
         except Exception as e:
             logger.warning(f"Coffee sources failed: {e}")
             
-    # ===== 일반 RSS (폴백) =====
-    logger.info(f"[{topic}] Trying RSS feeds as fallback...")
+    # ===== 다국어 + 일반 RSS 폴백 =====
+    logger.info(f"[{topic}] Trying multilingual RSS feeds as fallback...")
     
+    # 1. 다국어 피드 수집
+    multilingual_articles = []
+    if MULTILINGUAL_AVAILABLE:
+        try:
+            multilingual_articles = fetch_multilingual_articles(topic, max_per_lang=5)
+            logger.info(f"[{topic}] Got {len(multilingual_articles)} multilingual articles")
+        except Exception as e:
+            logger.warning(f"Multilingual fetch failed: {e}")
+    
+    # 2. 기존 영어 RSS도 수집
     feeds = RSS_FEEDS.get(topic_key, [])
-    
-    # 주제에 맞는 피드가 없으면 유사 주제 피드 사용
     if not feeds:
         for key in RSS_FEEDS:
             if key in topic_key or topic_key in key:
                 feeds = RSS_FEEDS[key]
                 break
     
-    # 여전히 없으면 일반 뉴스 피드
     if not feeds:
         feeds = [
             "https://www.theverge.com/rss/index.xml",
             "https://techcrunch.com/feed/",
             "https://www.wired.com/feed/rss",
-            "https://feeds.arstechnica.com/arstechnica/technology-lab",
-            "https://www.engadget.com/rss.xml",
         ]
     
     request_count = 60
     _crawl_stats["requested"] = request_count
     
-    all_articles = []
+    # 다국어 기사 먼저, 그 다음 영어 기사
+    all_articles = list(multilingual_articles)
+    
     for feed_url in feeds:
         try:
             articles = fetch_rss_articles(feed_url, max_articles=15)
+            for art in articles:
+                art["source_lang"] = "en"
             all_articles.extend(articles)
             if len(all_articles) >= request_count:
                 break
@@ -4585,12 +4705,23 @@ Popular K-Cafe drinks:
             continue
     
     _crawl_stats["received"] = len(all_articles)
-    logger.info(f"[{topic}] RSS fallback: got {len(all_articles)} articles from {len(feeds)} feeds")
+    logger.info(f"[{topic}] Total articles (multilingual + en): {len(all_articles)}")
     
     if all_articles:
-        # 정보 추출 + 내용 확장
+        # 다국어 콘텐츠 병합
+        if MULTILINGUAL_AVAILABLE and len(multilingual_articles) > 0:
+            try:
+                merged = merge_multilingual_content(all_articles, topic)
+                if merged:
+                    # 병합된 기사를 앞에, 나머지는 뒤에
+                    remaining = [a for a in all_articles if a not in merged]
+                    all_articles = merged + remaining[:7]
+                    logger.info(f"[{topic}] Merged multilingual content: {len(merged)} articles")
+            except Exception as e:
+                logger.warning(f"Merge failed: {e}")
+        
+        # 내용 확장 + 정보 추출
         for article in all_articles[:10]:
-            # 정보 추출 (EXTRACTOR_AVAILABLE 확인)
             if EXTRACTOR_AVAILABLE:
                 try:
                     article = enrich_article(article, topic)
@@ -4600,7 +4731,7 @@ Popular K-Cafe drinks:
             expand_article_content(article, topic)
             article["goods_keywords"] = generate_search_keywords(article, topic)
         
-        _crawl_stats["source"] = "rss_fallback"
+        _crawl_stats["source"] = "multilingual_rss" if multilingual_articles else "rss_fallback"
         _crawl_stats["count"] = min(len(all_articles), 10)
         return all_articles[:10], []
 
