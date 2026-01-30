@@ -2225,6 +2225,256 @@ Gaming is best enjoyed as part of a balanced life:
         except Exception as e:
             logger.warning(f"Gaming API failed: {e}")
 
+    # ===== 8. Food/Recipe =====
+    if "food" in topic_key or "recipe" in topic_key or "cooking" in topic_key:
+        logger.info(f"[{topic}] Trying Food APIs...")
+        
+        try:
+            if API_CLIENTS_AVAILABLE:
+                client = FoodClient()
+                recipes = client.search_recipes("popular recipes", limit=15)
+                
+                if recipes:
+                    articles = []
+                    for i, recipe in enumerate(recipes[:3]):
+                        details = {}
+                        if recipe.get("id"):
+                            details = client.get_recipe_details(recipe["id"])
+                        
+                        text_parts = []
+                        text_parts.append(f"🍳 {recipe.get('title', 'Recipe')}\n\n")
+                        
+                        if recipe.get("ready_in_minutes"):
+                            text_parts.append(f"**Prep Time:** {recipe['ready_in_minutes']} minutes\n")
+                        if recipe.get("servings"):
+                            text_parts.append(f"**Servings:** {recipe['servings']}\n\n")
+                        
+                        if details.get("ingredients"):
+                            text_parts.append("## 🥘 Ingredients\n\n")
+                            for ing in details["ingredients"][:10]:
+                                text_parts.append(f"- {ing}\n")
+                            text_parts.append("\n")
+                        
+                        if details.get("instructions"):
+                            text_parts.append(f"## 📝 Instructions\n\n{details['instructions'][:1000]}\n\n")
+                        
+                        if details.get("cuisines"):
+                            text_parts.append(f"**Cuisine:** {', '.join(details['cuisines'])}\n")
+                        if details.get("diets"):
+                            text_parts.append(f"**Dietary:** {', '.join(details['diets'])}\n")
+                        
+                        # ===== 확장된 내용 (2배) =====
+                        text_parts.append("""
+
+## 👨‍🍳 Cooking Fundamentals
+
+### Essential Techniques
+
+Mastering basic techniques improves everything you cook:
+
+**Knife Skills:**
+- Proper grip for control and safety
+- Keep knives sharp (safer than dull)
+- Learn basic cuts: dice, julienne, chiffonade
+- Practice makes improvement
+- Cutting board stability matters
+
+**Heat Control:**
+- Preheat pans properly
+- Don't overcrowd (causes steaming, not browning)
+- Learn to read visual cues
+- Different heats for different techniques
+- Rest meats after high-heat cooking
+
+**Seasoning:**
+- Season throughout cooking, not just at end
+- Taste as you go
+- Salt enhances other flavors
+- Acid (lemon, vinegar) brightens dishes
+- Fat carries and melds flavors
+
+### Building Flavor
+
+**Foundational Techniques:**
+
+*Sautéing:*
+Hot pan, small amount of fat, quick cooking with movement. Perfect for vegetables and thin cuts of protein.
+
+*Braising:*
+Sear, then slow cook in liquid. Transforms tough cuts into tender, flavorful dishes.
+
+*Roasting:*
+Dry heat in oven. Develops caramelization and concentrates flavors.
+
+*Deglazing:*
+Adding liquid to hot pan to lift flavorful brown bits. Creates instant sauces.
+
+**Flavor Development:**
+- Maillard reaction (browning) creates complex flavors
+- Layering aromatics builds depth
+- Resting allows flavors to meld
+- Fresh herbs often added at end
+- Finishing with acid or fat enhances
+
+## 🥘 Recipe Adaptation
+
+### Making Recipes Your Own
+
+Recipes are guidelines, not laws. Once you understand principles, adapt:
+
+**Substitution Strategies:**
+- Similar texture ingredients often interchange
+- Understand role of ingredient before substituting
+- Herbs and spices can be swapped within families
+- Adjust cooking times for substitutions
+- Note what works for future reference
+
+**Dietary Modifications:**
+- Many recipes adapt to restrictions
+- Focus on what you can include
+- Explore cuisines naturally aligned with needs
+- Build repertoire of go-to adaptations
+- Don't sacrifice flavor—find alternatives
+
+**Scaling:**
+- Most recipes scale linearly
+- Cooking times may need adjustment
+- Use weight measurements for accuracy
+- Spices may need less than linear scaling
+- Test and adjust
+
+### Recipe Development
+
+**Creating Your Own:**
+- Start with classic technique
+- Change one element at a time
+- Keep notes on modifications
+- Test before serving to others
+- Be patient with refinement
+
+## 🛒 Ingredient Quality
+
+### Sourcing and Selection
+
+**Fresh Produce:**
+- Seasonal items taste better and cost less
+- Local often means fresher
+- Farmers markets offer variety
+- Learn to spot ripeness
+- Don't fear "ugly" produce
+
+**Proteins:**
+- Know your sources
+- Understand labels (organic, grass-fed, etc.)
+- Fresh fish should smell like ocean, not fishy
+- Room temperature before cooking
+- Proper storage extends life
+
+**Pantry Staples:**
+- Quality oils, vinegars, and spices elevate everything
+- Whole spices maintain flavor longer
+- Check dates on pantry items
+- Store properly (cool, dark, airtight)
+- Invest in essentials you use frequently
+
+### Kitchen Organization
+
+**Mise en Place:**
+- Prep all ingredients before cooking
+- Read recipe completely first
+- Organize in order of use
+- Clean as you go
+- Reduces stress and mistakes
+
+**Pantry Strategy:**
+- Stock versatile staples
+- Organize for visibility
+- Rotate stock (first in, first out)
+- Keep running list of needs
+- Plan meals around what you have
+
+## 🍽️ Presentation
+
+### Visual Appeal
+
+**Plating Principles:**
+- We eat with our eyes first
+- Color contrast adds appeal
+- Height creates interest
+- White space is okay
+- Clean plate edges
+
+**Simple Techniques:**
+- Arrange odd numbers (3, 5)
+- Consider sauce placement
+- Garnish should be edible and relevant
+- Temperature-appropriate serving dishes
+- Lighting matters for photos
+
+### Serving
+
+**Timing:**
+- Hot food on warm plates
+- Cold food on chilled plates
+- Coordinate courses
+- Rest meats before slicing
+- Sauce at last moment when possible
+
+## 📊 Nutrition Awareness
+
+### Balanced Cooking
+
+**Healthy Approaches:**
+- Variety ensures nutrient coverage
+- Color diversity on plate
+- Whole foods as base
+- Add, don't just subtract
+- Enjoyment matters for sustainability
+
+**Technique Adjustments:**
+- Roasting vs. frying
+- Herbs and spices vs. excess salt
+- Good fats in reasonable amounts
+- Portion awareness
+- Cooking method affects nutrition
+
+### Meal Planning
+
+**Benefits:**
+- Reduces food waste
+- Saves money
+- Ensures variety and nutrition
+- Reduces decision fatigue
+- Enables efficient shopping
+
+**Strategies:**
+- Plan around schedule
+- Use overlapping ingredients
+- Prep components in advance
+- Build in flexibility
+- Include easy backup meals
+""")
+                        
+                        full_text = "".join(text_parts)
+                        
+                        articles.append({
+                            "url": recipe.get("source_url", ""),
+                            "title": recipe.get("title", "Recipe"),
+                            "text": full_text,
+                            "description": f"Recipe: {recipe.get('title')}",
+                            "images": [recipe.get("image")] if recipe.get("image") else [],
+                            "og_image": recipe.get("image", ""),
+                            "domain": "spoonacular.com",
+                            "enriched": {"ingredients": details.get("ingredients", []), "cuisines": details.get("cuisines", [])}
+                        })
+                    
+                    if articles:
+                        _crawl_stats["source"] = "spoonacular"
+                        _crawl_stats["count"] = len(articles)
+                        return articles, []
+        except Exception as e:
+            logger.warning(f"Food API failed: {e}")
+
     # ===== 9. Fitness =====
     if "fitness" in topic_key or "workout" in topic_key or "exercise" in topic_key:
         logger.info(f"[{topic}] Trying Fitness APIs...")
@@ -2546,6 +2796,7 @@ Track workout performance, body measurements, or simply how you feel. Progress i
                 
                 if destinations:
                     articles = []
+                    
                     for i, dest in enumerate(destinations[:3]):
                         text_parts = []
                         text_parts.append(f"✈️ {dest.get('title', 'Travel Guide')}\n\n")
@@ -2553,7 +2804,6 @@ Track workout performance, body measurements, or simply how you feel. Progress i
                         if dest.get("description"):
                             text_parts.append(f"{dest['description']}\n\n")
                         
-                        # 여행 정보 추출
                         travel_info = client.extract_travel_info(dest.get("description", ""))
                         
                         if travel_info.get("price_mentioned"):
@@ -2563,29 +2813,217 @@ Track workout performance, body measurements, or simply how you feel. Progress i
                         if travel_info.get("season"):
                             text_parts.append(f"**Best Season:** {travel_info['season']}\n")
                         
+                        # ===== 확장된 내용 (2배) =====
                         text_parts.append("""
-## 🗺️ Destination Insights
 
-Every destination has a rhythm. Understanding local pace of life, cultural norms, and peak times helps you experience places more authentically.
+## 🗺️ Destination Deep Dive
 
-**Tips:**
-- Look beyond tourist highlights - memorable experiences often happen in ordinary places
-- Weather and seasons dramatically affect your experience
-- Shoulder seasons offer the best balance of good weather and fewer crowds
+### Understanding Your Destination
+
+Every place has its own rhythm. Taking time to understand the local pace of life, cultural norms, and seasonal patterns transforms tourist visits into meaningful travel experiences.
+
+**Before You Go:**
+- Research local customs and etiquette
+- Learn basic phrases in the local language
+- Understand the current political and safety situation
+- Check visa requirements and entry procedures
+- Verify vaccination and health requirements
+
+**Timing Your Visit:**
+- Peak season: Best weather, highest prices, most crowds
+- Shoulder season: Good weather, moderate prices, fewer tourists
+- Off-season: Lowest prices, some closures, authentic local experience
+
+### Beyond Tourist Highlights
+
+The most memorable travel experiences often happen in ordinary places:
+
+**Local Life:**
+- Morning markets where locals shop
+- Neighborhood cafés and restaurants
+- Public parks and gathering spaces
+- Local festivals and events
+- Residential areas away from tourist zones
+
+**Hidden Gems:**
+- Ask locals for recommendations
+- Explore on foot without a fixed agenda
+- Visit during off-hours
+- Return to places you discover
+- Follow your curiosity
 
 ## 🍜 Culinary Exploration
 
-Food is a window into culture. Seek out where locals eat rather than tourist-oriented restaurants. Street food offers authentic flavors at lower prices.
+### Eating Like a Local
 
-## 💡 Practical Tips
+Food is a window into culture. Strategic eating transforms meals from sustenance into cultural immersion.
 
-- Pack light - you can always buy what you forgot
-- Learn basic local phrases - even imperfect attempts are appreciated
-- Travel insurance is essential for medical emergencies and trip cancellations
+**Finding Authentic Food:**
+- Eat where locals eat (observe crowds)
+- Street food often offers the best value and authenticity
+- Markets reveal local ingredients and cooking styles
+- Ask accommodation staff for recommendations
+- Look for restaurants without English menus (often more authentic)
+
+**Food Safety:**
+- Busy places have higher turnover (fresher food)
+- Cooked food is generally safer than raw
+- Bottled water in areas with questionable tap water
+- Trust your instincts about cleanliness
+
+**Dietary Considerations:**
+- Research local options for dietary restrictions
+- Learn key phrases in local language
+- Carry cards explaining allergies
+- Be flexible while maintaining necessary boundaries
+
+### Culinary Experiences
+
+**Beyond Restaurants:**
+- Cooking classes learn techniques and culture
+- Food tours with knowledgeable guides
+- Market visits with local cooks
+- Farm or vineyard visits
+- Home dining experiences
+
+## 💡 Practical Travel Wisdom
+
+### Packing Philosophy
+
+**Light Travel Benefits:**
+- Easier mobility and flexibility
+- No checked bag fees or waits
+- Less to worry about or lose
+- Room for souvenirs
+- Faster through airports
+
+**Packing Strategy:**
+- Versatile pieces that mix and match
+- Layers for temperature variation
+- Technical fabrics that wash and dry quickly
+- Minimal toiletries (buy locally if needed)
+- Pack for the trip, not "what ifs"
+
+### Money Matters
+
+**Financial Preparation:**
+- Notify banks of travel plans
+- Carry multiple payment methods
+- Know ATM fees and exchange rates
+- Keep emergency cash in local currency
+- Separate money sources (don't keep all together)
+
+**Budgeting On the Road:**
+- Track spending in real-time
+- Know what's worth splurging on for you
+- Free activities often beat paid ones
+- Accommodation and transport are biggest expenses
+- Street food saves money and enhances experience
+
+### Staying Connected
+
+**Technology Choices:**
+- Local SIM vs. international roaming vs. eSIM
+- Offline maps are essential backup
+- Translation apps for communication
+- Trip planning apps for organization
+- Balance connectivity with presence
 
 ## 🌐 Cultural Connection
 
-Research local customs around greetings, dress, photography, and tipping. What's polite at home might be rude elsewhere.
+### Respectful Travel
+
+**Language Efforts:**
+- Learn greetings and basic phrases
+- Pronunciation attempts are appreciated
+- Use translation apps respectfully
+- Body language is universal
+- Smile goes everywhere
+
+**Cultural Sensitivity:**
+- Research customs before arrival
+- Dress appropriately for local norms
+- Ask before photographing people
+- Respect religious and sacred sites
+- Observe before participating
+
+**Responsible Tourism:**
+- Support local businesses
+- Minimize environmental impact
+- Respect local resources
+- Give back when possible
+- Be a good ambassador
+
+### Making Connections
+
+**Meeting Locals:**
+- Stay in locally-owned accommodations
+- Use local guides and services
+- Participate in community activities
+- Be genuinely curious and respectful
+- Share aspects of your own culture
+
+**Fellow Travelers:**
+- Hostels and group tours foster connections
+- Shared experiences create bonds
+- Exchange tips and recommendations
+- Stay in touch after trips
+- Travel community is global
+
+## 📋 Trip Planning
+
+### Accommodation Choices
+
+**Options:**
+- Hotels: Convenience and consistency
+- Hostels: Social atmosphere, budget-friendly
+- Vacation rentals: Local experience, kitchen access
+- Boutique/B&Bs: Character and personal touch
+- Unique stays: Treehouses, boats, unusual properties
+
+**Booking Strategy:**
+- Book ahead for popular destinations/dates
+- Leave flexibility for discoveries
+- Read recent reviews carefully
+- Consider location vs. price trade-offs
+- Look for free cancellation policies
+
+### Transportation
+
+**Getting Around:**
+- Research public transit systems
+- Walking reveals destinations best
+- Rent vehicles for flexibility in rural areas
+- Ride-sharing apps provide alternatives
+- Consider environmental impact
+
+**Inter-city Travel:**
+- Trains often beat flights for medium distances
+- Buses reach places others don't
+- Ferries combine transport with experience
+- Internal flights save time on long distances
+
+## ✈️ Travel Mindset
+
+### Embracing the Journey
+
+**Flexibility:**
+- Plans will change—embrace it
+- Delays become stories
+- Detours lead to discoveries
+- Perfection isn't the goal
+
+**Presence:**
+- Put the phone down sometimes
+- Engage all senses
+- Journal or sketch experiences
+- Create memories, not just photos
+
+**Growth:**
+- Travel challenges comfort zones
+- Discomfort teaches resilience
+- Different perspectives expand worldview
+- Return home changed for the better
 """)
                         
                         full_text = "".join(text_parts)
@@ -2616,7 +3054,6 @@ Research local customs around greetings, dress, photography, and tipping. What's
             if API_CLIENTS_AVAILABLE:
                 client = HealthClient()
                 
-                # PubMed + RSS 조합
                 pubmed_articles = client.search_pubmed("health wellness nutrition", limit=3)
                 rss_articles = client.get_health_rss(limit=10)
                 
@@ -2630,35 +3067,227 @@ Research local customs around greetings, dress, photography, and tipping. What's
                         if article.get("summary"):
                             text_parts.append(f"{article['summary']}\n\n")
                         
-                        # 관련 연구 추가
                         if pubmed_articles and i < len(pubmed_articles):
                             pm = pubmed_articles[i]
                             text_parts.append(f"## 📚 Related Research\n\n")
                             text_parts.append(f"**{pm.get('title', '')}**\n")
                             text_parts.append(f"Published in: {pm.get('source', '')}\n\n")
                         
+                        # ===== 확장된 내용 (2배) =====
                         text_parts.append("""
-## 🏥 Understanding the Science
 
-Health information varies in quality. Peer-reviewed research is more reliable than anecdotes. Learn to evaluate sources critically.
+## 🏥 Understanding Health Information
 
-Individual variation is significant - what works for one person may not work for another.
+### Evaluating Health Claims
+
+Not all health information is created equal. Learning to evaluate sources helps you make better decisions.
+
+**Hierarchy of Evidence:**
+1. Systematic reviews and meta-analyses (strongest)
+2. Randomized controlled trials
+3. Cohort studies
+4. Case-control studies
+5. Expert opinion and anecdotes (weakest)
+
+**Red Flags in Health Claims:**
+- Promises of miracle cures
+- Claims that seem too good to be true
+- Single studies presented as definitive
+- Testimonials as primary evidence
+- Products that claim to treat everything
+
+**Reliable Sources:**
+- Peer-reviewed medical journals
+- Government health agencies (CDC, NIH, WHO)
+- Major medical institutions
+- Registered healthcare professionals
+- Evidence-based health organizations
+
+### Individual Variation
+
+What works for one person may not work for another. Factors affecting individual response:
+- Genetics and family history
+- Current health status
+- Medications and interactions
+- Lifestyle factors
+- Age and life stage
 
 ## 💊 Evidence-Based Approaches
 
-- Most healthy people with varied diets don't need extensive supplementation
-- Mental health is health - psychological well-being affects physical health
-- Prevention is more effective than treatment
+### Foundational Health Practices
 
-## 👩‍⚕️ Professional Guidance
+These consistently show benefit in research:
 
-Self-research is valuable but has limits. Healthcare professionals have training that complements your personal knowledge.
+**Physical Activity:**
+- 150+ minutes moderate activity weekly
+- Include both cardio and strength training
+- Movement throughout day matters
+- Any activity is better than none
+- Find activities you enjoy
 
-## 🌿 Lifestyle Foundations
+**Nutrition:**
+- Emphasis on whole, minimally processed foods
+- Plenty of vegetables and fruits
+- Adequate protein for your needs
+- Healthy fats from varied sources
+- Limited added sugars and ultra-processed foods
 
-- **Sleep** affects almost every aspect of health
-- **Social connection** correlates with better health outcomes
-- **Stress management** is essential self-care
+**Sleep:**
+- 7-9 hours for most adults
+- Consistent sleep/wake schedule
+- Dark, cool sleeping environment
+- Limit screens before bed
+- Address sleep disorders professionally
+
+**Stress Management:**
+- Chronic stress affects all body systems
+- Find techniques that work for you
+- Regular practice more important than method
+- Social connection reduces stress
+- Professional help for severe stress
+
+### Supplements
+
+**Reality Check:**
+- Most people don't need extensive supplementation
+- Food first approach is generally best
+- Specific deficiencies may warrant supplementation
+- Quality varies widely in supplement industry
+- Consult healthcare provider for personalized advice
+
+**Common Considerations:**
+- Vitamin D (especially in low-sun climates)
+- B12 (for vegans and elderly)
+- Iron (if deficiency confirmed)
+- Omega-3 (if diet is low in fish)
+- Probiotics (for specific conditions)
+
+## 👩‍⚕️ Working with Healthcare
+
+### Effective Patient Strategies
+
+**Preparing for Appointments:**
+- List your questions in advance
+- Know your medications and doses
+- Track symptoms before visit
+- Bring relevant test results
+- Consider bringing a support person
+
+**During Appointments:**
+- Be honest about symptoms and behaviors
+- Ask questions until you understand
+- Request written instructions
+- Clarify next steps and follow-up
+- Know how to reach provider between visits
+
+**After Appointments:**
+- Follow through on recommendations
+- Take medications as prescribed
+- Report unexpected symptoms
+- Keep follow-up appointments
+- Maintain health records
+
+### When to Seek Care
+
+**Emergency Signs:**
+- Chest pain or difficulty breathing
+- Signs of stroke
+- Severe bleeding or injury
+- Loss of consciousness
+- Severe allergic reaction
+
+**Prompt Care:**
+- Fever with severe symptoms
+- Infections showing signs of spreading
+- Mental health crisis
+- Sudden changes in function
+- Injuries needing professional assessment
+
+**Routine Care:**
+- Annual preventive visits
+- Recommended screenings for age/risk
+- Chronic condition management
+- Vaccinations
+- Dental and vision care
+
+## 🌿 Lifestyle Medicine
+
+### Sleep Optimization
+
+Quality sleep affects nearly every aspect of health:
+
+**Sleep Hygiene Basics:**
+- Consistent schedule (even weekends)
+- Cool, dark, quiet environment
+- Comfortable mattress and pillows
+- No screens 1 hour before bed
+- Limit caffeine after noon
+
+**Addressing Sleep Issues:**
+- Keep sleep diary to identify patterns
+- Rule out medical conditions
+- Consider cognitive behavioral therapy for insomnia
+- Use sleep aids only under guidance
+- Address underlying stress or anxiety
+
+### Mental Health Integration
+
+**Mind-Body Connection:**
+- Mental health affects physical health (and vice versa)
+- Integrated approach is most effective
+- Stigma shouldn't prevent seeking help
+- Many effective treatments available
+- Early intervention improves outcomes
+
+**Daily Mental Wellness:**
+- Regular physical activity
+- Social connection
+- Stress management techniques
+- Adequate sleep
+- Meaningful activities and purpose
+
+### Social Connection
+
+Research consistently shows social relationships affect health:
+- Lower rates of chronic disease
+- Better mental health outcomes
+- Faster recovery from illness
+- Longer lifespan
+- Higher quality of life
+
+## 📋 Preventive Health
+
+### Screenings and Check-ups
+
+**General Recommendations:**
+- Annual physical examination
+- Blood pressure check regularly
+- Cholesterol screening periodically
+- Diabetes screening if at risk
+- Cancer screenings appropriate for age
+
+**Age-Specific Considerations:**
+- Discuss with provider what's appropriate for you
+- Family history affects recommendations
+- Balance benefits against risks
+- Stay current with vaccinations
+- Dental and vision exams
+
+### Building Healthy Habits
+
+**Behavior Change Science:**
+- Start small and build gradually
+- Focus on one change at a time
+- Create supportive environment
+- Build on existing routines
+- Expect setbacks and plan for them
+
+**Long-term Success:**
+- Identity-based habits stick better
+- Community support helps
+- Track progress for motivation
+- Adjust approach based on results
+- Celebrate wins along the way
 """)
                         
                         full_text = "".join(text_parts)
@@ -2671,9 +3300,7 @@ Self-research is valuable but has limits. Healthcare professionals have training
                             "images": [],
                             "og_image": "",
                             "domain": "healthline.com",
-                            "enriched": {
-                                "pubmed_reference": pubmed_articles[i] if i < len(pubmed_articles) else None
-                            }
+                            "enriched": {"pubmed_reference": pubmed_articles[i] if i < len(pubmed_articles) else None}
                         })
                     
                     if articles:
@@ -2704,7 +3331,6 @@ Self-research is valuable but has limits. Healthcare professionals have training
                         if article.get("summary"):
                             text_parts.append(f"{article['summary']}\n\n")
                         
-                        # 품종 정보 추가
                         if breeds and i < len(breeds):
                             breed = breeds[i]
                             text_parts.append(f"## 🐕 Featured Breed: {breed.get('name', '')}\n\n")
@@ -2713,27 +3339,202 @@ Self-research is valuable but has limits. Healthcare professionals have training
                             if breed.get("size"):
                                 text_parts.append(f"**Size:** {breed['size']}\n\n")
                         
+                        # ===== 확장된 내용 (2배) =====
                         text_parts.append("""
-## 🐾 Pet Care Essentials
 
-Every pet species has specific needs. Research thoroughly before adopting to ensure you can provide appropriate care for the animal's entire lifespan.
+## 🐾 Comprehensive Pet Care
 
-**Key responsibilities:**
-- Regular veterinary care including check-ups and vaccinations
-- Quality nutrition appropriate for species, age, and health conditions
-- Mental stimulation and appropriate outlets for natural behaviors
+### Before Getting a Pet
 
-## 🏠 Creating Good Environments
+Adding a pet to your life is a long-term commitment. Consider carefully:
 
-Enrichment prevents boredom and behavioral problems. Puzzle feeders, toys, and interactive play all help.
+**Lifestyle Assessment:**
+- How many hours are you away from home?
+- Do you travel frequently?
+- What's your living situation (space, yard, rental restrictions)?
+- Who will care for the pet if you can't?
+- Can you afford ongoing costs?
 
-## 💕 Building Bonds
+**Choosing the Right Pet:**
+- Research species and breed characteristics
+- Consider energy levels and exercise needs
+- Factor in lifespan (commitment length)
+- Account for grooming and maintenance
+- Match pet personality to your lifestyle
 
-Patience is key in developing relationships. Trust builds gradually through consistent, positive interactions. Let the animal set the pace.
+**Adoption vs. Purchase:**
+- Shelters have wonderful animals needing homes
+- Rescue organizations often have specific breeds
+- Reputable breeders prioritize health and temperament
+- Avoid pet stores sourcing from puppy mills
+- Consider adult animals (known personality)
 
-## 🏥 Health Awareness
+### Daily Care Essentials
 
-Know what's normal for your pet. Changes in behavior, appetite, or bathroom habits can signal health issues. Early intervention leads to better outcomes.
+**Nutrition:**
+- Choose quality food appropriate for species/life stage
+- Follow feeding guidelines (adjust for activity level)
+- Fresh water always available
+- Treats should be limited (10% of calories max)
+- Consult vet about special dietary needs
+
+**Exercise and Enrichment:**
+- Daily exercise appropriate to species
+- Mental stimulation prevents behavioral issues
+- Rotate toys to maintain interest
+- Interactive play strengthens bond
+- Outdoor time safely (leash, secure yard, supervision)
+
+**Grooming:**
+- Regular brushing (frequency varies by coat type)
+- Nail trimming as needed
+- Dental care (brushing, dental treats, professional cleanings)
+- Bathing when necessary (not too frequently for dogs)
+- Check ears, eyes, and skin regularly
+
+## 🏠 Creating the Right Environment
+
+### Home Setup
+
+**Safe Spaces:**
+- Pet-proof your home (toxins, small objects, electrical cords)
+- Provide comfortable resting areas
+- Secure dangerous spaces (cabinets, balconies)
+- Create designated pet areas
+- Consider baby gates for restricted access
+
+**Essential Supplies:**
+- Food and water bowls (appropriate size)
+- Comfortable bed or crate
+- Collar with ID tags
+- Leash and harness
+- Appropriate toys
+- Grooming tools
+- Carrier for transport
+
+### Enrichment Ideas
+
+**Mental Stimulation:**
+- Puzzle feeders make mealtime engaging
+- Training sessions challenge minds
+- New experiences (walks, car rides, visitors)
+- Rotation of toys and activities
+- Sniff walks for dogs (let them explore)
+
+**Physical Activity:**
+- Daily walks (duration based on breed/age)
+- Play sessions throughout day
+- Fetch, tug, chase games
+- Agility or sport training
+- Swimming for water-loving breeds
+
+## 💕 Building Strong Bonds
+
+### Understanding Pet Communication
+
+**Dog Body Language:**
+- Tail position and movement
+- Ear positioning
+- Facial expressions
+- Body posture
+- Vocalizations
+
+**Cat Communication:**
+- Tail signals
+- Ear positions
+- Eye contact and blinking
+- Vocalizations (meowing, purring, hissing)
+- Body posture
+
+### Training Foundations
+
+**Positive Reinforcement:**
+- Reward desired behaviors
+- Timing is crucial (reward immediately)
+- Use high-value treats for challenging tasks
+- Keep sessions short and fun
+- End on positive note
+
+**Basic Commands:**
+- Start with foundational commands
+- Build gradually to more complex behaviors
+- Consistency from all family members
+- Practice in various environments
+- Professional help when needed
+
+### Relationship Building
+
+**Quality Time:**
+- Daily dedicated attention
+- Learn what your pet enjoys
+- Respect their preferences and boundaries
+- Routine provides security
+- Patience during adjustment periods
+
+## 🏥 Health and Wellness
+
+### Preventive Care
+
+**Veterinary Visits:**
+- Annual wellness exams (more frequent for puppies/seniors)
+- Keep vaccinations current
+- Parasite prevention (fleas, ticks, heartworm)
+- Dental cleanings as recommended
+- Discuss any concerns or changes
+
+**Home Health Monitoring:**
+- Know what's normal for your pet
+- Regular weight checks
+- Monitor eating, drinking, elimination
+- Watch for behavior changes
+- Check skin, coat, eyes, ears
+
+### Common Health Concerns
+
+**Warning Signs:**
+- Loss of appetite or excessive thirst
+- Lethargy or behavior changes
+- Vomiting or diarrhea (persistent)
+- Difficulty breathing
+- Limping or mobility issues
+- Unusual lumps or bumps
+
+**Emergency Preparedness:**
+- Know your emergency vet location and hours
+- Keep pet first aid kit
+- Have carrier accessible
+- Important documents organized
+- Pet emergency contacts noted
+
+## 👨‍👩‍👧‍👦 Pets and Family
+
+### Children and Pets
+
+**Teaching Respect:**
+- Supervise all interactions with young children
+- Teach gentle handling
+- Recognize when pet needs space
+- Assign age-appropriate responsibilities
+- Model respectful behavior
+
+### Multi-Pet Households
+
+**Introduction Strategies:**
+- Slow, supervised introductions
+- Separate resources (food, water, litter boxes)
+- Ensure each pet has safe spaces
+- Monitor interactions during adjustment
+- Seek professional help for conflicts
+
+## 🌟 Senior Pet Care
+
+**Adjustments for Aging:**
+- More frequent vet visits
+- Comfortable, accessible resting spots
+- Adjusted exercise (shorter, gentler)
+- Possible diet changes
+- Extra patience and accommodation
+- Quality of life monitoring
 """)
                         
                         full_text = "".join(text_parts)
@@ -2746,9 +3547,7 @@ Know what's normal for your pet. Changes in behavior, appetite, or bathroom habi
                             "images": [],
                             "og_image": "",
                             "domain": "akc.org",
-                            "enriched": {
-                                "breeds": breeds[:3] if breeds else []
-                            }
+                            "enriched": {"breeds": breeds[:3] if breeds else []}
                         })
                     
                     if articles:
@@ -2780,7 +3579,6 @@ Know what's normal for your pet. Changes in behavior, appetite, or bathroom habi
                         if article.get("summary"):
                             text_parts.append(f"{article['summary']}\n\n")
                         
-                        # 시장 데이터 추가
                         if market and i == 0:
                             text_parts.append("## 📊 Market Overview\n\n")
                             if market.get("sp500"):
@@ -2791,28 +3589,212 @@ Know what's normal for your pet. Changes in behavior, appetite, or bathroom habi
                             text_parts.append("\n## ₿ Crypto Prices\n\n")
                             for c in crypto[:3]:
                                 emoji = "📈" if c.get("change_24h", 0) > 0 else "📉"
-                                text_parts.append(f"- **{c['symbol'].upper()}:** ${c['price_usd']:,.2f} {emoji} {c.get('change_24h', 0):.1f}%\n")
+                                text_parts.append(f"- **{c['symbol'].upper()}:** ${c['price_usd']:,.2f} {emoji}\n")
                         
+                        # ===== 확장된 내용 (2배) =====
                         text_parts.append("""
-## 📈 Market Analysis
 
-Economic indicators provide insight into market direction. Key metrics include GDP growth, unemployment, inflation, and consumer sentiment.
+## 📈 Understanding Markets
 
-Central bank policy significantly impacts markets - interest rate decisions and forward guidance influence asset prices.
+### Economic Indicators
+
+Key metrics that inform market direction:
+
+**Leading Indicators:**
+- Stock market performance
+- Building permits
+- Consumer confidence
+- Manufacturing orders
+- Yield curve shape
+
+**Lagging Indicators:**
+- Unemployment rate
+- Consumer price index (CPI)
+- GDP growth
+- Corporate profits
+- Interest rates
+
+**Coincident Indicators:**
+- Industrial production
+- Personal income
+- Retail sales
+- Employment levels
+
+### Market Dynamics
+
+**Bull Markets:**
+- Rising prices and optimism
+- Can last years
+- FOMO (fear of missing out) common
+- Valuations often stretch
+- Corrections are normal within
+
+**Bear Markets:**
+- 20%+ decline from peak
+- Pessimism dominates
+- Value opportunities emerge
+- Test investor discipline
+- Eventually end and recover
 
 ## 💰 Investment Strategy
 
-- **Diversification** remains the only free lunch in investing
-- **Time horizon** shapes strategy - long-term investors can weather volatility
-- **Costs matter** enormously over time - minimize friction costs
+### Fundamental Principles
 
-## 🎓 Expert Perspectives
+**Diversification:**
+The only "free lunch" in investing:
+- Spread risk across asset classes
+- Geographic diversification
+- Sector diversification
+- Time diversification (regular investing)
+- Rebalance periodically
 
-Economists often disagree, which is informative. Understanding different schools of thought helps you interpret analysis and form your own views.
+**Time in Market:**
+- Time beats timing
+- Compounding requires patience
+- Missing best days hurts returns significantly
+- Long-term focus reduces stress
+- Volatility is normal, not emergency
 
-## 🌍 Global Considerations
+**Cost Consciousness:**
+- Expense ratios compound negatively
+- Trading costs add up
+- Tax efficiency matters
+- Low-cost index funds as core
+- Every saved fee compounds in your favor
 
-International diversification exposes you to different economic cycles. Currency movements add another layer of return and risk.
+### Portfolio Construction
+
+**Asset Allocation:**
+- Stocks for growth
+- Bonds for stability and income
+- Cash for safety and opportunities
+- Real estate for diversification
+- Alternatives for specific needs
+
+**Age-Based Guidelines:**
+- Younger: Higher equity allocation
+- Middle: Gradual shift toward bonds
+- Retirement: Income and preservation focus
+- Personal factors matter more than rules
+- Regular review and adjustment
+
+### Risk Management
+
+**Understanding Risk:**
+- Volatility isn't the same as risk
+- Permanent loss is true risk
+- Concentration magnifies outcomes
+- Leverage amplifies everything
+- Emotional reactions cause damage
+
+**Mitigation Strategies:**
+- Position sizing limits downside
+- Stop-losses can help (or hurt)
+- Emergency fund prevents forced selling
+- Insurance for catastrophic risks
+- Know yourself—risk tolerance is personal
+
+## 🎓 Financial Literacy
+
+### Personal Finance Foundations
+
+**Budgeting:**
+- Track income and expenses
+- Prioritize saving and investing
+- Automate good behavior
+- Regular review and adjustment
+- Emergency fund (3-6 months expenses)
+
+**Debt Management:**
+- High-interest debt first
+- Mortgage debt often acceptable
+- Student loans depend on terms
+- Avoid consumer debt spiraling
+- Debt payoff vs. investing trade-offs
+
+**Retirement Planning:**
+- Start early (compounding is powerful)
+- Maximize tax-advantaged accounts
+- Understand Social Security
+- Plan for healthcare costs
+- Consider multiple income sources
+
+### Tax Efficiency
+
+**Strategies:**
+- Tax-advantaged accounts (401k, IRA)
+- Tax-loss harvesting
+- Asset location optimization
+- Long-term capital gains rates
+- Charitable giving strategies
+
+## 🌍 Global Perspective
+
+### International Markets
+
+**Diversification Benefits:**
+- Different economic cycles
+- Currency diversification
+- Growth opportunities
+- Reduced home country bias
+- True global portfolio
+
+**Considerations:**
+- Currency risk
+- Political/regulatory risk
+- Information asymmetry
+- Transaction costs
+- Tax complexity
+
+### Macroeconomic Factors
+
+**Interest Rates:**
+- Central bank policy drives rates
+- Affects borrowing costs and asset values
+- Inverse relationship with bond prices
+- Currency impacts
+- Forward guidance matters
+
+**Inflation:**
+- Erodes purchasing power
+- Affects different assets differently
+- Real returns matter, not nominal
+- Inflation hedges (TIPS, commodities, real estate)
+- Central bank target typically around 2%
+
+## 📊 Analysis Skills
+
+### Fundamental Analysis
+
+**Company Evaluation:**
+- Revenue and earnings growth
+- Profit margins
+- Balance sheet strength
+- Cash flow generation
+- Competitive position
+
+**Valuation Metrics:**
+- Price-to-earnings (P/E)
+- Price-to-book (P/B)
+- Enterprise value/EBITDA
+- Dividend yield
+- Free cash flow yield
+
+### Behavioral Finance
+
+**Common Biases:**
+- Loss aversion (losses hurt more than gains feel good)
+- Recency bias (overweighting recent events)
+- Confirmation bias (seeking agreeing information)
+- Herding (following crowd)
+- Overconfidence
+
+**Mitigation:**
+- Awareness of biases
+- Written investment plans
+- Systematic approaches
+- Devil's advocate thinking
+- Long-term perspective maintenance
 """)
                         
                         full_text = "".join(text_parts)
@@ -2825,10 +3807,7 @@ International diversification exposes you to different economic cycles. Currency
                             "images": [],
                             "og_image": "",
                             "domain": "reuters.com",
-                            "enriched": {
-                                "market_data": market,
-                                "crypto_prices": crypto,
-                            }
+                            "enriched": {"market_data": market, "crypto_prices": crypto}
                         })
                     
                     if articles:
@@ -2837,7 +3816,7 @@ International diversification exposes you to different economic cycles. Currency
                         return articles, []
         except Exception as e:
             logger.warning(f"Economy sources failed: {e}")
-
+            
     # ===== 14. Fashion =====
     if "fashion" in topic_key or "style" in topic_key:
         logger.info(f"[{topic}] Trying Fashion sources...")
@@ -2857,7 +3836,6 @@ International diversification exposes you to different economic cycles. Currency
                         if article.get("summary"):
                             text_parts.append(f"{article['summary']}\n\n")
                         
-                        # 패션 정보 추출
                         fashion_info = client.extract_fashion_info(article.get("summary", "") + article.get("title", ""))
                         
                         if fashion_info.get("brands"):
@@ -2867,27 +3845,182 @@ International diversification exposes you to different economic cycles. Currency
                         if fashion_info.get("colors"):
                             text_parts.append(f"**Colors:** {', '.join(fashion_info['colors'][:5])}\n")
                         
+                        # ===== 확장된 내용 (2배) =====
                         text_parts.append("""
-## 👗 Styling Deep Dive
 
-Fashion is about personal expression. The key to great style is understanding what works for your body type, lifestyle, and personality.
+## 👗 Personal Style Development
 
-**Key principles:**
-- Proportion is everything - balance fitted pieces with looser ones
-- Color coordination elevates any outfit
-- Invest in quality basics and build from there
+### Finding Your Style
 
-## 🧵 Fabric & Material Guide
+Fashion is about personal expression. The key to great style is understanding what works for you:
 
-Understanding fabrics helps you make better purchasing decisions. Natural fibers like cotton, wool, and silk often last longer than synthetics.
+**Self-Assessment:**
+- What makes you feel confident?
+- What garments do you reach for most?
+- What compliments do you receive?
+- What's your lifestyle like?
+- What inspires you visually?
 
-## 🏷️ Brand Heritage
+**Style Archetypes:**
+- Classic: Timeless, polished, refined
+- Minimalist: Clean lines, neutral palette
+- Romantic: Soft, feminine, detailed
+- Edgy: Bold, unconventional, statement-making
+- Bohemian: Relaxed, artistic, eclectic
+- Sporty: Active, comfortable, functional
 
-Fashion houses have rich histories that influence their design philosophy. Understanding a brand's heritage helps you find pieces that resonate with your style.
+Most people blend multiple archetypes. Your style can evolve.
 
-## 📅 Seasonal Transitions
+### Building a Wardrobe
 
-Transitional dressing is an art. Key pieces like light jackets and layerable items help you navigate changing weather with style.
+**Foundation Pieces:**
+- Well-fitted jeans in flattering wash
+- Quality white and black tees
+- Versatile blazer
+- Classic trench or coat
+- Little black dress
+- Comfortable yet stylish shoes
+
+**Investment vs. Trend:**
+- Invest in: Basics, outerwear, shoes, bags
+- Trend in: Statement pieces, accessories, seasonal items
+- Quality over quantity
+- Cost per wear calculation
+- Versatility matters
+
+## 🧵 Understanding Quality
+
+### Fabric Knowledge
+
+**Natural Fibers:**
+- Cotton: Breathable, versatile, wrinkles
+- Wool: Warm, resilient, drapes well
+- Silk: Luxurious, delicate, temperature-regulating
+- Linen: Breathable, relaxed, wrinkles easily
+- Cashmere: Soft, warm, lightweight
+
+**Synthetic Fibers:**
+- Polyester: Durable, wrinkle-resistant, less breathable
+- Nylon: Strong, lightweight, quick-drying
+- Spandex: Stretch, shape retention
+- Rayon/Viscose: Drapes like silk, affordable
+
+**Quality Indicators:**
+- Even stitching and seams
+- Pattern matching at seams
+- Quality buttons and zippers
+- Fabric weight and drape
+- Finished interior seams
+
+### Fit Fundamentals
+
+**General Principles:**
+- Shoulders should hit at shoulder bone
+- Proportions matter more than size
+- Tailoring transforms fit
+- Clothes should move with you
+- Comfort enables confidence
+
+**Common Fit Issues:**
+- Too tight (pulling, stretching)
+- Too loose (drowning, sloppy)
+- Wrong length (awkward proportions)
+- Poor shoulder fit (everything hangs wrong)
+- Ignoring body shape
+
+## 🏷️ Navigating Fashion
+
+### Trend Interpretation
+
+**Incorporating Trends:**
+- Adapt trends to your style
+- Accessories are low-risk trend entry
+- Quality trend pieces can last beyond cycle
+- Ignore trends that don't suit you
+- Personal style trumps trends
+
+**Trend Cycles:**
+- Fast fashion accelerates cycles
+- Classic pieces transcend trends
+- Vintage often becomes trendy again
+- Sustainable approach: Buy what you'll wear long-term
+
+### Shopping Strategy
+
+**Before You Buy:**
+- Does it fit well?
+- Does it suit your coloring?
+- Does it coordinate with existing wardrobe?
+- Will you wear it at least 30 times?
+- Is it appropriate quality for price?
+
+**Building Intentionally:**
+- Curated wardrobe beats stuffed closet
+- Capsule wardrobe approach
+- Regular closet editing
+- One in, one out policy
+- Quality over quantity
+
+## 📅 Seasonal Dressing
+
+### Transitional Style
+
+**Layering Mastery:**
+- Light layers for temperature changes
+- Removable pieces for versatility
+- Consider indoor vs. outdoor temps
+- Accessories adjust warmth
+- Versatile pieces work harder
+
+**Key Transitional Pieces:**
+- Light jackets and cardigans
+- Scarves and wraps
+- Ankle boots
+- Midi-weight fabrics
+- Versatile colors
+
+### Seasonal Refresh
+
+**Wardrobe Review:**
+- Pre-season wardrobe assessment
+- Identify gaps before shopping
+- Care for off-season storage
+- Repair and maintain pieces
+- Edit what you no longer wear
+
+## 🌍 Sustainable Fashion
+
+### Conscious Consumption
+
+**Sustainable Approaches:**
+- Buy less, choose well
+- Quality over quantity
+- Secondhand and vintage
+- Sustainable and ethical brands
+- Repair and care for items
+
+**Environmental Impact:**
+- Fashion industry pollution significant
+- Textile waste growing problem
+- Water usage in production
+- Transportation footprint
+- Microplastic shedding
+
+### Care and Longevity
+
+**Extending Garment Life:**
+- Follow care labels
+- Wash less frequently when possible
+- Air dry when appropriate
+- Store properly (hangers, folding, covers)
+- Address repairs promptly
+
+**Wardrobe Maintenance:**
+- Regular cleaning and organizing
+- Seasonal rotation
+- Proper storage solutions
+- Know a good tailor
+- DIY repair skills
 """)
                         
                         full_text = "".join(text_parts)
@@ -2929,7 +4062,6 @@ Transitional dressing is an art. Key pieces like light jackets and layerable ite
                         if article.get("summary"):
                             text_parts.append(f"{article['summary']}\n\n")
                         
-                        # 연령 정보 추출
                         age_info = client.extract_age_info(article.get("summary", "") + article.get("title", ""))
                         
                         if age_info.get("age_mentioned"):
@@ -2937,29 +4069,234 @@ Transitional dressing is an art. Key pieces like light jackets and layerable ite
                         if age_info.get("developmental_stage"):
                             text_parts.append(f"**Stage:** {age_info['developmental_stage']}\n")
                         
+                        # ===== 확장된 내용 (2배) =====
                         text_parts.append("""
-## 👶 Developmental Understanding
 
-Children develop at different rates. Milestones are guidelines, not deadlines. Consult professionals if you have concerns, but avoid unnecessary comparison anxiety.
+## 👶 Understanding Child Development
 
-**Key principles:**
-- Play is learning - what looks like "just playing" is crucial developmental work
-- Consistency provides security - children thrive with predictable routines
-- Different children learn differently
+### Developmental Milestones
+
+Children develop at different rates. Milestones are guidelines, not deadlines:
+
+**Physical Development:**
+- Gross motor (crawling, walking, running)
+- Fine motor (grasping, drawing, writing)
+- Coordination improvements over time
+- Individual variation is normal
+- Consult pediatrician with concerns
+
+**Cognitive Development:**
+- Language acquisition
+- Problem-solving abilities
+- Memory development
+- Attention span growth
+- Logical thinking emergence
+
+**Social-Emotional Development:**
+- Attachment and bonding
+- Emotional regulation
+- Social skills
+- Empathy development
+- Identity formation
+
+### Supporting Development
+
+**Environment:**
+- Safe spaces for exploration
+- Age-appropriate toys and materials
+- Stimulation without overwhelm
+- Routine provides security
+- Balance structure and flexibility
+
+**Interaction:**
+- Responsive caregiving
+- Talking, reading, singing
+- Play as learning
+- Following child's lead
+- Patience with practice
 
 ## 📚 Educational Approaches
 
-Learning happens everywhere, not just in formal settings. Everyday activities offer rich learning opportunities.
+### Learning Through Play
 
-## 💪 Practical Strategies
+Play is the work of childhood:
 
-- Self-care enables better parenting
-- Ask for help - parenting isn't meant to be done in isolation
-- Good enough is good enough - perfectionism creates stress for everyone
+**Types of Play:**
+- Physical play: Develops motor skills
+- Constructive play: Building, creating
+- Pretend play: Imagination and social skills
+- Games with rules: Cooperation and competition
+- Sensory play: Exploration and processing
 
-## ❤️ Connection Focus
+**Supporting Play:**
+- Provide variety of materials
+- Allow unstructured time
+- Join in when invited
+- Avoid over-scheduling
+- Value process over product
 
-Quality of attention matters more than quantity of time. Fully present moments create stronger bonds than distracted hours.
+### Early Learning
+
+**Literacy Foundations:**
+- Read aloud daily from infancy
+- Talk about everything
+- Point out letters and words
+- Make reading enjoyable
+- Model reading for pleasure
+
+**Numeracy Foundations:**
+- Count throughout daily life
+- Patterns and shapes
+- Measuring and comparing
+- Math in play and routines
+- Positive math attitudes
+
+**Screen Time:**
+- Quality over quantity
+- Co-view and discuss
+- Age-appropriate content
+- Balance with other activities
+- Model healthy habits
+
+## 💪 Practical Parenting Strategies
+
+### Discipline and Guidance
+
+**Positive Discipline:**
+- Focus on teaching, not punishment
+- Natural and logical consequences
+- Connection before correction
+- Clear expectations
+- Consistency with flexibility
+
+**Managing Behavior:**
+- Understand the need behind behavior
+- Prevent problems when possible
+- Stay calm (easier said than done)
+- Problem-solve together
+- Repair after conflicts
+
+**Communication:**
+- Active listening
+- Validate feelings
+- Age-appropriate explanations
+- Open-ended questions
+- Family meetings for discussion
+
+### Building Resilience
+
+**Teaching Coping:**
+- Name and validate emotions
+- Model emotional regulation
+- Problem-solving skills
+- Growth mindset language
+- Celebrating effort and persistence
+
+**Fostering Independence:**
+- Age-appropriate responsibilities
+- Allow safe struggles
+- Resist rescuing too quickly
+- Celebrate attempts
+- Gradually release control
+
+## ❤️ Connection and Relationships
+
+### Quality Time
+
+**Being Present:**
+- Full attention matters
+- Put away devices
+- Follow their interests
+- Special time rituals
+- Everyday moments count
+
+**Building Bonds:**
+- Physical affection appropriate to age
+- Verbal affirmations
+- Active listening
+- Shared activities
+- Family traditions
+
+### Sibling Relationships
+
+**Supporting Siblings:**
+- Avoid comparisons
+- Individual time with each
+- Let them work things out (safely)
+- Teach conflict resolution
+- Celebrate their relationship
+
+## 🏠 Family Well-being
+
+### Self-Care for Parents
+
+You can't pour from an empty cup:
+
+**Prioritizing Yourself:**
+- Sleep when possible
+- Ask for and accept help
+- Maintain adult identity
+- Exercise and nutrition
+- Mental health matters
+
+**Managing Stress:**
+- Realistic expectations
+- Imperfection is okay
+- Connect with other parents
+- Professional support when needed
+- Perspective maintenance
+
+### Partnership Care
+
+**Maintaining Relationship:**
+- Date nights when possible
+- Division of labor discussions
+- United parenting front
+- Communication priority
+- Relationship modeling for children
+
+### Support Networks
+
+**Building Community:**
+- Family involvement
+- Parent friends
+- Childcare providers
+- Pediatrician relationship
+- School connections
+
+## 📋 Practical Matters
+
+### Health and Safety
+
+**Well-Child Care:**
+- Regular pediatric visits
+- Vaccination schedule
+- Developmental screenings
+- Dental care
+- Vision and hearing checks
+
+**Home Safety:**
+- Childproofing as needed
+- Supervision appropriate to age
+- Teaching safety rules
+- Emergency preparedness
+- First aid knowledge
+
+### Organization
+
+**Routines:**
+- Morning routines
+- Bedtime routines
+- Meal routines
+- Homework routines
+- Flexibility within structure
+
+**Logistics:**
+- Calendar management
+- Paperwork systems
+- Meal planning
+- Activity scheduling
+- Financial planning
 """)
                         
                         full_text = "".join(text_parts)
@@ -2981,7 +4318,7 @@ Quality of attention matters more than quantity of time. Fully present moments c
                         return articles, []
         except Exception as e:
             logger.warning(f"Parenting sources failed: {e}")
-
+            
     # ===== 16. Coffee =====
     if "coffee" in topic_key or "cafe" in topic_key or "k-cafe" in topic_key:
         logger.info(f"[{topic}] Trying Coffee sources...")
