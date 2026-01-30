@@ -393,33 +393,46 @@ class KlingClient(BaseVideoClient):
             act_prompt = build_act_prompt(act_desc, act_focus, name, visual, style)
             
             log(f"[KLING] {act_name}...")
-            try:
-                r = requests.post(f"{self.base_url}/videos/text2video",
-                    headers=headers,
-                    json={
-                        "model": "kling-v1-5",
-                        "prompt": act_prompt,
-                        "duration": "10",  # 10초
-                        "aspect_ratio": "9:16",
-                        "mode": "pro"  # 고퀄리티
-                    },
-                    timeout=60)
-                
-                if r.status_code == 200:
-                    task_id = r.json().get("data", {}).get("task_id")
-                    if task_id and self._wait(task_id, clip_path, headers):
-                        clips.append(clip_path)
-                        log(f"[KLING] {act_name} ✓")
-                else:
-                    log(f"[KLING] {act_name}: {r.status_code} - {r.text[:60]}")
-            except Exception as e:
-                log(f"[KLING] {act_name} error: {str(e)[:50]}")
+            
+            # 여러 설정 시도
+            configs = [
+                {"model": "kling-v1-6", "duration": "10", "mode": "pro"},
+                {"model": "kling-v1-5", "duration": "10", "mode": "pro"},
+                {"model": "kling-v1", "duration": "10", "mode": "std"},
+            ]
+            
+            success = False
+            for cfg in configs:
+                try:
+                    r = requests.post(f"{self.base_url}/videos/text2video",
+                        headers=headers,
+                        json={
+                            "prompt": act_prompt,
+                            "aspect_ratio": "9:16",
+                            **cfg
+                        },
+                        timeout=60)
+                    
+                    if r.status_code == 200:
+                        task_id = r.json().get("data", {}).get("task_id")
+                        if task_id and self._wait(task_id, clip_path, headers):
+                            clips.append(clip_path)
+                            log(f"[KLING] {act_name} ✓ ({cfg['model']})")
+                            success = True
+                            break
+                    else:
+                        log(f"[KLING] {cfg['model']}: {r.status_code} - {r.text[:50]}")
+                except Exception as e:
+                    log(f"[KLING] {cfg['model']}: {str(e)[:40]}")
+            
+            if not success and clips:
+                log(f"[KLING] {act_name} failed, using {len(clips)} clips")
         
         return concat_clips(clips, out, "KLING")
 
     def _wait(self, task_id: str, out: str, headers: dict) -> bool:
         start = time.time()
-        while time.time() - start < 900:  # 15분 대기
+        while time.time() - start < 900:
             try:
                 r = requests.get(f"{self.base_url}/videos/text2video/{task_id}",
                     headers=headers, timeout=30)
@@ -431,7 +444,7 @@ class KlingClient(BaseVideoClient):
                         if videos:
                             return download_video(videos[0].get("url"), out, "KLING")
                     elif status == "failed":
-                        log(f"[KLING] Task failed: {data.get('task_status_msg', '')}")
+                        log(f"[KLING] Failed: {data.get('task_status_msg', '')[:50]}")
                         return False
             except: pass
             time.sleep(15)
@@ -439,7 +452,7 @@ class KlingClient(BaseVideoClient):
 
 
 class RunwayClient(BaseVideoClient):
-    """Runway - 모델명 수정"""
+    """Runway - 10초"""
     name = "RUNWAY"
     
     def __init__(self):
@@ -465,7 +478,6 @@ class RunwayClient(BaseVideoClient):
             
             log(f"[RUNWAY] {act_name}...")
             
-            # 여러 모델 시도
             models = ["gen4_turbo", "gen3a_turbo", "gen3"]
             success = False
             
@@ -476,7 +488,7 @@ class RunwayClient(BaseVideoClient):
                         json={
                             "model": model,
                             "promptText": act_prompt,
-                            "duration": 10,
+                            "duration": 10,  # 10초
                             "ratio": "9:16",
                             "watermark": False
                         },
@@ -489,17 +501,17 @@ class RunwayClient(BaseVideoClient):
                             log(f"[RUNWAY] {act_name} ✓ ({model})")
                             success = True
                             break
-                    elif r.status_code == 403 and "not available" in r.text:
-                        log(f"[RUNWAY] {model} not available, trying next...")
+                    elif "not available" in r.text.lower():
+                        log(f"[RUNWAY] {model} not available")
                         continue
                     else:
                         log(f"[RUNWAY] {model}: {r.status_code}")
                         break
                 except Exception as e:
-                    log(f"[RUNWAY] {model} error: {str(e)[:40]}")
+                    log(f"[RUNWAY] {model}: {str(e)[:40]}")
             
-            if not success and not clips:
-                return False
+            if not success and clips:
+                log(f"[RUNWAY] {act_name} failed, using {len(clips)} clips")
         
         return concat_clips(clips, out, "RUNWAY")
 
@@ -545,7 +557,7 @@ class PolloClient(BaseVideoClient):
             try:
                 r = requests.post(f"{self.base_url}/generation/pollo/pollo-v2-0",
                     headers={"x-api-key": self.key, "Content-Type": "application/json"},
-                    json={"input": {"prompt": act_prompt, "length": 10, "resolution": "1080p"}},  # 10초, 1080p
+                    json={"input": {"prompt": act_prompt, "length": 10, "resolution": "1080p"}},  # 10초
                     timeout=60)
                 
                 if r.status_code == 200:
@@ -553,12 +565,13 @@ class PolloClient(BaseVideoClient):
                     if task_id and self._wait(task_id, clip_path):
                         clips.append(clip_path)
                         log(f"[POLLO] {act_name} ✓")
+                elif r.status_code == 403:
+                    log(f"[POLLO] No credits!")
+                    return concat_clips(clips, out, "POLLO") if clips else False
                 else:
-                    log(f"[POLLO] {r.status_code}: {r.text[:60]}")
-                    if r.status_code == 403:
-                        break
+                    log(f"[POLLO] {r.status_code}: {r.text[:50]}")
             except Exception as e:
-                log(f"[POLLO] {act_name} error: {str(e)[:50]}")
+                log(f"[POLLO] {act_name}: {str(e)[:40]}")
         
         return concat_clips(clips, out, "POLLO")
 
@@ -583,7 +596,7 @@ class PolloClient(BaseVideoClient):
 
 
 class LumaClient(BaseVideoClient):
-    """Luma AI - duration 수정"""
+    """Luma AI - 10초"""
     name = "LUMA"
     
     def __init__(self):
@@ -603,11 +616,10 @@ class LumaClient(BaseVideoClient):
             
             log(f"[LUMA] {act_name}...")
             
-            # 여러 모델/설정 시도
+            # 여러 모델 시도 (duration 없이)
             configs = [
                 {"model": "ray-2", "aspect_ratio": "9:16"},
                 {"model": "ray-flash-2", "aspect_ratio": "9:16"},
-                {"model": "ray2", "aspect_ratio": "9:16"},
             ]
             
             success = False
@@ -615,29 +627,26 @@ class LumaClient(BaseVideoClient):
                 try:
                     r = requests.post(f"{self.url}/generations",
                         headers={"Authorization": f"Bearer {self.key}", "Content-Type": "application/json"},
-                        json={
-                            "prompt": act_prompt,
-                            **cfg
-                        },
+                        json={"prompt": act_prompt, **cfg},
                         timeout=60)
                     
                     if r.status_code in [200, 201]:
                         gid = r.json().get("id")
                         if gid and self._wait(gid, clip_path):
                             clips.append(clip_path)
-                            log(f"[LUMA] {act_name} ✓")
+                            log(f"[LUMA] {act_name} ✓ ({cfg['model']})")
                             success = True
                             break
                     elif "credit" in r.text.lower():
-                        log("[LUMA] Credits exhausted!")
+                        log("[LUMA] No credits!")
                         return concat_clips(clips, out, "LUMA") if clips else False
                     else:
-                        log(f"[LUMA] {cfg['model']}: {r.status_code} - {r.text[:50]}")
+                        log(f"[LUMA] {cfg['model']}: {r.status_code}")
                 except Exception as e:
                     log(f"[LUMA] {cfg['model']}: {str(e)[:40]}")
             
-            if not success and not clips:
-                return False
+            if not success and clips:
+                log(f"[LUMA] {act_name} failed, using {len(clips)} clips")
         
         return concat_clips(clips, out, "LUMA")
 
@@ -662,7 +671,7 @@ class LumaClient(BaseVideoClient):
 
 
 class FalClient(BaseVideoClient):
-    """Fal.ai - 빠르고 안정적"""
+    """Fal.ai - 10초"""
     name = "FAL"
     
     def __init__(self):
@@ -686,44 +695,49 @@ class FalClient(BaseVideoClient):
                 
                 log(f"[FAL] {act_name}...")
                 
-                try:
-                    # MiniMax on Fal
-                    result = fal_client.subscribe(
-                        "fal-ai/minimax-video",
-                        arguments={"prompt": act_prompt},
-                        with_logs=False
-                    )
-                    
-                    if result and result.get("video", {}).get("url"):
-                        url = result["video"]["url"]
-                        if download_video(url, clip_path, "FAL"):
+                # 여러 모델 시도
+                models = [
+                    ("fal-ai/kling-video/v1.6/pro/text-to-video", {"prompt": act_prompt, "duration": "10", "aspect_ratio": "9:16"}),
+                    ("fal-ai/kling-video/v1.5/pro/text-to-video", {"prompt": act_prompt, "duration": "10", "aspect_ratio": "9:16"}),
+                    ("fal-ai/minimax-video", {"prompt": act_prompt}),
+                    ("fal-ai/hunyuan-video", {"prompt": act_prompt}),
+                ]
+                
+                success = False
+                for model, params in models:
+                    try:
+                        log(f"[FAL] Trying {model.split('/')[-1]}...")
+                        result = fal_client.subscribe(model, arguments=params, with_logs=False)
+                        
+                        url = None
+                        if result:
+                            if isinstance(result, dict):
+                                url = result.get("video", {}).get("url") or result.get("video_url")
+                            elif hasattr(result, 'video'):
+                                url = result.video.url if hasattr(result.video, 'url') else result.video.get("url")
+                        
+                        if url and download_video(url, clip_path, "FAL"):
                             clips.append(clip_path)
                             log(f"[FAL] {act_name} ✓")
-                except Exception as e:
-                    log(f"[FAL] {act_name}: {str(e)[:50]}")
-                    
-                    # Fallback: Kling on Fal
-                    try:
-                        result = fal_client.subscribe(
-                            "fal-ai/kling-video/v1.5/pro/text-to-video",
-                            arguments={"prompt": act_prompt, "duration": "10", "aspect_ratio": "9:16"},
-                            with_logs=False
-                        )
-                        if result and result.get("video", {}).get("url"):
-                            if download_video(result["video"]["url"], clip_path, "FAL"):
-                                clips.append(clip_path)
-                                log(f"[FAL] {act_name} ✓ (Kling)")
-                    except Exception as e2:
-                        log(f"[FAL] {act_name} Kling: {str(e2)[:40]}")
+                            success = True
+                            break
+                    except Exception as e:
+                        err = str(e)
+                        if "credit" in err.lower() or "402" in err:
+                            log("[FAL] No credits!")
+                            return concat_clips(clips, out, "FAL") if clips else False
+                        log(f"[FAL] {model.split('/')[-1]}: {err[:40]}")
+                
+                if not success and clips:
+                    log(f"[FAL] {act_name} failed, using {len(clips)} clips")
             
             return concat_clips(clips, out, "FAL")
         except ImportError:
             log("[FAL] SDK not installed!")
         return False
 
-
 class ReplicateClient(BaseVideoClient):
-    """Replicate - 레이트리밋 대응"""
+    """Replicate - 10초 영상"""
     name = "REPLICATE"
     
     def __init__(self):
@@ -739,7 +753,7 @@ class ReplicateClient(BaseVideoClient):
             os.environ["REPLICATE_API_TOKEN"] = self.token
             
             clips = []
-            retry_delay = 5  # 레이트리밋 대응
+            retry_delay = 5
             
             for act_name, act_desc, act_focus, name, visual, style in self.get_acts(product):
                 clip_path = f"/tmp/rep_{len(clips)}.mp4"
@@ -747,19 +761,19 @@ class ReplicateClient(BaseVideoClient):
                 
                 log(f"[REPLICATE] {act_name}...")
                 
-                # 여러 모델 시도
+                # 긴 영상 지원 모델 우선
                 models = [
-                    "minimax/video-01",
-                    "tencent/hunyuan-video",
-                    "wavespeed/wan-2.1-t2v-480p",
+                    ("wavespeed/wan-2.1-t2v-480p", {"prompt": act_prompt, "num_frames": 81}),  # ~10초
+                    ("tencent/hunyuan-video", {"prompt": act_prompt, "video_length": 129}),  # ~10초
+                    ("minimax/video-01", {"prompt": act_prompt, "prompt_optimizer": True}),  # 5초
                 ]
                 
                 success = False
-                for model in models:
-                    for attempt in range(3):
+                for model, params in models:
+                    for attempt in range(2):
                         try:
-                            output = replicate.run(model,
-                                input={"prompt": act_prompt, "prompt_optimizer": True})
+                            log(f"[REPLICATE] Trying {model.split('/')[1]}...")
+                            output = replicate.run(model, input=params)
                             
                             if hasattr(output, 'read'):
                                 if save_video_direct(output.read(), clip_path, "REPLICATE"):
@@ -773,25 +787,33 @@ class ReplicateClient(BaseVideoClient):
                                     log(f"[REPLICATE] {act_name} ✓")
                                     success = True
                                     break
+                            elif isinstance(output, list) and output:
+                                url = output[0] if isinstance(output[0], str) else output[0].get("url", "")
+                                if url and download_video(url, clip_path, "REPLICATE"):
+                                    clips.append(clip_path)
+                                    log(f"[REPLICATE] {act_name} ✓")
+                                    success = True
+                                    break
                         except Exception as e:
                             err = str(e)
                             if "429" in err:
                                 log(f"[REPLICATE] Rate limit, waiting {retry_delay}s...")
                                 time.sleep(retry_delay)
-                                retry_delay *= 2
+                                retry_delay = min(retry_delay * 2, 60)
                                 continue
-                            elif "402" in err:
+                            elif "402" in err or "payment" in err.lower():
                                 log("[REPLICATE] No credits!")
                                 return concat_clips(clips, out, "REPLICATE") if clips else False
                             else:
-                                log(f"[REPLICATE] {model}: {err[:40]}")
+                                log(f"[REPLICATE] {model.split('/')[1]}: {err[:40]}")
                                 break
                     
                     if success:
                         break
                 
-                if not success:
-                    log(f"[REPLICATE] {act_name} all models failed")
+                # 클립 1개라도 있으면 계속
+                if not success and clips:
+                    log(f"[REPLICATE] {act_name} failed, using {len(clips)} clips")
             
             return concat_clips(clips, out, "REPLICATE")
         except ImportError:
@@ -799,7 +821,7 @@ class ReplicateClient(BaseVideoClient):
         return False
 
 class HuggingFaceClient(BaseVideoClient):
-    """HuggingFace - 단일 영상"""
+    """HuggingFace - 단일 영상 (긴 영상 어려움)"""
     name = "HF"
     
     def __init__(self):
@@ -815,22 +837,28 @@ class HuggingFaceClient(BaseVideoClient):
         story = get_story_template(topic)
         name = product.get("product_name", "product") if product else "product"
         
-        full_prompt = f"Cinematic product commercial: {name}. {story['act2']}. {story['style']}. NO TEXT."
+        # 전체 스토리를 하나의 프롬프트로
+        full_prompt = f"Cinematic product commercial for {name}. Scene 1: {story['act1'][:50]}. Scene 2: {story['act2'][:50]}. Scene 3: {story['act3'][:50]}. Style: {story['style']}. NO TEXT."
         
         models = ["ali-vilab/text-to-video-ms-1.7b", "cerspense/zeroscope_v2_576w"]
         headers = {"Authorization": f"Bearer {self.token}"}
         
         for model in models:
             try:
-                log(f"[HF] {model}...")
+                log(f"[HF] {model.split('/')[1]}...")
                 r = requests.post(f"https://api-inference.huggingface.co/models/{model}",
-                    headers=headers, json={"inputs": full_prompt[:200]}, timeout=300)
+                    headers=headers, json={"inputs": full_prompt[:250]}, timeout=300)
                 
                 if r.status_code == 200 and len(r.content) > 100000:
                     if save_video_direct(r.content, out, "HF"):
+                        log(f"[HF] ✓")
                         return True
+                elif r.status_code == 503:
+                    log(f"[HF] {model.split('/')[1]} loading...")
+                else:
+                    log(f"[HF] {model.split('/')[1]}: {r.status_code}")
             except Exception as e:
-                log(f"[HF] {model}: {str(e)[:40]}")
+                log(f"[HF] {model.split('/')[1]}: {str(e)[:40]}")
         return False
 
 
