@@ -67,14 +67,28 @@ def crawl_content(topic: str):
     logger.warning("All crawl methods failed, returning empty")
     return [], []
 
-
-def generate_ai_images(topic: str, count: int = 6):
+def generate_ai_images(topic: str, count: int = 6, articles: list = None):
+    """AI 이미지 생성 - 기사 내용 반영"""
     try:
         from services.ai_image import generate_topic_images
+        
+        # 키워드 생성
         keywords = [topic, "trending", "featured", "best", "review", "guide"]
-        images = generate_topic_images(topic, keywords, count)
-        logger.info(f"Generated {len(images)} AI images")
+        
+        # 기사가 있으면 기사 제목에서 키워드 추출
+        if articles:
+            for i, article in enumerate(articles[:6]):
+                title = article.get("title", "")
+                if title and i < len(keywords):
+                    # 제목의 첫 2-3 단어를 키워드로
+                    words = title.split()[:3]
+                    keywords[i] = " ".join(words)
+        
+        # 기사 정보와 함께 이미지 생성
+        images = generate_topic_images(topic, keywords, count, articles)
+        logger.info(f"Generated {len(images)} AI images for {topic}")
         return images
+        
     except Exception as e:
         logger.warning(f"AI image generation failed: {e}")
         return []
