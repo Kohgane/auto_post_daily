@@ -7,7 +7,7 @@ import os
 import base64
 import logging
 import requests
-from typing import Optional, List
+from typing import List, Dict, Optional  # ← 이거 추가!
 
 logger = logging.getLogger("ai_image")
 
