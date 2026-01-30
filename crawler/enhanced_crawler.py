@@ -2096,38 +2096,190 @@ Quality of attention matters more than quantity of time. Fully present moments c
                         coffee_info = client.extract_coffee_info(article.get("summary", "") + article.get("title", ""))
                         
                         if coffee_info.get("origins"):
-                            text_parts.append(f"**Origins:** {', '.join([o['en'] for o in coffee_info['origins']])}\n")
+                            origins_str = ', '.join([o['en'] for o in coffee_info['origins']])
+                            origins_ko = ', '.join([o['ko'] for o in coffee_info['origins']])
+                            text_parts.append(f"**Origins:** {origins_str} ({origins_ko})\n")
                         if coffee_info.get("methods"):
-                            text_parts.append(f"**Brew Methods:** {', '.join([m['en'] for m in coffee_info['methods']])}\n")
+                            methods_str = ', '.join([m['en'] for m in coffee_info['methods']])
+                            text_parts.append(f"**Brew Methods:** {methods_str}\n")
                         if coffee_info.get("flavors"):
-                            text_parts.append(f"**Flavor Notes:** {', '.join([f['en'] for f in coffee_info['flavors']])}\n")
+                            flavors_str = ', '.join([f['en'] for f in coffee_info['flavors']])
+                            text_parts.append(f"**Flavor Notes:** {flavors_str}\n")
+                        
+                        # ===== 확장된 내용 (2배) =====
                         
                         text_parts.append("""
+
 ## ☕ Bean Deep Dive
 
-Coffee beans vary dramatically based on origin, variety, and processing. Single-origin coffees showcase terroir; blends combine beans for balanced profiles.
+Coffee beans vary dramatically based on origin, variety, and processing method. Understanding these differences helps you find your perfect cup.
 
-**Processing methods:**
-- Washed coffees: cleaner, brighter
-- Natural process: fruitier, more complex
-- Honey process: sweetness with clarity
+**Single-origin coffees** showcase terroir - the unique characteristics of where they're grown. The soil, altitude, climate, and processing all contribute to the final flavor profile.
+
+**Blends** combine beans from different origins to create balanced, consistent flavor profiles. Master roasters carefully select complementary beans to achieve specific taste goals.
+
+### Processing Methods
+
+The way coffee cherries are processed significantly affects the final taste:
+
+- **Washed (Wet) Process:** Produces cleaner, brighter cups with more pronounced acidity. The fruit is removed before drying, allowing the bean's inherent characteristics to shine through.
+
+- **Natural (Dry) Process:** Creates fruitier, more complex flavors with heavier body. The cherries dry intact, allowing the fruit sugars to infuse into the bean.
+
+- **Honey Process:** Falls between washed and natural. Some fruit remains during drying, creating sweetness while maintaining clarity.
+
+- **Anaerobic Fermentation:** A newer technique where cherries ferment in oxygen-free environments, producing unique, often wine-like flavors.
 
 ## 🔥 Roasting Insights
 
-Roast level is about preference, not quality. Light roasts preserve origin characteristics; dark roasts emphasize roast flavors.
+The roasting process transforms green coffee into the aromatic beans we know and love. Time, temperature, and airflow all influence the final product.
 
-**Freshness matters** - coffee is best consumed within 2-4 weeks of roasting.
+**Light Roasts:**
+- Preserve origin characteristics
+- Higher acidity, more complex flavors
+- Best for pour-over and filter methods
+- Showcase floral, fruity, and tea-like notes
+
+**Medium Roasts:**
+- Balance between origin and roast flavors
+- Versatile for many brewing methods
+- Sweet spot for most drinkers
+- Caramel and nutty notes emerge
+
+**Dark Roasts:**
+- Emphasize roast flavors over origin
+- Lower acidity, fuller body
+- Traditional espresso roasts
+- Chocolate, smoky, and bold characteristics
+
+### Freshness Matters
+
+Coffee is best consumed within 2-4 weeks of roasting. Peak flavor often occurs 7-14 days post-roast, allowing gases to escape while flavors remain vibrant.
+
+**Tips for maintaining freshness:**
+- Store in airtight containers away from light
+- Avoid refrigeration (causes condensation)
+- Buy whole beans and grind before brewing
+- Check roast dates when purchasing
 
 ## 🫖 Brewing Methods
 
-Different methods highlight different aspects:
-- **Pour-over:** clarity and complexity
-- **French press:** full-bodied cups
-- **Espresso:** concentrated flavor
+Different brewing methods highlight different aspects of coffee. Understanding each helps you maximize enjoyment.
+
+### Pour-Over (V60, Chemex, Kalita)
+- **Characteristics:** Clean, clear cups emphasizing complexity
+- **Best for:** Light to medium roasts, fruity coffees
+- **Tips:** Consistent pour rate, appropriate water temperature (195-205°F)
+
+### French Press (Immersion)
+- **Characteristics:** Full-bodied cups with more oils and sediment
+- **Best for:** Medium to dark roasts, chocolatey coffees
+- **Tips:** Coarse grind, 4-minute steep time, proper plunge technique
+
+### Espresso
+- **Characteristics:** Concentrated, intense flavor with crema
+- **Best for:** Medium-dark roasts designed for espresso
+- **Tips:** Fresh beans, proper dosing, consistent tamping
+
+### Cold Brew
+- **Characteristics:** Smooth, low-acidity, naturally sweet
+- **Best for:** Any roast level, especially those with chocolate/nut notes
+- **Tips:** 12-24 hour steep time, coarse grind, cold filtered water
+
+### AeroPress
+- **Characteristics:** Versatile, clean yet full-bodied
+- **Best for:** Experimentation with any coffee type
+- **Tips:** Many recipes available, great for travel
+
+## 💧 Water Quality
+
+Water makes up 98% of your coffee. Its quality directly affects extraction and taste.
+
+**Ideal water characteristics:**
+- Neutral pH (7.0)
+- Mineral content: 50-175 ppm TDS
+- Free from chlorine and off-odors
+- Not too soft (poor extraction) or hard (scale buildup)
+
+Consider filtered water if your tap water has noticeable taste or odor.
+
+## ⚙️ Grinding Fundamentals
+
+A quality grinder is often more impactful than upgrading your brewer. Consistent grind size ensures even extraction.
+
+**Grind sizes by method:**
+- **Extra Coarse:** Cold brew
+- **Coarse:** French press, percolator
+- **Medium-Coarse:** Chemex, Clever Dripper
+- **Medium:** Drip machines, pour-over
+- **Medium-Fine:** AeroPress, cone filters
+- **Fine:** Espresso, Moka pot
+- **Extra Fine:** Turkish coffee
+
+**Burr vs Blade grinders:**
+- Burr grinders produce consistent particle sizes
+- Blade grinders create uneven particles leading to inconsistent extraction
+- Investment in a good burr grinder pays dividends in cup quality
 
 ## 🍰 Perfect Pairings
 
-Bright, acidic coffees complement pastries; fuller-bodied coffees stand up to chocolate and nuts.
+Coffee pairs beautifully with food when flavors complement each other.
+
+**Light, fruity coffees:** Pair with pastries, fruit tarts, light breakfast items
+**Medium, balanced coffees:** Versatile - works with most foods
+**Dark, bold coffees:** Stand up to chocolate, nuts, rich desserts
+
+**Breakfast pairings:**
+- Croissants and medium roast
+- Fruit and yogurt with Ethiopian natural
+- Eggs and toast with balanced blend
+
+## 🌍 Coffee Culture Around the World
+
+Coffee culture varies significantly by region:
+
+**Italy:** Espresso standing at the bar, quick social ritual
+**Ethiopia:** Elaborate coffee ceremonies with incense
+**Japan:** Precision pour-over, kissaten culture
+**Korea (K-Cafe):** Instagrammable spaces, specialty drinks
+**Australia:** Flat whites, high-quality third-wave culture
+**USA:** Diverse from diner coffee to specialty roasters
+
+## ☕ K-Cafe Culture
+
+Korean café culture has become a global phenomenon, known for:
+
+- **Aesthetic spaces:** Design-forward interiors perfect for photos
+- **Innovative drinks:** Unique flavor combinations and presentations
+- **Experience focus:** Cafes as destinations, not just coffee stops
+- **Quality ingredients:** Premium beans and house-made syrups
+- **Dessert integration:** Elaborate pastries and treats alongside coffee
+
+Popular K-Cafe drinks:
+- Dalgona Coffee (whipped instant coffee)
+- Einspanner (Vienna-style coffee)
+- Dirty Coffee (espresso over milk)
+- Specialty lattes with unique flavors
+
+## 📊 Choosing Your Equipment
+
+**For beginners:**
+- Start with a simple pour-over setup (V60 or Chemex)
+- Invest in a decent burr grinder
+- Use a kitchen scale for consistency
+- Kettle with temperature control helps but isn't essential
+
+**For enthusiasts:**
+- Multiple brewing methods to suit different beans
+- High-quality grinder (the most important upgrade)
+- Precision kettle with gooseneck spout
+- Proper storage containers
+
+**For home espresso:**
+- Entry-level espresso machines start around $200-300
+- Quality grinders for espresso cost $150+
+- Accessories: tamper, distributor, scale
+- Learning curve is steep but rewarding
 """)
                         
                         full_text = "".join(text_parts)
