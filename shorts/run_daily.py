@@ -491,7 +491,7 @@ class KlingClient(BaseVideoClient):
 
 
 class RunwayClient(BaseVideoClient):
-    """Runway - 10초, 고퀄"""
+    """Runway - 최신 API"""
     name = "RUNWAY"
     
     def __init__(self):
@@ -517,33 +517,37 @@ class RunwayClient(BaseVideoClient):
             
             log(f"[RUNWAY] {act_name}...")
             
-            models = ["gen4_turbo", "gen3a_turbo", "gen3"]
-            success = False
+            # 최신 모델 순서
+            configs = [
+                {"model": "gen3a_turbo", "promptText": act_prompt, "duration": 10, "ratio": "9:16"},
+                {"model": "gen3", "promptText": act_prompt, "duration": 10, "ratio": "9:16"},
+            ]
             
-            for model in models:
+            success = False
+            for cfg in configs:
                 try:
                     r = requests.post(f"{self.base_url}/text_to_video",
                         headers=headers,
-                        json={"model": model, "promptText": act_prompt, "duration": 10, "ratio": "9:16", "watermark": False},
+                        json={**cfg, "watermark": False},
                         timeout=60)
                     
                     if r.status_code in [200, 201]:
                         task_id = r.json().get("id")
                         if task_id and self._wait(task_id, clip_path, headers):
                             clips.append(clip_path)
-                            log(f"[RUNWAY] {act_name} ✓ ({model})")
+                            log(f"[RUNWAY] {act_name} ✓ ({cfg['model']})")
                             success = True
                             break
-                    elif "not available" in r.text.lower():
-                        continue
-                    elif "credit" in r.text.lower() or r.status_code == 402:
+                    elif r.status_code == 402:
                         log("[RUNWAY] No credits!")
                         return concat_clips(clips, out, "RUNWAY") if clips else False
+                    elif "not available" in r.text.lower() or r.status_code == 400:
+                        log(f"[RUNWAY] {cfg['model']} unavailable, trying next...")
+                        continue
                     else:
-                        log(f"[RUNWAY] {model}: {r.status_code}")
-                        break
+                        log(f"[RUNWAY] {cfg['model']}: {r.status_code}")
                 except Exception as e:
-                    log(f"[RUNWAY] {model}: {str(e)[:40]}")
+                    log(f"[RUNWAY] {cfg['model']}: {str(e)[:40]}")
             
             if not success and clips:
                 break
@@ -795,7 +799,7 @@ class FalClient(BaseVideoClient):
         return False
 
 class ReplicateClient(BaseVideoClient):
-    """Replicate - 10초, 고퀄"""
+    """Replicate - 최신 모델"""
     name = "REPLICATE"
     
     def __init__(self):
@@ -811,7 +815,6 @@ class ReplicateClient(BaseVideoClient):
             os.environ["REPLICATE_API_TOKEN"] = self.token
             
             clips = []
-            retry_delay = 5
             
             for act_name, act_desc, act_focus, name, visual, style in self.get_acts(product):
                 clip_path = f"/tmp/rep_{len(clips)}.mp4"
@@ -819,52 +822,52 @@ class ReplicateClient(BaseVideoClient):
                 
                 log(f"[REPLICATE] {act_name}...")
                 
+                # 최신 작동하는 모델들
                 models = [
-                    ("wavespeed/wan-2.1-t2v-480p", {"prompt": act_prompt, "num_frames": 81}),
-                    ("tencent/hunyuan-video", {"prompt": act_prompt, "video_length": 129}),
                     ("minimax/video-01", {"prompt": act_prompt, "prompt_optimizer": True}),
+                    ("luma/ray", {"prompt": act_prompt}),
+                    ("kwaivgi/kling-v1.6-pro", {"prompt": act_prompt, "duration": 10}),
                 ]
                 
                 success = False
                 for model, params in models:
-                    for attempt in range(2):
-                        try:
-                            log(f"[REPLICATE] Trying {model.split('/')[1]}...")
-                            output = replicate.run(model, input=params)
-                            
-                            if hasattr(output, 'read'):
-                                if save_video_direct(output.read(), clip_path, "REPLICATE"):
-                                    clips.append(clip_path)
-                                    log(f"[REPLICATE] {act_name} ✓")
-                                    success = True
-                                    break
-                            elif isinstance(output, str) and output.startswith('http'):
-                                if download_video(output, clip_path, "REPLICATE"):
-                                    clips.append(clip_path)
-                                    log(f"[REPLICATE] {act_name} ✓")
-                                    success = True
-                                    break
-                            elif isinstance(output, list) and output:
-                                url = output[0] if isinstance(output[0], str) else output[0].get("url", "")
-                                if url and download_video(url, clip_path, "REPLICATE"):
-                                    clips.append(clip_path)
-                                    log(f"[REPLICATE] {act_name} ✓")
-                                    success = True
-                                    break
-                        except Exception as e:
-                            err = str(e)
-                            if "429" in err:
-                                log(f"[REPLICATE] Rate limit, wait {retry_delay}s...")
-                                time.sleep(retry_delay)
-                                retry_delay = min(retry_delay * 2, 60)
-                                continue
-                            elif "402" in err or "payment" in err.lower():
-                                log("[REPLICATE] No credits!")
-                                return concat_clips(clips, out, "REPLICATE") if clips else False
-                            log(f"[REPLICATE] {model.split('/')[1]}: {err[:40]}")
+                    try:
+                        log(f"[REPLICATE] Trying {model.split('/')[1]}...")
+                        output = replicate.run(model, input=params)
+                        
+                        url = None
+                        if hasattr(output, 'read'):
+                            if save_video_direct(output.read(), clip_path, "REPLICATE"):
+                                clips.append(clip_path)
+                                log(f"[REPLICATE] {act_name} ✓")
+                                success = True
+                                break
+                        elif isinstance(output, str) and output.startswith('http'):
+                            url = output
+                        elif isinstance(output, dict):
+                            url = output.get("video") or output.get("url")
+                        elif isinstance(output, list) and output:
+                            url = output[0] if isinstance(output[0], str) else output[0].get("url")
+                        
+                        if url and download_video(url, clip_path, "REPLICATE"):
+                            clips.append(clip_path)
+                            log(f"[REPLICATE] {act_name} ✓")
+                            success = True
                             break
-                    if success:
-                        break
+                    except Exception as e:
+                        err = str(e)
+                        if "429" in err:
+                            log(f"[REPLICATE] Rate limit, skipping model...")
+                            continue
+                        elif "402" in err or "payment" in err.lower() or "credit" in err.lower():
+                            log("[REPLICATE] No credits!")
+                            return concat_clips(clips, out, "REPLICATE") if clips else False
+                        elif "404" in err:
+                            log(f"[REPLICATE] Model not found, trying next...")
+                            continue
+                        else:
+                            log(f"[REPLICATE] {model.split('/')[1]}: {err[:40]}")
+                            continue
                 
                 if not success and clips:
                     break
@@ -875,7 +878,7 @@ class ReplicateClient(BaseVideoClient):
         return False
 
 class HuggingFaceClient(BaseVideoClient):
-    """HuggingFace - 단일 영상"""
+    """HuggingFace - 최신 모델"""
     name = "HF"
     
     def __init__(self):
@@ -891,25 +894,32 @@ class HuggingFaceClient(BaseVideoClient):
         story = get_story_template(topic)
         name = product.get("product_name", "product") if product else "product"
         
-        full_prompt = f"4K cinematic commercial for {name}. {story['act1'][:40]}. {story['act2'][:40]}. {story['act3'][:40]}. {story['style']}. NO TEXT."
+        full_prompt = f"4K commercial: {name}. {story['act1'][:30]}. {story['act2'][:30]}. {story['style']}. NO TEXT."
         
-        models = ["ali-vilab/text-to-video-ms-1.7b", "cerspense/zeroscope_v2_576w"]
+        # 최신 작동하는 모델
+        models = [
+            "ByteDance/AnimateDiff-Lightning",
+            "stabilityai/stable-video-diffusion-img2vid-xt",
+            "ali-vilab/text-to-video-ms-1.7b",
+        ]
         headers = {"Authorization": f"Bearer {self.token}"}
         
         for model in models:
             try:
                 log(f"[HF] {model.split('/')[1]}...")
                 r = requests.post(f"https://api-inference.huggingface.co/models/{model}",
-                    headers=headers, json={"inputs": full_prompt[:250]}, timeout=300)
+                    headers=headers, json={"inputs": full_prompt[:200]}, timeout=300)
                 
-                if r.status_code == 200 and len(r.content) > 100000:
+                if r.status_code == 200 and len(r.content) > 50000:
                     if save_video_direct(r.content, out, "HF"):
                         log(f"[HF] ✓")
                         return True
+                elif r.status_code == 503:
+                    log(f"[HF] Model loading, skip...")
                 else:
-                    log(f"[HF] {model.split('/')[1]}: {r.status_code}")
+                    log(f"[HF] {r.status_code}")
             except Exception as e:
-                log(f"[HF] {model.split('/')[1]}: {str(e)[:40]}")
+                log(f"[HF] {str(e)[:40]}")
         return False
 
 # ============================================================
