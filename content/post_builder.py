@@ -267,14 +267,24 @@ class PostBuilder:
         return "".join(badges)
 
     def _build_hero_section(self) -> str:
-        """히어로 섹션"""
+        """히어로 섹션 - 블로거 썸네일 클릭"""
         img = self._get_article_image(0, 0)
         topic_name = self.topic.replace("-", " ").title()
         topic_ko = self._get_topic_korean()
         
-        # 플레이스홀더 - 블로거에서 나중에 교체됨
-        return f'''<div style="position:relative;margin-bottom:35px;"><a href="BLOGGER_SELF_LINK_PLACEHOLDER" target="_blank" rel="noopener" style="display:block;"><img src="{img['url']}" alt="{topic_name}" style="width:100%;height:500px;object-fit:cover;border-radius:20px;box-shadow:0 6px 25px rgba(0,0,0,0.15);"></a><div style="position:absolute;bottom:30px;left:30px;background:rgba(0,0,0,0.85);color:white;padding:22px 32px;border-radius:14px;max-width:85%;pointer-events:none;"><h1 style="margin:0;font-size:30px;line-height:1.3;">{topic_name}</h1><p style="margin:10px 0 0 0;font-size:17px;opacity:0.9;">{topic_ko}</p></div></div>'''
-
+        # 중요: 첫 번째 href가 플레이스홀더여야 함
+        # 블로거에서 이 값을 포스트 URL로 교체함
+        hero_html = '<div style="position:relative;margin-bottom:35px;">'
+        hero_html += '<a href="BLOGGER_SELF_LINK_PLACEHOLDER" target="_blank" style="display:block;text-decoration:none;">'
+        hero_html += f'<img src="{img["url"]}" alt="{topic_name}" style="width:100%;height:500px;object-fit:cover;border-radius:20px;box-shadow:0 6px 25px rgba(0,0,0,0.15);">'
+        hero_html += '</a>'
+        hero_html += '<div style="position:absolute;bottom:30px;left:30px;background:rgba(0,0,0,0.85);color:white;padding:22px 32px;border-radius:14px;max-width:85%;pointer-events:none;">'
+        hero_html += f'<h1 style="margin:0;font-size:30px;line-height:1.3;">{topic_name}</h1>'
+        hero_html += f'<p style="margin:10px 0 0 0;font-size:17px;opacity:0.9;">{topic_ko}</p>'
+        hero_html += '</div></div>'
+        
+        return hero_html
+        
     def _build_intro(self) -> str:
         topic_name = self.topic.replace("-", " ").title()
         topic_ko = self._get_topic_korean()
