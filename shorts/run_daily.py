@@ -294,44 +294,81 @@ def get_story_template(topic: str) -> dict:
 
 
 def build_act_prompt(act_desc: str, act_focus: str, name: str, visual: str, style: str) -> str:
-    """각 Act별 실제 프롬프트 - 고퀄리티"""
-    return f"""Cinematic product commercial, shot on RED camera, 4K quality:
+    """각 Act별 실제 프롬프트 - 고퀄리티, 깨짐 방지"""
+    return f"""Ultra high quality cinematic commercial, 4K resolution, professional production:
 
-{act_desc}
+SCENE: {act_desc}
 
-Product: {name}
-Focus: {act_focus}
-Style: {style}
-Visual: {visual[:80]}
+PRODUCT: {name}
+FOCUS: {act_focus}
+STYLE: {style}
 
-Technical: Shallow depth of field, professional color grading, smooth motion.
-Acting: Natural hand movements, authentic expressions, real product interaction.
+TECHNICAL REQUIREMENTS:
+- Photorealistic humans with natural skin texture
+- Smooth continuous motion, no jittering
+- Professional studio lighting
+- Shallow depth of field, bokeh background
+- Stable camera, subtle movements only
+- High detail textures on product
 
-CRITICAL: ABSOLUTELY NO TEXT, NO LETTERS, NO WORDS, NO SUBTITLES, NO WATERMARKS anywhere on screen."""[:500]
+CRITICAL RULES:
+- NO text, letters, words, subtitles, watermarks
+- NO distorted faces or hands
+- NO glitches or artifacts
+- NO unnatural movements
+
+Visual reference: {visual[:60]}"""[:500]
 
 
-def concat_clips(clips: list, out: str, svc: str) -> bool:
-    """클립 합치기 공통 함수"""
+def concat_clips(clips: list, out: str, svc: str, extend: bool = True) -> bool:
+    """클립 합치기 + 선택적으로 길이 늘리기"""
     try:
         if len(clips) == 0:
             return False
-        if len(clips) == 1:
+        
+        final_clips = clips
+        
+        # 클립 늘리기 (1.5배)
+        if extend and len(clips) > 1:
+            extended = []
+            for i, clip in enumerate(clips):
+                ext_path = f"/tmp/{svc.lower()}_ext_{i}.mp4"
+                try:
+                    r = subprocess.run([
+                        "ffmpeg", "-y", "-i", clip,
+                        "-filter:v", "setpts=1.5*PTS,minterpolate=fps=30:mi_mode=mci",  # 1.5배 + 보간
+                        "-an",
+                        ext_path
+                    ], capture_output=True, timeout=120)
+                    
+                    if r.returncode == 0 and Path(ext_path).exists() and Path(ext_path).stat().st_size > 50000:
+                        extended.append(ext_path)
+                    else:
+                        extended.append(clip)
+                except:
+                    extended.append(clip)
+            final_clips = extended
+            log(f"[{svc}] Extended {len(extended)} clips")
+        
+        if len(final_clips) == 1:
             import shutil
-            shutil.copy(clips[0], out)
+            shutil.copy(final_clips[0], out)
             log(f"[{svc}] Using single clip")
             return Path(out).stat().st_size > 50000
             
-        log(f"[{svc}] Concat {len(clips)} clips...")
+        log(f"[{svc}] Concat {len(final_clips)} clips...")
         with open("/tmp/concat.txt", "w") as f:
-            for c in clips:
+            for c in final_clips:
                 f.write(f"file '{c}'\n")
+        
         r = subprocess.run(
             ["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", "/tmp/concat.txt", "-c", "copy", out],
             capture_output=True, timeout=120
         )
+        
         if r.returncode == 0 and Path(out).exists():
             size = Path(out).stat().st_size
-            log(f"[{svc}] Done! {size/1024/1024:.2f} MB ({len(clips)} clips)")
+            log(f"[{svc}] Done! {size/1024/1024:.2f} MB ({len(final_clips)} clips)")
             return size > 50000
     except Exception as e:
         log(f"[{svc}] Concat error: {e}")
@@ -363,7 +400,7 @@ class BaseVideoClient:
 
 
 class KlingClient(BaseVideoClient):
-    """Kling AI - 10초"""
+    """Kling AI - 10초, 고퀄"""
     name = "KLING"
     
     def __init__(self):
@@ -398,7 +435,6 @@ class KlingClient(BaseVideoClient):
             
             log(f"[KLING] {act_name}...")
             
-            # 여러 설정 시도
             configs = [
                 {"model": "kling-v1-6", "duration": "10", "mode": "pro"},
                 {"model": "kling-v1-5", "duration": "10", "mode": "pro"},
@@ -410,11 +446,7 @@ class KlingClient(BaseVideoClient):
                 try:
                     r = requests.post(f"{self.base_url}/videos/text2video",
                         headers=headers,
-                        json={
-                            "prompt": act_prompt,
-                            "aspect_ratio": "9:16",
-                            **cfg
-                        },
+                        json={"prompt": act_prompt, "aspect_ratio": "9:16", **cfg},
                         timeout=60)
                     
                     if r.status_code == 200:
@@ -424,13 +456,16 @@ class KlingClient(BaseVideoClient):
                             log(f"[KLING] {act_name} ✓ ({cfg['model']})")
                             success = True
                             break
+                    elif "credit" in r.text.lower() or r.status_code == 402:
+                        log("[KLING] No credits!")
+                        return concat_clips(clips, out, "KLING") if clips else False
                     else:
-                        log(f"[KLING] {cfg['model']}: {r.status_code} - {r.text[:50]}")
+                        log(f"[KLING] {cfg['model']}: {r.status_code}")
                 except Exception as e:
                     log(f"[KLING] {cfg['model']}: {str(e)[:40]}")
             
             if not success and clips:
-                log(f"[KLING] {act_name} failed, using {len(clips)} clips")
+                break
         
         return concat_clips(clips, out, "KLING")
 
@@ -448,7 +483,6 @@ class KlingClient(BaseVideoClient):
                         if videos:
                             return download_video(videos[0].get("url"), out, "KLING")
                     elif status == "failed":
-                        log(f"[KLING] Failed: {data.get('task_status_msg', '')[:50]}")
                         return False
             except: pass
             time.sleep(15)
@@ -456,7 +490,7 @@ class KlingClient(BaseVideoClient):
 
 
 class RunwayClient(BaseVideoClient):
-    """Runway - 10초"""
+    """Runway - 10초, 고퀄"""
     name = "RUNWAY"
     
     def __init__(self):
@@ -489,13 +523,7 @@ class RunwayClient(BaseVideoClient):
                 try:
                     r = requests.post(f"{self.base_url}/text_to_video",
                         headers=headers,
-                        json={
-                            "model": model,
-                            "promptText": act_prompt,
-                            "duration": 10,  # 10초
-                            "ratio": "9:16",
-                            "watermark": False
-                        },
+                        json={"model": model, "promptText": act_prompt, "duration": 10, "ratio": "9:16", "watermark": False},
                         timeout=60)
                     
                     if r.status_code in [200, 201]:
@@ -506,8 +534,10 @@ class RunwayClient(BaseVideoClient):
                             success = True
                             break
                     elif "not available" in r.text.lower():
-                        log(f"[RUNWAY] {model} not available")
                         continue
+                    elif "credit" in r.text.lower() or r.status_code == 402:
+                        log("[RUNWAY] No credits!")
+                        return concat_clips(clips, out, "RUNWAY") if clips else False
                     else:
                         log(f"[RUNWAY] {model}: {r.status_code}")
                         break
@@ -515,7 +545,7 @@ class RunwayClient(BaseVideoClient):
                     log(f"[RUNWAY] {model}: {str(e)[:40]}")
             
             if not success and clips:
-                log(f"[RUNWAY] {act_name} failed, using {len(clips)} clips")
+                break
         
         return concat_clips(clips, out, "RUNWAY")
 
@@ -523,23 +553,21 @@ class RunwayClient(BaseVideoClient):
         start = time.time()
         while time.time() - start < 900:
             try:
-                r = requests.get(f"{self.base_url}/tasks/{task_id}",
-                    headers=headers, timeout=30)
+                r = requests.get(f"{self.base_url}/tasks/{task_id}", headers=headers, timeout=30)
                 if r.status_code == 200:
                     data = r.json()
-                    status = data.get("status", "")
-                    if status == "SUCCEEDED":
+                    if data.get("status") == "SUCCEEDED":
                         url = data.get("output", [None])[0]
                         if url:
                             return download_video(url, out, "RUNWAY")
-                    elif status == "FAILED":
+                    elif data.get("status") == "FAILED":
                         return False
             except: pass
             time.sleep(15)
         return False
 
 class PolloClient(BaseVideoClient):
-    """Pollo AI - 10초"""
+    """Pollo AI - 10초, 고퀄"""
     name = "POLLO"
     
     def __init__(self):
@@ -561,7 +589,7 @@ class PolloClient(BaseVideoClient):
             try:
                 r = requests.post(f"{self.base_url}/generation/pollo/pollo-v2-0",
                     headers={"x-api-key": self.key, "Content-Type": "application/json"},
-                    json={"input": {"prompt": act_prompt, "length": 10, "resolution": "1080p"}},  # 10초
+                    json={"input": {"prompt": act_prompt, "length": 10, "resolution": "1080p"}},
                     timeout=60)
                 
                 if r.status_code == 200:
@@ -569,11 +597,11 @@ class PolloClient(BaseVideoClient):
                     if task_id and self._wait(task_id, clip_path):
                         clips.append(clip_path)
                         log(f"[POLLO] {act_name} ✓")
-                elif r.status_code == 403:
-                    log(f"[POLLO] No credits!")
+                elif r.status_code == 403 or "credit" in r.text.lower():
+                    log("[POLLO] No credits!")
                     return concat_clips(clips, out, "POLLO") if clips else False
                 else:
-                    log(f"[POLLO] {r.status_code}: {r.text[:50]}")
+                    log(f"[POLLO] {r.status_code}")
             except Exception as e:
                 log(f"[POLLO] {act_name}: {str(e)[:40]}")
         
@@ -600,7 +628,7 @@ class PolloClient(BaseVideoClient):
 
 
 class LumaClient(BaseVideoClient):
-    """Luma AI - 10초"""
+    """Luma AI - 10초, 고퀄리티"""
     name = "LUMA"
     
     def __init__(self):
@@ -620,10 +648,10 @@ class LumaClient(BaseVideoClient):
             
             log(f"[LUMA] {act_name}...")
             
-            # 여러 모델 시도 (duration 없이)
+            # ray-2가 가장 고퀄 (기본 9초)
+            # loop: true 옵션으로 더 자연스럽게
             configs = [
-                {"model": "ray-2", "aspect_ratio": "9:16"},
-                {"model": "ray-flash-2", "aspect_ratio": "9:16"},
+                {"model": "ray-2", "aspect_ratio": "9:16", "loop": False},
             ]
             
             success = False
@@ -645,14 +673,42 @@ class LumaClient(BaseVideoClient):
                         log("[LUMA] No credits!")
                         return concat_clips(clips, out, "LUMA") if clips else False
                     else:
-                        log(f"[LUMA] {cfg['model']}: {r.status_code}")
+                        log(f"[LUMA] {cfg['model']}: {r.status_code} - {r.text[:60]}")
                 except Exception as e:
                     log(f"[LUMA] {cfg['model']}: {str(e)[:40]}")
             
             if not success and clips:
                 log(f"[LUMA] {act_name} failed, using {len(clips)} clips")
         
-        return concat_clips(clips, out, "LUMA")
+        # 클립 합치기 전에 각 클립 늘리기
+        if clips:
+            return self._extend_and_concat(clips, out)
+        return False
+
+    def _extend_and_concat(self, clips: list, out: str) -> bool:
+        """각 클립을 2배 느리게 + 합치기"""
+        try:
+            extended = []
+            for i, clip in enumerate(clips):
+                ext_path = f"/tmp/luma_ext_{i}.mp4"
+                # 0.5배속으로 2배 길이 (영상이 더 부드러워짐)
+                r = subprocess.run([
+                    "ffmpeg", "-y", "-i", clip,
+                    "-filter:v", "setpts=1.5*PTS",  # 1.5배 길이
+                    "-an",  # 오디오 제거
+                    ext_path
+                ], capture_output=True, timeout=60)
+                
+                if r.returncode == 0 and Path(ext_path).exists():
+                    extended.append(ext_path)
+                    log(f"[LUMA] Clip {i+1} extended")
+                else:
+                    extended.append(clip)  # 실패시 원본 사용
+            
+            return concat_clips(extended, out, "LUMA")
+        except Exception as e:
+            log(f"[LUMA] Extend error: {e}")
+            return concat_clips(clips, out, "LUMA")
 
     def _wait(self, gid: str, out: str) -> bool:
         start = time.time()
@@ -668,6 +724,7 @@ class LumaClient(BaseVideoClient):
                         if url:
                             return download_video(url, out, "LUMA")
                     if st == "failed":
+                        log(f"[LUMA] Failed: {d.get('failure_reason', '')[:50]}")
                         return False
             except: pass
             time.sleep(15)
@@ -675,7 +732,7 @@ class LumaClient(BaseVideoClient):
 
 
 class FalClient(BaseVideoClient):
-    """Fal.ai - 10초"""
+    """Fal.ai - 10초, 고퀄"""
     name = "FAL"
     
     def __init__(self):
@@ -699,7 +756,6 @@ class FalClient(BaseVideoClient):
                 
                 log(f"[FAL] {act_name}...")
                 
-                # 여러 모델 시도
                 models = [
                     ("fal-ai/kling-video/v1.6/pro/text-to-video", {"prompt": act_prompt, "duration": "10", "aspect_ratio": "9:16"}),
                     ("fal-ai/kling-video/v1.5/pro/text-to-video", {"prompt": act_prompt, "duration": "10", "aspect_ratio": "9:16"}),
@@ -717,8 +773,6 @@ class FalClient(BaseVideoClient):
                         if result:
                             if isinstance(result, dict):
                                 url = result.get("video", {}).get("url") or result.get("video_url")
-                            elif hasattr(result, 'video'):
-                                url = result.video.url if hasattr(result.video, 'url') else result.video.get("url")
                         
                         if url and download_video(url, clip_path, "FAL"):
                             clips.append(clip_path)
@@ -726,14 +780,13 @@ class FalClient(BaseVideoClient):
                             success = True
                             break
                     except Exception as e:
-                        err = str(e)
-                        if "credit" in err.lower() or "402" in err:
+                        if "credit" in str(e).lower() or "402" in str(e):
                             log("[FAL] No credits!")
                             return concat_clips(clips, out, "FAL") if clips else False
-                        log(f"[FAL] {model.split('/')[-1]}: {err[:40]}")
+                        log(f"[FAL] {model.split('/')[-1]}: {str(e)[:40]}")
                 
                 if not success and clips:
-                    log(f"[FAL] {act_name} failed, using {len(clips)} clips")
+                    break
             
             return concat_clips(clips, out, "FAL")
         except ImportError:
@@ -741,7 +794,7 @@ class FalClient(BaseVideoClient):
         return False
 
 class ReplicateClient(BaseVideoClient):
-    """Replicate - 10초 영상"""
+    """Replicate - 10초, 고퀄"""
     name = "REPLICATE"
     
     def __init__(self):
@@ -765,11 +818,10 @@ class ReplicateClient(BaseVideoClient):
                 
                 log(f"[REPLICATE] {act_name}...")
                 
-                # 긴 영상 지원 모델 우선
                 models = [
-                    ("wavespeed/wan-2.1-t2v-480p", {"prompt": act_prompt, "num_frames": 81}),  # ~10초
-                    ("tencent/hunyuan-video", {"prompt": act_prompt, "video_length": 129}),  # ~10초
-                    ("minimax/video-01", {"prompt": act_prompt, "prompt_optimizer": True}),  # 5초
+                    ("wavespeed/wan-2.1-t2v-480p", {"prompt": act_prompt, "num_frames": 81}),
+                    ("tencent/hunyuan-video", {"prompt": act_prompt, "video_length": 129}),
+                    ("minimax/video-01", {"prompt": act_prompt, "prompt_optimizer": True}),
                 ]
                 
                 success = False
@@ -782,7 +834,7 @@ class ReplicateClient(BaseVideoClient):
                             if hasattr(output, 'read'):
                                 if save_video_direct(output.read(), clip_path, "REPLICATE"):
                                     clips.append(clip_path)
-                                    log(f"[REPLICATE] {act_name} ✓ ({model.split('/')[1]})")
+                                    log(f"[REPLICATE] {act_name} ✓")
                                     success = True
                                     break
                             elif isinstance(output, str) and output.startswith('http'):
@@ -801,23 +853,20 @@ class ReplicateClient(BaseVideoClient):
                         except Exception as e:
                             err = str(e)
                             if "429" in err:
-                                log(f"[REPLICATE] Rate limit, waiting {retry_delay}s...")
+                                log(f"[REPLICATE] Rate limit, wait {retry_delay}s...")
                                 time.sleep(retry_delay)
                                 retry_delay = min(retry_delay * 2, 60)
                                 continue
                             elif "402" in err or "payment" in err.lower():
                                 log("[REPLICATE] No credits!")
                                 return concat_clips(clips, out, "REPLICATE") if clips else False
-                            else:
-                                log(f"[REPLICATE] {model.split('/')[1]}: {err[:40]}")
-                                break
-                    
+                            log(f"[REPLICATE] {model.split('/')[1]}: {err[:40]}")
+                            break
                     if success:
                         break
                 
-                # 클립 1개라도 있으면 계속
                 if not success and clips:
-                    log(f"[REPLICATE] {act_name} failed, using {len(clips)} clips")
+                    break
             
             return concat_clips(clips, out, "REPLICATE")
         except ImportError:
@@ -825,7 +874,7 @@ class ReplicateClient(BaseVideoClient):
         return False
 
 class HuggingFaceClient(BaseVideoClient):
-    """HuggingFace - 단일 영상 (긴 영상 어려움)"""
+    """HuggingFace - 단일 영상"""
     name = "HF"
     
     def __init__(self):
@@ -841,8 +890,7 @@ class HuggingFaceClient(BaseVideoClient):
         story = get_story_template(topic)
         name = product.get("product_name", "product") if product else "product"
         
-        # 전체 스토리를 하나의 프롬프트로
-        full_prompt = f"Cinematic product commercial for {name}. Scene 1: {story['act1'][:50]}. Scene 2: {story['act2'][:50]}. Scene 3: {story['act3'][:50]}. Style: {story['style']}. NO TEXT."
+        full_prompt = f"4K cinematic commercial for {name}. {story['act1'][:40]}. {story['act2'][:40]}. {story['act3'][:40]}. {story['style']}. NO TEXT."
         
         models = ["ali-vilab/text-to-video-ms-1.7b", "cerspense/zeroscope_v2_576w"]
         headers = {"Authorization": f"Bearer {self.token}"}
@@ -857,14 +905,11 @@ class HuggingFaceClient(BaseVideoClient):
                     if save_video_direct(r.content, out, "HF"):
                         log(f"[HF] ✓")
                         return True
-                elif r.status_code == 503:
-                    log(f"[HF] {model.split('/')[1]} loading...")
                 else:
                     log(f"[HF] {model.split('/')[1]}: {r.status_code}")
             except Exception as e:
                 log(f"[HF] {model.split('/')[1]}: {str(e)[:40]}")
         return False
-
 
 # ============================================================
 # Video Generator
