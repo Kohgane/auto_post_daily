@@ -151,6 +151,7 @@ def log(msg: str) -> None:
 def send_telegram(message: str, success: bool = True, credits: dict = None, topic_info: dict = None) -> None:
     global _telegram_sent
     if _telegram_sent:
+        log("[TELEGRAM] Already sent, skipping")
         return
     if not Config.TELEGRAM_BOT_TOKEN or not Config.TELEGRAM_CHAT_ID:
         return
@@ -169,8 +170,8 @@ def send_telegram(message: str, success: bool = True, credits: dict = None, topi
         if credits:
             message += f"\n\n💳 크레딧: {' | '.join([f'{k}: {v}' for k, v in credits.items()])}"
         
-        important = [l for l in _log_buffer if "Poll" not in l and "dreaming" not in l]
-        log_text = chr(10).join(important[-30:])[:3000]
+        important = [l for l in _log_buffer if "Poll" not in l and "dreaming" not in l and "waiting" not in l.lower()]
+        log_text = chr(10).join(important[-25:])[:2500]
         log_text = log_text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
         message += f"\n\n📋 로그:\n<code>{log_text}</code>"
         
@@ -185,6 +186,9 @@ def send_telegram(message: str, success: bool = True, credits: dict = None, topi
         )
         if r.status_code == 200:
             _telegram_sent = True
+            log("[TELEGRAM] ✓ Sent")
+        else:
+            log(f"[TELEGRAM] Failed: {r.status_code}")
     except Exception as e:
         log(f"[TELEGRAM] Error: {e}")
 
