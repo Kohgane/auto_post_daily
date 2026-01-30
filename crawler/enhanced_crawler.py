@@ -1114,8 +1114,7 @@ Hard to recommend to anyone but the most curious. There are better uses of your 
                     articles.append(article_data)
                 
                 if articles:
-                    _crawl_stats["source"] = "tmdb"
-                    _crawl_stats["count"] = len(articles)
+                    update_crawl_stats("tmdb", request_count, len(movies), len(articles), articles)
                     return articles, []
                     
         except Exception as e:
@@ -1513,8 +1512,7 @@ Unless you're a dedicated fan, your time is better spent elsewhere.
                     articles.append(article_data)
                 
                 if articles:
-                    _crawl_stats["source"] = "youtube"
-                    _crawl_stats["count"] = len(articles)
+                    update_crawl_stats("youtube", request_count, len(tracks), len(articles), articles)
                     return articles, []
                     
         except Exception as e:
@@ -1713,9 +1711,9 @@ Brightening and softening, rice water and rice bran are staples in Korean beauty
                         })
                     
                     if articles:
-                        _crawl_stats["source"] = "openbeautyfacts"
-                        _crawl_stats["count"] = len(articles)
+                        update_crawl_stats("openbeautyfacts", 10, len(products), len(articles), articles)
                         return articles, []
+                        
         except Exception as e:
             logger.warning(f"K-Beauty API failed: {e}")
             
@@ -1936,8 +1934,7 @@ If you use multiple ecosystems:
                         })
                     
                     if articles:
-                        _crawl_stats["source"] = "producthunt"
-                        _crawl_stats["count"] = len(articles)
+                        update_crawl_stats("producthunt", 15, len(products), len(articles), articles)
                         return articles, []
         except Exception as e:
             logger.warning(f"Tech API failed: {e}")
@@ -2180,8 +2177,7 @@ DeFi recreates traditional financial services on blockchain:
                         })
                     
                     if articles:
-                        _crawl_stats["source"] = "coingecko"
-                        _crawl_stats["count"] = len(articles)
+                        update_crawl_stats("coingecko", 10, len(trending), len(articles), articles)
                         return articles, []
         except Exception as e:
             logger.warning(f"Blockchain API failed: {e}")
@@ -2391,8 +2387,7 @@ Choose based on context and preference. Many readers use all formats depending o
                         })
                     
                     if articles:
-                        _crawl_stats["source"] = "googlebooks"
-                        _crawl_stats["count"] = len(articles)
+                        update_crawl_stats("googlebooks", 15, len(books), len(articles), articles)
                         return articles, []
         except Exception as e:
             logger.warning(f"Book API failed: {e}")
@@ -2636,8 +2631,7 @@ Gaming is best enjoyed as part of a balanced life:
                         })
                     
                     if articles:
-                        _crawl_stats["source"] = "rawg"
-                        _crawl_stats["count"] = len(articles)
+                        update_crawl_stats("rawg", 15, len(games), len(articles), articles)
                         return articles, []
         except Exception as e:
             logger.warning(f"Gaming API failed: {e}")
@@ -2886,8 +2880,7 @@ Recipes are guidelines, not laws. Once you understand principles, adapt:
                         })
                     
                     if articles:
-                        _crawl_stats["source"] = "spoonacular"
-                        _crawl_stats["count"] = len(articles)
+                        update_crawl_stats("spoonacular", 15, len(recipes), len(articles), articles)
                         return articles, []
         except Exception as e:
             logger.warning(f"Food API failed: {e}")
@@ -3116,92 +3109,12 @@ Common barriers and solutions:
                         })
                     
                     if articles:
-                        _crawl_stats["source"] = "exercisedb"
-                        _crawl_stats["count"] = len(articles)
-                        return articles, []
-        except Exception as e:
-            logger.warning(f"Fitness API failed: {e}")
-            
-    # ===== 9. Fitness =====
-    if "fitness" in topic_key or "workout" in topic_key or "exercise" in topic_key:
-        logger.info(f"[{topic}] Trying Fitness APIs...")
-        
-        try:
-            if API_CLIENTS_AVAILABLE:
-                client = FitnessClient()
-                exercises = client.get_exercises(limit=15)
-                
-                if exercises:
-                    articles = []
-                    # 운동별로 그룹화
-                    body_parts = {}
-                    for ex in exercises:
-                        bp = ex.get("body_part", "general")
-                        if bp not in body_parts:
-                            body_parts[bp] = []
-                        body_parts[bp].append(ex)
-                    
-                    for i, (body_part, exs) in enumerate(list(body_parts.items())[:3]):
-                        text_parts = []
-                        text_parts.append(f"💪 {body_part.title()} Workout Guide\n\n")
-                        
-                        text_parts.append("## 🏋️ Exercises\n\n")
-                        for ex in exs[:4]:
-                            text_parts.append(f"### {ex.get('name', 'Exercise').title()}\n")
-                            text_parts.append(f"- **Target:** {ex.get('target', 'N/A')}\n")
-                            text_parts.append(f"- **Equipment:** {ex.get('equipment', 'N/A')}\n\n")
-                        
-                        text_parts.append("""
-## 🏋️ Training Methodology
-
-Effective training follows principles of progressive overload - gradually increasing demands on your body to drive adaptation.
-
-**Key principles:**
-- Rest and recovery are as important as the workouts themselves
-- Consistency trumps intensity - regular moderate workouts beat sporadic intense sessions
-- Track your progress to identify what's working
-
-## 🥗 Nutrition Foundations
-
-Nutrition fuels performance and recovery:
-- **Protein** supports muscle maintenance and growth
-- **Carbohydrates** fuel intense activity
-- **Fats** support hormonal health
-
-## 📊 Progress Tracking
-
-Track workout performance, body measurements, or simply how you feel. Progress isn't always linear - trust the process during plateaus.
-
-## 🧘 Recovery Strategies
-
-- Active recovery promotes blood flow without adding training stress
-- Sleep quality directly impacts recovery and performance
-- Manage life stress as part of your fitness approach
-""")
-                        
-                        full_text = "".join(text_parts)
-                        
-                        articles.append({
-                            "url": "https://exercisedb.io",
-                            "title": f"{body_part.title()} Workout Guide",
-                            "text": full_text,
-                            "description": f"Complete {body_part} workout guide with exercises and tips",
-                            "images": [exs[0].get("gif_url")] if exs and exs[0].get("gif_url") else [],
-                            "og_image": exs[0].get("gif_url", "") if exs else "",
-                            "domain": "exercisedb.io",
-                            "enriched": {
-                                "body_part": body_part,
-                                "exercises": exs[:4],
-                            }
-                        })
-                    
-                    if articles:
-                        _crawl_stats["source"] = "exercisedb"
-                        _crawl_stats["count"] = len(articles)
+                        update_crawl_stats("exercisedb", 15, len(exercises), len(articles), articles)
                         return articles, []
         except Exception as e:
             logger.warning(f"Fitness API failed: {e}")
 
+    
     # ===== 10. Travel =====
     if "travel" in topic_key:
         logger.info(f"[{topic}] Trying Travel sources...")
@@ -3457,8 +3370,7 @@ Food is a window into culture. Strategic eating transforms meals from sustenance
                         })
                     
                     if articles:
-                        _crawl_stats["source"] = "travel_rss"
-                        _crawl_stats["count"] = len(articles)
+                        update_crawl_stats("travel_rss", 15, len(destinations), len(articles), articles)
                         return articles, []
         except Exception as e:
             logger.warning(f"Travel sources failed: {e}")
@@ -3721,8 +3633,7 @@ Research consistently shows social relationships affect health:
                         })
                     
                     if articles:
-                        _crawl_stats["source"] = "health_rss"
-                        _crawl_stats["count"] = len(articles)
+                        update_crawl_stats("health_rss", 10, len(rss_articles) + len(pubmed_articles), len(articles), articles)
                         return articles, []
         except Exception as e:
             logger.warning(f"Health sources failed: {e}")
@@ -3968,8 +3879,7 @@ Adding a pet to your life is a long-term commitment. Consider carefully:
                         })
                     
                     if articles:
-                        _crawl_stats["source"] = "pet_rss"
-                        _crawl_stats["count"] = len(articles)
+                        update_crawl_stats("pet_rss", 10, len(care_articles) + len(breeds), len(articles), articles)
                         return articles, []
         except Exception as e:
             logger.warning(f"Pet sources failed: {e}")
@@ -4228,8 +4138,7 @@ The only "free lunch" in investing:
                         })
                     
                     if articles:
-                        _crawl_stats["source"] = "finance_rss"
-                        _crawl_stats["count"] = len(articles)
+                        update_crawl_stats("finance_rss", 10, len(news), len(articles), articles)
                         return articles, []
         except Exception as e:
             logger.warning(f"Economy sources failed: {e}")
@@ -4454,8 +4363,7 @@ Most people blend multiple archetypes. Your style can evolve.
                         })
                     
                     if articles:
-                        _crawl_stats["source"] = "fashion_rss"
-                        _crawl_stats["count"] = len(articles)
+                        update_crawl_stats("fashion_rss", 15, len(trends), len(articles), articles)
                         return articles, []
         except Exception as e:
             logger.warning(f"Fashion sources failed: {e}")
@@ -4730,8 +4638,7 @@ You can't pour from an empty cup:
                         })
                     
                     if articles:
-                        _crawl_stats["source"] = "parenting_rss"
-                        _crawl_stats["count"] = len(articles)
+                        update_crawl_stats("parenting_rss", 15, len(parenting_articles), len(articles), articles)
                         return articles, []
         except Exception as e:
             logger.warning(f"Parenting sources failed: {e}")
@@ -4959,8 +4866,7 @@ Popular K-Cafe drinks:
                         })
                     
                     if articles:
-                        _crawl_stats["source"] = "coffee_rss"
-                        _crawl_stats["count"] = len(articles)
+                        update_crawl_stats("coffee_rss", 15, len(coffee_articles), len(articles), articles)
                         return articles, []
         except Exception as e:
             logger.warning(f"Coffee sources failed: {e}")
@@ -5037,8 +4943,8 @@ Popular K-Cafe drinks:
             expand_article_content(article, topic)
             article["goods_keywords"] = generate_search_keywords(article, topic)
         
-        _crawl_stats["source"] = "multilingual_rss" if multilingual_articles else "rss_fallback"
-        _crawl_stats["count"] = min(len(all_articles), 10)
+        source_name = "multilingual_rss" if multilingual_articles else "rss_fallback"
+        update_crawl_stats(source_name, request_count, len(all_articles), min(len(all_articles), 10), all_articles[:10])
         return all_articles[:10], []
 
     # ===== 웹 검색 (최후의 폴백) =====
@@ -5090,8 +4996,7 @@ Popular K-Cafe drinks:
     logger.info(f"[{topic}] Web search: got {len(web_articles)} articles")
     
     if web_articles:
-        _crawl_stats["source"] = "web_search"
-        _crawl_stats["count"] = len(web_articles)
+        update_crawl_stats("web_search", request_count, len(all_urls), len(web_articles), web_articles)
         return web_articles, []
 
     # 진짜 아무것도 없으면
