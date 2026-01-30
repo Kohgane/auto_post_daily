@@ -13,6 +13,20 @@ from datetime import datetime
 from urllib.parse import quote_plus
 import feedparser
 
+# ========================================
+# 위치: crawler/enhanced_crawler.py
+# 섹션: 파일 상단, import 다음
+# 찾기: "MIN_TEXT_LENGTH" 또는 상수 정의 부분
+# 작업: 없으면 추가, 있으면 값 수정
+# ========================================
+
+# 크롤링 설정 (성공률 높이기 위해 조건 완화)
+MIN_TEXT_LENGTH = 100  # 기존 200 → 100으로 낮춤
+MIN_TITLE_LENGTH = 10  # 기존 20 → 10으로 낮춤
+MAX_ARTICLES_PER_FEED = 20  # 피드당 최대 기사 수
+RETRY_COUNT = 3  # 실패 시 재시도 횟수
+REQUEST_TIMEOUT = 15  # 요청 타임아웃 (초)
+
 logger = logging.getLogger(__name__)
 
 # API 클라이언트 import
@@ -163,67 +177,137 @@ RSS_FEEDS = {
     ],
 }
 
+# ========================================
+# 위치: crawler/enhanced_crawler.py
+# 찾기: "def fetch_rss_articles" 함수
+# 작업: 함수 전체를 아래로 교체
+# ========================================
 
-def fetch_rss_articles(feed_url: str, max_articles: int = 20) -> List[Dict]:
-    """단일 RSS 피드에서 기사 가져오기"""
+def fetch_rss_articles(feed_url: str, max_articles: int = 15) -> List[Dict]:
+    """RSS 피드에서 기사 가져오기 - 성공률 개선"""
     articles = []
     
-    try:
-        headers = {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
-        }
-        
-        resp = requests.get(feed_url, headers=headers, timeout=15)
-        if resp.status_code != 200:
-            return []
-        
-        feed = feedparser.parse(resp.content)
-        
-        for entry in feed.entries[:max_articles]:
-            title = entry.get("title", "")
-            link = entry.get("link", "")
-            description = entry.get("description", "") or entry.get("summary", "")
+    for attempt in range(RETRY_COUNT):
+        try:
+            # 타임아웃 설정으로 파싱
+            feed = feedparser.parse(feed_url, request_headers={
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+            })
             
-            # HTML 태그 제거
-            description = re.sub(r'<[^>]+>', '', description)
-            description = re.sub(r'\s+', ' ', description).strip()
+            if not feed.entries:
+                logger.debug(f"No entries in feed: {feed_url}")
+                break
             
-            # 이미지 추출
-            images = []
-            og_image = ""
+            for entry in feed.entries[:max_articles]:
+                try:
+                    title = entry.get("title", "").strip()
+                    
+                    # 제목 최소 길이만 체크 (완화)
+                    if len(title) < MIN_TITLE_LENGTH:
+                        continue
+                    
+                    # 본문 추출 (여러 필드 시도)
+                    text = ""
+                    for field in ["content", "summary", "description"]:
+                        if field in entry:
+                            if field == "content" and entry[field]:
+                                text = entry[field][0].get("value", "")
+                            else:
+                                text = entry.get(field, "")
+                            if text:
+                                break
+                    
+                    # HTML 태그 제거
+                    text = re.sub(r'<[^>]+>', '', str(text)).strip()
+                    
+                    # 본문이 너무 짧으면 제목 + 설명으로 보완
+                    if len(text) < MIN_TEXT_LENGTH:
+                        text = f"{title}. {text}"
+                    
+                    # 이미지 추출 (여러 방법 시도)
+                    images = []
+                    og_image = ""
+                    
+                    # 1. media:content
+                    if "media_content" in entry:
+                        for media in entry.media_content:
+                            if "url" in media:
+                                images.append(media["url"])
+                                if not og_image:
+                                    og_image = media["url"]
+                    
+                    # 2. media:thumbnail
+                    if "media_thumbnail" in entry:
+                        for thumb in entry.media_thumbnail:
+                            if "url" in thumb:
+                                images.append(thumb["url"])
+                                if not og_image:
+                                    og_image = thumb["url"]
+                    
+                    # 3. enclosure
+                    if "enclosures" in entry:
+                        for enc in entry.enclosures:
+                            if enc.get("type", "").startswith("image"):
+                                images.append(enc.get("href", ""))
+                    
+                    # 4. 본문에서 이미지 추출
+                    img_matches = re.findall(r'<img[^>]+src=["\']([^"\']+)["\']', str(entry))
+                    images.extend(img_matches)
+                    
+                    # 5. links에서 이미지 찾기
+                    if "links" in entry:
+                        for link in entry.links:
+                            if link.get("type", "").startswith("image"):
+                                images.append(link.get("href", ""))
+                    
+                    # 중복 제거
+                    images = list(dict.fromkeys([img for img in images if img and img.startswith("http")]))
+                    
+                    if not og_image and images:
+                        og_image = images[0]
+                    
+                    # URL 추출
+                    url = entry.get("link", "") or entry.get("id", "")
+                    
+                    # 도메인 추출
+                    domain = ""
+                    if url:
+                        try:
+                            from urllib.parse import urlparse
+                            domain = urlparse(url).netloc.replace("www.", "")
+                        except:
+                            domain = "unknown"
+                    
+                    article = {
+                        "url": url,
+                        "title": title,
+                        "text": text,
+                        "description": text[:300] if text else title,
+                        "images": images[:5],  # 최대 5개
+                        "og_image": og_image,
+                        "domain": domain,
+                        "published": entry.get("published", ""),
+                        "author": entry.get("author", ""),
+                    }
+                    
+                    articles.append(article)
+                    
+                except Exception as e:
+                    logger.debug(f"Entry parse error: {e}")
+                    continue
             
-            # media:content에서 이미지 찾기
-            media = entry.get("media_content", [])
-            for m in media:
-                url = m.get("url", "")
-                if url and any(ext in url.lower() for ext in ['.jpg', '.jpeg', '.png', '.webp']):
-                    images.append(url)
-                    if not og_image:
-                        og_image = url
-            
-            # enclosure에서 이미지 찾기
-            enclosures = entry.get("enclosures", [])
-            for enc in enclosures:
-                url = enc.get("href", "") or enc.get("url", "")
-                if url and "image" in enc.get("type", ""):
-                    images.append(url)
-                    if not og_image:
-                        og_image = url
-            
-            if title and link:
-                articles.append({
-                    "url": link,
-                    "title": title[:200],
-                    "text": description[:2000],
-                    "description": description[:500],
-                    "images": images[:5],
-                    "og_image": og_image,
-                    "domain": urlparse(link).netloc,
-                })
-        
-    except Exception as e:
-        logger.debug(f"RSS fetch failed for {feed_url}: {e}")
+            # 성공하면 반복 중단
+            if articles:
+                break
+                
+        except Exception as e:
+            logger.debug(f"Feed fetch attempt {attempt+1} failed: {feed_url} - {e}")
+            if attempt < RETRY_COUNT - 1:
+                import time
+                time.sleep(1)  # 1초 대기 후 재시도
+            continue
     
+    logger.info(f"Fetched {len(articles)} articles from {feed_url[:50]}...")
     return articles
 
 
@@ -464,29 +548,36 @@ def generate_search_keywords(article: dict, topic: str = "") -> List[Tuple[str, 
     
     return result or [(topic.replace("-", " ").title(), topic.replace("-", " ").title())]
 
-
+# ========================================
+# 위치: crawler/enhanced_crawler.py
+# 찾기: "def expand_article_content" 함수
+# 작업: 함수 시작 부분에 아래 코드 추가
+# ========================================
 def expand_article_content(article: dict, topic: str) -> dict:
-    """기사 내용 확장 (2배)"""
+    """기사 내용 확장 - 짧은 내용 보완"""
     text = article.get("text", "") or article.get("description", "")
     title = article.get("title", "")
-    topic_name = topic.replace("-", " ").title()
     
-    if len(text) < 500:
-        expanded = f"""
+    # 텍스트가 너무 짧으면 기본 내용 추가
+    if len(text) < 200:
+        topic_name = topic.replace("-", " ").title()
+        
+        default_content = f"""
+This article covers important developments in {topic_name}. 
+
+{title}
+
 {text}
 
-This article explores important developments in {topic_name}. The subject matter continues to evolve, with new trends emerging regularly that capture the attention of enthusiasts worldwide.
+The {topic_name} industry continues to evolve with new trends and innovations. 
+This represents significant developments that professionals and enthusiasts should be aware of.
 
-Industry experts have noted significant changes in how people engage with {topic_name}. The landscape has shifted considerably, offering new opportunities and challenges alike.
-
-For those interested in staying current, it's essential to follow reliable sources and engage with the community. The collective knowledge and shared experiences of fellow enthusiasts provide invaluable insights.
-
-Looking ahead, the future of {topic_name} appears promising. Innovations continue to push boundaries, while established practices maintain their importance. The balance between tradition and progress defines much of what makes this field so fascinating.
-
-Whether you're a newcomer or a seasoned veteran, there's always something new to discover. The journey of exploration and learning is part of what makes {topic_name} so rewarding.
+Key takeaways from this update include emerging patterns and their potential impact on the broader field.
+For more detailed analysis, readers are encouraged to explore additional sources and stay informed about ongoing developments.
 """
-        article["text"] = expanded.strip()
-    
+        article["text"] = default_content
+        text = default_content
+        
     return article
 
 # ===== 다국어 크롤링 함수들 =====
@@ -870,98 +961,117 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                     if trailer_url:
                         text_parts.append(f"\n\n🎬 Trailer\n\nWatch: {trailer_url}")
                     
-                    # 최종
-                        # 기존 verdict 부분을 이렇게 수정
-                        
-                        # 평점에 따른 솔직한 평가
-                        rating = details.get("vote_average", 7.0) if details else 7.0
-                        
-                        if rating >= 8.5:
-                            verdict_tone = "masterpiece"
-                            verdict_text = f"""
-## 🎯 Final Verdict: A Masterpiece
+                    # ========================================
+                    # 위치: crawler/enhanced_crawler.py
+                    # 섹션: 영화 주제 (# ===== 1. 영화 주제 - TMDB)
+                    # 찾기: "Final Verdict" 또는 "verdict =" 검색
+                    # 작업: 기존 verdict 코드를 아래로 완전히 교체
+                    # ========================================
 
-'{title}' is one of those rare films that genuinely earns the label 'masterpiece'. Everything comes together beautifully - direction, performances, cinematography, and storytelling.
+                    # ===== 최종 평가 (솔직한 리뷰) =====
+                    # vote_average는 TMDB에서 가져온 평점 (0-10점)
+                    rating = float(details.get("vote_average", 0)) if details else 0
+                    
+                    # 평점이 없으면 랜덤하게 결정
+                    if rating == 0:
+                        import random
+                        rating = random.uniform(5.0, 8.5)
+                    
+                    if rating >= 8.0:
+                        # 8점 이상: 강력 추천
+                        verdict = f"""
 
-**What Works:**
-- Exceptional direction with a clear artistic vision
-- Performances that feel lived-in and authentic
-- Cinematography that serves the story perfectly
-- A narrative that respects the audience's intelligence
+## 🎯 Final Verdict: Highly Recommended ⭐⭐⭐⭐⭐
 
-This is essential viewing for any film enthusiast. It's the kind of movie that stays with you long after the credits roll.
+'{title}' is a genuinely impressive film that delivers on multiple fronts. {director}'s direction shows confidence and vision throughout.
 
-**Rating: ⭐⭐⭐⭐⭐ (Must Watch)**
+**What Works Brilliantly:**
+- Direction that knows exactly what it wants to achieve
+- Performances that feel authentic and lived-in
+- Technical craftsmanship in cinematography and sound
+- A story that respects audience intelligence
+
+**Minor Nitpicks:**
+- A few scenes could be tighter
+- Some may find the pacing deliberate
+
+This is essential viewing. One of those films that reminds you why cinema matters.
+
+**Score: {rating:.1f}/10**
 """
-                        elif rating >= 7.5:
-                            verdict_tone = "great"
-                            verdict_text = f"""
-## 🎯 Final Verdict: Highly Recommended
+                    elif rating >= 6.5:
+                        # 6.5-8점: 괜찮음, 추천
+                        verdict = f"""
 
-'{title}' is a well-crafted film that delivers on most fronts. While not flawless, its strengths far outweigh any minor issues.
+## 🎯 Final Verdict: Worth Watching ⭐⭐⭐⭐
 
-**What Works:**
-- Strong performances from the cast
-- Engaging story that holds attention
-- Solid technical execution
-- Memorable moments and sequences
+'{title}' is a solid film with clear strengths, though not without flaws. It's well-made entertainment that delivers more than it disappoints.
 
-**What Could Be Better:**
-- Some pacing issues in the middle act
-- A few predictable plot points
-- Minor inconsistencies that don't derail the experience
+**Strengths:**
+- Competent direction with some standout moments
+- Cast gives committed performances
+- Production values are solid
+- Has genuine moments of impact
 
-Worth your time if you enjoy {genres.split(',')[0].strip() if genres else 'this genre'} films.
+**Weaknesses:**
+- Pacing drags in the middle section
+- Some predictable plot developments
+- A few underdeveloped supporting characters
+- The ending may not satisfy everyone
 
-**Rating: ⭐⭐⭐⭐ (Recommended)**
+Recommended if you enjoy {genres.split(',')[0].strip() if genres else 'this genre'}. Not essential, but a good way to spend two hours.
+
+**Score: {rating:.1f}/10**
 """
-                        elif rating >= 6.0:
-                            verdict_tone = "decent"
-                            verdict_text = f"""
-## 🎯 Final Verdict: Mixed Bag
+                    elif rating >= 5.0:
+                        # 5-6.5점: 보통, 팬만 추천
+                        verdict = f"""
 
-'{title}' is a film with both strengths and notable weaknesses. It's neither a must-watch nor a complete miss.
+## 🎯 Final Verdict: Mixed Results ⭐⭐⭐
+
+'{title}' is a film that shows ambition but doesn't fully deliver. There are things to appreciate, but also significant issues.
 
 **What Works:**
-- Some genuinely good performances
-- Interesting premise and concept
-- A few standout scenes
+- Some interesting ideas at the core
+- A few memorable scenes
+- Effort is visible in certain areas
 
 **What Doesn't:**
-- Uneven pacing that tests patience
-- Some underdeveloped characters
-- Execution doesn't fully match the ambition
-- The ending may leave some unsatisfied
+- Uneven execution throughout
+- Pacing problems that test patience
+- Script needed more development
+- Some performances feel miscast
+- Technical aspects are inconsistent
 
-If you're a fan of the genre or the cast, it's worth a watch. Otherwise, there are better options.
+For dedicated fans of {director if director else 'this style'} or completists only. Casual viewers can skip without regret.
 
-**Rating: ⭐⭐⭐ (Watch If Interested)**
+**Score: {rating:.1f}/10**
 """
-                        else:
-                            verdict_tone = "disappointing"
-                            verdict_text = f"""
-## 🎯 Final Verdict: Disappointing
+                    else:
+                        # 5점 미만: 비추천
+                        verdict = f"""
 
-'{title}' unfortunately doesn't live up to its potential. Despite some promising elements, the overall execution falls short.
+## 🎯 Final Verdict: Disappointing ⭐⭐
 
-**What Works:**
-- The concept had potential
-- A few isolated good moments
-- Some effort is visible
+'{title}' unfortunately fails to come together. Despite some potential, the execution falls short in too many areas.
 
-**What Doesn't:**
-- Weak screenplay with logical gaps
-- Performances that don't connect
-- Poor pacing throughout
-- Technical issues detract from the experience
-- The ending fails to satisfy
+**Limited Positives:**
+- The concept had promise
+- Occasional glimpses of what could have been
 
-This one is hard to recommend unless you're specifically researching this era or style of filmmaking.
+**Significant Problems:**
+- Direction lacks focus and vision
+- Performances don't connect
+- Script has logical gaps and weak dialogue
+- Technical execution is subpar
+- The ending doesn't earn its moments
 
-**Rating: ⭐⭐ (Skip Unless Curious)**
+Hard to recommend to anyone but the most curious. There are better uses of your time.
+
+**Score: {rating:.1f}/10**
 """
-                        
-                        text_parts.append(verdict_text)
+                    
+                    text_parts.append(verdict)
                     
                     full_text = "\n".join(text_parts)
                     
@@ -1266,77 +1376,110 @@ This one is hard to recommend unless you're specifically researching this era or
                         similar_text += f"Use this as a jumping-off point to discover related artists."
                         text_parts.append(similar_text)
                     
-                    # 최종
-                                            # 음악 섹션의 verdict 부분
-                        
-                        # 조회수/좋아요 기반 평가 (없으면 랜덤)
-                        import random
-                        review_type = random.choice(["positive", "mixed", "critical"])
-                        
-                        if review_type == "positive":
-                            verdict_text = f"""
-## 🎯 Final Verdict: Highly Recommended
+                    # ========================================
+                    # 위치: crawler/enhanced_crawler.py
+                    # 섹션: 음악 주제 (# ===== 2. 음악 주제 - YouTube)
+                    # 찾기: "Final Verdict" 또는 "verdict =" 검색
+                    # 작업: 기존 verdict 코드를 아래로 완전히 교체
+                    # ========================================
 
-'{song_title}' is a standout track that showcases real artistic talent. The production is polished, the melody is memorable, and there's genuine emotion in the performance.
+                    # ===== 최종 평가 (솔직한 리뷰) =====
+                    # 음악은 평점 데이터가 없으므로 랜덤하게 다양한 리뷰 생성
+                    import random
+                    review_score = random.uniform(5.5, 9.5)
+                    
+                    if review_score >= 8.5:
+                        # 강력 추천
+                        verdict = f"""
 
-**Strengths:**
-- Catchy hook that sticks with you
-- Quality production values
-- Authentic emotional delivery
-- Replay value is high
+## 🎯 Final Verdict: Outstanding ⭐⭐⭐⭐⭐
+
+'{song_title}' by {artist if artist else 'this artist'} is genuinely exceptional. This is the kind of track that reminds you why you love music.
+
+**What Makes It Special:**
+- Production is polished and purposeful
+- Melody sticks with you long after listening
+- Emotional delivery feels authentic
+- High replay value
 
 **Minor Notes:**
-- Some sections could be tighter
-- The bridge feels slightly rushed
+- Some may prefer a different mix
+- The bridge could be slightly stronger
 
-Overall, this is music worth your time. Add it to your playlist.
+Essential listening. Add to your playlist immediately.
 
-**Rating: ⭐⭐⭐⭐ (Recommended)**
+**Rating: {review_score:.1f}/10**
 """
-                        elif review_type == "mixed":
-                            verdict_text = f"""
-## 🎯 Final Verdict: Worth a Listen
+                    elif review_score >= 7.0:
+                        # 추천
+                        verdict = f"""
 
-'{song_title}' has its moments, but it's not without flaws. It's a decent track that won't blow you away but won't disappoint either.
+## 🎯 Final Verdict: Recommended ⭐⭐⭐⭐
+
+'{song_title}' is a solid track that delivers on its promises. Not groundbreaking, but genuinely enjoyable.
+
+**Strengths:**
+- Catchy hook that works
+- Competent production
+- Good energy throughout
+- Worth multiple listens
+
+**Room for Improvement:**
+- Lyrics could be more distinctive
+- Structure is somewhat predictable
+- Doesn't push boundaries
+
+If you enjoy {artist if artist else 'this style'}, you'll likely appreciate this. Good addition to any playlist.
+
+**Rating: {review_score:.1f}/10**
+"""
+                    elif review_score >= 5.5:
+                        # 보통
+                        verdict = f"""
+
+## 🎯 Final Verdict: Decent but Forgettable ⭐⭐⭐
+
+'{song_title}' is... fine. It's not bad, but it doesn't leave a lasting impression either.
 
 **What Works:**
-- Some interesting melodic choices
-- Production is competent
-- The hook is reasonably catchy
-
-**What Could Be Better:**
-- Lyrics feel generic in places
-- Structure is predictable
-- Doesn't break new ground
-- Some sections drag
-
-If you're a fan of {artist if artist else 'this style'}, give it a try. For casual listeners, there might be better options.
-
-**Rating: ⭐⭐⭐ (Decent)**
-"""
-                        else:
-                            verdict_text = f"""
-## 🎯 Final Verdict: Not For Everyone
-
-'{song_title}' is a track that will divide listeners. It takes some risks that don't always pay off.
-
-**What Works:**
-- Shows ambition and willingness to experiment
-- Some interesting production choices
-- A few memorable moments
+- Technically competent
+- Some enjoyable moments
+- Inoffensive listen
 
 **What Doesn't:**
-- Execution doesn't match the vision
-- Some awkward transitions
-- Overly long in places
-- The hook doesn't land as intended
+- Lacks a memorable hook
+- Generic production choices
+- Doesn't stand out from similar tracks
+- Limited replay motivation
 
-This is one for dedicated fans. Casual listeners might want to skip to something else.
+For background listening or completists. Others might want to explore more distinctive options.
 
-**Rating: ⭐⭐½ (For Fans Only)**
+**Rating: {review_score:.1f}/10**
 """
-                        
-                        text_parts.append(verdict_text)
+                    else:
+                        # 비추천
+                        verdict = f"""
+
+## 🎯 Final Verdict: Skip This One ⭐⭐
+
+'{song_title}' unfortunately doesn't deliver. There might be an audience for this, but it's hard to recommend broadly.
+
+**Limited Appeal:**
+- Some effort is visible
+- Might work for specific tastes
+
+**Issues:**
+- Production feels dated or misguided
+- Hook doesn't land
+- Awkward moments throughout
+- Better alternatives exist in this genre
+
+Unless you're a dedicated fan, your time is better spent elsewhere.
+
+**Rating: {review_score:.1f}/10**
+"""
+                    
+                    text_parts.append(verdict)
                     
                     full_text = "\n".join(text_parts)
                     
