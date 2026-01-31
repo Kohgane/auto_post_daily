@@ -414,6 +414,14 @@ def send_notification(status: str, results: dict, key_logs: list, crawl_details:
         lines.append(f"🔗 https://github.com/{repo}/actions/runs/{run_id}")
     
     message = "\n".join(lines)
+    debug_logs = []
+    debug_logs.append(f"• AI Image Start: {topic}")
+    debug_logs.append(f"• AI Images Result: {len(ai_images)} generated")
+    if len(ai_images) == 0:
+        debug_logs.append("• AI Image Error: Check OPENAI_API_KEY")
+
+    # 메시지에 포함
+    message += "\n\n🔧 Debug:\n" + "\n".join(debug_logs)
     
     if telegram_token and telegram_chat_id:
         try:
