@@ -55,6 +55,8 @@ jobs:
       - name: Run Shorts
         env:
           CATEGORY: ${{ steps.topic.outputs.category }}
+          KLINGAI_ACCESS_KEY: ${{ secrets.KLINGAI_ACCESS_KEY }}
+          KLINGAI_SECRET_KEY: ${{ secrets.KLINGAI_SECRET_KEY }}
           RUNWAY_API_KEY: ${{ secrets.RUNWAY_API_KEY }}
           POLLO_API_KEY: ${{ secrets.POLLO_API_KEY }}
           STABILITY_API_KEY: ${{ secrets.STABILITY_API_KEY }}
