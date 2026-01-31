@@ -43,92 +43,92 @@ class Config:
 
 
 STORY_TEMPLATES = {
-    "k-beauty": {
-        "act1": "Woman looking in mirror touching dry skin, worried expression, morning bathroom light",
-        "act2": "Hands opening elegant serum bottle, golden drops on fingers, applying to cheek with care",
-        "act3": "Same woman hours later, glowing skin in sunlight, confident smile, touching radiant face",
-        "emotion": "transformation, glow-up",
-        "style": "before/after feel, skincare ritual",
-        "search": "korean skincare serum hyaluronic acid vitamin c"
-    },
-    "music": {
-        "act1": "Person on crowded subway, stressed face, noise everywhere, desperate for escape",
-        "act2": "Putting on premium headphones, closing eyes, world fading to blur, music taking over",
-        "act3": "Walking through same crowd now, peaceful smile, in their own world, headphones visible",
-        "emotion": "escape, personal sanctuary",
-        "style": "noisy vs peaceful contrast, urban setting",
-        "search": "wireless noise cancelling headphones bluetooth over ear"
+    "fashion": {
+        "act1": "Woman standing still, looking at leather bag on table, soft smile, simple background",
+        "act2": "Same woman, same position, picking up bag slowly, examining the texture",
+        "act3": "Same woman, bag on shoulder, slight turn to show the bag, gentle smile",
+        "emotion": "elegance, simplicity",
+        "style": "static shot, soft lighting, minimal background",
+        "search": "leather crossbody bag genuine leather shoulder bag"
     },
     "movie": {
-        "act1": "Person coming home exhausted, rain outside, dark empty apartment, seeking comfort",
-        "act2": "Hand plugging in streaming stick, TV glowing to life, grabbing blanket and snacks",
-        "act3": "Cozy on couch, face lit by screen, completely absorbed, laughing at movie scene",
-        "emotion": "cozy escape, comfort",
-        "style": "rainy night, warm glow, living room comfort",
+        "act1": "Person sitting on couch, TV remote in hand, relaxed pose, dim living room",
+        "act2": "Same person, same couch, TV glowing, reaching for popcorn bowl beside them",
+        "act3": "Same person, same position, watching screen, slight smile, cozy atmosphere",
+        "emotion": "comfort, relaxation",
+        "style": "static wide shot, warm TV glow, cozy interior",
         "search": "4k streaming device smart tv stick hdr"
     },
     "coffee": {
-        "act1": "Groggy morning, person stumbling to kitchen, desperate need for caffeine",
-        "act2": "Hands preparing pour-over, hot water spiral, steam rising, coffee dripping slowly",
-        "act3": "First sip by window, sunrise, eyes widening with satisfaction, peaceful morning achieved",
-        "emotion": "morning ritual, awakening",
-        "style": "golden morning light, steam close-ups",
+        "act1": "Hands holding coffee dripper over cup, steam rising, kitchen counter, morning light",
+        "act2": "Same hands, same position, pouring water slowly, coffee dripping",
+        "act3": "Same hands lifting finished cup, steam visible, simple background",
+        "emotion": "morning calm, ritual",
+        "style": "close-up hands only, stable shot, warm tones",
         "search": "pour over coffee maker dripper gooseneck kettle"
     },
+    "music": {
+        "act1": "Person sitting at desk, headphones visible on desk, neutral expression",
+        "act2": "Same person, same desk, putting on headphones, eyes closing",
+        "act3": "Same person, same position, peaceful expression, slight head movement",
+        "emotion": "peace, escape",
+        "style": "medium shot, static camera, soft lighting",
+        "search": "wireless noise cancelling headphones bluetooth over ear"
+    },
+    "k-beauty": {
+        "act1": "Close-up of hands holding serum bottle, bathroom counter, soft light",
+        "act2": "Same hands, opening bottle, dropper with golden serum visible",
+        "act3": "Same hands, applying to cheek, gentle patting motion",
+        "emotion": "self-care, glow",
+        "style": "close-up hands and product, static, soft focus",
+        "search": "korean skincare serum hyaluronic acid vitamin c"
+    },
     "k-cafe": {
-        "act1": "Rushed morning, grabbing bad instant coffee, unsatisfied grimace",
-        "act2": "Weekend: carefully setting up artisan dripper, patient brewing, enjoying the process",
-        "act3": "Sipping perfect cup on sunny balcony, genuine contentment, slow living moment",
-        "emotion": "slow living, craft appreciation",
-        "style": "rush vs calm contrast, artisan process",
+        "act1": "Hands setting up coffee dripper on counter, beans visible, morning light",
+        "act2": "Same hands, same dripper, pouring hot water in circular motion",
+        "act3": "Same hands, lifting cup, steam rising, satisfied moment",
+        "emotion": "artisan, slow living",
+        "style": "overhead or close-up, static shot, warm tones",
         "search": "artisan coffee dripper hand drip pour over set"
     },
     "fitness": {
-        "act1": "Person struggling with stairs, out of breath, deciding to make a change",
-        "act2": "Workout montage, fitness tracker on wrist showing heart rate, sweat and determination",
-        "act3": "Weeks later, running up same stairs easily, checking achievement on tracker, proud smile",
-        "emotion": "transformation, achievement",
-        "style": "before/after energy, workout intensity",
+        "act1": "Wrist with fitness tracker, person standing still, gym background blurred",
+        "act2": "Same wrist, tapping tracker screen, checking heart rate",
+        "act3": "Same wrist, showing stats, thumbs up gesture",
+        "emotion": "achievement, health",
+        "style": "close-up wrist, simple background, bright lighting",
         "search": "fitness tracker smart band heart rate monitor waterproof"
     },
     "health": {
-        "act1": "Tossing in bed unable to sleep, checking phone anxiously, exhausted face",
-        "act2": "New routine: evening walk with tracker, deep breaths, winding down properly",
-        "act3": "Morning: waking naturally before alarm, stretching happily, checking great sleep score",
-        "emotion": "wellness journey, better habits",
-        "style": "restless vs peaceful contrast",
+        "act1": "Person lying in bed, fitness band on wrist, peaceful morning",
+        "act2": "Same person, same bed, checking sleep score on band",
+        "act3": "Same person, stretching slightly, satisfied expression",
+        "emotion": "wellness, rest",
+        "style": "medium shot, soft morning light, bedroom",
         "search": "health fitness tracker sleep monitor step counter"
     },
     "travel": {
-        "act1": "Stuck at desk, staring at travel photos, dreaming of adventure, restless energy",
-        "act2": "Packing carry-on suitcase, passport ready, excitement building, adventure calling",
-        "act3": "Standing at epic viewpoint, luggage beside, arms wide, dream destination reached",
-        "emotion": "wanderlust, freedom achieved",
-        "style": "office escape to epic landscape",
+        "act1": "Carry-on suitcase standing upright, person's hand on handle, airport blur",
+        "act2": "Same suitcase, same position, hand adjusting the handle",
+        "act3": "Same scene, person stepping forward slightly with suitcase",
+        "emotion": "adventure, ready",
+        "style": "medium shot, bright airport lighting, simple",
         "search": "carry on luggage spinner suitcase lightweight"
     },
     "book": {
-        "act1": "Doom-scrolling on phone, bored expression, wasting time, seeking meaning",
-        "act2": "Discovering a book, curling up in cozy corner, getting lost in pages",
-        "act3": "Hours later, emotional reaction to story, book clutched to chest, deeply moved",
-        "emotion": "escape, imagination, emotional journey",
-        "style": "phone addiction vs book peace",
+        "act1": "Hands holding closed book, cozy chair visible, warm lamp light",
+        "act2": "Same hands, opening book, pages visible",
+        "act3": "Same hands, book open, finger on page, reading moment",
+        "emotion": "escape, imagination",
+        "style": "close-up hands and book, warm lighting, static",
         "search": "bestseller novel hardcover fiction book"
     },
-    "fashion": {
-        "act1": "Looking in closet frustrated, nothing feels right, lacking confidence for event",
-        "act2": "Trying on outfit, adding leather bag as finishing touch, transformation in mirror",
-        "act3": "Walking into event confidently, bag catching light, heads turning, owning the room",
-        "emotion": "confidence transformation",
-        "style": "mirror moment, street style, golden hour",
-        "search": "leather crossbody bag genuine leather shoulder bag"
-    },
     "default": {
-        "act1": "Person facing everyday frustration, looking for solution",
-        "act2": "Discovering product, trying it out, pleasant surprise",
-        "act3": "Problem solved, satisfied smile, life improved",
+        "act1": "Product on simple surface, hand reaching toward it",
+        "act2": "Same scene, hand picking up product, examining",
+        "act3": "Same scene, product in use, satisfied moment",
         "emotion": "discovery, satisfaction",
-        "style": "relatable daily life",
+        "style": "simple static shot, clean background",
         "search": ""
     }
 }
