@@ -13,6 +13,36 @@ from bs4 import BeautifulSoup
 
 logger = logging.getLogger(__name__)
 
+# ========================================
+# 파일: crawler/api_clients.py
+# 위치: 파일 상단, import 다음
+# 작업: 공통 필터링 함수 추가
+# ========================================
+
+# 공통 필터링 키워드 (정치/범죄 등 제외)
+SKIP_KEYWORDS = [
+    "trump", "biden", "president", "congress", "senate", "election",
+    "vote", "politics", "government", "mayor", "governor", "republican",
+    "democrat", "white house", "shooting", "murder", "crime", "arrest",
+    "police", "lawsuit", "court", "judge", "prison", "jail", "killed",
+    "dead", "death", "died", "bomb", "terror", "war", "military",
+]
+
+
+def is_relevant_article(title: str, summary: str, topic_keywords: list) -> bool:
+    """기사가 주제와 관련 있는지 확인"""
+    text_lower = (title + " " + summary).lower()
+    
+    # 1. 정치/범죄 키워드 있으면 제외
+    if any(kw in text_lower for kw in SKIP_KEYWORDS):
+        return False
+    
+    # 2. 주제 키워드 하나라도 있어야 함
+    if not any(kw in text_lower for kw in topic_keywords):
+        return False
+    
+    return True
+
 
 # ===== K-Beauty: Open Beauty Facts + 화해 크롤링 =====
 
