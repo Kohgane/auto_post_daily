@@ -340,109 +340,96 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
         traceback.print_exc()
         return False, str(e), None
 
-def send_notification(status: str, results: dict, key_logs: list, crawl_details: dict, ai_details: dict, translation_details: dict = None):
-    """알림 전송"""
-    telegram_token = os.getenv("TELEGRAM_BOT_TOKEN", "")
-    telegram_chat_id = os.getenv("TELEGRAM_CHAT_ID", "")
-    slack_webhook = os.getenv("SLACK_WEBHOOK_URL", "")
-    
-    emoji = "✅" if status == "success" else "❌"
-    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    stats = results.get("crawl_stats", {})
-    
-    lines = [
-        f"{emoji} Auto Post Daily - {status.upper()}",
-        f"📅 {now}",
-        f"📌 주제: {results.get('topic', 'N/A')}",
-        "",
-        f"📊 크롤링: {stats.get('articles', 0)}개 기사, {stats.get('products', 0)}개 제품"
-    ]
-    
-    if crawl_details:
-        lines.append(f"   ├ 소스: {crawl_details.get('source', 'N/A')}")
-        lines.append(f"   ├ 요청: {crawl_details.get('requested', 0)}건")
-        lines.append(f"   ├ 수신: {crawl_details.get('received', 0)}건")
-        lines.append(f"   ├ 사용: {crawl_details.get('used', 0)}건")
-        lines.append(f"   └ 이미지: {crawl_details.get('images_found', 0)}개")
-    
-    if translation_details:
-        lines.append("")
-        lines.append(f"🌐 번역:")
-        lines.append(f"   ├ 상태: {'✅ 사용' if translation_details.get('used') else '❌ 미사용'}")
-        lines.append(f"   ├ 엔진: {translation_details.get('provider', 'N/A')}")
-        if translation_details.get('error'):
-            lines.append(f"   └ 오류: {translation_details.get('error', '')[:50]}")
-        else:
-            lines.append(f"   └ 결과: {translation_details.get('result', 'N/A')}")
-    
-    lines.append("")
-    lines.append(f"🖼 AI 이미지: {stats.get('ai_images', 0)}개 생성")
-    if ai_details:
-        lines.append(f"   ├ DALL-E: {ai_details.get('dalle_success', 0)}개")
-        lines.append(f"   ├ HuggingFace: {ai_details.get('hf_success', 0)}개")
-        lines.append(f"   └ Placeholder: {ai_details.get('placeholder_used', 0)}개")
-    
-    lines.append("")
-    
-    wp = results.get("wordpress", {})
-    lines.append(f"• WordPress: {'✅' if wp.get('success') else '❌'} {wp.get('message', '')}")
-    if wp.get("url"):
-        lines.append(f"  → {wp['url']}")
-    
-    bl = results.get("blogger", {})
-    lines.append(f"• Blogger: {'✅' if bl.get('success') else '❌'} {bl.get('message', '')}")
-    if bl.get("url"):
-        lines.append(f"  → {bl['url']}")
-    
-    if key_logs:
-        lines.append("")
-        lines.append("📋 실행 로그:")
-        for log in key_logs[-10:]:
-            lines.append(f"  • {log}")
-    
-    if results.get("error"):
-        lines.append("")
-        lines.append(f"❗ Error: {str(results.get('error'))[:200]}")
-    
-    lines.append("")
-    duration = results.get('duration', 0)
-    lines.append(f"⏱ Duration: {duration:.1f}s")
-    
-    run_id = os.getenv("GITHUB_RUN_ID", "")
-    repo = os.getenv("GITHUB_REPOSITORY", "")
-    if run_id and repo:
-        lines.append(f"🔗 https://github.com/{repo}/actions/runs/{run_id}")
-    
-    message = "\n".join(lines)
-    debug_logs = []
-    debug_logs.append(f"• AI Image Start: {topic}")
-    debug_logs.append(f"• AI Images Result: {len(ai_images)} generated")
-    if len(ai_images) == 0:
-        debug_logs.append("• AI Image Error: Check OPENAI_API_KEY")
 
-    # 메시지에 포함
-    message += "\n\n🔧 Debug:\n" + "\n".join(debug_logs)
+def send_notifications(results: dict, topic: str):
+    """텔레그램 + 슬랙 알림 전송"""
+    try:
+        send_telegram_notification(results, topic)
+        logger.info("✅ Telegram 알림 전송 완료")
+    except Exception as e:
+        logger.error(f"Telegram failed: {e}")
     
-    if telegram_token and telegram_chat_id:
-        try:
-            resp = requests.post(
-                f"https://api.telegram.org/bot{telegram_token}/sendMessage",
-                json={"chat_id": telegram_chat_id, "text": message, "disable_web_page_preview": True},
-                timeout=10
-            )
-            if resp.status_code == 200:
-                logger.info("✅ Telegram 알림 전송 완료")
-            else:
-                logger.warning(f"Telegram failed: {resp.status_code}")
-        except Exception as e:
-            logger.warning(f"Telegram error: {e}")
+    try:
+        send_slack_notification(results, topic)
+        logger.info("✅ Slack 알림 전송 완료")
+    except Exception as e:
+        logger.error(f"Slack failed: {e}")
+
+
+def send_telegram_notification(results: dict, topic: str):
+    """텔레그램 알림"""
+    bot_token = os.getenv("TELEGRAM_BOT_TOKEN", "")
+    chat_id = os.getenv("TELEGRAM_CHAT_ID", "")
     
-    if slack_webhook:
-        try:
-            requests.post(slack_webhook, json={"text": message}, timeout=10)
-            logger.info("✅ Slack 알림 전송 완료")
-        except Exception as e:
-            logger.warning(f"Slack error: {e}")
+    if not bot_token or not chat_id:
+        logger.warning("Telegram credentials not set")
+        return
+    
+    # 결과 데이터 추출
+    crawl_stats = results.get("crawl_stats", {})
+    translation = results.get("translation", {})
+    ai_stats = results.get("ai_stats", {})
+    wp_result = results.get("wordpress", {})
+    blogger_result = results.get("blogger", {})
+    duration = results.get("duration", 0)
+    
+    # 상태 이모지
+    status = "✅" if results.get("success", False) else "❌"
+    status_text = "SUCCESS" if results.get("success", False) else "FAILED"
+    
+    # 메시지 구성
+    message = f"""{status} Auto Post Daily - {status_text}
+📅 {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
+📌 주제: {topic}
+
+📊 크롤링: {crawl_stats.get('count', 0)}개 기사, 0개 제품
+   ├ 소스: {crawl_stats.get('source', 'unknown')}
+   ├ 요청: {crawl_stats.get('requested', 0)}건
+   ├ 수신: {crawl_stats.get('received', 0)}건
+   ├ 사용: {crawl_stats.get('count', 0)}건
+   └ 이미지: {crawl_stats.get('images', 0)}개
+
+🌐 번역:
+   ├ 상태: {translation.get('status', '❓')}
+   ├ 엔진: {', '.join(translation.get('engines', []))}
+   └ 결과: {translation.get('result', 'Unknown')}
+
+🖼 AI 이미지: {ai_stats.get('total', 0)}개 생성
+   ├ DALL-E: {ai_stats.get('dalle', 0)}개
+   ├ HuggingFace: {ai_stats.get('hf', 0)}개
+   └ Placeholder: {ai_stats.get('placeholder', 0)}개
+
+• WordPress: {wp_result.get('status', '❓')}
+  → {wp_result.get('url', 'N/A')}
+• Blogger: {blogger_result.get('status', '❓')}
+  → {blogger_result.get('url', 'N/A')}
+
+📋 실행 로그:
+  • Topic: {topic}
+  • Translators: {', '.join(translation.get('engines', [])[:2])}
+  • Crawl: {crawl_stats.get('source', 'unknown')} - {crawl_stats.get('count', 0)} articles
+  • AI Images: {ai_stats.get('total', 0)} generated
+  • Title: {results.get('title', 'Unknown')[:50]}...
+  • Translation: {translation.get('chars', 0)} Korean chars
+  • Saved: {results.get('saved_file', 'N/A')}
+  • WP: {wp_result.get('status', '❓')}
+  • Blogger: {blogger_result.get('status', '❓')}
+  • Duration: {duration:.1f}s
+
+⏱ Duration: {duration:.1f}s
+🔗 {os.getenv('GITHUB_SERVER_URL', 'https://github.com')}/{os.getenv('GITHUB_REPOSITORY', '')}/actions/runs/{os.getenv('GITHUB_RUN_ID', '')}"""
+    
+    # 전송
+    url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
+    data = {
+        "chat_id": chat_id,
+        "text": message,
+        "parse_mode": "HTML" if "<" in message else None,
+    }
+    
+    resp = requests.post(url, data=data, timeout=30)
+    if resp.status_code != 200:
+        logger.warning(f"Telegram send failed: {resp.status_code}")
 
 
 def main():
@@ -603,7 +590,7 @@ def main():
         logger.info(f"⏱ Duration: {duration:.1f}s")
         
         try:
-            send_notification(final_status, results, key_logs, crawl_details, ai_details, translation_details)
+            send_notification(final_status, results, key_logs, crawl_details, ai_details, translation_details, topic)
         except Exception as e:
             logger.error(f"Notification failed: {e}")
         
