@@ -399,27 +399,49 @@ class TechClient:
 # Blockchain: CoinGecko API
 # ========================================
 
+
 class BlockchainClient:
-    """블록체인/암호화폐 정보 클라이언트"""
+    """블록체인/암호화폐 정보 클라이언트 - 트렌딩 + 기초"""
+    
+    # 기초/메이저 코인
+    MAJOR_COINS = [
+        "bitcoin", "ethereum", "solana", "cardano", "polkadot",
+        "chainlink", "avalanche", "polygon", "cosmos", "litecoin"
+    ]
+    
+    # 블록체인 기초
+    BLOCKCHAIN_BASICS = [
+        "blockchain", "decentralized", "smart contract", "consensus",
+        "proof of work", "proof of stake", "mining", "staking",
+        "gas fee", "wallet", "private key", "public key"
+    ]
+    
+    # 트렌딩
+    TRENDING_CRYPTO = [
+        "defi", "nft", "dao", "web3", "metaverse", "layer 2",
+        "airdrop", "yield farming", "liquidity", "dex", "cefi",
+        "memecoin", "altcoin", "bull run", "bear market"
+    ]
     
     KEYWORDS = [
-        "bitcoin", "ethereum", "crypto", "blockchain", "defi", "nft",
-        "token", "coin", "wallet", "exchange", "mining", "staking",
-        "web3", "smart contract", "decentralized", "altcoin", "btc", "eth"
-    ]
+        "crypto", "cryptocurrency", "token", "coin", "exchange",
+        "trading", "investment", "portfolio", "market cap", "volume"
+    ] + MAJOR_COINS + BLOCKCHAIN_BASICS + TRENDING_CRYPTO
     
     def __init__(self):
         self.base_url = "https://api.coingecko.com/api/v3"
         self.session = requests.Session()
     
     def get_trending_coins(self, limit: int = 10) -> List[Dict]:
-        """트렌딩 코인 정보"""
+        """트렌딩 + 메이저 코인 정보"""
         coins = []
+        
         try:
+            # 1. 트렌딩 코인
             resp = self.session.get(f"{self.base_url}/search/trending", timeout=15)
             if resp.status_code == 200:
                 data = resp.json()
-                for item in data.get("coins", [])[:limit]:
+                for item in data.get("coins", [])[:limit // 2]:
                     coin = item.get("item", {})
                     coins.append({
                         "name": coin.get("name", ""),
@@ -427,11 +449,32 @@ class BlockchainClient:
                         "market_cap_rank": coin.get("market_cap_rank", 0),
                         "price_btc": coin.get("price_btc", 0),
                         "thumb": coin.get("thumb", ""),
+                        "category": "trending",
                     })
-            logger.info(f"Blockchain: got {len(coins)} trending coins")
+            
+            # 2. 메이저 코인 (상위 시총)
+            resp2 = self.session.get(
+                f"{self.base_url}/coins/markets",
+                params={"vs_currency": "usd", "order": "market_cap_desc", "per_page": limit // 2},
+                timeout=15
+            )
+            if resp2.status_code == 200:
+                for coin in resp2.json():
+                    coins.append({
+                        "name": coin.get("name", ""),
+                        "symbol": coin.get("symbol", ""),
+                        "market_cap_rank": coin.get("market_cap_rank", 0),
+                        "current_price": coin.get("current_price", 0),
+                        "price_change_24h": coin.get("price_change_percentage_24h", 0),
+                        "thumb": coin.get("image", ""),
+                        "category": "major",
+                    })
+                    
+            logger.info(f"Blockchain: got {len(coins)} coins (trending + major)")
         except Exception as e:
-            logger.debug(f"CoinGecko trending failed: {e}")
-        return coins
+            logger.debug(f"CoinGecko failed: {e}")
+        
+        return coins[:limit]
     
     def get_coin_details(self, coin_id: str) -> Dict:
         """코인 상세 정보"""
@@ -474,26 +517,40 @@ class BlockchainClient:
             logger.debug(f"CoinGecko global failed: {e}")
         return {}
 
-
 # ========================================
 # Book: Google Books API
 # ========================================
 
+
 class BookClient:
-    """도서 정보 클라이언트"""
+    """도서 정보 클라이언트 - 베스트셀러 + 클래식"""
+    
+    # 클래식 문학/작가
+    CLASSIC_LITERATURE = [
+        "shakespeare", "hemingway", "fitzgerald", "orwell", "austen",
+        "dickens", "tolstoy", "dostoevsky", "kafka", "joyce",
+        "twain", "poe", "melville", "bronte", "woolf"
+    ]
+    
+    # 트렌디
+    TRENDING_BOOKS = [
+        "bestseller", "new release", "book club", "debut novel",
+        "literary fiction", "thriller", "romance", "fantasy",
+        "self-help", "memoir", "audiobook", "kindle"
+    ]
     
     KEYWORDS = [
         "book", "novel", "author", "reading", "literature", "fiction",
-        "nonfiction", "bestseller", "publish", "writing", "story",
-        "chapter", "library", "bookstore", "review", "genre"
-    ]
+        "nonfiction", "publish", "writing", "story", "chapter",
+        "library", "bookstore", "review", "genre", "prize", "award"
+    ] + CLASSIC_LITERATURE + TRENDING_BOOKS
     
     def __init__(self):
         self.api_key = os.getenv("GOOGLE_BOOKS_API_KEY", "")
         self.session = requests.Session()
     
     def search_books(self, query: str, limit: int = 10) -> List[Dict]:
-        """도서 검색"""
+        """도서 검색 - 베스트셀러 + 클래식"""
         books = []
         try:
             params = {
@@ -513,9 +570,18 @@ class BookClient:
                 data = resp.json()
                 for item in data.get("items", [])[:limit]:
                     info = item.get("volumeInfo", {})
+                    
+                    # 클래식인지 확인
+                    authors = info.get("authors", [])
+                    title = info.get("title", "").lower()
+                    is_classic = any(
+                        author.lower() in " ".join(self.CLASSIC_LITERATURE) 
+                        for author in authors
+                    )
+                    
                     books.append({
                         "title": info.get("title", ""),
-                        "authors": info.get("authors", []),
+                        "authors": authors,
                         "publisher": info.get("publisher", ""),
                         "published_date": info.get("publishedDate", ""),
                         "description": info.get("description", "")[:500],
@@ -525,6 +591,7 @@ class BookClient:
                         "ratings_count": info.get("ratingsCount", 0),
                         "image": info.get("imageLinks", {}).get("thumbnail", ""),
                         "preview_link": info.get("previewLink", ""),
+                        "category": "classic" if is_classic else "trending",
                     })
             logger.info(f"Book: got {len(books)} books")
         except Exception as e:
@@ -556,7 +623,6 @@ class BookClient:
                     "page_count": info.get("pageCount", 0),
                     "categories": info.get("categories", []),
                     "average_rating": info.get("averageRating", 0),
-                    "ratings_count": info.get("ratingsCount", 0),
                     "language": info.get("language", ""),
                     "preview_link": info.get("previewLink", ""),
                     "image": info.get("imageLinks", {}).get("large", "") or info.get("imageLinks", {}).get("thumbnail", ""),
@@ -564,7 +630,6 @@ class BookClient:
         except Exception as e:
             logger.debug(f"Google Books details failed: {e}")
         return {}
-
 
 # ========================================
 # Gaming: RAWG API
@@ -741,16 +806,31 @@ class GamingClient:
 # Food/Recipe: Spoonacular API
 # ========================================
 
+
 class FoodClient:
-    """음식/레시피 정보 클라이언트"""
+    """음식/레시피 정보 클라이언트 - 트렌디 + 클래식"""
+    
+    # 클래식 요리
+    CLASSIC_DISHES = [
+        "pasta", "risotto", "steak", "roast chicken", "beef bourguignon",
+        "lasagna", "ramen", "sushi", "pizza", "croissant", "souffle",
+        "coq au vin", "paella", "dim sum", "curry", "tacos"
+    ]
+    
+    # 트렌디 푸드
+    TRENDING_FOOD = [
+        "air fryer", "meal prep", "one pot", "instant pot", "sheet pan",
+        "plant-based", "vegan", "keto", "low carb", "gluten free",
+        "fermented", "sourdough", "kombucha", "matcha", "acai bowl"
+    ]
     
     KEYWORDS = [
         "recipe", "cook", "food", "ingredient", "meal", "dish", "cuisine",
-        "restaurant", "chef", "bake", "grill", "healthy eating", "kitchen",
-        "dinner", "lunch", "breakfast", "dessert", "appetizer", "sauce",
-        "vegetable", "meat", "fish", "chicken", "pasta", "salad", "soup",
+        "restaurant", "chef", "bake", "grill", "kitchen", "dinner",
+        "lunch", "breakfast", "dessert", "appetizer", "sauce",
+        "vegetable", "meat", "fish", "chicken", "salad", "soup",
         "flavor", "taste", "delicious", "homemade", "organic"
-    ]
+    ] + CLASSIC_DISHES + TRENDING_FOOD
     
     def __init__(self):
         self.api_key = os.getenv("SPOONACULAR_API_KEY", "")
@@ -758,7 +838,7 @@ class FoodClient:
         self.session = requests.Session()
     
     def search_recipes(self, query: str, limit: int = 10) -> List[Dict]:
-        """레시피 검색"""
+        """레시피 검색 - 트렌디 + 클래식"""
         recipes = []
         
         if self.api_key:
@@ -773,6 +853,9 @@ class FoodClient:
                 if resp.status_code == 200:
                     data = resp.json()
                     for recipe in data.get("results", [])[:limit]:
+                        title = recipe.get("title", "").lower()
+                        is_classic = any(dish in title for dish in self.CLASSIC_DISHES)
+                        
                         recipes.append({
                             "id": recipe.get("id"),
                             "title": recipe.get("title", ""),
@@ -781,6 +864,7 @@ class FoodClient:
                             "servings": recipe.get("servings", 0),
                             "source_url": recipe.get("sourceUrl", ""),
                             "summary": re.sub(r'<[^>]+>', '', recipe.get("summary", ""))[:300],
+                            "category": "classic" if is_classic else "trending",
                         })
                     logger.info(f"Food: got {len(recipes)} recipes from API")
                     return recipes
@@ -794,9 +878,12 @@ class FoodClient:
         recipes = []
         
         feeds = [
-            "https://www.seriouseats.com/rss",
+            # 트렌디
             "https://www.bonappetit.com/feed/rss",
             "https://www.eater.com/rss/index.xml",
+            # 클래식
+            "https://www.seriouseats.com/rss",
+            "https://www.epicurious.com/feed/rss",
         ]
         
         try:
@@ -805,7 +892,7 @@ class FoodClient:
             for feed_url in feeds:
                 try:
                     feed = feedparser.parse(feed_url)
-                    for entry in feed.entries[:8]:
+                    for entry in feed.entries[:6]:
                         title = entry.get("title", "").strip()
                         summary = entry.get("summary", "") or entry.get("description", "")
                         summary = re.sub(r'<[^>]+>', '', str(summary)).strip()
@@ -813,10 +900,14 @@ class FoodClient:
                         if not is_relevant_article(title, summary, self.KEYWORDS, "food"):
                             continue
                         
+                        text_lower = (title + " " + summary).lower()
+                        is_classic = any(dish in text_lower for dish in self.CLASSIC_DISHES)
+                        
                         recipes.append({
                             "title": title,
                             "summary": summary[:300],
                             "source_url": entry.get("link", ""),
+                            "category": "classic" if is_classic else "trending",
                         })
                         
                         if len(recipes) >= limit:
@@ -853,9 +944,7 @@ class FoodClient:
                     "instructions": re.sub(r'<[^>]+>', '', data.get("instructions", "")),
                     "ingredients": [i.get("original", "") for i in data.get("extendedIngredients", [])],
                     "diets": data.get("diets", []),
-                    "dish_types": data.get("dishTypes", []),
                     "cuisines": data.get("cuisines", []),
-                    "nutrition": data.get("nutrition", {}).get("nutrients", [])[:10],
                 }
         except Exception as e:
             logger.debug(f"Spoonacular details failed: {e}")
@@ -1835,21 +1924,35 @@ class ParentingClient:
 # Coffee: Sprudge + RSS
 # ========================================
 
+
 class CoffeeClient:
-    """커피 정보 클라이언트"""
+    """커피 정보 클라이언트 - 원산지 + 트렌디"""
+    
+    # 클래식/원산지
+    CLASSIC_COFFEE = [
+        "ethiopia", "colombia", "brazil", "kenya", "guatemala",
+        "jamaica blue mountain", "kona", "sumatra", "java",
+        "arabica", "robusta", "single origin", "espresso"
+    ]
+    
+    # 트렌디
+    TRENDING_COFFEE = [
+        "specialty coffee", "third wave", "latte art", "oat milk",
+        "cold brew", "nitro", "pour over", "aeropress", "chemex",
+        "home barista", "coffee subscription", "sustainable coffee"
+    ]
     
     KEYWORDS = [
         "coffee", "cafe", "espresso", "barista", "roast", "brew",
-        "latte", "cappuccino", "beans", "grind", "pour over",
-        "cold brew", "drip", "arabica", "robusta", "origin",
-        "specialty coffee", "single origin", "blend", "extraction"
-    ]
+        "latte", "cappuccino", "beans", "grind", "drip",
+        "extraction", "crema", "origin", "blend", "cupping"
+    ] + CLASSIC_COFFEE + TRENDING_COFFEE
     
     def __init__(self):
         self.session = requests.Session()
     
     def get_coffee_articles(self, limit: int = 10) -> List[Dict]:
-        """커피 기사 RSS"""
+        """커피 기사 RSS - 원산지 + 트렌디"""
         articles = []
         
         feeds = [
@@ -1873,11 +1976,15 @@ class CoffeeClient:
                         if not is_relevant_article(title, summary, self.KEYWORDS, "coffee"):
                             continue
                         
+                        text_lower = (title + " " + summary).lower()
+                        is_classic = any(origin in text_lower for origin in self.CLASSIC_COFFEE)
+                        
                         articles.append({
                             "title": title,
                             "summary": summary[:500],
                             "url": entry.get("link", ""),
                             "published": entry.get("published", ""),
+                            "category": "classic" if is_classic else "trending",
                         })
                         
                         if len(articles) >= limit:
@@ -1896,7 +2003,7 @@ class CoffeeClient:
     
     def extract_coffee_info(self, text: str) -> Dict:
         """텍스트에서 커피 정보 추출"""
-        info = {"origins": [], "roasts": [], "methods": [], "flavors": []}
+        info = {"origins": [], "roasts": [], "methods": [], "flavors": [], "category": ""}
         
         text_lower = text.lower()
         
@@ -1904,14 +2011,17 @@ class CoffeeClient:
             ("Ethiopia", "에티오피아"), ("Colombia", "콜롬비아"), ("Brazil", "브라질"),
             ("Kenya", "케냐"), ("Guatemala", "과테말라"), ("Indonesia", "인도네시아"),
             ("Costa Rica", "코스타리카"), ("Honduras", "온두라스"), ("Peru", "페루"),
+            ("Jamaica", "자메이카"), ("Hawaii", "하와이"), ("Yemen", "예멘"),
         ]
         for en, ko in origins:
             if en.lower() in text_lower:
                 info["origins"].append({"en": en, "ko": ko})
+                info["category"] = "classic"
         
         roasts = [
             ("light roast", "라이트 로스트"), ("medium roast", "미디엄 로스트"),
             ("dark roast", "다크 로스트"), ("city roast", "시티 로스트"),
+            ("french roast", "프렌치 로스트"), ("italian roast", "이탈리안 로스트"),
         ]
         for en, ko in roasts:
             if en in text_lower:
@@ -1921,15 +2031,21 @@ class CoffeeClient:
             ("pour over", "푸어오버"), ("french press", "프렌치프레스"),
             ("espresso", "에스프레소"), ("cold brew", "콜드브루"),
             ("aeropress", "에어로프레스"), ("chemex", "케멕스"),
-            ("v60", "브이식스티"), ("drip", "드립"),
+            ("v60", "브이식스티"), ("drip", "드립"), ("moka pot", "모카포트"),
+            ("siphon", "사이폰"),
         ]
         for en, ko in methods:
             if en in text_lower:
                 info["methods"].append({"en": en, "ko": ko})
+                if en in ["cold brew", "aeropress", "chemex"]:
+                    info["category"] = "trending"
         
-        flavors = ["fruity", "nutty", "chocolate", "floral", "citrus", "berry", "caramel"]
+        flavors = ["fruity", "nutty", "chocolate", "floral", "citrus", "berry", "caramel", "honey", "earthy"]
         for flavor in flavors:
             if flavor in text_lower:
                 info["flavors"].append(flavor)
+        
+        if not info["category"]:
+            info["category"] = "trending"
         
         return info
