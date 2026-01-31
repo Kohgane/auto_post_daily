@@ -67,39 +67,34 @@ def crawl_content(topic: str):
     logger.warning("All crawl methods failed, returning empty")
     return [], []
 
+
 def generate_ai_images(topic: str, count: int = 6, articles: list = None):
     """AI 이미지 생성"""
     try:
         from services.ai_image import generate_topic_images
         
-        logger.info(f"AI Image: Starting generation for {topic}")
-        logger.info(f"AI Image: articles count = {len(articles) if articles else 0}")
+        logger.info(f"🎨 AI Image: Starting for {topic}, articles={len(articles) if articles else 0}")
         
         # 키워드 생성
-        keywords = [topic.replace("-", " ")]
+        keywords = []
         if articles:
-            for article in articles[:5]:
+            for article in articles[:count]:
                 title = article.get("title", "")
                 if title:
                     words = title.split()[:2]
                     keywords.append(" ".join(words))
         
-        while len(keywords) < 6:
+        while len(keywords) < count:
             keywords.append(topic.replace("-", " "))
-        
-        logger.info(f"AI Image: keywords = {keywords[:3]}...")
         
         # 이미지 생성
         images = generate_topic_images(topic, keywords, count, articles)
         
-        logger.info(f"AI Image: Generated {len(images)} images")
+        logger.info(f"🎨 AI Image: Generated {len(images)} images")
         return images
         
-    except ImportError as e:
-        logger.error(f"AI Image: Import error - {e}")
-        return []
     except Exception as e:
-        logger.error(f"AI Image: Generation error - {e}")
+        logger.error(f"🎨 AI Image error: {e}")
         import traceback
         traceback.print_exc()
         return []
