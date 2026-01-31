@@ -79,14 +79,36 @@ def is_relevant_article(title: str, summary: str, topic_keywords: list, topic: s
 # ========================================
 
 class KBeautyClient:
-    """K-Beauty 정보 클라이언트"""
+    """K-Beauty 정보 클라이언트 - 트렌드 + 클래식 성분"""
+    
+    # 클래식/검증된 성분
+    CLASSIC_INGREDIENTS = [
+        "hyaluronic acid", "niacinamide", "retinol", "vitamin c",
+        "centella asiatica", "salicylic acid", "glycolic acid",
+        "ceramide", "peptide", "collagen", "aloe vera", "green tea"
+    ]
+    
+    # 트렌디 K-뷰티
+    TRENDING_KBEAUTY = [
+        "glass skin", "skin barrier", "double cleansing", "7 skin method",
+        "sheet mask", "essence", "ampoule", "sleeping mask", "sunscreen",
+        "snail mucin", "propolis", "cica", "mugwort", "rice water",
+        "skin cycling", "slugging", "korean skincare routine"
+    ]
+    
+    # K-뷰티 브랜드
+    KBEAUTY_BRANDS = [
+        "sulwhasoo", "laneige", "innisfree", "etude", "missha",
+        "cosrx", "some by mi", "beauty of joseon", "klairs", "torriden",
+        "anua", "round lab", "isntree", "medicube", "skin1004"
+    ]
     
     KEYWORDS = [
         "beauty", "skincare", "cosmetic", "makeup", "serum", "cream",
         "moisturizer", "cleanser", "toner", "mask", "sunscreen", "spf",
         "korean", "k-beauty", "glow", "hydrating", "anti-aging", "acne",
-        "skin", "face", "lip", "eye", "foundation", "concealer", "blush"
-    ]
+        "skin", "face", "lip", "eye", "foundation", "concealer"
+    ] + CLASSIC_INGREDIENTS + TRENDING_KBEAUTY + KBEAUTY_BRANDS
     
     def __init__(self):
         self.session = requests.Session()
@@ -110,53 +132,97 @@ class KBeautyClient:
             if resp.status_code == 200:
                 data = resp.json()
                 for product in data.get("products", [])[:limit]:
+                    name = product.get("product_name", "").lower()
+                    ingredients = product.get("ingredients_text", "").lower()
+                    
+                    # 클래식 성분인지 확인
+                    is_classic = any(ing in ingredients for ing in self.CLASSIC_INGREDIENTS)
+                    
                     products.append({
                         "name": product.get("product_name", ""),
                         "brand": product.get("brands", ""),
                         "categories": product.get("categories", ""),
                         "ingredients": product.get("ingredients_text", ""),
                         "image": product.get("image_url", ""),
+                        "category": "classic" if is_classic else "trending",
                     })
             logger.info(f"K-Beauty: got {len(products)} products")
         except Exception as e:
             logger.debug(f"Open Beauty Facts failed: {e}")
+        
+        # 폴백: RSS
+        if not products:
+            products = self._get_kbeauty_rss(limit)
+        
         return products
     
-    def get_hwahae_reviews(self, product_name: str) -> List[Dict]:
-        """화해에서 리뷰 크롤링 (간접)"""
-        reviews = []
-        if not BS4_AVAILABLE:
-            return reviews
+    def _get_kbeauty_rss(self, limit: int) -> List[Dict]:
+        """K-Beauty RSS 폴백"""
+        articles = []
+        
+        feeds = [
+            "https://www.allure.com/feed/rss",
+            "https://www.byrdie.com/rss",
+            "https://theklog.co/feed/",
+            "https://www.soompi.com/rss",
+        ]
+        
         try:
-            search_url = f"https://www.hwahae.co.kr/search?query={quote_plus(product_name)}"
-            resp = self.session.get(search_url, timeout=10)
-            if resp.status_code == 200:
-                soup = BeautifulSoup(resp.text, "html.parser")
-                for item in soup.select(".product-card")[:5]:
-                    rating = item.select_one(".rating")
-                    name = item.select_one(".product-name")
-                    if rating and name:
-                        reviews.append({
-                            "product": name.get_text(strip=True),
-                            "rating": rating.get_text(strip=True),
+            import feedparser
+            
+            for feed_url in feeds:
+                try:
+                    feed = feedparser.parse(feed_url)
+                    for entry in feed.entries[:6]:
+                        title = entry.get("title", "").strip()
+                        summary = entry.get("summary", "") or entry.get("description", "")
+                        summary = re.sub(r'<[^>]+>', '', str(summary)).strip()
+                        
+                        if not is_relevant_article(title, summary, self.KEYWORDS, "k-beauty"):
+                            continue
+                        
+                        text_lower = (title + " " + summary).lower()
+                        is_classic = any(ing in text_lower for ing in self.CLASSIC_INGREDIENTS)
+                        
+                        articles.append({
+                            "name": title,
+                            "brand": "",
+                            "summary": summary[:300],
+                            "url": entry.get("link", ""),
+                            "category": "classic" if is_classic else "trending",
                         })
+                        
+                        if len(articles) >= limit:
+                            break
+                except:
+                    continue
+                
+                if len(articles) >= limit:
+                    break
+                    
         except Exception as e:
-            logger.debug(f"Hwahae crawl failed: {e}")
-        return reviews
+            logger.debug(f"K-Beauty RSS failed: {e}")
+        
+        logger.info(f"K-Beauty: got {len(articles)} articles from RSS")
+        return articles[:limit]
     
     def extract_ingredients_info(self, ingredients_text: str) -> Dict:
         """성분 텍스트에서 주요 성분 분석"""
         key_ingredients = {
-            "hyaluronic acid": {"ko": "히알루론산", "benefit": "보습, 수분 공급"},
-            "niacinamide": {"ko": "나이아신아마이드", "benefit": "미백, 모공 관리"},
-            "retinol": {"ko": "레티놀", "benefit": "주름 개선, 피부 재생"},
-            "vitamin c": {"ko": "비타민C", "benefit": "미백, 항��화"},
-            "centella asiatica": {"ko": "센텔라아시아티카", "benefit": "진정, 재생"},
-            "salicylic acid": {"ko": "살리실산", "benefit": "각질 제거, 모공 관리"},
-            "tea tree": {"ko": "티트리", "benefit": "항균, 진정"},
-            "snail mucin": {"ko": "달팽이 점액", "benefit": "재생, 보습"},
-            "ceramide": {"ko": "세라마이드", "benefit": "장벽 강화, 보습"},
-            "peptide": {"ko": "펩타이드", "benefit": "탄력, 주름 개선"},
+            "hyaluronic acid": {"ko": "히알루론산", "benefit": "보습, 수분 공급", "type": "classic"},
+            "niacinamide": {"ko": "나이아신아마이드", "benefit": "미백, 모공 관리", "type": "classic"},
+            "retinol": {"ko": "레티놀", "benefit": "주름 개선, 피부 재생", "type": "classic"},
+            "vitamin c": {"ko": "비타민C", "benefit": "미백, 항산화", "type": "classic"},
+            "centella asiatica": {"ko": "센텔라아시아티카", "benefit": "진정, 재생", "type": "trending"},
+            "salicylic acid": {"ko": "살리실산", "benefit": "각질 제거, 모공 관리", "type": "classic"},
+            "tea tree": {"ko": "티트리", "benefit": "항균, 진정", "type": "classic"},
+            "snail mucin": {"ko": "달팽이 점액", "benefit": "재생, 보습", "type": "trending"},
+            "ceramide": {"ko": "세라마이드", "benefit": "장벽 강화, 보습", "type": "classic"},
+            "peptide": {"ko": "펩타이드", "benefit": "탄력, 주름 개선", "type": "classic"},
+            "propolis": {"ko": "프로폴리스", "benefit": "진정, 영양 공급", "type": "trending"},
+            "mugwort": {"ko": "쑥", "benefit": "진정, 트러블 케어", "type": "trending"},
+            "rice": {"ko": "쌀", "benefit": "미백, 보습", "type": "trending"},
+            "green tea": {"ko": "녹차", "benefit": "항산화, 진정", "type": "classic"},
         }
         
         found = []
@@ -166,10 +232,16 @@ class KBeautyClient:
                 found.append({
                     "name_en": eng,
                     "name_ko": info["ko"],
-                    "benefit": info["benefit"]
+                    "benefit": info["benefit"],
+                    "type": info["type"],
                 })
         
-        return {"key_ingredients": found, "total_count": len(ingredients_text.split(","))}
+        return {
+            "key_ingredients": found,
+            "total_count": len(ingredients_text.split(",")),
+            "has_classic": any(f["type"] == "classic" for f in found),
+            "has_trending": any(f["type"] == "trending" for f in found),
+        }
 
 
 # ========================================
@@ -1315,15 +1387,36 @@ class HealthClient:
 # Pets: PetFinder + RSS
 # ========================================
 
+
 class PetsClient:
-    """반려동물 정보 클라이언트"""
+    """반려동물 정보 클라이언트 - 품종 클래식 + 트렌디 케어"""
+    
+    # 인기 품종 (클래식)
+    POPULAR_BREEDS = [
+        "labrador", "golden retriever", "german shepherd", "bulldog",
+        "poodle", "beagle", "rottweiler", "dachshund", "corgi", "shiba",
+        "persian", "maine coon", "ragdoll", "british shorthair", "siamese"
+    ]
+    
+    # 기본 케어 (클래식)
+    CLASSIC_CARE = [
+        "vaccination", "neutering", "spaying", "dental care", "grooming",
+        "nutrition", "exercise", "training", "socialization", "health check"
+    ]
+    
+    # 트렌디 펫 케어
+    TRENDING_PET = [
+        "raw diet", "grain free", "organic pet food", "pet insurance",
+        "pet tech", "gps tracker", "smart feeder", "pet camera",
+        "dog cafe", "cat cafe", "pet friendly", "pet travel",
+        "separation anxiety", "enrichment", "mental stimulation"
+    ]
     
     KEYWORDS = [
         "dog", "cat", "pet", "puppy", "kitten", "animal", "breed",
-        "veterinary", "grooming", "training", "adoption", "care",
-        "leash", "collar", "food", "treat", "toy", "shelter",
-        "vaccination", "health", "behavior", "walking", "feeding"
-    ]
+        "veterinary", "vet", "adoption", "shelter", "rescue",
+        "leash", "collar", "food", "treat", "toy", "behavior", "walking"
+    ] + POPULAR_BREEDS + CLASSIC_CARE + TRENDING_PET
     
     def __init__(self):
         self.session = requests.Session()
@@ -1357,7 +1450,7 @@ class PetsClient:
         return None
     
     def get_pet_breeds(self, animal_type: str = "dog", limit: int = 10) -> List[Dict]:
-        """품종 정보"""
+        """품종 정보 - 인기 + 희귀"""
         breeds = []
         token = self._get_token()
         
@@ -1371,7 +1464,12 @@ class PetsClient:
                 )
                 if resp.status_code == 200:
                     for breed in resp.json().get("breeds", [])[:limit]:
-                        breeds.append({"name": breed.get("name", "")})
+                        name = breed.get("name", "").lower()
+                        is_popular = any(pop in name for pop in self.POPULAR_BREEDS)
+                        breeds.append({
+                            "name": breed.get("name", ""),
+                            "category": "classic" if is_popular else "rare",
+                        })
                     return breeds
             except:
                 pass
@@ -1382,30 +1480,37 @@ class PetsClient:
         """기본 품종 정보"""
         if animal_type == "dog":
             return [
-                {"name": "Labrador Retriever", "size": "Large", "temperament": "Friendly, Active"},
-                {"name": "German Shepherd", "size": "Large", "temperament": "Loyal, Confident"},
-                {"name": "Golden Retriever", "size": "Large", "temperament": "Friendly, Reliable"},
-                {"name": "French Bulldog", "size": "Small", "temperament": "Playful, Adaptable"},
-                {"name": "Poodle", "size": "Various", "temperament": "Intelligent, Active"},
+                {"name": "Labrador Retriever", "size": "Large", "temperament": "Friendly, Active", "category": "classic"},
+                {"name": "German Shepherd", "size": "Large", "temperament": "Loyal, Confident", "category": "classic"},
+                {"name": "Golden Retriever", "size": "Large", "temperament": "Friendly, Reliable", "category": "classic"},
+                {"name": "French Bulldog", "size": "Small", "temperament": "Playful, Adaptable", "category": "trending"},
+                {"name": "Poodle", "size": "Various", "temperament": "Intelligent, Active", "category": "classic"},
+                {"name": "Corgi", "size": "Small", "temperament": "Playful, Smart", "category": "trending"},
+                {"name": "Shiba Inu", "size": "Medium", "temperament": "Alert, Confident", "category": "trending"},
             ]
         else:
             return [
-                {"name": "Persian", "temperament": "Gentle, Quiet"},
-                {"name": "Maine Coon", "temperament": "Friendly, Playful"},
-                {"name": "Ragdoll", "temperament": "Docile, Affectionate"},
-                {"name": "British Shorthair", "temperament": "Calm, Easy-going"},
-                {"name": "Siamese", "temperament": "Social, Vocal"},
+                {"name": "Persian", "temperament": "Gentle, Quiet", "category": "classic"},
+                {"name": "Maine Coon", "temperament": "Friendly, Playful", "category": "classic"},
+                {"name": "Ragdoll", "temperament": "Docile, Affectionate", "category": "classic"},
+                {"name": "British Shorthair", "temperament": "Calm, Easy-going", "category": "classic"},
+                {"name": "Siamese", "temperament": "Social, Vocal", "category": "classic"},
+                {"name": "Scottish Fold", "temperament": "Sweet, Calm", "category": "trending"},
+                {"name": "Bengal", "temperament": "Active, Playful", "category": "trending"},
             ]
     
     def get_pet_care_rss(self, limit: int = 10) -> List[Dict]:
-        """반려동물 케어 RSS"""
+        """반려동물 케어 RSS - 클래식 + 트렌디"""
         articles = []
         
         feeds = [
+            # 클래식/전문
             "https://www.akc.org/feed/",
             "https://www.petmd.com/rss/all",
+            # 트렌디/라이프스타일
             "https://www.catster.com/feed/",
             "https://www.dogster.com/feed/",
+            "https://www.rover.com/blog/feed/",
         ]
         
         try:
@@ -1414,7 +1519,7 @@ class PetsClient:
             for feed_url in feeds:
                 try:
                     feed = feedparser.parse(feed_url)
-                    for entry in feed.entries[:8]:
+                    for entry in feed.entries[:6]:
                         title = entry.get("title", "").strip()
                         summary = entry.get("summary", "") or entry.get("description", "")
                         summary = re.sub(r'<[^>]+>', '', str(summary)).strip()
@@ -1422,10 +1527,15 @@ class PetsClient:
                         if not is_relevant_article(title, summary, self.KEYWORDS, "pets"):
                             continue
                         
+                        text_lower = (title + " " + summary).lower()
+                        is_classic = any(care in text_lower for care in self.CLASSIC_CARE)
+                        is_breed = any(breed in text_lower for breed in self.POPULAR_BREEDS)
+                        
                         articles.append({
                             "title": title,
                             "summary": summary[:300],
                             "url": entry.get("link", ""),
+                            "category": "classic" if (is_classic or is_breed) else "trending",
                         })
                         
                         if len(articles) >= limit:
@@ -1441,6 +1551,32 @@ class PetsClient:
         
         logger.info(f"Pets: got {len(articles)} relevant articles")
         return articles[:limit]
+    
+    def extract_pet_info(self, text: str) -> Dict:
+        """텍스트에서 펫 정보 추출"""
+        info = {"breeds": [], "care_topics": [], "category": ""}
+        
+        text_lower = text.lower()
+        
+        # 품종 체크
+        for breed in self.POPULAR_BREEDS:
+            if breed in text_lower:
+                info["breeds"].append(breed.title())
+                info["category"] = "classic"
+        
+        # 케어 토픽 체크
+        for care in self.CLASSIC_CARE:
+            if care in text_lower:
+                info["care_topics"].append(care)
+                if not info["category"]:
+                    info["category"] = "classic"
+        
+        for trend in self.TRENDING_PET:
+            if trend in text_lower:
+                info["care_topics"].append(trend)
+                info["category"] = "trending"
+        
+        return info
 
 
 # ========================================
@@ -1831,29 +1967,54 @@ class FashionClient:
 # Parenting: Parents + BabyCenter RSS
 # ========================================
 
+
 class ParentingClient:
-    """육아 정보 클라이언트"""
+    """육아 정보 클라이언트 - 발달 클래식 + 트렌디"""
+    
+    # 클래식 발달 단계
+    DEVELOPMENTAL_CLASSICS = [
+        "newborn", "infant", "toddler", "preschool", "milestone",
+        "crawling", "walking", "talking", "potty training", "teething",
+        "breastfeeding", "formula", "weaning", "sleep training",
+        "vaccination", "pediatrician", "growth chart"
+    ]
+    
+    # 클래식 육아 원칙
+    PARENTING_CLASSICS = [
+        "attachment parenting", "positive discipline", "montessori",
+        "routine", "bedtime", "nutrition", "safety", "bonding"
+    ]
+    
+    # 트렌디 육아
+    TRENDING_PARENTING = [
+        "screen time", "digital parenting", "gentle parenting",
+        "baby led weaning", "sensory play", "stem education",
+        "mindfulness for kids", "emotional intelligence", "co-parenting",
+        "work life balance", "parental burnout", "self care for parents",
+        "eco friendly baby", "sustainable parenting"
+    ]
     
     KEYWORDS = [
         "parenting", "baby", "child", "kid", "toddler", "family",
-        "mother", "father", "pregnancy", "education", "development",
-        "infant", "newborn", "diaper", "feeding", "sleep", "milestone",
-        "behavior", "discipline", "school", "learning", "playing",
-        "nursery", "childcare", "breastfeeding", "formula", "mom", "dad"
-    ]
+        "mother", "father", "mom", "dad", "pregnancy", "education",
+        "development", "nursery", "childcare", "school", "learning"
+    ] + DEVELOPMENTAL_CLASSICS + PARENTING_CLASSICS + TRENDING_PARENTING
     
     def __init__(self):
         self.session = requests.Session()
     
     def get_parenting_articles(self, limit: int = 10) -> List[Dict]:
-        """육아 기사 RSS"""
+        """육아 기사 RSS - 발달 클래식 + 트렌디"""
         articles = []
         
         feeds = [
+            # 전문/클래식
             "https://www.parents.com/feed/",
+            "https://www.whattoexpect.com/feed/",
+            # 트렌디/라이프스타일
             "https://www.fatherly.com/rss",
-            "https://www.whattoexpect.com/rss/",
             "https://www.todaysparent.com/feed/",
+            "https://www.mother.ly/feed/",
         ]
         
         try:
@@ -1862,7 +2023,7 @@ class ParentingClient:
             for feed_url in feeds:
                 try:
                     feed = feedparser.parse(feed_url)
-                    for entry in feed.entries[:8]:
+                    for entry in feed.entries[:6]:
                         title = entry.get("title", "").strip()
                         summary = entry.get("summary", "") or entry.get("description", "")
                         summary = re.sub(r'<[^>]+>', '', str(summary)).strip()
@@ -1870,11 +2031,16 @@ class ParentingClient:
                         if not is_relevant_article(title, summary, self.KEYWORDS, "parenting"):
                             continue
                         
+                        text_lower = (title + " " + summary).lower()
+                        is_classic = any(dev in text_lower for dev in self.DEVELOPMENTAL_CLASSICS)
+                        is_classic = is_classic or any(par in text_lower for par in self.PARENTING_CLASSICS)
+                        
                         articles.append({
                             "title": title,
                             "summary": summary[:500],
                             "url": entry.get("link", ""),
                             "published": entry.get("published", ""),
+                            "category": "classic" if is_classic else "trending",
                         })
                         
                         if len(articles) >= limit:
@@ -1893,32 +2059,47 @@ class ParentingClient:
     
     def extract_age_info(self, text: str) -> Dict:
         """텍스트에서 연령 정보 추출"""
-        info = {}
+        info = {"age": "", "stage": "", "topics": [], "category": ""}
         
+        text_lower = text.lower()
+        
+        # 연령 추출
         age_patterns = [
-            (r'newborn|신생아', "신생아"),
-            (r'(\d+)\s*month', "개월"),
-            (r'(\d+)\s*year\s*old', "세"),
-            (r'toddler|유아', "유아"),
-            (r'infant|영아', "영아"),
-            (r'baby|아기', "아기"),
-            (r'preschool|유치원', "유치원"),
+            (r'newborn|신생아', "신생아", "0-1개월"),
+            (r'(\d+)\s*week', "주", None),
+            (r'(\d+)\s*month', "개월", None),
+            (r'(\d+)\s*year\s*old', "세", None),
+            (r'infant|영아', "영아", "0-12개월"),
+            (r'toddler|유아', "유아", "1-3세"),
+            (r'preschool|유치원', "유치원", "3-5세"),
+            (r'baby|아기', "아기", "0-12개월"),
         ]
-        for pattern, label in age_patterns:
+        
+        for pattern, label, age_range in age_patterns:
             match = re.search(pattern, text, re.I)
             if match:
-                info["age_mentioned"] = match.group()
-                info["label"] = label
+                info["stage"] = label
+                if age_range:
+                    info["age"] = age_range
+                elif match.groups():
+                    info["age"] = f"{match.group(1)} {label}"
                 break
         
-        milestones = ["crawling", "walking", "talking", "potty training", "teething", "sleeping"]
-        for milestone in milestones:
-            if milestone in text.lower():
-                info["developmental_stage"] = milestone
-                break
+        # 발달 단계 토픽
+        for dev in self.DEVELOPMENTAL_CLASSICS:
+            if dev in text_lower:
+                info["topics"].append(dev)
+                info["category"] = "classic"
+        
+        for trend in self.TRENDING_PARENTING:
+            if trend in text_lower:
+                info["topics"].append(trend)
+                info["category"] = "trending"
+        
+        if not info["category"]:
+            info["category"] = "general"
         
         return info
-
 
 # ========================================
 # Coffee: Sprudge + RSS
