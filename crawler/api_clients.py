@@ -934,76 +934,97 @@ class FashionClient:
     
     def __init__(self):
         self.session = requests.Session()
+        self.session.headers.update({
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+        })
     
     def get_fashion_trends(self, limit: int = 10) -> List[Dict]:
         """패션 트렌드 RSS"""
         articles = []
+        
+        feeds = [
+            "https://www.vogue.com/feed/rss",
+            "https://www.harpersbazaar.com/rss/all.xml/",
+            "https://www.elle.com/rss/all.xml/",
+            "https://fashionista.com/.rss/full/",
+            "https://wwd.com/feed/",
+            "https://www.highsnobiety.com/feed/",
+            "https://hypebeast.com/feed",
+        ]
+        
+        # 패션 관련 키워드
+        fashion_keywords = [
+            "fashion", "style", "outfit", "wear", "dress", "collection",
+            "designer", "runway", "trend", "look", "clothing", "brand",
+            "shoes", "bag", "accessories", "coat", "jacket", "pants",
+            "jeans", "skirt", "shirt", "sweater", "luxury", "couture",
+            "streetwear", "sneakers", "boots", "handbag", "jewelry"
+        ]
+        
         try:
             import feedparser
-            feeds = [
-                "https://www.vogue.com/feed/rss",
-                "https://www.whowhatwear.com/rss",
-                "https://fashionista.com/.rss/full/",
-            ]
+            import re
             
             for feed_url in feeds:
                 try:
                     feed = feedparser.parse(feed_url)
-                    for entry in feed.entries[:limit // 3 + 1]:
+                    
+                    for entry in feed.entries[:8]:
+                        title = entry.get("title", "").strip()
+                        summary = entry.get("summary", "") or entry.get("description", "")
+                        summary = re.sub(r'<[^>]+>', '', str(summary)).strip()
+                        
+                        # 필터링
+                        if not is_relevant_article(title, summary, fashion_keywords):
+                            continue
+                        
                         articles.append({
-                            "title": entry.get("title", ""),
-                            "summary": re.sub(r'<[^>]+>', '', entry.get("summary", ""))[:300],
+                            "title": title,
+                            "summary": summary[:500],
                             "url": entry.get("link", ""),
                             "published": entry.get("published", ""),
-                            "source": feed.feed.get("title", ""),
+                            "source": feed.feed.get("title", "Fashion"),
                         })
-                except:
+                        
+                        if len(articles) >= limit:
+                            break
+                            
+                except Exception as e:
+                    logger.debug(f"Fashion feed failed: {feed_url} - {e}")
                     continue
-        except:
-            pass
+                
+                if len(articles) >= limit:
+                    break
+                    
+        except Exception as e:
+            logger.warning(f"Fashion client error: {e}")
+        
+        logger.info(f"Fashion: got {len(articles)} relevant articles")
         return articles[:limit]
     
     def extract_fashion_info(self, text: str) -> Dict:
         """텍스트에서 패션 정보 추출"""
-        info = {"brands": [], "items": [], "colors": [], "materials": []}
+        info = {"brands": [], "items": [], "colors": [], "materials": [], "styles": []}
         
-        # 브랜드 추출
+        text_lower = text.lower()
+        
         brands = [
-            "Gucci", "Louis Vuitton", "Chanel", "Prada", "Dior", "Hermès",
-            "Zara", "H&M", "Uniqlo", "Nike", "Adidas", "Balenciaga",
-            "Burberry", "Versace", "Fendi", "Valentino", "Saint Laurent"
+            "Gucci", "Louis Vuitton", "Chanel", "Prada", "Dior", "Hermès", "Balenciaga",
+            "Zara", "H&M", "Uniqlo", "Nike", "Adidas", "Burberry", "Versace", "Fendi",
         ]
         for brand in brands:
-            if brand.lower() in text.lower():
+            if brand.lower() in text_lower:
                 info["brands"].append(brand)
         
-        # 아이템 추출
-        items = [
-            "dress", "jacket", "coat", "pants", "jeans", "skirt", "blouse",
-            "shirt", "sweater", "cardigan", "blazer", "sneakers", "heels",
-            "boots", "bag", "handbag", "accessories", "jewelry", "watch"
-        ]
+        items = ["dress", "jacket", "coat", "pants", "jeans", "skirt", "shirt", "sweater", "sneakers", "boots", "bag"]
         for item in items:
-            if item.lower() in text.lower():
+            if item in text_lower:
                 info["items"].append(item)
         
-        # 색상 추출
-        colors = [
-            "black", "white", "red", "blue", "green", "yellow", "pink",
-            "purple", "orange", "brown", "beige", "navy", "grey", "gray"
-        ]
+        colors = ["black", "white", "red", "blue", "navy", "beige", "brown", "green", "pink"]
         for color in colors:
-            if color.lower() in text.lower():
+            if color in text_lower:
                 info["colors"].append(color)
-        
-        # 소재 추출
-        materials = [
-            "leather", "cotton", "silk", "wool", "cashmere", "denim",
-            "linen", "velvet", "satin", "polyester", "nylon"
-        ]
-        for material in materials:
-            if material.lower() in text.lower():
-                info["materials"].append(material)
         
         return info
 
@@ -1074,6 +1095,7 @@ class ParentingClient:
 
 # ===== Coffee: Sprudge + Perfect Daily Grind =====
 
+
 class CoffeeClient:
     """커피 정보 클라이언트"""
     
@@ -1083,65 +1105,80 @@ class CoffeeClient:
     def get_coffee_articles(self, limit: int = 10) -> List[Dict]:
         """커피 기사 RSS"""
         articles = []
+        
+        feeds = [
+            "https://sprudge.com/feed",
+            "https://www.perfectdailygrind.com/feed/",
+            "https://dailycoffeenews.com/feed/",
+            "https://www.barista-magazine.com/feed/",
+        ]
+        
+        # 커피 관련 키워드
+        coffee_keywords = [
+            "coffee", "cafe", "espresso", "barista", "roast", "brew",
+            "latte", "cappuccino", "beans", "grind", "pour over",
+            "cold brew", "drip", "arabica", "robusta", "origin"
+        ]
+        
         try:
             import feedparser
-            feeds = [
-                "https://sprudge.com/feed",
-                "https://www.perfectdailygrind.com/feed/",
-                "https://dailycoffeenews.com/feed/",
-            ]
+            import re
             
             for feed_url in feeds:
                 try:
                     feed = feedparser.parse(feed_url)
-                    for entry in feed.entries[:limit // 3 + 1]:
+                    
+                    for entry in feed.entries[:8]:
+                        title = entry.get("title", "").strip()
+                        summary = entry.get("summary", "") or entry.get("description", "")
+                        summary = re.sub(r'<[^>]+>', '', str(summary)).strip()
+                        
+                        # 필터링
+                        if not is_relevant_article(title, summary, coffee_keywords):
+                            continue
+                        
                         articles.append({
-                            "title": entry.get("title", ""),
-                            "summary": re.sub(r'<[^>]+>', '', entry.get("summary", ""))[:300],
+                            "title": title,
+                            "summary": summary[:500],
                             "url": entry.get("link", ""),
                             "published": entry.get("published", ""),
                         })
+                        
+                        if len(articles) >= limit:
+                            break
+                            
                 except:
                     continue
-        except:
-            pass
+                
+                if len(articles) >= limit:
+                    break
+                    
+        except Exception as e:
+            logger.warning(f"Coffee client error: {e}")
+        
+        logger.info(f"Coffee: got {len(articles)} relevant articles")
         return articles[:limit]
     
     def extract_coffee_info(self, text: str) -> Dict:
         """텍스트에서 커피 정보 추출"""
-        info = {"origins": [], "roast_levels": [], "brew_methods": [], "flavors": []}
+        info = {"origins": [], "roasts": [], "methods": [], "flavors": []}
         
-        # 원산지
+        text_lower = text.lower()
+        
         origins = [
-            "Ethiopia", "Colombia", "Brazil", "Kenya", "Guatemala", "Costa Rica",
-            "Indonesia", "Vietnam", "Jamaica", "Yemen", "Peru", "Honduras"
+            ("Ethiopia", "에티오피아"), ("Colombia", "콜롬비아"), ("Brazil", "브라질"),
+            ("Kenya", "케냐"), ("Guatemala", "과테말라"), ("Indonesia", "인도네시아"),
         ]
-        for origin in origins:
-            if origin.lower() in text.lower():
-                info["origins"].append(origin)
+        for en, ko in origins:
+            if en.lower() in text_lower:
+                info["origins"].append({"en": en, "ko": ko})
         
-        # 로스팅 레벨
-        roasts = ["light roast", "medium roast", "dark roast", "espresso roast"]
-        for roast in roasts:
-            if roast.lower() in text.lower():
-                info["roast_levels"].append(roast)
-        
-        # 추출 방법
         methods = [
-            "pour over", "french press", "espresso", "aeropress", "cold brew",
-            "drip", "chemex", "v60", "moka pot", "siphon"
+            ("pour over", "푸어오버"), ("french press", "프렌치프레스"),
+            ("espresso", "에스프레소"), ("cold brew", "콜드브루"),
         ]
-        for method in methods:
-            if method.lower() in text.lower():
-                info["brew_methods"].append(method)
-        
-        # 풍미
-        flavors = [
-            "fruity", "floral", "chocolate", "nutty", "caramel", "citrus",
-            "berry", "honey", "spicy", "earthy", "smoky", "vanilla"
-        ]
-        for flavor in flavors:
-            if flavor.lower() in text.lower():
-                info["flavors"].append(flavor)
+        for en, ko in methods:
+            if en in text_lower:
+                info["methods"].append({"en": en, "ko": ko})
         
         return info
