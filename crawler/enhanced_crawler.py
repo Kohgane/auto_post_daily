@@ -35,7 +35,7 @@ try:
         KBeautyClient, TechClient, BlockchainClient, BookClient,
         GamingClient, FoodClient, FitnessClient, TravelClient,
         HealthClient, PetsClient, EconomyClient, FashionClient,
-        ParentingClient, CoffeeClient
+        ParentingClient, CoffeeClient, WorldNewsClient  # ← 추가!
     )
     API_CLIENTS_AVAILABLE = True
 except ImportError:
@@ -4870,6 +4870,176 @@ Popular K-Cafe drinks:
                         return articles, []
         except Exception as e:
             logger.warning(f"Coffee sources failed: {e}")
+
+    # ===== 17. World News / International =====
+    if "world" in topic_key or "international" in topic_key or "global" in topic_key or "politics" in topic_key:
+        logger.info(f"[{topic}] Trying World News sources...")
+        
+        try:
+            if API_CLIENTS_AVAILABLE:
+                client = WorldNewsClient()
+                news = client.get_world_news(limit=15)
+                
+                if news:
+                    articles = []
+                    
+                    for i, article in enumerate(news[:3]):
+                        text_parts = []
+                        text_parts.append(f"🌍 {article.get('title', 'World News')}\n\n")
+                        
+                        if article.get("summary"):
+                            text_parts.append(f"{article['summary']}\n\n")
+                        
+                        # 지정학 정보 추출
+                        geo_info = client.extract_geopolitics_info(
+                            article.get("title", "") + " " + article.get("summary", "")
+                        )
+                        
+                        if geo_info.get("countries"):
+                            countries = ", ".join([c["en"] for c in geo_info["countries"][:5]])
+                            text_parts.append(f"**Countries Mentioned:** {countries}\n")
+                        
+                        if geo_info.get("organizations"):
+                            orgs = ", ".join([o["en"] for o in geo_info["organizations"][:3]])
+                            text_parts.append(f"**Organizations:** {orgs}\n")
+                        
+                        if geo_info.get("topics"):
+                            topics = ", ".join(geo_info["topics"][:3])
+                            text_parts.append(f"**Topics:** {topics}\n")
+                        
+                        # ===== 확장된 내용 =====
+                        text_parts.append("""
+
+## 🌐 Global Context
+
+Understanding international events requires examining the broader geopolitical landscape and historical context.
+
+### Key Considerations
+
+**Economic Implications:**
+- Trade relationships and their evolution
+- Currency and market impacts
+- Supply chain considerations
+- Investment climate changes
+
+**Diplomatic Dimensions:**
+- Bilateral and multilateral relationships
+- Alliance structures and commitments
+- International law considerations
+- Negotiation dynamics
+
+**Regional Dynamics:**
+- Neighboring country responses
+- Regional organization involvement
+- Historical precedents and patterns
+- Cultural and ethnic factors
+
+### Analysis Framework
+
+**Short-term Implications:**
+- Immediate market reactions
+- Diplomatic responses
+- Media coverage patterns
+- Public opinion shifts
+
+**Medium-term Effects:**
+- Policy adjustments
+- Trade flow changes
+- Investment decisions
+- Alliance recalibrations
+
+**Long-term Consequences:**
+- Structural relationship changes
+- Economic realignment
+- Strategic positioning shifts
+- Historical legacy considerations
+
+## 📊 Understanding the Stakes
+
+### Economic Interconnections
+
+Global events rarely happen in isolation. Modern economies are deeply interconnected through:
+
+- **Trade:** Goods, services, and intellectual property flow across borders
+- **Finance:** Capital markets respond instantly to international developments
+- **Supply Chains:** Production networks span multiple countries and continents
+- **Labor:** Skilled workers move across borders, affecting competitiveness
+
+### Geopolitical Considerations
+
+**Power Dynamics:**
+Every major international event involves power calculations:
+- Who gains and who loses influence?
+- How do existing alliances shift?
+- What precedents are being set?
+
+**Strategic Resources:**
+Many conflicts center on:
+- Energy resources (oil, gas, renewables)
+- Critical minerals and rare earths
+- Water and agricultural land
+- Strategic geographic positions
+
+### Information Landscape
+
+**Media Perspectives:**
+Different sources provide different angles:
+- Western media priorities
+- Regional media viewpoints
+- Social media narratives
+- Official government positions
+
+**Verification Challenges:**
+In fast-moving situations:
+- Confirm facts from multiple sources
+- Be aware of propaganda efforts
+- Distinguish analysis from reporting
+- Consider source credibility and biases
+
+## 🔮 Looking Forward
+
+### Monitoring Developments
+
+**Key Indicators to Watch:**
+- Official statements and diplomatic notes
+- Market movements and investor behavior
+- Military positioning and exercises
+- International organization responses
+
+**Questions to Consider:**
+- What are the likely next steps?
+- Who are the key decision-makers?
+- What are the red lines for various parties?
+- What historical parallels might inform outcomes?
+
+### Building Understanding
+
+International affairs require ongoing attention:
+- Follow trusted analysis sources
+- Understand regional histories
+- Learn about key institutions
+- Develop a framework for analysis
+""")
+                        
+                        full_text = "".join(text_parts)
+                        
+                        articles.append({
+                            "url": article.get("url", ""),
+                            "title": article.get("title", "World News"),
+                            "text": full_text,
+                            "description": article.get("summary", "")[:300],
+                            "images": [],
+                            "og_image": "",
+                            "domain": article.get("source", "reuters.com"),
+                            "enriched": geo_info
+                        })
+                    
+                    if articles:
+                        update_crawl_stats("world_news", 15, len(news), len(articles), articles)
+                        return articles, []
+                        
+        except Exception as e:
+            logger.warning(f"World News sources failed: {e}")
             
     # ===== 다국어 + 일반 RSS 폴백 =====
     logger.info(f"[{topic}] Trying multilingual RSS feeds as fallback...")
