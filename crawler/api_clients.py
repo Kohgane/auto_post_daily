@@ -26,6 +26,7 @@ SKIP_KEYWORDS = [
     "democrat", "white house", "shooting", "murder", "crime", "arrest",
     "police", "lawsuit", "court", "judge", "prison", "jail", "killed",
     "dead", "death", "died", "bomb", "terror", "war", "military",
+    "palestinian", "israeli", "gaza", "ukraine", "russia", "nato",
 ]
 
 
@@ -38,11 +39,10 @@ def is_relevant_article(title: str, summary: str, topic_keywords: list) -> bool:
         return False
     
     # 2. 주제 키워드 하나라도 있어야 함
-    if not any(kw in text_lower for kw in topic_keywords):
+    if topic_keywords and not any(kw in text_lower for kw in topic_keywords):
         return False
     
     return True
-
 
 # ===== K-Beauty: Open Beauty Facts + 화해 크롤링 =====
 
