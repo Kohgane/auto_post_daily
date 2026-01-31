@@ -176,26 +176,43 @@ class KBeautyClient:
 # IT/Tech: Product Hunt + TechCrunch
 # ========================================
 
+
 class TechClient:
-    """IT/Tech 정보 클라이언트"""
+    """IT/Tech 정보 클라이언트 - 빅테크 + 트렌디"""
     
+    # 트렌디 키워드
+    TRENDING_KEYWORDS = [
+        "ai", "artificial intelligence", "chatgpt", "openai", "gemini",
+        "machine learning", "startup", "funding", "ipo", "acquisition",
+        "metaverse", "vr", "ar", "quantum", "5g", "6g", "robotics",
+        "autonomous", "electric vehicle", "ev", "fintech", "saas"
+    ]
+    
+    # 빅테크 기업들
+    BIG_TECH = [
+        "apple", "google", "microsoft", "amazon", "meta", "facebook",
+        "nvidia", "tesla", "samsung", "intel", "amd", "qualcomm",
+        "oracle", "ibm", "cisco", "adobe", "salesforce", "netflix",
+        "spotify", "uber", "airbnb", "openai", "anthropic"
+    ]
+    
+    # 모든 키워드
     KEYWORDS = [
         "tech", "technology", "software", "hardware", "app", "device",
         "smartphone", "laptop", "computer", "gadget", "innovation",
-        "ai", "artificial intelligence", "machine learning", "robot",
-        "startup", "silicon valley", "apple", "google", "microsoft",
-        "samsung", "android", "ios", "cloud", "data", "security",
-        "programming", "developer", "code", "digital", "internet"
-    ]
+        "programming", "developer", "code", "digital", "internet",
+        "cloud", "data", "security", "privacy", "blockchain",
+    ] + TRENDING_KEYWORDS + BIG_TECH
     
     def __init__(self):
         self.session = requests.Session()
         self.product_hunt_token = os.getenv("PRODUCT_HUNT_TOKEN", "")
     
     def get_product_hunt_trending(self, limit: int = 10) -> List[Dict]:
-        """Product Hunt 트렌딩 제품"""
+        """Product Hunt 트렌딩 + 빅테크 뉴스"""
         products = []
         
+        # 1. Product Hunt API (트렌딩 스타트업)
         if self.product_hunt_token:
             try:
                 headers = {
@@ -216,7 +233,7 @@ class TechClient:
                         }
                     }
                 }
-                """ % limit
+                """ % (limit // 2)
                 
                 resp = requests.post(
                     "https://api.producthunt.com/v2/api/graphql",
@@ -234,17 +251,77 @@ class TechClient:
                             "votes": node.get("votesCount", 0),
                             "website": node.get("website", ""),
                             "image": node.get("thumbnail", {}).get("url", ""),
+                            "category": "trending_startup",
                         })
-                    logger.info(f"Tech: got {len(products)} from Product Hunt")
-                    return products
             except Exception as e:
                 logger.debug(f"Product Hunt API failed: {e}")
         
-        # 폴백: RSS 크롤링
-        return self._crawl_tech_rss(limit)
+        # 2. 빅테크 뉴스 RSS
+        bigtech_articles = self._get_bigtech_news(limit // 2)
+        products.extend(bigtech_articles)
+        
+        # 3. 일반 테크 뉴스 (폴백)
+        if len(products) < limit:
+            tech_articles = self._crawl_tech_rss(limit - len(products))
+            products.extend(tech_articles)
+        
+        logger.info(f"Tech: got {len(products)} items (startups + bigtech)")
+        return products[:limit]
+    
+    def _get_bigtech_news(self, limit: int) -> List[Dict]:
+        """빅테크 기업 뉴스"""
+        articles = []
+        
+        # 빅테크 전문 RSS
+        feeds = [
+            "https://9to5mac.com/feed/",  # Apple
+            "https://9to5google.com/feed/",  # Google
+            "https://www.windowscentral.com/rss",  # Microsoft
+            "https://electrek.co/feed/",  # Tesla/EV
+            "https://www.theverge.com/apple/rss/index.xml",
+            "https://www.theverge.com/google/rss/index.xml",
+        ]
+        
+        try:
+            import feedparser
+            
+            for feed_url in feeds:
+                try:
+                    feed = feedparser.parse(feed_url)
+                    for entry in feed.entries[:3]:
+                        title = entry.get("title", "").strip()
+                        summary = entry.get("summary", "") or entry.get("description", "")
+                        summary = re.sub(r'<[^>]+>', '', str(summary)).strip()
+                        
+                        # 빅테크 관련인지 확인
+                        text_lower = (title + " " + summary).lower()
+                        is_bigtech = any(company in text_lower for company in self.BIG_TECH)
+                        
+                        if not is_bigtech:
+                            continue
+                        
+                        articles.append({
+                            "name": title,
+                            "tagline": summary[:200],
+                            "website": entry.get("link", ""),
+                            "category": "bigtech",
+                        })
+                        
+                        if len(articles) >= limit:
+                            break
+                except:
+                    continue
+                
+                if len(articles) >= limit:
+                    break
+                    
+        except Exception as e:
+            logger.debug(f"BigTech RSS failed: {e}")
+        
+        return articles[:limit]
     
     def _crawl_tech_rss(self, limit: int) -> List[Dict]:
-        """TechCrunch RSS 크롤링"""
+        """일반 테크 뉴스 RSS"""
         products = []
         
         feeds = [
@@ -261,7 +338,7 @@ class TechClient:
             for feed_url in feeds:
                 try:
                     feed = feedparser.parse(feed_url)
-                    for entry in feed.entries[:8]:
+                    for entry in feed.entries[:5]:
                         title = entry.get("title", "").strip()
                         summary = entry.get("summary", "") or entry.get("description", "")
                         summary = re.sub(r'<[^>]+>', '', str(summary)).strip()
@@ -273,7 +350,7 @@ class TechClient:
                             "name": title,
                             "tagline": summary[:200],
                             "website": entry.get("link", ""),
-                            "published": entry.get("published", ""),
+                            "category": "tech_news",
                         })
                         
                         if len(products) >= limit:
@@ -285,9 +362,8 @@ class TechClient:
                     break
                     
         except Exception as e:
-            logger.debug(f"TechCrunch RSS failed: {e}")
+            logger.debug(f"Tech RSS failed: {e}")
         
-        logger.info(f"Tech: got {len(products)} relevant articles from RSS")
         return products[:limit]
     
     def extract_specs(self, text: str) -> Dict:
@@ -310,9 +386,11 @@ class TechClient:
         if screen_match:
             specs["screen"] = f"{screen_match.group(1)} inch"
         
-        battery_match = re.search(r'(\d+)\s*mAh', text, re.I)
-        if battery_match:
-            specs["battery"] = f"{battery_match.group(1)} mAh"
+        # 빅테크 기업 언급
+        text_lower = text.lower()
+        mentioned_companies = [c for c in self.BIG_TECH if c in text_lower]
+        if mentioned_companies:
+            specs["companies"] = mentioned_companies
         
         return specs
 
@@ -492,14 +570,30 @@ class BookClient:
 # Gaming: RAWG API
 # ========================================
 
+
 class GamingClient:
-    """게임 정보 클라이언트"""
+    """게임 정보 클라이언트 - 신작 + 명작"""
+    
+    # 레전��/명작 게임
+    LEGENDARY_GAMES = [
+        "zelda", "mario", "grand theft auto", "gta", "final fantasy",
+        "the witcher", "dark souls", "elden ring", "god of war",
+        "red dead redemption", "minecraft", "world of warcraft",
+        "league of legends", "counter-strike", "half-life", "portal"
+    ]
+    
+    # 트렌디
+    TRENDING_GAMING = [
+        "esports", "streaming", "twitch", "speedrun", "early access",
+        "battle royale", "live service", "season pass", "dlc",
+        "indie game", "game pass", "playstation plus"
+    ]
     
     KEYWORDS = [
         "game", "gaming", "video game", "playstation", "xbox", "nintendo",
-        "pc gaming", "steam", "esports", "multiplayer", "rpg", "fps",
-        "mmorpg", "indie game", "console", "gamer", "streaming", "twitch"
-    ]
+        "pc gaming", "steam", "multiplayer", "rpg", "fps", "mmorpg",
+        "console", "gamer", "review", "release", "launch", "update"
+    ] + LEGENDARY_GAMES + TRENDING_GAMING
     
     def __init__(self):
         self.api_key = os.getenv("RAWG_API_KEY", "")
@@ -507,35 +601,112 @@ class GamingClient:
         self.session = requests.Session()
     
     def get_trending_games(self, limit: int = 10) -> List[Dict]:
-        """트렌딩 게임"""
+        """트렌딩 + 명작 게임"""
         games = []
+        
         try:
-            params = {
-                "page_size": limit,
+            # 1. 최신 인기작
+            params_new = {
+                "page_size": limit // 2,
                 "ordering": "-added",
             }
             if self.api_key:
-                params["key"] = self.api_key
+                params_new["key"] = self.api_key
             
-            resp = self.session.get(f"{self.base_url}/games", params=params, timeout=15)
+            resp = self.session.get(f"{self.base_url}/games", params=params_new, timeout=15)
             if resp.status_code == 200:
                 data = resp.json()
-                for game in data.get("results", [])[:limit]:
-                    games.append({
-                        "name": game.get("name", ""),
-                        "released": game.get("released", ""),
-                        "rating": game.get("rating", 0),
-                        "ratings_count": game.get("ratings_count", 0),
-                        "metacritic": game.get("metacritic", 0),
-                        "playtime": game.get("playtime", 0),
-                        "platforms": [p.get("platform", {}).get("name", "") for p in game.get("platforms", [])],
-                        "genres": [g.get("name", "") for g in game.get("genres", [])],
-                        "image": game.get("background_image", ""),
-                    })
-            logger.info(f"Gaming: got {len(games)} games")
+                for game in data.get("results", []):
+                    games.append(self._parse_game(game, "trending"))
+            
+            # 2. 높은 평점 (명작)
+            params_classic = {
+                "page_size": limit // 2,
+                "ordering": "-metacritic",
+                "metacritic": "90,100",
+            }
+            if self.api_key:
+                params_classic["key"] = self.api_key
+            
+            resp2 = self.session.get(f"{self.base_url}/games", params=params_classic, timeout=15)
+            if resp2.status_code == 200:
+                data2 = resp2.json()
+                for game in data2.get("results", []):
+                    games.append(self._parse_game(game, "classic"))
+                    
         except Exception as e:
             logger.debug(f"RAWG API failed: {e}")
-        return games
+        
+        # 폴백: RSS
+        if not games:
+            games = self._get_gaming_rss(limit)
+        
+        logger.info(f"Gaming: got {len(games)} games (trending + classic)")
+        return games[:limit]
+    
+    def _parse_game(self, game: dict, category: str) -> Dict:
+        """게임 데이터 파싱"""
+        return {
+            "name": game.get("name", ""),
+            "released": game.get("released", ""),
+            "rating": game.get("rating", 0),
+            "ratings_count": game.get("ratings_count", 0),
+            "metacritic": game.get("metacritic", 0),
+            "playtime": game.get("playtime", 0),
+            "platforms": [p.get("platform", {}).get("name", "") for p in game.get("platforms", [])],
+            "genres": [g.get("name", "") for g in game.get("genres", [])],
+            "image": game.get("background_image", ""),
+            "category": category,
+        }
+    
+    def _get_gaming_rss(self, limit: int) -> List[Dict]:
+        """게임 뉴스 RSS"""
+        games = []
+        
+        feeds = [
+            "https://www.ign.com/rss/articles/feed",
+            "https://www.gamespot.com/feeds/mashup/",
+            "https://kotaku.com/rss",
+            "https://www.polygon.com/rss/index.xml",
+        ]
+        
+        try:
+            import feedparser
+            
+            for feed_url in feeds:
+                try:
+                    feed = feedparser.parse(feed_url)
+                    for entry in feed.entries[:5]:
+                        title = entry.get("title", "").strip()
+                        summary = entry.get("summary", "") or entry.get("description", "")
+                        summary = re.sub(r'<[^>]+>', '', str(summary)).strip()
+                        
+                        if not is_relevant_article(title, summary, self.KEYWORDS, "gaming"):
+                            continue
+                        
+                        # 명작 언급 체크
+                        text_lower = (title + " " + summary).lower()
+                        is_legendary = any(game in text_lower for game in self.LEGENDARY_GAMES)
+                        
+                        games.append({
+                            "name": title,
+                            "summary": summary[:300],
+                            "url": entry.get("link", ""),
+                            "category": "classic" if is_legendary else "trending",
+                        })
+                        
+                        if len(games) >= limit:
+                            break
+                except:
+                    continue
+                
+                if len(games) >= limit:
+                    break
+                    
+        except Exception as e:
+            logger.debug(f"Gaming RSS failed: {e}")
+        
+        return games[:limit]
     
     def get_game_details(self, game_id: int) -> Dict:
         """게임 상세 정보"""
@@ -565,7 +736,6 @@ class GamingClient:
         except Exception as e:
             logger.debug(f"RAWG details failed: {e}")
         return {}
-
 
 # ========================================
 # Food/Recipe: Spoonacular API
@@ -806,15 +976,32 @@ class FitnessClient:
 # ========================================
 
 class TravelClient:
-    """여행 정보 클라이언트"""
+    """여행 정보 클라이언트 - 절경 + 트렌디"""
+    
+    # 세계 절경/명소
+    ICONIC_DESTINATIONS = [
+        "grand canyon", "machu picchu", "great wall", "taj mahal",
+        "eiffel tower", "colosseum", "petra", "christ the redeemer",
+        "santorini", "maldives", "bora bora", "northern lights", "aurora",
+        "great barrier reef", "victoria falls", "mount fuji", "angkor wat",
+        "swiss alps", "patagonia", "iceland", "new zealand", "norway fjords"
+    ]
+    
+    # 트렌디 여행
+    TRENDING_TRAVEL = [
+        "hidden gem", "off the beaten path", "instagram", "photogenic",
+        "sustainable travel", "eco tourism", "digital nomad", "workation",
+        "solo travel", "budget travel", "luxury travel", "boutique hotel"
+    ]
     
     KEYWORDS = [
         "travel", "destination", "trip", "vacation", "hotel", "flight",
         "tourism", "adventure", "explore", "beach", "mountain", "city",
         "resort", "tour", "journey", "backpack", "cruise", "island",
         "passport", "airport", "booking", "itinerary", "sightseeing",
-        "landmark", "culture", "local", "guide", "attraction"
-    ]
+        "landmark", "culture", "local", "guide", "attraction",
+        "unesco", "world heritage", "national park", "scenic"
+    ] + ICONIC_DESTINATIONS + TRENDING_TRAVEL
     
     def __init__(self):
         self.session = requests.Session()
@@ -823,13 +1010,18 @@ class TravelClient:
         })
     
     def search_destinations(self, query: str, limit: int = 10) -> List[Dict]:
-        """목적지 검색"""
+        """목적지 검색 - 절경 + 트렌디"""
         destinations = []
         
         feeds = [
+            # 트렌디
             "https://www.lonelyplanet.com/news/feed",
             "https://www.travelandleisure.com/feeds/all",
             "https://www.cntraveler.com/feed/rss",
+            # 내셔널지오그래픽 (절경)
+            "https://www.nationalgeographic.com/travel/feed",
+            # BBC Travel
+            "https://feeds.bbci.co.uk/travel/rss.xml",
         ]
         
         try:
@@ -838,7 +1030,7 @@ class TravelClient:
             for feed_url in feeds:
                 try:
                     feed = feedparser.parse(feed_url)
-                    for entry in feed.entries[:8]:
+                    for entry in feed.entries[:6]:
                         title = entry.get("title", "").strip()
                         summary = entry.get("summary", "") or entry.get("description", "")
                         summary = re.sub(r'<[^>]+>', '', str(summary)).strip()
@@ -846,11 +1038,16 @@ class TravelClient:
                         if not is_relevant_article(title, summary, self.KEYWORDS, "travel"):
                             continue
                         
+                        # 절경인지 트렌디인지 분류
+                        text_lower = (title + " " + summary).lower()
+                        is_iconic = any(dest in text_lower for dest in self.ICONIC_DESTINATIONS)
+                        
                         destinations.append({
                             "title": title,
                             "description": summary[:500],
                             "url": entry.get("link", ""),
                             "published": entry.get("published", ""),
+                            "category": "iconic" if is_iconic else "trending",
                         })
                         
                         if len(destinations) >= limit:
@@ -869,39 +1066,63 @@ class TravelClient:
     
     def extract_travel_info(self, text: str) -> Dict:
         """텍스트에서 여행 정보 추출"""
-        info = {}
+        info = {"destinations": [], "type": "", "price": "", "duration": ""}
         
+        text_lower = text.lower()
+        
+        # 절경 언급 체크
+        for dest in self.ICONIC_DESTINATIONS:
+            if dest in text_lower:
+                info["destinations"].append(dest.title())
+        
+        # 가격
         price_match = re.search(r'\$[\d,]+|\€[\d,]+|[\d,]+원', text)
         if price_match:
-            info["price_mentioned"] = price_match.group()
+            info["price"] = price_match.group()
         
+        # 기간
         duration_match = re.search(r'(\d+)\s*(day|night|일|박)', text, re.I)
         if duration_match:
             info["duration"] = f"{duration_match.group(1)} {duration_match.group(2)}"
         
+        # 시즌
         seasons = ["spring", "summer", "fall", "autumn", "winter"]
         for season in seasons:
-            if season.lower() in text.lower():
+            if season in text_lower:
                 info["season"] = season
                 break
         
         return info
 
-
 # ========================================
 # Health: PubMed + RSS
 # ========================================
 
+
 class HealthClient:
-    """건강 정보 클라이언트"""
+    """건강 정보 클라이언트 - 트렌드 + 기본상식"""
+    
+    # 기본 건강상식
+    HEALTH_BASICS = [
+        "sleep", "water", "hydration", "exercise", "nutrition", "vitamin",
+        "immune", "heart health", "blood pressure", "cholesterol",
+        "posture", "stretching", "walking", "breathing", "meditation"
+    ]
+    
+    # 트렌디 건강
+    TRENDING_HEALTH = [
+        "intermittent fasting", "keto", "gut health", "microbiome",
+        "mental health", "mindfulness", "stress relief", "burnout",
+        "longevity", "biohacking", "wearable", "health tech",
+        "plant-based", "vegan", "organic", "superfood"
+    ]
     
     KEYWORDS = [
-        "health", "wellness", "nutrition", "diet", "exercise", "vitamin",
-        "supplement", "sleep", "stress", "mental health", "fitness", "medical",
+        "health", "wellness", "nutrition", "diet", "fitness", "medical",
         "doctor", "hospital", "disease", "treatment", "symptom", "medicine",
-        "healthy", "immune", "weight", "heart", "brain", "skin", "bone",
-        "diabetes", "cancer", "anxiety", "depression", "therapy", "prevention"
-    ]
+        "healthy", "weight", "skin", "bone", "diabetes", "prevention",
+        "therapy", "recovery", "supplement"
+    ] + HEALTH_BASICS + TRENDING_HEALTH
     
     def __init__(self):
         self.session = requests.Session()
@@ -946,12 +1167,17 @@ class HealthClient:
         return articles
     
     def get_health_rss(self, limit: int = 10) -> List[Dict]:
-        """건강 뉴스 RSS"""
+        """건강 뉴스 RSS - 트렌드 + 기본상식"""
         articles = []
         
         feeds = [
+            # 트렌디
             "https://www.healthline.com/rss/health-news",
             "https://www.medicalnewstoday.com/newsfeeds/rss/all",
+            # 기본상식
+            "https://www.health.harvard.edu/feed",
+            "https://www.mayoclinic.org/rss/all-health-information-topics",
+            # WebMD
             "https://www.webmd.com/rss/rss.aspx",
         ]
         
@@ -961,7 +1187,7 @@ class HealthClient:
             for feed_url in feeds:
                 try:
                     feed = feedparser.parse(feed_url)
-                    for entry in feed.entries[:8]:
+                    for entry in feed.entries[:6]:
                         title = entry.get("title", "").strip()
                         summary = entry.get("summary", "") or entry.get("description", "")
                         summary = re.sub(r'<[^>]+>', '', str(summary)).strip()
@@ -969,11 +1195,16 @@ class HealthClient:
                         if not is_relevant_article(title, summary, self.KEYWORDS, "health"):
                             continue
                         
+                        # 기본상식인지 트렌디인지 분류
+                        text_lower = (title + " " + summary).lower()
+                        is_basic = any(basic in text_lower for basic in self.HEALTH_BASICS)
+                        
                         articles.append({
                             "title": title,
                             "summary": summary[:500],
                             "url": entry.get("link", ""),
                             "published": entry.get("published", ""),
+                            "category": "basics" if is_basic else "trending",
                         })
                         
                         if len(articles) >= limit:
@@ -1127,19 +1358,37 @@ class PetsClient:
 # Economy/Finance + World News
 # ========================================
 
+
 class EconomyClient:
-    """경제/금융/국제정세 정보 클라이언트"""
+    """경제/금융/국제정세 정보 클라이언트 - 시장동향 + 경제상식"""
+    
+    # 경제 기초/상식
+    ECONOMY_BASICS = [
+        "interest rate", "inflation", "gdp", "unemployment", "federal reserve",
+        "central bank", "bond", "treasury", "fiscal policy", "monetary policy",
+        "supply demand", "recession", "bull market", "bear market", "diversification"
+    ]
+    
+    # 트렌디/핫이슈
+    TRENDING_ECONOMY = [
+        "earnings", "ipo", "acquisition", "merger", "layoffs", "hiring",
+        "crypto", "bitcoin", "ai stocks", "tech stocks", "real estate",
+        "housing market", "oil price", "gold", "commodity"
+    ]
+    
+    # 빅플레이어
+    BIG_PLAYERS = [
+        "warren buffett", "elon musk", "jpmorgan", "goldman sachs",
+        "blackrock", "vanguard", "berkshire", "fed", "ecb", "imf"
+    ]
     
     KEYWORDS = [
         "economy", "finance", "stock", "market", "invest", "trading",
-        "business", "money", "bank", "interest", "inflation", "gdp",
-        "bond", "fund", "portfolio", "dividend", "earnings", "profit",
-        "revenue", "growth", "recession", "bull", "bear", "index",
-        "nasdaq", "dow", "s&p", "forex", "currency", "bitcoin", "crypto",
-        # 국제정세 키워드 추가
+        "business", "money", "bank", "dividend", "profit", "revenue",
+        "growth", "index", "nasdaq", "dow", "s&p", "forex", "currency",
         "geopolitics", "trade war", "tariff", "sanction", "treaty",
         "summit", "diplomacy", "international", "global", "world"
-    ]
+    ] + ECONOMY_BASICS + TRENDING_ECONOMY + BIG_PLAYERS
     
     def __init__(self):
         self.alpha_vantage_key = os.getenv("ALPHA_VANTAGE_API_KEY", "")
@@ -1199,14 +1448,18 @@ class EconomyClient:
         return prices
     
     def get_finance_news_rss(self, limit: int = 10) -> List[Dict]:
-        """금융/경제 뉴스 RSS (국제정세 포함)"""
+        """금융/경제 뉴스 RSS - 시장동향 + 경제상식"""
         articles = []
         
         feeds = [
+            # 시장 동향
             "https://feeds.bloomberg.com/markets/news.rss",
             "https://www.cnbc.com/id/100003114/device/rss/rss.html",
             "https://feeds.reuters.com/reuters/businessNews",
+            # 경제 분석/상식
+            "https://www.economist.com/finance-and-economics/rss.xml",
             "https://www.ft.com/rss/home",
+            # 투자
             "https://seekingalpha.com/feed.xml",
         ]
         
@@ -1216,7 +1469,7 @@ class EconomyClient:
             for feed_url in feeds:
                 try:
                     feed = feedparser.parse(feed_url)
-                    for entry in feed.entries[:8]:
+                    for entry in feed.entries[:6]:
                         title = entry.get("title", "").strip()
                         summary = entry.get("summary", "") or entry.get("description", "")
                         summary = re.sub(r'<[^>]+>', '', str(summary)).strip()
@@ -1225,11 +1478,16 @@ class EconomyClient:
                         if not is_relevant_article(title, summary, self.KEYWORDS, "economy"):
                             continue
                         
+                        # 분류
+                        text_lower = (title + " " + summary).lower()
+                        is_basics = any(basic in text_lower for basic in self.ECONOMY_BASICS)
+                        
                         articles.append({
                             "title": title,
                             "summary": summary[:300],
                             "url": entry.get("link", ""),
                             "published": entry.get("published", ""),
+                            "category": "basics" if is_basics else "trending",
                         })
                         
                         if len(articles) >= limit:
@@ -1353,17 +1611,31 @@ class WorldNewsClient:
 # Fashion: Vogue + RSS
 # ========================================
 
+
 class FashionClient:
-    """패션 정보 클라이언트"""
+    """패션 정보 클라이언트 - 트렌드 + 럭셔리/클래식"""
+    
+    # 럭셔리/클래식 브랜드
+    LUXURY_BRANDS = [
+        "chanel", "hermès", "hermes", "louis vuitton", "gucci", "prada",
+        "dior", "balenciaga", "bottega veneta", "saint laurent", "celine",
+        "valentino", "givenchy", "burberry", "fendi", "versace", "cartier"
+    ]
+    
+    # 트렌디/스트리트
+    TRENDING_FASHION = [
+        "streetwear", "hypebeast", "supreme", "off-white", "yeezy",
+        "sustainable fashion", "vintage", "thrift", "capsule wardrobe",
+        "quiet luxury", "old money", "y2k", "minimalist"
+    ]
     
     KEYWORDS = [
         "fashion", "style", "outfit", "wear", "dress", "collection",
         "designer", "runway", "trend", "look", "clothing", "brand",
         "shoes", "bag", "accessories", "coat", "jacket", "pants",
-        "jeans", "skirt", "shirt", "sweater", "luxury", "couture",
-        "streetwear", "sneakers", "boots", "handbag", "jewelry",
-        "vogue", "model", "wardrobe", "chic", "elegant"
-    ]
+        "jeans", "skirt", "shirt", "sweater", "couture", "vogue",
+        "model", "wardrobe", "chic", "elegant", "sneakers", "boots"
+    ] + LUXURY_BRANDS + TRENDING_FASHION
     
     def __init__(self):
         self.session = requests.Session()
@@ -1372,17 +1644,20 @@ class FashionClient:
         })
     
     def get_fashion_trends(self, limit: int = 10) -> List[Dict]:
-        """패션 트렌드 RSS"""
+        """패션 트렌드 - 트렌디 + 럭셔리"""
         articles = []
         
         feeds = [
+            # 럭셔리/하이패션
             "https://www.vogue.com/feed/rss",
             "https://www.harpersbazaar.com/rss/all.xml/",
             "https://www.elle.com/rss/all.xml/",
+            # 스트리트/트렌디
+            "https://hypebeast.com/feed",
+            "https://www.highsnobiety.com/feed/",
+            # 일반
             "https://fashionista.com/.rss/full/",
             "https://wwd.com/feed/",
-            "https://www.highsnobiety.com/feed/",
-            "https://hypebeast.com/feed",
         ]
         
         try:
@@ -1391,14 +1666,17 @@ class FashionClient:
             for feed_url in feeds:
                 try:
                     feed = feedparser.parse(feed_url)
-                    for entry in feed.entries[:8]:
+                    for entry in feed.entries[:6]:
                         title = entry.get("title", "").strip()
                         summary = entry.get("summary", "") or entry.get("description", "")
                         summary = re.sub(r'<[^>]+>', '', str(summary)).strip()
                         
-                        # 패션 주제는 정치 키워드 제외
                         if not is_relevant_article(title, summary, self.KEYWORDS, "fashion"):
                             continue
+                        
+                        # 럭셔리인지 트렌디인지 분류
+                        text_lower = (title + " " + summary).lower()
+                        is_luxury = any(brand in text_lower for brand in self.LUXURY_BRANDS)
                         
                         articles.append({
                             "title": title,
@@ -1406,6 +1684,7 @@ class FashionClient:
                             "url": entry.get("link", ""),
                             "published": entry.get("published", ""),
                             "source": feed.feed.get("title", "Fashion"),
+                            "category": "luxury" if is_luxury else "trending",
                         })
                         
                         if len(articles) >= limit:
@@ -1422,25 +1701,29 @@ class FashionClient:
         
         logger.info(f"Fashion: got {len(articles)} relevant articles")
         return articles[:limit]
-
     
     def extract_fashion_info(self, text: str) -> Dict:
         """텍스트에서 패션 정보 추출"""
-        info = {"brands": [], "items": [], "colors": [], "materials": [], "styles": []}
+        info = {"brands": [], "items": [], "colors": [], "category": ""}
         
         text_lower = text.lower()
         
-        brands = [
-            "Gucci", "Louis Vuitton", "Chanel", "Prada", "Dior", "Hermès", "Balenciaga",
-            "Zara", "H&M", "Uniqlo", "Nike", "Adidas", "Burberry", "Versace", "Fendi",
-            "Saint Laurent", "Givenchy", "Valentino", "Bottega Veneta", "Celine",
-        ]
-        for brand in brands:
-            if brand.lower() in text_lower:
-                info["brands"].append(brand)
+        # 럭셔리 브랜드
+        for brand in self.LUXURY_BRANDS:
+            if brand in text_lower:
+                info["brands"].append(brand.title())
+                info["category"] = "luxury"
+        
+        # 트렌디 브랜드
+        trendy_brands = ["zara", "h&m", "uniqlo", "nike", "adidas", "new balance"]
+        for brand in trendy_brands:
+            if brand in text_lower:
+                info["brands"].append(brand.upper() if len(brand) <= 3 else brand.title())
+                if not info["category"]:
+                    info["category"] = "trending"
         
         items = [
-            "dress", "jacket", "coat", "pants", "jeans", "skirt", "shirt", 
+            "dress", "jacket", "coat", "pants", "jeans", "skirt", "shirt",
             "sweater", "sneakers", "boots", "bag", "handbag", "heels", "blazer"
         ]
         for item in items:
