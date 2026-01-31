@@ -9,45 +9,84 @@ import logging
 import requests
 from typing import List, Dict, Optional, Tuple
 from urllib.parse import quote_plus
-from bs4 import BeautifulSoup
 
 logger = logging.getLogger(__name__)
 
+# BeautifulSoup은 선택적
+try:
+    from bs4 import BeautifulSoup
+    BS4_AVAILABLE = True
+except ImportError:
+    BS4_AVAILABLE = False
+
 # ========================================
-# 파일: crawler/api_clients.py
-# 위치: 파일 상단, import 다음
-# 작업: 공통 필터링 함수 추가
+# 공통 필터링 시스템
 # ========================================
 
-# 공통 필터링 키워드 (정치/범죄 등 제외)
-SKIP_KEYWORDS = [
+# 모든 주제에서 제외할 키워드 (범죄/폭력/선정성)
+ALWAYS_SKIP_KEYWORDS = [
+    "shooting", "murder", "crime", "arrest", "prison", "jail", "killed",
+    "dead body", "died", "bomb", "terror", "rape", "assault",
+]
+
+# 정치/국제 관련 키워드 (일부 주제에서만 제외)
+POLITICAL_KEYWORDS = [
     "trump", "biden", "president", "congress", "senate", "election",
     "vote", "politics", "government", "mayor", "governor", "republican",
-    "democrat", "white house", "shooting", "murder", "crime", "arrest",
-    "police", "lawsuit", "court", "judge", "prison", "jail", "killed",
-    "dead", "death", "died", "bomb", "terror", "war", "military",
-    "palestinian", "israeli", "gaza", "ukraine", "russia", "nato",
+    "democrat", "white house", "palestinian", "israeli", "gaza", 
+    "ukraine", "russia", "nato", "military", "war",
+]
+
+# 정치 키워드를 허용하는 주제들
+ALLOW_POLITICAL_TOPICS = [
+    "economy", "finance", "world-news", "international", "politics",
+    "blockchain", "crypto",  # 규제 뉴스 포함
 ]
 
 
-def is_relevant_article(title: str, summary: str, topic_keywords: list) -> bool:
-    """기사가 주제와 관련 있는지 확인"""
-    text_lower = (title + " " + summary).lower()
+def is_relevant_article(title: str, summary: str, topic_keywords: list, topic: str = "") -> bool:
+    """
+    기사가 주제와 관련 있는지 확인
     
-    # 1. 정치/범죄 키워드 있으면 제외
-    if any(kw in text_lower for kw in SKIP_KEYWORDS):
+    Args:
+        title: 기사 제목
+        summary: 기사 요약
+        topic_keywords: 해당 주제의 키워드 리스트
+        topic: 현재 주제 (정치 키워드 허용 여부 판단용)
+    """
+    text_lower = (title + " " + summary).lower()
+    topic_lower = topic.lower() if topic else ""
+    
+    # 1. 항상 제외할 키워드 (범죄/폭력)
+    if any(kw in text_lower for kw in ALWAYS_SKIP_KEYWORDS):
         return False
     
-    # 2. 주제 키워드 하나라도 있어야 함
+    # 2. 정치 키워드 체크 (일부 주제에서만)
+    allow_political = any(t in topic_lower for t in ALLOW_POLITICAL_TOPICS)
+    if not allow_political:
+        if any(kw in text_lower for kw in POLITICAL_KEYWORDS):
+            return False
+    
+    # 3. 주제 키워드 하나라도 ���어야 함 (키워드가 주어진 경우)
     if topic_keywords and not any(kw in text_lower for kw in topic_keywords):
         return False
     
     return True
 
-# ===== K-Beauty: Open Beauty Facts + 화해 크롤링 =====
+
+# ========================================
+# K-Beauty: Open Beauty Facts
+# ========================================
 
 class KBeautyClient:
     """K-Beauty 정보 클라이언트"""
+    
+    KEYWORDS = [
+        "beauty", "skincare", "cosmetic", "makeup", "serum", "cream",
+        "moisturizer", "cleanser", "toner", "mask", "sunscreen", "spf",
+        "korean", "k-beauty", "glow", "hydrating", "anti-aging", "acne",
+        "skin", "face", "lip", "eye", "foundation", "concealer", "blush"
+    ]
     
     def __init__(self):
         self.session = requests.Session()
@@ -78,6 +117,7 @@ class KBeautyClient:
                         "ingredients": product.get("ingredients_text", ""),
                         "image": product.get("image_url", ""),
                     })
+            logger.info(f"K-Beauty: got {len(products)} products")
         except Exception as e:
             logger.debug(f"Open Beauty Facts failed: {e}")
         return products
@@ -85,13 +125,13 @@ class KBeautyClient:
     def get_hwahae_reviews(self, product_name: str) -> List[Dict]:
         """화해에서 리뷰 크롤링 (간접)"""
         reviews = []
+        if not BS4_AVAILABLE:
+            return reviews
         try:
-            # 화해는 API가 없어서 검색 결과 페이지 크롤링
             search_url = f"https://www.hwahae.co.kr/search?query={quote_plus(product_name)}"
             resp = self.session.get(search_url, timeout=10)
             if resp.status_code == 200:
                 soup = BeautifulSoup(resp.text, "html.parser")
-                # 리뷰 요약 정보 추출 시도
                 for item in soup.select(".product-card")[:5]:
                     rating = item.select_one(".rating")
                     name = item.select_one(".product-name")
@@ -110,7 +150,7 @@ class KBeautyClient:
             "hyaluronic acid": {"ko": "히알루론산", "benefit": "보습, 수분 공급"},
             "niacinamide": {"ko": "나이아신아마이드", "benefit": "미백, 모공 관리"},
             "retinol": {"ko": "레티놀", "benefit": "주름 개선, 피부 재생"},
-            "vitamin c": {"ko": "비타민C", "benefit": "미백, 항산화"},
+            "vitamin c": {"ko": "비타민C", "benefit": "미백, 항��화"},
             "centella asiatica": {"ko": "센텔라아시아티카", "benefit": "진정, 재생"},
             "salicylic acid": {"ko": "살리실산", "benefit": "각질 제거, 모공 관리"},
             "tea tree": {"ko": "티트리", "benefit": "항균, 진정"},
@@ -132,10 +172,21 @@ class KBeautyClient:
         return {"key_ingredients": found, "total_count": len(ingredients_text.split(","))}
 
 
-# ===== IT/Tech: Product Hunt + TechCrunch =====
+# ========================================
+# IT/Tech: Product Hunt + TechCrunch
+# ========================================
 
 class TechClient:
     """IT/Tech 정보 클라이언트"""
+    
+    KEYWORDS = [
+        "tech", "technology", "software", "hardware", "app", "device",
+        "smartphone", "laptop", "computer", "gadget", "innovation",
+        "ai", "artificial intelligence", "machine learning", "robot",
+        "startup", "silicon valley", "apple", "google", "microsoft",
+        "samsung", "android", "ios", "cloud", "data", "security",
+        "programming", "developer", "code", "digital", "internet"
+    ]
     
     def __init__(self):
         self.session = requests.Session()
@@ -184,57 +235,81 @@ class TechClient:
                             "website": node.get("website", ""),
                             "image": node.get("thumbnail", {}).get("url", ""),
                         })
+                    logger.info(f"Tech: got {len(products)} from Product Hunt")
+                    return products
             except Exception as e:
                 logger.debug(f"Product Hunt API failed: {e}")
         
         # 폴백: RSS 크롤링
-        if not products:
-            products = self._crawl_tech_rss()
-        
-        return products
+        return self._crawl_tech_rss(limit)
     
-    def _crawl_tech_rss(self) -> List[Dict]:
+    def _crawl_tech_rss(self, limit: int) -> List[Dict]:
         """TechCrunch RSS 크롤링"""
         products = []
+        
+        feeds = [
+            "https://techcrunch.com/feed/",
+            "https://www.theverge.com/rss/index.xml",
+            "https://www.wired.com/feed/rss",
+            "https://arstechnica.com/feed/",
+            "https://www.engadget.com/rss.xml",
+        ]
+        
         try:
             import feedparser
-            feed = feedparser.parse("https://techcrunch.com/feed/")
-            for entry in feed.entries[:10]:
-                products.append({
-                    "name": entry.get("title", ""),
-                    "tagline": entry.get("summary", "")[:200],
-                    "website": entry.get("link", ""),
-                    "published": entry.get("published", ""),
-                })
+            
+            for feed_url in feeds:
+                try:
+                    feed = feedparser.parse(feed_url)
+                    for entry in feed.entries[:8]:
+                        title = entry.get("title", "").strip()
+                        summary = entry.get("summary", "") or entry.get("description", "")
+                        summary = re.sub(r'<[^>]+>', '', str(summary)).strip()
+                        
+                        if not is_relevant_article(title, summary, self.KEYWORDS, "tech"):
+                            continue
+                        
+                        products.append({
+                            "name": title,
+                            "tagline": summary[:200],
+                            "website": entry.get("link", ""),
+                            "published": entry.get("published", ""),
+                        })
+                        
+                        if len(products) >= limit:
+                            break
+                except:
+                    continue
+                
+                if len(products) >= limit:
+                    break
+                    
         except Exception as e:
             logger.debug(f"TechCrunch RSS failed: {e}")
-        return products
+        
+        logger.info(f"Tech: got {len(products)} relevant articles from RSS")
+        return products[:limit]
     
     def extract_specs(self, text: str) -> Dict:
         """텍스트에서 스펙 정보 추출"""
         specs = {}
         
-        # 가격 추출
         price_match = re.search(r'\$[\d,]+(?:\.\d{2})?|\₩[\d,]+|[\d,]+원', text)
         if price_match:
             specs["price"] = price_match.group()
         
-        # 저장용량 추출
         storage_match = re.search(r'(\d+)\s*(GB|TB|MB)', text, re.I)
         if storage_match:
             specs["storage"] = f"{storage_match.group(1)} {storage_match.group(2)}"
         
-        # RAM 추출
         ram_match = re.search(r'(\d+)\s*GB\s*(RAM|memory)', text, re.I)
         if ram_match:
             specs["ram"] = f"{ram_match.group(1)} GB"
         
-        # 화면 크기 추출
         screen_match = re.search(r'(\d+\.?\d*)\s*(inch|인치|")', text, re.I)
         if screen_match:
             specs["screen"] = f"{screen_match.group(1)} inch"
         
-        # 배터리 추출
         battery_match = re.search(r'(\d+)\s*mAh', text, re.I)
         if battery_match:
             specs["battery"] = f"{battery_match.group(1)} mAh"
@@ -242,10 +317,18 @@ class TechClient:
         return specs
 
 
-# ===== Blockchain: CoinGecko API =====
+# ========================================
+# Blockchain: CoinGecko API
+# ========================================
 
 class BlockchainClient:
     """블록체인/암호화폐 정보 클라이언트"""
+    
+    KEYWORDS = [
+        "bitcoin", "ethereum", "crypto", "blockchain", "defi", "nft",
+        "token", "coin", "wallet", "exchange", "mining", "staking",
+        "web3", "smart contract", "decentralized", "altcoin", "btc", "eth"
+    ]
     
     def __init__(self):
         self.base_url = "https://api.coingecko.com/api/v3"
@@ -267,6 +350,7 @@ class BlockchainClient:
                         "price_btc": coin.get("price_btc", 0),
                         "thumb": coin.get("thumb", ""),
                     })
+            logger.info(f"Blockchain: got {len(coins)} trending coins")
         except Exception as e:
             logger.debug(f"CoinGecko trending failed: {e}")
         return coins
@@ -313,10 +397,18 @@ class BlockchainClient:
         return {}
 
 
-# ===== Book: Google Books API =====
+# ========================================
+# Book: Google Books API
+# ========================================
 
 class BookClient:
     """도서 정보 클라이언트"""
+    
+    KEYWORDS = [
+        "book", "novel", "author", "reading", "literature", "fiction",
+        "nonfiction", "bestseller", "publish", "writing", "story",
+        "chapter", "library", "bookstore", "review", "genre"
+    ]
     
     def __init__(self):
         self.api_key = os.getenv("GOOGLE_BOOKS_API_KEY", "")
@@ -356,6 +448,7 @@ class BookClient:
                         "image": info.get("imageLinks", {}).get("thumbnail", ""),
                         "preview_link": info.get("previewLink", ""),
                     })
+            logger.info(f"Book: got {len(books)} books")
         except Exception as e:
             logger.debug(f"Google Books failed: {e}")
         return books
@@ -395,10 +488,18 @@ class BookClient:
         return {}
 
 
-# ===== Gaming: RAWG API =====
+# ========================================
+# Gaming: RAWG API
+# ========================================
 
 class GamingClient:
     """게임 정보 클라이언트"""
+    
+    KEYWORDS = [
+        "game", "gaming", "video game", "playstation", "xbox", "nintendo",
+        "pc gaming", "steam", "esports", "multiplayer", "rpg", "fps",
+        "mmorpg", "indie game", "console", "gamer", "streaming", "twitch"
+    ]
     
     def __init__(self):
         self.api_key = os.getenv("RAWG_API_KEY", "")
@@ -431,6 +532,7 @@ class GamingClient:
                         "genres": [g.get("name", "") for g in game.get("genres", [])],
                         "image": game.get("background_image", ""),
                     })
+            logger.info(f"Gaming: got {len(games)} games")
         except Exception as e:
             logger.debug(f"RAWG API failed: {e}")
         return games
@@ -465,10 +567,20 @@ class GamingClient:
         return {}
 
 
-# ===== Food/Recipe: Spoonacular API =====
+# ========================================
+# Food/Recipe: Spoonacular API
+# ========================================
 
 class FoodClient:
     """음식/레시피 정보 클라이언트"""
+    
+    KEYWORDS = [
+        "recipe", "cook", "food", "ingredient", "meal", "dish", "cuisine",
+        "restaurant", "chef", "bake", "grill", "healthy eating", "kitchen",
+        "dinner", "lunch", "breakfast", "dessert", "appetizer", "sauce",
+        "vegetable", "meat", "fish", "chicken", "pasta", "salad", "soup",
+        "flavor", "taste", "delicious", "homemade", "organic"
+    ]
     
     def __init__(self):
         self.api_key = os.getenv("SPOONACULAR_API_KEY", "")
@@ -479,49 +591,77 @@ class FoodClient:
         """레시피 검색"""
         recipes = []
         
-        if not self.api_key:
-            return self._crawl_recipe_rss(query, limit)
+        if self.api_key:
+            try:
+                params = {
+                    "apiKey": self.api_key,
+                    "query": query,
+                    "number": limit,
+                    "addRecipeInformation": True,
+                }
+                resp = self.session.get(f"{self.base_url}/recipes/complexSearch", params=params, timeout=15)
+                if resp.status_code == 200:
+                    data = resp.json()
+                    for recipe in data.get("results", [])[:limit]:
+                        recipes.append({
+                            "id": recipe.get("id"),
+                            "title": recipe.get("title", ""),
+                            "image": recipe.get("image", ""),
+                            "ready_in_minutes": recipe.get("readyInMinutes", 0),
+                            "servings": recipe.get("servings", 0),
+                            "source_url": recipe.get("sourceUrl", ""),
+                            "summary": re.sub(r'<[^>]+>', '', recipe.get("summary", ""))[:300],
+                        })
+                    logger.info(f"Food: got {len(recipes)} recipes from API")
+                    return recipes
+            except Exception as e:
+                logger.debug(f"Spoonacular search failed: {e}")
         
-        try:
-            params = {
-                "apiKey": self.api_key,
-                "query": query,
-                "number": limit,
-                "addRecipeInformation": True,
-            }
-            resp = self.session.get(f"{self.base_url}/recipes/complexSearch", params=params, timeout=15)
-            if resp.status_code == 200:
-                data = resp.json()
-                for recipe in data.get("results", [])[:limit]:
-                    recipes.append({
-                        "id": recipe.get("id"),
-                        "title": recipe.get("title", ""),
-                        "image": recipe.get("image", ""),
-                        "ready_in_minutes": recipe.get("readyInMinutes", 0),
-                        "servings": recipe.get("servings", 0),
-                        "source_url": recipe.get("sourceUrl", ""),
-                        "summary": re.sub(r'<[^>]+>', '', recipe.get("summary", ""))[:300],
-                    })
-        except Exception as e:
-            logger.debug(f"Spoonacular search failed: {e}")
-        
-        return recipes or self._crawl_recipe_rss(query, limit)
+        return self._get_food_rss(limit)
     
-    def _crawl_recipe_rss(self, query: str, limit: int) -> List[Dict]:
-        """레시피 RSS 폴백"""
+    def _get_food_rss(self, limit: int) -> List[Dict]:
+        """음식 RSS 폴백"""
         recipes = []
+        
+        feeds = [
+            "https://www.seriouseats.com/rss",
+            "https://www.bonappetit.com/feed/rss",
+            "https://www.eater.com/rss/index.xml",
+        ]
+        
         try:
             import feedparser
-            feed = feedparser.parse(f"https://www.allrecipes.com/search?q={quote_plus(query)}")
-            for entry in feed.entries[:limit]:
-                recipes.append({
-                    "title": entry.get("title", ""),
-                    "summary": entry.get("summary", "")[:300],
-                    "source_url": entry.get("link", ""),
-                })
-        except:
-            pass
-        return recipes
+            
+            for feed_url in feeds:
+                try:
+                    feed = feedparser.parse(feed_url)
+                    for entry in feed.entries[:8]:
+                        title = entry.get("title", "").strip()
+                        summary = entry.get("summary", "") or entry.get("description", "")
+                        summary = re.sub(r'<[^>]+>', '', str(summary)).strip()
+                        
+                        if not is_relevant_article(title, summary, self.KEYWORDS, "food"):
+                            continue
+                        
+                        recipes.append({
+                            "title": title,
+                            "summary": summary[:300],
+                            "source_url": entry.get("link", ""),
+                        })
+                        
+                        if len(recipes) >= limit:
+                            break
+                except:
+                    continue
+                
+                if len(recipes) >= limit:
+                    break
+                    
+        except Exception as e:
+            logger.warning(f"Food RSS error: {e}")
+        
+        logger.info(f"Food: got {len(recipes)} relevant articles from RSS")
+        return recipes[:limit]
     
     def get_recipe_details(self, recipe_id: int) -> Dict:
         """레시피 상세 정보"""
@@ -552,10 +692,20 @@ class FoodClient:
         return {}
 
 
-# ===== Fitness: ExerciseDB API =====
+# ========================================
+# Fitness: ExerciseDB API
+# ========================================
 
 class FitnessClient:
     """피트니스 정보 클라이언트"""
+    
+    KEYWORDS = [
+        "workout", "exercise", "fitness", "gym", "training", "muscle",
+        "cardio", "strength", "yoga", "running", "weight", "protein",
+        "squat", "deadlift", "bench", "pushup", "pullup", "plank",
+        "crossfit", "hiit", "stretch", "recovery", "bodybuilding",
+        "marathon", "cycling", "swimming", "pilates", "endurance"
+    ]
     
     def __init__(self):
         self.api_key = os.getenv("RAPIDAPI_KEY", "")
@@ -586,10 +736,59 @@ class FitnessClient:
                             "target": ex.get("target", ""),
                             "gif_url": ex.get("gifUrl", ""),
                         })
+                    logger.info(f"Fitness: got {len(exercises)} exercises from API")
+                    return exercises
             except Exception as e:
                 logger.debug(f"ExerciseDB failed: {e}")
         
-        return exercises or self._get_basic_exercises()
+        return self._get_fitness_rss(limit) or self._get_basic_exercises()
+    
+    def _get_fitness_rss(self, limit: int) -> List[Dict]:
+        """피트니스 RSS"""
+        articles = []
+        
+        feeds = [
+            "https://www.menshealth.com/rss/all.xml",
+            "https://www.womenshealthmag.com/rss/all.xml",
+            "https://www.runnersworld.com/rss/all.xml",
+        ]
+        
+        try:
+            import feedparser
+            
+            for feed_url in feeds:
+                try:
+                    feed = feedparser.parse(feed_url)
+                    for entry in feed.entries[:8]:
+                        title = entry.get("title", "").strip()
+                        summary = entry.get("summary", "") or entry.get("description", "")
+                        summary = re.sub(r'<[^>]+>', '', str(summary)).strip()
+                        
+                        if not is_relevant_article(title, summary, self.KEYWORDS, "fitness"):
+                            continue
+                        
+                        articles.append({
+                            "name": title,
+                            "body_part": "general",
+                            "equipment": "various",
+                            "target": "fitness",
+                            "summary": summary[:300],
+                            "url": entry.get("link", ""),
+                        })
+                        
+                        if len(articles) >= limit:
+                            break
+                except:
+                    continue
+                
+                if len(articles) >= limit:
+                    break
+                    
+        except Exception as e:
+            logger.warning(f"Fitness RSS error: {e}")
+        
+        logger.info(f"Fitness: got {len(articles)} relevant articles")
+        return articles[:limit]
     
     def _get_basic_exercises(self) -> List[Dict]:
         """기본 운동 정보"""
@@ -602,10 +801,20 @@ class FitnessClient:
         ]
 
 
-# ===== Travel: TripAdvisor 크롤링 =====
+# ========================================
+# Travel
+# ========================================
 
 class TravelClient:
     """여행 정보 클라이언트"""
+    
+    KEYWORDS = [
+        "travel", "destination", "trip", "vacation", "hotel", "flight",
+        "tourism", "adventure", "explore", "beach", "mountain", "city",
+        "resort", "tour", "journey", "backpack", "cruise", "island",
+        "passport", "airport", "booking", "itinerary", "sightseeing",
+        "landmark", "culture", "local", "guide", "attraction"
+    ]
     
     def __init__(self):
         self.session = requests.Session()
@@ -614,49 +823,63 @@ class TravelClient:
         })
     
     def search_destinations(self, query: str, limit: int = 10) -> List[Dict]:
-        """목적지 검색 - Lonely Planet RSS"""
+        """목적지 검색"""
         destinations = []
+        
+        feeds = [
+            "https://www.lonelyplanet.com/news/feed",
+            "https://www.travelandleisure.com/feeds/all",
+            "https://www.cntraveler.com/feed/rss",
+        ]
+        
         try:
             import feedparser
-            feeds = [
-                "https://www.lonelyplanet.com/news/feed",
-                "https://www.cntraveler.com/feed/rss",
-            ]
             
             for feed_url in feeds:
-                feed = feedparser.parse(feed_url)
-                for entry in feed.entries:
-                    if query.lower() in entry.get("title", "").lower() or query.lower() in entry.get("summary", "").lower():
+                try:
+                    feed = feedparser.parse(feed_url)
+                    for entry in feed.entries[:8]:
+                        title = entry.get("title", "").strip()
+                        summary = entry.get("summary", "") or entry.get("description", "")
+                        summary = re.sub(r'<[^>]+>', '', str(summary)).strip()
+                        
+                        if not is_relevant_article(title, summary, self.KEYWORDS, "travel"):
+                            continue
+                        
                         destinations.append({
-                            "title": entry.get("title", ""),
-                            "description": entry.get("summary", "")[:300],
+                            "title": title,
+                            "description": summary[:500],
                             "url": entry.get("link", ""),
                             "published": entry.get("published", ""),
                         })
+                        
                         if len(destinations) >= limit:
                             break
+                except:
+                    continue
+                
                 if len(destinations) >= limit:
                     break
+                    
         except Exception as e:
-            logger.debug(f"Travel RSS failed: {e}")
-        return destinations
+            logger.warning(f"Travel RSS error: {e}")
+        
+        logger.info(f"Travel: got {len(destinations)} relevant articles")
+        return destinations[:limit]
     
     def extract_travel_info(self, text: str) -> Dict:
         """텍스트에서 여행 정보 추출"""
         info = {}
         
-        # 가격 추출
         price_match = re.search(r'\$[\d,]+|\€[\d,]+|[\d,]+원', text)
         if price_match:
             info["price_mentioned"] = price_match.group()
         
-        # 기간 추출
         duration_match = re.search(r'(\d+)\s*(day|night|일|박)', text, re.I)
         if duration_match:
             info["duration"] = f"{duration_match.group(1)} {duration_match.group(2)}"
         
-        # 계절/시기 추출
-        seasons = ["spring", "summer", "fall", "autumn", "winter", "봄", "여름", "가을", "겨울"]
+        seasons = ["spring", "summer", "fall", "autumn", "winter"]
         for season in seasons:
             if season.lower() in text.lower():
                 info["season"] = season
@@ -665,10 +888,20 @@ class TravelClient:
         return info
 
 
-# ===== Health: PubMed + Healthline =====
+# ========================================
+# Health: PubMed + RSS
+# ========================================
 
 class HealthClient:
     """건강 정보 클라이언트"""
+    
+    KEYWORDS = [
+        "health", "wellness", "nutrition", "diet", "exercise", "vitamin",
+        "supplement", "sleep", "stress", "mental health", "fitness", "medical",
+        "doctor", "hospital", "disease", "treatment", "symptom", "medicine",
+        "healthy", "immune", "weight", "heart", "brain", "skin", "bone",
+        "diabetes", "cancer", "anxiety", "depression", "therapy", "prevention"
+    ]
     
     def __init__(self):
         self.session = requests.Session()
@@ -677,7 +910,6 @@ class HealthClient:
         """PubMed 연구 검색"""
         articles = []
         try:
-            # PubMed E-utilities
             search_url = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi"
             params = {
                 "db": "pubmed",
@@ -690,7 +922,6 @@ class HealthClient:
                 ids = resp.json().get("esearchresult", {}).get("idlist", [])
                 
                 if ids:
-                    # 상세 정보 가져오기
                     fetch_url = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi"
                     fetch_params = {
                         "db": "pubmed",
@@ -717,31 +948,62 @@ class HealthClient:
     def get_health_rss(self, limit: int = 10) -> List[Dict]:
         """건강 뉴스 RSS"""
         articles = []
+        
+        feeds = [
+            "https://www.healthline.com/rss/health-news",
+            "https://www.medicalnewstoday.com/newsfeeds/rss/all",
+            "https://www.webmd.com/rss/rss.aspx",
+        ]
+        
         try:
             import feedparser
-            feeds = [
-                "https://www.healthline.com/rss/health-news",
-                "https://www.medicalnewstoday.com/newsfeeds/rss/all",
-            ]
             
             for feed_url in feeds:
-                feed = feedparser.parse(feed_url)
-                for entry in feed.entries[:limit // 2]:
-                    articles.append({
-                        "title": entry.get("title", ""),
-                        "summary": entry.get("summary", "")[:300],
-                        "url": entry.get("link", ""),
-                        "published": entry.get("published", ""),
-                    })
+                try:
+                    feed = feedparser.parse(feed_url)
+                    for entry in feed.entries[:8]:
+                        title = entry.get("title", "").strip()
+                        summary = entry.get("summary", "") or entry.get("description", "")
+                        summary = re.sub(r'<[^>]+>', '', str(summary)).strip()
+                        
+                        if not is_relevant_article(title, summary, self.KEYWORDS, "health"):
+                            continue
+                        
+                        articles.append({
+                            "title": title,
+                            "summary": summary[:500],
+                            "url": entry.get("link", ""),
+                            "published": entry.get("published", ""),
+                        })
+                        
+                        if len(articles) >= limit:
+                            break
+                except:
+                    continue
+                
+                if len(articles) >= limit:
+                    break
+                    
         except Exception as e:
-            logger.debug(f"Health RSS failed: {e}")
-        return articles
+            logger.warning(f"Health RSS error: {e}")
+        
+        logger.info(f"Health: got {len(articles)} relevant articles")
+        return articles[:limit]
 
 
-# ===== Pets: PetFinder + AKC =====
+# ========================================
+# Pets: PetFinder + RSS
+# ========================================
 
 class PetsClient:
     """반려동물 정보 클라이언트"""
+    
+    KEYWORDS = [
+        "dog", "cat", "pet", "puppy", "kitten", "animal", "breed",
+        "veterinary", "grooming", "training", "adoption", "care",
+        "leash", "collar", "food", "treat", "toy", "shelter",
+        "vaccination", "health", "behavior", "walking", "feeding"
+    ]
     
     def __init__(self):
         self.session = requests.Session()
@@ -790,10 +1052,11 @@ class PetsClient:
                 if resp.status_code == 200:
                     for breed in resp.json().get("breeds", [])[:limit]:
                         breeds.append({"name": breed.get("name", "")})
+                    return breeds
             except:
                 pass
         
-        return breeds or self._get_basic_breeds(animal_type)
+        return self._get_basic_breeds(animal_type)
     
     def _get_basic_breeds(self, animal_type: str) -> List[Dict]:
         """기본 품종 정보"""
@@ -817,30 +1080,66 @@ class PetsClient:
     def get_pet_care_rss(self, limit: int = 10) -> List[Dict]:
         """반려동물 케어 RSS"""
         articles = []
+        
+        feeds = [
+            "https://www.akc.org/feed/",
+            "https://www.petmd.com/rss/all",
+            "https://www.catster.com/feed/",
+            "https://www.dogster.com/feed/",
+        ]
+        
         try:
             import feedparser
-            feeds = [
-                "https://www.akc.org/feed/",
-                "https://www.petmd.com/rss/all",
-            ]
             
             for feed_url in feeds:
-                feed = feedparser.parse(feed_url)
-                for entry in feed.entries[:limit // 2]:
-                    articles.append({
-                        "title": entry.get("title", ""),
-                        "summary": entry.get("summary", "")[:300],
-                        "url": entry.get("link", ""),
-                    })
-        except:
-            pass
-        return articles
+                try:
+                    feed = feedparser.parse(feed_url)
+                    for entry in feed.entries[:8]:
+                        title = entry.get("title", "").strip()
+                        summary = entry.get("summary", "") or entry.get("description", "")
+                        summary = re.sub(r'<[^>]+>', '', str(summary)).strip()
+                        
+                        if not is_relevant_article(title, summary, self.KEYWORDS, "pets"):
+                            continue
+                        
+                        articles.append({
+                            "title": title,
+                            "summary": summary[:300],
+                            "url": entry.get("link", ""),
+                        })
+                        
+                        if len(articles) >= limit:
+                            break
+                except:
+                    continue
+                
+                if len(articles) >= limit:
+                    break
+                    
+        except Exception as e:
+            logger.warning(f"Pets RSS error: {e}")
+        
+        logger.info(f"Pets: got {len(articles)} relevant articles")
+        return articles[:limit]
 
 
-# ===== Economy/Finance: Alpha Vantage + Yahoo Finance =====
+# ========================================
+# Economy/Finance + World News
+# ========================================
 
 class EconomyClient:
-    """경제/금융 정보 클라이언트"""
+    """경제/금융/국제정세 정보 클라이언트"""
+    
+    KEYWORDS = [
+        "economy", "finance", "stock", "market", "invest", "trading",
+        "business", "money", "bank", "interest", "inflation", "gdp",
+        "bond", "fund", "portfolio", "dividend", "earnings", "profit",
+        "revenue", "growth", "recession", "bull", "bear", "index",
+        "nasdaq", "dow", "s&p", "forex", "currency", "bitcoin", "crypto",
+        # 국제정세 키워드 추가
+        "geopolitics", "trade war", "tariff", "sanction", "treaty",
+        "summit", "diplomacy", "international", "global", "world"
+    ]
     
     def __init__(self):
         self.alpha_vantage_key = os.getenv("ALPHA_VANTAGE_API_KEY", "")
@@ -852,7 +1151,6 @@ class EconomyClient:
         
         if self.alpha_vantage_key:
             try:
-                # S&P 500
                 resp = self.session.get(
                     "https://www.alphavantage.co/query",
                     params={
@@ -875,7 +1173,7 @@ class EconomyClient:
         return overview
     
     def get_crypto_prices(self, symbols: List[str] = None) -> List[Dict]:
-        """암호화폐 가격 (CoinGecko 사용)"""
+        """암호화폐 가격"""
         if not symbols:
             symbols = ["bitcoin", "ethereum", "solana"]
         
@@ -901,36 +1199,171 @@ class EconomyClient:
         return prices
     
     def get_finance_news_rss(self, limit: int = 10) -> List[Dict]:
-        """금융 뉴스 RSS"""
+        """금융/경제 뉴스 RSS (국제정세 포함)"""
         articles = []
+        
+        feeds = [
+            "https://feeds.bloomberg.com/markets/news.rss",
+            "https://www.cnbc.com/id/100003114/device/rss/rss.html",
+            "https://feeds.reuters.com/reuters/businessNews",
+            "https://www.ft.com/rss/home",
+            "https://seekingalpha.com/feed.xml",
+        ]
+        
         try:
             import feedparser
-            feeds = [
-                "https://feeds.bloomberg.com/markets/news.rss",
-                "https://feeds.reuters.com/reuters/businessNews",
-            ]
             
             for feed_url in feeds:
                 try:
                     feed = feedparser.parse(feed_url)
-                    for entry in feed.entries[:limit // 2]:
+                    for entry in feed.entries[:8]:
+                        title = entry.get("title", "").strip()
+                        summary = entry.get("summary", "") or entry.get("description", "")
+                        summary = re.sub(r'<[^>]+>', '', str(summary)).strip()
+                        
+                        # economy 주제는 정치 키워드 허용
+                        if not is_relevant_article(title, summary, self.KEYWORDS, "economy"):
+                            continue
+                        
                         articles.append({
-                            "title": entry.get("title", ""),
-                            "summary": entry.get("summary", "")[:300],
+                            "title": title,
+                            "summary": summary[:300],
                             "url": entry.get("link", ""),
                             "published": entry.get("published", ""),
                         })
+                        
+                        if len(articles) >= limit:
+                            break
                 except:
                     continue
-        except:
-            pass
-        return articles
+                
+                if len(articles) >= limit:
+                    break
+                    
+        except Exception as e:
+            logger.warning(f"Finance RSS error: {e}")
+        
+        logger.info(f"Economy: got {len(articles)} relevant articles")
+        return articles[:limit]
 
 
-# ===== Fashion: Vogue + Who What Wear RSS =====
+# ========================================
+# World News / International (새로 추가)
+# ========================================
+
+class WorldNewsClient:
+    """국제정세/세계뉴스 클라이언트"""
+    
+    KEYWORDS = [
+        "international", "global", "world", "diplomacy", "summit",
+        "trade", "tariff", "sanction", "treaty", "alliance",
+        "geopolitics", "foreign policy", "united nations", "g7", "g20",
+        "europe", "asia", "middle east", "africa", "latin america",
+        "china", "russia", "india", "japan", "korea", "germany", "france",
+        "brexit", "nato", "eu", "opec", "imf", "world bank"
+    ]
+    
+    def __init__(self):
+        self.session = requests.Session()
+    
+    def get_world_news(self, limit: int = 10) -> List[Dict]:
+        """국제 뉴스 RSS"""
+        articles = []
+        
+        feeds = [
+            "https://feeds.reuters.com/Reuters/worldNews",
+            "https://feeds.bbci.co.uk/news/world/rss.xml",
+            "https://rss.nytimes.com/services/xml/rss/nyt/World.xml",
+            "https://www.aljazeera.com/xml/rss/all.xml",
+            "https://www.theguardian.com/world/rss",
+        ]
+        
+        try:
+            import feedparser
+            
+            for feed_url in feeds:
+                try:
+                    feed = feedparser.parse(feed_url)
+                    for entry in feed.entries[:8]:
+                        title = entry.get("title", "").strip()
+                        summary = entry.get("summary", "") or entry.get("description", "")
+                        summary = re.sub(r'<[^>]+>', '', str(summary)).strip()
+                        
+                        # world-news는 정치 키워드 허용
+                        if not is_relevant_article(title, summary, self.KEYWORDS, "world-news"):
+                            continue
+                        
+                        articles.append({
+                            "title": title,
+                            "summary": summary[:500],
+                            "url": entry.get("link", ""),
+                            "published": entry.get("published", ""),
+                            "source": feed.feed.get("title", "World News"),
+                        })
+                        
+                        if len(articles) >= limit:
+                            break
+                except:
+                    continue
+                
+                if len(articles) >= limit:
+                    break
+                    
+        except Exception as e:
+            logger.warning(f"World News RSS error: {e}")
+        
+        logger.info(f"World News: got {len(articles)} articles")
+        return articles[:limit]
+    
+    def extract_geopolitics_info(self, text: str) -> Dict:
+        """텍스트에서 지정학 정보 추출"""
+        info = {"countries": [], "organizations": [], "topics": []}
+        
+        text_lower = text.lower()
+        
+        countries = [
+            ("United States", "미국"), ("China", "중국"), ("Russia", "러시아"),
+            ("Japan", "일본"), ("South Korea", "한국"), ("North Korea", "북한"),
+            ("Germany", "독일"), ("France", "프랑스"), ("United Kingdom", "영국"),
+            ("India", "인도"), ("Brazil", "브라질"), ("Israel", "이스라엘"),
+            ("Iran", "이란"), ("Saudi Arabia", "사우디아라비아"), ("Ukraine", "우크라이나"),
+        ]
+        for en, ko in countries:
+            if en.lower() in text_lower:
+                info["countries"].append({"en": en, "ko": ko})
+        
+        orgs = [
+            ("United Nations", "유엔"), ("NATO", "나토"), ("EU", "유럽연합"),
+            ("G7", "G7"), ("G20", "G20"), ("OPEC", "OPEC"), ("IMF", "IMF"),
+            ("World Bank", "세계은행"), ("WTO", "WTO"),
+        ]
+        for en, ko in orgs:
+            if en.lower() in text_lower:
+                info["organizations"].append({"en": en, "ko": ko})
+        
+        topics = ["trade war", "sanctions", "summit", "treaty", "alliance", "conflict"]
+        for topic in topics:
+            if topic in text_lower:
+                info["topics"].append(topic)
+        
+        return info
+
+
+# ========================================
+# Fashion: Vogue + RSS
+# ========================================
 
 class FashionClient:
     """패션 정보 클라이언트"""
+    
+    KEYWORDS = [
+        "fashion", "style", "outfit", "wear", "dress", "collection",
+        "designer", "runway", "trend", "look", "clothing", "brand",
+        "shoes", "bag", "accessories", "coat", "jacket", "pants",
+        "jeans", "skirt", "shirt", "sweater", "luxury", "couture",
+        "streetwear", "sneakers", "boots", "handbag", "jewelry",
+        "vogue", "model", "wardrobe", "chic", "elegant"
+    ]
     
     def __init__(self):
         self.session = requests.Session()
@@ -952,30 +1385,19 @@ class FashionClient:
             "https://hypebeast.com/feed",
         ]
         
-        # 패션 관련 키워드
-        fashion_keywords = [
-            "fashion", "style", "outfit", "wear", "dress", "collection",
-            "designer", "runway", "trend", "look", "clothing", "brand",
-            "shoes", "bag", "accessories", "coat", "jacket", "pants",
-            "jeans", "skirt", "shirt", "sweater", "luxury", "couture",
-            "streetwear", "sneakers", "boots", "handbag", "jewelry"
-        ]
-        
         try:
             import feedparser
-            import re
             
             for feed_url in feeds:
                 try:
                     feed = feedparser.parse(feed_url)
-                    
                     for entry in feed.entries[:8]:
                         title = entry.get("title", "").strip()
                         summary = entry.get("summary", "") or entry.get("description", "")
                         summary = re.sub(r'<[^>]+>', '', str(summary)).strip()
                         
-                        # 필터링
-                        if not is_relevant_article(title, summary, fashion_keywords):
+                        # 패션 주제는 정치 키워드 제외
+                        if not is_relevant_article(title, summary, self.KEYWORDS, "fashion"):
                             continue
                         
                         articles.append({
@@ -988,7 +1410,6 @@ class FashionClient:
                         
                         if len(articles) >= limit:
                             break
-                            
                 except Exception as e:
                     logger.debug(f"Fashion feed failed: {feed_url} - {e}")
                     continue
@@ -1001,6 +1422,7 @@ class FashionClient:
         
         logger.info(f"Fashion: got {len(articles)} relevant articles")
         return articles[:limit]
+
     
     def extract_fashion_info(self, text: str) -> Dict:
         """텍스트에서 패션 정보 추출"""
@@ -1011,17 +1433,21 @@ class FashionClient:
         brands = [
             "Gucci", "Louis Vuitton", "Chanel", "Prada", "Dior", "Hermès", "Balenciaga",
             "Zara", "H&M", "Uniqlo", "Nike", "Adidas", "Burberry", "Versace", "Fendi",
+            "Saint Laurent", "Givenchy", "Valentino", "Bottega Veneta", "Celine",
         ]
         for brand in brands:
             if brand.lower() in text_lower:
                 info["brands"].append(brand)
         
-        items = ["dress", "jacket", "coat", "pants", "jeans", "skirt", "shirt", "sweater", "sneakers", "boots", "bag"]
+        items = [
+            "dress", "jacket", "coat", "pants", "jeans", "skirt", "shirt", 
+            "sweater", "sneakers", "boots", "bag", "handbag", "heels", "blazer"
+        ]
         for item in items:
             if item in text_lower:
                 info["items"].append(item)
         
-        colors = ["black", "white", "red", "blue", "navy", "beige", "brown", "green", "pink"]
+        colors = ["black", "white", "red", "blue", "navy", "beige", "brown", "green", "pink", "grey"]
         for color in colors:
             if color in text_lower:
                 info["colors"].append(color)
@@ -1029,10 +1455,20 @@ class FashionClient:
         return info
 
 
-# ===== Parenting: Parents + BabyCenter RSS =====
+# ========================================
+# Parenting: Parents + BabyCenter RSS
+# ========================================
 
 class ParentingClient:
     """육아 정보 클라이언트"""
+    
+    KEYWORDS = [
+        "parenting", "baby", "child", "kid", "toddler", "family",
+        "mother", "father", "pregnancy", "education", "development",
+        "infant", "newborn", "diaper", "feeding", "sleep", "milestone",
+        "behavior", "discipline", "school", "learning", "playing",
+        "nursery", "childcare", "breastfeeding", "formula", "mom", "dad"
+    ]
     
     def __init__(self):
         self.session = requests.Session()
@@ -1040,64 +1476,91 @@ class ParentingClient:
     def get_parenting_articles(self, limit: int = 10) -> List[Dict]:
         """육아 기사 RSS"""
         articles = []
+        
+        feeds = [
+            "https://www.parents.com/feed/",
+            "https://www.fatherly.com/rss",
+            "https://www.whattoexpect.com/rss/",
+            "https://www.todaysparent.com/feed/",
+        ]
+        
         try:
             import feedparser
-            feeds = [
-                "https://www.parents.com/feed/",
-                "https://www.fatherly.com/rss",
-            ]
             
             for feed_url in feeds:
                 try:
                     feed = feedparser.parse(feed_url)
-                    for entry in feed.entries[:limit // 2]:
+                    for entry in feed.entries[:8]:
+                        title = entry.get("title", "").strip()
+                        summary = entry.get("summary", "") or entry.get("description", "")
+                        summary = re.sub(r'<[^>]+>', '', str(summary)).strip()
+                        
+                        if not is_relevant_article(title, summary, self.KEYWORDS, "parenting"):
+                            continue
+                        
                         articles.append({
-                            "title": entry.get("title", ""),
-                            "summary": re.sub(r'<[^>]+>', '', entry.get("summary", ""))[:300],
+                            "title": title,
+                            "summary": summary[:500],
                             "url": entry.get("link", ""),
                             "published": entry.get("published", ""),
                         })
+                        
+                        if len(articles) >= limit:
+                            break
                 except:
                     continue
-        except:
-            pass
-        return articles
+                
+                if len(articles) >= limit:
+                    break
+                    
+        except Exception as e:
+            logger.warning(f"Parenting RSS error: {e}")
+        
+        logger.info(f"Parenting: got {len(articles)} relevant articles")
+        return articles[:limit]
     
     def extract_age_info(self, text: str) -> Dict:
         """텍스트에서 연령 정보 추출"""
         info = {}
         
-        # 연령 추출
         age_patterns = [
-            r'(\d+)\s*(?:month|개월)',
-            r'(\d+)\s*(?:year|세|살)',
-            r'newborn|신생아',
-            r'toddler|유아',
-            r'baby|아기',
-            r'infant|영아',
+            (r'newborn|신생아', "신생아"),
+            (r'(\d+)\s*month', "개월"),
+            (r'(\d+)\s*year\s*old', "세"),
+            (r'toddler|유아', "유아"),
+            (r'infant|영아', "영아"),
+            (r'baby|아기', "아기"),
+            (r'preschool|유치원', "유치원"),
         ]
-        
-        for pattern in age_patterns:
+        for pattern, label in age_patterns:
             match = re.search(pattern, text, re.I)
             if match:
                 info["age_mentioned"] = match.group()
+                info["label"] = label
                 break
         
-        # 발달 단계 추출
-        stages = ["crawling", "walking", "talking", "potty training", "teething"]
-        for stage in stages:
-            if stage.lower() in text.lower():
-                info["developmental_stage"] = stage
+        milestones = ["crawling", "walking", "talking", "potty training", "teething", "sleeping"]
+        for milestone in milestones:
+            if milestone in text.lower():
+                info["developmental_stage"] = milestone
                 break
         
         return info
 
 
-# ===== Coffee: Sprudge + Perfect Daily Grind =====
-
+# ========================================
+# Coffee: Sprudge + RSS
+# ========================================
 
 class CoffeeClient:
     """커피 정보 클라이언트"""
+    
+    KEYWORDS = [
+        "coffee", "cafe", "espresso", "barista", "roast", "brew",
+        "latte", "cappuccino", "beans", "grind", "pour over",
+        "cold brew", "drip", "arabica", "robusta", "origin",
+        "specialty coffee", "single origin", "blend", "extraction"
+    ]
     
     def __init__(self):
         self.session = requests.Session()
@@ -1113,28 +1576,18 @@ class CoffeeClient:
             "https://www.barista-magazine.com/feed/",
         ]
         
-        # 커피 관련 키워드
-        coffee_keywords = [
-            "coffee", "cafe", "espresso", "barista", "roast", "brew",
-            "latte", "cappuccino", "beans", "grind", "pour over",
-            "cold brew", "drip", "arabica", "robusta", "origin"
-        ]
-        
         try:
             import feedparser
-            import re
             
             for feed_url in feeds:
                 try:
                     feed = feedparser.parse(feed_url)
-                    
                     for entry in feed.entries[:8]:
                         title = entry.get("title", "").strip()
                         summary = entry.get("summary", "") or entry.get("description", "")
                         summary = re.sub(r'<[^>]+>', '', str(summary)).strip()
                         
-                        # 필터링
-                        if not is_relevant_article(title, summary, coffee_keywords):
+                        if not is_relevant_article(title, summary, self.KEYWORDS, "coffee"):
                             continue
                         
                         articles.append({
@@ -1146,7 +1599,6 @@ class CoffeeClient:
                         
                         if len(articles) >= limit:
                             break
-                            
                 except:
                     continue
                 
@@ -1154,7 +1606,7 @@ class CoffeeClient:
                     break
                     
         except Exception as e:
-            logger.warning(f"Coffee client error: {e}")
+            logger.warning(f"Coffee RSS error: {e}")
         
         logger.info(f"Coffee: got {len(articles)} relevant articles")
         return articles[:limit]
@@ -1168,17 +1620,33 @@ class CoffeeClient:
         origins = [
             ("Ethiopia", "에티오피아"), ("Colombia", "콜롬비아"), ("Brazil", "브라질"),
             ("Kenya", "케냐"), ("Guatemala", "과테말라"), ("Indonesia", "인도네시아"),
+            ("Costa Rica", "코스타리카"), ("Honduras", "온두라스"), ("Peru", "페루"),
         ]
         for en, ko in origins:
             if en.lower() in text_lower:
                 info["origins"].append({"en": en, "ko": ko})
         
+        roasts = [
+            ("light roast", "라이트 로스트"), ("medium roast", "미디엄 로스트"),
+            ("dark roast", "다크 로스트"), ("city roast", "시티 로스트"),
+        ]
+        for en, ko in roasts:
+            if en in text_lower:
+                info["roasts"].append({"en": en, "ko": ko})
+        
         methods = [
             ("pour over", "푸어오버"), ("french press", "프렌치프레스"),
             ("espresso", "에스프레소"), ("cold brew", "콜드브루"),
+            ("aeropress", "에어로프레스"), ("chemex", "케멕스"),
+            ("v60", "브이식스티"), ("drip", "드립"),
         ]
         for en, ko in methods:
             if en in text_lower:
                 info["methods"].append({"en": en, "ko": ko})
+        
+        flavors = ["fruity", "nutty", "chocolate", "floral", "citrus", "berry", "caramel"]
+        for flavor in flavors:
+            if flavor in text_lower:
+                info["flavors"].append(flavor)
         
         return info
