@@ -336,7 +336,7 @@ class PostBuilder:
             return ""
         return f'<div style="margin:35px 0;text-align:center;min-height:100px;"><ins class="adsbygoogle" style="display:block" data-ad-client="{self.adsense_client}" data-ad-slot="{self.adsense_slot}" data-ad-format="auto" data-full-width-responsive="true"></ins><script>(adsbygoogle = window.adsbygoogle || []).push({{}});</script></div>'
 
-    def _build_article_sections(self) -> str:
+    def _build_article_section(self, article: dict, index: int) -> str:
         if not self.articles:
             return self._build_no_content_message()
         
@@ -439,6 +439,22 @@ class PostBuilder:
   
   <p style="font-size:12px;color:#888;margin-top:20px;">📎 Source: <a href="{source_url}" target="_blank" rel="noopener" style="color:#1976D2;">{domain}</a></p>
 </section>''')
+
+        # Insight 섹션 추가
+        try:
+            from crawler.enhanced_crawler import generate_insight_section
+            insight = generate_insight_section(self.topic, article)
+        
+        # 기사 본문 뒤에 Insight 추가
+            article_html += f'''
+            <div style="background:linear-gradient(135deg,#f8f9fa,#e9ecef);padding:25px;border-radius:15px;margin:20px 0;border-left:4px solid #667eea;">
+                {self._markdown_to_html(insight)}
+            </div>
+            '''
+        except Exception as e:
+            logger.debug(f"Insight generation failed: {e}")
+    
+        return article_html
         
         return "\n".join(sections) if sections else self._build_no_content_message()
 
