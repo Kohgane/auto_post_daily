@@ -428,18 +428,25 @@ class KlingClient(BaseVideoClient):
             import jwt
             now = int(time.time())
             payload = {"iss": self.access_key, "exp": now + 1800, "nbf": now - 5}
-            return jwt.encode(payload, self.secret_key, algorithm="HS256")
-        except:
+            token = jwt.encode(payload, self.secret_key, algorithm="HS256")
+            if isinstance(token, bytes):
+                token = token.decode('utf-8')
+            return token
+        except Exception as e:
+            log(f"[KLING] Token error: {e}")
             return None
 
     def generate(self, prompt: str, out: str, product: dict = None) -> bool:
         token = self._get_token()
         if not token:
-            log("[KLING] No credentials")
+            log("[KLING] No valid token")
             return False
         
         log("[KLING] Starting...")
-        headers = {"Content-Type": "application/json", "Authorization": f"Bearer {token}"}
+        headers = {
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {token}"
+        }
         
         clips = []
         for act_name, act_desc, act_focus, name, visual, style in self.get_acts(product):
@@ -448,19 +455,19 @@ class KlingClient(BaseVideoClient):
             
             log(f"[KLING] {act_name}...")
             
-            configs = [
-                {"model": "kling-v1-6", "duration": "10", "mode": "pro"},
-                {"model": "kling-v1-5", "duration": "10", "mode": "pro"},
-                {"model": "kling-v1", "duration": "10", "mode": "std"},
-            ]
-            
             success = False
-            for cfg in configs:
+            for attempt in range(3):  # 3번 재시도
                 try:
                     r = requests.post(
                         f"{self.base_url}/videos/text2video",
                         headers=headers,
-                        json={"prompt": act_prompt, "aspect_ratio": "9:16", **cfg},
+                        json={
+                            "prompt": act_prompt,
+                            "model_name": "kling-v1",
+                            "duration": "5",
+                            "aspect_ratio": "9:16",
+                            "mode": "std"
+                        },
                         timeout=60
                     )
                     
@@ -468,25 +475,36 @@ class KlingClient(BaseVideoClient):
                         task_id = r.json().get("data", {}).get("task_id")
                         if task_id and self._wait(task_id, clip_path, headers):
                             clips.append(clip_path)
-                            log(f"[KLING] {act_name} ✓ ({cfg['model']})")
+                            log(f"[KLING] {act_name} ✓")
                             success = True
                             break
-                    elif "credit" in r.text.lower() or r.status_code == 402:
+                    elif r.status_code == 429:
+                        wait = 30 * (attempt + 1)
+                        log(f"[KLING] Rate limit, waiting {wait}s...")
+                        time.sleep(wait)
+                        continue
+                    elif r.status_code == 402:
                         log("[KLING] No credits!")
                         return concat_clips(clips, out, "KLING") if clips else False
                     else:
-                        log(f"[KLING] {cfg['model']}: {r.status_code}")
+                        log(f"[KLING] Error {r.status_code}: {r.text[:50]}")
+                        break
                 except Exception as e:
-                    log(f"[KLING] {cfg['model']}: {str(e)[:40]}")
+                    log(f"[KLING] {str(e)[:50]}")
+                    break
             
             if not success and clips:
                 break
+            
+            # Act 사이 대기
+            if success:
+                time.sleep(5)
         
-        return concat_clips(clips, out, "KLING")
+        return concat_clips(clips, out, "KLING") if clips else False
 
     def _wait(self, task_id: str, out: str, headers: dict) -> bool:
         start = time.time()
-        while time.time() - start < 900:
+        while time.time() - start < 600:
             try:
                 r = requests.get(
                     f"{self.base_url}/videos/text2video/{task_id}",
@@ -498,13 +516,13 @@ class KlingClient(BaseVideoClient):
                     status = data.get("task_status", "")
                     if status == "succeed":
                         videos = data.get("task_result", {}).get("videos", [])
-                        if videos:
-                            return download_video(videos[0].get("url"), out, "KLING")
+                        if videos and videos[0].get("url"):
+                            return download_video(videos[0]["url"], out, "KLING")
                     elif status == "failed":
                         return False
             except:
                 pass
-            time.sleep(15)
+            time.sleep(10)
         return False
 
 
