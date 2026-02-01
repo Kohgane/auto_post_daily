@@ -604,7 +604,7 @@ Year: {year}
                 if not para_html_en:
                     para_html_en = f'<p style="font-size:15px;line-height:1.9;color:#333;">{text_en[:500]}</p>'
                 
-                # 한글 번역
+                # ===== 한글 번역 =====
                 full_text = " ".join(paragraphs)
                 text_ko = ""
                 
@@ -615,38 +615,44 @@ Year: {year}
                 try:
                     from crawler.content_analyzer import analyze_content_depth
                     depth_info = analyze_content_depth(art, self.topic)
-                    if depth_info.get("requires_deep_review"):
-                        logger.info(f"Deep review required: {depth_info.get('depth_level')}")
+                    if depth_info and depth_info.get("requires_deep_review"):
+                        logger.info(f"Deep review required: {depth_info.get('depth_level')}, multiplier={depth_info.get('suggested_length_multiplier')}")
                 except Exception as e:
-                    logger.debug(f"Content analysis failed: {e}")
+                    logger.debug(f"Content analysis skipped: {e}")
                 
                 if TRANSLATOR_AVAILABLE and full_text and len(full_text) > 50:
                     try:
-                        logger.info(f"Translating article {i+1}, length: {len(full_text)}")
-                        
-                        # 깊이 정보 전달
-                        text_ko = safe_translate(
-                            full_text[:4000], 
-                            topic=self.topic,
-                            depth_info=depth_info  # 추가!
-                        )
-                        
+                        # 번역할 텍스트 준비
                         topic_lower = self.topic.lower()
                         if "music" in topic_lower or "movie" in topic_lower:
+                            # 음악/영화는 추가 컨텍스트 포함
                             extra_context = self._get_music_movie_context(art)
                             translate_text = full_text + "\n\n" + extra_context
                         else:
                             translate_text = full_text
                         
-                        text_ko = safe_translate(translate_text[:4000], topic=self.topic)
+                        logger.info(f"Translating article {i+1}, length: {len(translate_text)}, depth={depth_info.get('depth_level') if depth_info else 'standard'}")
+                        
+                        # ===== 번역 호출 (한 번만!) =====
+                        text_ko = safe_translate(
+                            translate_text[:4000], 
+                            topic=self.topic,
+                            depth_info=depth_info
+                        )
                         
                         if text_ko and re.search(r'[가-힣]', text_ko):
-                            logger.info(f"Translation success: {len(text_ko)} chars")
+                            logger.info(f"Translation success: {len(text_ko)} Korean chars")
                         else:
+                            logger.warning(f"Translation returned no Korean text")
                             text_ko = ""
+                            
                     except Exception as e:
                         logger.error(f"Translation failed: {e}")
+                        import traceback
+                        traceback.print_exc()
                         text_ko = ""
+                else:
+                    logger.warning(f"Translation skipped: TRANSLATOR_AVAILABLE={TRANSLATOR_AVAILABLE}, text_len={len(full_text)}")
                 
                 # 한글이 없으면 기본 메시지
                 if not text_ko or not re.search(r'[가-힣]', text_ko):
