@@ -308,56 +308,92 @@ def _refine_with_openai(text: str) -> str:
 
 # ===== 메인 번역 함수들 =====
 
-def safe_translate(text: str, max_length: int = 2000) -> str:
-    """영문 텍스트를 자연스러운 한국어로 번역"""
-    if not text or not text.strip():
+# ========================================
+# 위치: services/translator.py
+# 찾기: safe_translate 함수 또는 번역 프롬프트 부분
+# 작업: 주제별 톤 조절 + 양 확장
+# ========================================
+
+def get_translation_prompt(text: str, topic: str = "") -> str:
+    """주제별 번역 프롬프트 생성"""
+    
+    topic_lower = topic.lower() if topic else ""
+    
+    # 음악/영화는 감정적 + 전문적
+    if "music" in topic_lower or "movie" in topic_lower or "film" in topic_lower:
+        return f"""다음 영문을 한글로 번역해주세요.
+
+**번역 스타일:**
+- 개인적이고 감정적인 톤 (마치 친구에게 추천하듯)
+- "이거 진짜 미쳤어", "소름 돋았어", "심장이 멎는 줄" 같은 생생한 표현 OK
+- 하지만 과장은 하지 말고 진정성 있게
+- 전문적 용어 포함 (음향, 프로덕션, 미장센, 촬영, 편집 등)
+- 뒷이야기, 제작 비화, 아티스트 일화 언급
+- 왜 이게 특별한지 감정과 논리 모두 설명
+
+**분량:**
+- 원문의 2배 이상으로 확장
+- 추가 정보, 맥락, 개인적 감상 포함
+- 단순 번역이 아닌 해설/리뷰 느낌
+
+**피해야 할 것:**
+- 딱딱한 기사체
+- 감정 없는 나열
+- "~했다", "~이다" 반복
+
+**예시 톤:**
+"이 곡을 처음 들었을 때, 솔직히 멍해졌다. 인트로부터 심장을 움켜쥐는 그 느낌... 이게 음악이 가진 힘이구나 싶었다."
+
+영문:
+{text}
+
+한글 번역 (확장):"""
+
+    # 일반 주제
+    else:
+        return f"""다음 영문을 자연스러운 한글로 번역해주세요.
+친근하지만 전문적인 톤으로, 블로그 글처럼 작성해주세요.
+원문 분량의 1.5배 이상으로 확장하고, 맥락과 설명을 추가해주세요.
+
+영문:
+{text}
+
+한글 번역:"""
+
+
+def safe_translate(text: str, max_length: int = 3000, topic: str = "") -> str:
+    """안전한 번역 - 주제별 톤 적용"""
+    if not text or len(text.strip()) < 10:
         return text
     
-    # 이미 한글이 많으면 그대로
-    if re.search(r'[가-힣]', text):
-        korean_ratio = len(re.findall(r'[가-힣]', text)) / max(len(text), 1)
-        if korean_ratio > 0.3:
-            return text
-    
+    # 텍스트 길이 제한
     text = text[:max_length]
-    _load_style()
     
-    # 사용 가능한 프로바이더 체크
-    providers = []
+    # 주제별 프롬프트
+    prompt = get_translation_prompt(text, topic)
     
-    if os.getenv("DEEPL_API_KEY"):
-        providers.append(("deepl", _translate_deepl))
-    if os.getenv("PAPAGO_CLIENT_ID") and os.getenv("PAPAGO_CLIENT_SECRET"):
-        providers.append(("papago", _translate_papago))
-    if os.getenv("AWS_TRANSLATE_ACCESS_KEY_ID"):
-        providers.append(("aws", _translate_aws))
-    if os.getenv("AZURE_TRANSLATOR_KEY"):
-        providers.append(("azure", _translate_azure))
-    
-    random.shuffle(providers)
-    
-    translated = ""
-    used_provider = ""
-    
-    for name, func in providers:
-        try:
-            result = func(text)
-            if result and len(result) > 10:
-                translated = result
-                used_provider = name
-                logger.info(f"{name} translation success")
-                break
-        except Exception as e:
-            logger.warning(f"{name} failed: {e}")
-            continue
-    
-    # 번역 성공 시, OpenAI로 말투 다듬기 (필수!)
-    if translated:
-        refined = _refine_with_style(translated)
-        return refined if refined else translated
-    
-    # 전문 번역기 실패 시, OpenAI 직접 번역
-    return _translate_openai(text, is_title=False) or text
+    # OpenAI로 번역
+    try:
+        import openai
+        client = openai.OpenAI()
+        
+        response = client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[
+                {"role": "system", "content": "당신은 전문 번역가입니다. 감정과 뉘앙스를 살려 번역합니다."},
+                {"role": "user", "content": prompt}
+            ],
+            temperature=0.7,
+            max_tokens=2000,
+        )
+        
+        result = response.choices[0].message.content.strip()
+        logger.info("OpenAI translation success")
+        return result
+        
+    except Exception as e:
+        logger.warning(f"OpenAI translation failed: {e}")
+        return text
 
 
 def _refine_with_style(text: str) -> str:
