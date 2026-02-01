@@ -124,52 +124,53 @@ def get_translation_prompt(text: str, topic: str = "", depth_info: Dict = None) 
 한글 번역:"""
 
 
-def safe_translate(text: str, max_length: int = 4000, topic: str = "") -> str:
+def safe_translate(text: str, max_length: int = 4000, topic: str = "", depth_info: dict = None) -> str:
     """안전한 번역 - 여러 API 순차 시도"""
     global _used_engines
     
     if not text or len(text.strip()) < 10:
+        logger.warning(f"safe_translate: Text too short ({len(text) if text else 0} chars)")
         return text
     
     text = text[:max_length]
+    logger.info(f"safe_translate: Starting translation, {len(text)} chars, topic={topic}")
     
     # ===== 1. DeepL 시도 =====
     logger.info("Trying DeepL...")
     result = _try_deepl(text)
-    if result:
+    if result and re.search(r'[가-힣]', result):
         _used_engines.append("DeepL")
-        logger.info("✅ DeepL translation success")
+        logger.info(f"✅ DeepL success: {len(result)} chars")
         return result
     
     # ===== 2. Azure 시도 =====
     logger.info("Trying Azure...")
     result = _try_azure(text)
-    if result:
+    if result and re.search(r'[가-힣]', result):
         _used_engines.append("Azure")
-        logger.info("✅ Azure translation success")
+        logger.info(f"✅ Azure success: {len(result)} chars")
         return result
     
     # ===== 3. AWS 시도 =====
     logger.info("Trying AWS...")
     result = _try_aws(text)
-    if result:
+    if result and re.search(r'[가-힣]', result):
         _used_engines.append("AWS")
-        logger.info("✅ AWS translation success")
+        logger.info(f"✅ AWS success: {len(result)} chars")
         return result
     
-    # ===== 4. OpenAI 시도 (폴백) =====
+    # ===== 4. OpenAI 시도 =====
     logger.info("Trying OpenAI...")
     prompt = get_translation_prompt(text, topic)
     result = _try_openai(prompt, topic)
-    if result:
+    if result and re.search(r'[가-힣]', result):
         _used_engines.append("OpenAI GPT")
-        logger.info("✅ OpenAI translation success")
+        logger.info(f"✅ OpenAI success: {len(result)} chars")
         return result
     
     # ===== 모두 실패 =====
-    logger.warning("All translation APIs failed")
+    logger.error("❌ All translation APIs failed!")
     return text
-
 
 def _try_deepl(text: str) -> str:
     """DeepL 번역"""
