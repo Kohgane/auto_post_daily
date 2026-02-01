@@ -1641,6 +1641,14 @@ Hard to recommend to anyone but the most curious. There are better uses of your 
                     for img in [details.get("poster"), details.get("backdrop"), movie.get("poster"), movie.get("backdrop")]:
                         if img and str(img).startswith("http") and img not in images:
                             images.append(img)
+
+                    mark_content_used(
+                        title=title,
+                        author=director,
+                        year=year,
+                        topic=topic,
+                        url=details.get("tmdb_url", "")
+                    )
                     
                     article_data = {
                         "url": details.get("tmdb_url", "") or f"https://www.themoviedb.org/movie/{movie.get('id')}",
@@ -2135,6 +2143,14 @@ Unless you're a dedicated fan, your time is better spent elsewhere.
                     text_parts.append(verdict)
                     
                     full_text = "\n".join(text_parts)
+
+                    mark_content_used(
+                        title=song_title,
+                        author=artist,
+                        year=track.get("year", ""),
+                        topic=topic,
+                        url=track.get("url", "")
+                    )
                     
                     article_data = {
                         "url": details.get("url", "") or track.get("url", ""),
