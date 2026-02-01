@@ -13,12 +13,52 @@ from datetime import datetime
 from urllib.parse import quote_plus
 import feedparser
 
-# ========================================
-# 위치: crawler/enhanced_crawler.py
-# 섹션: 파일 상단, import 다음
-# 찾기: "MIN_TEXT_LENGTH" 또는 상수 정의 부분
-# 작업: 없으면 추가, 있으면 값 수정
-# ========================================
+# ===== 클래식/레전드 아티스트 판별 =====
+LEGEND_ARTISTS = [
+    "beatles", "queen", "pink floyd", "led zeppelin", "miles davis",
+    "john coltrane", "bob dylan", "david bowie", "michael jackson",
+    "prince", "stevie wonder", "aretha franklin", "marvin gaye",
+    "elvis", "rolling stones", "nirvana", "radiohead", "u2",
+    "coldplay", "oasis", "eric clapton", "jimi hendrix", "the doors",
+    "frank sinatra", "louis armstrong", "ella fitzgerald", "billie holiday",
+    "nina simone", "ray charles", "james brown", "whitney houston",
+    "mariah carey", "celine dion", "elton john", "billy joel",
+    "fleetwood mac", "eagles", "beach boys", "simon & garfunkel",
+]
+
+def is_classic_artist(artist: str) -> bool:
+    """클래식/레전드 아티스트인지 확인"""
+    if not artist:
+        return False
+    artist_lower = artist.lower()
+    return any(legend in artist_lower for legend in LEGEND_ARTISTS)
+
+
+def get_artist_context(artist: str, song_title: str) -> str:
+    """아티스트별 추가 컨텍스트"""
+    if not artist:
+        return ""
+    
+    artist_lower = artist.lower()
+    
+    # 유명 아티스트별 정보
+    artist_info = {
+        "miles davis": "재즈의 전설. 'Kind of Blue'는 역사상 가장 많이 팔린 재즈 앨범. 모달 재즈를 개척하고, 쿨 재즈, 퓨전까지 장르를 넘나든 혁신가.",
+        "the beatles": "록 역사를 바꾼 밴드. 스튜디오 기법의 혁신, 팝음악의 예술화. 'Sgt. Pepper's'는 컨셉 앨범의 시작.",
+        "queen": "프레디 머큐리의 압도적 보컬과 브라이언 메이의 기타. 'Bohemian Rhapsody'는 록 오페라의 정점.",
+        "pink floyd": "프로그레시브 록의 대명사. 'The Dark Side of the Moon'은 차트에 937주 머문 전설. 앨범아트도 아이콘.",
+        "led zeppelin": "하드록의 선구자. 지미 페이지의 리프는 교과서. 'Stairway to Heaven'은 록 역사 최고의 곡 중 하나.",
+        "david bowie": "끊임없는 변신의 아이콘. 글램록부터 일렉트로닉까지. 음악과 비주얼 모두 혁명적.",
+        "michael jackson": "팝의 황제. 'Thriller'는 역사상 가장 많이 팔린 앨범. 뮤직비디오를 예술의 경지로.",
+        "nirvana": "그런지의 탄생. 'Smells Like Teen Spirit'은 90년대 록의 상징. 커트 코베인의 영향력은 여전히.",
+        "radiohead": "'OK Computer'로 록의 미래를 제시. 끊임없는 실험과 진화. 'Kid A'는 일렉트로니카와 록의 융합.",
+    }
+    
+    for known_artist, info in artist_info.items():
+        if known_artist in artist_lower:
+            return f"\n\n🏆 **Artist Legend Note:**\n{info}\n"
+    
+    return ""
 
 # 크롤링 설정 (성공률 높이기 위해 조건 완화)
 MIN_TEXT_LENGTH = 100  # 기존 200 → 100으로 낮춤
@@ -1830,6 +1870,7 @@ Unless you're a dedicated fan, your time is better spent elsewhere.
                         "artist": artist,
                         "song_title": song_title,
                         "ost_info": ost_info,
+                        "category": "classic" if is_classic_artist(artist) else "trending",  # ← 추가!
                     }
                     article_data["goods_keywords"] = generate_search_keywords(article_data, topic)
                     articles.append(article_data)
