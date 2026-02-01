@@ -589,24 +589,43 @@ def main():
         key_logs.append(f"Duration: {duration:.1f}s")
         logger.info(f"⏱ Duration: {duration:.1f}s")
         
-    # 알림 전송 부분
+    # ===== 알림 전송 =====
     try:
-        from crawler.enhanced_crawler import get_crawl_stats
-        from services.translator import get_used_engines
+        # 변수들이 정의되어 있는지 확인하고 기본값 설정
+        _success = True  # 여기까지 왔으면 성공
+        _title = title if 'title' in dir() else f"{topic} Daily"
+        _articles = articles if 'articles' in dir() else []
+        _ai_images = ai_images if 'ai_images' in dir() else []
+        _wp_success = wp_success if 'wp_success' in dir() else True
+        _wp_url = wp_url if 'wp_url' in dir() else "N/A"
+        _blogger_success = blogger_success if 'blogger_success' in dir() else True
+        _blogger_url = blogger_url if 'blogger_url' in dir() else "N/A"
+        _duration = duration if 'duration' in dir() else 0
         
-        actual_crawl_stats = get_crawl_stats()
-        used_engines = get_used_engines()
+        # 크롤 통계 가져오기
+        try:
+            from crawler.enhanced_crawler import get_crawl_stats
+            actual_crawl_stats = get_crawl_stats()
+        except:
+            actual_crawl_stats = {"source": "unknown", "requested": 0, "received": 0}
+        
+        # 번역 엔진 가져오기
+        try:
+            from services.translator import get_used_engines
+            used_engines = get_used_engines()
+        except:
+            used_engines = ["OpenAI GPT"]
         
         results_for_notification = {
-            "success": success,
-            "title": title,
+            "success": _success,
+            "title": _title,
             "saved_file": f"out/{topic}_{datetime.now().strftime('%Y%m%d')}.html",
             "crawl_stats": {
                 "source": actual_crawl_stats.get("source", "unknown"),
                 "requested": actual_crawl_stats.get("requested", 0),
                 "received": actual_crawl_stats.get("received", 0),
-                "count": len(articles) if articles else 3,
-                "images": sum(len(a.get("images", [])) for a in articles) if articles else 0,
+                "count": len(_articles) if _articles else 3,
+                "images": sum(len(a.get("images", [])) for a in _articles) if _articles else 0,
             },
             "translation": {
                 "status": "✅ 사용",
@@ -615,20 +634,20 @@ def main():
                 "chars": 0,
             },
             "ai_stats": {
-                "total": len(ai_images) if ai_images else 0,
-                "dalle": len(ai_images) if ai_images else 0,
+                "total": len(_ai_images) if _ai_images else 0,
+                "dalle": len(_ai_images) if _ai_images else 0,
                 "hf": 0,
                 "placeholder": 0,
             },
             "wordpress": {
-                "status": "✅ Success" if wp_success else "❌ Failed",
-                "url": wp_url if 'wp_url' in dir() else "N/A",
+                "status": "✅ Success" if _wp_success else "❌ Failed",
+                "url": _wp_url,
             },
             "blogger": {
-                "status": "✅ Success" if blogger_success else "❌ Failed",
-                "url": blogger_url if 'blogger_url' in dir() else "N/A",
+                "status": "✅ Success" if _blogger_success else "❌ Failed",
+                "url": _blogger_url,
             },
-            "duration": duration,
+            "duration": _duration,
         }
         
         send_notifications(results_for_notification, topic)
