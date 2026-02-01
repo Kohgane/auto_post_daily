@@ -401,139 +401,120 @@ class PostBuilder:
 
 
     def _generate_insight_html(self, article: dict, index: int) -> str:
-        """Insight 섹션 HTML 생성"""
+        """Insight 섹션 HTML 생성 - AI로 동적 생성"""
         topic_lower = self.topic.lower()
         category = article.get("category", "trending")
         title = article.get("title", "")
+        artist = article.get("artist", "")
+        director = article.get("director", "")
+        year = article.get("year", "")
+        behind_story = article.get("behind_the_scenes", "")
         
-        # 주제별 Insight
-        insights = {
-            "fashion": {
-                "title": "💡 Insight: 스타일 vs 트렌드",
-                "content_classic": "클래식 아이템은 투자 가치가 있다. 5년 후에도 입을 수 있는지 생각해보자.",
-                "content_trending": "지금 핫하지만, 6개월 후에도 입을 수 있는지 스스로 물어보자.",
-                "action": "옷장에 이미 있는 것과 조합 가능한가? 3가지 이상 다른 스타일로 연출 가능한가?",
-            },
-            "tech": {
-                "title": "💡 Insight: 진짜 혁신인가?",
-                "content_classic": "빅테크 기업의 발표는 항상 검증이 필요하다. 발표 vs 실제 출시 vs 실사용 사이에는 간극이 있다.",
-                "content_trending": "스타트업 제품은 비전과 현재 상태를 구분해서 봐야 한다.",
-                "action": "얼리어답터 리뷰 최소 3개 확인. 6개월 기다렸다 구매해도 늦지 않다.",
-            },
-            "music": {
-                "title": "💡 Insight: 이 음악이 특별한 이유",
-                "content_classic": "레전드는 이유가 있다. 수십 년이 지나도 여전히 심장을 울리는 이 곡, 단순히 '좋다'를 넘어서 음악사에 한 획을 그은 작품이다. 프로덕션, 가사, 멜로디 모든 요소가 완벽에 가깝다.",
-                "content_trending": "지금 핫한 이유가 있다. 하지만 1년 후에도 듣고 있을까? 트렌드를 넘어 클래식이 될 잠재력이 있는지 귀 기울여 들어보자.",
-                "action": "헤드폰으로 다시 듣기. 가사 읽으며 듣기. 앨범 전체를 순서대로 듣기. 이 아티스트의 다른 앨범도 탐색.",
-            },
-            "movie": {
-                "title": "💡 Insight: 이 영화가 남긴 것",
-                "content_classic": "명작은 시간이 증명한다. 이 영화가 수십 년간 회자되는 이유는 단순한 재미를 넘어서 인간에 대한 깊은 통찰이 있기 때문이다. 미장센, 연기, 각본 모든 것이 조화를 이룬다.",
-                "content_trending": "화제작이지만, 10년 후에도 이야기될까? 당장의 흥행과 오래 남는 가치는 다르다. 어떤 장면이, 어떤 대사가 ���음에 남았는지 생각해보자.",
-                "action": "감독의 전작 1편 보기. 원작이 있다면 읽어보기. 다른 사람과 영화에 대해 대화하기. 일주일 후 다시 생각나는 장면 적어보기.",
-            },
-            "health": {
-                "title": "💡 Insight: 건강 정보 검증법",
-                "content_classic": "이 검증된 건강 상식은 수십 년간 연구로 뒷받침된다.",
-                "content_trending": "새로운 트렌드는 아직 장기 데이터가 부족하다. 조심스럽게 접근하자.",
-                "action": "급격한 변화보다 작은 습관 변화. 의사/전문가 상담 먼저.",
-            },
-            "economy": {
-                "title": "💡 Insight: 숫자 뒤에 숨은 이야기",
-                "content_classic": "기본 경제 원칙은 수십 년간 검증됐다. 기초를 무시하지 말자.",
-                "content_trending": "핫이슈에 휩쓸리지 말고, 장기적 관점을 유지하자.",
-                "action": "한 소스만 보지 말고 3개 이상 교차 확인. 숫자보다 '왜?'에 집중.",
-            },
-            "coffee": {
-                "title": "💡 Insight: 커피 한 잔의 가치",
-                "content_classic": "원산지 커피의 진가는 그 땅의 기후, 고도, 토양이 만들어낸 맛의 복잡성에 있다.",
-                "content_trending": "새로운 추출법은 다른 맛의 스펙트럼을 열어준다.",
-                "action": "같은 원두로 다른 추출법 시도해보기. 맛 노트 기록하는 습관.",
-            },
-            "gaming": {
-                "title": "💡 Insight: 게임의 진짜 가치",
-                "content_classic": "이 명작이 수십 년간 사랑받는 이유는 게임플레이의 본질에 충실하기 때문이다.",
-                "content_trending": "새 게임의 혁신이 진짜인지, 기존 것의 리스킨인지 구별하자.",
-                "action": "플레이 시간 설정하고 지키기. 게임에서 배운 것 현실에 적용해보기.",
-            },
-            "travel": {
-                "title": "💡 Insight: 여행의 진짜 목적",
-                "content_classic": "이 절경은 수천 년간 사람들에게 경외감을 줬다.",
-                "content_trending": "트렌디한 여행지는 혼잡할 수 있다. 오프시즌을 노려보자.",
-                "action": "여행 전 그 장소의 역사/문화 공부. 계획되지 않은 시간 남겨두기.",
-            },
-            "book": {
-                "title": "💡 Insight: 독서의 복리 효과",
-                "content_classic": "이 클래식이 수십 년간 읽히는 이유는 보편적 진실을 담고 있기 때문이다.",
-                "content_trending": "베스트셀러라고 다 좋은 건 아니다. 리뷰보다 목차와 첫 장을 읽어보자.",
-                "action": "읽기 전: 이 책에서 뭘 얻고 싶은가? 읽은 후: 핵심 3가지 요약 + 1가지 실행.",
-            },
-            "k-beauty": {
-                "title": "💡 Insight: 스킨케어의 본질",
-                "content_classic": "히알루론산, 레티놀 같은 검증된 성분에 집중하자.",
-                "content_trending": "새 트렌드 성분은 효과가 있을 수 있지만 장기 데이터는 부족하다.",
-                "action": "기본에 충실: 세안 → 보습 → 자외선 차단. 한 번에 하나씩 바꾸기.",
-            },
-            "pets": {
-                "title": "💡 Insight: 반려동물과의 관계",
-                "content_classic": "이 인기 품종의 특성을 이해하면 더 행복한 동거가 가능하다.",
-                "content_trending": "펫테크 제품은 편리하지만 진짜 교감을 대체할 순 없다.",
-                "action": "입양 전 최소 1개월 고민 기간. 10-15년 함께할 준비 됐는지 자문.",
-            },
-            "parenting": {
-                "title": "💡 Insight: 육아의 본질",
-                "content_classic": "이 발달 단계 지식은 수십 년 연구로 검증됐지만, 개인차가 있음을 기억하자.",
-                "content_trending": "새로운 육아 트렌드는 좋은 아이디어일 수 있지만, 장기 데이터는 부족하다.",
-                "action": "비교하지 않기. 완벽하려 하지 말고 '충분히 좋은' 부모 되기.",
-            },
-            "fitness": {
-                "title": "💡 Insight: 운동의 지속가능성",
-                "content_classic": "스쿼트, 푸시업 같은 기본 운동은 어디서든 할 수 있고 효과가 검증됐다.",
-                "content_trending": "새로운 운동 트렌드는 재미있지만, 기본기 없이 시작하면 부상 위험이 있다.",
-                "action": "완벽한 계획 < 불완전한 실행. 작게 시작: 5분이라도 매일.",
-            },
-            "food": {
-                "title": "💡 Insight: 요리의 진짜 가치",
-                "content_classic": "이 클래식 요리를 마스터하면 변형이 무한하다. 기본기가 실력이다.",
-                "content_trending": "트렌디한 레시피는 재미있지만, 매일 해먹기엔 복잡할 수 있다.",
-                "action": "주 1회 새 레시피 도전. 실패해도 OK, 다음에 뭘 바꿀지 메모.",
-            },
-            "blockchain": {
-                "title": "💡 Insight: 크립토, 투기인가 투자인가?",
-                "content_classic": "비트코인/이더리움 같은 메이저 코인은 변동성이 있지만 수년간 검증됐다.",
-                "content_trending": "신규 코인/밈코인은 99%가 0이 될 수 있음을 인지하자.",
-                "action": "전체 자산의 5-10% 이내로 제한. DYOR (Do Your Own Research).",
-            },
-        }
+        # AI로 Insight 생성 시도
+        insight_content = self._generate_ai_insight(article, index)
         
-        # 주제 매칭
-        insight_data = None
-        for key in insights:
-            if key in topic_lower:
-                insight_data = insights[key]
-                break
-        
-        # 기본 Insight
-        if not insight_data:
-            insight_data = {
-                "title": "💡 Insight: 정보를 지혜로",
-                "content_classic": "검증된 정보에 집중하자.",
-                "content_trending": "새로운 정보는 비판적으로 바라보자.",
-                "action": "읽은 것 중 1가지만 오늘 적용해보기.",
-            }
-        
-        # 카테고리에 따라 내용 선택
-        content = insight_data["content_classic"] if category == "classic" else insight_data["content_trending"]
+        if insight_content and insight_content.get("title") and insight_content.get("content"):
+            insight_title = insight_content["title"]
+            insight_text = insight_content["content"]
+            insight_action = insight_content.get("action", "이 콘텐츠에서 배운 것 하나를 오늘 적용해보세요.")
+        else:
+            # AI 실패 시 기본값
+            topic_ko = self._get_topic_korean()
+            insight_title = f"💡 Insight: {topic_ko}의 가치"
+            insight_text = f"이 {topic_ko} 콘텐츠에서 표면을 넘어 더 깊은 가치를 찾아보세요. 단순한 소비를 넘어 통찰을 얻는 것이 중요합니다."
+            insight_action = "읽은 것 중 하나를 실행해보기. 다른 사람과 이야기 나눠보기."
         
         return f'''
 <div style="background:linear-gradient(135deg,#f8f9fa,#e9ecef);padding:25px;border-radius:15px;margin:25px 0;border-left:4px solid #667eea;">
-  <h3 style="margin:0 0 15px 0;font-size:18px;color:#333;">{insight_data["title"]}</h3>
-  <p style="margin:0 0 15px 0;font-size:15px;line-height:1.8;color:#444;">{content}</p>
+  <h3 style="margin:0 0 15px 0;font-size:18px;color:#333;">{insight_title}</h3>
+  <p style="margin:0 0 15px 0;font-size:15px;line-height:1.8;color:#444;">{insight_text}</p>
   <div style="background:white;padding:15px;border-radius:10px;margin-top:15px;">
-    <p style="margin:0;font-size:14px;color:#666;"><strong>🎯 실행 포인트:</strong> {insight_data["action"]}</p>
+    <p style="margin:0;font-size:14px;color:#666;"><strong>🎯 실행 포인트:</strong> {insight_action}</p>
   </div>
 </div>'''
 
+
+    def _generate_ai_insight(self, article: dict, index: int) -> dict:
+        """AI로 Insight 동적 생성"""
+        try:
+            import openai
+            api_key = os.getenv("OPENAI_API_KEY", "")
+            if not api_key:
+                return {}
+            
+            client = openai.OpenAI(api_key=api_key)
+            
+            topic_lower = self.topic.lower()
+            topic_ko = self._get_topic_korean()
+            title = article.get("title", "")
+            category = article.get("category", "trending")
+            behind_story = article.get("behind_the_scenes", "")
+            
+            # 주제별 컨텍스트
+            if "music" in topic_lower:
+                context = f"음악 '{title}'에 대한 인사이트. 프로덕션, 사운드, 아티스트 맥락 등."
+            elif "movie" in topic_lower:
+                context = f"영화 '{title}'에 대한 인사이트. 연출, 미장센, 스토리텔링 등."
+            elif "book" in topic_lower:
+                context = f"도서 '{title}'에 대한 인사이트. 저자 의도, 핵심 메시지, 독서법 등."
+            elif "travel" in topic_lower:
+                context = f"여행지/장소 '{title}'에 대한 인사이트. 숨겨진 매력, 현지인 팁, 역사적 맥락 등."
+            elif "k-cafe" in topic_lower or "coffee" in topic_lower:
+                context = f"카페/커피 '{title}'에 대한 인사이트. ���두, 추출, 분위기, 문화 등."
+            elif "fashion" in topic_lower:
+                context = f"패션 '{title}'에 대한 인사이트. 스타일 vs 트렌드, 투자 가치, 조합법 등."
+            elif "k-beauty" in topic_lower:
+                context = f"뷰티 '{title}'에 대한 인사이트. 성분, 효과, 스킨케어 루틴 등."
+            elif "economy" in topic_lower:
+                context = f"경제 '{title}'에 대한 인사이트. 숫자 뒤 의미, 개인 재정 적용, 거시적 맥락 등."
+            elif "blockchain" in topic_lower:
+                context = f"블록체인/크립토 '{title}'에 대한 인사이트. 기술 vs 투기, 리스크 관리 등."
+            elif "international" in topic_lower:
+                context = f"국제정세 '{title}'에 대한 인사이트. 역사적 맥락, 이해관계, 미래 전망 등."
+            else:
+                context = f"'{title}'에 대한 {topic_ko} 인사이트."
+            
+            prompt = f"""다음 콘텐츠에 대한 짧고 강렬한 Insight를 생성해주세요.
+
+**콘텐츠:** {title}
+**주제:** {topic_ko}
+**유형:** {category} (classic이면 검증된 가치, trending이면 현재 트렌드)
+**비하인드 스토리:** {behind_story[:200] if behind_story else "없음"}
+**컨텍스트:** {context}
+
+**요구사항:**
+1. 제목: "💡 Insight: [핵심 메시지]" 형식, 15자 이내
+2. 내용: 2-3문장, 통찰력 있고 구체적으로. 뻔한 말 금지.
+3. 실행 포인트: 독자가 바로 할 수 있는 구체적 행동 1-2개
+
+**출력 형식 (JSON):**
+{{"title": "💡 Insight: ...", "content": "...", "action": "..."}}
+
+JSON만 출력:"""
+
+            response = client.chat.completions.create(
+                model="gpt-4o-mini",
+                messages=[
+                    {"role": "system", "content": "당신은 통찰력 있는 콘텐츠 큐레이터입니다. 깊이 있지만 간결한 인사이트를 제공합니다. JSON 형식으로만 답변합니다."},
+                    {"role": "user", "content": prompt}
+                ],
+                temperature=0.9,  # 다양성을 위해 높게
+                max_tokens=300,
+            )
+            
+            result = response.choices[0].message.content.strip()
+            
+            # JSON 파싱
+            import json
+            # JSON 부분만 추출
+            if "{" in result and "}" in result:
+                json_str = result[result.find("{"):result.rfind("}")+1]
+                return json.loads(json_str)
+            
+        except Exception as e:
+            logger.debug(f"AI Insight generation failed: {e}")
+        
+        return {}
     
 
     def _get_music_movie_context(self, article: dict) -> str:
