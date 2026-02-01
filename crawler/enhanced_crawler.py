@@ -1309,6 +1309,79 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                     cinematography += f"Several scenes feature particularly memorable visual compositions that have become iconic. These images linger in memory long after viewing.\n\n"
                     cinematography += f"The cinematographer's work here represents some of their finest achievements. It's a masterclass in visual storytelling."
                     text_parts.append(cinematography)
+
+                    # ===== 부기영화 스타일: 숏 분석 =====
+                    shot_analysis = f"\n\n🎥 Shot-by-Shot Analysis (숏 분석)\n\n"
+                    shot_analysis += f"Let's break down some key shots that define this film:\n\n"
+                    shot_analysis += f"**Opening Sequence:**\n"
+                    shot_analysis += f"The very first shot tells you everything you need to know about this director's approach. Notice how the camera establishes the world - this isn't random. Every element in frame is deliberate.\n\n"
+                    shot_analysis += f"**Character Introduction Shots:**\n"
+                    shot_analysis += f"When main characters first appear, pay attention to camera height and angle. Are we looking up at them? Down? Eye level? This positioning reveals power dynamics and audience relationship to characters.\n\n"
+                    shot_analysis += f"**The Pivotal Scene:**\n"
+                    shot_analysis += f"There's always that one scene where everything changes. The cinematographer's choices here - the shift in lighting, the change in lens, the movement (or stillness) - all underscore the narrative turning point.\n\n"
+                    shot_analysis += f"**Climax Construction:**\n"
+                    shot_analysis += f"Watch how shot length changes as tension builds. Quick cuts create anxiety. Long takes create dread. This film uses both strategically.\n\n"
+                    shot_analysis += f"**The Final Frame:**\n"
+                    shot_analysis += f"Great films end on images that linger. This one is no exception. That last shot isn't just an ending - it's a thesis statement."
+                    text_parts.append(shot_analysis)
+                    
+                    # ===== 부기영화 스타일: 감독의 주제의식 =====
+                    theme_deep = f"\n\n🎯 Director's Vision (감독의 주제의식)\n\n"
+                    if director:
+                        theme_deep += f"What is {director} really trying to say with '{title}'?\n\n"
+                    else:
+                        theme_deep += f"What is the director really trying to say with '{title}'?\n\n"
+                    theme_deep += f"**Surface Level:** On first watch, this seems like a straightforward {genres.split(',')[0].strip() if genres else 'drama'}. But look deeper.\n\n"
+                    theme_deep += f"**Hidden Layer:** The recurring visual motifs - mirrors, doorways, shadows - aren't decorative. They're the director speaking in cinema's native language.\n\n"
+                    theme_deep += f"**The Real Question:** Every great film asks a question it doesn't fully answer. This film's question haunts you because it applies to your own life.\n\n"
+                    theme_deep += f"**Why Now?:** Consider when this was made. What was happening in the world? In the industry? These context clues unlock additional meaning.\n\n"
+                    theme_deep += f"**The Uncomfortable Truth:** The best films don't give you comfortable resolutions. They leave you with something to wrestle with. This one definitely does."
+                    text_parts.append(theme_deep)
+                    
+                    # ===== 부기영화 스타일: 시각 언어 =====
+                    visual_language = f"\n\n👁️ Visual Language (시각 언어 해석)\n\n"
+                    visual_language += f"Cinema is a visual medium. Let's decode what we're seeing:\n\n"
+                    visual_language += f"**Color Psychology:**\n"
+                    visual_language += f"Notice the dominant colors in key scenes. Cool blues for isolation. Warm oranges for safety (or its illusion). The color palette isn't aesthetic choice - it's emotional manipulation (in the best way).\n\n"
+                    visual_language += f"**Lighting as Character:**\n"
+                    visual_language += f"Half-lit faces reveal inner conflict. Harsh overhead lighting creates judgment. Soft backlighting suggests hope or memory. The DP isn't just making things pretty - they're telling story.\n\n"
+                    visual_language += f"**Space and Power:**\n"
+                    visual_language += f"Who has space in frame? Who's cramped into corners? Physical space equals psychological space. Characters literally get smaller as they lose agency.\n\n"
+                    visual_language += f"**Movement Grammar:**\n"
+                    visual_language += f"Camera pushes in = emotional intensity. Camera pulls back = revelation or alienation. Lateral movement = journey or transition. Static = contemplation or entrapment.\n\n"
+                    visual_language += f"**The Details:**\n"
+                    visual_language += f"Background actors, set decoration, props - nothing is accidental. Freeze-frame any shot and you'll find layers of intentional detail."
+                    text_parts.append(visual_language)
+                    
+                    # ===== 부기영화 스타일: 사운드 디자인 심층 =====
+                    sound_deep = f"\n\n🔊 Sound Design Deep Dive (사운드 디자인 심층 분석)\n\n"
+                    sound_deep += f"Close your eyes and just listen. Here's what you'll discover:\n\n"
+                    sound_deep += f"**The Silence:**\n"
+                    sound_deep += f"Some of the most powerful moments have no score at all. When the music drops out, pay attention. The filmmaker is saying 'this matters.'\n\n"
+                    sound_deep += f"**Diegetic vs Non-Diegetic:**\n"
+                    sound_deep += f"Music the characters can hear vs music only we hear. When these blur - when score becomes source or vice versa - something meaningful is happening.\n\n"
+                    sound_deep += f"**Sound Bridges:**\n"
+                    sound_deep += f"Audio from the next scene bleeding into current scene. Audio from current scene extending into next. These aren't mistakes - they're connections.\n\n"
+                    sound_deep += f"**The Leitmotif:**\n"
+                    sound_deep += f"Listen for recurring musical phrases attached to characters, places, or ideas. When they return, transformed, the story is commenting on how things have changed.\n\n"
+                    sound_deep += f"**Environmental Storytelling:**\n"
+                    sound_deep += f"Traffic, wind, distant voices, machinery - ambient sound creates world and mood. When it's suddenly absent, reality itself feels disrupted."
+                    text_parts.append(sound_deep)
+                    
+                    # ===== 부기영화 스타일: 편집 리듬 =====
+                    editing_deep = f"\n\n✂️ Editing Rhythm (편집 리듬 분석)\n\n"
+                    editing_deep += f"Editing is invisible magic. Here's how this film uses it:\n\n"
+                    editing_deep += f"**Cutting on Action:**\n"
+                    editing_deep += f"Watch how cuts happen mid-movement. This smoothness hides the surgery. You don't notice cuts because you're following motion.\n\n"
+                    editing_deep += f"**Rhythm Shifts:**\n"
+                    editing_deep += f"Long takes that suddenly give way to rapid cutting. Staccato sequences that resolve into lingering shots. These tempo changes mirror emotional arcs.\n\n"
+                    editing_deep += f"**The Kuleshov Effect:**\n"
+                    editing_deep += f"What we see before and after a face changes how we read that face. The editor knows this. Watch what they're asking you to connect.\n\n"
+                    editing_deep += f"**Parallel Editing:**\n"
+                    editing_deep += f"When the film cross-cuts between locations or timelines, it's creating tension and connection. The juxtaposition is the meaning.\n\n"
+                    editing_deep += f"**What's Left Out:**\n"
+                    editing_deep += f"The cuts we don't see matter as much as the ones we do. Ellipses - skipped time - trust the audience. This film respects your intelligence."
+                    text_parts.append(editing_deep)
                     
                     # 영화 뒷이야기
                     trivia = f"\n\n📝 Interesting Facts & Trivia\n\n"
@@ -1737,6 +1810,64 @@ Hard to recommend to anyone but the most curious. There are better uses of your 
                     song_text += f"Melodically, it's instantly memorable without being repetitive. The hook catches you immediately, but verses provide variation.\n\n"
                     song_text += f"The arrangement evolves beautifully, keeping listeners engaged throughout."
                     text_parts.append(song_text)
+
+                    # ===== 부기영화 스타일: 사운드 바이 사운드 분석 =====
+                    sound_breakdown = f"\n\n🔬 Sound-by-Sound Breakdown\n\n"
+                    sound_breakdown += f"Let's dissect what you're actually hearing:\n\n"
+                    sound_breakdown += f"**0:00-0:30 (Intro):**\n"
+                    sound_breakdown += f"Notice what comes in first. Is it a single instrument? A texture? This isn't random - it's the producer saying 'start here.' The intro establishes the sonic world you're entering.\n\n"
+                    sound_breakdown += f"**The Verse:**\n"
+                    sound_breakdown += f"Stripped back compared to the chorus. But listen to the subtle elements - the breathing room, the space between notes. This restraint makes the hook hit harder.\n\n"
+                    sound_breakdown += f"**Pre-Chorus Build:**\n"
+                    sound_breakdown += f"Something changes here. A filter opens. Layers add. The tension ratchets. You're being primed for release. Classic pop architecture, but executed with precision.\n\n"
+                    sound_breakdown += f"**The Drop/Chorus:**\n"
+                    sound_breakdown += f"Everything you've been waiting for. But listen past the obvious - what's the bass doing? How much stereo width opens up? The details separate good from great.\n\n"
+                    sound_breakdown += f"**The Bridge:**\n"
+                    sound_breakdown += f"Often overlooked, but this is where experimentation lives. Different energy. Sometimes a complete palette shift. The moment before the final chorus is crucial real estate."
+                    text_parts.append(sound_breakdown)
+                    
+                    # ===== 부기영화 스타일: 프로덕션 해부 =====
+                    production_anatomy = f"\n\n🛠️ Production Anatomy\n\n"
+                    production_anatomy += f"Let's get technical about what makes this sound this way:\n\n"
+                    production_anatomy += f"**Frequency Spectrum:**\n"
+                    production_anatomy += f"Low end - punchy or subby? Muddy or clean? The bass decisions define the entire track's energy. This one knows exactly what it's doing down there.\n\n"
+                    production_anatomy += f"**Midrange:**\n"
+                    production_anatomy += f"Where vocals live. Where most instruments fight for space. Good production carves out room for everything. Great production makes it seem effortless.\n\n"
+                    production_anatomy += f"**High End:**\n"
+                    production_anatomy += f"Sparkle and air. The difference between a track that sounds expensive and one that sounds cheap often lives in the top frequencies.\n\n"
+                    production_anatomy += f"**Stereo Field:**\n"
+                    production_anatomy += f"What's in the center? What's on the sides? How wide does the mix go? Headphone listening reveals production decisions you miss on speakers.\n\n"
+                    production_anatomy += f"**Dynamic Range:**\n"
+                    production_anatomy += f"How much contrast between loud and soft? Modern pop often crushes dynamics. Does this track breathe or does it pummel?"
+                    text_parts.append(production_anatomy)
+                    
+                    # ===== 부기영화 스타일: 아티스트 의도 해석 =====
+                    artist_intent = f"\n\n🎯 Artist's Intent (아티스트 의도 해석)\n\n"
+                    if artist:
+                        artist_intent += f"What is {artist} really trying to communicate?\n\n"
+                    else:
+                        artist_intent += f"What is the artist really trying to communicate?\n\n"
+                    artist_intent += f"**Surface Level:** Catchy melody, relatable hook. But that's just the entry point.\n\n"
+                    artist_intent += f"**The Subtext:** Listen to the lyric choices. The imagery. The metaphors. There's a story being told that goes beyond the literal words.\n\n"
+                    artist_intent += f"**Production as Message:** Why these sounds? Why this tempo? The sonic choices aren't just aesthetic - they're communicating something the words alone can't.\n\n"
+                    artist_intent += f"**Career Context:** Where does this fit in their discography? What came before? What might come after? Artists evolve, and each release is a statement in an ongoing conversation.\n\n"
+                    artist_intent += f"**The Unspoken:** Sometimes what's NOT in a song matters. Absences. Silences. Restraint. The choice not to do something is still a choice."
+                    text_parts.append(artist_intent)
+                    
+                    # ===== 부기영화 스타일: 뮤직비디오 분석 (있다면) =====
+                    mv_analysis = f"\n\n🎬 Visual Analysis (영상 분석)\n\n"
+                    mv_analysis += f"If this track has a music video, here's how to read it:\n\n"
+                    mv_analysis += f"**Opening Image:**\n"
+                    mv_analysis += f"The first frame is a thesis statement. Before any action, what does the visual establish?\n\n"
+                    mv_analysis += f"**Color Story:**\n"
+                    mv_analysis += f"Music videos often use color more boldly than film. What's the dominant palette? When does it shift? Color = emotion.\n\n"
+                    mv_analysis += f"**Performance vs Narrative:**\n"
+                    mv_analysis += f"Are we watching the artist perform or watching a story unfold? Many videos blend both. The transitions between these modes carry meaning.\n\n"
+                    mv_analysis += f"**Sync Points:**\n"
+                    mv_analysis += f"When visuals sync to beats, it's not accidental. These moments of audio-visual unity are the editor saying 'feel this.'\n\n"
+                    mv_analysis += f"**Final Frame:**\n"
+                    mv_analysis += f"Like great films, great music videos end on resonant images. What's the last thing you see, and what does it add to the song's meaning?"
+                    text_parts.append(mv_analysis)
                     
                     # 사운드
                     sound_text = "\n\n🎚 Sound & Production\n\n"
