@@ -1672,6 +1672,7 @@ Hard to recommend to anyone but the most curious. There are better uses of your 
                     articles.append(article_data)
                 
                 if articles:
+                    articles = _enrich_with_behind_stories(articles, topic)
                     update_crawl_stats("tmdb", request_count, len(movies), len(articles), articles)
                     return articles, []
                     
@@ -2170,6 +2171,7 @@ Unless you're a dedicated fan, your time is better spent elsewhere.
                     articles.append(article_data)
                 
                 if articles:
+                    articles = _enrich_with_behind_stories(articles, topic)
                     update_crawl_stats("youtube", request_count, len(tracks), len(articles), articles)
                     return articles, []
                     
@@ -2369,6 +2371,7 @@ Brightening and softening, rice water and rice bran are staples in Korean beauty
                         })
                     
                     if articles:
+                        articles = _enrich_with_behind_stories(articles, topic)
                         update_crawl_stats("openbeautyfacts", 10, len(products), len(articles), articles)
                         return articles, []
                         
@@ -2592,6 +2595,7 @@ If you use multiple ecosystems:
                         })
                     
                     if articles:
+                        articles = _enrich_with_behind_stories(articles, topic)
                         update_crawl_stats("producthunt", 15, len(products), len(articles), articles)
                         return articles, []
         except Exception as e:
@@ -2835,6 +2839,7 @@ DeFi recreates traditional financial services on blockchain:
                         })
                     
                     if articles:
+                        articles = _enrich_with_behind_stories(articles, topic)
                         update_crawl_stats("coingecko", 10, len(trending), len(articles), articles)
                         return articles, []
         except Exception as e:
@@ -2960,6 +2965,7 @@ DeFi recreates traditional financial services on blockchain:
                         articles.append(article_data)
                     
                     if articles:
+                        articles = _enrich_with_behind_stories(articles, topic)
                         update_crawl_stats("googlebooks", request_count, len(books), len(articles), articles)
                         return articles, []
                         
@@ -3549,6 +3555,7 @@ Gaming is best enjoyed as part of a balanced life:
                         })
                     
                     if articles:
+                        articles = _enrich_with_behind_stories(articles, topic)
                         update_crawl_stats("rawg", 15, len(games), len(articles), articles)
                         return articles, []
         except Exception as e:
@@ -3798,6 +3805,7 @@ Recipes are guidelines, not laws. Once you understand principles, adapt:
                         })
                     
                     if articles:
+                        articles = _enrich_with_behind_stories(articles, topic)
                         update_crawl_stats("spoonacular", 15, len(recipes), len(articles), articles)
                         return articles, []
         except Exception as e:
@@ -4027,6 +4035,7 @@ Common barriers and solutions:
                         })
                     
                     if articles:
+                        articles = _enrich_with_behind_stories(articles, topic)
                         update_crawl_stats("exercisedb", 15, len(exercises), len(articles), articles)
                         return articles, []
         except Exception as e:
@@ -4288,6 +4297,7 @@ Food is a window into culture. Strategic eating transforms meals from sustenance
                         })
                     
                     if articles:
+                        articles = _enrich_with_behind_stories(articles, topic)
                         update_crawl_stats("travel_rss", 15, len(destinations), len(articles), articles)
                         return articles, []
         except Exception as e:
@@ -4551,6 +4561,7 @@ Research consistently shows social relationships affect health:
                         })
                     
                     if articles:
+                        articles = _enrich_with_behind_stories(articles, topic)
                         update_crawl_stats("health_rss", 10, len(rss_articles) + len(pubmed_articles), len(articles), articles)
                         return articles, []
         except Exception as e:
@@ -4797,6 +4808,7 @@ Adding a pet to your life is a long-term commitment. Consider carefully:
                         })
                     
                     if articles:
+                        articles = _enrich_with_behind_stories(articles, topic)
                         update_crawl_stats("pet_rss", 10, len(care_articles) + len(breeds), len(articles), articles)
                         return articles, []
         except Exception as e:
@@ -5056,6 +5068,7 @@ The only "free lunch" in investing:
                         })
                     
                     if articles:
+                        articles = _enrich_with_behind_stories(articles, topic)
                         update_crawl_stats("finance_rss", 10, len(news), len(articles), articles)
                         return articles, []
         except Exception as e:
@@ -5281,6 +5294,7 @@ Most people blend multiple archetypes. Your style can evolve.
                         })
                     
                     if articles:
+                        articles = _enrich_with_behind_stories(articles, topic)
                         update_crawl_stats("fashion_rss", 15, len(trends), len(articles), articles)
                         return articles, []
         except Exception as e:
@@ -5556,6 +5570,7 @@ You can't pour from an empty cup:
                         })
                     
                     if articles:
+                        articles = _enrich_with_behind_stories(articles, topic)
                         update_crawl_stats("parenting_rss", 15, len(parenting_articles), len(articles), articles)
                         return articles, []
         except Exception as e:
@@ -5784,6 +5799,7 @@ Popular K-Cafe drinks:
                         })
                     
                     if articles:
+                        articles = _enrich_with_behind_stories(articles, topic)
                         update_crawl_stats("coffee_rss", 15, len(coffee_articles), len(articles), articles)
                         return articles, []
         except Exception as e:
@@ -5953,11 +5969,41 @@ International affairs require ongoing attention:
                         })
                     
                     if articles:
+                        articles = _enrich_with_behind_stories(articles, topic)
                         update_crawl_stats("world_news", 15, len(news), len(articles), articles)
                         return articles, []
                         
         except Exception as e:
             logger.warning(f"World News sources failed: {e}")
+
+def _enrich_with_behind_stories(articles: list, topic: str) -> list:
+    """모든 기사에 비하인드 스토리 추가"""
+    try:
+        from crawler.behind_story_fetcher import fetch_behind_story
+        
+        for article in articles:
+            behind_data = fetch_behind_story(article, topic)
+            if behind_data:
+                article["behind_the_scenes"] = behind_data.get("behind_the_scenes", "")
+                article["trivia"] = behind_data.get("trivia", [])
+                
+                # 텍스트에도 추가
+                if behind_data.get("behind_the_scenes"):
+                    existing_text = article.get("text", "")
+                    behind_section = f"\n\n🎬 Behind the Scenes\n\n{behind_data['behind_the_scenes']}"
+                    
+                    if behind_data.get("trivia"):
+                        behind_section += "\n\n**Interesting Facts:**\n"
+                        for t in behind_data["trivia"][:3]:
+                            behind_section += f"• {t}\n"
+                    
+                    article["text"] = existing_text + behind_section
+        
+        return articles
+        
+    except Exception as e:
+        logger.warning(f"Behind story enrichment failed: {e}")
+        return articles
             
     # ===== 다국어 + 일반 RSS 폴백 =====
     logger.info(f"[{topic}] Trying multilingual RSS feeds as fallback...")
@@ -6033,6 +6079,7 @@ International affairs require ongoing attention:
         
         source_name = "multilingual_rss" if multilingual_articles else "rss_fallback"
         update_crawl_stats(source_name, request_count, len(all_articles), min(len(all_articles), 10), all_articles[:10])
+        articles = _enrich_with_behind_stories(articles, topic)
         return all_articles[:10], []
 
     # ===== 웹 검색 (최후의 폴백) =====
@@ -6091,4 +6138,5 @@ International affairs require ongoing attention:
     logger.warning(f"[{topic}] ❌ No articles found from any source")
     _crawl_stats["source"] = "none"
     _crawl_stats["count"] = 0
+    articles = _enrich_with_behind_stories(articles, topic)
     return [], []
