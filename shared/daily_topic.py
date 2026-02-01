@@ -328,6 +328,239 @@ def get_reading_product() -> dict:
     log(f"[BOOK] Product: {product['product_name']}")
     return product
 
+# ============================================================
+# Movie 관련 함수들
+# ============================================================
+
+def get_trending_movie() -> Optional[dict]:
+    """TMDB에서 인기 영화 가져오기"""
+    
+    api_key = os.getenv("TMDB_API_KEY")
+    
+    if not api_key:
+        log("[MOVIE] TMDB API key not found")
+        return None
+    
+    try:
+        # 인기 영화 또는 현재 상영작
+        endpoints = [
+            "movie/popular",
+            "movie/now_playing",
+            "movie/top_rated",
+        ]
+        endpoint = random.choice(endpoints)
+        
+        log(f"[MOVIE] Fetching TMDB {endpoint}...")
+        
+        r = requests.get(
+            f"https://api.themoviedb.org/3/{endpoint}",
+            params={"api_key": api_key, "language": "en-US", "page": 1},
+            timeout=15
+        )
+        
+        if r.status_code == 200:
+            movies = r.json().get("results", [])
+            if movies:
+                movie = random.choice(movies[:10])
+                
+                # 장르 가져오기
+                genre_ids = movie.get("genre_ids", [])
+                genre = get_movie_genre(genre_ids)
+                
+                result = {
+                    "title": movie.get("title", "Unknown"),
+                    "overview": movie.get("overview", "")[:200],
+                    "genre": genre,
+                    "backdrop": movie.get("backdrop_path", ""),
+                    "source": "tmdb"
+                }
+                log(f"[MOVIE] TMDB ✓ {result['title']} ({genre})")
+                return result
+        else:
+            log(f"[MOVIE] TMDB error: {r.status_code}")
+            
+    except Exception as e:
+        log(f"[MOVIE] TMDB error: {str(e)[:50]}")
+    
+    return None
+
+
+def get_movie_genre(genre_ids: list) -> str:
+    """장르 ID를 이름으로 변환"""
+    genre_map = {
+        28: "action",
+        12: "adventure",
+        16: "animation",
+        35: "comedy",
+        80: "crime",
+        99: "documentary",
+        18: "drama",
+        10751: "family",
+        14: "fantasy",
+        36: "history",
+        27: "horror",
+        10402: "music",
+        9648: "mystery",
+        10749: "romance",
+        878: "sci-fi",
+        10770: "tv-movie",
+        53: "thriller",
+        10752: "war",
+        37: "western",
+    }
+    
+    for gid in genre_ids:
+        if gid in genre_map:
+            return genre_map[gid]
+    return "drama"
+
+
+def build_movie_story(movie: dict) -> dict:
+    """영화 정보로 스토리 템플릿 동적 생성"""
+    
+    title = movie.get("title", "epic movie")
+    genre = movie.get("genre", "drama").lower()
+    overview = movie.get("overview", "")
+    
+    # 장르별 영화 장면 스타일
+    genre_scenes = {
+        "action": {
+            "mood": "intense, explosive, adrenaline",
+            "style": "high contrast, dynamic lighting, cinematic action",
+            "scene1": "person sitting in dark living room, TV glowing, about to start movie night",
+            "scene2": f"screen showing epic action scene from '{title}', explosions and chase, viewer captivated",
+            "scene3": "viewer on edge of seat, popcorn forgotten, completely immersed in action",
+        },
+        "comedy": {
+            "mood": "fun, joyful, laugh out loud",
+            "style": "bright and warm, cheerful atmosphere",
+            "scene1": "person getting comfortable on couch, snacks ready, comedy night beginning",
+            "scene2": f"screen playing hilarious scene from '{title}', viewer bursting into laughter",
+            "scene3": "genuine uncontrollable laughter, holding stomach, best movie night ever",
+        },
+        "horror": {
+            "mood": "suspenseful, terrifying, thrilling",
+            "style": "dark atmosphere, dramatic shadows, tension",
+            "scene1": "person in dark room, only TV light, blanket ready for hiding",
+            "scene2": f"scary scene from '{title}' on screen, viewer peeking through fingers",
+            "scene3": "jumping at scare, heart racing, thrilling horror experience",
+        },
+        "romance": {
+            "mood": "emotional, heartwarming, touching",
+            "style": "soft warm lighting, dreamy atmosphere",
+            "scene1": "cozy evening setup, warm drinks, romantic movie starting",
+            "scene2": f"emotional scene from '{title}', viewer deeply moved",
+            "scene3": "tears of joy, touched by love story, beautiful ending",
+        },
+        "sci-fi": {
+            "mood": "epic, mind-blowing, futuristic",
+            "style": "blue and purple tones, futuristic glow",
+            "scene1": "home theater setup, surround sound, sci-fi epic beginning",
+            "scene2": f"stunning space scene from '{title}', epic visuals on screen",
+            "scene3": "viewer in awe, mind blown by the scale, cinematic experience",
+        },
+        "thriller": {
+            "mood": "tense, gripping, suspenseful",
+            "style": "moody lighting, psychological tension",
+            "scene1": "quiet room, tension building, thriller starting",
+            "scene2": f"intense scene from '{title}', plot twist moment",
+            "scene3": "viewer gasping, didn't see that coming, edge of seat thriller",
+        },
+        "drama": {
+            "mood": "emotional, powerful, moving",
+            "style": "cinematic depth, emotional lighting",
+            "scene1": "settling in for serious movie, focused attention",
+            "scene2": f"powerful dramatic scene from '{title}', emotional performance",
+            "scene3": "deeply moved, processing the story, impactful cinema",
+        },
+        "fantasy": {
+            "mood": "magical, epic, wondrous",
+            "style": "enchanted atmosphere, magical lighting",
+            "scene1": "movie night beginning, fantasy world awaiting",
+            "scene2": f"magical scene from '{title}', fantastical world on screen",
+            "scene3": "wonder in eyes, transported to another world, magical experience",
+        },
+        "animation": {
+            "mood": "colorful, imaginative, delightful",
+            "style": "vibrant colors, animated joy",
+            "scene1": "family movie night setup, everyone getting comfortable",
+            "scene2": f"beautiful animated scene from '{title}', colorful and captivating",
+            "scene3": "smiles all around, animated magic, perfect entertainment",
+        },
+    }
+    
+    # 장르 매칭
+    scene_data = genre_scenes.get(genre, genre_scenes["drama"])
+    
+    # 제목 제한
+    display_title = title if len(title) < 40 else title[:37] + "..."
+    
+    return {
+        "act1": scene_data["scene1"],
+        "act2": scene_data["scene2"],
+        "act3": scene_data["scene3"],
+        "emotion": scene_data["mood"],
+        "style": scene_data["style"],
+        "search": "4k streaming device smart tv stick fire tv",
+        "product_name": f"Stream '{display_title}'",
+    }
+
+
+def get_movie_product() -> dict:
+    """영화 관련 제품 랜덤 선택"""
+    
+    products = [
+        {
+            "product_name": "4K Streaming Stick",
+            "search": "4k streaming stick fire tv roku",
+            "act1": "person looking at old TV, wanting upgrade, streaming device in hand",
+            "act2": "plugging in sleek streaming stick, 4K content loading, crisp image appearing",
+            "act3": "watching stunning 4K movie, incredible detail, cinema at home achieved",
+            "emotion": "upgrade, quality, cinema",
+            "style": "living room, TV glow, home theater",
+        },
+        {
+            "product_name": "Surround Sound System",
+            "search": "surround sound bar home theater system",
+            "act1": "watching movie with weak TV speakers, missing impact",
+            "act2": "setting up sound bar, rich audio filling room",
+            "act3": "immersed in movie with theater sound, feeling every explosion",
+            "emotion": "immersion, audio, theater",
+            "style": "home theater, sound waves, cinematic",
+        },
+        {
+            "product_name": "Projector",
+            "search": "home projector 4k portable mini",
+            "act1": "wanting bigger screen experience, setting up projector",
+            "act2": "huge image appearing on wall, movie theater at home",
+            "act3": "watching epic movie on massive screen, cinema experience",
+            "emotion": "epic, big screen, theater",
+            "style": "dark room, big projection, movie night",
+        },
+        {
+            "product_name": "Movie Night Snack Set",
+            "search": "popcorn maker machine home movie snack",
+            "act1": "preparing for movie night, getting snacks ready",
+            "act2": "popcorn popping, buttery smell, perfect movie companion",
+            "act3": "enjoying movie with fresh popcorn, complete experience",
+            "emotion": "cozy, snacks, experience",
+            "style": "cozy setup, popcorn, movie night vibes",
+        },
+        {
+            "product_name": "Cozy Movie Blanket",
+            "search": "soft throw blanket cozy fleece movie",
+            "act1": "getting ready for long movie, grabbing blanket",
+            "act2": "wrapped in soft blanket, ultimate comfort",
+            "act3": "cozy movie watching, warm and comfortable, perfect evening",
+            "emotion": "comfort, cozy, warmth",
+            "style": "soft textures, warm lighting, comfort",
+        },
+    ]
+    
+    product = random.choice(products)
+    log(f"[MOVIE] Product: {product['product_name']}")
+    return product
+
 
 # ============================================================
 # Fallback 제품들 (기존)
@@ -467,6 +700,34 @@ def load_shared_topic() -> dict:
         product = get_reading_product()
         return {
             "blog_topic": "book",
+            "product_name": product["product_name"],
+            "shorts_visual": product["style"],
+            "story_override": product,
+        }
+
+    # ============================================================
+    # MOVIE 카테고리 특별 처리
+    # ============================================================
+    if topic.lower() == "movie":
+        log("[TOPIC] 🎬 Movie category detected!")
+        
+        # 60% 확률로 실제 영화, 40% 확률로 영화 제품
+        if random.random() < 0.6:
+            movie = get_trending_movie()
+            if movie:
+                story = build_movie_story(movie)
+                log(f"[TOPIC] 🎥 Movie: {story['product_name']}")
+                return {
+                    "blog_topic": "movie",
+                    "product_name": story["product_name"],
+                    "shorts_visual": story["style"],
+                    "story_override": story,
+                }
+        
+        # 영화 제품
+        product = get_movie_product()
+        return {
+            "blog_topic": "movie",
             "product_name": product["product_name"],
             "shorts_visual": product["style"],
             "story_override": product,
