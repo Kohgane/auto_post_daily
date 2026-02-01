@@ -15,6 +15,15 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
 
+      # 히스토리 캐시 복원
+      - name: Restore history cache
+        uses: actions/cache@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: /tmp/shorts_history.json
+          key: shorts-history-${{ github.run_number }}
+          restore-keys: |
+            shorts-history-
+
       - name: Install deps
         run: |
           sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-cjk
