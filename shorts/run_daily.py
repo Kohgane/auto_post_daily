@@ -454,8 +454,8 @@ class KlingClient(BaseVideoClient):
             
             log(f"[KLING] {act_name}...")
             
-            success = False
-            for attempt in range(3):  # 3번 재시도
+            # 3번 재시도 with 대기
+            for attempt in range(3):
                 try:
                     r = requests.post(
                         f"{self.base_url}/videos/text2video",
@@ -472,32 +472,33 @@ class KlingClient(BaseVideoClient):
                     
                     if r.status_code == 200:
                         task_id = r.json().get("data", {}).get("task_id")
-                        if task_id and self._wait(task_id, clip_path, headers):
-                            clips.append(clip_path)
-                            log(f"[KLING] {act_name} ✓")
-                            success = True
-                            break
+                        if task_id:
+                            log(f"[KLING] Task: {task_id}")
+                            if self._wait(task_id, clip_path, headers):
+                                clips.append(clip_path)
+                                log(f"[KLING] {act_name} ✓")
+                                break
                     elif r.status_code == 429:
-                        wait = 30 * (attempt + 1)
+                        wait = 60 * (attempt + 1)  # 60초, 120초, 180초
                         log(f"[KLING] Rate limit, waiting {wait}s...")
                         time.sleep(wait)
+                        # 토큰 갱신
+                        token = self._get_token()
+                        headers["Authorization"] = f"Bearer {token}"
                         continue
                     elif r.status_code == 402:
                         log("[KLING] No credits!")
                         return concat_clips(clips, out, "KLING") if clips else False
                     else:
-                        log(f"[KLING] Error {r.status_code}: {r.text[:50]}")
+                        log(f"[KLING] Error {r.status_code}: {r.text[:80]}")
                         break
                 except Exception as e:
                     log(f"[KLING] {str(e)[:50]}")
                     break
             
-            if not success and clips:
-                break
-            
-            # Act 사이 대기
-            if success:
-                time.sleep(5)
+            # Act 사이 대기 (rate limit 방지)
+            if clips:
+                time.sleep(10)
         
         return concat_clips(clips, out, "KLING") if clips else False
 
@@ -518,10 +519,11 @@ class KlingClient(BaseVideoClient):
                         if videos and videos[0].get("url"):
                             return download_video(videos[0]["url"], out, "KLING")
                     elif status == "failed":
+                        log(f"[KLING] Task failed")
                         return False
             except:
                 pass
-            time.sleep(10)
+            time.sleep(15)
         return False
 
 
@@ -534,7 +536,6 @@ class RunwayClient(BaseVideoClient):
 
     def generate(self, prompt: str, out: str, product: dict = None) -> bool:
         if not self.key:
-            log("[RUNWAY] No API key")
             return False
         
         log("[RUNWAY] Starting...")
@@ -551,62 +552,67 @@ class RunwayClient(BaseVideoClient):
             
             log(f"[RUNWAY] {act_name}...")
             
-            configs = [
-                {"model": "gen3a_turbo", "promptText": act_prompt, "duration": 10, "ratio": "9:16"},
-                {"model": "gen3", "promptText": act_prompt, "duration": 10, "ratio": "9:16"},
-            ]
-            
-            success = False
-            for cfg in configs:
-                try:
-                    r = requests.post(
-                        f"{self.base_url}/text_to_video",
-                        headers=headers,
-                        json={**cfg, "watermark": False},
-                        timeout=60
-                    )
-                    
-                    if r.status_code in [200, 201]:
-                        task_id = r.json().get("id")
-                        if task_id and self._wait(task_id, clip_path, headers):
-                            clips.append(clip_path)
-                            log(f"[RUNWAY] {act_name} ✓ ({cfg['model']})")
-                            success = True
-                            break
-                    elif r.status_code == 402:
-                        log("[RUNWAY] No credits!")
-                        return concat_clips(clips, out, "RUNWAY") if clips else False
-                    elif "not available" in r.text.lower() or r.status_code == 400:
-                        log(f"[RUNWAY] {cfg['model']} unavailable")
-                        continue
-                    else:
-                        log(f"[RUNWAY] {cfg['model']}: {r.status_code}")
-                except Exception as e:
-                    log(f"[RUNWAY] {cfg['model']}: {str(e)[:40]}")
-            
-            if not success and clips:
-                break
+            try:
+                # gen3a_turbo 시도
+                r = requests.post(
+                    f"{self.base_url}/text_to_video",
+                    headers=headers,
+                    json={
+                        "model": "gen3a_turbo",
+                        "promptText": act_prompt,
+                        "duration": 5,
+                        "ratio": "9:16",
+                        "watermark": False
+                    },
+                    timeout=60
+                )
+                
+                log(f"[RUNWAY] Response: {r.status_code}")
+                
+                if r.status_code in [200, 201]:
+                    task_id = r.json().get("id")
+                    if task_id and self._wait(task_id, clip_path, headers):
+                        clips.append(clip_path)
+                        log(f"[RUNWAY] {act_name} ✓")
+                elif r.status_code == 402:
+                    log("[RUNWAY] No credits!")
+                    break
+                elif r.status_code == 400:
+                    # 상세 에러 로그
+                    log(f"[RUNWAY] Bad request: {r.text[:100]}")
+                elif r.status_code == 401:
+                    log("[RUNWAY] Auth failed - check API key")
+                    return False
+                else:
+                    log(f"[RUNWAY] Error: {r.status_code} - {r.text[:80]}")
+            except Exception as e:
+                log(f"[RUNWAY] {str(e)[:50]}")
         
-        return concat_clips(clips, out, "RUNWAY")
+        return concat_clips(clips, out, "RUNWAY") if clips else False
 
     def _wait(self, task_id: str, out: str, headers: dict) -> bool:
         start = time.time()
-        while time.time() - start < 900:
+        while time.time() - start < 600:
             try:
-                r = requests.get(f"{self.base_url}/tasks/{task_id}", headers=headers, timeout=30)
+                r = requests.get(
+                    f"{self.base_url}/tasks/{task_id}",
+                    headers=headers,
+                    timeout=30
+                )
                 if r.status_code == 200:
                     data = r.json()
-                    if data.get("status") == "SUCCEEDED":
-                        url = data.get("output", [None])[0]
-                        if url:
-                            return download_video(url, out, "RUNWAY")
-                    elif data.get("status") == "FAILED":
+                    status = data.get("status", "")
+                    if status == "SUCCEEDED":
+                        outputs = data.get("output", [])
+                        if outputs:
+                            return download_video(outputs[0], out, "RUNWAY")
+                    elif status == "FAILED":
+                        log(f"[RUNWAY] Failed: {data.get('failure', '')[:50]}")
                         return False
             except:
                 pass
             time.sleep(15)
         return False
-
 
 class FalClient(BaseVideoClient):
     name = "FAL"
@@ -931,58 +937,60 @@ class VideoGenerator:
         if stab:
             self.credits["stability"] = stab
 
+        # 서비스 초기화
         if Config.KLINGAI_ACCESS_KEY and Config.KLINGAI_SECRET_KEY:
             self.services["kling"] = KlingClient()
             log("[INIT] Kling ✓")
-        else:
-            log("[INIT] Kling ✗ (no keys)")
             
         if Config.RUNWAY_API_KEY:
             self.services["runway"] = RunwayClient()
             log("[INIT] Runway ✓")
-        else:
-            log("[INIT] Runway ✗ (no key)")
         
         if Config.FAL_KEY:
             self.services["fal"] = FalClient()
             log("[INIT] Fal ✓")
-        else:
-            log("[INIT] Fal ✗ (no key)")
             
         if Config.POLLO_API_KEY:
             self.services["pollo"] = PolloClient()
             log("[INIT] Pollo ✓")
-        else:
-            log("[INIT] Pollo ✗ (no key)")
             
         if Config.REPLICATE_API_TOKEN:
             self.services["replicate"] = ReplicateClient()
             log("[INIT] Replicate ✓")
-        else:
-            log("[INIT] Replicate ✗ (no token)")
         
         if Config.HUGGINGFACE_API_TOKEN:
             self.services["huggingface"] = HuggingFaceClient()
             log("[INIT] HuggingFace ✓")
-        else:
-            log("[INIT] HuggingFace ✗ (no token)")
         
         if Config.LUMA_API_KEY and (luma is None or luma > 50):
             self.services["luma"] = LumaClient()
             log("[INIT] Luma ✓")
-        else:
-            log("[INIT] Luma ✗ (no key or low credits)")
             
         log(f"[INIT] {len(self.services)} services ready")
-        log(f"[INIT] Order: {' → '.join(self._get_order())}")
 
     def _get_order(self) -> list:
-        order = ["kling", "runway", "fal", "pollo", "replicate", "huggingface", "luma"]
-        return [s for s in order if s in self.services]
+        """날짜 기반 로테이션"""
+        from datetime import datetime
+        
+        day = datetime.now().timetuple().tm_yday
+        
+        # 우선순위 그룹
+        primary = ["kling", "runway", "replicate", "luma"]
+        secondary = ["fal", "pollo", "huggingface"]
+        
+        # 날짜별 로테이션
+        rotation = day % len(primary)
+        rotated = primary[rotation:] + primary[:rotation]
+        
+        # 가용한 서비스만
+        order = [s for s in rotated if s in self.services]
+        order += [s for s in secondary if s in self.services and s not in order]
+        
+        log(f"[ROTATION] Day {day} → {' → '.join(order)}")
+        return order
 
     def generate(self, prompt: str, out: str, product: dict = None) -> Tuple[bool, str]:
         order = self._get_order()
-        log(f"[ROTATION] {' → '.join(order)}")
         
         for name in order:
             log(f"\n{'=' * 25}\n[GEN] {name.upper()}\n{'=' * 25}")
