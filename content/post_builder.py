@@ -265,6 +265,7 @@ class PostBuilder:
         if product:
             badges.append(f'<span style="background:#fff3e0;color:#e65100;padding:4px 10px;border-radius:6px;font-size:12px;">📦 {product}</span>')
         return "".join(badges)
+        
 
     def _build_hero_section(self) -> str:
         """히어로 섹션 - 블로거 썸네일 클릭"""
@@ -272,19 +273,10 @@ class PostBuilder:
         topic_name = self.topic.replace("-", " ").title()
         topic_ko = self._get_topic_korean()
         
-        # 첫 번째 기사 URL (WP용)
-        first_article_url = "#"
-        if self.articles:
-            for art in self.articles:
-                url = art.get("url", "")
-                if url and url.startswith("http"):
-                    first_article_url = url
-                    break
-        
-        # 블로거용 플레이스홀더 + WP용 onclick
+        # 블로거용 플레이스홀더
         return f'''<div style="position:relative;margin-bottom:35px;">
-<a href="BLOGGER_SELF_LINK_PLACEHOLDER" data-wp-url="{first_article_url}" target="_blank" style="display:block;cursor:pointer;">
-<img src="{img['url']}" alt="{topic_name}" style="width:100%;height:500px;object-fit:cover;border-radius:20px;box-shadow:0 6px 25px rgba(0,0,0,0.15);">
+<a href="BLOGGER_SELF_LINK_PLACEHOLDER" target="_blank" style="display:block;cursor:pointer;text-decoration:none;">
+<img src="{img['url']}" alt="{topic_name}" style="width:100%;height:500px;object-fit:cover;border-radius:20px;box-shadow:0 6px 25px rgba(0,0,0,0.15);cursor:pointer;">
 </a>
 <div style="position:absolute;bottom:30px;left:30px;background:rgba(0,0,0,0.85);color:white;padding:22px 32px;border-radius:14px;max-width:85%;pointer-events:none;">
 <h1 style="margin:0;font-size:30px;line-height:1.3;">{topic_name}</h1>
