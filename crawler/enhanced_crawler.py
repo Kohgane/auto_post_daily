@@ -1177,19 +1177,29 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
     if "movie" in topic_key or "film" in topic_key:
         try:
             from config.my_movies import get_random_movies, get_movie_with_details
+            from crawler.used_content_tracker import filter_unused_content, mark_content_used
             
-            request_count = 36
+            request_count = 50  # 더 많이 요청 (중복 대비)
             _crawl_stats["requested"] = request_count
             
             movies = get_random_movies(request_count)
             _crawl_stats["received"] = len(movies)
             logger.info(f"[{topic}] Movies: requested {request_count}, got {len(movies)}")
             
+            # ===== 중복 필터링 =====
+            movies = filter_unused_content(
+                movies, 
+                topic, 
+                title_key="title", 
+                author_key="director",
+                year_key="year"
+            )
+            logger.info(f"[{topic}] After dedup: {len(movies)} movies")
+            
             if movies:
                 articles = []
                 for i, movie in enumerate(movies[:3]):
-                    details = get_movie_with_details(movie.get("id")) or movie
-                    
+                    details = get_movie_with_details(movie.get("id")) or movie                    
                     title = details.get("title", "") or movie.get("title", "")
                     title_original = details.get("title_original", "")
                     year = details.get("year", "") or movie.get("year", "")
@@ -1666,16 +1676,27 @@ Hard to recommend to anyone but the most curious. There are better uses of your 
         
         try:
             from config.my_music import get_random_tracks, get_track_with_details, get_track_count
+            from crawler.used_content_tracker import filter_unused_content, mark_content_used
             
             total = get_track_count()
             logger.info(f"[{topic}] Total tracks: {total}")
             
-            request_count = 36
+            request_count = 50  # 더 많이 요청 (중복 대비)
             _crawl_stats["requested"] = request_count
             
             tracks = get_random_tracks(request_count)
             _crawl_stats["received"] = len(tracks)
             logger.info(f"[{topic}] Got {len(tracks)} tracks")
+            
+            # ===== 중복 필터링 =====
+            tracks = filter_unused_content(
+                tracks, 
+                topic, 
+                title_key="title", 
+                author_key="artist",
+                year_key="year"
+            )
+            logger.info(f"[{topic}] After dedup: {len(tracks)} tracks")
             
             if tracks:
                 articles = []
@@ -2809,36 +2830,401 @@ DeFi recreates traditional financial services on blockchain:
         
         try:
             if API_CLIENTS_AVAILABLE:
+                from crawler.used_content_tracker import filter_unused_content, mark_content_used
+                from crawler.content_analyzer import analyze_content_depth
+                
                 client = BookClient()
-                books = client.search_books("bestseller 2024", limit=15)
+                
+                # 더 많이 요청 (중복 필터링 대비)
+                request_count = 50
+                _crawl_stats["requested"] = request_count
+                
+                books = client.search_books("bestseller 2024", limit=request_count)
+                _crawl_stats["received"] = len(books)
+                
+                # ===== 중복 필터링 =====
+                books = filter_unused_content(
+                    books, 
+                    topic, 
+                    title_key="title", 
+                    author_key="authors",  # authors는 리스트일 수 있음
+                    year_key="published_date"
+                )
+                
+                logger.info(f"[{topic}] After dedup filter: {len(books)} books")
                 
                 if books:
                     articles = []
                     for i, book in enumerate(books[:3]):
-                        text_parts = []
-                        text_parts.append(f"📚 {book.get('title', 'Book')}\n\n")
+                        title = book.get('title', 'Book')
+                        authors = book.get('authors', [])
+                        author_str = ', '.join(authors) if isinstance(authors, list) else str(authors)
+                        publisher = book.get('publisher', '')
+                        published_date = book.get('published_date', '')
+                        page_count = book.get('page_count', 0)
+                        rating = book.get('average_rating', 0)
+                        description = book.get('description', '')
+                        categories = book.get('categories', [])
                         
-                        if book.get("authors"):
-                            text_parts.append(f"**Author:** {', '.join(book['authors'])}\n")
-                        if book.get("publisher"):
-                            text_parts.append(f"**Publisher:** {book['publisher']}\n")
-                        if book.get("published_date"):
-                            text_parts.append(f"**Published:** {book['published_date']}\n")
-                        if book.get("page_count"):
-                            text_parts.append(f"**Pages:** {book['page_count']}\n")
-                        if book.get("average_rating"):
-                            text_parts.append(f"**Rating:** ⭐ {book['average_rating']}/5\n")
+                        # ===== 콘텐츠 깊이 분석 =====
+                        depth_info = analyze_content_depth(book, topic)
+                        is_academic = depth_info.get("is_academic", False)
+                        is_professional = depth_info.get("is_professional", False)
+                        depth_level = depth_info.get("depth_level", "standard")
+                        
+                        logger.info(f"Book {i+1}: '{title[:40]}...' - depth={depth_level}")
+                        
+                        text_parts = []
+                        text_parts.append(f"📚 {title}\n\n")
+                        
+                        # 기본 정보
+                        if author_str:
+                            text_parts.append(f"**Author:** {author_str}\n")
+                        if publisher:
+                            text_parts.append(f"**Publisher:** {publisher}\n")
+                        if published_date:
+                            text_parts.append(f"**Published:** {published_date}\n")
+                        if page_count:
+                            text_parts.append(f"**Pages:** {page_count}\n")
+                        if rating:
+                            text_parts.append(f"**Rating:** ⭐ {rating}/5\n")
                         
                         text_parts.append("\n")
                         
-                        if book.get("description"):
-                            text_parts.append(f"## 📖 Synopsis\n\n{book['description']}\n\n")
+                        if description:
+                            text_parts.append(f"## 📖 Synopsis\n\n{description}\n\n")
                         
-                        if book.get("categories"):
-                            text_parts.append(f"**Genres:** {', '.join(book['categories'])}\n\n")
+                        if categories:
+                            cat_str = ', '.join(categories) if isinstance(categories, list) else str(categories)
+                            text_parts.append(f"**Genres:** {cat_str}\n\n")
                         
-                        # ===== 확장된 내용 (2배) =====
-                        text_parts.append("""
+                        # ===== 학술 서적인 경우 - 3배 분량의 전문 분석 =====
+                        if is_academic:
+                            text_parts.append(_generate_academic_book_analysis(title, author_str, publisher, description))
+                        
+                        # ===== 전문 서적인 경우 - 2배 분량의 전문가 분석 =====
+                        elif is_professional:
+                            text_parts.append(_generate_professional_book_analysis(title, author_str, description))
+                        
+                        # ===== 일반 서적 - 표준 분석 =====
+                        else:
+                            text_parts.append(_generate_standard_book_analysis(title, author_str))
+                        
+                        full_text = "".join(text_parts)
+                        
+                        # 사용 표시
+                        mark_content_used(
+                            title=title,
+                            author=author_str,
+                            year=published_date[:4] if published_date else "",
+                            topic=topic,
+                            url=book.get("preview_link", "")
+                        )
+                        
+                        article_data = {
+                            "url": book.get("preview_link", ""),
+                            "title": title,
+                            "text": full_text,
+                            "description": f"Book review: {title}",
+                            "images": [book.get("image")] if book.get("image") else [],
+                            "og_image": book.get("image", ""),
+                            "domain": "books.google.com",
+                            "author": author_str,
+                            "year": published_date[:4] if published_date else "",
+                            "category": "academic" if is_academic else ("professional" if is_professional else "standard"),
+                            "depth_info": depth_info,
+                            "enriched": {
+                                "authors": authors, 
+                                "rating": rating,
+                                "publisher": publisher,
+                                "page_count": page_count,
+                            }
+                        }
+                        article_data["goods_keywords"] = generate_search_keywords(article_data, topic)
+                        articles.append(article_data)
+                    
+                    if articles:
+                        update_crawl_stats("googlebooks", request_count, len(books), len(articles), articles)
+                        return articles, []
+                        
+        except ImportError as e:
+            logger.warning(f"Import error in Book section: {e}")
+        except Exception as e:
+            logger.warning(f"Book API failed: {e}")
+            import traceback
+            traceback.print_exc()
+
+
+# ===== 책 분석 생성 함수들 (파일 상단 또는 함수 정의 영역에 추가) =====
+
+def _generate_academic_book_analysis(title: str, author: str, publisher: str, description: str) -> str:
+    """학술 서적용 심층 분석 (3배 분량)"""
+    return f"""
+
+## 📚 Academic Analysis (학술 분석)
+
+This is a scholarly work that requires careful, systematic engagement. Academic texts like this one contribute to ongoing scholarly conversations and demand critical reading.
+
+### 1. Author & Scholarly Context (저자 및 학술적 맥락)
+
+**Author Background:**
+{author} brings significant expertise to this subject. Understanding the author's academic position, previous publications, and theoretical commitments helps contextualize their arguments.
+
+**Institutional Affiliation:**
+The author's institutional context shapes their perspective. Academic work emerges from specific intellectual traditions and ongoing research programs.
+
+**Previous Works:**
+This publication builds on the author's earlier contributions to the field. Tracing this intellectual development reveals how their thinking has evolved.
+
+**Scholarly Reputation:**
+Consider how this author is positioned within their discipline. Are they established authorities, emerging voices, or controversial figures?
+
+### 2. Theoretical Framework (이론적 프레임워크)
+
+**Core Theoretical Commitments:**
+Every academic work operates within theoretical assumptions. This text appears to draw on [specific theoretical traditions] while potentially challenging [other approaches].
+
+**Key Concepts Introduced:**
+Academic texts often introduce or refine specialized terminology. Pay attention to how the author defines crucial terms and how these definitions differ from common usage.
+
+**Relationship to Existing Theory:**
+- How does this work engage with established theories?
+- Does it extend, critique, or synthesize existing approaches?
+- What theoretical gaps does it attempt to fill?
+
+**Paradigmatic Position:**
+Within the field, where does this work sit? Is it aligned with dominant approaches or does it represent alternative perspectives?
+
+### 3. Methodology (연구 방법론)
+
+**Research Design:**
+Academic rigor depends on appropriate methodology. Consider:
+- What methods were employed?
+- Are they suitable for the research questions?
+- What are the methodological limitations?
+
+**Data and Evidence:**
+- What types of evidence does the author marshal?
+- How is evidence interpreted and presented?
+- Are there gaps in the evidentiary base?
+
+**Analytical Approach:**
+- How does the author move from evidence to conclusions?
+- Is the reasoning transparent and logical?
+- Are alternative interpretations considered?
+
+### 4. Key Arguments (핵심 논증)
+
+**Central Thesis:**
+The main argument of this work can be summarized as: [Based on the description, the core claim appears to be...]
+
+**Supporting Arguments:**
+The central thesis is supported by several subsidiary arguments:
+1. [First major supporting point]
+2. [Second major supporting point]
+3. [Third major supporting point]
+
+**Logical Structure:**
+Evaluate the logical coherence:
+- Do the premises support the conclusions?
+- Are there hidden assumptions?
+- Where might the argument be vulnerable to critique?
+
+### 5. Critical Evaluation (비판적 평가)
+
+**Strengths:**
+- Rigorous scholarship and careful argumentation
+- Significant contribution to [specific aspect of the field]
+- Novel approach to [particular problem or question]
+- Comprehensive engagement with existing literature
+
+**Limitations:**
+- Potential blind spots in [specific areas]
+- Methodological constraints that affect generalizability
+- Underexplored implications of [certain aspects]
+
+**Scholarly Reception:**
+How has the academic community received this work?
+- Citation patterns
+- Reviews in academic journals
+- Influence on subsequent research
+
+### 6. Contribution to Field (학문적 기여)
+
+**Advancing Knowledge:**
+This work contributes to the field by:
+- Introducing new frameworks or concepts
+- Providing novel empirical findings
+- Synthesizing previously disparate literatures
+- Challenging established assumptions
+
+**Future Research Directions:**
+The work opens avenues for:
+- Further empirical investigation
+- Theoretical refinement
+- Interdisciplinary application
+- Practical implementation
+
+**Broader Implications:**
+Beyond the immediate academic conversation, this work has potential relevance for:
+- Policy considerations
+- Professional practice
+- Public understanding
+- Related disciplines
+
+### 7. Reading Recommendations (독서 권장사항)
+
+**Prerequisites:**
+To fully engage with this text, readers should have:
+- Familiarity with [foundational concepts]
+- Background in [related areas]
+- Understanding of [methodological approaches]
+
+**Complementary Readings:**
+Consider reading alongside:
+- Foundational texts in the field
+- Works by scholars the author engages with
+- Critical responses and reviews
+
+**Study Approach:**
+For academic readers:
+- Take systematic notes on key arguments
+- Map the logical structure
+- Identify points of agreement and disagreement
+- Consider how this informs your own research
+
+### 8. Citation Information (인용 정보)
+
+**Bibliographic Details:**
+- Title: {title}
+- Author(s): {author}
+- Publisher: {publisher}
+- [Standard citation format would include full publication details]
+
+**How to Cite:**
+When referencing this work in academic writing, use appropriate citation style (APA, MLA, Chicago, etc.) as required by your discipline or publication venue.
+
+---
+
+*This analysis provides a framework for engaging with academic literature. Serious scholarly engagement requires direct reading of the primary text.*
+"""
+
+
+def _generate_professional_book_analysis(title: str, author: str, description: str) -> str:
+    """전문 서적용 분석 (2배 분량)"""
+    return f"""
+
+## 💼 Professional Analysis (전문가 분석)
+
+This is a professional-level text designed to provide actionable insights for practitioners. It bridges theory and practice, offering frameworks and strategies for real-world application.
+
+### 1. Author Expertise (저자 전문성)
+
+**Professional Background:**
+{author} brings practical expertise to this subject. Professional authors typically combine:
+- Direct industry experience
+- Consulting or advisory work
+- Teaching or training credentials
+- Track record of successful implementation
+
+**Credibility Markers:**
+- Previous publications in the field
+- Professional certifications or affiliations
+- Case studies from actual engagements
+- Endorsements from recognized practitioners
+
+### 2. Practical Application (실무 적용)
+
+**Immediate Applicability:**
+The value of professional literature lies in actionable guidance. This work appears to offer:
+- Specific frameworks and models
+- Step-by-step processes
+- Templates and tools
+- Measurement approaches
+
+**Implementation Considerations:**
+When applying concepts from this text:
+- Context matters—adapt to your specific situation
+- Start with pilot applications
+- Build organizational buy-in
+- Measure and iterate
+
+**Common Challenges:**
+Professional advice often encounters:
+- Organizational resistance to change
+- Resource constraints
+- Competing priorities
+- Skill gaps in execution
+
+### 3. Industry Relevance (업계 관련성)
+
+**Current Trends:**
+How does this work connect to ongoing developments in the field?
+- Emerging best practices
+- Technological shifts
+- Regulatory changes
+- Market dynamics
+
+**Competitive Context:**
+Understanding the competitive landscape:
+- What are others in the field doing?
+- Where are the opportunities for differentiation?
+- What are the risks of inaction?
+
+### 4. Case Studies & Examples (사례 연구)
+
+**Learning from Practice:**
+Professional texts gain credibility through:
+- Detailed case studies
+- Before/after comparisons
+- Quantified results
+- Lessons from failures
+
+**Transferability:**
+When evaluating examples:
+- How similar is the context to yours?
+- What factors enabled success?
+- What would need adaptation?
+
+### 5. Critical Assessment (비판적 평가)
+
+**Strengths:**
+- Practical, actionable guidance
+- Grounded in real-world experience
+- Clear frameworks for application
+- Relevant to current challenges
+
+**Limitations:**
+- May oversimplify complex situations
+- Success factors may not transfer
+- Rapidly changing fields may date content
+- Author's specific context may not match yours
+
+### 6. Action Planning (실행 계획)
+
+**Getting Started:**
+1. Identify the most relevant concepts for your situation
+2. Assess organizational readiness
+3. Define success metrics
+4. Plan pilot implementation
+5. Build feedback mechanisms
+
+**Resource Requirements:**
+Consider what you'll need:
+- Time investment
+- Financial resources
+- Skill development
+- External support
+
+---
+
+*Professional development requires both learning and application. Use this text as a starting point for your own experimentation and refinement.*
+"""
+
+
+def _generate_standard_book_analysis(title: str, author: str) -> str:
+    """일반 서적용 표준 분석"""
+    return f"""
 
 ## 📖 Literary Analysis
 
@@ -2869,149 +3255,44 @@ Each author has a distinctive voice. Some favor sparse, economical prose while o
 **Re-reading:**
 Great literature rewards multiple readings. Each pass reveals new dimensions as you bring fresh perspective and accumulated experience.
 
-## ✍️ Author Spotlight
+### Author Context
 
-Understanding an author's background enriches appreciation of their work.
-
-### Context Matters
+Understanding {author}'s background enriches appreciation of their work.
 
 **Historical Period:**
 When was this written? What was happening in the world? How might historical events have influenced the author's perspective?
 
-**Literary Movement:**
+**Literary Tradition:**
 Authors often write in conversation with contemporaries and predecessors. Knowing the literary context helps you understand what's conventional and what's innovative.
 
-**Personal Biography:**
-While we shouldn't reduce literature to autobiography, knowing an author's life experiences can illuminate their thematic concerns and artistic choices.
-
-### Building Author Knowledge
-
-If you enjoy a book, consider:
-- Reading more by the same author
-- Learning about their influences
-- Exploring critical analysis of their work
-- Reading interviews where they discuss their craft
-
-## 💬 Discussion Points
+### Discussion Points
 
 Books are meant to be discussed. Sharing reactions and interpretations reveals dimensions you might miss reading alone.
-
-### Engaging with Literature
 
 **Questions to Consider:**
 - What is the author trying to communicate?
 - How do you relate to the characters?
 - What surprised you about the story?
-- What would you change if you could?
 - How does this connect to other books you've read?
 
-**Book Club Dynamics:**
-- Everyone's interpretation has value
-- Disagreement often leads to insight
-- Personal connections enhance discussion
-- Consider historical and cultural context
+### Building a Reading Life
 
-### Connecting Literature to Life
-
-**Contemporary Relevance:**
-Even older works often speak to current issues. Great literature addresses timeless human concerns that remain relevant across generations.
-
-**Personal Growth:**
-Reading fiction develops empathy by allowing us to experience lives different from our own. This expansion of perspective is one of literature's greatest gifts.
-
-## 📚 Building a Reading Life
-
-### Finding Your Next Read
-
-**Follow Your Curiosity:**
-The best reading happens when you're genuinely interested. Don't force yourself through books that don't engage you—life is too short, and there are too many books.
-
-**Vary Your Reading:**
-- Mix fiction and non-fiction
-- Explore different genres and periods
-- Balance familiar favorites with new discoveries
-- Include voices different from your own
-
-**Recommendations:**
-- Personal recommendations from trusted readers
-- Award winners and critics' picks
-- Reading lists by authors you admire
-- Bookstore staff picks
-
-### Reading Habits
+**Finding Your Next Read:**
+- Follow your curiosity
+- Mix genres and periods
+- Include diverse voices
+- Balance favorites with discoveries
 
 **Making Time to Read:**
 - Carry a book everywhere
 - Set aside dedicated reading time
+- Consider audiobooks for commutes
 - Replace some screen time with reading
-- Audio books count as reading
 
-**Tracking Your Reading:**
-- Keep a reading journal
-- Use apps like Goodreads
-- Note memorable quotes and passages
-- Write brief reactions to books
+---
 
-## 🏆 Awards and Recognition
-
-Major literary awards can guide reading choices:
-
-**General Fiction:**
-- Pulitzer Prize for Fiction
-- National Book Award
-- Man Booker Prize
-- Nobel Prize in Literature
-
-**Genre Awards:**
-- Hugo and Nebula (Science Fiction/Fantasy)
-- Edgar Awards (Mystery)
-- RITA Awards (Romance)
-
-**Note:** Awards represent critical opinion, not objective quality. Use them as suggestions, not mandates.
-
-## 📖 The Physical vs Digital Debate
-
-Both formats have merits:
-
-**Physical Books:**
-- Tactile experience many prefer
-- Easier to annotate
-- No battery or eye strain concerns
-- Support local bookstores
-
-**E-books:**
-- Portable library in one device
-- Adjustable text size
-- Instant access to purchases
-- Often less expensive
-
-**Audio Books:**
-- Great for commutes and exercise
-- Narrators can enhance experience
-- Accessibility for various needs
-- Different cognitive engagement
-
-Choose based on context and preference. Many readers use all formats depending on situation.
-""")
-                        
-                        full_text = "".join(text_parts)
-                        
-                        articles.append({
-                            "url": book.get("preview_link", ""),
-                            "title": book.get("title", "Book"),
-                            "text": full_text,
-                            "description": f"Book review: {book.get('title')}",
-                            "images": [book.get("image")] if book.get("image") else [],
-                            "og_image": book.get("image", ""),
-                            "domain": "books.google.com",
-                            "enriched": {"authors": book.get("authors"), "rating": book.get("average_rating")}
-                        })
-                    
-                    if articles:
-                        update_crawl_stats("googlebooks", 15, len(books), len(articles), articles)
-                        return articles, []
-        except Exception as e:
-            logger.warning(f"Book API failed: {e}")
+*The best reading happens when you're genuinely engaged. Follow your interests and let one book lead you to the next.*
+"""
             
     # ===== 7. Gaming =====
     if "gaming" in topic_key or "game" in topic_key:
