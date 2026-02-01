@@ -336,16 +336,154 @@ class PostBuilder:
             return ""
         return f'<div style="margin:35px 0;text-align:center;min-height:100px;"><ins class="adsbygoogle" style="display:block" data-ad-client="{self.adsense_client}" data-ad-slot="{self.adsense_slot}" data-ad-format="auto" data-full-width-responsive="true"></ins><script>(adsbygoogle = window.adsbygoogle || []).push({{}});</script></div>'
 
-    def _build_article_section(self, article: dict, index: int) -> str:
+
+    def _generate_insight_html(self, article: dict, index: int) -> str:
+        """Insight 섹션 HTML 생성"""
+        topic_lower = self.topic.lower()
+        category = article.get("category", "trending")
+        title = article.get("title", "")
+        
+        # 주제별 Insight
+        insights = {
+            "fashion": {
+                "title": "💡 Insight: 스타일 vs 트렌드",
+                "content_classic": "클래식 아이템은 투자 가치가 있다. 5년 후에도 입을 수 있는지 생각해보자.",
+                "content_trending": "지금 핫하지만, 6개월 후에도 입을 수 있는지 스스로 물어보자.",
+                "action": "옷장에 이미 있는 것과 조합 가능한가? 3가지 이상 다른 스타일로 연출 가능한가?",
+            },
+            "tech": {
+                "title": "💡 Insight: 진짜 혁신인가?",
+                "content_classic": "빅테크 기업의 발표는 항상 검증이 필요하다. 발표 vs 실제 출시 vs 실사용 사이에는 간극이 있다.",
+                "content_trending": "스타트업 제품은 비전과 현재 상태를 구분해서 봐야 한다.",
+                "action": "얼리어답터 리뷰 최소 3개 확인. 6개월 기다렸다 구매해도 늦지 않다.",
+            },
+            "movie": {
+                "title": "💡 Insight: 영화 감상의 깊이",
+                "content_classic": "명작이 수십 년간 사랑받는 이유는 보편적 진실을 담고 있기 때문이다.",
+                "content_trending": "새 영화의 혁신이 진짜인지, 기존 것의 리메이크인지 구별하자.",
+                "action": "영화 보기 전 감독의 전작 1편 먼저 보기. 보고 난 후 다른 사람과 토론하기.",
+            },
+            "music": {
+                "title": "💡 Insight: 음악의 가치",
+                "content_classic": "레전드 아티스트의 음악이 시대를 초월하는 이유가 있다.",
+                "content_trending": "차트 순위보다 내 취향에 맞는지가 중요하다.",
+                "action": "새 앨범 전체를 처음부터 끝까지 들어보기. 가사를 읽으며 다시 듣기.",
+            },
+            "health": {
+                "title": "💡 Insight: 건강 정보 검증법",
+                "content_classic": "이 검증된 건강 상식은 수십 년간 연구로 뒷받침된다.",
+                "content_trending": "새로운 트렌드는 아직 장기 데이터가 부족하다. 조심스럽게 접근하자.",
+                "action": "급격한 변화보다 작은 습관 변화. 의사/전문가 상담 먼저.",
+            },
+            "economy": {
+                "title": "💡 Insight: 숫자 뒤에 숨은 이야기",
+                "content_classic": "기본 경제 원칙은 수십 년간 검증됐다. 기초를 무시하지 말자.",
+                "content_trending": "핫이슈에 휩쓸리지 말고, 장기적 관점을 유지하자.",
+                "action": "한 소스만 보지 말고 3개 이상 교차 확인. 숫자보다 '왜?'에 집중.",
+            },
+            "coffee": {
+                "title": "💡 Insight: 커피 한 잔의 가치",
+                "content_classic": "원산지 커피의 진가는 그 땅의 기후, 고도, 토양이 만들어낸 맛의 복잡성에 있다.",
+                "content_trending": "새로운 추출법은 다른 맛의 스펙트럼을 열어준다.",
+                "action": "같은 원두로 다른 추출법 시도해보기. 맛 노트 기록하는 습관.",
+            },
+            "gaming": {
+                "title": "💡 Insight: 게임의 진짜 가치",
+                "content_classic": "이 명작이 수십 년간 사랑받는 이유는 게임플레이의 본질에 충실하기 때문이다.",
+                "content_trending": "새 게임의 혁신이 진짜인지, 기존 것의 리스킨인지 구별하자.",
+                "action": "플레이 시간 설정하고 지키기. 게임에서 배운 것 현실에 적용해보기.",
+            },
+            "travel": {
+                "title": "💡 Insight: 여행의 진짜 목적",
+                "content_classic": "이 절경은 수천 년간 사람들에게 경외감을 줬다.",
+                "content_trending": "트렌디한 여행지는 혼잡할 수 있다. 오프시즌을 노려보자.",
+                "action": "여행 전 그 장소의 역사/문화 공부. 계획되지 않은 시간 남겨두기.",
+            },
+            "book": {
+                "title": "💡 Insight: 독서의 복리 효과",
+                "content_classic": "이 클래식이 수십 년간 읽히는 이유는 보편적 진실을 담고 있기 때문이다.",
+                "content_trending": "베스트셀러라고 다 좋은 건 아니다. 리뷰보다 목차와 첫 장을 읽어보자.",
+                "action": "읽기 전: 이 책에서 뭘 얻고 싶은가? 읽은 후: 핵심 3가지 요약 + 1가지 실행.",
+            },
+            "k-beauty": {
+                "title": "💡 Insight: 스킨케어의 본질",
+                "content_classic": "히알루론산, 레티놀 같은 검증된 성분에 집중하자.",
+                "content_trending": "새 트렌드 성분은 효과가 있을 수 있지만 장기 데이터는 부족하다.",
+                "action": "기본에 충실: 세안 → 보습 → 자외선 차단. 한 번에 하나씩 바꾸기.",
+            },
+            "pets": {
+                "title": "💡 Insight: 반려동물과의 관계",
+                "content_classic": "이 인기 품종의 특성을 이해하면 더 행복한 동거가 가능하다.",
+                "content_trending": "펫테크 제품은 편리하지만 진짜 교감을 대체할 순 없다.",
+                "action": "입양 전 최소 1개월 고민 기간. 10-15년 함께할 준비 됐는지 자문.",
+            },
+            "parenting": {
+                "title": "💡 Insight: 육아의 본질",
+                "content_classic": "이 발달 단계 지식은 수십 년 연구로 검증됐지만, 개인차가 있음을 기억하자.",
+                "content_trending": "새로운 육아 트렌드는 좋은 아이디어일 수 있지만, 장기 데이터는 부족하다.",
+                "action": "비교하지 않기. 완벽하려 하지 말고 '충분히 좋은' 부모 되기.",
+            },
+            "fitness": {
+                "title": "💡 Insight: 운동의 지속가능성",
+                "content_classic": "스쿼트, 푸시업 같은 기본 운동은 어디서든 할 수 있고 효과가 검증됐다.",
+                "content_trending": "새로운 운동 트렌드는 재미있지만, 기본기 없이 시작하면 부상 위험이 있다.",
+                "action": "완벽한 계획 < 불완전한 실행. 작게 시작: 5분이라도 매일.",
+            },
+            "food": {
+                "title": "💡 Insight: 요리의 진짜 가치",
+                "content_classic": "이 클래식 요리를 마스터하면 변형이 무한하다. 기본기가 실력이다.",
+                "content_trending": "트렌디한 레시피는 재미있지만, 매일 해먹기엔 복잡할 수 있다.",
+                "action": "주 1회 새 레시피 도전. 실패해도 OK, 다음에 뭘 바꿀지 메모.",
+            },
+            "blockchain": {
+                "title": "💡 Insight: 크립토, 투기인가 투자인가?",
+                "content_classic": "비트코인/이더리움 같은 메이저 코인은 변동성이 있지만 수년간 검증됐다.",
+                "content_trending": "신규 코인/밈코인은 99%가 0이 될 수 있음을 인지하자.",
+                "action": "전체 자산의 5-10% 이내로 제한. DYOR (Do Your Own Research).",
+            },
+        }
+        
+        # 주제 매칭
+        insight_data = None
+        for key in insights:
+            if key in topic_lower:
+                insight_data = insights[key]
+                break
+        
+        # 기본 Insight
+        if not insight_data:
+            insight_data = {
+                "title": "💡 Insight: 정보를 지혜로",
+                "content_classic": "검증된 정보에 집중하자.",
+                "content_trending": "새로운 정보는 비판적으로 바라보자.",
+                "action": "읽은 것 중 1가지만 오늘 적용해보기.",
+            }
+        
+        # 카테고리에 따라 내용 선택
+        content = insight_data["content_classic"] if category == "classic" else insight_data["content_trending"]
+        
+        return f'''
+<div style="background:linear-gradient(135deg,#f8f9fa,#e9ecef);padding:25px;border-radius:15px;margin:25px 0;border-left:4px solid #667eea;">
+  <h3 style="margin:0 0 15px 0;font-size:18px;color:#333;">{insight_data["title"]}</h3>
+  <p style="margin:0 0 15px 0;font-size:15px;line-height:1.8;color:#444;">{content}</p>
+  <div style="background:white;padding:15px;border-radius:10px;margin-top:15px;">
+    <p style="margin:0;font-size:14px;color:#666;"><strong>🎯 실행 포인트:</strong> {insight_data["action"]}</p>
+  </div>
+</div>'''
+
+    def _build_article_sections(self) -> str:
+        """기사 섹션들 빌드 - Insight 포함"""
         if not self.articles:
             return self._build_no_content_message()
         
         sections = []
+        
         for i, art in enumerate(self.articles[:12]):
             title = str(art.get("title", f"Section {i+1}"))
             text_en = self._clean_text(art.get("text", "") or art.get("description", ""))
             source_url = art.get("url", "") or "#"
             domain = art.get("domain", "Source")
+            category = art.get("category", "trending")  # classic or trending
             
             # 본문이 없거나 짧으면 확장
             if not text_en or len(text_en) < 100:
@@ -412,6 +550,9 @@ class PostBuilder:
             product_url, store, keyword_ko, keyword_en = self._get_article_product_link(i, use_amazon)
             btn_color = "#FF9900" if use_amazon else "#E4002B"
             
+            # ===== Insight 섹션 생성 =====
+            insight_html = self._generate_insight_html(art, i)
+            
             sections.append(f'''
 <section id="section-{i+1}" style="margin-bottom:50px;padding-bottom:40px;border-bottom:2px solid #eee;">
   <h2 style="font-size:22px;color:#222;border-left:5px solid #1976D2;padding-left:16px;margin-bottom:20px;">{title}</h2>
@@ -432,6 +573,8 @@ class PostBuilder:
     {para_html_ko}
   </div>
   
+  {insight_html}
+  
   <div style="background:#fff8e1;border-radius:10px;padding:16px;margin:20px 0;text-align:center;">
     <p style="margin:0 0 8px 0;font-size:13px;color:#333;"><strong>{keyword_en}</strong> · {keyword_ko}</p>
     <a href="{product_url}" target="_blank" rel="noopener nofollow" style="display:inline-block;background:{btn_color};color:white;padding:10px 20px;border-radius:6px;text-decoration:none;font-size:13px;font-weight:bold;">🛒 {store}에서 보기</a>
@@ -439,22 +582,6 @@ class PostBuilder:
   
   <p style="font-size:12px;color:#888;margin-top:20px;">📎 Source: <a href="{source_url}" target="_blank" rel="noopener" style="color:#1976D2;">{domain}</a></p>
 </section>''')
-
-        # Insight 섹션 추가
-        try:
-            from crawler.enhanced_crawler import generate_insight_section
-            insight = generate_insight_section(self.topic, article)
-        
-        # 기사 본문 뒤에 Insight 추가
-            article_html += f'''
-            <div style="background:linear-gradient(135deg,#f8f9fa,#e9ecef);padding:25px;border-radius:15px;margin:20px 0;border-left:4px solid #667eea;">
-                {self._markdown_to_html(insight)}
-            </div>
-            '''
-        except Exception as e:
-            logger.debug(f"Insight generation failed: {e}")
-    
-        return article_html
         
         return "\n".join(sections) if sections else self._build_no_content_message()
 
@@ -636,6 +763,28 @@ class PostBuilder:
   <ul style="margin:0;padding-left:24px;line-height:1.7;">{"".join(items)}</ul>
 </section>'''
 
+    def _build_footer(self) -> str:
+        """푸터 - 신뢰와 연결"""
+        return f'''
+<div style="margin-top:50px;padding:30px;background:linear-gradient(135deg,#f8f9fa,#e9ecef);border-radius:15px;text-align:center;">
+  <h3 style="margin:0 0 15px 0;font-size:20px;color:#333;">💡 Our Promise</h3>
+  <p style="margin:0 0 20px 0;color:#555;line-height:1.8;font-size:15px;">
+    AI 시대, 압도적인 콘텐츠 속에서<br>
+    우리는 <strong>퀄리티 있는 Insight</strong>를 제공합니다.<br>
+    읽고 바로 <strong>실행할 수 있는</strong> 조언,<br>
+    <strong>솔직하고 균형 잡힌</strong> 리뷰,<br>
+    그리고 <strong>신뢰할 수 있는</strong> 정보를 약속합니다.
+  </p>
+  <p style="margin:0;font-size:13px;color:#888;">
+    트렌디한 것과 클래식한 것, 새로운 것과 검증된 것을 함께 다룹니다.
+  </p>
+</div>
+
+<div style="margin-top:20px;text-align:center;font-size:12px;color:#999;">
+  <p style="margin:5px 0;">© {datetime.now().year} Daily Insight | AI-Powered, Human-Curated</p>
+  <p style="margin:5px 0;">정보 제공 목적이며, 전문가 상담을 대체하지 않습니다.</p>
+</div>'''
+
     def build(self) -> Tuple[str, str]:
         try:
             self._generate_conclusion()
@@ -660,6 +809,7 @@ class PostBuilder:
                 self._build_adsense(),
                 self._build_conclusion_section(),
                 self._build_sources(),
+                self._build_footer(),  # ← 추가!
                 f'<footer style="text-align:center;padding:32px;color:#888;font-size:13px;border-top:2px solid #e0e0e0;margin-top:50px;"><p style="margin:6px 0;">AI Generated Content / AI 자동 생성</p><p style="margin:6px 0;">© {datetime.now().year} Auto Post Daily</p></footer>'
             ]
             
