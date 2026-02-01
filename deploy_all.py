@@ -590,7 +590,7 @@ def main():
         logger.info(f"⏱ Duration: {duration:.1f}s")
         
         try:
-            send_notification(final_status, results, key_logs, crawl_details, ai_details, translation_details, topic)
+            send_notifications(final_status, results, key_logs, crawl_details, ai_details, translation_details, topic)
         except Exception as e:
             logger.error(f"Notification failed: {e}")
         
