@@ -9,12 +9,285 @@ import os
 import json
 import random
 import requests
+import hashlib
 from pathlib import Path
 from datetime import datetime
 from typing import Optional
 
 _log_buffer = []
 
+# ============================================================
+# 중복 방지 시스템
+# ============================================================
+
+HISTORY_FILE = Path("/tmp/shorts_history.json")
+
+
+def load_history() -> list:
+    """최근 사용한 제품/주제 기록 로드"""
+    try:
+        if HISTORY_FILE.exists():
+            with open(HISTORY_FILE) as f:
+                data = json.load(f)
+                # 최근 30개만 유지
+                return data.get("history", [])[-30:]
+    except:
+        pass
+    return []
+
+
+def save_history(history: list) -> None:
+    """기록 저장"""
+    try:
+        HISTORY_FILE.parent.mkdir(parents=True, exist_ok=True)
+        with open(HISTORY_FILE, "w") as f:
+            json.dump({"history": history[-30:]}, f)
+    except Exception as e:
+        log(f"[HISTORY] Save error: {e}")
+
+
+def is_duplicate(product_name: str, category: str) -> bool:
+    """최근에 사용한 제품인지 확인"""
+    history = load_history()
+    
+    # 제품명 정규화
+    normalized = product_name.lower().strip()
+    
+    # 최근 7개 항목에서 중복 확인
+    recent = history[-7:]
+    for item in recent:
+        if item.get("product", "").lower() == normalized:
+            log(f"[HISTORY] ⚠️ Duplicate found: {product_name}")
+            return True
+        # 같은 카테고리에서 비슷한 제품
+        if item.get("category") == category:
+            old_product = item.get("product", "").lower()
+            # 50% 이상 단어 겹치면 중복으로 처리
+            old_words = set(old_product.split())
+            new_words = set(normalized.split())
+            if old_words and new_words:
+                overlap = len(old_words & new_words) / max(len(old_words), len(new_words))
+                if overlap > 0.5:
+                    log(f"[HISTORY] ⚠️ Similar found: {product_name} ~ {item.get('product')}")
+                    return True
+    
+    return False
+
+
+def add_to_history(product_name: str, category: str) -> None:
+    """기록에 추가"""
+    history = load_history()
+    history.append({
+        "product": product_name,
+        "category": category,
+        "date": datetime.now().strftime("%Y-%m-%d")
+    })
+    save_history(history)
+    log(f"[HISTORY] ✓ Added: {product_name}")
+
+
+# ============================================================
+# Music 카테고리 동적화
+# ============================================================
+
+def get_spotify_track() -> Optional[dict]:
+    """Spotify에서 인기곡 가져오기"""
+    
+    client_id = os.getenv("SPOTIFY_CLIENT_ID")
+    client_secret = os.getenv("SPOTIFY_CLIENT_SECRET")
+    
+    if not client_id or not client_secret:
+        log("[MUSIC] Spotify credentials not found")
+        return None
+    
+    try:
+        # 토큰 얻기
+        import base64
+        auth = base64.b64encode(f"{client_id}:{client_secret}".encode()).decode()
+        
+        token_r = requests.post(
+            "https://accounts.spotify.com/api/token",
+            headers={"Authorization": f"Basic {auth}"},
+            data={"grant_type": "client_credentials"},
+            timeout=10
+        )
+        
+        if token_r.status_code != 200:
+            log(f"[MUSIC] Spotify token error: {token_r.status_code}")
+            return None
+        
+        token = token_r.json().get("access_token")
+        
+        # 인기 플레이리스트에서 트랙 가져오기
+        # Global Top 50
+        playlist_ids = [
+            "37i9dQZF1DXcBWIGoYBM5M",  # Today's Top Hits
+            "37i9dQZF1DX0XUsuxWHRQd",  # RapCaviar
+            "37i9dQZF1DX4JAvHpjipBk",  # New Music Friday
+            "37i9dQZF1DWXRqgorJj26U",  # Rock Classics
+            "37i9dQZF1DX4sWSpwq3LiO",  # Peaceful Piano
+        ]
+        playlist_id = random.choice(playlist_ids)
+        
+        r = requests.get(
+            f"https://api.spotify.com/v1/playlists/{playlist_id}/tracks",
+            headers={"Authorization": f"Bearer {token}"},
+            params={"limit": 20},
+            timeout=10
+        )
+        
+        if r.status_code == 200:
+            tracks = r.json().get("items", [])
+            if tracks:
+                track = random.choice(tracks).get("track", {})
+                artists = track.get("artists", [])
+                artist_name = artists[0].get("name", "Unknown") if artists else "Unknown"
+                
+                result = {
+                    "title": track.get("name", "Unknown"),
+                    "artist": artist_name,
+                    "genre": "pop",  # Spotify API에서 장르 직접 안 줌
+                    "source": "spotify"
+                }
+                log(f"[MUSIC] Spotify ✓ '{result['title']}' by {result['artist']}")
+                return result
+                
+    except Exception as e:
+        log(f"[MUSIC] Spotify error: {str(e)[:50]}")
+    
+    return None
+
+
+def build_music_story(track: dict) -> dict:
+    """음악 정보로 스토리 동적 생성"""
+    
+    title = track.get("title", "great song")
+    artist = track.get("artist", "")
+    
+    # 랜덤 시나리오
+    scenarios = [
+        {
+            "scene1": f"person putting on headphones, about to listen to '{title}'",
+            "scene2": f"music playing, eyes closed, feeling the beat of '{title}' by {artist}",
+            "scene3": "lost in music, slight head movement, pure audio bliss",
+            "style": "intimate listening moment, headphones focus",
+        },
+        {
+            "scene1": "morning commute, crowded train, reaching for earbuds",
+            "scene2": f"'{title}' playing, world fading away, personal concert",
+            "scene3": "arriving at destination, music made the journey perfect",
+            "style": "urban commute, personal escape",
+        },
+        {
+            "scene1": "workout starting, putting in wireless earbuds",
+            "scene2": f"'{title}' pumping, energy rising, pushing harder",
+            "scene3": "workout complete, music made it easier, victory moment",
+            "style": "fitness energy, motivation",
+        },
+        {
+            "scene1": "late night, can't sleep, reaching for headphones",
+            "scene2": f"'{title}' playing softly, relaxation washing over",
+            "scene3": "peaceful state, music therapy working, calm achieved",
+            "style": "night time calm, relaxation",
+        },
+        {
+            "scene1": "cooking dinner, putting on speaker",
+            "scene2": f"'{title}' filling kitchen, dancing while cooking",
+            "scene3": "perfect dinner, perfect music, life is good",
+            "style": "home vibes, casual joy",
+        },
+    ]
+    
+    scenario = random.choice(scenarios)
+    
+    # 제품 다양화
+    products = [
+        ("Wireless Over-Ear Headphones", "wireless over ear headphones noise cancelling"),
+        ("True Wireless Earbuds", "true wireless earbuds bluetooth"),
+        ("Portable Bluetooth Speaker", "portable bluetooth speaker waterproof"),
+        ("Noise Cancelling Earbuds", "noise cancelling earbuds anc"),
+        ("Studio Monitor Headphones", "studio monitor headphones professional"),
+    ]
+    
+    product_name, search = random.choice(products)
+    
+    return {
+        "act1": scenario["scene1"],
+        "act2": scenario["scene2"],
+        "act3": scenario["scene3"],
+        "emotion": "music, escape, personal moment",
+        "style": scenario["style"],
+        "search": search,
+        "product_name": product_name,
+        "song_title": title,
+        "artist": artist,
+    }
+
+
+def get_music_product() -> dict:
+    """음악 관련 제품 (다양화)"""
+    
+    products = [
+        {
+            "product_name": "Wireless Over-Ear Headphones",
+            "search": "wireless over ear headphones bluetooth noise cancelling",
+            "act1": "person in noisy environment, craving quiet",
+            "act2": "putting on premium headphones, noise cancelling activating",
+            "act3": "pure silence, then music, perfect isolation",
+            "style": "premium audio, peace",
+        },
+        {
+            "product_name": "True Wireless Earbuds",
+            "search": "true wireless earbuds bluetooth anc",
+            "act1": "compact case opening, earbuds ready",
+            "act2": "wireless freedom, no cables, clean look",
+            "act3": "enjoying music anywhere, truly wireless life",
+            "style": "minimal, modern, freedom",
+        },
+        {
+            "product_name": "Portable Bluetooth Speaker",
+            "search": "portable bluetooth speaker waterproof outdoor",
+            "act1": "outdoor gathering, music needed",
+            "act2": "compact speaker producing big sound, everyone impressed",
+            "act3": "party vibes, music bringing people together",
+            "style": "outdoor, social, fun",
+        },
+        {
+            "product_name": "Vinyl Record Player",
+            "search": "vinyl record player turntable bluetooth",
+            "act1": "browsing vinyl collection, choosing album",
+            "act2": "needle dropping, warm analog sound filling room",
+            "act3": "sitting back, appreciating music properly, ritual",
+            "style": "retro, warm, audiophile",
+        },
+        {
+            "product_name": "Smart Speaker",
+            "search": "smart speaker voice assistant alexa google",
+            "act1": "voice command, music starting instantly",
+            "act2": "hands-free control, smart home vibes",
+            "act3": "music throughout the day, seamless integration",
+            "style": "smart home, convenience",
+        },
+        {
+            "product_name": "DAC Headphone Amp",
+            "search": "dac headphone amplifier portable hifi",
+            "act1": "audiophile plugging in DAC to phone",
+            "act2": "immediate sound upgrade, details emerging",
+            "act3": "hearing things never heard before, worth it",
+            "style": "audiophile, upgrade, detail",
+        },
+    ]
+    
+    # 중복 체크
+    history = load_history()
+    recent_products = [h.get("product", "").lower() for h in history[-7:]]
+    
+    available = [p for p in products if p["product_name"].lower() not in recent_products]
+    
+    if not available:
+        available = products  # 다 썼으면 리셋
+    
+    return random.choice(available)
 
 def log(msg: str) -> None:
     print(msg)
@@ -753,6 +1026,55 @@ def load_shared_topic() -> dict:
         product = get_movie_product()
         return {
             "blog_topic": "movie",
+            "product_name": product["product_name"],
+            "shorts_visual": product["style"],
+            "story_override": product,
+        }
+
+    # ============================================================
+    # MUSIC 카테고리 특별 처리
+    # ============================================================
+    if topic.lower() == "music":
+        log("[TOPIC] 🎵 Music category detected!")
+        
+        max_attempts = 5
+        for attempt in range(max_attempts):
+            # 60% 확률로 Spotify 트랙, 40% 확률로 제품
+            if random.random() < 0.6:
+                track = get_spotify_track()
+                if track:
+                    story = build_music_story(track)
+                    
+                    # 중복 체크
+                    if not is_duplicate(story["product_name"], "music"):
+                        add_to_history(story["product_name"], "music")
+                        log(f"[TOPIC] 🎧 Music: {story['product_name']} ({story.get('song_title', '')})")
+                        return {
+                            "blog_topic": "music",
+                            "product_name": story["product_name"],
+                            "shorts_visual": story["style"],
+                            "story_override": story,
+                        }
+            
+            # 제품
+            product = get_music_product()
+            if not is_duplicate(product["product_name"], "music"):
+                add_to_history(product["product_name"], "music")
+                log(f"[TOPIC] 🎧 Music product: {product['product_name']}")
+                return {
+                    "blog_topic": "music",
+                    "product_name": product["product_name"],
+                    "shorts_visual": product["style"],
+                    "story_override": product,
+                }
+            
+            log(f"[TOPIC] Attempt {attempt + 1}: duplicate, retrying...")
+        
+        # 최대 시도 후에도 중복이면 강제 사용
+        product = get_music_product()
+        add_to_history(product["product_name"], "music")
+        return {
+            "blog_topic": "music",
             "product_name": product["product_name"],
             "shorts_visual": product["style"],
             "story_override": product,
