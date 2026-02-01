@@ -452,19 +452,37 @@ def _refine_with_style(text: str) -> str:
     return text
 
 def translate_title(title: str) -> str:
-    """제목 번역 - 광고 카피 스타일"""
-    if not title or not title.strip():
+    """제목 번역"""
+    if not title or len(title.strip()) < 3:
         return title
     
-    # 이미 한글이 많으면 그대로
-    if re.search(r'[가-힣]', title):
-        korean_ratio = len(re.findall(r'[가-힣]', title)) / max(len(title), 1)
-        if korean_ratio > 0.3:
-            return title
+    api_key = os.getenv("OPENAI_API_KEY", "")
+    if not api_key:
+        return title
     
-    # 제목은 OpenAI로 직접 (광고 카피 스타일 필요)
-    result = _translate_openai(title, is_title=True)
-    return result if result else title
+    try:
+        import openai
+        client = openai.OpenAI(api_key=api_key)
+        
+        response = client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[
+                {"role": "system", "content": "영문 제목을 자연스러운 한글로 번역해주세요. 간결하게."},
+                {"role": "user", "content": title}
+            ],
+            temperature=0.3,
+            max_tokens=100,
+        )
+        
+        result = response.choices[0].message.content.strip()
+        if re.search(r'[가-힣]', result):
+            logger.info("OpenAI translation success")
+            return result
+            
+    except Exception as e:
+        logger.warning(f"Title translation failed: {e}")
+    
+    return title
 
 
 def translate_batch(texts: list, max_length: int = 500) -> list:
