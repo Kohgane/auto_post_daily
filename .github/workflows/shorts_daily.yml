@@ -17,7 +17,7 @@ jobs:
 
       # 히스토리 캐시 복원
       - name: Restore history cache
-        uses: actions/cache@11bd71901bbe5b1630ceea73d27597364c9af683
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
         with:
           path: /tmp/shorts_history.json
           key: shorts-history-${{ github.run_number }}
