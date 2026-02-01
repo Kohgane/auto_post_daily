@@ -402,40 +402,202 @@ def get_translation_prompt(text: str, topic: str = "") -> str:
 한글 번역:"""
 
 
-def safe_translate(text: str, max_length: int = 3000, topic: str = "") -> str:
-    """안전한 번역 - 주제별 톤 적용"""
+# 사용된 엔진 기록 (전역)
+_used_engines = []
+
+def get_used_engines() -> list:
+    """사용된 번역 엔진 목록 반환"""
+    return _used_engines.copy()
+
+def safe_translate(text: str, max_length: int = 4000, topic: str = "") -> str:
+    """안전한 번역 - 여러 API 순차 시도"""
+    global _used_engines
+    
     if not text or len(text.strip()) < 10:
         return text
     
-    # 텍스트 길이 제한
     text = text[:max_length]
     
-    # 주제별 프롬프트
+    # 주제별 프롬프트 (OpenAI용)
     prompt = get_translation_prompt(text, topic)
     
-    # OpenAI로 번역
+    # ===== 1. DeepL 시도 (가장 품질 좋음) =====
+    result = _try_deepl(text)
+    if result:
+        _used_engines.append("DeepL")
+        logger.info("DeepL translation success")
+        return result
+    
+    # ===== 2. OpenAI 시도 (창의적 번역) =====
+    result = _try_openai(prompt, topic)
+    if result:
+        _used_engines.append("OpenAI GPT")
+        logger.info("OpenAI translation success")
+        return result
+    
+    # ===== 3. Azure 시도 =====
+    result = _try_azure(text)
+    if result:
+        _used_engines.append("Azure Translator")
+        logger.info("Azure translation success")
+        return result
+    
+    # ===== 4. AWS 시도 =====
+    result = _try_aws(text)
+    if result:
+        _used_engines.append("AWS Translate")
+        logger.info("AWS translation success")
+        return result
+    
+    # ===== 5. 모두 실패 - 원문 반환 =====
+    logger.warning("All translation APIs failed, returning original")
+    return text
+
+
+def _try_deepl(text: str) -> str:
+    """DeepL 번역 시도"""
+    api_key = os.getenv("DEEPL_API_KEY", "")
+    if not api_key:
+        return ""
+    
+    try:
+        # DeepL Free API
+        url = "https://api-free.deepl.com/v2/translate"
+        if ":" in api_key:  # Pro API
+            url = "https://api.deepl.com/v2/translate"
+        
+        resp = requests.post(
+            url,
+            data={
+                "auth_key": api_key,
+                "text": text,
+                "target_lang": "KO",
+            },
+            timeout=30
+        )
+        
+        if resp.status_code == 200:
+            result = resp.json()
+            translated = result.get("translations", [{}])[0].get("text", "")
+            if translated and re.search(r'[가-힣]', translated):
+                return translated
+        else:
+            logger.warning(f"DeepL failed: {resp.status_code}")
+            
+    except Exception as e:
+        logger.warning(f"DeepL error: {e}")
+    
+    return ""
+
+
+def _try_openai(prompt: str, topic: str = "") -> str:
+    """OpenAI 번역 시도"""
+    api_key = os.getenv("OPENAI_API_KEY", "")
+    if not api_key:
+        return ""
+    
     try:
         import openai
-        client = openai.OpenAI()
+        client = openai.OpenAI(api_key=api_key)
+        
+        # 음악/영화는 더 긴 응답, 더 창의적
+        topic_lower = topic.lower() if topic else ""
+        if "music" in topic_lower or "movie" in topic_lower:
+            max_tokens = 3000
+            temperature = 0.8
+        else:
+            max_tokens = 2000
+            temperature = 0.7
         
         response = client.chat.completions.create(
             model="gpt-4o-mini",
             messages=[
-                {"role": "system", "content": "당신은 전문 번역가입니다. 감정과 뉘앙스를 살려 번역합니다."},
+                {
+                    "role": "system",
+                    "content": "당신은 전문 번역가이자 리뷰어입니다. 감정과 뉘앙스를 살려 번역하고, 전문적 지식을 추가합니다."
+                },
                 {"role": "user", "content": prompt}
             ],
-            temperature=0.7,
-            max_tokens=2000,
+            temperature=temperature,
+            max_tokens=max_tokens,
         )
         
         result = response.choices[0].message.content.strip()
-        logger.info("OpenAI translation success")
-        return result
-        
+        if result and re.search(r'[가-힣]', result):
+            return result
+            
     except Exception as e:
-        logger.warning(f"OpenAI translation failed: {e}")
-        return text
+        logger.warning(f"OpenAI error: {e}")
+    
+    return ""
 
+
+def _try_azure(text: str) -> str:
+    """Azure Translator 시도"""
+    api_key = os.getenv("AZURE_TRANSLATOR_KEY", "")
+    region = os.getenv("AZURE_TRANSLATOR_REGION", "koreacentral")
+    
+    if not api_key:
+        return ""
+    
+    try:
+        url = "https://api.cognitive.microsofttranslator.com/translate"
+        params = {
+            "api-version": "3.0",
+            "to": "ko"
+        }
+        headers = {
+            "Ocp-Apim-Subscription-Key": api_key,
+            "Ocp-Apim-Subscription-Region": region,
+            "Content-Type": "application/json"
+        }
+        body = [{"text": text}]
+        
+        resp = requests.post(url, params=params, headers=headers, json=body, timeout=30)
+        
+        if resp.status_code == 200:
+            result = resp.json()
+            translated = result[0].get("translations", [{}])[0].get("text", "")
+            if translated and re.search(r'[가-힣]', translated):
+                return translated
+        else:
+            logger.warning(f"Azure failed: {resp.status_code}")
+            
+    except Exception as e:
+        logger.warning(f"Azure error: {e}")
+    
+    return ""
+
+
+def _try_aws(text: str) -> str:
+    """AWS Translate 시도"""
+    try:
+        import boto3
+        
+        client = boto3.client(
+            'translate',
+            region_name=os.getenv("AWS_REGION", "ap-northeast-2"),
+            aws_access_key_id=os.getenv("AWS_ACCESS_KEY_ID", ""),
+            aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY", ""),
+        )
+        
+        # AWS는 5000바이트 제한
+        text_chunk = text[:4500]
+        
+        response = client.translate_text(
+            Text=text_chunk,
+            SourceLanguageCode="en",
+            TargetLanguageCode="ko"
+        )
+        
+        translated = response.get("TranslatedText", "")
+        if translated and re.search(r'[가-힣]', translated):
+            return translated
+            
+    except Exception as e:
+        logger.warning(f"AWS Translate error: {e}")
+    
+    return ""
 
 def _refine_with_style(text: str) -> str:
     """번역된 텍스트를 블로그 말투로 다듬기"""
