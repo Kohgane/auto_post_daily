@@ -35,10 +35,59 @@ def get_used_engines() -> list:
     return list(set(_used_engines))  # 중복 제거
 
 
-def get_translation_prompt(text: str, topic: str = "") -> str:
-    """주제별 번역 프롬프트 생성"""
+def get_translation_prompt(text: str, topic: str = "", depth_info: Dict = None) -> str:
+    """주제별 + 깊이별 번역 프롬프트 생성"""
     topic_lower = topic.lower() if topic else ""
     
+    # 심층 분석이 필요한 경우
+    if depth_info and depth_info.get("requires_deep_review"):
+        depth_level = depth_info.get("depth_level", "standard")
+        multiplier = depth_info.get("suggested_length_multiplier", 2.0)
+        
+        if depth_level == "academic":
+            return f"""다음 영문을 한글로 번역하되, **학술적 깊이**를 갖춘 분석으로 확장해주세요.
+
+**요구사항:**
+- 원문의 {multiplier}배 이상 분량
+- 전문 용어는 한글(영문) 형태로 표기
+- 주요 주장에 대해 [저자, 연도] 형식으로 가상의 인용 표기
+- 학술적이면서도 일반 독자가 이해할 수 있는 톤
+- 이론적 배경, 방법론, 비판적 분석 포함
+
+**포함해야 할 요소:**
+1. 저자/창작자의 학문적/전문적 배경
+2. 핵심 이론과 개념 설명
+3. 기존 연구/작품과의 비교
+4. 비판적 분석 (강점/약점)
+5. 해당 분야에 미치는 영향
+
+영문:
+{text}
+
+한글 학술 분석:"""
+
+        elif depth_level == "professional":
+            return f"""다음 영문을 한글로 번역하되, **전문가 수준**의 분석으로 확장해주세요.
+
+**요구사항:**
+- 원문의 {multiplier}배 이상 분량
+- 업계 전문 용어 활용
+- 실무 적용 관점 포함
+- 구체적 사례와 데이터 언급
+
+**포함해야 할 요소:**
+1. 실무 적용 가능성
+2. 업계 동향과의 연결
+3. 전문가 관점에서의 평가
+4. 구체적 적용 사례
+5. 개선점 및 보완 사항
+
+영문:
+{text}
+
+한글 전문가 분석:"""
+
+    # 기존 주제별 프롬프트
     if "music" in topic_lower:
         return f"""다음 영문을 한글로 번역해주세요.
 
