@@ -13,6 +13,98 @@ from datetime import datetime
 from urllib.parse import quote_plus
 import feedparser
 
+# ===== 레전드 감독 리스트 =====
+LEGEND_DIRECTORS = [
+    "christopher nolan", "quentin tarantino", "martin scorsese", 
+    "steven spielberg", "david fincher", "denis villeneuve",
+    "ridley scott", "james cameron", "peter jackson", "tim burton",
+    "coen brothers", "wes anderson", "guillermo del toro",
+    "stanley kubrick", "alfred hitchcock", "akira kurosawa",
+    "hayao miyazaki", "bong joon-ho", "park chan-wook",
+    "wong kar-wai", "ang lee", "zhang yimou", "clint eastwood",
+    "francis ford coppola", "woody allen", "paul thomas anderson",
+    "darren aronofsky", "terrence malick", "david lynch",
+    "spike lee", "michael mann", "tony scott", "sam mendes",
+    "alfonso cuaron", "alejandro inarritu", "george miller",
+]
+
+# ===== 클래식 영화 리스트 =====
+CLASSIC_MOVIES = [
+    "godfather", "shawshank", "pulp fiction", "fight club",
+    "inception", "interstellar", "dark knight", "matrix",
+    "forrest gump", "schindler", "goodfellas", "psycho",
+    "citizen kane", "casablanca", "gone with the wind",
+    "2001 space odyssey", "clockwork orange", "shining",
+    "blade runner", "alien", "terminator", "back to the future",
+    "star wars", "lord of the rings", "jurassic park",
+    "titanic", "avatar", "gladiator", "braveheart",
+    "parasite", "oldboy", "spirited away", "princess mononoke",
+]
+
+
+def _is_classic_movie(title: str, director: str, year: str) -> bool:
+    """클래식/레전드 영화인지 확인"""
+    if not title:
+        return False
+    
+    title_lower = title.lower()
+    director_lower = director.lower() if director else ""
+    
+    # 1. 클래식 영화 리스트에 있으면 True
+    if any(classic in title_lower for classic in CLASSIC_MOVIES):
+        return True
+    
+    # 2. 레전드 감독이면 True
+    if any(legend in director_lower for legend in LEGEND_DIRECTORS):
+        return True
+    
+    # 3. 오래된 영화면 True (2000년 이전)
+    if year:
+        try:
+            year_int = int(year[:4])
+            if year_int < 2000:
+                return True
+        except:
+            pass
+    
+    return False
+
+
+def _get_director_context(director: str) -> str:
+    """감독별 추가 컨텍스트"""
+    if not director:
+        return ""
+    
+    director_lower = director.lower()
+    
+    # 유명 감독별 정보
+    director_info = {
+        "christopher nolan": "시간과 현실의 마술사. 'Inception', 'Interstellar', 'Tenet' 등 지적 블록버스터의 대명사. IMAX와 실제 촬영에 대한 집착으로 유명.",
+        "quentin tarantino": "대사와 폭력의 미학. 비선형 서사, 팝 컬처 레퍼런스, 그리고 잊을 수 없는 사운드트랙. 영화광을 위한 영화를 만든다.",
+        "martin scorsese": "미국 영화의 거장. 'Taxi Driver', 'Goodfellas', 'The Departed' 등 범죄 드라마의 교과서를 썼다.",
+        "steven spielberg": "블록버스터의 아버지. 'Jaws', 'E.T.', 'Jurassic Park', 'Schindler's List' - 장르를 가리지 않는 천재.",
+        "david fincher": "어둠 속의 완벽주의자. 'Se7en', 'Fight Club', 'Zodiac' - 불안한 분위기와 치밀한 연출의 대가.",
+        "denis villeneuve": "현대 SF의 새 지평. 'Arrival', 'Blade Runner 2049', 'Dune' - 거대한 스케일과 깊은 사유.",
+        "stanley kubrick": "완벽주의의 대명사. '2001: A Space Odyssey', 'A Clockwork Orange', 'The Shining' - 모든 장르에서 걸작을 남긴 전설.",
+        "alfred hitchcock": "서스펜스의 거장. 'Psycho', 'Vertigo', 'Rear Window' - 스릴러 장르를 정의한 감독.",
+        "akira kurosawa": "일본 영화의 황제. '7인의 사무라이', '라쇼몽' - 서양 영화에도 지대한 영향을 끼친 거장.",
+        "hayao miyazaki": "애니메이션의 신. '센과 치히로', '이웃집 토토로' - 상상력과 따뜻함이 공존하는 세계.",
+        "bong joon-ho": "'기생충'으로 오스카 역사를 쓴 감독. 장르를 넘나드는 사회 비판과 블랙 코미디의 대가.",
+        "park chan-wook": "'올드보이'의 감독. 복수 3부작으로 한국 영화의 위상을 높였다. 미학적 폭력의 거장.",
+        "wong kar-wai": "'화양연화', '중경삼림'. 홍콩 느와르와 로맨스의 시적 표현. 독특한 색감과 슬로모션.",
+        "ridley scott": "'Blade Runner', 'Gladiator', 'Alien'. SF와 역사극 모두에서 비주얼의 극한을 보여준다.",
+        "james cameron": "'Titanic', 'Avatar', 'Terminator'. 기술 혁신과 흥행의 왕. 박스오피스 역사를 다시 쓴 감독.",
+        "francis ford coppola": "'대부' 3부작. 미국 영화 역사상 가장 위대한 시리즈를 만든 거장.",
+        "wes anderson": "'Grand Budapest Hotel', 'Moonrise Kingdom'. 대칭 구도와 파스텔 색감. 독보적인 비주얼 스타일.",
+        "guillermo del toro": "'Pan's Labyrinth', 'The Shape of Water'. 다크 판타지와 괴물에 대한 사랑. 오스카 감독상 수상.",
+    }
+    
+    for known_director, info in director_info.items():
+        if known_director in director_lower:
+            return info
+    
+    return ""
+
 # ===== 클래식/레전드 아티스트 판별 =====
 LEGEND_ARTISTS = [
     "beatles", "queen", "pink floyd", "led zeppelin", "miles davis",
@@ -1116,6 +1208,12 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                     style_idx = i % 3
                     text_parts = []
                     
+                    # ===== 클래식/레전드 영화인지 확인 =====
+                    is_classic = _is_classic_movie(title, director, year)
+                    
+                    # ===== 감독 컨텍스트 =====
+                    director_context = _get_director_context(director) if director else ""
+                    
                     # 인트로
                     intro = f"🎬 {title} ({year})\n\n"
                     if style_idx == 0:
@@ -1154,11 +1252,14 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                         plot_text += f"The narrative structure is impressive. Information is revealed to keep you invested in unraveling the mystery alongside the characters."
                         text_parts.append(plot_text)
                     
-                    # ===== 추가 디테일 섹션들 =====
-                    
-                    # 감독 상세
+                    # ===== 감독 상세 (레전드 정보 포함) =====
                     if director:
                         director_detail = f"\n\n🎬 Director Spotlight: {director}\n\n"
+                        
+                        # 레전드 감독이면 추가 정보
+                        if director_context:
+                            director_detail += f"🏆 **Director Legend Note:**\n{director_context}\n\n"
+                        
                         director_detail += f"{director}'s unique vision permeates every frame of '{title}'. Known for their distinctive style and uncompromising artistic vision, {director} brings a level of craftsmanship that elevates the material.\n\n"
                         director_detail += f"Throughout their career, {director} has developed a signature approach to filmmaking that's immediately recognizable. The visual language, pacing, and thematic concerns all bear their unmistakable stamp.\n\n"
                         director_detail += f"For '{title}', {director} pushed boundaries and took creative risks that paid off beautifully. The result is a film that feels both personally expressive and universally resonant.\n\n"
@@ -1352,21 +1453,19 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                         text_parts.append(f"\n\n🎬 Trailer\n\nWatch: {trailer_url}")
 
                     # ===== 최종 평가 (솔직한 리뷰) =====
-                    # vote_average는 TMDB에서 가져온 평점 (0-10점)
-                    rating = float(details.get("vote_average", 0)) if details else 0
+                    final_rating = float(details.get("vote_average", 0)) if details else 0
                     
                     # 평점이 없으면 랜덤하게 결정
-                    if rating == 0:
+                    if final_rating == 0:
                         import random
-                        rating = random.uniform(5.0, 8.5)
+                        final_rating = random.uniform(5.0, 8.5)
                     
-                    if rating >= 8.0:
-                        # 8점 이상: 강력 추천
+                    if final_rating >= 8.0:
                         verdict = f"""
 
 ## 🎯 Final Verdict: Highly Recommended ⭐⭐⭐⭐⭐
 
-'{title}' is a genuinely impressive film that delivers on multiple fronts. {director}'s direction shows confidence and vision throughout.
+'{title}' is a genuinely impressive film that delivers on multiple fronts. {director + "'s direction shows confidence and vision throughout." if director else "The direction shows confidence and vision throughout."}
 
 **What Works Brilliantly:**
 - Direction that knows exactly what it wants to achieve
@@ -1380,10 +1479,9 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
 
 This is essential viewing. One of those films that reminds you why cinema matters.
 
-**Score: {rating:.1f}/10**
+**Score: {final_rating:.1f}/10**
 """
-                    elif rating >= 6.5:
-                        # 6.5-8점: 괜찮음, 추천
+                    elif final_rating >= 6.5:
                         verdict = f"""
 
 ## 🎯 Final Verdict: Worth Watching ⭐⭐⭐⭐
@@ -1404,10 +1502,9 @@ This is essential viewing. One of those films that reminds you why cinema matter
 
 Recommended if you enjoy {genres.split(',')[0].strip() if genres else 'this genre'}. Not essential, but a good way to spend two hours.
 
-**Score: {rating:.1f}/10**
+**Score: {final_rating:.1f}/10**
 """
-                    elif rating >= 5.0:
-                        # 5-6.5점: 보통, 팬만 추천
+                    elif final_rating >= 5.0:
                         verdict = f"""
 
 ## 🎯 Final Verdict: Mixed Results ⭐⭐⭐
@@ -1428,10 +1525,9 @@ Recommended if you enjoy {genres.split(',')[0].strip() if genres else 'this genr
 
 For dedicated fans of {director if director else 'this style'} or completists only. Casual viewers can skip without regret.
 
-**Score: {rating:.1f}/10**
+**Score: {final_rating:.1f}/10**
 """
                     else:
-                        # 5점 미만: 비추천
                         verdict = f"""
 
 ## 🎯 Final Verdict: Disappointing ⭐⭐
@@ -1451,7 +1547,7 @@ For dedicated fans of {director if director else 'this style'} or completists on
 
 Hard to recommend to anyone but the most curious. There are better uses of your time.
 
-**Score: {rating:.1f}/10**
+**Score: {final_rating:.1f}/10**
 """
                     
                     text_parts.append(verdict)
@@ -1467,7 +1563,7 @@ Hard to recommend to anyone but the most curious. There are better uses of your 
                         "url": details.get("tmdb_url", "") or f"https://www.themoviedb.org/movie/{movie.get('id')}",
                         "title": f"{title} ({year})" if year else title,
                         "text": full_text,
-                        "description": f"🎬 {title} ({year}) | {genres} | ⭐ {rating}/10",
+                        "description": f"🎬 {title} ({year}) | {genres} | ⭐ {final_rating}/10",
                         "images": images,
                         "og_image": images[0] if images else "",
                         "domain": "themoviedb.org",
@@ -1478,7 +1574,8 @@ Hard to recommend to anyone but the most curious. There are better uses of your 
                         "cast": cast,
                         "year": year,
                         "genres": genres,
-                        "rating": rating,
+                        "rating": final_rating,
+                        "category": "classic" if is_classic else "trending",  # ← 추가됨!
                     }
                     article_data["goods_keywords"] = generate_search_keywords(article_data, topic)
                     articles.append(article_data)
