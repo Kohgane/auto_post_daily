@@ -79,7 +79,7 @@ def get_nyt_bestseller() -> Optional[dict]:
 
 
 def get_open_library_book() -> Optional[dict]:
-    """Open Library에서 인기 책 가져오기 (API 키 불필요)"""
+    """Open Library에서 인기 책 가져오기 - 필터링 강화"""
     
     subjects = [
         "bestseller", "classic_literature", "fantasy", 
@@ -93,16 +93,34 @@ def get_open_library_book() -> Optional[dict]:
         
         r = requests.get(
             f"https://openlibrary.org/subjects/{subject}.json",
-            params={"limit": 20},
+            params={"limit": 50},  # 더 많이 가져와서 필터링
             timeout=15
         )
         
         if r.status_code == 200:
             works = r.json().get("works", [])
-            if works:
-                book = random.choice(works)
+            
+            # 필터링: 제목 길이, 저자 있는지
+            valid_books = []
+            for book in works:
+                title = book.get("title", "")
                 authors = book.get("authors", [])
-                author_name = authors[0].get("name", "Unknown") if authors else "Unknown"
+                
+                # 필터 조건
+                if len(title) < 5:  # 제목 너무 짧음
+                    continue
+                if title.upper() == title:  # 전부 대문자
+                    continue
+                if not authors:  # 저자 없음
+                    continue
+                if any(x in title.lower() for x in ["volume", "issue", "part"]):  # 시리즈물 제외
+                    continue
+                
+                valid_books.append(book)
+            
+            if valid_books:
+                book = random.choice(valid_books[:20])
+                author_name = book.get("authors", [{}])[0].get("name", "Unknown")
                 
                 result = {
                     "title": book.get("title", "Unknown"),
@@ -138,12 +156,18 @@ def get_trending_book() -> Optional[dict]:
 
 
 def build_book_story(book: dict) -> dict:
-    """책 정보로 스토리 템플릿 동적 생성"""
+    """책 정보로 스토리 템플릿 동적 생성 - 개선"""
     
     title = book.get("title", "mysterious book")
     author = book.get("author", "")
     genre = book.get("genre", "fiction").lower()
+    source = book.get("source", "")
     
+    # 제목이 너무 짧거나 이상하면 스킵
+    if len(title) < 3 or title.upper() == title:  # 전부 대문자면 의심
+        log(f"[BOOK] Skipping weird title: {title}")
+        return None
+        
     # 장르별 분위기 매핑
     genre_moods = {
         "fiction": {
@@ -241,8 +265,9 @@ def build_book_story(book: dict) -> dict:
         "act3": mood_data["scene3"],
         "emotion": mood_data["mood"],
         "style": mood_data["style"],
-        "search": f"{title} {author} book".strip(),
-        "product_name": display_title,
+        # 검색어에 책 제목 + 저자 포함!
+        "search": f'"{title}" {author} book hardcover'.strip(),
+        "product_name": f"{title}" + (f" by {author}" if author and len(author) < 20 else ""),
     }
 
 
