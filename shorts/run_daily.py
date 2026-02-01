@@ -299,13 +299,22 @@ def save_video_direct(data: bytes, path: str, svc: str) -> bool:
         return False
 
 
-def get_story_template(topic: str) -> dict:
+def get_story_template(topic: str, override: dict = None) -> dict:
+    """스토리 템플릿 가져오기 (오버라이드 지원)"""
+    
+    # 오버라이드 있으면 그거 사용 (book API에서 동적 생성된 경우)
+    if override:
+        return override
+    
+    # 기존 로직
     tk = topic.lower().replace(" ", "-").replace("_", "-")
     if tk in STORY_TEMPLATES:
         return STORY_TEMPLATES[tk]
+    
     for key in STORY_TEMPLATES:
         if key in tk or tk in key:
             return STORY_TEMPLATES[key]
+    
     return STORY_TEMPLATES["default"]
 
 
@@ -1063,7 +1072,9 @@ def main():
         name = product['product_name']
 
         log("\n[2] Video (3-Act Story)...")
-        story = get_story_template(product["blog_topic"])
+        # story_override가 있으면 사용 (book 카테고리 동적 생성)
+        story_override = product.get("story_override")
+        story = get_story_template(product["blog_topic"], story_override)
         log(f"[PROMPT] Style: {story['style']}, Mood: {story['emotion']}")
         
         generator = VideoGenerator()
