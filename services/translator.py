@@ -3,6 +3,8 @@ import os
 import re
 import logging
 import random
+import requests  # ← 이거 추가!
+
 
 logger = logging.getLogger(__name__)
 
