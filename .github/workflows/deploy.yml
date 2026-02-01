@@ -67,6 +67,13 @@ jobs:
           echo "category=$FINAL_CAT" >> $GITHUB_OUTPUT
           echo "✅ Final CATEGORY = $FINAL_CAT"
 
+      # 카테고리 파일로 저장 (artifact용)
+      - name: Save category file
+        run: |
+          mkdir -p artifacts
+          echo "${{ steps.category.outputs.category }}" > artifacts/category.txt
+          cat artifacts/category.txt
+
       - name: Debug Secrets
         env:
           WP_SITE_URL: ${{ secrets.WP_SITE_URL }}
@@ -188,27 +195,60 @@ jobs:
           path: out/*.html
           if-no-files-found: ignore
 
+      - name: Upload category artifact
+        if: success()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: category-data
+          path: artifacts/category.txt
+          retention-days: 1
+
   # 블로그 성공 후 Shorts 자동 실행
   trigger-shorts:
     needs: deploy
     if: success()
     runs-on: ubuntu-latest
     steps:
-      - name: Debug category
+      - name: Download category
+        uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16
+        with:
+          name: category-data
+          path: artifacts
+      
+      - name: Read category
+        id: read-cat
         run: |
-          echo "📋 Category from deploy job: '${{ needs.deploy.outputs.category }}'"
+          CATEGORY=$(cat artifacts/category.txt)
+          echo "category=$CATEGORY" >> $GITHUB_OUTPUT
+          echo "📋 Category from file: $CATEGORY"
       
       - name: Trigger Shorts workflow
         uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         with:
           github-token: ${{ secrets.PAT_TOKEN }}
           script: |
-            const category = '${{ needs.deploy.outputs.category }}';
+            const category = '${{ steps.read-cat.outputs.category }}';
             console.log(`📋 Category value: "${category}"`);
-            console.log(`📋 Category length: ${category.length}`);
             
             if (!category || category.trim() === '') {
               console.log('⚠️ Category is empty! Not triggering Shorts.');
+              
+              // 텔레그램 알림
+              const token = process.env.TELEGRAM_BOT_TOKEN;
+              const chatId = process.env.TELEGRAM_CHAT_ID;
+              if (token && chatId) {
+                await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    chat_id: chatId,
+                    text: '❌ [Shorts Trigger] Category가 비어있어서 Shorts 실행 안 됨!'
+                  })
+                });
+              }
               return;
             }
             
@@ -227,4 +267,18 @@ jobs:
               console.log('✅ Shorts workflow triggered successfully!');
             } catch (error) {
               console.log(`❌ Failed to trigger: ${error.message}`);
+              
+              // 텔레그램 알림
+              const token = process.env.TELEGRAM_BOT_TOKEN;
+              const chatId = process.env.TELEGRAM_CHAT_ID;
+              if (token && chatId) {
+                await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    chat_id: chatId,
+                    text: `❌ [Shorts Trigger] 실패: ${error.message}`
+                  })
+                });
+              }
             }
