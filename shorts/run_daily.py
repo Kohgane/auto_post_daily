@@ -43,95 +43,96 @@ class Config:
 
 
 STORY_TEMPLATES = {
+    "movie": {
+        "act1": "Person coming home tired after work, dropping keys, kicking off shoes in dark hallway",
+        "act2": "Flopping onto couch, grabbing remote, TV casting warm glow on relaxed face, blanket nearby",
+        "act3": "Completely absorbed in movie, occasional laugh or reaction, cozy evening unfolding naturally",
+        "emotion": "comfort, unwinding",
+        "style": "intimate evening, warm TV glow, lived-in apartment",
+        "search": "4k streaming device smart tv stick hdr"
+    },
+    "fashion": {
+        "act1": "Person getting ready in messy bedroom, clothes on bed, morning rush energy",
+        "act2": "Grabbing bag from chair while checking phone, multitasking morning routine",
+        "act3": "Walking out door confidently, bag swinging naturally, heading into the day",
+        "emotion": "everyday confidence",
+        "style": "morning light, lived-in bedroom, candid getting ready",
+        "search": "leather crossbody bag genuine leather shoulder bag"
+    },
     "k-beauty": {
-        "act1": "Beautiful woman looking in bathroom mirror, morning sunlight on her face, touching her cheek gently, skincare bottles visible on counter",
-        "act2": "Close-up of elegant hands holding glass serum bottle, golden liquid visible inside, soft bathroom lighting",
-        "act3": "Same woman smiling at mirror, glowing dewy skin, golden hour light, radiant and confident expression",
-        "emotion": "transformation, glow-up",
-        "style": "soft dreamy lighting, beauty commercial aesthetic",
+        "act1": "Person in bathroom, messy bun, tired morning face, reaching for skincare",
+        "act2": "Applying product absentmindedly while scrolling phone, routine autopilot",
+        "act3": "Checking face in mirror briefly, satisfied nod, moving on with day",
+        "emotion": "effortless routine",
+        "style": "bathroom morning light, casual self-care, not a ritual",
         "search": "korean skincare serum hyaluronic acid vitamin c"
     },
     "music": {
-        "act1": "Young person in busy city crowd, slightly overwhelmed expression, noise and chaos around them",
-        "act2": "Same person now wearing premium headphones, eyes closed, peaceful expression, world blurred around them",
-        "act3": "Walking through same crowd but now smiling, lost in music, headphones visible, personal bubble of calm",
-        "emotion": "escape, personal sanctuary",
-        "style": "urban cinematic, contrast between chaos and peace",
+        "act1": "Person on crowded train, tired expression, noise and strangers everywhere",
+        "act2": "Putting on headphones, eyes closing, slight relief washing over face",
+        "act3": "Lost in music, subtle head movement, private moment in public space",
+        "emotion": "personal escape",
+        "style": "commute reality, public solitude, stolen peaceful moment",
         "search": "wireless noise cancelling headphones bluetooth over ear"
     },
-    "movie": {
-        "act1": "Person entering dark apartment after long day, rain visible through window, tired but seeking comfort",
-        "act2": "Living room transforming with warm TV glow, person settling into couch with blanket, cozy atmosphere building",
-        "act3": "Face lit by colorful screen glow, genuine smile while watching, popcorn nearby, perfect movie night achieved",
-        "emotion": "cozy escape, comfort",
-        "style": "warm interior lighting, rain ambiance, screen glow aesthetic",
-        "search": "4k streaming device smart tv stick hdr"
-    },
     "coffee": {
-        "act1": "Early morning kitchen, soft dawn light through window, person reaching for coffee equipment, peaceful anticipation",
-        "act2": "Artistic pour-over process, steam rising beautifully, hot water creating spiral patterns, meditative brewing moment",
-        "act3": "Holding warm cup near face, steam rising, first sip expression of pure satisfaction, golden morning light",
-        "emotion": "morning ritual, awakening",
-        "style": "warm golden tones, steam photography, kitchen aesthetic",
+        "act1": "Groggy person shuffling to kitchen, half asleep, reaching for coffee setup",
+        "act2": "Pouring water on autopilot, steam rising, waiting impatiently",
+        "act3": "First sip leaning against counter, eyes closing briefly, life returning",
+        "emotion": "morning necessity",
+        "style": "early light, sleepy kitchen, essential ritual",
         "search": "pour over coffee maker dripper gooseneck kettle"
     },
     "k-cafe": {
-        "act1": "Weekend morning, person in cozy clothes, setting up artisan coffee station, unhurried peaceful mood",
-        "act2": "Detailed brewing process, hand grinding beans, careful pour-over technique, craft appreciation visible",
-        "act3": "Enjoying coffee on sunny balcony, city view background, genuine contentment, slow living moment captured",
-        "emotion": "slow living, craft appreciation",
-        "style": "lifestyle aesthetic, warm weekend morning vibes",
+        "act1": "Person at home on lazy weekend, deciding to make good coffee for once",
+        "act2": "Setting up pour-over, watching drip patiently, enjoying the process",
+        "act3": "Sipping by window, staring outside thoughtfully, slow moment",
+        "emotion": "weekend slowness",
+        "style": "lazy afternoon, home comfort, simple pleasure",
         "search": "artisan coffee dripper hand drip pour over set"
     },
     "fitness": {
-        "act1": "Person looking at themselves in gym mirror, determination in eyes, fitness tracker visible on wrist",
-        "act2": "Mid-workout moment, sweat glistening, checking heart rate on tracker, focused and driven expression",
-        "act3": "Post-workout pride, checking achievements on tracker screen, satisfied smile, transformation journey visible",
-        "emotion": "determination, achievement",
-        "style": "gym lighting, motivational energy, fitness aesthetic",
+        "act1": "Person checking fitness tracker while walking, glancing at step count",
+        "act2": "Quick workout at home, checking heart rate mid-exercise, real sweat",
+        "act3": "Post-workout stretch, satisfied glance at tracker stats, small win",
+        "emotion": "personal progress",
+        "style": "home workout, real effort, private achievement",
         "search": "fitness tracker smart band heart rate monitor waterproof"
     },
     "health": {
-        "act1": "Person waking up naturally, morning light streaming in, stretching peacefully in bed, wellness vibes",
-        "act2": "Checking sleep score on fitness band, pleased expression, feeling well-rested and refreshed",
-        "act3": "Starting day with energy, walking outdoors in nature, tracker on wrist, healthy lifestyle embodied",
-        "emotion": "wellness journey, balance",
-        "style": "natural lighting, peaceful mornings, outdoor freshness",
+        "act1": "Person waking up, checking sleep score on band, slight groan or smile",
+        "act2": "Morning stretch in bed, looking at tracker data, planning the day",
+        "act3": "Getting up with purpose, tracker on wrist, starting healthy day",
+        "emotion": "mindful morning",
+        "style": "bedroom morning, health awareness, gentle start",
         "search": "health fitness tracker sleep monitor step counter"
     },
     "travel": {
-        "act1": "Person looking at departure board in airport, excitement and anticipation in eyes, adventure calling",
-        "act2": "Walking through terminal with sleek carry-on luggage, confident stride, world traveler energy",
-        "act3": "Arriving at stunning destination, luggage beside them, arms open to new experience, dream realized",
-        "emotion": "wanderlust, freedom",
-        "style": "travel cinematography, golden hour destinations, adventure aesthetic",
+        "act1": "Person packing last items into carry-on, passport check, travel anticipation",
+        "act2": "Walking through airport, luggage rolling, scanning for gate",
+        "act3": "Settling into seat, luggage stored, looking out window, adventure beginning",
+        "emotion": "travel excitement",
+        "style": "airport energy, journey start, anticipation",
         "search": "carry on luggage spinner suitcase lightweight"
     },
     "book": {
-        "act1": "Person curled up in cozy reading nook, soft lamp light, about to open a beautiful hardcover book",
-        "act2": "Deep in reading, emotional expression, completely absorbed in the story, cup of tea nearby",
-        "act3": "Finishing chapter, closing book with satisfaction, peaceful smile, imagination fulfilled",
-        "emotion": "escape, imagination",
-        "style": "cozy interior, warm lamp lighting, literary aesthetic",
+        "act1": "Person picking up book from nightstand, settling into reading position",
+        "act2": "Deep in reading, page turning, occasional expression change",
+        "act3": "Reluctantly putting book down, sleepy but satisfied, good read",
+        "emotion": "reading escape",
+        "style": "cozy reading spot, lamp light, book lover moment",
         "search": "bestseller novel hardcover fiction book"
     },
-    "fashion": {
-        "act1": "Stylish person checking outfit in full-length mirror, considering the final touch needed",
-        "act2": "Adding beautiful leather bag to complete the look, adjusting strap, style transformation happening",
-        "act3": "Confident walk out the door, bag catching the light perfectly, ready to own the day, street style moment",
-        "emotion": "confidence, self-expression",
-        "style": "fashion editorial, golden hour street style, urban chic",
-        "search": "leather crossbody bag genuine leather shoulder bag"
-    },
     "default": {
-        "act1": "Person discovering something new, curiosity and interest visible in expression",
-        "act2": "Trying out the product, pleasant surprise reaction, genuine engagement",
-        "act3": "Satisfied with the discovery, natural smile, problem solved moment",
-        "emotion": "discovery, satisfaction",
-        "style": "lifestyle commercial, natural lighting, authentic moment",
+        "act1": "Person in everyday setting, going about normal routine",
+        "act2": "Using product naturally as part of activity, not focusing on it",
+        "act3": "Continuing with day, product integrated into life seamlessly",
+        "emotion": "everyday life",
+        "style": "candid, natural, documentary feel",
         "search": ""
     }
 }
+
 _log_buffer = []
 _telegram_sent = False
 
@@ -309,39 +310,37 @@ def get_story_template(topic: str) -> dict:
 
 
 def build_act_prompt(act_desc: str, act_focus: str, name: str, visual: str, style: str) -> str:
-    """성공률 높은 프롬프트 - AI 강점 활용"""
+    """자연스러운 일상 - 제품은 배경처럼"""
     
-    prompt = f"""Cinematic product commercial, premium quality:
+    prompt = f"""Candid lifestyle moment, documentary style, NOT an advertisement:
 
 SCENE: {act_desc}
 
-FILMING TECHNIQUE:
-- Slow cinematic camera movement (dolly or gentle pan)
-- Subject centered in frame throughout
-- Product "{name}" prominently featured
-- Professional shallow depth of field
-- Golden hour warm lighting
+NATURAL BEHAVIOR:
+- Person doing everyday activity, NOT posing for camera
+- Product "{name}" happens to be in the scene naturally
+- No one is "showing off" the product
+- Feels like secretly filmed real life moment
+- Casual, relaxed body language
 
-SUCCESS TIPS:
-- Focus on EMOTIONS and ATMOSPHERE over complex actions
-- Show product BEING HELD or IN USE, not floating
-- Keep hands in natural resting positions when possible
-- One clear focal point per shot
-- Smooth slow-motion feel
+CINEMATOGRAPHY:
+- Handheld slight movement for authenticity
+- Natural available lighting
+- Shallow depth of field
+- Voyeuristic fly-on-the-wall perspective
+- Muted warm color grading
 
-QUALITY STANDARDS:
-- Photorealistic skin and textures
-- Consistent lighting direction
-- Natural human proportions
-- Clean product visibility
+MOOD: {style}
+Intimate, personal, authentic moment captured.
 
-Style: {style}
+AVOID:
+- Looking at camera
+- Holding product up to show it
+- Unnatural poses or fake smiles
+- Product placement that feels forced
+- Commercial or advertisement aesthetic
 
-ABSOLUTE RULES:
-- NO text, subtitles, watermarks anywhere
-- NO morphing or distortion
-- NO objects appearing/disappearing
-- NO unnatural hand positions"""
+This should feel like a scene from a indie film, not a commercial."""
     
     return prompt[:500]
 
