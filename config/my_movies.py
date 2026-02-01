@@ -226,9 +226,117 @@ class MovieManager:
         movies = self.movies.copy()
         random.shuffle(movies)
         return movies[:min(count, len(movies))]
+
+    def get_movie_with_details(movie_id: int) -> dict:
+        """영화 상세 정보 + 비하인드 스토리"""
+        api_key = os.getenv("TMDB_API_KEY", "")
+        if not api_key or not movie_id:
+            return {}
     
-    def get_movie_with_details(self, movie_id: int) -> Optional[Dict]:
-        return self.client.get_movie_details(movie_id)
+        try:
+            # 기본 정보
+            url = f"https://api.themoviedb.org/3/movie/{movie_id}"
+            params = {"api_key": api_key, "language": "en-US"}
+            resp = requests.get(url, params=params, timeout=15)
+        
+            if resp.status_code != 200:
+                return {}
+        
+            data = resp.json()
+        
+            # 크레딧 (감독, 배우)
+            credits_url = f"https://api.themoviedb.org/3/movie/{movie_id}/credits"
+            credits_resp = requests.get(credits_url, params={"api_key": api_key}, timeout=15)
+            credits = credits_resp.json() if credits_resp.status_code == 200 else {}
+        
+            director = ""
+            for crew in credits.get("crew", []):
+                if crew.get("job") == "Director":
+                    director = crew.get("name", "")
+                    break
+        
+            cast = [c.get("name", "") for c in credits.get("cast", [])[:5]]
+        
+            # ===== 비하인드 스토리 크롤링 =====
+            behind_the_scenes = ""
+            trivia = []
+        
+            # TMDB에서 제작 비화 가져오기 (keywords, release dates 등 활용)
+            try:
+                # 1. 영화 관련 뉴스/리뷰 (reviews)
+                reviews_url = f"https://api.themoviedb.org/3/movie/{movie_id}/reviews"
+                reviews_resp = requests.get(reviews_url, params={"api_key": api_key}, timeout=10)
+                if reviews_resp.status_code == 200:
+                    reviews = reviews_resp.json().get("results", [])[:2]
+                    for r in reviews:
+                        content = r.get("content", "")[:300]
+                        if content:
+                            trivia.append(f"Review: {content}...")
+            
+                # 2. 제작 정보 추출
+                production = data.get("production_companies", [])
+                production_names = [p.get("name", "") for p in production[:3]]
+            
+                budget = data.get("budget", 0)
+                revenue = data.get("revenue", 0)
+                runtime = data.get("runtime", 0)
+            
+                # 비하인드 스토리 구성
+                behind_parts = []
+            
+                if production_names:
+                    behind_parts.append(f"This film was produced by {', '.join(production_names)}.")
+            
+                if budget and budget > 0:
+                    behind_parts.append(f"The production budget was ${budget:,}.")
+                    if revenue and revenue > 0:
+                        profit = revenue - budget
+                        if profit > 0:
+                            behind_parts.append(f"It earned ${revenue:,} worldwide, making a profit of ${profit:,}.")
+                        else:
+                            behind_parts.append(f"It earned ${revenue:,} worldwide.")
+            
+                if runtime:
+                    behind_parts.append(f"The final cut runs {runtime} minutes.")
+            
+                # 태그라인
+                tagline = data.get("tagline", "")
+                if tagline:
+                    behind_parts.append(f'The film\'s tagline: "{tagline}"')
+            
+                behind_the_scenes = " ".join(behind_parts)
+             
+            except Exception as e:
+                logger.debug(f"Behind the scenes fetch failed: {e}")
+        
+            return {
+                "id": movie_id,
+                "title": data.get("title", ""),
+                "title_original": data.get("original_title", ""),
+                "year": data.get("release_date", "")[:4],
+                "overview": data.get("overview", ""),
+                "tagline": data.get("tagline", ""),
+                "director": director,
+                "cast": cast,
+                "cast_str": ", ".join(cast),
+                "genres": [g.get("name", "") for g in data.get("genres", [])],
+                "genres_str": ", ".join([g.get("name", "") for g in data.get("genres", [])]),
+                "rating": data.get("vote_average", 0),
+                "vote_count": data.get("vote_count", 0),
+                "runtime": runtime,
+                "runtime_str": f"{runtime}분" if runtime else "",
+                "budget": budget,
+                "revenue": revenue,
+                "poster": f"https://image.tmdb.org/t/p/w500{data.get('poster_path', '')}" if data.get("poster_path") else "",
+                "backdrop": f"https://image.tmdb.org/t/p/original{data.get('backdrop_path', '')}" if data.get("backdrop_path") else "",
+                "tmdb_url": f"https://www.themoviedb.org/movie/{movie_id}",
+                "behind_the_scenes": behind_the_scenes,  # 추가!
+                "trivia": trivia,  # 추가!
+            }
+        
+        except Exception as e:
+            logger.error(f"get_movie_with_details failed: {e}")
+            return {}
     
     def get_all_movies(self) -> List[Dict]:
         return self.movies.copy()
