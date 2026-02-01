@@ -357,17 +357,17 @@ class PostBuilder:
                 "content_trending": "스타트업 제품은 비전과 현재 상태를 구분해서 봐야 한다.",
                 "action": "얼리어답터 리뷰 최소 3개 확인. 6개월 기다렸다 구매해도 늦지 않다.",
             },
-            "movie": {
-                "title": "💡 Insight: 영화 감상의 깊이",
-                "content_classic": "명작이 수십 년간 사랑받는 이유는 보편적 진실을 담고 있기 때문이다.",
-                "content_trending": "새 영화의 혁신이 진짜인지, 기존 것의 리메이크인지 구별하자.",
-                "action": "영화 보기 전 감독의 전작 1편 먼저 보기. 보고 난 후 다른 사람과 토론하기.",
-            },
             "music": {
-                "title": "💡 Insight: 음악의 가치",
-                "content_classic": "레전드 아티스트의 음악이 시대를 초월하는 이유가 있다.",
-                "content_trending": "차트 순위보다 내 취향에 맞는지가 중요하다.",
-                "action": "새 앨범 전체를 처음부터 끝까지 들어보기. 가사를 읽으며 다시 듣기.",
+                "title": "💡 Insight: 이 음악이 특별한 이유",
+                "content_classic": "레전드는 이유가 있다. 수십 년이 지나도 여전히 심장을 울리는 이 곡, 단순히 '좋다'를 넘어서 음악사에 한 획을 그은 작품이다. 프로덕션, 가사, 멜로디 모든 요소가 완벽에 가깝다.",
+                "content_trending": "지금 핫한 이유가 있다. 하지만 1년 후에도 듣고 있을까? 트렌드를 넘어 클래식이 될 잠재력이 있는지 귀 기울여 들어보자.",
+                "action": "헤드폰으로 다시 듣기. 가사 읽으며 듣기. 앨범 전체를 순서대로 듣기. 이 아티스트의 다른 앨범도 탐색.",
+            },
+            "movie": {
+                "title": "💡 Insight: 이 영화가 남긴 것",
+                "content_classic": "명작은 시간이 증명한다. 이 영화가 수십 년간 회자되는 이유는 단순한 재미를 넘어서 인간에 대한 깊은 통찰이 있기 때문이다. 미장센, 연기, 각본 모든 것이 조화를 이룬다.",
+                "content_trending": "화제작이지만, 10년 후에도 이야기될까? 당장의 흥행과 오래 남는 가치는 다르다. 어떤 장면이, 어떤 대사가 ���음에 남았는지 생각해보자.",
+                "action": "감독의 전작 1편 보기. 원작이 있다면 읽어보기. 다른 사람과 영화에 대해 대화하기. 일주일 후 다시 생각나는 장면 적어보기.",
             },
             "health": {
                 "title": "💡 Insight: 건강 정보 검증법",
@@ -471,6 +471,59 @@ class PostBuilder:
   </div>
 </div>'''
 
+    
+
+    def _get_music_movie_context(self, article: dict) -> str:
+        """음악/영화 추가 컨텍스트 생성"""
+        topic_lower = self.topic.lower()
+        title = article.get("title", "")
+        artist = article.get("artist", "")
+        year = article.get("year", "")
+        
+        if "music" in topic_lower:
+            return f"""
+[Additional Context for Translation - 번역 시 참고할 추가 정보]
+
+**전문적 요소 포함 요청:**
+- 음향/프로덕션: 녹음 방식, 악기 편성, 믹싱/마스터링 특징
+- 앨범아트: 커버 디자인의 의미나 아티스트
+- 뒷이야기: 제작 비화, 영감의 원천, 당시 아티스트 상황
+- 음악적 맥락: 장르적 위치, 영향을 준/받은 아티스트
+- 역사적 의미: 발매 당시 반응, 후대에 미친 영향
+
+**감정적 표현 예시:**
+- "이 곡의 인트로가 시작되는 순간, 시간이 멈춘다"
+- "프로듀서의 디테일이 미쳤다, 헤드폰으로 들으면 새로운 소리가 계속 들린다"
+- "이런 곡이 어떻게 탄생했는지 알면 더 소름 돋는다"
+
+Artist: {artist}
+Title: {title}
+Year: {year}
+"""
+        
+        elif "movie" in topic_lower:
+            return f"""
+[Additional Context for Translation - 번역 시 참고할 추가 정보]
+
+**전문적 요소 포함 요청:**
+- 미장센: 촬영 구도, 색감, 조명의 의미
+- 사운드: OST, 음향 효과, 사운드 디자인
+- 연출: 감독의 스타일, 이전 작품과의 연결
+- 연기: 배우들의 디테일, 캐스팅 비화
+- 편집: 컷의 리듬, 시간 구성
+- 뒷이야기: 제작 비화, 촬영 중 에피소드, 원작과의 차이
+
+**감정적 표현 예시:**
+- "이 장면에서 숨이 멎었다, 감독이 미쳤다"
+- "배우의 눈빛 하나로 모든 게 설명된다"
+- "엔딩 크레딧이 올라가는데 자리에서 일어날 수가 없었다"
+
+Title: {title}
+Year: {year}
+"""
+        
+        return ""
+
     def _build_article_sections(self) -> str:
         """기사 섹션들 빌드 - Insight 포함"""
         if not self.articles:
@@ -509,14 +562,25 @@ class PostBuilder:
             if not para_html_en:
                 para_html_en = f'<p style="font-size:15px;line-height:1.9;color:#333;">{text_en[:500]}</p>'
             
-            # 한글 번역
+            # 한글 번역 - 주제 전달 + 양 확장
             full_text = " ".join(paragraphs)
             text_ko = ""
             
             if TRANSLATOR_AVAILABLE and full_text and len(full_text) > 50:
                 try:
                     logger.info(f"Translating article {i+1}, length: {len(full_text)}")
-                    text_ko = safe_translate(full_text[:3000])
+                    
+                    # 음악/영화는 더 많은 컨텍스트 제공
+                    topic_lower = self.topic.lower()
+                    if "music" in topic_lower or "movie" in topic_lower:
+                        # 추가 정보 포함
+                        extra_context = self._get_music_movie_context(art)
+                        translate_text = full_text + "\n\n" + extra_context
+                    else:
+                        translate_text = full_text
+                    
+                    text_ko = safe_translate(translate_text[:4000], topic=self.topic)
+                    
                     if text_ko and re.search(r'[가-힣]', text_ko):
                         logger.info(f"Translation success: {len(text_ko)} chars")
                     else:
