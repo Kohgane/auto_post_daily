@@ -268,15 +268,20 @@ class PostBuilder:
         
 
     def _build_hero_section(self) -> str:
-        """히어로 섹션 - 블로거 썸네일 클릭"""
+        """히어로 섹션 - 블로거 썸네일 클릭 가능"""
         img = self._get_article_image(0, 0)
         topic_name = self.topic.replace("-", " ").title()
         topic_ko = self._get_topic_korean()
         
-        # 블로거용 플레이스홀더
+        # 이미지 URL
+        img_url = img.get('url', '') if isinstance(img, dict) else str(img)
+        
+        # 블로거용 플레이스홀더 - 반드시 이 정확한 문자열 사용
+        placeholder = "BLOGGER_SELF_LINK_PLACEHOLDER"
+        
         return f'''<div style="position:relative;margin-bottom:35px;">
-<a href="BLOGGER_SELF_LINK_PLACEHOLDER" target="_blank" style="display:block;cursor:pointer;text-decoration:none;">
-<img src="{img['url']}" alt="{topic_name}" style="width:100%;height:500px;object-fit:cover;border-radius:20px;box-shadow:0 6px 25px rgba(0,0,0,0.15);cursor:pointer;">
+<a href="{placeholder}" target="_blank" rel="noopener" style="display:block;cursor:pointer;text-decoration:none;">
+<img src="{img_url}" alt="{topic_name}" style="width:100%;height:500px;object-fit:cover;border-radius:20px;box-shadow:0 6px 25px rgba(0,0,0,0.15);cursor:pointer;" onclick="window.open(this.parentElement.href, '_blank');">
 </a>
 <div style="position:absolute;bottom:30px;left:30px;background:rgba(0,0,0,0.85);color:white;padding:22px 32px;border-radius:14px;max-width:85%;pointer-events:none;">
 <h1 style="margin:0;font-size:30px;line-height:1.3;">{topic_name}</h1>
