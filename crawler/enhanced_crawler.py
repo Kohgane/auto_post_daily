@@ -1771,13 +1771,42 @@ Hard to recommend to anyone but the most curious. There are better uses of your 
                     recording += f"Post-production work refined the raw recordings into the polished final product. Mixing and mastering brought out the best qualities of each element."
                     text_parts.append(recording)
                     
-                    # 가사 분석
-                    lyrics_deep = f"\n\n📜 Lyrical Analysis\n\n"
-                    lyrics_deep += f"The lyrics of '{song_title}' reward close attention. There's depth beneath the surface that reveals itself on repeated listens.\n\n"
-                    lyrics_deep += f"Themes explored in the lyrics touch on universal human experiences while maintaining a personal, specific quality. This balance of universal and particular is part of what makes the song resonate.\n\n"
-                    lyrics_deep += f"Word choices are precise and evocative. Imagery creates vivid mental pictures that enhance the emotional impact of the music.\n\n"
-                    lyrics_deep += f"The relationship between lyrics and melody is carefully crafted. Words fall naturally on beats, phrases breathe in the right places. This integration doesn't happen by accident."
-                    text_parts.append(lyrics_deep)
+                    # ===== 가사 분석 - 가사가 있을 때만! =====
+                    # description이나 tags에서 가사 관련 정보 확인
+                    has_lyrics = False
+                    lyrics_keywords = ["lyrics", "lyric", "vocal", "singing", "words", "verse", "chorus"]
+                    instrumental_keywords = ["instrumental", "no vocal", "no lyrics", "ambient", "lo-fi", "lofi", "jazz", "classical", "orchestra", "piano solo", "guitar solo"]
+                    
+                    combined_text = f"{title} {description} {' '.join(tags)}".lower()
+                    
+                    # 인스트루멘탈/가사없는 장르인지 확인
+                    is_instrumental = any(kw in combined_text for kw in instrumental_keywords)
+                    
+                    # 가사가 있는 것 같은지 확인 (보컬이 있으면)
+                    has_vocal_hint = any(kw in combined_text for kw in ["vocal", "sing", "voice", "lyrics"])
+                    
+                    # 인스트루멘탈이 아니고, 일반적인 팝/록/힙합 등이면 가사가 있다고 가정
+                    vocal_genres = ["pop", "rock", "hip hop", "hip-hop", "r&b", "soul", "country", "folk", "indie", "alternative", "k-pop", "kpop"]
+                    is_vocal_genre = any(genre in combined_text for genre in vocal_genres)
+                    
+                    has_lyrics = (not is_instrumental) and (has_vocal_hint or is_vocal_genre)
+                    
+                    # 가사 분석 - 가사가 있을 때만 추가
+                    if has_lyrics:
+                        lyrics_deep = f"\n\n📜 Lyrical Analysis\n\n"
+                        lyrics_deep += f"The lyrics of '{song_title}' reward close attention. There's depth beneath the surface that reveals itself on repeated listens.\n\n"
+                        lyrics_deep += f"Themes explored in the lyrics touch on universal human experiences while maintaining a personal, specific quality. This balance of universal and particular is part of what makes the song resonate.\n\n"
+                        lyrics_deep += f"Word choices are precise and evocative. Imagery creates vivid mental pictures that enhance the emotional impact of the music.\n\n"
+                        lyrics_deep += f"The relationship between lyrics and melody is carefully crafted. Words fall naturally on beats, phrases breathe in the right places. This integration doesn't happen by accident."
+                        text_parts.append(lyrics_deep)
+                    else:
+                        # 인스트루멘탈인 경우 다른 분석 추가
+                        instrumental_analysis = f"\n\n🎹 Instrumental Journey\n\n"
+                        instrumental_analysis += f"This is a purely instrumental piece, and that's its strength. Without lyrics to guide interpretation, the music speaks directly to emotion.\n\n"
+                        instrumental_analysis += f"The absence of vocals creates space. Space for instruments to breathe. Space for listeners to project their own meanings.\n\n"
+                        instrumental_analysis += f"Each instrument carries the narrative. The melody tells a story. The harmonies add emotional color. The rhythm drives the journey forward.\n\n"
+                        instrumental_analysis += f"This is music that rewards both active listening and ambient enjoyment. It works as foreground or background, adapting to your attention level."
+                        text_parts.append(instrumental_analysis)
                     
                     # 뮤직비디오 (있다면)
                     mv_text = f"\n\n🎬 Visual Companion\n\n"
