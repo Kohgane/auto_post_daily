@@ -13,6 +13,26 @@ import logging
 import random
 import requests  # ← 이거 추가!
 
+# API 키 상태 확인
+def _check_api_keys():
+    """API 키 상태 확인 및 로깅"""
+    keys_status = []
+    
+    if os.getenv("DEEPL_API_KEY", "").strip():
+        keys_status.append("DeepL")
+    if os.getenv("AZURE_TRANSLATOR_KEY", "").strip():
+        keys_status.append("Azure")
+    if os.getenv("AWS_ACCESS_KEY_ID", "").strip() and os.getenv("AWS_SECRET_ACCESS_KEY", "").strip():
+        keys_status.append("AWS")
+    if os.getenv("OPENAI_API_KEY", "").strip():
+        keys_status.append("OpenAI")
+    
+    logger.info(f"Available translation APIs: {keys_status if keys_status else 'NONE!'}")
+    return keys_status
+
+# 모듈 로드 시 확인
+_available_apis = _check_api_keys()
+
 logger = logging.getLogger(__name__)
 
 # 사용된 엔진 기록 (전역)
