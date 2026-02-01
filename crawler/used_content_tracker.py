@@ -94,8 +94,18 @@ def filter_unused_content(items: List[Dict], topic: str, title_key: str = "title
         author = item.get(author_key, "")
         year = str(item.get(year_key, ""))
         
+        # author가 리스트인 경우 처리
+        if isinstance(author, list):
+            author = ", ".join(author) if author else ""
+        
+        # year에서 연도만 추출
+        if year and len(year) >= 4:
+            year = year[:4]
+        
         if not is_content_used(title, author, year, topic):
             unused.append(item)
+        else:
+            logger.debug(f"Filtered out (already used): {title[:30]}...")
     
     logger.info(f"Filtered: {len(items)} → {len(unused)} unused items")
     return unused
