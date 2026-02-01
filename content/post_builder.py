@@ -604,13 +604,30 @@ Year: {year}
                 if not para_html_en:
                     para_html_en = f'<p style="font-size:15px;line-height:1.9;color:#333;">{text_en[:500]}</p>'
                 
-                # 한글 번역
+                # 한글 번역 - 깊이 분석 적용
                 full_text = " ".join(paragraphs)
                 text_ko = ""
+                
+                # 콘텐츠 깊이 분석
+                depth_info = None
+                try:
+                    from crawler.content_analyzer import analyze_content_depth
+                    depth_info = analyze_content_depth(art, self.topic)
+                    if depth_info.get("requires_deep_review"):
+                        logger.info(f"Deep review required: {depth_info.get('depth_level')}")
+                except Exception as e:
+                    logger.debug(f"Content analysis failed: {e}")
                 
                 if TRANSLATOR_AVAILABLE and full_text and len(full_text) > 50:
                     try:
                         logger.info(f"Translating article {i+1}, length: {len(full_text)}")
+                        
+                        # 깊이 정보 전달
+                        text_ko = safe_translate(
+                            full_text[:4000], 
+                            topic=self.topic,
+                            depth_info=depth_info  # 추가!
+                        )
                         
                         topic_lower = self.topic.lower()
                         if "music" in topic_lower or "movie" in topic_lower:
