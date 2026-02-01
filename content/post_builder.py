@@ -108,41 +108,81 @@ class PostBuilder:
         except Exception as e:
             logger.debug(f"Article analysis: {e}")
 
+
     def _get_article_product_link(self, article_index: int, use_amazon: bool = False) -> Tuple[str, str, str, str]:
+        """기사별 제품 링크 생성 - 아마존만 영어 강제"""
+        
         if article_index < len(self.articles):
             article = self.articles[article_index]
             goods_keywords = article.get("goods_keywords", [])
+            
             if goods_keywords:
                 idx = article_index % len(goods_keywords)
                 keyword_item = goods_keywords[idx]
+                
+                # (한글, 영어) 튜플인 경우
                 if isinstance(keyword_item, tuple) and len(keyword_item) == 2:
                     keyword_ko, keyword_en = keyword_item
+                elif isinstance(keyword_item, list) and len(keyword_item) == 2:
+                    keyword_ko, keyword_en = keyword_item[0], keyword_item[1]
                 else:
-                    keyword_ko = keyword_item
-                    keyword_en = keyword_item
+                    keyword_ko = str(keyword_item)
+                    keyword_en = str(keyword_item)
+                
                 if use_amazon:
-                    return f"https://www.amazon.com/s?k={quote_plus(keyword_en)}", "Amazon", keyword_ko, keyword_en
+                    # ===== 아마존: 영어만! =====
+                    # 한글이 포함되어 있으면 영어로 변환
+                    search_keyword = keyword_en
+                    if re.search(r'[가-힣]', search_keyword):
+                        search_keyword = self._korean_to_english_keyword(keyword_ko)
+                    
+                    search_url = f"https://www.amazon.com/s?k={quote_plus(search_keyword)}"
+                    return search_url, "Amazon", keyword_ko, search_keyword
                 else:
-                    return f"https://www.coupang.com/np/search?q={quote_plus(keyword_ko)}", "쿠팡", keyword_ko, keyword_en
+                    # ===== 쿠팡: 원래 키워드 사용 (한글이든 영어든) =====
+                    search_url = f"https://www.coupang.com/np/search?q={quote_plus(keyword_ko)}"
+                    return search_url, "쿠팡", keyword_ko, keyword_en
         
-        TOPIC_KEYWORDS = {
-            "movie": [("영화 포스터", "Movie Poster"), ("블루레이", "Blu-ray"), ("홈시어터", "Home Theater"), ("프로젝터", "Projector")],
-            "music": [("헤드폰", "Headphones"), ("블루투스 스피커", "Bluetooth Speaker"), ("LP 턴테이블", "Vinyl Turntable")],
-            "it-tech": [("스마트폰", "Smartphone"), ("노트북", "Laptop"), ("무선 이어폰", "Wireless Earbuds")],
-            "blockchain": [("비트코인 지갑", "Bitcoin Wallet"), ("하드웨어 월렛", "Hardware Wallet")],
-            "fitness": [("운동복", "Workout Clothes"), ("요가매트", "Yoga Mat"), ("덤벨", "Dumbbells")],
+        return self._get_default_product_link(article_index, use_amazon)
+
+
+    def _korean_to_english_keyword(self, korean: str) -> str:
+        """한글 키워드를 영어로 변환 (아마존용)"""
+        korean_to_english = {
+            # 영화
+            "영화": "Movie", "포스터": "Poster", "블루레이": "Blu-ray",
+            "홈시어터": "Home Theater", "프로젝터": "Projector",
+            # 음악
+            "헤드폰": "Headphones", "이어폰": "Earbuds", "스피커": "Speaker",
+            "앨범": "Album", "LP": "Vinyl Record",
+            # 책
+            "도서": "Book", "책": "Book", "베스트셀러": "Bestseller",
+            # IT
+            "스마트폰": "Smartphone", "노트북": "Laptop", "태블릿": "Tablet",
+            # 게임
+            "게임": "Game", "게이밍": "Gaming", "콘솔": "Console",
+            # 패션
+            "의류": "Clothing", "가방": "Bag", "신발": "Shoes",
+            # 기타
+            "추천": "Best", "인기": "Popular",
         }
+        
+        # 정확한 매칭
+        if korean in korean_to_english:
+            return korean_to_english[korean]
+        
+        # 부분 매칭
+        for ko, en in korean_to_english.items():
+            if ko in korean:
+                return en
+        
+        # 주제 기반 기본값
         topic_key = self.topic.lower().replace(" ", "-")
-        keywords_list = TOPIC_KEYWORDS.get(topic_key, [])
-        if keywords_list:
-            keyword_ko, keyword_en = keywords_list[article_index % len(keywords_list)]
-        else:
-            keyword_ko = self._get_topic_korean()
-            keyword_en = self.topic.replace("-", " ").title()
-        if use_amazon:
-            return f"https://www.amazon.com/s?k={quote_plus(keyword_en)}", "Amazon", keyword_ko, keyword_en
-        else:
-            return f"https://www.coupang.com/np/search?q={quote_plus(keyword_ko)}", "쿠팡", keyword_ko, keyword_en
+        defaults = {
+            "movie": "Movie", "music": "Music", "book": "Book",
+            "it-tech": "Tech", "gaming": "Gaming", "fashion": "Fashion",
+        }
+        return defaults.get(topic_key, "Best Sellers")
 
     def _get_topic_korean(self) -> str:
         if self._topic_ko:
