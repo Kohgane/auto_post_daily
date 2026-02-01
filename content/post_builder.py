@@ -262,6 +262,7 @@ class PostBuilder:
             self._conclusion_ko = f"{self._get_topic_korean()}의 최신 트렌드와 인사이트를 확인해보세요."
 
     def _generate_title(self) -> Tuple[str, str]:
+        """제목 생성 - 음악/영화는 '리뷰' 추가"""
         self._generate_conclusion()
         topic_key = self.topic.lower().replace(" ", "-")
         
@@ -275,16 +276,24 @@ class PostBuilder:
             
             if movie_title:
                 year_str = f" ({year})" if year else ""
-                title_en = f"{movie_title_en or movie_title}{year_str}"
-                title_ko = translate_title(title_en)
+                # 영화는 "Review / 리뷰" 추가
+                title_en = f"{movie_title_en or movie_title}{year_str} Review"
+                title_ko = translate_title(movie_title_en or movie_title)
+                if title_ko and title_ko != title_en:
+                    title_ko = f"{title_ko}{year_str} 리뷰"
+                else:
+                    title_ko = f"{movie_title}{year_str} 리뷰"
                 return title_en, title_ko
+                
             elif artist and song_title:
-                title_en = f"{artist} - {song_title}"
-                title_ko = translate_title(title_en)
+                # 음악은 "Review / 리뷰" 추가
+                title_en = f"{artist} - {song_title} Review"
+                title_ko = f"{artist} - {song_title} 리뷰"
                 return title_en, title_ko
+                
             elif artist:
                 title_en = f"{artist} Music Review"
-                title_ko = translate_title(title_en)
+                title_ko = f"{artist} 음악 리뷰"
                 return title_en, title_ko
         
         if self.articles and self.articles[0].get("title"):
@@ -294,7 +303,7 @@ class PostBuilder:
             title_en = f"{self.topic.replace('-', ' ').title()} Daily"
         title_ko = translate_title(title_en)
         return title_en, title_ko
-
+        
     def _get_brand_badge(self, article_index: int) -> str:
         brand_info = self._article_brands.get(article_index)
         product = self._article_products.get(article_index, "")
@@ -313,15 +322,32 @@ class PostBuilder:
         topic_name = self.topic.replace("-", " ").title()
         topic_ko = self._get_topic_korean()
         
-        # 이미지 URL
-        img_url = img.get('url', '') if isinstance(img, dict) else str(img)
+        # 이미지 URL 안전하게 추출
+        if isinstance(img, dict):
+            img_url = img.get('url', '')
+        elif isinstance(img, str):
+            img_url = img
+        else:
+            img_url = ""
         
-        # 블로거용 플레이스홀더 - 반드시 이 정확한 문자열 사용
+        if not img_url or not img_url.startswith("http"):
+            img_url = f"https://via.placeholder.com/1200x500/333/fff?text={quote_plus(topic_name)}"
+        
+        # 블로거용 플레이스홀더
         placeholder = "BLOGGER_SELF_LINK_PLACEHOLDER"
         
+        # 음악/영화면 제목에 리뷰 추가
+        topic_lower = self.topic.lower()
+        if "music" in topic_lower:
+            topic_name = f"{topic_name} Review"
+            topic_ko = f"{topic_ko} 리뷰"
+        elif "movie" in topic_lower:
+            topic_name = f"{topic_name} Review"
+            topic_ko = f"{topic_ko} 리뷰"
+        
         return f'''<div style="position:relative;margin-bottom:35px;">
-<a href="{placeholder}" target="_blank" rel="noopener" style="display:block;cursor:pointer;text-decoration:none;">
-<img src="{img_url}" alt="{topic_name}" style="width:100%;height:500px;object-fit:cover;border-radius:20px;box-shadow:0 6px 25px rgba(0,0,0,0.15);cursor:pointer;" onclick="window.open(this.parentElement.href, '_blank');">
+<a href="{placeholder}" style="display:block;cursor:pointer;text-decoration:none;" onclick="if(this.href.indexOf('PLACEHOLDER')>-1){{window.location.reload();return false;}}">
+<img src="{img_url}" alt="{topic_name}" style="width:100%;height:500px;object-fit:cover;border-radius:20px;box-shadow:0 6px 25px rgba(0,0,0,0.15);cursor:pointer;" onerror="this.src='https://via.placeholder.com/1200x500/333/fff?text=Image'">
 </a>
 <div style="position:absolute;bottom:30px;left:30px;background:rgba(0,0,0,0.85);color:white;padding:22px 32px;border-radius:14px;max-width:85%;pointer-events:none;">
 <h1 style="margin:0;font-size:30px;line-height:1.3;">{topic_name}</h1>
@@ -934,27 +960,43 @@ Year: {year}
 </section>'''
 
     def _build_footer(self) -> str:
-        """푸터 - 신뢰와 연결"""
+        """푸터 - 영어/한글 둘 다"""
         return f'''
 <div style="margin-top:50px;padding:30px;background:linear-gradient(135deg,#f8f9fa,#e9ecef);border-radius:15px;text-align:center;">
-  <h3 style="margin:0 0 15px 0;font-size:20px;color:#333;">💡 Our Promise</h3>
-  <p style="margin:0 0 20px 0;color:#555;line-height:1.8;font-size:15px;">
-    AI 시대, 압도적인 콘텐츠 속에서<br>
-    우리는 <strong>퀄리티 있는 Insight</strong>를 제공합니다.<br>
-    읽고 바로 <strong>실행할 수 있는</strong> 조언,<br>
-    <strong>솔직하고 균형 잡힌</strong> 리뷰,<br>
-    그리고 <strong>신뢰할 수 있는</strong> 정보를 약속합니다.
-  </p>
+  <h3 style="margin:0 0 15px 0;font-size:20px;color:#333;">💡 Our Promise / 우리의 약속</h3>
+  
+  <div style="display:flex;flex-wrap:wrap;gap:20px;justify-content:center;margin-bottom:20px;">
+    <div style="flex:1;min-width:280px;max-width:400px;text-align:left;padding:15px;background:white;border-radius:10px;">
+      <p style="margin:0;font-size:13px;color:#666;font-weight:bold;margin-bottom:10px;">🇺🇸 English</p>
+      <p style="margin:0;color:#555;line-height:1.7;font-size:14px;">
+        In the age of AI and content overload,<br>
+        we deliver <strong>quality insights</strong>.<br>
+        Actionable advice, honest reviews,<br>
+        and trustworthy information.
+      </p>
+    </div>
+    <div style="flex:1;min-width:280px;max-width:400px;text-align:left;padding:15px;background:white;border-radius:10px;">
+      <p style="margin:0;font-size:13px;color:#666;font-weight:bold;margin-bottom:10px;">🇰🇷 한국어</p>
+      <p style="margin:0;color:#555;line-height:1.7;font-size:14px;">
+        AI 시대, 압도적인 콘텐츠 속에서<br>
+        우리는 <strong>퀄리티 있는 Insight</strong>를 제공합니다.<br>
+        실행 가능한 조언, 솔직한 리뷰,<br>
+        그리고 신뢰할 수 있는 정보를 약속합니다.
+      </p>
+    </div>
+  </div>
+  
   <p style="margin:0;font-size:13px;color:#888;">
+    We cover both trendy and classic, new and proven.<br>
     트렌디한 것과 클래식한 것, 새로운 것과 검증된 것을 함께 다룹니다.
   </p>
 </div>
 
 <div style="margin-top:20px;text-align:center;font-size:12px;color:#999;">
   <p style="margin:5px 0;">© {datetime.now().year} Daily Insight | AI-Powered, Human-Curated</p>
-  <p style="margin:5px 0;">정보 제공 목적이며, 전문가 상담을 대체하지 않습니다.</p>
+  <p style="margin:5px 0;">For informational purposes only. Not a substitute for professional advice.<br>정보 제공 목적이며, 전문가 상담을 대체하지 않습니다.</p>
 </div>'''
-
+        
     def build(self) -> Tuple[str, str]:
         try:
             self._generate_conclusion()
