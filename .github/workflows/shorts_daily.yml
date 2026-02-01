@@ -4,12 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       category:
-        description: '주제'
+        description: 'Category'
         required: false
-        default: ''
-  schedule:  
-    - cron: "35 22 * * *"
-
+        default: 'auto'
+  repository_dispatch:
+    types: [trigger-shorts]
 jobs:
   run-shorts:  
     runs-on: ubuntu-latest
