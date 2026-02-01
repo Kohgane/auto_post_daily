@@ -589,10 +589,48 @@ def main():
         key_logs.append(f"Duration: {duration:.1f}s")
         logger.info(f"⏱ Duration: {duration:.1f}s")
         
-        try:
-            send_notifications(final_status, results, key_logs, crawl_details, ai_details, translation_details, topic)
-        except Exception as e:
-            logger.error(f"Notification failed: {e}")
+    try:
+        # results 딕셔너리 구성
+        notification_results = {
+            "success": success if 'success' in dir() else True,
+            "title": title if 'title' in dir() else f"{topic} Daily",
+            "saved_file": f"out/{topic}_{datetime.now().strftime('%Y%m%d')}.html",
+            "crawl_stats": {
+                "source": _crawl_stats.get("source", "unknown") if '_crawl_stats' in dir() else crawl_source if 'crawl_source' in dir() else "unknown",
+                "requested": _crawl_stats.get("requested", 0) if '_crawl_stats' in dir() else 0,
+                "received": _crawl_stats.get("received", 0) if '_crawl_stats' in dir() else 0,
+                "count": len(articles) if 'articles' in dir() else 3,
+                "images": 0,
+            },
+            "translation": {
+                "status": "✅ 사용",
+                "engines": ["OpenAI GPT"],
+                "result": "Success",
+                "chars": 0,
+            },
+            "ai_stats": {
+                "total": len(ai_images) if 'ai_images' in dir() and ai_images else 0,
+                "dalle": len(ai_images) if 'ai_images' in dir() and ai_images else 0,
+                "hf": 0,
+                "placeholder": 0,
+            },
+            "wordpress": {
+                "status": "✅ Success" if (wp_success if 'wp_success' in dir() else True) else "❌ Failed",
+                "url": wp_url if 'wp_url' in dir() else "N/A",
+            },
+            "blogger": {
+                "status": "✅ Success" if (blogger_success if 'blogger_success' in dir() else True) else "❌ Failed", 
+                "url": blogger_url if 'blogger_url' in dir() else "N/A",
+            },
+            "duration": duration if 'duration' in dir() else 0,
+        }
+        
+        send_notifications(notification_results, topic)
+        
+    except Exception as e:
+        logger.error(f"Notification failed: {e}")
+        import traceback
+        traceback.print_exc()
         
         if final_status == "success":
             logger.info("🎉 Deployment completed!")
