@@ -564,103 +564,135 @@ Year: {year}
     def _build_article_sections(self) -> str:
         """기사 섹션들 빌드 - Insight 포함"""
         if not self.articles:
+            logger.warning("_build_article_sections: No articles!")
             return self._build_no_content_message()
         
+        logger.info(f"_build_article_sections: Building {len(self.articles)} articles")
         sections = []
         
         for i, art in enumerate(self.articles[:12]):
-            title = str(art.get("title", f"Section {i+1}"))
-            text_en = self._clean_text(art.get("text", "") or art.get("description", ""))
-            source_url = art.get("url", "") or "#"
-            domain = art.get("domain", "Source")
-            category = art.get("category", "trending")  # classic or trending
-            
-            # 본문이 없거나 짧으면 확장
-            if not text_en or len(text_en) < 100:
-                text_en = f"This article covers {title}. Explore the latest trends and insights in {self.topic.replace('-', ' ')}. For more details, visit the original source."
-            
-            if len(text_en) < 500:
-                text_en = self._expand_content(title, text_en, domain)
-            
-            # 영문 문단 생성
-            paragraphs = []
-            current = []
-            for sent in self._split_sentences(text_en):
-                current.append(sent)
-                if len(" ".join(current)) > 300:
+            try:
+                title = str(art.get("title", f"Section {i+1}"))
+                text_en = self._clean_text(art.get("text", "") or art.get("description", ""))
+                source_url = art.get("url", "") or "#"
+                domain = art.get("domain", "Source")
+                category = art.get("category", "trending")
+                
+                logger.info(f"Article {i+1}: '{title[:40]}...', text_len={len(text_en)}")
+                
+                # 본문이 없거나 짧으면 확장
+                if not text_en or len(text_en) < 100:
+                    text_en = f"This article covers {title}. Explore the latest trends and insights in {self.topic.replace('-', ' ')}. For more details, visit the original source."
+                
+                if len(text_en) < 500:
+                    text_en = self._expand_content(title, text_en, domain)
+                
+                # 영문 문단 생성
+                paragraphs = []
+                current = []
+                for sent in self._split_sentences(text_en):
+                    current.append(sent)
+                    if len(" ".join(current)) > 300:
+                        paragraphs.append(" ".join(current))
+                        current = []
+                if current:
                     paragraphs.append(" ".join(current))
-                    current = []
-            if current:
-                paragraphs.append(" ".join(current))
-            if not paragraphs:
-                paragraphs = [text_en]
-            
-            para_html_en = "".join([f'<p style="font-size:15px;line-height:1.9;color:#333;margin-bottom:16px;">{p}</p>' for p in paragraphs if len(p) > 15])
-            if not para_html_en:
-                para_html_en = f'<p style="font-size:15px;line-height:1.9;color:#333;">{text_en[:500]}</p>'
-            
-            # 한글 번역 - 주제 전달 + 양 확장
-            full_text = " ".join(paragraphs)
-            text_ko = ""
-            
-            if TRANSLATOR_AVAILABLE and full_text and len(full_text) > 50:
-                try:
-                    logger.info(f"Translating article {i+1}, length: {len(full_text)}")
-                    
-                    # 음악/영화는 더 많은 컨텍스트 제공
-                    topic_lower = self.topic.lower()
-                    if "music" in topic_lower or "movie" in topic_lower:
-                        # 추가 정보 포함
-                        extra_context = self._get_music_movie_context(art)
-                        translate_text = full_text + "\n\n" + extra_context
-                    else:
-                        translate_text = full_text
-                    
-                    text_ko = safe_translate(translate_text[:4000], topic=self.topic)
-                    
-                    if text_ko and re.search(r'[가-힣]', text_ko):
-                        logger.info(f"Translation success: {len(text_ko)} chars")
-                    else:
+                if not paragraphs:
+                    paragraphs = [text_en]
+                
+                para_html_en = "".join([f'<p style="font-size:15px;line-height:1.9;color:#333;margin-bottom:16px;">{p}</p>' for p in paragraphs if len(p) > 15])
+                if not para_html_en:
+                    para_html_en = f'<p style="font-size:15px;line-height:1.9;color:#333;">{text_en[:500]}</p>'
+                
+                # 한글 번역
+                full_text = " ".join(paragraphs)
+                text_ko = ""
+                
+                if TRANSLATOR_AVAILABLE and full_text and len(full_text) > 50:
+                    try:
+                        logger.info(f"Translating article {i+1}, length: {len(full_text)}")
+                        
+                        topic_lower = self.topic.lower()
+                        if "music" in topic_lower or "movie" in topic_lower:
+                            extra_context = self._get_music_movie_context(art)
+                            translate_text = full_text + "\n\n" + extra_context
+                        else:
+                            translate_text = full_text
+                        
+                        text_ko = safe_translate(translate_text[:4000], topic=self.topic)
+                        
+                        if text_ko and re.search(r'[가-힣]', text_ko):
+                            logger.info(f"Translation success: {len(text_ko)} chars")
+                        else:
+                            text_ko = ""
+                    except Exception as e:
+                        logger.error(f"Translation failed: {e}")
                         text_ko = ""
-                except Exception as e:
-                    logger.error(f"Translation failed: {e}")
-                    text_ko = ""
-            
-            # 한글이 없으면 기본 메시지
-            if not text_ko or not re.search(r'[가-힣]', text_ko):
-                topic_ko = self._get_topic_korean()
-                text_ko = f"이 기사는 {topic_ko} 관련 최신 소식을 다루고 있습니다. {title[:30]}에 대한 자세한 내용은 원문을 참조해주세요. {topic_ko} 분야의 트렌드와 인사이트를 확인해보세요."
-            
-            # 한글 문단
-            ko_paragraphs = []
-            ko_current = []
-            for sent in self._split_sentences(text_ko):
-                ko_current.append(sent)
-                if len("".join(ko_current)) > 200:
+                
+                # 한글이 없으면 기본 메시지
+                if not text_ko or not re.search(r'[가-힣]', text_ko):
+                    topic_ko = self._get_topic_korean()
+                    text_ko = f"이 기사는 {topic_ko} 관련 최신 소식을 다루고 있습니다. {title[:30]}에 대한 자세한 내용은 원문을 참조해주세요. {topic_ko} 분야의 트렌드와 인사이트를 확인해보세요."
+                
+                # 한글 문단
+                ko_paragraphs = []
+                ko_current = []
+                for sent in self._split_sentences(text_ko):
+                    ko_current.append(sent)
+                    if len("".join(ko_current)) > 200:
+                        ko_paragraphs.append(" ".join(ko_current))
+                        ko_current = []
+                if ko_current:
                     ko_paragraphs.append(" ".join(ko_current))
-                    ko_current = []
-            if ko_current:
-                ko_paragraphs.append(" ".join(ko_current))
-            
-            para_html_ko = "".join([f'<p style="font-size:15px;line-height:1.9;color:#333;margin-bottom:16px;">{p}</p>' for p in ko_paragraphs if len(p) > 10])
-            if not para_html_ko:
-                para_html_ko = f'<p style="font-size:15px;line-height:1.9;color:#333;">{text_ko}</p>'
-            
-            img = self._get_article_image(i, 0)
-            use_amazon = (i % 2 == 1)
-            product_url, store, keyword_ko, keyword_en = self._get_article_product_link(i, use_amazon)
-            btn_color = "#FF9900" if use_amazon else "#E4002B"
-            
-            # ===== Insight 섹션 생성 =====
-            insight_html = self._generate_insight_html(art, i)
-            
-            sections.append(f'''
+                
+                para_html_ko = "".join([f'<p style="font-size:15px;line-height:1.9;color:#333;margin-bottom:16px;">{p}</p>' for p in ko_paragraphs if len(p) > 10])
+                if not para_html_ko:
+                    para_html_ko = f'<p style="font-size:15px;line-height:1.9;color:#333;">{text_ko}</p>'
+                
+                # ===== 이미지 URL 안전하게 추출 =====
+                img = self._get_article_image(i, 0)
+                if isinstance(img, dict):
+                    img_url = img.get('url', '')
+                elif isinstance(img, str):
+                    img_url = img
+                else:
+                    img_url = ""
+                
+                # 이미지 URL이 없으면 플레이스홀더
+                if not img_url or not img_url.startswith("http"):
+                    img_url = f"https://via.placeholder.com/800x400/333/fff?text={quote_plus(self.topic)}"
+                
+                # 제품 링크
+                use_amazon = (i % 2 == 1)
+                try:
+                    product_url, store, keyword_ko, keyword_en = self._get_article_product_link(i, use_amazon)
+                except Exception as e:
+                    logger.warning(f"Product link failed: {e}")
+                    keyword_ko = self._get_topic_korean()
+                    keyword_en = self.topic.replace("-", " ").title()
+                    if use_amazon:
+                        product_url = f"https://www.amazon.com/s?k={quote_plus(keyword_en)}"
+                        store = "Amazon"
+                    else:
+                        product_url = f"https://www.coupang.com/np/search?q={quote_plus(keyword_ko)}"
+                        store = "쿠팡"
+                
+                btn_color = "#FF9900" if use_amazon else "#E4002B"
+                
+                # Insight 섹션
+                try:
+                    insight_html = self._generate_insight_html(art, i)
+                except Exception as e:
+                    logger.warning(f"Insight generation failed: {e}")
+                    insight_html = ""
+                
+                section_html = f'''
 <section id="section-{i+1}" style="margin-bottom:50px;padding-bottom:40px;border-bottom:2px solid #eee;">
   <h2 style="font-size:22px;color:#222;border-left:5px solid #1976D2;padding-left:16px;margin-bottom:20px;">{title}</h2>
   
   <figure style="margin:24px 0;text-align:center;">
     <a href="{source_url}" target="_blank" rel="noopener noreferrer">
-      <img src="{img['url']}" alt="{title[:50]}" style="width:100%;max-height:400px;object-fit:cover;border-radius:12px;box-shadow:0 4px 12px rgba(0,0,0,0.1);">
+      <img src="{img_url}" alt="{title[:50]}" style="width:100%;max-height:400px;object-fit:cover;border-radius:12px;box-shadow:0 4px 12px rgba(0,0,0,0.1);" onerror="this.style.display='none'">
     </a>
   </figure>
   
@@ -682,10 +714,22 @@ Year: {year}
   </div>
   
   <p style="font-size:12px;color:#888;margin-top:20px;">📎 Source: <a href="{source_url}" target="_blank" rel="noopener" style="color:#1976D2;">{domain}</a></p>
-</section>''')
+</section>'''
+                
+                sections.append(section_html)
+                logger.info(f"Article {i+1} section built successfully")
+                
+            except Exception as e:
+                logger.error(f"Failed to build article {i+1}: {e}")
+                import traceback
+                traceback.print_exc()
+                continue
         
-        return "\n".join(sections) if sections else self._build_no_content_message()
-
+        result = "\n".join(sections)
+        logger.info(f"_build_article_sections: Total {len(sections)} sections, {len(result)} chars")
+        
+        return result if result else self._build_no_content_message()
+        
     def _expand_content(self, title: str, original: str, domain: str) -> str:
         topic_name = self.topic.replace("-", " ").title()
         if original and len(original) > 50:
