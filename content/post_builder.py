@@ -604,9 +604,11 @@ Year: {year}
                 if not para_html_en:
                     para_html_en = f'<p style="font-size:15px;line-height:1.9;color:#333;">{text_en[:500]}</p>'
                 
-                # 한글 번역 - 깊이 분석 적용
+                # 한글 번역
                 full_text = " ".join(paragraphs)
                 text_ko = ""
+                
+                logger.info(f"Article {i+1}: full_text length = {len(full_text)}")
                 
                 # 콘텐츠 깊이 분석
                 depth_info = None
