@@ -1,65 +1,48 @@
-# ========================================
-# 파일: services/translator.py
-# 📍 작업: 전체 파일 교체 - 번역기 순차 시도 + 로깅 강화
-# ========================================
-
 # -*- coding: utf-8 -*-
 """
-번역 모듈 - 여러 API 순차 시도
+번역 모듈 - 여러 API 순차 시도 + 전문 분야 심층 번역
 """
 import os
 import re
 import logging
+import requests
 import random
-import requests  # ← 이거 추가!
 
-# API 키 상태 확인
-def _check_api_keys():
-    """API 키 상태 확인 및 로깅"""
-    keys_status = []
-    
-    if os.getenv("DEEPL_API_KEY", "").strip():
-        keys_status.append("DeepL")
-    if os.getenv("AZURE_TRANSLATOR_KEY", "").strip():
-        keys_status.append("Azure")
-    if os.getenv("AWS_ACCESS_KEY_ID", "").strip() and os.getenv("AWS_SECRET_ACCESS_KEY", "").strip():
-        keys_status.append("AWS")
-    if os.getenv("OPENAI_API_KEY", "").strip():
-        keys_status.append("OpenAI")
-    
-    logger.info(f"Available translation APIs: {keys_status if keys_status else 'NONE!'}")
-    return keys_status
-
-# 모듈 로드 시 확인
-_available_apis = _check_api_keys()
 
 logger = logging.getLogger(__name__)
 
 # 사용된 엔진 기록 (전역)
 _used_engines = []
 
-# 블로그 스타일 로드
-BLOG_STYLE = ""
-try:
-    style_path = os.path.join(os.path.dirname(__file__), "..", "config", "blog_style.txt")
-    if os.path.exists(style_path):
-        with open(style_path, "r", encoding="utf-8") as f:
-            BLOG_STYLE = f.read()
-        logger.info("Loaded blog style from config/blog_style.txt")
-except:
-    pass
+
+def get_available_translators() -> list:
+    """사용 가능한 번역기 목록"""
+    available = []
+    
+    if os.getenv("DEEPL_API_KEY", "").strip():
+        available.append("DeepL")
+    if os.getenv("AZURE_TRANSLATOR_KEY", "").strip():
+        available.append("Azure Translator")
+    if os.getenv("AWS_TRANSLATE_ACCESS_KEY_ID", "").strip() or os.getenv("AWS_ACCESS_KEY_ID", "").strip():
+        available.append("AWS Translate")
+    if os.getenv("PAPAGO_CLIENT_ID", "").strip():
+        available.append("Papago")
+    if os.getenv("OPENAI_API_KEY", "").strip():
+        available.append("OpenAI GPT")
+    
+    return available
 
 
 def get_used_engines() -> list:
     """사용된 번역 엔진 목록 반환"""
-    return list(set(_used_engines))  # 중복 제거
+    return list(set(_used_engines))
 
 
-def get_translation_prompt(text: str, topic: str = "", depth_info: Dict = None) -> str:
+def get_translation_prompt(text: str, topic: str = "", depth_info: dict = None) -> str:
     """주제별 + 깊이별 번역 프롬프트 생성"""
     topic_lower = topic.lower() if topic else ""
     
-    # 심층 분석이 필요한 경우
+    # ===== 전문/학술 콘텐츠용 프롬프트 =====
     if depth_info and depth_info.get("requires_deep_review"):
         depth_level = depth_info.get("depth_level", "standard")
         multiplier = depth_info.get("suggested_length_multiplier", 2.0)
@@ -68,8 +51,8 @@ def get_translation_prompt(text: str, topic: str = "", depth_info: Dict = None) 
             return f"""다음 영문을 한글로 번역하되, **학술적 깊이**를 갖춘 분석으로 확장해주세요.
 
 **요구사항:**
-- 원문의 {multiplier}배 이상 분량
-- 전문 용어는 한글(영문) 형태로 표기
+- 원문의 {multiplier}배 이상 분량으로 확장
+- 전문 용어는 한글(영문) 형태로 표기 (예: 미장센(mise-en-scène))
 - 주요 주장에 대해 [저자, 연도] 형식으로 가상의 인용 표기
 - 학술적이면서도 일반 독자가 이해할 수 있는 톤
 - 이론적 배경, 방법론, 비판적 분석 포함
@@ -84,13 +67,13 @@ def get_translation_prompt(text: str, topic: str = "", depth_info: Dict = None) 
 영문:
 {text}
 
-한글 학술 분석:"""
+한글 학술 분석 (원문의 3배 분량):"""
 
         elif depth_level == "professional":
             return f"""다음 영문을 한글로 번역하되, **전문가 수준**의 분석으로 확장해주세요.
 
 **요구사항:**
-- 원문의 {multiplier}배 이상 분량
+- 원문의 {multiplier}배 이상 분량으로 확장
 - 업계 전문 용어 활용
 - 실무 적용 관점 포함
 - 구체적 사례와 데이터 언급
@@ -105,38 +88,77 @@ def get_translation_prompt(text: str, topic: str = "", depth_info: Dict = None) 
 영문:
 {text}
 
-한글 전문가 분석:"""
+한글 전문가 분석 (원문의 2배 분량):"""
 
-    # 기존 주제별 프롬프트
+    # ===== 음악 주제 =====
     if "music" in topic_lower:
         return f"""다음 영문을 한글로 번역해주세요.
 
-**스타일:** 음악 리뷰어처럼 감정적이고 전문적으로
+**스타일:** 음악 리뷰어/프로듀서처럼 전문적이면서 감정적으로
 - "이 곡 진짜 미쳤다", "소름 돋았다" 같은 생생한 표현 OK
-- 프로덕션, 믹싱, 사운드 등 전문 용어 포함
+- 프로덕션, 믹싱, 마스터링, 사운드 디자인 등 전문 용어 포함
 - 원문의 2배 이상으로 확장
+
+**반드시 포함:**
+- 프로덕션 분석: 녹음 방식, 악기 편성, 레이어링
+- 사운드 분석: 주파수 밸런스, 스테레오 이미지, 다이나믹
+- 아티스트 맥락: 디스코그래피에서의 위치, 영향
+- 감정적 반응: "이 부분에서 숨이 멎었다" 같은 표현
 
 영문:
 {text}
 
-한글 번역:"""
+한글 음악 분석 (원문의 2배 이상):"""
 
+    # ===== 영화 주제 =====
     elif "movie" in topic_lower or "film" in topic_lower:
         return f"""다음 영문을 한글로 번역해주세요.
 
-**스타일:** 영화 평론가처럼 감정적이고 전문적으로
+**스타일:** 영화 평론가처럼 전문적이면서 감정적으로
 - "이 장면에서 숨이 멎었다", "감독이 미쳤다" 같은 표현 OK
-- 미장센, 촬영, 편집 등 전문 용어 포함
+- 미장센, 촬영, 편집, 사운드 디자인 등 전문 용어 포함
 - 원문의 2배 이상으로 확장
+
+**반드시 포함:**
+- 미장센 분석: 프레임 구성, 색감, 조명의 의미
+- 촬영 분석: 카메라 움직임, 렌즈 선택, 앵글
+- 편집 분석: 컷의 리듬, 몽타주, 시간 구성
+- 사운드 분석: OST, 음향 효과, 침묵의 사용
+- 감정적 반응: "엔딩에서 자리에서 일어날 수 없었다"
 
 영문:
 {text}
 
-한글 번역:"""
+한글 영화 분석 (원문의 2배 이상):"""
 
+    # ===== 책 주제 =====
+    elif "book" in topic_lower:
+        return f"""다음 영문을 한글로 번역해주세요.
+
+**스타일:** 문학 평론가처럼 전문적이면서 통찰력 있게
+- 원문의 1.5배 이상으로 확장
+- 저자 배경, 문학사적 맥락 포함
+
+**반드시 포함:**
+- 저자 분석: 배경, 이전 작품과의 연결
+- 주제 분석: 핵심 메시지, 상징
+- 문체 분석: 서술 방식, 언어 특징
+- 독서 가치: 누구에게 추천하는지
+
+영문:
+{text}
+
+한글 도서 분석:"""
+
+    # ===== 기본 =====
     else:
         return f"""다음 영문을 자연스러운 한글로 번역해주세요.
-친근하지만 전문적인 블로그 톤으로, 원문의 1.5배 이상으로 확장해주세요.
+
+**스타일:**
+- 친근하지만 전문적인 블로그 톤
+- 독자와 대화하는 느낌
+- 원문의 1.5배 이상으로 확장
+- 맥락과 추가 설명 포함
 
 영문:
 {text}
@@ -153,36 +175,39 @@ def safe_translate(text: str, max_length: int = 4000, topic: str = "", depth_inf
         return text
     
     text = text[:max_length]
-    logger.info(f"safe_translate: Starting translation, {len(text)} chars, topic={topic}")
+    logger.info(f"safe_translate: Starting, {len(text)} chars, topic={topic}")
     
-    # ===== 1. DeepL 시도 =====
-    logger.info("Trying DeepL...")
+    # ===== 1. DeepL 시도 (가장 품질 좋음) =====
     result = _try_deepl(text)
     if result and re.search(r'[가-힣]', result):
         _used_engines.append("DeepL")
         logger.info(f"✅ DeepL success: {len(result)} chars")
         return result
     
-    # ===== 2. Azure 시도 =====
-    logger.info("Trying Azure...")
+    # ===== 2. Papago 시도 (한국어 특화) =====
+    result = _try_papago(text)
+    if result and re.search(r'[가-힣]', result):
+        _used_engines.append("Papago")
+        logger.info(f"✅ Papago success: {len(result)} chars")
+        return result
+    
+    # ===== 3. Azure 시도 =====
     result = _try_azure(text)
     if result and re.search(r'[가-힣]', result):
         _used_engines.append("Azure")
         logger.info(f"✅ Azure success: {len(result)} chars")
         return result
     
-    # ===== 3. AWS 시도 =====
-    logger.info("Trying AWS...")
+    # ===== 4. AWS 시도 =====
     result = _try_aws(text)
     if result and re.search(r'[가-힣]', result):
         _used_engines.append("AWS")
         logger.info(f"✅ AWS success: {len(result)} chars")
         return result
     
-    # ===== 4. OpenAI 시도 =====
-    logger.info("Trying OpenAI...")
-    prompt = get_translation_prompt(text, topic)
-    result = _try_openai(prompt, topic)
+    # ===== 5. OpenAI 시도 (창의적 번역, 확장 가능) =====
+    prompt = get_translation_prompt(text, topic, depth_info)
+    result = _try_openai(prompt, topic, depth_info)
     if result and re.search(r'[가-힣]', result):
         _used_engines.append("OpenAI GPT")
         logger.info(f"✅ OpenAI success: {len(result)} chars")
@@ -191,6 +216,7 @@ def safe_translate(text: str, max_length: int = 4000, topic: str = "", depth_inf
     # ===== 모두 실패 =====
     logger.error("❌ All translation APIs failed!")
     return text
+
 
 def _try_deepl(text: str) -> str:
     """DeepL 번역"""
@@ -210,7 +236,7 @@ def _try_deepl(text: str) -> str:
             url,
             data={
                 "auth_key": api_key,
-                "text": text[:5000],  # DeepL 제한
+                "text": text[:5000],
                 "target_lang": "KO",
             },
             timeout=30
@@ -219,15 +245,51 @@ def _try_deepl(text: str) -> str:
         if resp.status_code == 200:
             data = resp.json()
             translated = data.get("translations", [{}])[0].get("text", "")
-            if translated and re.search(r'[가-힣]', translated):
+            if translated:
                 return translated
-            else:
-                logger.warning("DeepL: No Korean in result")
         else:
-            logger.warning(f"DeepL failed: {resp.status_code} - {resp.text[:100]}")
+            logger.warning(f"DeepL failed: {resp.status_code}")
             
     except Exception as e:
         logger.warning(f"DeepL error: {e}")
+    
+    return ""
+
+
+def _try_papago(text: str) -> str:
+    """Papago 번역 (네이버)"""
+    client_id = os.getenv("PAPAGO_CLIENT_ID", "").strip()
+    client_secret = os.getenv("PAPAGO_CLIENT_SECRET", "").strip()
+    
+    if not client_id or not client_secret:
+        logger.debug("Papago: No credentials")
+        return ""
+    
+    try:
+        url = "https://openapi.naver.com/v1/papago/n2mt"
+        headers = {
+            "X-Naver-Client-Id": client_id,
+            "X-Naver-Client-Secret": client_secret,
+            "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8"
+        }
+        data = {
+            "source": "en",
+            "target": "ko",
+            "text": text[:5000]
+        }
+        
+        resp = requests.post(url, headers=headers, data=data, timeout=30)
+        
+        if resp.status_code == 200:
+            result = resp.json()
+            translated = result.get("message", {}).get("result", {}).get("translatedText", "")
+            if translated:
+                return translated
+        else:
+            logger.warning(f"Papago failed: {resp.status_code}")
+            
+    except Exception as e:
+        logger.warning(f"Papago error: {e}")
     
     return ""
 
@@ -256,12 +318,10 @@ def _try_azure(text: str) -> str:
         if resp.status_code == 200:
             data = resp.json()
             translated = data[0].get("translations", [{}])[0].get("text", "")
-            if translated and re.search(r'[가-힣]', translated):
+            if translated:
                 return translated
-            else:
-                logger.warning("Azure: No Korean in result")
         else:
-            logger.warning(f"Azure failed: {resp.status_code} - {resp.text[:100]}")
+            logger.warning(f"Azure failed: {resp.status_code}")
             
     except Exception as e:
         logger.warning(f"Azure error: {e}")
@@ -271,9 +331,10 @@ def _try_azure(text: str) -> str:
 
 def _try_aws(text: str) -> str:
     """AWS Translate"""
-    access_key = os.getenv("AWS_ACCESS_KEY_ID", "").strip()
-    secret_key = os.getenv("AWS_SECRET_ACCESS_KEY", "").strip()
-    region = os.getenv("AWS_REGION", "ap-northeast-2").strip()
+    # AWS_TRANSLATE_* 또는 AWS_* 키 사용
+    access_key = os.getenv("AWS_TRANSLATE_ACCESS_KEY_ID", "").strip() or os.getenv("AWS_ACCESS_KEY_ID", "").strip()
+    secret_key = os.getenv("AWS_TRANSLATE_SECRET_ACCESS_KEY", "").strip() or os.getenv("AWS_SECRET_ACCESS_KEY", "").strip()
+    region = os.getenv("AWS_TRANSLATE_REGION", "").strip() or os.getenv("REGION", "ap-northeast-2").strip()
     
     if not access_key or not secret_key:
         logger.debug("AWS: No credentials")
@@ -289,7 +350,6 @@ def _try_aws(text: str) -> str:
             aws_secret_access_key=secret_key,
         )
         
-        # AWS는 5000바이트 제한
         response = client.translate_text(
             Text=text[:4500],
             SourceLanguageCode="en",
@@ -297,10 +357,8 @@ def _try_aws(text: str) -> str:
         )
         
         translated = response.get("TranslatedText", "")
-        if translated and re.search(r'[가-힣]', translated):
+        if translated:
             return translated
-        else:
-            logger.warning("AWS: No Korean in result")
             
     except ImportError:
         logger.debug("AWS: boto3 not installed")
@@ -310,8 +368,8 @@ def _try_aws(text: str) -> str:
     return ""
 
 
-def _try_openai(prompt: str, topic: str = "") -> str:
-    """OpenAI 번역"""
+def _try_openai(prompt: str, topic: str = "", depth_info: dict = None) -> str:
+    """OpenAI 번역 - 창의적 확장 가능"""
     api_key = os.getenv("OPENAI_API_KEY", "").strip()
     if not api_key:
         logger.debug("OpenAI: No API key")
@@ -321,9 +379,13 @@ def _try_openai(prompt: str, topic: str = "") -> str:
         import openai
         client = openai.OpenAI(api_key=api_key)
         
-        # 음악/영화는 더 창의적으로
+        # 전문 콘텐츠는 더 긴 응답
         topic_lower = topic.lower() if topic else ""
-        if "music" in topic_lower or "movie" in topic_lower:
+        
+        if depth_info and depth_info.get("requires_deep_review"):
+            max_tokens = 4000
+            temperature = 0.8
+        elif "music" in topic_lower or "movie" in topic_lower:
             max_tokens = 3000
             temperature = 0.8
         else:
@@ -333,7 +395,10 @@ def _try_openai(prompt: str, topic: str = "") -> str:
         response = client.chat.completions.create(
             model="gpt-4o-mini",
             messages=[
-                {"role": "system", "content": "당신은 전문 번역가입니다. 자연스러운 한글로 번역합니다."},
+                {
+                    "role": "system", 
+                    "content": "당신은 전문 번역가이자 콘텐츠 전문가입니다. 원문을 번역하되, 요청에 따라 전문적 분석과 감정을 추가하여 확장합니다. 한국어로만 답변합니다."
+                },
                 {"role": "user", "content": prompt}
             ],
             temperature=temperature,
@@ -341,10 +406,7 @@ def _try_openai(prompt: str, topic: str = "") -> str:
         )
         
         result = response.choices[0].message.content.strip()
-        if result and re.search(r'[가-힣]', result):
-            return result
-        else:
-            logger.warning("OpenAI: No Korean in result")
+        return result
             
     except Exception as e:
         logger.warning(f"OpenAI error: {e}")
@@ -353,8 +415,12 @@ def _try_openai(prompt: str, topic: str = "") -> str:
 
 
 def translate_title(title: str) -> str:
-    """제목 번역"""
+    """제목 번역 - 간단하게"""
     if not title or len(title.strip()) < 3:
+        return title
+    
+    # 이미 한글이면 그대로
+    if re.search(r'[가-힣]', title):
         return title
     
     # OpenAI로 간단히 번역
@@ -369,7 +435,7 @@ def translate_title(title: str) -> str:
         response = client.chat.completions.create(
             model="gpt-4o-mini",
             messages=[
-                {"role": "system", "content": "영문 제목을 자연스러운 한글로 번역해주세요. 간결하게."},
+                {"role": "system", "content": "영문 제목을 자연스러운 한글로 번역해주세요. 간결하게, 제목만 답변."},
                 {"role": "user", "content": title}
             ],
             temperature=0.3,
@@ -378,6 +444,7 @@ def translate_title(title: str) -> str:
         
         result = response.choices[0].message.content.strip()
         if result and re.search(r'[가-힣]', result):
+            _used_engines.append("OpenAI GPT")
             return result
             
     except Exception as e:
