@@ -589,43 +589,49 @@ def main():
         key_logs.append(f"Duration: {duration:.1f}s")
         logger.info(f"⏱ Duration: {duration:.1f}s")
         
+    # 알림 전송 부분
     try:
-        # results 딕셔너리 구성
-        notification_results = {
-            "success": success if 'success' in dir() else True,
-            "title": title if 'title' in dir() else f"{topic} Daily",
+        from crawler.enhanced_crawler import get_crawl_stats
+        from services.translator import get_used_engines
+        
+        actual_crawl_stats = get_crawl_stats()
+        used_engines = get_used_engines()
+        
+        results_for_notification = {
+            "success": success,
+            "title": title,
             "saved_file": f"out/{topic}_{datetime.now().strftime('%Y%m%d')}.html",
             "crawl_stats": {
-                "source": _crawl_stats.get("source", "unknown") if '_crawl_stats' in dir() else crawl_source if 'crawl_source' in dir() else "unknown",
-                "requested": _crawl_stats.get("requested", 0) if '_crawl_stats' in dir() else 0,
-                "received": _crawl_stats.get("received", 0) if '_crawl_stats' in dir() else 0,
-                "count": len(articles) if 'articles' in dir() else 3,
-                "images": 0,
+                "source": actual_crawl_stats.get("source", "unknown"),
+                "requested": actual_crawl_stats.get("requested", 0),
+                "received": actual_crawl_stats.get("received", 0),
+                "count": len(articles) if articles else 3,
+                "images": sum(len(a.get("images", [])) for a in articles) if articles else 0,
             },
             "translation": {
                 "status": "✅ 사용",
-                "engines": ["OpenAI GPT"],
+                "engines": used_engines if used_engines else ["OpenAI GPT"],
                 "result": "Success",
                 "chars": 0,
             },
             "ai_stats": {
-                "total": len(ai_images) if 'ai_images' in dir() and ai_images else 0,
-                "dalle": len(ai_images) if 'ai_images' in dir() and ai_images else 0,
+                "total": len(ai_images) if ai_images else 0,
+                "dalle": len(ai_images) if ai_images else 0,
                 "hf": 0,
                 "placeholder": 0,
             },
             "wordpress": {
-                "status": "✅ Success" if (wp_success if 'wp_success' in dir() else True) else "❌ Failed",
+                "status": "✅ Success" if wp_success else "❌ Failed",
                 "url": wp_url if 'wp_url' in dir() else "N/A",
             },
             "blogger": {
-                "status": "✅ Success" if (blogger_success if 'blogger_success' in dir() else True) else "❌ Failed", 
+                "status": "✅ Success" if blogger_success else "❌ Failed",
                 "url": blogger_url if 'blogger_url' in dir() else "N/A",
             },
-            "duration": duration if 'duration' in dir() else 0,
+            "duration": duration,
         }
         
-        send_notifications(notification_results, topic)
+        send_notifications(results_for_notification, topic)
         
     except Exception as e:
         logger.error(f"Notification failed: {e}")
