@@ -1310,13 +1310,6 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                     
                     if trailer_url:
                         text_parts.append(f"\n\n🎬 Trailer\n\nWatch: {trailer_url}")
-                    
-                    # ========================================
-                    # 위치: crawler/enhanced_crawler.py
-                    # 섹션: 영화 주제 (# ===== 1. 영화 주제 - TMDB)
-                    # 찾기: "Final Verdict" 또는 "verdict =" 검색
-                    # 작업: 기존 verdict 코드를 아래로 완전히 교체
-                    # ========================================
 
                     # ===== 최종 평가 (솔직한 리뷰) =====
                     # vote_average는 TMDB에서 가져온 평점 (0-10점)
@@ -1724,13 +1717,6 @@ Hard to recommend to anyone but the most curious. There are better uses of your 
                         similar_text += f"Explore more of {artist}'s catalog - there's plenty of quality waiting.\n\n"
                         similar_text += f"Use this as a jumping-off point to discover related artists."
                         text_parts.append(similar_text)
-                    
-                    # ========================================
-                    # 위치: crawler/enhanced_crawler.py
-                    # 섹션: 음악 주제 (# ===== 2. 음악 주제 - YouTube)
-                    # 찾기: "Final Verdict" 또는 "verdict =" 검색
-                    # 작업: 기존 verdict 코드를 아래로 완전히 교체
-                    # ========================================
 
                     # ===== 최종 평가 (솔직한 리뷰) =====
                     # 음악은 평점 데이터가 없으므로 랜덤하게 다양한 리뷰 생성
