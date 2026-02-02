@@ -347,8 +347,10 @@ class PostBuilder:
             display_topic = f"{topic_name} Review"
             display_topic_ko = f"{topic_ko} 리뷰"
         
-        # href에 플레이스홀더 사용 (나중에 실제 URL로 교체됨)
-        return f'''<div style="position:relative;margin-bottom:35px;">
+        # 로깅 추가
+        logger.info(f"Hero section: placeholder='{placeholder}', img_url={img_url[:50]}...")
+        
+        html = f'''<div style="position:relative;margin-bottom:35px;">
 <a href="{placeholder}" target="_blank" rel="noopener" style="display:block;cursor:pointer;text-decoration:none;">
 <img src="{img_url}" alt="{display_topic}" style="width:100%;height:500px;object-fit:cover;border-radius:20px;box-shadow:0 6px 25px rgba(0,0,0,0.15);cursor:pointer;" onerror="this.src='https://via.placeholder.com/1200x500/333/fff?text=Image'">
 </a>
@@ -357,6 +359,14 @@ class PostBuilder:
 <p style="margin:10px 0 0 0;font-size:17px;opacity:0.9;">{display_topic_ko}</p>
 </div>
 </div>'''
+        
+        # 플레이스홀더가 들어갔는지 확인
+        if placeholder in html:
+            logger.info(f"Hero section: ✅ Placeholder included")
+        else:
+            logger.error(f"Hero section: ❌ Placeholder NOT included!")
+        
+        return html
         
     def _build_intro(self) -> str:
         topic_name = self.topic.replace("-", " ").title()
