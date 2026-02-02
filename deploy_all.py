@@ -238,6 +238,7 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
     refresh_token = os.getenv("BLOGGER_REFRESH_TOKEN", "").strip()
     
     if not all([blog_id, client_id, client_secret, refresh_token]):
+        logger.warning("Blogger: Missing credentials")
         return False, "Missing credentials", None
     
     if not title or len(title.strip()) < 3:
@@ -246,7 +247,7 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
     if len(title) > 150:
         title = title[:147] + "..."
     
-    logger.info(f"Blogger: title = {title[:50]}...")
+    logger.info(f"Blogger: Posting '{title[:50]}...'")
     
     try:
         # 1. 토큰 갱신
@@ -260,19 +261,22 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
             },
             timeout=15
         )
+        
         if token_resp.status_code != 200:
-            logger.error(f"Blogger token error: {token_resp.status_code}")
+            logger.error(f"Blogger: Token refresh failed {token_resp.status_code}")
             return False, "Token error", None
         
         access_token = token_resp.json().get("access_token")
         if not access_token:
+            logger.error("Blogger: No access token in response")
             return False, "No access token", None
         
-        # 플레이스홀더 확인
+        logger.info("Blogger: Token refreshed successfully")
+        
+        # 2. 플레이스홀더 확인
         placeholder = "BLOGGER_SELF_LINK_PLACEHOLDER"
         placeholder_count = html.count(placeholder)
-        
-        logger.info(f"Blogger: placeholder count = {placeholder_count}")
+        logger.info(f"Blogger: Found {placeholder_count} placeholders")
         
         # 3. 포스트 생성 (플레이스홀더 포함 상태로)
         create_resp = requests.post(
@@ -286,25 +290,30 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
         )
         
         if create_resp.status_code not in (200, 201):
-            logger.error(f"Blogger create failed: {create_resp.status_code} - {create_resp.text[:200]}")
+            error_text = create_resp.text[:200] if create_resp.text else "No error text"
+            logger.error(f"Blogger: Create failed {create_resp.status_code} - {error_text}")
             return False, f"HTTP {create_resp.status_code}", None
         
         post_data = create_resp.json()
         post_url = post_data.get("url", "")
         post_id = post_data.get("id")
         
-        logger.info(f"Blogger: created post ID={post_id}, URL={post_url}")
+        logger.info(f"Blogger: Created post ID={post_id}")
+        logger.info(f"Blogger: Post URL={post_url}")
         
         # 4. 플레이스홀더를 실제 URL로 교체
         if post_url and post_id and placeholder_count > 0:
-            # 모든 플레이스홀더 교체
+            # 모든 플레이스홀더를 실제 URL로 교체
             html_updated = html.replace(placeholder, post_url)
             
             # 교체 확인
             remaining = html_updated.count(placeholder)
-            logger.info(f"Blogger: replaced {placeholder_count} placeholders, remaining={remaining}")
             
-            if remaining == 0:
+            if remaining > 0:
+                logger.error(f"Blogger: Replace failed! {remaining} placeholders still remain")
+            else:
+                logger.info(f"Blogger: Replaced {placeholder_count} placeholders with {post_url}")
+                
                 # 포스트 업데이트
                 update_resp = requests.put(
                     f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts/{post_id}",
@@ -317,21 +326,28 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
                 )
                 
                 if update_resp.status_code in (200, 201):
-                    logger.info("Blogger: ✅ thumbnail self-link updated!")
+                    logger.info("Blogger: ✅ Post updated with self-link!")
                     # 업데이트된 URL 가져오기
                     updated_data = update_resp.json()
-                    post_url = updated_data.get("url", post_url)
+                    final_url = updated_data.get("url", post_url)
+                    return True, "Success", final_url
                 else:
-                    logger.warning(f"Blogger: update failed {update_resp.status_code} - {update_resp.text[:100]}")
-            else:
-                logger.error(f"Blogger: {remaining} placeholders still remaining after replace!")
+                    logger.warning(f"Blogger: Update failed {update_resp.status_code}")
         else:
-            logger.warning(f"Blogger: skipped update - url={bool(post_url)}, id={bool(post_id)}, placeholders={placeholder_count}")
+            if not post_url:
+                logger.warning("Blogger: No post URL returned")
+            if not post_id:
+                logger.warning("Blogger: No post ID returned")
+            if placeholder_count == 0:
+                logger.warning("Blogger: No placeholders found in HTML")
         
         return True, "Success", post_url
         
+    except requests.exceptions.Timeout:
+        logger.error("Blogger: Request timeout")
+        return False, "Timeout", None
     except Exception as e:
-        logger.error(f"Blogger error: {e}")
+        logger.error(f"Blogger: Unexpected error - {e}")
         import traceback
         traceback.print_exc()
         return False, str(e), None
