@@ -208,33 +208,216 @@ def get_book_products() -> list:
 
 
 def build_book_story(book: dict) -> dict:
-    """책 정보로 스토리 생성"""
+    """책 정보로 영화 스타일 스토리 생성"""
+    
     title = book.get("title", "")
     author = book.get("author", "")
     genre = book.get("genre", "fiction").lower()
     
-    moods = {
-        "fiction": ("immersive, emotional", "warm reading light, emotional journey"),
-        "fantasy": ("magical, epic", "mystical lighting, enchanted atmosphere"),
-        "mystery": ("suspenseful, gripping", "noir lighting, shadows"),
-        "romance": ("warm, heartfelt", "soft lighting, dreamy"),
-        "thriller": ("tense, heart-pounding", "high contrast, dramatic"),
-        "science fiction": ("futuristic, mind-blowing", "cool blue tones, tech"),
-        "classic": ("timeless, elegant", "vintage aesthetic, warm library"),
+    # 유명한 책들 특별 처리
+    famous_books = {
+        "alice": {
+            "act1": "young girl falling down endless rabbit hole, swirling colors, dreamlike",
+            "act2": "wonderland appearing, oversized mushrooms, grinning cat fading in and out",
+            "act3": "mad tea party scene, eccentric characters, whimsical chaos",
+            "style": "surreal fantasy, vibrant colors, dreamscape",
+            "mood": "whimsical, surreal, curious",
+        },
+        "harry potter": {
+            "act1": "owl delivering letter, magical sparks, ordinary world changing",
+            "act2": "grand castle with floating candles, robed students, magical atmosphere",
+            "act3": "wand casting spell, golden sparks flying, magical triumph",
+            "style": "dark academia, candlelit magic, mystical",
+            "mood": "magical, adventurous, wonder",
+        },
+        "lord of the rings": {
+            "act1": "peaceful shire, green hills, simple life about to change",
+            "act2": "epic journey through mountains, fellowship walking, dramatic landscape",
+            "act3": "standing before dark tower, ring glowing, fate of world at stake",
+            "style": "epic fantasy, dramatic mountains, golden hour",
+            "mood": "epic, courageous, adventure",
+        },
+        "pride and prejudice": {
+            "act1": "elegant ballroom, regency era, first glance across crowded room",
+            "act2": "tense conversation in grand estate, unspoken feelings, period costume",
+            "act3": "walking through misty garden, finally together, love prevails",
+            "style": "regency romance, soft pastoral, elegant",
+            "mood": "romantic, elegant, emotional",
+        },
+        "1984": {
+            "act1": "grey dystopian city, surveillance cameras everywhere, oppressive atmosphere",
+            "act2": "hidden room, forbidden book, spark of rebellion",
+            "act3": "face in shadows, resistance symbol, hope in darkness",
+            "style": "dystopian, grey and red, brutalist",
+            "mood": "tense, rebellious, dark",
+        },
+        "great gatsby": {
+            "act1": "roaring twenties party, champagne flowing, jazz music, glamour",
+            "act2": "mysterious man looking at green light across water, longing",
+            "act3": "lavish mansion, fireworks, golden age excess",
+            "style": "art deco, gold and black, jazz age",
+            "mood": "glamorous, melancholy, excess",
+        },
+        "sherlock holmes": {
+            "act1": "foggy london street, gaslight flickering, mysterious figure",
+            "act2": "cluttered study, magnifying glass examining clue, pipe smoke",
+            "act3": "dramatic revelation, mystery solved, brilliant deduction",
+            "style": "victorian noir, fog and gaslight, sepia",
+            "mood": "mysterious, intellectual, suspenseful",
+        },
+        "frankenstein": {
+            "act1": "dark laboratory, lightning storm, forbidden experiment",
+            "act2": "creature awakening, tragic eyes, misunderstood monster",
+            "act3": "confrontation in snow, creator and creation, gothic tragedy",
+            "style": "gothic horror, stormy, dramatic shadows",
+            "mood": "dark, tragic, gothic",
+        },
+        "dracula": {
+            "act1": "ancient castle in mountains, carriage arriving at night",
+            "act2": "mysterious count emerging from shadows, hypnotic gaze",
+            "act3": "moonlit encounter, gothic romance and horror blend",
+            "style": "gothic vampire, moonlight, crimson and black",
+            "mood": "dark, seductive, horror",
+        },
+        "little prince": {
+            "act1": "vast desert under stars, pilot stranded, lonely night",
+            "act2": "small prince on tiny planet, single rose, innocent wonder",
+            "act3": "fox in golden wheat field, what is essential is invisible",
+            "style": "watercolor dreamy, soft pastels, childlike wonder",
+            "mood": "gentle, philosophical, bittersweet",
+        },
+        "moby dick": {
+            "act1": "ship setting sail, obsessed captain, ominous sea",
+            "act2": "vast ocean, whale glimpsed in distance, obsession growing",
+            "act3": "epic confrontation, white whale breaching, man vs nature",
+            "style": "maritime epic, stormy seas, dramatic",
+            "mood": "obsessive, epic, tragic",
+        },
+        "jane eyre": {
+            "act1": "lonely orphan at cold institution, resilience forming",
+            "act2": "mysterious manor, dark secrets, forbidden attraction",
+            "act3": "standing independent, finding true love on own terms",
+            "style": "gothic romance, moody moors, candlelight",
+            "mood": "romantic, gothic, empowering",
+        },
+        "wizard of oz": {
+            "act1": "tornado sweeping away farmhouse, black and white to color",
+            "act2": "yellow brick road, emerald city glowing in distance",
+            "act3": "clicking ruby slippers, no place like home",
+            "style": "technicolor fantasy, vibrant, magical",
+            "mood": "adventurous, magical, nostalgic",
+        },
+        "romeo and juliet": {
+            "act1": "masquerade ball, eyes meeting through crowd, instant love",
+            "act2": "balcony scene, moonlight confession, forbidden love",
+            "act3": "tragic ending, star-crossed lovers, eternal love",
+            "style": "renaissance romance, moonlight, dramatic",
+            "mood": "passionate, tragic, romantic",
+        },
+        "wuthering heights": {
+            "act1": "wild moors, storm approaching, untamed passion",
+            "act2": "heathcliff and catherine, forbidden intense love",
+            "act3": "ghost on the moors, love transcending death",
+            "style": "gothic moors, stormy, wild",
+            "mood": "passionate, dark, haunting",
+        },
     }
     
-    mood, style = moods.get(genre, moods["fiction"])
+    # 장르별 기본 스타일
+    genre_styles = {
+        "fantasy": {
+            "act1": "magical world awakening, mystical elements appearing",
+            "act2": "epic quest unfolding, fantastical creatures, magical battles",
+            "act3": "triumphant conclusion, magic saving the day",
+            "style": "fantasy world, magical lighting, enchanted",
+            "mood": "magical, epic, wondrous",
+        },
+        "mystery": {
+            "act1": "dark alley, clue discovered, investigation begins",
+            "act2": "piecing together evidence, suspects shadowy, tension building",
+            "act3": "dramatic reveal, truth exposed, mystery solved",
+            "style": "noir detective, shadows, suspenseful",
+            "mood": "suspenseful, intriguing, dark",
+        },
+        "romance": {
+            "act1": "chance meeting, eyes locking, connection sparking",
+            "act2": "growing closer, obstacles appearing, love tested",
+            "act3": "finally together, romantic climax, love wins",
+            "style": "romantic lighting, soft focus, warm tones",
+            "mood": "romantic, emotional, heartwarming",
+        },
+        "science fiction": {
+            "act1": "futuristic city, technology everywhere, new world",
+            "act2": "space exploration, alien encounter, mind-bending discovery",
+            "act3": "humanity prevails, stars reached, future secured",
+            "style": "sci-fi futuristic, neon and chrome, space",
+            "mood": "futuristic, mind-blowing, epic",
+        },
+        "thriller": {
+            "act1": "ordinary life disrupted, danger approaching",
+            "act2": "chase sequence, heart-pounding tension, nowhere safe",
+            "act3": "confrontation with villain, survival, narrow escape",
+            "style": "thriller tension, high contrast, adrenaline",
+            "mood": "tense, heart-pounding, intense",
+        },
+        "horror": {
+            "act1": "creepy setting, something wrong, dread building",
+            "act2": "terror manifesting, running from horror, no escape",
+            "act3": "facing the fear, survival or doom, climax of terror",
+            "style": "horror atmosphere, dark shadows, fear",
+            "mood": "terrifying, suspenseful, dark",
+        },
+        "adventure": {
+            "act1": "call to adventure, ordinary world left behind",
+            "act2": "facing challenges, exotic locations, growing stronger",
+            "act3": "treasure found, victory achieved, hero returns",
+            "style": "adventure epic, exotic locations, dynamic",
+            "mood": "exciting, adventurous, triumphant",
+        },
+        "classic": {
+            "act1": "period setting establishing, characters introduced",
+            "act2": "drama unfolding, society and emotion clashing",
+            "act3": "resolution achieved, timeless lesson learned",
+            "style": "period piece, elegant, literary",
+            "mood": "timeless, elegant, meaningful",
+        },
+    }
+    
+    # 유명한 책인지 확인
+    title_lower = title.lower()
+    story_data = None
+    
+    for key, data in famous_books.items():
+        if key in title_lower:
+            story_data = data
+            log(f"[BOOK] 🎬 Famous book matched: {key}")
+            break
+    
+    # 유명 책 아니면 장르로
+    if not story_data:
+        for genre_key, data in genre_styles.items():
+            if genre_key in genre:
+                story_data = data
+                log(f"[BOOK] 🎬 Genre matched: {genre_key}")
+                break
+    
+    # 기본값
+    if not story_data:
+        story_data = genre_styles["classic"]
+        log(f"[BOOK] 🎬 Using default classic style")
+    
+    # 제목 길이 제한
+    display_title = title if len(title) < 35 else title[:32] + "..."
     
     return {
-        "product_name": title[:40] + ("..." if len(title) > 40 else ""),
+        "product_name": display_title,
         "search": f'"{title}" {author} book'.strip(),
-        "act1": f"person discovering '{title}', opening first page",
-        "act2": "deep in reading, completely absorbed",
-        "act3": "finishing chapter, moved expression, great book",
-        "emotion": mood,
-        "style": style,
+        "act1": story_data["act1"],
+        "act2": story_data["act2"],
+        "act3": story_data["act3"],
+        "emotion": story_data["mood"],
+        "style": story_data["style"],
     }
-
 
 # ============================================================
 # MOVIE 카테고리
