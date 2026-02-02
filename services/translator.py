@@ -16,20 +16,52 @@ _used_engines = []
 
 
 def get_available_translators() -> list:
-    """사용 가능한 번역기 목록"""
+    """사용 가능한 번역기 목록 - 키 존재 여부 로깅"""
     available = []
     
-    if os.getenv("DEEPL_API_KEY", "").strip():
+    # DeepL
+    deepl_key = os.getenv("DEEPL_API_KEY", "").strip()
+    if deepl_key:
         available.append("DeepL")
-    if os.getenv("AZURE_TRANSLATOR_KEY", "").strip():
-        available.append("Azure Translator")
-    if os.getenv("AWS_TRANSLATE_ACCESS_KEY_ID", "").strip() or os.getenv("AWS_ACCESS_KEY_ID", "").strip():
-        available.append("AWS Translate")
-    if os.getenv("PAPAGO_CLIENT_ID", "").strip():
-        available.append("Papago")
-    if os.getenv("OPENAI_API_KEY", "").strip():
-        available.append("OpenAI GPT")
+        logger.info("✅ DeepL API key found")
+    else:
+        logger.debug("❌ DeepL API key not found")
     
+    # Papago
+    papago_id = os.getenv("PAPAGO_CLIENT_ID", "").strip()
+    papago_secret = os.getenv("PAPAGO_CLIENT_SECRET", "").strip()
+    if papago_id and papago_secret:
+        available.append("Papago")
+        logger.info("✅ Papago credentials found")
+    else:
+        logger.debug("❌ Papago credentials not found")
+    
+    # Azure
+    azure_key = os.getenv("AZURE_TRANSLATOR_KEY", "").strip()
+    if azure_key:
+        available.append("Azure Translator")
+        logger.info("✅ Azure Translator key found")
+    else:
+        logger.debug("❌ Azure Translator key not found")
+    
+    # AWS - 두 가지 이름 체크
+    aws_access = os.getenv("AWS_TRANSLATE_ACCESS_KEY_ID", "").strip() or os.getenv("AWS_ACCESS_KEY_ID", "").strip()
+    aws_secret = os.getenv("AWS_TRANSLATE_SECRET_ACCESS_KEY", "").strip() or os.getenv("AWS_SECRET_ACCESS_KEY", "").strip()
+    if aws_access and aws_secret:
+        available.append("AWS Translate")
+        logger.info("✅ AWS Translate credentials found")
+    else:
+        logger.debug("❌ AWS Translate credentials not found")
+    
+    # OpenAI
+    openai_key = os.getenv("OPENAI_API_KEY", "").strip()
+    if openai_key:
+        available.append("OpenAI GPT")
+        logger.info("✅ OpenAI API key found")
+    else:
+        logger.debug("❌ OpenAI API key not found")
+    
+    logger.info(f"🌐 Available translators: {available}")
     return available
 
 
