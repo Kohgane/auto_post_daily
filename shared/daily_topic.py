@@ -208,215 +208,288 @@ def get_book_products() -> list:
 
 
 def build_book_story(book: dict) -> dict:
-    """책 정보로 영화 스타일 스토리 생성"""
+    """책 정보로 영화감독 스타일 스토리 생성"""
     
     title = book.get("title", "")
     author = book.get("author", "")
     genre = book.get("genre", "fiction").lower()
+    title_lower = title.lower()
     
-    # 유명한 책들 특별 처리
+    # ========== 유명 책 영화 스타일 ==========
     famous_books = {
         "alice": {
-            "act1": "young girl falling down endless rabbit hole, swirling colors, dreamlike",
-            "act2": "wonderland appearing, oversized mushrooms, grinning cat fading in and out",
-            "act3": "mad tea party scene, eccentric characters, whimsical chaos",
-            "style": "surreal fantasy, vibrant colors, dreamscape",
-            "mood": "whimsical, surreal, curious",
+            "act1": "young girl in blue dress falling through dark tunnel, playing cards and clocks floating around her, dreamy slow motion",
+            "act2": "girl standing in colorful garden with giant mushrooms and flowers, talking caterpillar on mushroom smoking hookah",
+            "act3": "chaotic tea party scene, mad hatter with crazy hat, march hare, teacups flying, whimsical madness",
+            "style": "Tim Burton surreal wonderland, vibrant colors, gothic whimsy",
         },
         "harry potter": {
-            "act1": "owl delivering letter, magical sparks, ordinary world changing",
-            "act2": "grand castle with floating candles, robed students, magical atmosphere",
-            "act3": "wand casting spell, golden sparks flying, magical triumph",
-            "style": "dark academia, candlelit magic, mystical",
-            "mood": "magical, adventurous, wonder",
+            "act1": "young wizard on platform 9 3/4, steam train emerging through magical barrier, owl on shoulder, trunk ready",
+            "act2": "grand dining hall with floating candles, enchanted ceiling showing night sky, students in robes at long tables",
+            "act3": "intense duel scene, wands raised, golden and green spell lights clashing, sparks flying everywhere",
+            "style": "Chris Columbus magical realism, dark academia, Alfonso Cuaron atmosphere",
         },
         "lord of the rings": {
-            "act1": "peaceful shire, green hills, simple life about to change",
-            "act2": "epic journey through mountains, fellowship walking, dramatic landscape",
-            "act3": "standing before dark tower, ring glowing, fate of world at stake",
-            "style": "epic fantasy, dramatic mountains, golden hour",
-            "mood": "epic, courageous, adventure",
+            "act1": "small hobbit walking through lush green shire, round door houses in hills, peaceful morning",
+            "act2": "fellowship walking across epic mountain ridge, snow peaks, dramatic wide shot, tiny figures against massive landscape",
+            "act3": "dark volcanic mountain, glowing ring held over fire pit, dramatic shadows, fate of world at stake",
+            "style": "Peter Jackson epic scale, New Zealand landscapes, Howard Shore grandeur",
         },
         "pride and prejudice": {
-            "act1": "elegant ballroom, regency era, first glance across crowded room",
-            "act2": "tense conversation in grand estate, unspoken feelings, period costume",
-            "act3": "walking through misty garden, finally together, love prevails",
-            "style": "regency romance, soft pastoral, elegant",
-            "mood": "romantic, elegant, emotional",
-        },
-        "1984": {
-            "act1": "grey dystopian city, surveillance cameras everywhere, oppressive atmosphere",
-            "act2": "hidden room, forbidden book, spark of rebellion",
-            "act3": "face in shadows, resistance symbol, hope in darkness",
-            "style": "dystopian, grey and red, brutalist",
-            "mood": "tense, rebellious, dark",
+            "act1": "elegant ballroom full of couples dancing, chandeliers glittering, regency era costumes, first eye contact across room",
+            "act2": "tense conversation in grand library, man and woman facing each other, unspoken tension, afternoon light through windows",
+            "act3": "couple walking through misty morning field, finally holding hands, soft golden sunrise, love prevails",
+            "style": "Joe Wright romantic naturalism, British countryside, Keira Knightley elegance",
         },
         "great gatsby": {
-            "act1": "roaring twenties party, champagne flowing, jazz music, glamour",
-            "act2": "mysterious man looking at green light across water, longing",
-            "act3": "lavish mansion, fireworks, golden age excess",
-            "style": "art deco, gold and black, jazz age",
-            "mood": "glamorous, melancholy, excess",
+            "act1": "extravagant 1920s party, champagne fountains, flapper dresses, jazz band, fireworks over mansion",
+            "act2": "lonely man in suit standing on dock at night, staring at green light across dark water, longing expression",
+            "act3": "empty mansion morning after, confetti on floor, melancholy silence, American dream faded",
+            "style": "Baz Luhrmann maximalist glamour, roaring twenties excess, tragic beauty",
+        },
+        "1984": {
+            "act1": "grey uniformed workers walking through industrial corridor, giant screen with Big Brother face watching",
+            "act2": "hidden room above antique shop, man secretly writing in diary, fear and rebellion in eyes",
+            "act3": "dark interrogation room, bright light on face, broken spirit, chilling dystopia",
+            "style": "Michael Radford cold dystopia, grey brutalism, Orwellian nightmare",
         },
         "sherlock holmes": {
-            "act1": "foggy london street, gaslight flickering, mysterious figure",
-            "act2": "cluttered study, magnifying glass examining clue, pipe smoke",
-            "act3": "dramatic revelation, mystery solved, brilliant deduction",
-            "style": "victorian noir, fog and gaslight, sepia",
-            "mood": "mysterious, intellectual, suspenseful",
-        },
-        "frankenstein": {
-            "act1": "dark laboratory, lightning storm, forbidden experiment",
-            "act2": "creature awakening, tragic eyes, misunderstood monster",
-            "act3": "confrontation in snow, creator and creation, gothic tragedy",
-            "style": "gothic horror, stormy, dramatic shadows",
-            "mood": "dark, tragic, gothic",
+            "act1": "foggy Victorian London street, gas lamps glowing, detective in deerstalker hat walking through mist",
+            "act2": "cluttered study at 221B Baker Street, detective examining clue with magnifying glass, pipe smoke curling",
+            "act3": "dramatic confrontation in dark warehouse, detective revealing solution, criminal cornered, brilliant deduction",
+            "style": "Guy Ritchie kinetic energy, slow-mo deduction, Victorian action",
         },
         "dracula": {
-            "act1": "ancient castle in mountains, carriage arriving at night",
-            "act2": "mysterious count emerging from shadows, hypnotic gaze",
-            "act3": "moonlit encounter, gothic romance and horror blend",
-            "style": "gothic vampire, moonlight, crimson and black",
-            "mood": "dark, seductive, horror",
+            "act1": "horse carriage arriving at dark gothic castle on mountain, full moon, wolves howling in distance",
+            "act2": "pale count descending grand staircase, cape flowing, hypnotic eyes, candles flickering",
+            "act3": "vampire rising from coffin, fangs visible, victim in trance, gothic horror climax",
+            "style": "Francis Ford Coppola gothic romance, Bram Stoker sensuality, operatic horror",
+        },
+        "frankenstein": {
+            "act1": "dark laboratory filled with electrical equipment, lightning storm outside, mad scientist working",
+            "act2": "creature opening eyes for first time on operating table, tragic confusion, rejection beginning",
+            "act3": "creature standing alone in snowy wilderness, tragic figure against white landscape, misunderstood monster",
+            "style": "James Whale expressionism, Boris Karloff tragedy, gothic science",
         },
         "little prince": {
-            "act1": "vast desert under stars, pilot stranded, lonely night",
-            "act2": "small prince on tiny planet, single rose, innocent wonder",
-            "act3": "fox in golden wheat field, what is essential is invisible",
-            "style": "watercolor dreamy, soft pastels, childlike wonder",
-            "mood": "gentle, philosophical, bittersweet",
-        },
-        "moby dick": {
-            "act1": "ship setting sail, obsessed captain, ominous sea",
-            "act2": "vast ocean, whale glimpsed in distance, obsession growing",
-            "act3": "epic confrontation, white whale breaching, man vs nature",
-            "style": "maritime epic, stormy seas, dramatic",
-            "mood": "obsessive, epic, tragic",
-        },
-        "jane eyre": {
-            "act1": "lonely orphan at cold institution, resilience forming",
-            "act2": "mysterious manor, dark secrets, forbidden attraction",
-            "act3": "standing independent, finding true love on own terms",
-            "style": "gothic romance, moody moors, candlelight",
-            "mood": "romantic, gothic, empowering",
+            "act1": "pilot crashed in vast Sahara desert at night, millions of stars above, complete solitude",
+            "act2": "tiny prince standing on small asteroid with single rose under glass dome, infinite space around",
+            "act3": "prince meeting fox in golden wheat field, sunset colors, learning about love and loss",
+            "style": "Hayao Miyazaki gentle wonder, watercolor dreamscape, Studio Ghibli heart",
         },
         "wizard of oz": {
-            "act1": "tornado sweeping away farmhouse, black and white to color",
-            "act2": "yellow brick road, emerald city glowing in distance",
-            "act3": "clicking ruby slippers, no place like home",
-            "style": "technicolor fantasy, vibrant, magical",
-            "mood": "adventurous, magical, nostalgic",
+            "act1": "farmhouse spinning inside tornado, black and white chaos, girl holding small dog",
+            "act2": "stepping out into technicolor Munchkinland, everything suddenly vibrant, magical transformation",
+            "act3": "emerald city glowing green in distance, yellow brick road leading forward, adventure awaits",
+            "style": "Victor Fleming technicolor magic, classic Hollywood wonder, over the rainbow",
         },
         "romeo and juliet": {
-            "act1": "masquerade ball, eyes meeting through crowd, instant love",
-            "act2": "balcony scene, moonlight confession, forbidden love",
-            "act3": "tragic ending, star-crossed lovers, eternal love",
-            "style": "renaissance romance, moonlight, dramatic",
-            "mood": "passionate, tragic, romantic",
+            "act1": "masquerade ball, eyes meeting through crowd, instant connection, forbidden families",
+            "act2": "balcony scene at night, moonlight on young lovers, whispered declarations, dangerous love",
+            "act3": "tragic tomb scene, star-crossed lovers together in death, heartbreaking beauty",
+            "style": "Baz Luhrmann modern passion, Wong Kar-wai slow motion romance, operatic tragedy",
         },
-        "wuthering heights": {
-            "act1": "wild moors, storm approaching, untamed passion",
-            "act2": "heathcliff and catherine, forbidden intense love",
-            "act3": "ghost on the moors, love transcending death",
-            "style": "gothic moors, stormy, wild",
-            "mood": "passionate, dark, haunting",
+        "dune": {
+            "act1": "vast desert planet surface, massive sand dunes stretching to horizon, tiny human figure",
+            "act2": "giant sandworm erupting from desert, terrifying scale, spice glowing blue",
+            "act3": "messiah figure standing before desert army, destiny fulfilled, epic conclusion",
+            "style": "Denis Villeneuve epic scope, Hans Zimmer BWAAAH, IMAX grandeur",
+        },
+        "spirited away": {
+            "act1": "abandoned theme park entrance, mysterious tunnel, family walking into unknown",
+            "act2": "magical bathhouse full of spirits and gods, flying scenes over water at night",
+            "act3": "girl running across water with dragon, freedom achieved, coming of age complete",
+            "style": "Hayao Miyazaki magical realism, Studio Ghibli wonder, Japanese folklore beauty",
         },
     }
     
-    # 장르별 기본 스타일
-    genre_styles = {
-        "fantasy": {
-            "act1": "magical world awakening, mystical elements appearing",
-            "act2": "epic quest unfolding, fantastical creatures, magical battles",
-            "act3": "triumphant conclusion, magic saving the day",
-            "style": "fantasy world, magical lighting, enchanted",
-            "mood": "magical, epic, wondrous",
+    # 유명 책 체크
+    for key, story_data in famous_books.items():
+        if key in title_lower:
+            log(f"[BOOK] 🎬 Famous: {key}")
+            display_title = title if len(title) < 30 else title[:27] + "..."
+            return {
+                "product_name": display_title,
+                "search": f'"{title}" {author} book',
+                "act1": story_data["act1"],
+                "act2": story_data["act2"],
+                "act3": story_data["act3"],
+                "emotion": key,
+                "style": story_data["style"],
+            }
+    
+    # ========== 키워드 기반 분위기 감지 ==========
+    if any(w in title_lower for w in ["anxious", "anxiety", "stress", "worry", "fear", "generation", "phone", "social"]):
+        mood_type = "modern-anxiety"
+    elif any(w in title_lower for w in ["happy", "joy", "happiness", "positive", "atomic", "habit", "power"]):
+        mood_type = "self-improvement"
+    elif any(w in title_lower for w in ["love", "heart", "romance", "kiss", "wedding", "lover"]):
+        mood_type = "romance"
+    elif any(w in title_lower for w in ["kill", "murder", "death", "crime", "dark", "girl", "gone", "silent", "blood"]):
+        mood_type = "thriller"
+    elif any(w in title_lower for w in ["magic", "wizard", "dragon", "kingdom", "throne", "witch", "sword"]):
+        mood_type = "fantasy"
+    elif any(w in title_lower for w in ["space", "future", "robot", "alien", "star", "mars", "machine"]):
+        mood_type = "scifi"
+    elif any(w in title_lower for w in ["business", "success", "money", "rich", "think", "grow", "lead", "ceo"]):
+        mood_type = "business"
+    elif any(w in title_lower for w in ["history", "war", "empire", "ancient", "world", "rise", "fall", "battle"]):
+        mood_type = "history"
+    elif any(w in title_lower for w in ["cook", "recipe", "food", "kitchen", "eat", "chef"]):
+        mood_type = "cooking"
+    elif any(w in title_lower for w in ["health", "body", "mind", "meditat", "sleep", "brain", "heal"]):
+        mood_type = "wellness"
+    elif any(w in title_lower for w in ["family", "mother", "father", "child", "parent", "home"]):
+        mood_type = "family-drama"
+    elif any(w in title_lower for w in ["friend", "youth", "school", "college", "teen", "coming"]):
+        mood_type = "coming-of-age"
+    elif any(w in title_lower for w in ["funny", "humor", "comedy", "laugh", "absurd", "weird"]):
+        mood_type = "dark-comedy"
+    elif any(w in title_lower for w in ["art", "music", "artist", "paint", "creat", "genius"]):
+        mood_type = "artistic"
+    elif any(w in title_lower for w in ["revenge", "justice", "crime", "gang", "mafia", "cartel"]):
+        mood_type = "crime-revenge"
+    elif any(w in title_lower for w in ["memory", "time", "past", "nostalg", "remember", "lost"]):
+        mood_type = "nostalgia"
+    elif any(w in title_lower for w in ["japan", "korea", "tokyo", "seoul", "asia"]):
+        mood_type = "asian-cinema"
+    elif any(w in title_lower for w in ["nature", "animal", "wild", "ocean", "forest", "earth"]):
+        mood_type = "nature"
+    else:
+        mood_type = "general-fiction"
+    
+    # ========== 감독 스타일별 영화 장면 ==========
+    director_styles = {
+        "modern-anxiety": {
+            "act1": "teenager alone in dark bedroom, face lit only by phone screen, endless scrolling, isolated feeling",
+            "act2": "montage of kids on phones ignoring each other at lunch table, playground empty, disconnection visible",
+            "act3": "phone put down, looking up at real world, friends actually talking face to face, hope returning",
+            "style": "Bong Joon-ho social commentary, The Social Dilemma documentary realism",
         },
-        "mystery": {
-            "act1": "dark alley, clue discovered, investigation begins",
-            "act2": "piecing together evidence, suspects shadowy, tension building",
-            "act3": "dramatic reveal, truth exposed, mystery solved",
-            "style": "noir detective, shadows, suspenseful",
-            "mood": "suspenseful, intriguing, dark",
+        "self-improvement": {
+            "act1": "person waking up at 5am, determined expression, starting morning routine, discipline beginning",
+            "act2": "montage of small wins accumulating, habits stacking, transformation happening day by day",
+            "act3": "standing on mountain top or finishing marathon, achievement reached, journey complete",
+            "style": "David Fincher precision, Brad Bird determination, underdog triumph",
         },
         "romance": {
-            "act1": "chance meeting, eyes locking, connection sparking",
-            "act2": "growing closer, obstacles appearing, love tested",
-            "act3": "finally together, romantic climax, love wins",
-            "style": "romantic lighting, soft focus, warm tones",
-            "mood": "romantic, emotional, heartwarming",
-        },
-        "science fiction": {
-            "act1": "futuristic city, technology everywhere, new world",
-            "act2": "space exploration, alien encounter, mind-bending discovery",
-            "act3": "humanity prevails, stars reached, future secured",
-            "style": "sci-fi futuristic, neon and chrome, space",
-            "mood": "futuristic, mind-blowing, epic",
+            "act1": "two strangers in neon-lit Hong Kong street, rain falling, time slowing to a crawl, instant connection",
+            "act2": "lovers in cramped apartment, smoking by window, city lights outside, passionate and melancholic",
+            "act3": "separation at train station, beautiful sadness, love that couldn't last, poetry in motion",
+            "style": "Wong Kar-wai slow motion romance, In the Mood for Love longing, neon and rain",
         },
         "thriller": {
-            "act1": "ordinary life disrupted, danger approaching",
-            "act2": "chase sequence, heart-pounding tension, nowhere safe",
-            "act3": "confrontation with villain, survival, narrow escape",
-            "style": "thriller tension, high contrast, adrenaline",
-            "mood": "tense, heart-pounding, intense",
+            "act1": "quiet suburban house at night, something wrong, shadow moving past window, tension building slowly",
+            "act2": "discovery of dark secret, everything is connected, paranoia setting in, trust no one",
+            "act3": "final revelation in unexpected location, truth is horrifying, world will never be same",
+            "style": "Bong Joon-ho thriller twist, Christopher Nolan mind-bending, David Fincher darkness",
         },
-        "horror": {
-            "act1": "creepy setting, something wrong, dread building",
-            "act2": "terror manifesting, running from horror, no escape",
-            "act3": "facing the fear, survival or doom, climax of terror",
-            "style": "horror atmosphere, dark shadows, fear",
-            "mood": "terrifying, suspenseful, dark",
+        "fantasy": {
+            "act1": "young person discovering portal to magical world, wonder and fear mixing, journey beginning",
+            "act2": "flying over impossible landscapes, creatures both beautiful and terrifying, epic scale",
+            "act3": "final confrontation with ancient evil, magic unleashed, sacrifice and triumph",
+            "style": "Hayao Miyazaki wonder and ecology, Studio Ghibli handcrafted beauty, emotional depth",
         },
-        "adventure": {
-            "act1": "call to adventure, ordinary world left behind",
-            "act2": "facing challenges, exotic locations, growing stronger",
-            "act3": "treasure found, victory achieved, hero returns",
-            "style": "adventure epic, exotic locations, dynamic",
-            "mood": "exciting, adventurous, triumphant",
+        "scifi": {
+            "act1": "astronaut floating in vast space, tiny against infinite stars, profound loneliness and beauty",
+            "act2": "entering alien structure or future city, scale beyond human comprehension, visual awe",
+            "act3": "transcendence moment, understanding universe, humanity's place revealed, tears and wonder",
+            "style": "James Cameron spectacle, Denis Villeneuve atmosphere, Christopher Nolan IMAX scale",
         },
-        "classic": {
-            "act1": "period setting establishing, characters introduced",
-            "act2": "drama unfolding, society and emotion clashing",
-            "act3": "resolution achieved, timeless lesson learned",
-            "style": "period piece, elegant, literary",
-            "mood": "timeless, elegant, meaningful",
+        "business": {
+            "act1": "charismatic figure entering room, everyone watching, power radiating, deal about to happen",
+            "act2": "rapid-fire dialogue, money moving, backstabbing and alliance, empire building",
+            "act3": "standing alone at top, looking at city below, was it worth it, ambiguous victory",
+            "style": "Guy Ritchie fast editing, Quentin Tarantino dialogue, The Social Network sharpness",
+        },
+        "history": {
+            "act1": "epic wide shot of historical battle preparation, thousands of soldiers, tension before storm",
+            "act2": "chaos of battle or revolution, intimate moments in massive event, humanity in history",
+            "act3": "aftermath silence, changed world, survivors looking at what remains, time moves on",
+            "style": "Christopher Nolan epic scale, Dunkirk intensity, historical grandeur",
+        },
+        "cooking": {
+            "act1": "chef alone in kitchen before service, ingredients laid out like art, calm before storm",
+            "act2": "kitchen in full chaos, flames dancing, knives flying, orchestra of cooking, passion visible",
+            "act3": "perfect dish presented, first bite reaction, eyes closing in pleasure, food is love",
+            "style": "Brad Bird Ratatouille passion, Jiro Dreams of Sushi dedication, food cinematography",
+        },
+        "wellness": {
+            "act1": "overwhelmed person in chaotic city, anxiety visible, breaking point approaching",
+            "act2": "escape to nature, meditation on mountain or beach, mind slowly clearing, peace finding",
+            "act3": "return to same city, but seeing it differently, inner peace achieved, different person",
+            "style": "Terrence Malick nature transcendence, Tarsem Singh visual poetry, spiritual journey",
+        },
+        "family-drama": {
+            "act1": "dysfunctional family gathering, tension under polite surface, old wounds present",
+            "act2": "secrets exploding, confrontations in beautifully composed symmetric shots, chaos in order",
+            "act3": "unexpected reconciliation, family portrait moment, love despite everything, bittersweet",
+            "style": "Wes Anderson symmetrical composition, pastel colors, deadpan emotion, quirky family",
+        },
+        "coming-of-age": {
+            "act1": "teenager feeling out of place, school hallway loneliness, yearning for something more",
+            "act2": "summer of discovery, first love, first heartbreak, friendship that changes everything",
+            "act3": "leaving childhood behind, bittersweet growth, looking back at who they were, becoming adult",
+            "style": "Greta Gerwig authenticity, Richard Linklater time passage, Shinkai Makoto yearning beauty",
+        },
+        "dark-comedy": {
+            "act1": "absurd situation played completely straight, characters unaware of ridiculousness, dry humor",
+            "act2": "escalating absurdity, uncomfortable laughter, dark truths revealed through comedy",
+            "act3": "bizarre resolution that somehow makes sense, cathartic laughter, weird satisfaction",
+            "style": "Yorgos Lanthimos uncomfortable absurdity, The Lobster weirdness, deadpan surreal",
+        },
+        "artistic": {
+            "act1": "artist struggling with blank canvas or instrument, creative block, tortured genius",
+            "act2": "breakthrough moment, art flowing, montage of creation, passion overwhelming",
+            "act3": "completed masterpiece, emotional performance, art justifying all suffering",
+            "style": "Paul Thomas Anderson character depth, Whiplash intensity, artistic obsession",
+        },
+        "crime-revenge": {
+            "act1": "injustice committed, victim planning revenge, dark transformation beginning",
+            "act2": "stylized violence, confronting enemies one by one, moral descent, cool and brutal",
+            "act3": "final confrontation, revenge complete or abandoned, what has it cost, ambiguous ending",
+            "style": "Quentin Tarantino stylized violence, Park Chan-wook revenge poetry, Guy Ritchie cool crime",
+        },
+        "nostalgia": {
+            "act1": "old photograph discovered, memories flooding back, past calling present",
+            "act2": "flashback to golden days, first love, childhood summers, time frozen in beauty",
+            "act3": "return to present, tears and smiles, past can't return but lives in heart, Cinema Paradiso ending",
+            "style": "Giuseppe Tornatore memory cinema, Cinema Paradiso nostalgia, Woody Allen Manhattan romance",
+        },
+        "asian-cinema": {
+            "act1": "rain-soaked Seoul or Tokyo street at night, neon reflecting in puddles, lonely figure walking",
+            "act2": "intimate drama in small apartment, generations clashing, tradition vs modern",
+            "act3": "quiet resolution, acceptance or change, beauty in ordinary moments, emotionally devastating",
+            "style": "Bong Joon-ho social drama, Park Chan-wook beauty, Wong Kar-wai melancholy",
+        },
+        "nature": {
+            "act1": "breathtaking natural landscape, human small against nature, wonder and humility",
+            "act2": "survival or discovery in wilderness, nature both beautiful and dangerous, respect earned",
+            "act3": "harmony achieved with nature, lesson learned, conservation message, hope for Earth",
+            "style": "James Cameron environmental epic, Avatar bioluminescence, nature documentary wonder",
+        },
+        "general-fiction": {
+            "act1": "compelling character in beautifully composed frame, life about to change, story beginning",
+            "act2": "emotional journey unfolding, visual storytelling, moments of silence that speak",
+            "act3": "resolution that satisfies, character transformed, meaning found, cinema magic",
+            "style": "Jim Jarmusch quiet moments, Paul Thomas Anderson character study, auteur vision",
         },
     }
     
-    # 유명한 책인지 확인
-    title_lower = title.lower()
-    story_data = None
+    story = director_styles.get(mood_type, director_styles["general-fiction"])
     
-    for key, data in famous_books.items():
-        if key in title_lower:
-            story_data = data
-            log(f"[BOOK] 🎬 Famous book matched: {key}")
-            break
+    log(f"[BOOK] 🎬 '{title}' → director style: {mood_type}")
     
-    # 유명 책 아니면 장르로
-    if not story_data:
-        for genre_key, data in genre_styles.items():
-            if genre_key in genre:
-                story_data = data
-                log(f"[BOOK] 🎬 Genre matched: {genre_key}")
-                break
-    
-    # 기본값
-    if not story_data:
-        story_data = genre_styles["classic"]
-        log(f"[BOOK] 🎬 Using default classic style")
-    
-    # 제목 길이 제한
-    display_title = title if len(title) < 35 else title[:32] + "..."
+    display_title = title if len(title) < 30 else title[:27] + "..."
     
     return {
         "product_name": display_title,
-        "search": f'"{title}" {author} book'.strip(),
-        "act1": story_data["act1"],
-        "act2": story_data["act2"],
-        "act3": story_data["act3"],
-        "emotion": story_data["mood"],
-        "style": story_data["style"],
+        "search": f'"{title}" {author} book',
+        "act1": story["act1"],
+        "act2": story["act2"],
+        "act3": story["act3"],
+        "emotion": mood_type,
+        "style": story["style"],
     }
 
 # ============================================================
