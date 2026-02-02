@@ -196,19 +196,21 @@ def get_crawl_stats() -> dict:
     return _crawl_stats.copy()
 
 def update_crawl_stats(source: str, requested: int, received: int, used: int, articles: list = None):
-    """크롤링 통계 업데이트"""
+    """크롤 통계 업데이트"""
+    global _crawl_stats
     _crawl_stats["source"] = source
     _crawl_stats["requested"] = requested
     _crawl_stats["received"] = received
     _crawl_stats["count"] = used
     
+    # 이미지 수 계산
     if articles:
-        _crawl_stats["images"] = sum(
-            len(a.get("images", [])) + (1 if a.get("og_image") else 0) 
-            for a in articles
-        )
-    else:
-        _crawl_stats["images"] = 0
+        images = sum(len(a.get("images", [])) + (1 if a.get("og_image") else 0) for a in articles)
+        _crawl_stats["images"] = images
+    
+    logger.info(f"📊 Crawl Stats: source={source}, requested={requested}, received={received}, used={used}")
+    logger.info(f"   (요청 {requested}건 중 {received}건 수신, 필터링 후 {used}건 사용 - 정상)")
+    
 
 # ===== RSS 피드 설정 =====
 RSS_FEEDS = {
