@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Daily Topic - 모든 카테고리 동적화 + 중복 방지
+Daily Topic - 모든 카테고리 동적화 + 중복 방지 + 영화 감독 스타일
 """
 
 import os
@@ -11,7 +11,7 @@ import requests
 import base64
 from pathlib import Path
 from datetime import datetime
-from typing import Optional, Tuple
+from typing import Optional
 
 _log_buffer = []
 
@@ -33,7 +33,6 @@ HISTORY_FILE = Path("/tmp/shorts_history.json")
 
 
 def load_history() -> list:
-    """최근 사용한 제품/주제 기록 로드"""
     try:
         if HISTORY_FILE.exists():
             with open(HISTORY_FILE) as f:
@@ -45,7 +44,6 @@ def load_history() -> list:
 
 
 def save_history(history: list) -> None:
-    """기록 저장"""
     try:
         HISTORY_FILE.parent.mkdir(parents=True, exist_ok=True)
         with open(HISTORY_FILE, "w") as f:
@@ -55,18 +53,14 @@ def save_history(history: list) -> None:
 
 
 def is_duplicate(product_name: str, category: str) -> bool:
-    """최근에 사용한 제품인지 확인"""
     history = load_history()
     normalized = product_name.lower().strip()
-    
-    # 최근 7개에서 같은 카테고리 중복 확인
     recent = [h for h in history[-14:] if h.get("category") == category][-5:]
     
     for item in recent:
         old_product = item.get("product", "").lower()
         if old_product == normalized:
             return True
-        # 50% 이상 단어 겹치면 중복
         old_words = set(old_product.split())
         new_words = set(normalized.split())
         if old_words and new_words:
@@ -77,7 +71,6 @@ def is_duplicate(product_name: str, category: str) -> bool:
 
 
 def add_to_history(product_name: str, category: str) -> None:
-    """기록에 추가"""
     history = load_history()
     history.append({
         "product": product_name,
@@ -85,16 +78,14 @@ def add_to_history(product_name: str, category: str) -> None:
         "date": datetime.now().strftime("%Y-%m-%d %H:%M")
     })
     save_history(history)
-    log(f"[HISTORY] ✓ Added: {product_name} ({category})")
+    log(f"[HISTORY] Added: {product_name} ({category})")
 
 
 def get_non_duplicate(products: list, category: str) -> dict:
-    """중복 아닌 제품 선택"""
     random.shuffle(products)
     for p in products:
         if not is_duplicate(p["product_name"], category):
             return p
-    # 다 중복이면 랜덤
     return random.choice(products)
 
 
@@ -103,7 +94,6 @@ def get_non_duplicate(products: list, category: str) -> dict:
 # ============================================================
 
 def get_nyt_bestseller() -> Optional[dict]:
-    """NYT 베스트셀러"""
     api_key = os.getenv("NYT_API_KEY")
     if not api_key:
         return None
@@ -133,7 +123,6 @@ def get_nyt_bestseller() -> Optional[dict]:
 
 
 def get_open_library_book() -> Optional[dict]:
-    """Open Library에서 책"""
     subjects = ["classic_literature", "fantasy", "mystery", "science_fiction", "romance", "thriller"]
     subject = random.choice(subjects)
     
@@ -161,54 +150,8 @@ def get_open_library_book() -> Optional[dict]:
     return None
 
 
-def get_book_products() -> list:
-    """책 관련 제품들"""
-    return [
-        {
-            "product_name": "LED Reading Lamp",
-            "search": "led reading lamp adjustable brightness",
-            "act1": "dark room, person reaching for lamp, ready to read",
-            "act2": "warm light illuminating book, perfect ambiance",
-            "act3": "cozy reading moment, peaceful evening",
-            "style": "warm lamp light, cozy corner",
-        },
-        {
-            "product_name": "Wooden Book Stand",
-            "search": "wooden book stand holder adjustable",
-            "act1": "struggling to hold heavy book",
-            "act2": "setting up elegant book stand, hands free",
-            "act3": "comfortable reading with tea in hand",
-            "style": "desk setup, natural wood",
-        },
-        {
-            "product_name": "Reading Armchair",
-            "search": "comfortable reading chair armchair",
-            "act1": "trying to read on uncomfortable spot",
-            "act2": "sinking into plush reading chair",
-            "act3": "hours later still reading, perfect spot",
-            "style": "cozy armchair, reading nook",
-        },
-        {
-            "product_name": "Leather Bookmark Set",
-            "search": "leather bookmark handmade vintage",
-            "act1": "about to dog-ear book page",
-            "act2": "using beautiful leather bookmark instead",
-            "act3": "closing book with elegant bookmark visible",
-            "style": "book details, leather texture",
-        },
-        {
-            "product_name": "Book Sleeve Protector",
-            "search": "padded book sleeve protector bag",
-            "act1": "worried about book damage in bag",
-            "act2": "sliding book into protective sleeve",
-            "act3": "book stays pristine, protection working",
-            "style": "book lover essentials",
-        },
-    ]
-
-
 def build_book_story(book: dict) -> dict:
-    """책 정보로 영화감독 스타일 스토리 생성"""
+    """책 정보로 진짜 영화 촬영 스타일 스토리 생성"""
     
     title = book.get("title", "")
     author = book.get("author", "")
@@ -218,95 +161,143 @@ def build_book_story(book: dict) -> dict:
     # ========== 유명 책 영화 스타일 ==========
     famous_books = {
         "alice": {
-            "act1": "young girl in blue dress falling through dark tunnel, playing cards and clocks floating around her, dreamy slow motion",
-            "act2": "girl standing in colorful garden with giant mushrooms and flowers, talking caterpillar on mushroom smoking hookah",
-            "act3": "chaotic tea party scene, mad hatter with crazy hat, march hare, teacups flying, whimsical madness",
-            "style": "Tim Burton surreal wonderland, vibrant colors, gothic whimsy",
+            "act1": "WIDE SHOT: girl in blue dress tumbling through endless dark void, playing cards and pocket watches floating past in slow motion, hair flowing upward",
+            "act2": "TRACKING SHOT: walking through oversized garden, mushrooms towering like trees, Cheshire cat grin fading in and out of frame",
+            "act3": "CHAOTIC HANDHELD: mad tea party table spinning, teacups flying, Hatter laughing maniacally, pure visual chaos",
+            "style": "Tim Burton, fisheye lens distortion, saturated colors",
         },
         "harry potter": {
-            "act1": "young wizard on platform 9 3/4, steam train emerging through magical barrier, owl on shoulder, trunk ready",
-            "act2": "grand dining hall with floating candles, enchanted ceiling showing night sky, students in robes at long tables",
-            "act3": "intense duel scene, wands raised, golden and green spell lights clashing, sparks flying everywhere",
-            "style": "Chris Columbus magical realism, dark academia, Alfonso Cuaron atmosphere",
+            "act1": "STEADICAM: boy pushing cart through crowded station, disappearing through brick wall, magical platform revealed",
+            "act2": "CRANE SHOT: great hall ceiling dissolving into night sky, thousands of floating candles, wonder on young faces",
+            "act3": "CLOSE-UP to WIDE: wand duel, spells colliding mid-air, golden sparks exploding outward",
+            "style": "Alfonso Cuaron, long takes, natural lighting with magic",
         },
         "lord of the rings": {
-            "act1": "small hobbit walking through lush green shire, round door houses in hills, peaceful morning",
-            "act2": "fellowship walking across epic mountain ridge, snow peaks, dramatic wide shot, tiny figures against massive landscape",
-            "act3": "dark volcanic mountain, glowing ring held over fire pit, dramatic shadows, fate of world at stake",
-            "style": "Peter Jackson epic scale, New Zealand landscapes, Howard Shore grandeur",
+            "act1": "AERIAL DRONE: green rolling hills of the Shire, round hobbit doors, smoke rising from chimneys, peaceful morning",
+            "act2": "HELICOPTER SHOT: tiny fellowship crossing massive snowy mountain ridge, epic scale",
+            "act3": "EXTREME CLOSE-UP: ring glowing on chain, volcanic fire reflected, sweat on skin, fate of world in one moment",
+            "style": "Peter Jackson, epic New Zealand landscape, MASSIVE scale",
         },
         "pride and prejudice": {
-            "act1": "elegant ballroom full of couples dancing, chandeliers glittering, regency era costumes, first eye contact across room",
-            "act2": "tense conversation in grand library, man and woman facing each other, unspoken tension, afternoon light through windows",
-            "act3": "couple walking through misty morning field, finally holding hands, soft golden sunrise, love prevails",
-            "style": "Joe Wright romantic naturalism, British countryside, Keira Knightley elegance",
+            "act1": "STEADICAM BALLROOM: weaving through dancing couples, finding her face in the crowd, time slowing",
+            "act2": "TWO-SHOT TENSION: facing each other in grand library, afternoon light through windows, words unspoken",
+            "act3": "GOLDEN HOUR WIDE: couple walking through misty morning field, finally together, soft sunrise",
+            "style": "Joe Wright, British countryside, long flowing takes",
         },
         "great gatsby": {
-            "act1": "extravagant 1920s party, champagne fountains, flapper dresses, jazz band, fireworks over mansion",
-            "act2": "lonely man in suit standing on dock at night, staring at green light across dark water, longing expression",
-            "act3": "empty mansion morning after, confetti on floor, melancholy silence, American dream faded",
-            "style": "Baz Luhrmann maximalist glamour, roaring twenties excess, tragic beauty",
+            "act1": "CRANE DOWN: into extravagant 1920s party, champagne fountains, confetti, jazz band, pure excess",
+            "act2": "DOLLY IN: lonely man on dock at night, green light across dark water, longing in eyes",
+            "act3": "STATIC WIDE: empty mansion morning after, confetti on floor, American dream dying",
+            "style": "Baz Luhrmann, maximalist glamour, tragic beauty",
         },
         "1984": {
-            "act1": "grey uniformed workers walking through industrial corridor, giant screen with Big Brother face watching",
-            "act2": "hidden room above antique shop, man secretly writing in diary, fear and rebellion in eyes",
-            "act3": "dark interrogation room, bright light on face, broken spirit, chilling dystopia",
-            "style": "Michael Radford cold dystopia, grey brutalism, Orwellian nightmare",
+            "act1": "SURVEILLANCE POV: grey workers marching through industrial corridor, Big Brother watching",
+            "act2": "INTIMATE HANDHELD: hidden room, man writing forbidden diary, fear and hope in eyes",
+            "act3": "HARSH OVERHEAD LIGHT: interrogation room, spirit breaking, dystopia winning",
+            "style": "cold brutalism, Orwellian nightmare, desaturated",
         },
         "sherlock holmes": {
-            "act1": "foggy Victorian London street, gas lamps glowing, detective in deerstalker hat walking through mist",
-            "act2": "cluttered study at 221B Baker Street, detective examining clue with magnifying glass, pipe smoke curling",
-            "act3": "dramatic confrontation in dark warehouse, detective revealing solution, criminal cornered, brilliant deduction",
-            "style": "Guy Ritchie kinetic energy, slow-mo deduction, Victorian action",
+            "act1": "FOGGY STEADICAM: Victorian London street, gas lamps glowing, detective silhouette in mist",
+            "act2": "WHIP PANS: cluttered 221B study, magnifying glass examining clue, rapid deduction montage",
+            "act3": "SLOW-MO CONFRONTATION: warehouse showdown, solution revealed, criminal cornered",
+            "style": "Guy Ritchie, kinetic editing, Victorian action",
         },
         "dracula": {
-            "act1": "horse carriage arriving at dark gothic castle on mountain, full moon, wolves howling in distance",
-            "act2": "pale count descending grand staircase, cape flowing, hypnotic eyes, candles flickering",
-            "act3": "vampire rising from coffin, fangs visible, victim in trance, gothic horror climax",
-            "style": "Francis Ford Coppola gothic romance, Bram Stoker sensuality, operatic horror",
+            "act1": "WIDE ESTABLISHING: carriage arriving at gothic castle on cliff, full moon, wolves howling",
+            "act2": "LOW ANGLE: Count descending staircase, cape flowing, hypnotic eyes, candles flickering",
+            "act3": "DUTCH ANGLE: vampire rising from coffin, fangs visible, gothic horror climax",
+            "style": "Francis Ford Coppola gothic, operatic horror, red and black",
         },
         "frankenstein": {
-            "act1": "dark laboratory filled with electrical equipment, lightning storm outside, mad scientist working",
-            "act2": "creature opening eyes for first time on operating table, tragic confusion, rejection beginning",
-            "act3": "creature standing alone in snowy wilderness, tragic figure against white landscape, misunderstood monster",
-            "style": "James Whale expressionism, Boris Karloff tragedy, gothic science",
+            "act1": "EXPRESSIONIST LIGHTING: dark laboratory, electrical equipment sparking, lightning outside",
+            "act2": "CLOSE-UP: creature's eyes opening for first time, confusion, tragedy beginning",
+            "act3": "WIDE DESOLATE: creature alone in snowy wilderness, misunderstood monster",
+            "style": "James Whale expressionism, gothic tragedy, chiaroscuro",
         },
         "little prince": {
-            "act1": "pilot crashed in vast Sahara desert at night, millions of stars above, complete solitude",
-            "act2": "tiny prince standing on small asteroid with single rose under glass dome, infinite space around",
-            "act3": "prince meeting fox in golden wheat field, sunset colors, learning about love and loss",
-            "style": "Hayao Miyazaki gentle wonder, watercolor dreamscape, Studio Ghibli heart",
+            "act1": "EXTREME WIDE: pilot crashed in vast Sahara desert at night, millions of stars above",
+            "act2": "WHIMSICAL FLOATING: tiny prince on small asteroid with rose under glass dome",
+            "act3": "GOLDEN HOUR: prince meeting fox in wheat field, sunset colors, watercolor feeling",
+            "style": "Hayao Miyazaki gentle wonder, Studio Ghibli heart, soft pastels",
         },
         "wizard of oz": {
-            "act1": "farmhouse spinning inside tornado, black and white chaos, girl holding small dog",
-            "act2": "stepping out into technicolor Munchkinland, everything suddenly vibrant, magical transformation",
-            "act3": "emerald city glowing green in distance, yellow brick road leading forward, adventure awaits",
-            "style": "Victor Fleming technicolor magic, classic Hollywood wonder, over the rainbow",
+            "act1": "BLACK AND WHITE CHAOS: farmhouse spinning in tornado, girl clutching dog",
+            "act2": "COLOR EXPLOSION: stepping into technicolor Munchkinland, magical transformation",
+            "act3": "GLEAMING WIDE: emerald city on horizon, yellow brick road stretching forward",
+            "style": "classic Hollywood technicolor, over the rainbow magic",
         },
         "romeo and juliet": {
-            "act1": "masquerade ball, eyes meeting through crowd, instant connection, forbidden families",
-            "act2": "balcony scene at night, moonlight on young lovers, whispered declarations, dangerous love",
-            "act3": "tragic tomb scene, star-crossed lovers together in death, heartbreaking beauty",
-            "style": "Baz Luhrmann modern passion, Wong Kar-wai slow motion romance, operatic tragedy",
+            "act1": "SLOW-MO THROUGH CROWD: masquerade ball, eyes meeting, instant recognition, forbidden",
+            "act2": "MOONLIT CLOSE-UP: balcony scene, faces inches apart, whispered love",
+            "act3": "TRAGIC TABLEAU: tomb scene, lovers together in death, devastating beauty",
+            "style": "Baz Luhrmann modern passion, operatic tragedy",
         },
         "dune": {
-            "act1": "vast desert planet surface, massive sand dunes stretching to horizon, tiny human figure",
-            "act2": "giant sandworm erupting from desert, terrifying scale, spice glowing blue",
-            "act3": "messiah figure standing before desert army, destiny fulfilled, epic conclusion",
-            "style": "Denis Villeneuve epic scope, Hans Zimmer BWAAAH, IMAX grandeur",
+            "act1": "IMAX WIDE: endless sand dunes stretching to horizon, tiny human figure",
+            "act2": "TERRIFYING SCALE: sandworm erupting from desert, spice glowing blue",
+            "act3": "EPIC LOW ANGLE: messiah figure before desert army, destiny fulfilled",
+            "style": "Denis Villeneuve, Hans Zimmer BWAAAH, IMAX grandeur",
         },
-        "spirited away": {
-            "act1": "abandoned theme park entrance, mysterious tunnel, family walking into unknown",
-            "act2": "magical bathhouse full of spirits and gods, flying scenes over water at night",
-            "act3": "girl running across water with dragon, freedom achieved, coming of age complete",
-            "style": "Hayao Miyazaki magical realism, Studio Ghibli wonder, Japanese folklore beauty",
+        "moby dick": {
+            "act1": "SHIP BOW POV: vessel heading into vast grey ocean, obsession beginning",
+            "act2": "UNDERWATER GLIMPSE: white whale shadow in deep, terror and awe",
+            "act3": "CHAOTIC HANDHELD: final confrontation, whale breaching, ship destroyed, obsession's price",
+            "style": "maritime epic, stormy seas, man vs nature",
+        },
+        "jane eyre": {
+            "act1": "COLD INSTITUTIONAL: lonely orphan at harsh school, resilience forming",
+            "act2": "CANDLELIT MYSTERY: dark manor corridors, secrets in shadows, forbidden attraction",
+            "act3": "MOORS WIDE: independent woman, finding love on own terms",
+            "style": "gothic romance, moody Yorkshire, candlelight",
+        },
+        "wuthering heights": {
+            "act1": "STORMY MOORS: wild landscape, wind howling, untamed passion",
+            "act2": "INTENSE TWO-SHOT: Heathcliff and Catherine, forbidden love, destroying each other",
+            "act3": "GHOSTLY WIDE: spirit on the moors, love beyond death",
+            "style": "gothic wild, stormy passion, haunting",
+        },
+        "count of monte cristo": {
+            "act1": "DARK PRISON: innocent man in chains, years passing in single shot, revenge brewing",
+            "act2": "TRANSFORMATION MONTAGE: emerging wealthy, planning elaborate revenge, becoming the Count",
+            "act3": "CONFRONTATION: facing betrayers one by one, justice or vengeance, moral reckoning",
+            "style": "Alexandre Dumas epic, revenge thriller, period grandeur",
+        },
+        "crime and punishment": {
+            "act1": "CLAUSTROPHOBIC POV: walking through cramped St. Petersburg streets, guilt building",
+            "act2": "PSYCHOLOGICAL CLOSE-UP: paranoia visible in eyes, confession urge growing",
+            "act3": "REDEMPTION WIDE: accepting punishment, soul finding peace",
+            "style": "Dostoevsky psychological depth, Russian grimness, moral weight",
+        },
+        "to kill a mockingbird": {
+            "act1": "NOSTALGIC SUMMER: Southern town through child's eyes, innocence still intact",
+            "act2": "COURTROOM DRAMA: father defending innocent man, justice on trial",
+            "act3": "LOSS OF INNOCENCE: children understanding evil exists, growing up",
+            "style": "American classic, 1930s South, moral courage",
+        },
+        "the shining": {
+            "act1": "STEADICAM FOLLOWING: family arriving at isolated hotel, snow coming, dread building",
+            "act2": "SYMMETRICAL HORROR: twin girls in hallway, blood elevator, madness spreading",
+            "act3": "MAZE CHASE: frozen terror, hedge maze pursuit, horror climax",
+            "style": "Stanley Kubrick, Steadicam horror, symmetrical dread",
+        },
+        "hunger games": {
+            "act1": "SHAKY DOCUMENTARY: poverty district, reaping day fear, sister volunteered for",
+            "act2": "ARENA WIDE: brutal survival game beginning, teen warriors, kill or die",
+            "act3": "DEFIANT CLOSE-UP: refusing to play by rules, sparking revolution",
+            "style": "dystopian YA, shaky realism, revolution aesthetic",
+        },
+        "gone girl": {
+            "act1": "UNRELIABLE NARRATOR: perfect marriage surface, cracks underneath, wife missing",
+            "act2": "TWIST REVEAL: everything you believed is wrong, perspective shattering",
+            "act3": "DARK RESOLUTION: trapped in toxic love, no escape, chilling ending",
+            "style": "David Fincher, cold precision, twist thriller",
         },
     }
     
     # 유명 책 체크
     for key, story_data in famous_books.items():
         if key in title_lower:
-            log(f"[BOOK] 🎬 Famous: {key}")
+            log(f"[BOOK] Famous: {key}")
             display_title = title if len(title) < 30 else title[:27] + "..."
             return {
                 "product_name": display_title,
@@ -319,166 +310,134 @@ def build_book_story(book: dict) -> dict:
             }
     
     # ========== 키워드 기반 분위기 감지 ==========
-    if any(w in title_lower for w in ["anxious", "anxiety", "stress", "worry", "fear", "generation", "phone", "social"]):
-        mood_type = "modern-anxiety"
-    elif any(w in title_lower for w in ["happy", "joy", "happiness", "positive", "atomic", "habit", "power"]):
-        mood_type = "self-improvement"
+    if any(w in title_lower for w in ["told", "regret", "sorry", "forgive", "only", "wish", "miss", "never"]):
+        mood_type = "regret-romance"
     elif any(w in title_lower for w in ["love", "heart", "romance", "kiss", "wedding", "lover"]):
         mood_type = "romance"
-    elif any(w in title_lower for w in ["kill", "murder", "death", "crime", "dark", "girl", "gone", "silent", "blood"]):
+    elif any(w in title_lower for w in ["anxious", "anxiety", "stress", "worry", "fear", "generation"]):
+        mood_type = "modern-anxiety"
+    elif any(w in title_lower for w in ["kill", "murder", "death", "crime", "dark", "girl", "gone", "silent"]):
         mood_type = "thriller"
-    elif any(w in title_lower for w in ["magic", "wizard", "dragon", "kingdom", "throne", "witch", "sword"]):
+    elif any(w in title_lower for w in ["magic", "wizard", "dragon", "kingdom", "throne", "witch"]):
         mood_type = "fantasy"
-    elif any(w in title_lower for w in ["space", "future", "robot", "alien", "star", "mars", "machine"]):
+    elif any(w in title_lower for w in ["space", "future", "robot", "alien", "star", "mars"]):
         mood_type = "scifi"
-    elif any(w in title_lower for w in ["business", "success", "money", "rich", "think", "grow", "lead", "ceo"]):
-        mood_type = "business"
-    elif any(w in title_lower for w in ["history", "war", "empire", "ancient", "world", "rise", "fall", "battle"]):
-        mood_type = "history"
-    elif any(w in title_lower for w in ["cook", "recipe", "food", "kitchen", "eat", "chef"]):
-        mood_type = "cooking"
-    elif any(w in title_lower for w in ["health", "body", "mind", "meditat", "sleep", "brain", "heal"]):
-        mood_type = "wellness"
-    elif any(w in title_lower for w in ["family", "mother", "father", "child", "parent", "home"]):
+    elif any(w in title_lower for w in ["family", "mother", "father", "child", "home", "parent"]):
         mood_type = "family-drama"
-    elif any(w in title_lower for w in ["friend", "youth", "school", "college", "teen", "coming"]):
+    elif any(w in title_lower for w in ["friend", "youth", "school", "teen", "coming", "summer"]):
         mood_type = "coming-of-age"
-    elif any(w in title_lower for w in ["funny", "humor", "comedy", "laugh", "absurd", "weird"]):
-        mood_type = "dark-comedy"
-    elif any(w in title_lower for w in ["art", "music", "artist", "paint", "creat", "genius"]):
-        mood_type = "artistic"
-    elif any(w in title_lower for w in ["revenge", "justice", "crime", "gang", "mafia", "cartel"]):
-        mood_type = "crime-revenge"
-    elif any(w in title_lower for w in ["memory", "time", "past", "nostalg", "remember", "lost"]):
+    elif any(w in title_lower for w in ["memory", "time", "past", "remember", "lost", "years"]):
         mood_type = "nostalgia"
-    elif any(w in title_lower for w in ["japan", "korea", "tokyo", "seoul", "asia"]):
-        mood_type = "asian-cinema"
-    elif any(w in title_lower for w in ["nature", "animal", "wild", "ocean", "forest", "earth"]):
-        mood_type = "nature"
+    elif any(w in title_lower for w in ["war", "battle", "soldier", "army", "empire"]):
+        mood_type = "war-epic"
+    elif any(w in title_lower for w in ["funny", "humor", "comedy", "laugh", "absurd"]):
+        mood_type = "dark-comedy"
+    elif any(w in title_lower for w in ["revenge", "justice", "betray"]):
+        mood_type = "revenge"
+    elif any(w in title_lower for w in ["success", "habit", "think", "grow", "power", "win"]):
+        mood_type = "self-improvement"
+    elif any(w in title_lower for w in ["cook", "recipe", "food", "chef", "kitchen"]):
+        mood_type = "food"
     else:
-        mood_type = "general-fiction"
+        mood_type = "general-drama"
     
-    # ========== 감독 스타일별 영화 장면 ==========
-    director_styles = {
-        "modern-anxiety": {
-            "act1": "teenager alone in dark bedroom, face lit only by phone screen, endless scrolling, isolated feeling",
-            "act2": "montage of kids on phones ignoring each other at lunch table, playground empty, disconnection visible",
-            "act3": "phone put down, looking up at real world, friends actually talking face to face, hope returning",
-            "style": "Bong Joon-ho social commentary, The Social Dilemma documentary realism",
-        },
-        "self-improvement": {
-            "act1": "person waking up at 5am, determined expression, starting morning routine, discipline beginning",
-            "act2": "montage of small wins accumulating, habits stacking, transformation happening day by day",
-            "act3": "standing on mountain top or finishing marathon, achievement reached, journey complete",
-            "style": "David Fincher precision, Brad Bird determination, underdog triumph",
+    # ========== 진짜 영화 촬영 스타일 ==========
+    cinema_shots = {
+        "regret-romance": {
+            "act1": "CLOSE-UP: eyes staring at old photograph, single tear forming, natural window light, shallow depth of field",
+            "act2": "FLASHBACK MONTAGE: happy memories in warm golden tones, laughing together, hands touching, moments gone forever",
+            "act3": "LONG TAKE: standing alone at train station platform, train departing, frozen in frame, rain starting",
+            "style": "Wong Kar-wai, step-printed slow motion, melancholic beauty",
         },
         "romance": {
-            "act1": "two strangers in neon-lit Hong Kong street, rain falling, time slowing to a crawl, instant connection",
-            "act2": "lovers in cramped apartment, smoking by window, city lights outside, passionate and melancholic",
-            "act3": "separation at train station, beautiful sadness, love that couldn't last, poetry in motion",
-            "style": "Wong Kar-wai slow motion romance, In the Mood for Love longing, neon and rain",
+            "act1": "TWO-SHOT: strangers in crowded subway, eyes meeting, world blurring around them, only they are in focus",
+            "act2": "TRACKING SHOT: walking together through rainy city night, sharing umbrella, neon reflecting in puddles",
+            "act3": "CLOSE-UP INTERCUT: faces inches apart, breathing visible, moment before kiss stretching forever",
+            "style": "Wong Kar-wai, In the Mood for Love, slow motion longing",
+        },
+        "modern-anxiety": {
+            "act1": "OVERHEAD SHOT: teenager in dark room, only phone screen illuminating face, blue light glow, isolation",
+            "act2": "SPLIT SCREEN: multiple kids scrolling alone, same pose, same emptiness, systemic problem",
+            "act3": "DOLLY IN: phone put down, looking up at window, real world waiting, hope beginning",
+            "style": "Bong Joon-ho social realism, cold digital palette",
         },
         "thriller": {
-            "act1": "quiet suburban house at night, something wrong, shadow moving past window, tension building slowly",
-            "act2": "discovery of dark secret, everything is connected, paranoia setting in, trust no one",
-            "act3": "final revelation in unexpected location, truth is horrifying, world will never be same",
-            "style": "Bong Joon-ho thriller twist, Christopher Nolan mind-bending, David Fincher darkness",
+            "act1": "STEADICAM: walking through empty house at night, shadows moving in periphery, tension building",
+            "act2": "HANDHELD CHASE: running through dark corridors, heavy breathing, pursuer unseen but felt",
+            "act3": "STATIC WIDE: confrontation in isolated location, truth revealed, no escape",
+            "style": "David Fincher, desaturated palette, Se7en darkness",
         },
         "fantasy": {
-            "act1": "young person discovering portal to magical world, wonder and fear mixing, journey beginning",
-            "act2": "flying over impossible landscapes, creatures both beautiful and terrifying, epic scale",
-            "act3": "final confrontation with ancient evil, magic unleashed, sacrifice and triumph",
-            "style": "Hayao Miyazaki wonder and ecology, Studio Ghibli handcrafted beauty, emotional depth",
+            "act1": "REVEAL SHOT: ordinary wardrobe opens to impossible winter forest, wonder on face, stepping through",
+            "act2": "SWEEPING CRANE: magical kingdom revealed, impossible architecture, creatures flying",
+            "act3": "EPIC WIDE: final stand against darkness, magic erupting, destiny fulfilled",
+            "style": "Guillermo del Toro, Pan's Labyrinth wonder, tangible fantasy",
         },
         "scifi": {
-            "act1": "astronaut floating in vast space, tiny against infinite stars, profound loneliness and beauty",
-            "act2": "entering alien structure or future city, scale beyond human comprehension, visual awe",
-            "act3": "transcendence moment, understanding universe, humanity's place revealed, tears and wonder",
-            "style": "James Cameron spectacle, Denis Villeneuve atmosphere, Christopher Nolan IMAX scale",
-        },
-        "business": {
-            "act1": "charismatic figure entering room, everyone watching, power radiating, deal about to happen",
-            "act2": "rapid-fire dialogue, money moving, backstabbing and alliance, empire building",
-            "act3": "standing alone at top, looking at city below, was it worth it, ambiguous victory",
-            "style": "Guy Ritchie fast editing, Quentin Tarantino dialogue, The Social Network sharpness",
-        },
-        "history": {
-            "act1": "epic wide shot of historical battle preparation, thousands of soldiers, tension before storm",
-            "act2": "chaos of battle or revolution, intimate moments in massive event, humanity in history",
-            "act3": "aftermath silence, changed world, survivors looking at what remains, time moves on",
-            "style": "Christopher Nolan epic scale, Dunkirk intensity, historical grandeur",
-        },
-        "cooking": {
-            "act1": "chef alone in kitchen before service, ingredients laid out like art, calm before storm",
-            "act2": "kitchen in full chaos, flames dancing, knives flying, orchestra of cooking, passion visible",
-            "act3": "perfect dish presented, first bite reaction, eyes closing in pleasure, food is love",
-            "style": "Brad Bird Ratatouille passion, Jiro Dreams of Sushi dedication, food cinematography",
-        },
-        "wellness": {
-            "act1": "overwhelmed person in chaotic city, anxiety visible, breaking point approaching",
-            "act2": "escape to nature, meditation on mountain or beach, mind slowly clearing, peace finding",
-            "act3": "return to same city, but seeing it differently, inner peace achieved, different person",
-            "style": "Terrence Malick nature transcendence, Tarsem Singh visual poetry, spiritual journey",
+            "act1": "EXTREME WIDE: tiny spacecraft against infinite starfield, existential scale, silence of space",
+            "act2": "POV HELMET CAM: exploring alien structure, lights activating, incomprehensible",
+            "act3": "ABSTRACT: transcendence sequence, beyond human comprehension, 2001 stargate",
+            "style": "Denis Villeneuve atmosphere, James Cameron scale, Kubrick mystery",
         },
         "family-drama": {
-            "act1": "dysfunctional family gathering, tension under polite surface, old wounds present",
-            "act2": "secrets exploding, confrontations in beautifully composed symmetric shots, chaos in order",
-            "act3": "unexpected reconciliation, family portrait moment, love despite everything, bittersweet",
-            "style": "Wes Anderson symmetrical composition, pastel colors, deadpan emotion, quirky family",
+            "act1": "CENTERED WIDE: family at dinner table, uncomfortable silence, tension underneath, Wes Anderson symmetry",
+            "act2": "WHIP PANS: argument escalating, cutting between faces, old resentments exploding",
+            "act3": "SLOW ZOOM OUT: family in frame together, imperfect but united, bittersweet",
+            "style": "Wes Anderson symmetry, pastel palette, deadpan emotion",
         },
         "coming-of-age": {
-            "act1": "teenager feeling out of place, school hallway loneliness, yearning for something more",
-            "act2": "summer of discovery, first love, first heartbreak, friendship that changes everything",
-            "act3": "leaving childhood behind, bittersweet growth, looking back at who they were, becoming adult",
-            "style": "Greta Gerwig authenticity, Richard Linklater time passage, Shinkai Makoto yearning beauty",
-        },
-        "dark-comedy": {
-            "act1": "absurd situation played completely straight, characters unaware of ridiculousness, dry humor",
-            "act2": "escalating absurdity, uncomfortable laughter, dark truths revealed through comedy",
-            "act3": "bizarre resolution that somehow makes sense, cathartic laughter, weird satisfaction",
-            "style": "Yorgos Lanthimos uncomfortable absurdity, The Lobster weirdness, deadpan surreal",
-        },
-        "artistic": {
-            "act1": "artist struggling with blank canvas or instrument, creative block, tortured genius",
-            "act2": "breakthrough moment, art flowing, montage of creation, passion overwhelming",
-            "act3": "completed masterpiece, emotional performance, art justifying all suffering",
-            "style": "Paul Thomas Anderson character depth, Whiplash intensity, artistic obsession",
-        },
-        "crime-revenge": {
-            "act1": "injustice committed, victim planning revenge, dark transformation beginning",
-            "act2": "stylized violence, confronting enemies one by one, moral descent, cool and brutal",
-            "act3": "final confrontation, revenge complete or abandoned, what has it cost, ambiguous ending",
-            "style": "Quentin Tarantino stylized violence, Park Chan-wook revenge poetry, Guy Ritchie cool crime",
+            "act1": "GOLDEN HOUR: teenager biking through suburban streets, summer light, fleeting youth",
+            "act2": "INTIMATE HANDHELD: first love moment, nervous energy, authentic awkwardness",
+            "act3": "MAGIC HOUR WIDE: looking back at childhood home, leaving forever, becoming adult",
+            "style": "Shinkai Makoto hyperreal beauty, Greta Gerwig authenticity",
         },
         "nostalgia": {
-            "act1": "old photograph discovered, memories flooding back, past calling present",
-            "act2": "flashback to golden days, first love, childhood summers, time frozen in beauty",
-            "act3": "return to present, tears and smiles, past can't return but lives in heart, Cinema Paradiso ending",
-            "style": "Giuseppe Tornatore memory cinema, Cinema Paradiso nostalgia, Woody Allen Manhattan romance",
+            "act1": "MACRO TO WIDE: old photo discovered in box, dust particles in light, memory triggering",
+            "act2": "DREAM SEQUENCE: past in warm sepia, faces of people now gone, beautiful and painful",
+            "act3": "RETURN TO PRESENT: same location now, years later, what remains, Cinema Paradiso tears",
+            "style": "Giuseppe Tornatore memory cinema, Woody Allen Manhattan",
         },
-        "asian-cinema": {
-            "act1": "rain-soaked Seoul or Tokyo street at night, neon reflecting in puddles, lonely figure walking",
-            "act2": "intimate drama in small apartment, generations clashing, tradition vs modern",
-            "act3": "quiet resolution, acceptance or change, beauty in ordinary moments, emotionally devastating",
-            "style": "Bong Joon-ho social drama, Park Chan-wook beauty, Wong Kar-wai melancholy",
+        "war-epic": {
+            "act1": "BEACH LANDING POV: soldiers running into chaos, explosions, sand and blood, Saving Private Ryan",
+            "act2": "BROTHERHOOD MOMENT: quiet before battle, soldiers as humans, fear and courage",
+            "act3": "AFTERMATH WIDE: battlefield silence, cost of war visible, questioning everything",
+            "style": "Christopher Nolan Dunkirk intensity, desaturated, visceral",
         },
-        "nature": {
-            "act1": "breathtaking natural landscape, human small against nature, wonder and humility",
-            "act2": "survival or discovery in wilderness, nature both beautiful and dangerous, respect earned",
-            "act3": "harmony achieved with nature, lesson learned, conservation message, hope for Earth",
-            "style": "James Cameron environmental epic, Avatar bioluminescence, nature documentary wonder",
+        "dark-comedy": {
+            "act1": "DEADPAN WIDE: absurd situation played completely straight, characters unaware of ridiculousness",
+            "act2": "UNCOMFORTABLE CLOSE-UP: escalating absurdity, dark truths revealed through comedy",
+            "act3": "SURREAL RESOLUTION: bizarre ending that somehow makes sense, weird satisfaction",
+            "style": "Yorgos Lanthimos uncomfortable absurdity, The Lobster weirdness",
         },
-        "general-fiction": {
-            "act1": "compelling character in beautifully composed frame, life about to change, story beginning",
-            "act2": "emotional journey unfolding, visual storytelling, moments of silence that speak",
-            "act3": "resolution that satisfies, character transformed, meaning found, cinema magic",
-            "style": "Jim Jarmusch quiet moments, Paul Thomas Anderson character study, auteur vision",
+        "revenge": {
+            "act1": "SLOW BURN: injustice witnessed, anger building in eyes, transformation beginning",
+            "act2": "STYLIZED VIOLENCE: confronting enemies one by one, cool and brutal, Tarantino energy",
+            "act3": "AMBIGUOUS END: revenge complete, but at what cost, hollow victory",
+            "style": "Park Chan-wook Oldboy poetry, Quentin Tarantino style",
+        },
+        "self-improvement": {
+            "act1": "BEFORE STATE: person struggling, chaos around them, rock bottom visible",
+            "act2": "TRANSFORMATION MONTAGE: small wins accumulating, discipline building, progress",
+            "act3": "ACHIEVEMENT MOMENT: standing at summit, goal reached, journey complete",
+            "style": "inspirational documentary, sunrise aesthetic, triumphant",
+        },
+        "food": {
+            "act1": "KITCHEN PREP: chef alone with ingredients, ritual beginning, passion visible",
+            "act2": "COOKING ACTION: flames dancing, knife skills, beautiful chaos, sensory overload",
+            "act3": "FIRST BITE: perfect dish presented, eyes closing in pleasure, food is love",
+            "style": "Brad Bird Ratatouille, Chef's Table cinematography",
+        },
+        "general-drama": {
+            "act1": "PORTRAIT CLOSE-UP: face telling entire story without words, natural light, intimate",
+            "act2": "OBSERVATIONAL: life unfolding naturally, documentary feel, authentic moments",
+            "act3": "FINAL FRAME: character in environment, changed by journey, open ending",
+            "style": "Jim Jarmusch quiet observation, A24 intimacy",
         },
     }
     
-    story = director_styles.get(mood_type, director_styles["general-fiction"])
+    story = cinema_shots.get(mood_type, cinema_shots["general-drama"])
     
-    log(f"[BOOK] 🎬 '{title}' → director style: {mood_type}")
+    log(f"[BOOK] '{title}' -> cinema style: {mood_type}")
     
     display_title = title if len(title) < 30 else title[:27] + "..."
     
@@ -492,12 +451,57 @@ def build_book_story(book: dict) -> dict:
         "style": story["style"],
     }
 
+
+def get_book_products() -> list:
+    return [
+        {
+            "product_name": "LED Reading Lamp",
+            "search": "led reading lamp adjustable brightness",
+            "act1": "CLOSE-UP: hand reaching for lamp switch in dark room, anticipation",
+            "act2": "WARM GLOW: light illuminating book pages, perfect reading ambiance",
+            "act3": "WIDE COZY: person lost in book, lamp casting soft circle of light",
+            "style": "intimate evening, warm tones, cozy comfort",
+        },
+        {
+            "product_name": "Wooden Book Stand",
+            "search": "wooden book stand holder adjustable",
+            "act1": "PROBLEM SHOT: hands tired from holding heavy book, frustration",
+            "act2": "SOLUTION: elegant wooden stand holding book perfectly, hands free",
+            "act3": "ENJOYMENT: comfortable reading with tea, stand doing the work",
+            "style": "natural wood aesthetic, ergonomic satisfaction",
+        },
+        {
+            "product_name": "Reading Armchair",
+            "search": "comfortable reading chair armchair",
+            "act1": "SEARCHING: trying different spots to read, none comfortable",
+            "act2": "DISCOVERY: sinking into perfect armchair, blanket nearby",
+            "act3": "BLISS: hours later still reading, haven't moved, perfect spot found",
+            "style": "cozy nook, ultimate comfort, reading paradise",
+        },
+        {
+            "product_name": "Leather Bookmark Set",
+            "search": "leather bookmark handmade vintage",
+            "act1": "CLOSE-UP: finger about to dog-ear page, hesitation",
+            "act2": "BETTER WAY: sliding beautiful leather bookmark between pages",
+            "act3": "SATISFACTION: closing book with elegant bookmark visible, proper reader",
+            "style": "book lover aesthetic, leather texture, ritual",
+        },
+        {
+            "product_name": "Book Sleeve Protector",
+            "search": "padded book sleeve protector bag",
+            "act1": "WORRY: putting book in bag, imagining damage, corners bending",
+            "act2": "PROTECTION: sliding book into padded sleeve, secure",
+            "act3": "RELIEF: pulling out pristine book later, protection worked",
+            "style": "practical care, book preservation",
+        },
+    ]
+
+
 # ============================================================
 # MOVIE 카테고리
 # ============================================================
 
 def get_tmdb_movie() -> Optional[dict]:
-    """TMDB에서 인기 영화"""
     api_key = os.getenv("TMDB_API_KEY")
     if not api_key:
         return None
@@ -517,7 +521,7 @@ def get_tmdb_movie() -> Optional[dict]:
             if movies:
                 movie = random.choice(movies[:10])
                 genre_map = {28: "action", 35: "comedy", 27: "horror", 10749: "romance", 
-                            878: "sci-fi", 53: "thriller", 18: "drama", 14: "fantasy"}
+                            878: "sci-fi", 53: "thriller", 18: "drama", 14: "fantasy", 16: "animation"}
                 genre_ids = movie.get("genre_ids", [])
                 genre = next((genre_map[g] for g in genre_ids if g in genre_map), "drama")
                 
@@ -530,79 +534,123 @@ def get_tmdb_movie() -> Optional[dict]:
     return None
 
 
+def build_movie_story(movie: dict) -> dict:
+    title = movie.get("title", "")
+    genre = movie.get("genre", "drama")
+    
+    genre_scenes = {
+        "action": {
+            "act1": "LIVING ROOM: person settling on couch, popcorn ready, action movie starting",
+            "act2": "SCREEN REFLECTION: explosions and chases reflecting in viewer's wide eyes, on edge of seat",
+            "act3": "REACTION SHOT: viewer pumping fist at climax, adrenaline rush, amazing movie",
+            "style": "home theater energy, action spectacle reflected",
+        },
+        "comedy": {
+            "act1": "COZY SETUP: person getting comfortable, comedy night, snacks ready",
+            "act2": "GENUINE LAUGH: viewer bursting into uncontrollable laughter, pure joy",
+            "act3": "WIPING TEARS: laughing so hard crying, best comedy ever, stomach hurting",
+            "style": "warm bright energy, genuine laughter captured",
+        },
+        "horror": {
+            "act1": "DARK ROOM: only TV light, blanket ready for hiding, horror movie starting",
+            "act2": "PEEK THROUGH FINGERS: viewer barely watching, tension unbearable",
+            "act3": "JUMP SCARE REACTION: screaming and laughing, thrilling horror experience",
+            "style": "dark atmosphere, TV glow only, tension",
+        },
+        "romance": {
+            "act1": "EVENING SETUP: wine poured, tissues nearby, romantic movie beginning",
+            "act2": "EMOTIONAL: viewer moved by love story, hand on heart",
+            "act3": "HAPPY TEARS: crying at beautiful ending, love wins, perfect movie",
+            "style": "soft warm lighting, emotional viewing",
+        },
+        "sci-fi": {
+            "act1": "HOME THEATER: sound system on, sci-fi epic loading, ready for journey",
+            "act2": "AWE: viewer's face lit by stunning space visuals, mouth open",
+            "act3": "MIND BLOWN: sitting in silence after, processing what just happened",
+            "style": "blue sci-fi glow, immersive viewing",
+        },
+        "thriller": {
+            "act1": "TENSE SETUP: late night, thriller starting, can't look away",
+            "act2": "EDGE OF SEAT: leaning forward, gripping armrest, tension unbearable",
+            "act3": "TWIST REACTION: gasping at reveal, didn't see it coming, brilliant",
+            "style": "dramatic lighting, thriller tension",
+        },
+        "drama": {
+            "act1": "QUIET EVENING: settling in for serious film, focused attention",
+            "act2": "MOVED: viewer deeply affected by powerful scene, emotional",
+            "act3": "PROCESSING: credits rolling, sitting in silence, impactful film",
+            "style": "intimate viewing, emotional depth",
+        },
+        "fantasy": {
+            "act1": "ADVENTURE READY: fantasy epic starting, world about to unfold",
+            "act2": "WONDER: viewer transported to magical world, childlike joy",
+            "act3": "EPIC SATISFACTION: journey complete, amazing adventure experienced",
+            "style": "magical atmosphere, wonder",
+        },
+        "animation": {
+            "act1": "FAMILY SETUP: everyone on couch, animated movie starting, all ages",
+            "act2": "COLORFUL JOY: faces lit by vibrant animation, smiles all around",
+            "act3": "HEARTWARMED: family touched by story, beautiful animation magic",
+            "style": "colorful vibrant, family joy",
+        },
+    }
+    
+    scene = genre_scenes.get(genre, genre_scenes["drama"])
+    
+    return {
+        "product_name": f"Stream '{title[:25]}'",
+        "search": "4k streaming device smart tv stick",
+        "act1": scene["act1"],
+        "act2": scene["act2"],
+        "act3": scene["act3"],
+        "emotion": genre,
+        "style": scene["style"],
+    }
+
+
 def get_movie_products() -> list:
-    """영화 관련 제품들"""
     return [
         {
             "product_name": "4K Streaming Stick",
             "search": "4k streaming stick fire tv roku",
-            "act1": "person setting up streaming device",
-            "act2": "4K content loading, crisp image appearing",
-            "act3": "watching stunning movie, cinema at home",
-            "style": "living room, TV glow, home theater",
+            "act1": "SETUP: plugging sleek streaming device into TV, upgrade beginning",
+            "act2": "QUALITY: 4K content loading, incredible detail appearing on screen",
+            "act3": "CINEMA: watching stunning movie, home theater achieved",
+            "style": "tech upgrade, visual quality, home cinema",
         },
         {
             "product_name": "Surround Sound Bar",
             "search": "surround sound bar home theater",
-            "act1": "watching movie with weak TV speakers",
-            "act2": "setting up sound bar, rich audio filling room",
-            "act3": "immersed in movie with theater sound",
-            "style": "home theater, cinematic audio",
+            "act1": "BEFORE: watching movie with weak TV speakers, missing impact",
+            "act2": "INSTALLATION: sound bar setup, first test, bass felt in chest",
+            "act3": "IMMERSION: movie night transformed, theater audio at home",
+            "style": "audio upgrade, immersive sound",
         },
         {
             "product_name": "Mini Projector",
             "search": "mini projector 4k portable home",
-            "act1": "wanting bigger screen experience",
-            "act2": "projector creating huge image on wall",
-            "act3": "watching epic movie on massive screen",
-            "style": "dark room, big projection",
+            "act1": "SETUP: aiming small projector at white wall, excitement building",
+            "act2": "HUGE: massive image appearing, way bigger than any TV",
+            "act3": "OUTDOOR CINEMA: movie night under stars, projector magic",
+            "style": "big screen experience, versatile cinema",
         },
         {
             "product_name": "Popcorn Maker",
             "search": "popcorn maker machine home movie",
-            "act1": "preparing for movie night",
-            "act2": "popcorn popping, buttery smell",
-            "act3": "enjoying movie with fresh popcorn",
-            "style": "cozy setup, movie night vibes",
+            "act1": "PREPARATION: kernels loaded, movie night ritual beginning",
+            "act2": "ACTION: popcorn popping, butter melting, perfect smell",
+            "act3": "COMPLETE: movie and fresh popcorn, authentic cinema experience",
+            "style": "movie night complete, sensory experience",
         },
         {
             "product_name": "Cozy Throw Blanket",
             "search": "soft throw blanket cozy fleece",
-            "act1": "getting ready for long movie",
-            "act2": "wrapped in soft blanket, ultimate comfort",
-            "act3": "cozy movie watching, perfect evening",
-            "style": "soft textures, comfort",
+            "act1": "SETTLING: grabbing blanket for long movie, comfort priority",
+            "act2": "COZY: wrapped up perfectly, temperature just right",
+            "act3": "BLISS: completely comfortable movie watching, might fall asleep happy",
+            "style": "ultimate comfort, cozy viewing",
         },
     ]
-
-
-def build_movie_story(movie: dict) -> dict:
-    """영화 정보로 스토리 생성"""
-    title = movie.get("title", "")
-    genre = movie.get("genre", "drama")
-    
-    scenes = {
-        "action": ("intense, explosive", "person watching intense action scene, on edge of seat"),
-        "comedy": ("fun, joyful", "person laughing at hilarious scene"),
-        "horror": ("suspenseful, thrilling", "person peeking through fingers at scary scene"),
-        "romance": ("emotional, heartwarming", "person moved by romantic scene"),
-        "sci-fi": ("epic, mind-blowing", "person in awe at stunning space visuals"),
-        "thriller": ("tense, gripping", "person gasping at plot twist"),
-        "drama": ("emotional, powerful", "person deeply moved by dramatic scene"),
-        "fantasy": ("magical, wondrous", "person amazed by magical world on screen"),
-    }
-    
-    mood, scene = scenes.get(genre, scenes["drama"])
-    
-    return {
-        "product_name": f"Stream '{title[:30]}'",
-        "search": "4k streaming device smart tv stick",
-        "act1": "person settling on couch, movie night beginning",
-        "act2": f"screen showing scene from '{title}', {scene}",
-        "act3": "credits rolling, amazing movie experience",
-        "emotion": mood,
-        "style": f"{genre} movie atmosphere, TV glow",
-    }
 
 
 # ============================================================
@@ -610,7 +658,6 @@ def build_movie_story(movie: dict) -> dict:
 # ============================================================
 
 def get_spotify_track() -> Optional[dict]:
-    """Spotify에서 인기곡"""
     client_id = os.getenv("SPOTIFY_CLIENT_ID")
     client_secret = os.getenv("SPOTIFY_CLIENT_SECRET")
     
@@ -632,9 +679,9 @@ def get_spotify_track() -> Optional[dict]:
         token = token_r.json().get("access_token")
         
         playlists = [
-            "37i9dQZF1DXcBWIGoYBM5M",  # Today's Top Hits
-            "37i9dQZF1DX4JAvHpjipBk",  # New Music Friday
-            "37i9dQZF1DWXRqgorJj26U",  # Rock Classics
+            "37i9dQZF1DXcBWIGoYBM5M",
+            "37i9dQZF1DX4JAvHpjipBk",
+            "37i9dQZF1DWXRqgorJj26U",
         ]
         
         r = requests.get(
@@ -658,243 +705,163 @@ def get_spotify_track() -> Optional[dict]:
     return None
 
 
-def get_music_products() -> list:
-    """음악 관련 제품들 - 스토리 포함"""
-    return get_music_stories()
-    
 def get_music_stories() -> list:
-    """감정 스토리가 있는 음악 시나리오"""
     return [
-        # 힐링/위로 스토리
         {
             "product_name": "Wireless Over-Ear Headphones",
             "search": "wireless over ear headphones noise cancelling",
-            "act1": "person sitting alone after hard day, exhausted expression, reaching for headphones",
-            "act2": "music starting, eyes closing, tension leaving shoulders, peaceful expression forming",
-            "act3": "slight smile appearing, music healing the soul, world feels okay again",
-            "emotion": "healing, comfort, escape",
-            "style": "emotional, warm lighting, intimate",
-            "story_type": "healing",
+            "act1": "EXHAUSTED: person after hard day, world too loud, reaching for headphones",
+            "act2": "ESCAPE: music starting, eyes closing, shoulders dropping, stress leaving",
+            "act3": "PEACE: slight smile forming, transported somewhere better, healing happening",
+            "style": "Wong Kar-wai intimate, warm lighting, personal escape",
         },
-        # 아침 에너지 스토리
         {
-            "product_name": "Smart Speaker",
-            "search": "smart speaker voice assistant alexa",
-            "act1": "groggy morning, alarm going off, person barely awake in bed",
-            "act2": "voice command, upbeat music filling room, energy starting to flow",
-            "act3": "dancing while getting ready, fully awake, day starting right",
-            "emotion": "energizing, morning, motivation",
-            "style": "bright morning light, energy, movement",
-            "story_type": "morning",
+            "product_name": "True Wireless Earbuds",
+            "search": "true wireless earbuds bluetooth anc",
+            "act1": "MORNING RUSH: getting ready, grabbing compact earbuds case",
+            "act2": "COMMUTE: crowded subway, but in own world, personal soundtrack playing",
+            "act3": "ARRIVAL: stepping out energized, music made the journey",
+            "style": "urban energy, personal bubble in chaos",
         },
-        # 운동 극복 스토리
-        {
-            "product_name": "Wireless Workout Earbuds",
-            "search": "wireless earbuds workout sweatproof",
-            "act1": "person struggling during workout, about to give up, exhausted",
-            "act2": "putting in earbuds, perfect song starting, second wind coming",
-            "act3": "pushing through, finishing strong, music made the difference",
-            "emotion": "motivation, strength, triumph",
-            "style": "workout intensity, sweat, determination",
-            "story_type": "workout",
-        },
-        # 로맨틱 스토리
         {
             "product_name": "Portable Bluetooth Speaker",
-            "search": "portable bluetooth speaker premium",
-            "act1": "setting up rooftop date, fairy lights, nervous anticipation",
-            "act2": "music playing from speaker, dancing together under stars",
-            "act3": "perfect romantic moment, music bringing them closer",
-            "emotion": "romantic, intimate, magical",
-            "style": "rooftop, fairy lights, night sky",
-            "story_type": "romance",
+            "search": "portable bluetooth speaker waterproof",
+            "act1": "SETUP: beach or park, placing speaker, friends gathering",
+            "act2": "PARTY: music filling outdoor space, everyone dancing, vibes perfect",
+            "act3": "SUNSET: golden hour, music continuing, perfect day with friends",
+            "style": "outdoor joy, social energy, summer vibes",
         },
-        # 창작/영감 스토리
-        {
-            "product_name": "Studio Monitor Headphones",
-            "search": "studio monitor headphones professional",
-            "act1": "artist staring at blank canvas/screen, creative block, frustrated",
-            "act2": "putting on headphones, inspiration striking, creativity flowing",
-            "act3": "completely lost in creation, masterpiece emerging, music unlocked it",
-            "emotion": "creative, inspired, flow state",
-            "style": "artistic studio, creative energy, focus",
-            "story_type": "creative",
-        },
-        # 추억/향수 스토리
         {
             "product_name": "Vinyl Record Player",
             "search": "vinyl record player turntable vintage",
-            "act1": "finding old record in box, memories flooding back, nostalgic smile",
-            "act2": "needle dropping, familiar song playing, transported to past",
-            "act3": "eyes closed, reliving beautiful memories, music is time machine",
-            "emotion": "nostalgic, memories, bittersweet",
-            "style": "warm vintage, golden hour, emotional",
-            "story_type": "nostalgia",
+            "act1": "DISCOVERY: finding old record, memories flooding back",
+            "act2": "RITUAL: needle dropping, crackle starting, warm analog sound filling room",
+            "act3": "NOSTALGIA: eyes closed, transported to another time, music is time machine",
+            "style": "Giuseppe Tornatore nostalgia, warm vintage, Cinema Paradiso feeling",
         },
-        # 친구들과 파티 스토리
         {
-            "product_name": "Party Bluetooth Speaker",
-            "search": "bluetooth speaker loud bass party",
-            "act1": "friends arriving at gathering, awkward silence, party not started",
-            "act2": "speaker turning on, beat dropping, everyone starting to move",
-            "act3": "full party mode, everyone dancing and laughing, music brought everyone together",
-            "emotion": "fun, celebration, connection",
-            "style": "party vibes, colorful lights, energy",
-            "story_type": "party",
+            "product_name": "Smart Speaker",
+            "search": "smart speaker voice assistant",
+            "act1": "GROGGY MORNING: barely awake, voice command to play music",
+            "act2": "ENERGY: upbeat song filling room, starting to move, waking up",
+            "act3": "DANCING: fully awake now, dancing while getting ready, great morning",
+            "style": "bright morning energy, smart home convenience",
         },
-        # 집중/공부 스토리
+        {
+            "product_name": "Studio Monitor Headphones",
+            "search": "studio monitor headphones professional",
+            "act1": "CREATIVE BLOCK: artist staring at blank screen, frustrated, stuck",
+            "act2": "INSPIRATION: putting on headphones, music flowing, creativity unlocking",
+            "act3": "FLOW STATE: completely lost in creation, music enabling art",
+            "style": "Paul Thomas Anderson artistic intensity, creative process",
+        },
         {
             "product_name": "Noise Cancelling Earbuds",
-            "search": "noise cancelling earbuds anc study",
-            "act1": "trying to focus in noisy environment, distracted, frustrated",
-            "act2": "putting in earbuds, ANC activating, noise disappearing, focus music starting",
-            "act3": "deep focus achieved, work flowing, noise cancelled, productivity unlocked",
-            "emotion": "focus, productivity, calm",
-            "style": "clean workspace, concentration, peace",
-            "story_type": "focus",
+            "search": "noise cancelling earbuds anc",
+            "act1": "CHAOS: trying to focus, noise everywhere, impossible to concentrate",
+            "act2": "SILENCE: ANC activating, world going quiet, focus music starting",
+            "act3": "PRODUCTIVITY: deep work achieved, hours passing, noise cancelled completely",
+            "style": "clean focus, productivity zen",
         },
-        # 이별 극복 스토리
         {
-            "product_name": "Premium Headphones",
-            "search": "premium headphones high quality audio",
-            "act1": "person looking at old photos, heartbreak visible, tears forming",
-            "act2": "putting on headphones, sad song playing, letting emotions out",
-            "act3": "tears drying, strength returning, music helped process the pain",
-            "emotion": "cathartic, healing, strength",
-            "style": "emotional, rain outside, intimate",
-            "story_type": "heartbreak",
-        },
-        # 여행 모험 스토리
-        {
-            "product_name": "Waterproof Portable Speaker",
-            "search": "waterproof bluetooth speaker outdoor",
-            "act1": "packing for road trip, adventure awaiting, excitement building",
-            "act2": "music playing at scenic stop, dancing on mountain/beach, freedom",
-            "act3": "sunset with friends and music, perfect travel moment captured",
-            "emotion": "adventure, freedom, joy",
-            "style": "outdoor adventure, scenic, travel",
-            "story_type": "adventure",
-        },
-        # 자기 발견 스토리
-        {
-            "product_name": "High-Fidelity Earbuds",
-            "search": "high fidelity earbuds audiophile",
-            "act1": "person in crowded city, feeling lost in the noise, overwhelmed",
-            "act2": "earbuds in, personal soundtrack starting, finding inner peace",
-            "act3": "walking confidently through crowd, in own world, music is sanctuary",
-            "emotion": "self-discovery, confidence, peace",
-            "style": "urban, personal moment, contrast",
-            "story_type": "self",
-        },
-        # 아이와 함께 스토리
-        {
-            "product_name": "Family Smart Speaker",
-            "search": "smart speaker family home",
-            "act1": "parent and child in living room, bonding time needed",
-            "act2": "favorite song playing, silly dancing together, pure joy",
-            "act3": "laughter and hugs, music creating precious family memory",
-            "emotion": "family, joy, bonding",
-            "style": "warm home, family moment, genuine joy",
-            "story_type": "family",
+            "product_name": "Party Speaker",
+            "search": "bluetooth speaker loud bass party",
+            "act1": "AWKWARD: party not started, people standing around, needs music",
+            "act2": "IGNITION: beat dropping, first person starting to move, energy building",
+            "act3": "FULL PARTY: everyone dancing, speaker was the catalyst, legendary night",
+            "style": "party energy, colorful lights, celebration",
         },
     ]
 
 
 def build_music_story(track: dict) -> dict:
-    """음악 정보로 감정 스토리 생성"""
-    
     title = track.get("title", "")
     artist = track.get("artist", "")
     
     stories = get_music_stories()
-    story = random.choice(stories)
+    story = random.choice(stories).copy()
     
-    # 트랙 정보가 있으면 act2에 포함
     if title and artist:
-        story = story.copy()
-        story["act2"] = story["act2"].replace(
-            "music starting", 
-            f"'{title}' by {artist} starting"
-        ).replace(
-            "song playing",
-            f"'{title}' playing"
-        ).replace(
-            "beat dropping",
-            f"'{title}' beat dropping"
-        )
+        story["act2"] = story["act2"].replace("music starting", f"'{title}' by {artist} starting")
+        story["act2"] = story["act2"].replace("music flowing", f"'{title}' flowing")
+        story["act2"] = story["act2"].replace("beat dropping", f"'{title}' dropping")
     
     return story
+
+
+def get_music_products() -> list:
+    return get_music_stories()
+
 
 # ============================================================
 # COFFEE 카테고리
 # ============================================================
 
 def get_coffee_products() -> list:
-    """커피 관련 제품들"""
     return [
         {
             "product_name": "Pour Over Coffee Maker",
             "search": "pour over coffee maker dripper",
-            "act1": "morning kitchen, reaching for coffee gear",
-            "act2": "hot water swirling over grounds, aroma rising",
-            "act3": "first sip, perfect brew, day starting right",
-            "style": "morning light, steam, ritual",
+            "act1": "MORNING RITUAL: kitchen quiet, kettle heating, beans waiting",
+            "act2": "PROCESS: slow pour in circles, coffee blooming, steam rising, meditation",
+            "act3": "REWARD: first sip, eyes closing, perfect cup achieved",
+            "style": "slow living aesthetic, morning ritual, craft coffee",
         },
         {
             "product_name": "French Press",
-            "search": "french press coffee maker stainless",
-            "act1": "coarse grounds ready, kettle boiling",
-            "act2": "pressing down slowly, rich coffee emerging",
-            "act3": "bold cup of coffee, French press perfection",
-            "style": "rich, bold, classic brewing",
+            "search": "french press coffee maker glass",
+            "act1": "PREP: coarse grounds measured, kettle ready, anticipation",
+            "act2": "PATIENCE: waiting the perfect four minutes, watching coffee steep",
+            "act3": "PRESS: slow plunge, rich coffee pouring, bold flavor reward",
+            "style": "classic brewing, rich bold aesthetic",
         },
         {
             "product_name": "Espresso Machine",
             "search": "espresso machine home barista",
-            "act1": "grinding fresh beans, tamping portafilter",
-            "act2": "espresso extracting, crema forming",
-            "act3": "cafe-quality shot at home, barista life",
-            "style": "espresso art, cafe vibes",
+            "act1": "BARISTA MODE: grinding beans, tamping portafilter, serious about coffee",
+            "act2": "EXTRACTION: espresso flowing like honey, perfect crema forming",
+            "act3": "CAFE QUALITY: sipping perfect shot, cafe not needed anymore",
+            "style": "home barista, espresso art, professional vibes",
         },
         {
             "product_name": "Gooseneck Kettle",
             "search": "gooseneck kettle electric temperature",
-            "act1": "precision brewing, temperature matters",
-            "act2": "perfect pour control, water flow just right",
-            "act3": "optimal extraction, kettle made the difference",
-            "style": "precision, control, craft",
+            "act1": "PRECISION: setting exact temperature, pour over requires control",
+            "act2": "CONTROL: thin stream hitting grounds perfectly, spiral pour",
+            "act3": "DIFFERENCE: tasting the improvement, kettle was worth it",
+            "style": "precision brewing, control aesthetic",
         },
         {
             "product_name": "Coffee Grinder",
             "search": "burr coffee grinder electric",
-            "act1": "whole beans ready, fresh grind needed",
-            "act2": "beans grinding to perfect consistency",
-            "act3": "freshly ground coffee, aroma explosion",
-            "style": "fresh, aromatic, essential",
+            "act1": "UPGRADE: whole beans ready, fresh grind makes difference",
+            "act2": "GRINDING: burr grinder working, even grounds, aroma exploding",
+            "act3": "FRESHNESS: brewing with just-ground coffee, next level flavor",
+            "style": "fresh grinding, aroma focus",
         },
         {
             "product_name": "Cold Brew Maker",
             "search": "cold brew coffee maker pitcher",
-            "act1": "hot day, cold coffee craving",
-            "act2": "smooth cold brew steeping overnight",
-            "act3": "refreshing cold brew ready, summer perfect",
-            "style": "cold, refreshing, smooth",
+            "act1": "SUMMER PREP: hot day coming, setting up overnight cold brew",
+            "act2": "PATIENCE: coffee steeping in fridge, 12 hours of anticipation",
+            "act3": "REFRESH: pouring smooth cold brew over ice, summer perfect",
+            "style": "cold refreshing, smooth summer vibes",
         },
         {
             "product_name": "Travel Coffee Mug",
-            "search": "travel coffee mug insulated leak proof",
-            "act1": "morning rush, coffee needs to travel",
-            "act2": "pouring coffee into insulated mug",
-            "act3": "hot coffee hours later, perfect commute",
-            "style": "on the go, practical, essential",
+            "search": "travel coffee mug insulated",
+            "act1": "RUSH: morning chaos, coffee needs to travel, grabbing mug",
+            "act2": "SECURE: pouring coffee, lid locked, ready to go",
+            "act3": "HOT STILL: hours later, coffee still hot, mug delivered",
+            "style": "on-the-go life, practical essential",
         },
         {
             "product_name": "Milk Frother",
             "search": "milk frother electric handheld",
-            "act1": "wanting cafe-style latte at home",
-            "act2": "frothing milk to creamy perfection",
-            "act3": "beautiful latte art, cafe quality achieved",
-            "style": "latte art, creamy, cafe",
+            "act1": "CAFE CRAVING: wanting latte art at home, frother ready",
+            "act2": "FROTHING: milk transforming into silky microfoam, magic happening",
+            "act3": "LATTE ART: pouring heart into coffee, cafe achieved at home",
+            "style": "latte art dreams, creamy perfection",
         },
     ]
 
@@ -904,71 +871,70 @@ def get_coffee_products() -> list:
 # ============================================================
 
 def get_kbeauty_products() -> list:
-    """K-뷰티 관련 제품들"""
     return [
         {
             "product_name": "Vitamin C Serum",
             "search": "vitamin c serum korean skincare",
-            "act1": "morning skincare routine, serum time",
-            "act2": "applying golden serum, absorbing into skin",
-            "act3": "glowing skin, vitamin C working",
-            "style": "glass skin, morning glow",
+            "act1": "MORNING: bathroom mirror, starting glow routine, serum ready",
+            "act2": "APPLICATION: golden drops on fingertips, patting into skin, absorbing",
+            "act3": "GLOW: skin looking radiant, vitamin C working, glass skin closer",
+            "style": "K-beauty aesthetic, glass skin journey, morning ritual",
         },
         {
             "product_name": "Hydrating Toner",
             "search": "hydrating toner korean essence",
-            "act1": "cleansed face, hydration needed",
-            "act2": "patting toner, skin drinking it in",
-            "act3": "plump hydrated skin, dewy finish",
-            "style": "hydration, dewy, fresh",
+            "act1": "CLEANSED: fresh face, skin feeling tight, hydration needed",
+            "act2": "LAYERS: patting toner with hands, 7-skin method, drinking it in",
+            "act3": "PLUMP: skin bouncy and hydrated, toner did the job",
+            "style": "hydration focus, dewy aesthetic",
         },
         {
             "product_name": "Sheet Mask Set",
             "search": "korean sheet mask variety pack",
-            "act1": "self-care night, mask time",
-            "act2": "relaxing with sheet mask on",
-            "act3": "removing mask, glowing refreshed skin",
-            "style": "self-care, relaxation, glow",
+            "act1": "SELF-CARE: evening free, choosing mask flavor, treating yourself",
+            "act2": "RELAXATION: mask on, lying back, essence working, peaceful",
+            "act3": "REVEAL: removing mask, glowing skin underneath, spa at home",
+            "style": "self-care ritual, mask time, spa vibes",
         },
         {
             "product_name": "Snail Mucin Essence",
             "search": "snail mucin essence korean",
-            "act1": "evening routine, repair time",
-            "act2": "applying snail essence, silky texture",
-            "act3": "skin repair overnight, wake up glowing",
-            "style": "repair, overnight, magic",
+            "act1": "NIGHT ROUTINE: time for repair, snail essence ready",
+            "act2": "TEXTURE: gel texture spreading, slight tackiness, working in",
+            "act3": "MORNING AFTER: wake up to plump repaired skin, snail magic",
+            "style": "overnight repair, K-beauty secret ingredient",
         },
         {
             "product_name": "Sunscreen SPF50",
             "search": "korean sunscreen spf50 lightweight",
-            "act1": "morning routine, sun protection needed",
-            "act2": "applying lightweight sunscreen, no white cast",
-            "act3": "protected and glowing, ready for day",
-            "style": "protection, lightweight, daily",
+            "act1": "LAST STEP: skincare done, protection needed, sunscreen time",
+            "act2": "APPLICATION: lightweight formula, no white cast, disappears into skin",
+            "act3": "PROTECTED: ready for day, skin safe from sun, glow preserved",
+            "style": "protection essential, lightweight finish",
         },
         {
             "product_name": "Double Cleansing Set",
             "search": "oil cleanser foam cleanser korean",
-            "act1": "end of day, makeup and sunscreen to remove",
-            "act2": "oil cleanser melting everything, foam following",
-            "act3": "perfectly clean skin, double cleanse complete",
-            "style": "cleansing, pure, evening ritual",
+            "act1": "END OF DAY: makeup and sunscreen layered, deep cleanse needed",
+            "act2": "MELT: oil cleanser dissolving everything, then foam purifying",
+            "act3": "SQUEAKY: perfectly clean base, ready for skincare, satisfying",
+            "style": "thorough cleansing, clean slate",
         },
         {
             "product_name": "Retinol Night Cream",
             "search": "retinol cream korean anti aging",
-            "act1": "night routine, anti-aging step",
-            "act2": "applying retinol cream, skin renewal starting",
-            "act3": "wake up to smoother skin, retinol magic",
-            "style": "night repair, anti-aging, renewal",
+            "act1": "NIGHT MODE: anti-aging step, retinol ready, skin renewal",
+            "act2": "APPLICATION: thin layer, slight tingle, working overnight",
+            "act3": "RESULTS: smoother skin over time, retinol consistency paying off",
+            "style": "anti-aging dedication, night repair",
         },
         {
             "product_name": "Lip Sleeping Mask",
             "search": "lip sleeping mask korean",
-            "act1": "dry lips, overnight treatment needed",
-            "act2": "applying thick layer of lip mask",
-            "act3": "wake up to soft plump lips, mask worked",
-            "style": "overnight, lips, soft",
+            "act1": "BEDTIME: dry lips issue, overnight treatment ready",
+            "act2": "THICK LAYER: applying generous mask, berry scent, sealing moisture",
+            "act3": "SOFT MORNING: waking to perfectly soft lips, mask worked",
+            "style": "overnight lip care, soft results",
         },
     ]
 
@@ -978,71 +944,70 @@ def get_kbeauty_products() -> list:
 # ============================================================
 
 def get_fashion_products() -> list:
-    """패션 관련 제품들"""
     return [
         {
             "product_name": "Leather Crossbody Bag",
             "search": "leather crossbody bag genuine",
-            "act1": "getting ready, outfit needs finishing touch",
-            "act2": "grabbing leather bag, outfit complete",
-            "act3": "heading out confident, bag swinging",
-            "style": "fashion, confidence, street style",
+            "act1": "GETTING READY: outfit almost complete, bag choice matters",
+            "act2": "SELECTION: leather bag catching light, perfect size and style",
+            "act3": "OUT THE DOOR: bag adding polish to look, confidence boost",
+            "style": "fashion editorial, street style, confident exit",
         },
         {
             "product_name": "Minimalist Watch",
             "search": "minimalist watch leather strap",
-            "act1": "checking time, reaching for watch",
-            "act2": "putting on elegant watch, wrist elevated",
-            "act3": "timeless style, watch completes look",
-            "style": "minimal, elegant, timeless",
+            "act1": "WRIST BARE: outfit needs finishing, watch display calling",
+            "act2": "CLASPING: elegant watch securing, wrist elevated",
+            "act3": "TIME CHECK: glancing at beautiful watch, style and function",
+            "style": "minimal elegance, timeless accessory",
         },
         {
             "product_name": "Canvas Tote Bag",
-            "search": "canvas tote bag large",
-            "act1": "heading out, need spacious bag",
-            "act2": "packing essentials into canvas tote",
-            "act3": "casual chic, tote perfect for day",
-            "style": "casual, spacious, everyday",
+            "search": "canvas tote bag large quality",
+            "act1": "DAILY CARRY: need spacious bag, tote perfect solution",
+            "act2": "PACKING: laptop, book, water bottle, all fitting perfectly",
+            "act3": "STREET STYLE: walking with loaded tote, casual chic achieved",
+            "style": "everyday carry, casual functionality",
         },
         {
             "product_name": "Silk Scarf",
-            "search": "silk scarf designer print",
-            "act1": "outfit looking plain, accessory needed",
-            "act2": "tying silk scarf, instant elevation",
-            "act3": "sophisticated touch, scarf made the look",
-            "style": "elegant, sophisticated, accent",
+            "search": "silk scarf designer print square",
+            "act1": "PLAIN OUTFIT: needs something, scarf drawer opens",
+            "act2": "STYLING: tying scarf multiple ways, finding perfect look",
+            "act3": "TRANSFORMED: simple outfit now elevated, scarf magic",
+            "style": "French chic, accessory power, elegant detail",
         },
         {
             "product_name": "Sunglasses",
             "search": "sunglasses uv protection stylish",
-            "act1": "sunny day, eyes need protection",
-            "act2": "putting on stylish sunglasses",
-            "act3": "cool and protected, sunglass style",
-            "style": "cool, protective, statement",
+            "act1": "BRIGHT DAY: squinting, need shades, reaching for case",
+            "act2": "PUTTING ON: frames sliding on, instant cool factor",
+            "act3": "STREET WALK: confidently striding, sunglasses completing look",
+            "style": "cool factor, sun protection with style",
         },
         {
-            "product_name": "Leather Belt",
+            "product_name": "Quality Leather Belt",
             "search": "leather belt genuine quality",
-            "act1": "outfit needs structure, belt time",
-            "act2": "threading quality leather belt",
-            "act3": "polished look, belt ties it together",
-            "style": "polished, structured, essential",
+            "act1": "PANTS LOOSE: outfit needs structure, belt required",
+            "act2": "THREADING: quality leather belt through loops, satisfying click",
+            "act3": "POLISHED: outfit now complete, belt tying everything together",
+            "style": "polished essential, wardrobe foundation",
         },
         {
             "product_name": "Cashmere Sweater",
             "search": "cashmere sweater soft luxury",
-            "act1": "cold weather, cozy layer needed",
-            "act2": "putting on soft cashmere sweater",
-            "act3": "warm and stylish, cashmere comfort",
-            "style": "cozy, luxury, soft",
+            "act1": "COLD WEATHER: reaching for layers, cashmere calling",
+            "act2": "SOFTNESS: pulling on incredibly soft sweater, luxury feeling",
+            "act3": "COZY CHIC: warm and stylish, cashmere worth every penny",
+            "style": "luxury comfort, quality investment",
         },
         {
             "product_name": "White Sneakers",
-            "search": "white sneakers minimal clean",
-            "act1": "casual day, comfy shoes needed",
-            "act2": "lacing up clean white sneakers",
-            "act3": "walking in style, sneakers go with everything",
-            "style": "casual, clean, versatile",
+            "search": "white sneakers minimal clean leather",
+            "act1": "SHOE CHOICE: outfit laid out, clean sneakers perfect",
+            "act2": "LACING UP: pristine white sneakers, fresh and ready",
+            "act3": "WALKING: comfortable style, white sneakers go with everything",
+            "style": "clean minimal, versatile essential",
         },
     ]
 
@@ -1052,10 +1017,8 @@ def get_fashion_products() -> list:
 # ============================================================
 
 def get_travel_destination() -> Optional[dict]:
-    """Google Places에서 여행지 (또는 하드코딩)"""
-    # Google Places API는 복잡하므로 인기 여행지 리스트 사용
     destinations = [
-        {"name": "Tokyo", "country": "Japan", "vibe": "neon lights, temples, anime culture"},
+        {"name": "Tokyo", "country": "Japan", "vibe": "neon nights, temples, anime culture"},
         {"name": "Paris", "country": "France", "vibe": "Eiffel Tower, cafes, romance"},
         {"name": "New York", "country": "USA", "vibe": "skyscrapers, Broadway, energy"},
         {"name": "Bali", "country": "Indonesia", "vibe": "beaches, temples, relaxation"},
@@ -1069,70 +1032,7 @@ def get_travel_destination() -> Optional[dict]:
     return random.choice(destinations)
 
 
-def get_travel_products() -> list:
-    """여행 관련 제품들"""
-    return [
-        {
-            "product_name": "Carry-On Luggage",
-            "search": "carry on luggage spinner lightweight",
-            "act1": "packing for trip, perfect luggage needed",
-            "act2": "rolling through airport, smooth spinner wheels",
-            "act3": "boarding with carry-on, travel smart",
-            "style": "airport, travel, adventure",
-        },
-        {
-            "product_name": "Travel Backpack",
-            "search": "travel backpack carry on approved",
-            "act1": "backpacking adventure starting",
-            "act2": "organized pockets, everything accessible",
-            "act3": "exploring freely, backpack perfect companion",
-            "style": "adventure, exploration, freedom",
-        },
-        {
-            "product_name": "Packing Cubes Set",
-            "search": "packing cubes travel organizer",
-            "act1": "messy suitcase problem",
-            "act2": "organizing with packing cubes, everything neat",
-            "act3": "finding things instantly, cubes are genius",
-            "style": "organization, neat, efficient",
-        },
-        {
-            "product_name": "Neck Pillow",
-            "search": "travel neck pillow memory foam",
-            "act1": "long flight ahead, comfort needed",
-            "act2": "neck pillow supporting head, relaxing",
-            "act3": "arriving refreshed, pillow saved the flight",
-            "style": "comfort, long haul, rest",
-        },
-        {
-            "product_name": "Universal Adapter",
-            "search": "universal travel adapter worldwide",
-            "act1": "different country, different outlets",
-            "act2": "universal adapter plugging in, all devices charging",
-            "act3": "fully charged, ready to explore",
-            "style": "practical, essential, worldwide",
-        },
-        {
-            "product_name": "Toiletry Bag",
-            "search": "toiletry bag travel hanging",
-            "act1": "packing bathroom essentials",
-            "act2": "organized toiletry bag, everything in place",
-            "act3": "hotel bathroom setup, home comfort away",
-            "style": "organized, practical, travel ready",
-        },
-        {
-            "product_name": "Travel Camera",
-            "search": "compact travel camera 4k",
-            "act1": "amazing view, need to capture it",
-            "act2": "compact camera taking stunning shot",
-            "act3": "memories preserved, camera was worth it",
-            "style": "capture, memories, adventure",
-        },
-    ]
-
-
 def build_travel_story(destination: dict) -> dict:
-    """여행지 정보로 스토리 생성"""
     name = destination.get("name", "")
     country = destination.get("country", "")
     vibe = destination.get("vibe", "")
@@ -1142,13 +1042,73 @@ def build_travel_story(destination: dict) -> dict:
     return {
         "product_name": product["product_name"],
         "search": product["search"],
-        "act1": f"dreaming of {name}, {country}, planning the trip",
-        "act2": f"traveling to {name}, {vibe}",
-        "act3": f"exploring {name}, adventure of a lifetime",
-        "emotion": "wanderlust, adventure",
-        "style": f"travel, {vibe}",
-        "destination": name,
+        "act1": f"PLANNING: looking at photos of {name}, {country}, wanderlust growing",
+        "act2": f"JOURNEY: arriving in {name}, first steps, {vibe}",
+        "act3": f"EXPERIENCE: lost in {name}, adventure unfolding, unforgettable trip",
+        "emotion": "wanderlust",
+        "style": f"travel cinematography, {name} vibes, adventure aesthetic",
     }
+
+
+def get_travel_products() -> list:
+    return [
+        {
+            "product_name": "Carry-On Luggage",
+            "search": "carry on luggage spinner lightweight",
+            "act1": "PACKING: choosing what's essential, carry-on challenge",
+            "act2": "AIRPORT: rolling through smoothly, no checked bag wait",
+            "act3": "ARRIVED: straight out of airport, travel smart",
+            "style": "efficient travel, airport flow",
+        },
+        {
+            "product_name": "Travel Backpack",
+            "search": "travel backpack carry on approved",
+            "act1": "ADVENTURE PREP: backpack only, maximum freedom",
+            "act2": "EXPLORING: hands free, everything on back, going anywhere",
+            "act3": "FREEDOM: backpack life, no baggage weighing down",
+            "style": "backpacker freedom, adventure ready",
+        },
+        {
+            "product_name": "Packing Cubes Set",
+            "search": "packing cubes travel organizer",
+            "act1": "CHAOS: clothes everywhere, can't find anything",
+            "act2": "ORGANIZED: everything in cubes, categories clear",
+            "act3": "FINDING: instantly locating what needed, cubes are genius",
+            "style": "organization satisfaction, efficient packing",
+        },
+        {
+            "product_name": "Neck Pillow",
+            "search": "travel neck pillow memory foam",
+            "act1": "LONG FLIGHT: hours ahead, neck support crucial",
+            "act2": "COMFORTABLE: pillow supporting head, actually able to sleep",
+            "act3": "ARRIVAL: landing refreshed, pillow made the difference",
+            "style": "travel comfort, long haul essential",
+        },
+        {
+            "product_name": "Universal Adapter",
+            "search": "universal travel adapter worldwide",
+            "act1": "DIFFERENT OUTLETS: plugs don't fit, need solution",
+            "act2": "UNIVERSAL: one adapter for everywhere, all devices charging",
+            "act3": "CONNECTED: staying powered worldwide, essential travel gear",
+            "style": "practical essential, worldwide ready",
+        },
+        {
+            "product_name": "Toiletry Bag",
+            "search": "toiletry bag travel hanging",
+            "act1": "BATHROOM STUFF: need organized travel toiletries",
+            "act2": "PACKED: everything in designated spots, no leaks",
+            "act3": "HOTEL SETUP: hanging bag, home bathroom away from home",
+            "style": "organized travel, practical essential",
+        },
+        {
+            "product_name": "Travel Camera",
+            "search": "compact travel camera 4k",
+            "act1": "MEMORY CAPTURE: phone not enough, real camera needed",
+            "act2": "SHOOTING: capturing stunning travel moments, quality difference",
+            "act3": "MEMORIES: looking at photos later, camera was worth it",
+            "style": "photography travel, memory preservation",
+        },
+    ]
 
 
 # ============================================================
@@ -1156,71 +1116,70 @@ def build_travel_story(destination: dict) -> dict:
 # ============================================================
 
 def get_fitness_products() -> list:
-    """피트니스 관련 제품들"""
     return [
         {
             "product_name": "Fitness Tracker Band",
             "search": "fitness tracker band heart rate",
-            "act1": "starting workout, checking heart rate",
-            "act2": "tracking every step, every calorie",
-            "act3": "workout complete, stats reviewed, progress made",
-            "style": "fitness, tracking, progress",
+            "act1": "STARTING: beginning fitness journey, tracker as accountability",
+            "act2": "TRACKING: checking heart rate mid-workout, pushing harder",
+            "act3": "PROGRESS: reviewing weekly stats, visible improvement, motivated",
+            "style": "fitness motivation, data-driven gains",
         },
         {
             "product_name": "Yoga Mat",
             "search": "yoga mat non slip thick",
-            "act1": "morning yoga, mat ready",
-            "act2": "flowing through poses, mat supporting",
-            "act3": "namaste, yoga session complete, centered",
-            "style": "yoga, calm, flexibility",
+            "act1": "MORNING: unrolling mat, yoga practice beginning, calm",
+            "act2": "FLOW: moving through poses, mat supporting, focused",
+            "act3": "SAVASANA: final relaxation, mat as sanctuary, peace achieved",
+            "style": "yoga serenity, mindful movement",
         },
         {
             "product_name": "Resistance Bands Set",
             "search": "resistance bands workout set",
-            "act1": "home workout, equipment ready",
-            "act2": "resistance training, muscles burning",
-            "act3": "effective workout, bands are versatile",
-            "style": "home workout, strength, compact",
+            "act1": "HOME GYM: no heavy equipment, bands are enough",
+            "act2": "BURNING: resistance training anywhere, muscles working",
+            "act3": "RESULTS: portable gym delivered results, bands effective",
+            "style": "home workout, portable fitness",
         },
         {
             "product_name": "Foam Roller",
             "search": "foam roller muscle recovery",
-            "act1": "post-workout, muscles tight",
-            "act2": "rolling out tension, releasing knots",
-            "act3": "muscles recovered, ready for tomorrow",
-            "style": "recovery, relief, essential",
+            "act1": "SORE: post-workout muscles tight, recovery needed",
+            "act2": "ROLLING: working out knots, uncomfortable but necessary",
+            "act3": "RELIEF: tension released, muscles recovering faster",
+            "style": "recovery essential, muscle care",
         },
         {
-            "product_name": "Wireless Workout Earbuds",
+            "product_name": "Workout Earbuds",
             "search": "wireless earbuds workout sweatproof",
-            "act1": "gym time, music motivation needed",
-            "act2": "wireless earbuds pumping beats, energy high",
-            "act3": "beast mode workout, music made it happen",
-            "style": "workout, music, motivation",
+            "act1": "GYM READY: about to workout, music motivation ready",
+            "act2": "PUSHING: beat driving harder effort, earbuds secure",
+            "act3": "CRUSHED IT: workout complete, music was the boost",
+            "style": "workout motivation, audio energy",
         },
         {
-            "product_name": "Protein Shaker Bottle",
+            "product_name": "Protein Shaker",
             "search": "protein shaker bottle gym",
-            "act1": "post-workout, protein time",
-            "act2": "shaking up smooth protein shake",
-            "act3": "muscles fed, recovery starting",
-            "style": "nutrition, recovery, gym",
+            "act1": "POST-WORKOUT: muscles need fuel, protein time",
+            "act2": "SHAKING: protein blending smooth, no clumps",
+            "act3": "RECOVERY: drinking shake, muscles being fed",
+            "style": "gym nutrition, recovery fuel",
         },
         {
             "product_name": "Adjustable Dumbbells",
             "search": "adjustable dumbbells home gym",
-            "act1": "home gym setup, weights needed",
-            "act2": "adjusting weight, perfect for exercise",
-            "act3": "strength training at home, gym not needed",
-            "style": "home gym, strength, compact",
+            "act1": "HOME GYM: need weights but no space, adjustable solution",
+            "act2": "CHANGING: quick weight adjustment, no waiting",
+            "act3": "STRENGTH: full workout at home, dumbbells delivered",
+            "style": "home gym efficiency, space saving",
         },
         {
             "product_name": "Smart Scale",
             "search": "smart scale body composition",
-            "act1": "tracking fitness progress",
-            "act2": "stepping on smart scale, data syncing",
-            "act3": "progress visible, motivation boosted",
-            "style": "tracking, progress, data",
+            "act1": "TRACKING: more than just weight, body composition matters",
+            "act2": "STEPPING: data syncing, full picture emerging",
+            "act3": "PROGRESS: trends visible over weeks, scale told the story",
+            "style": "data-driven fitness, progress tracking",
         },
     ]
 
@@ -1230,22 +1189,21 @@ def get_fitness_products() -> list:
 # ============================================================
 
 def get_health_products() -> list:
-    """건강 관련 제품들"""
     return [
         {
             "product_name": "Smart Health Watch",
             "search": "smart health watch sleep tracker",
-            "act1": "waking up, checking sleep score",
-            "act2": "reviewing health metrics, staying informed",
-            "act3": "healthy day starting, data-driven wellness",
-            "style": "health, tracking, wellness",
+            "act1": "WAKING: checking sleep score, health insights starting day",
+            "act2": "MONITORING: heart rate, steps, stress, all tracking",
+            "act3": "IMPROVING: health decisions based on data, watch guiding",
+            "style": "health awareness, wellness data",
         },
         {
             "product_name": "Air Purifier",
-            "search": "air purifier hepa home",
-            "act1": "stuffy room, fresh air needed",
-            "act2": "air purifier running, clean air flowing",
-            "act3": "breathing easy, air quality improved",
+            "search": "air purifier hepa home bedroom",
+            "act1": "STUFFY: room air feeling stale, purifier needed",
+            "act2": "RUNNING: purifier working, air cleaning quietly",
+            "act3": "BREATHING: noticeably better air, easier breathing",
             "style": "clean air, home, wellness",
         },
         {
