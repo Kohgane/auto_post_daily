@@ -1,4 +1,28 @@
 {
-  "used": {},
+  "used": {
+    "book": {
+      "e130e7d0e1a56b08": {
+        "title": "The Oxford Handbook of George Orwell",
+        "author": "",
+        "year": "2025",
+        "url": "http://books.google.com/books?id=OpBCEQAAQBAJ&pg=PR20&dq=bestseller+2024&hl=&as_pt=BOOKS&cd=1&source=gbs_api",
+        "date": "2026-02-02"
+      },
+      "d23431316677eab9": {
+        "title": "First Gen",
+        "author": "Alejandra Campoverdi",
+        "year": "2023",
+        "url": "http://books.google.com/books?id=AtGnEAAAQBAJ&pg=PT272&dq=bestseller+2024&hl=&as_pt=BOOKS&cd=2&source=gbs_api",
+        "date": "2026-02-02"
+      },
+      "f821c4ee7f1ec1cd": {
+        "title": "Exploring Corporate Human Rights Responsibilities in OECD Case Law",
+        "author": "Otgontuya Davaanyam, Markus Krajewski",
+        "year": "2025",
+        "url": "http://books.google.com/books?id=JCA8EQAAQBAJ&pg=PA37&dq=bestseller+2024&hl=&as_pt=BOOKS&cd=3&source=gbs_api",
+        "date": "2026-02-02"
+      }
+    }
+  },
   "last_cleanup": ""
 }
