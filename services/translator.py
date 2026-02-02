@@ -331,14 +331,22 @@ def _try_azure(text: str) -> str:
 
 def _try_aws(text: str) -> str:
     """AWS Translate"""
-    # AWS_TRANSLATE_* 또는 AWS_* 키 사용
-    access_key = os.getenv("AWS_TRANSLATE_ACCESS_KEY_ID", "").strip() or os.getenv("AWS_ACCESS_KEY_ID", "").strip()
-    secret_key = os.getenv("AWS_TRANSLATE_SECRET_ACCESS_KEY", "").strip() or os.getenv("AWS_SECRET_ACCESS_KEY", "").strip()
+    # 네 GitHub Secrets 이름에 맞춤
+    access_key = os.getenv("AWS_TRANSLATE_ACCESS_KEY_ID", "").strip()
+    secret_key = os.getenv("AWS_TRANSLATE_SECRET_ACCESS_KEY", "").strip()
     region = os.getenv("AWS_TRANSLATE_REGION", "").strip() or os.getenv("REGION", "ap-northeast-2").strip()
+    
+    # 없으면 일반 AWS 키 시도
+    if not access_key:
+        access_key = os.getenv("AWS_ACCESS_KEY_ID", "").strip()
+    if not secret_key:
+        secret_key = os.getenv("AWS_SECRET_ACCESS_KEY", "").strip()
     
     if not access_key or not secret_key:
         logger.debug("AWS: No credentials")
         return ""
+    
+    logger.info(f"AWS: Trying with region={region}")
     
     try:
         import boto3
@@ -358,15 +366,15 @@ def _try_aws(text: str) -> str:
         
         translated = response.get("TranslatedText", "")
         if translated:
+            logger.info(f"AWS: Success, {len(translated)} chars")
             return translated
             
     except ImportError:
-        logger.debug("AWS: boto3 not installed")
+        logger.warning("AWS: boto3 not installed")
     except Exception as e:
         logger.warning(f"AWS error: {e}")
     
     return ""
-
 
 def _try_openai(prompt: str, topic: str = "", depth_info: dict = None) -> str:
     """OpenAI 번역 - 창의적 확장 가능"""
