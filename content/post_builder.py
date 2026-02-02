@@ -333,25 +333,28 @@ class PostBuilder:
         if not img_url or not img_url.startswith("http"):
             img_url = f"https://via.placeholder.com/1200x500/333/fff?text={quote_plus(topic_name)}"
         
-        # 블로거용 플레이스홀더
+        # 블로거용 플레이스홀더 - 정확한 문자열!
         placeholder = "BLOGGER_SELF_LINK_PLACEHOLDER"
         
         # 음악/영화면 제목에 리뷰 추가
         topic_lower = self.topic.lower()
+        display_topic = topic_name
+        display_topic_ko = topic_ko
         if "music" in topic_lower:
-            topic_name = f"{topic_name} Review"
-            topic_ko = f"{topic_ko} 리뷰"
+            display_topic = f"{topic_name} Review"
+            display_topic_ko = f"{topic_ko} 리뷰"
         elif "movie" in topic_lower:
-            topic_name = f"{topic_name} Review"
-            topic_ko = f"{topic_ko} 리뷰"
+            display_topic = f"{topic_name} Review"
+            display_topic_ko = f"{topic_ko} 리뷰"
         
+        # href에 플레이스홀더 사용 (나중에 실제 URL로 교체됨)
         return f'''<div style="position:relative;margin-bottom:35px;">
-<a href="{placeholder}" style="display:block;cursor:pointer;text-decoration:none;" onclick="if(this.href.indexOf('PLACEHOLDER')>-1){{window.location.reload();return false;}}">
-<img src="{img_url}" alt="{topic_name}" style="width:100%;height:500px;object-fit:cover;border-radius:20px;box-shadow:0 6px 25px rgba(0,0,0,0.15);cursor:pointer;" onerror="this.src='https://via.placeholder.com/1200x500/333/fff?text=Image'">
+<a href="{placeholder}" target="_blank" rel="noopener" style="display:block;cursor:pointer;text-decoration:none;">
+<img src="{img_url}" alt="{display_topic}" style="width:100%;height:500px;object-fit:cover;border-radius:20px;box-shadow:0 6px 25px rgba(0,0,0,0.15);cursor:pointer;" onerror="this.src='https://via.placeholder.com/1200x500/333/fff?text=Image'">
 </a>
 <div style="position:absolute;bottom:30px;left:30px;background:rgba(0,0,0,0.85);color:white;padding:22px 32px;border-radius:14px;max-width:85%;pointer-events:none;">
-<h1 style="margin:0;font-size:30px;line-height:1.3;">{topic_name}</h1>
-<p style="margin:10px 0 0 0;font-size:17px;opacity:0.9;">{topic_ko}</p>
+<h1 style="margin:0;font-size:30px;line-height:1.3;">{display_topic}</h1>
+<p style="margin:10px 0 0 0;font-size:17px;opacity:0.9;">{display_topic_ko}</p>
 </div>
 </div>'''
         
