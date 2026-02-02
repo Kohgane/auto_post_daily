@@ -15,7 +15,7 @@ on:
     - cron: "30 22 * * *"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs: 
   deploy:
@@ -88,6 +88,7 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}
           APPLY: ${{ github.event_name == 'schedule' && 'true' || github.event.inputs.apply }}
           CATEGORY: ${{ steps.category.outputs.category }}
+          #wordPress
           WP_SITE_URL: ${{ secrets.WP_SITE_URL }}
           WP_USERNAME: ${{ secrets.WP_USERNAME }}
           WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
@@ -96,15 +97,27 @@ jobs:
           WP_CATEGORY_ID: ${{ vars.WP_CATEGORY_ID || '1' }}
           WP_POST_STATUS: ${{ vars.WP_POST_STATUS || 'publish' }}
           WP_HERO_CLICK: ${{ vars.WP_HERO_CLICK || 'true' }}
+          #Blogger
           BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
           BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
           BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
           BLOGGER_REFRESH_TOKEN: ${{ secrets.BLOGGER_REFRESH_TOKEN }}
           BLOGGER_DRAFT: ${{ vars.BLOGGER_DRAFT || 'false' }}
+          #Telegram
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          #Translation API
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          DEEPL_API_KEY: ${{ secrets.DEEPL_API_KEY }}
+          AWS_TRANSLATE_ACCESS_KEY_ID: ${{ secrets.AWS_TRANSLATE_ACCESS_KEY_ID }}
+          AWS_TRANSLATE_SECRET_ACCESS_KEY: ${{ secrets.AWS_TRANSLATE_SECRET_ACCESS_KEY }}
+          AWS_TRANSLATE_REGION: ${{ secrets.AWS_TRANSLATE_REGION }}
+          AZURE_TRANSLATOR_KEY: ${{ secrets.AZURE_TRANSLATOR_KEY }}
+          AZURE_TRANSLATOR_REGION: ${{ secrets.AZURE_TRANSLATOR_REGION }}
+          PAPAGO_CLIENT_ID: ${{ secrets.PAPAGO_CLIENT_ID }}
+          PAPAGO_CLIENT_SECRET: ${{ secrets.PAPAGO_CLIENT_SECRET }}
+          #AI Image
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           HUGGINGFACE_API_TOKEN: ${{ secrets.HUGGINGFACE_API_TOKEN }}
           HUGGINGFACE_MODEL: ${{ vars.HUGGINGFACE_MODEL || 'stabilityai/stable-diffusion-xl-base-1.0' }}
@@ -128,12 +141,6 @@ jobs:
           ADSENSE_CLIENT: ${{ secrets.ADSENSE_CLIENT }}
           ADSENSE_SLOT: ${{ secrets.ADSENSE_SLOT }}
           GCP_CREDENTIALS_JSON_B64: ${{ secrets.GCP_CREDENTIALS_JSON_B64 }}
-          DEEPL_API_KEY: ${{ secrets.DEEPL_API_KEY }}
-          AWS_TRANSLATE_ACCESS_KEY_ID: ${{ secrets.AWS_TRANSLATE_ACCESS_KEY_ID }}
-          AWS_TRANSLATE_SECRET_ACCESS_KEY: ${{ secrets.AWS_TRANSLATE_SECRET_ACCESS_KEY }}
-          AWS_TRANSLATE_REGION: ${{ secrets.AWS_TRANSLATE_REGION }}
-          AZURE_TRANSLATOR_KEY: ${{ secrets.AZURE_TRANSLATOR_KEY }}
-          AZURE_TRANSLATOR_REGION: ${{ secrets.AZURE_TRANSLATOR_REGION }}
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
           TMDB_LIST_ID: ${{ secrets.TMDB_LIST_ID }}
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
@@ -165,19 +172,40 @@ jobs:
       # ===== 추적 파일 커밋 (중복 방지) =====
       - name: Commit used content tracker
         run: |
+          echo "=== Committing tracker file ==="
+          
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
           
-          # data 폴더가 없으면 생성
-          mkdir -p data
-          
-          # 추적 파일이 있으면 커밋
+          # 추적 파일 확인
           if [ -f "data/used_content.json" ]; then
+            echo "📄 Tracker file exists"
+            cat data/used_content.json | head -20
+            
             git add data/used_content.json
-            git diff --staged --quiet || git commit -m "Update used content tracker [skip ci]"
-            git push
+            
+            if git diff --staged --quiet; then
+              echo "📭 No changes to commit"
+            else
+              git commit -m "Update used content tracker [skip ci]"
+              git push
+              echo "✅ Tracker committed!"
+            fi
+          else
+            echo "⚠️ Tracker file not found!"
+            ls -la data/ || echo "data/ directory not found"
           fi
         continue-on-error: true
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 
+        with:
+          name: daily-output
+          path: |
+            out/
+            artifacts/
+            data/used_content.json
+        if: always()
 
       - name: Save topic for Shorts
         if: success()
