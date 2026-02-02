@@ -1072,10 +1072,14 @@ def main():
         name = product['product_name']
 
         log("\n[2] Video (3-Act Story)...")
-        # story_override가 있으면 사용 (book 카테고리 동적 생성)
+        # story_override 확인
         story_override = product.get("story_override")
-        story = get_story_template(product["blog_topic"], story_override)
-        log(f"[PROMPT] Style: {story['style']}, Mood: {story['emotion']}")
+        if story_override:
+            story = story_override
+            log(f"[STORY] Using override: {story.get('product_name', 'N/A')}")
+        else:
+            story = get_story_template(product["blog_topic"])
+            log(f"[STORY] Using template for: {product['blog_topic']}")
         
         generator = VideoGenerator()
         credits = generator.get_credits()
@@ -1088,7 +1092,8 @@ def main():
         log(f"\n[SUCCESS] {svc}")
 
         log("\n[3] Links...")
-        search_query = story.get("search", "") or name
+        # 검색어 우선순위: story > product > name
+        search_query = story.get("search", "") or product.get("search", "") or name
         log(f"[LINKS] Search: {search_query}")
         links = AffiliateLinkGenerator.generate_all(search_query)
 
