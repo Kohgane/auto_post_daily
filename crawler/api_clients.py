@@ -621,43 +621,40 @@ class BookClient:
             logger.warning("BookClient: GOOGLE_BOOKS_API_KEY not set!")
     
     def search_books(self, query: str = "", limit: int = 15) -> list:
-        """Google Books API로 책 검색"""
+        """Google Books API로 책 검색 - 실제 책만 필터링"""
         if not self.api_key:
-            logger.error("BookClient: No API key, returning empty")
+            logger.error("BookClient: No API key")
             return []
         
         try:
-            # 쿼리가 없으면 기본 검색어
             if not query:
                 import random
                 queries = [
-                    "bestseller 2024",
-                    "new release fiction",
-                    "popular nonfiction",
-                    "award winning books",
-                    "best books 2023",
-                    "recommended reading",
+                    "fiction bestseller 2024",
+                    "nonfiction new release 2024",
+                    "novel award winner",
+                    "biography memoir 2024",
+                    "self help popular",
+                    "mystery thriller 2024",
                 ]
                 query = random.choice(queries)
             
             url = "https://www.googleapis.com/books/v1/volumes"
             params = {
                 "q": query,
-                "maxResults": min(limit, 40),  # Google Books 최대 40
+                "maxResults": min(limit, 40),
                 "orderBy": "relevance",
                 "printType": "books",
                 "langRestrict": "en",
                 "key": self.api_key,
             }
             
-            logger.info(f"BookClient: Searching '{query}' with limit={limit}")
+            logger.info(f"BookClient: Searching '{query}'")
             
             resp = requests.get(url, params=params, timeout=30)
             
-            logger.info(f"BookClient: Response status={resp.status_code}")
-            
             if resp.status_code != 200:
-                logger.error(f"BookClient: API error {resp.status_code} - {resp.text[:200]}")
+                logger.error(f"BookClient: API error {resp.status_code}")
                 return []
             
             data = resp.json()
@@ -665,29 +662,67 @@ class BookClient:
             
             logger.info(f"BookClient: Got {len(items)} items")
             
-            if not items:
-                logger.warning("BookClient: No items in response")
-                return []
-            
             books = []
+            
+            # 제외할 키워드 (잡지, 저널, 카탈로그 등)
+            exclude_keywords = [
+                "best sellers", "bestsellers", "bestseller list",
+                "publishers weekly", "catalog", "catalogue",
+                "journal", "magazine", "periodical", "annual report",
+                "directory", "handbook of", "encyclopedia",
+                "proceedings", "conference", "symposium",
+                "bulletin", "newsletter", "gazette",
+                "trade journal", "industry report",
+            ]
+            
             for item in items:
                 vol = item.get("volumeInfo", {})
                 
-                # 필수 필드 확인
                 title = vol.get("title", "")
                 if not title:
+                    continue
+                
+                title_lower = title.lower()
+                
+                # 제외 키워드 체크
+                is_excluded = False
+                for kw in exclude_keywords:
+                    if kw in title_lower:
+                        logger.debug(f"BookClient: Excluded '{title}' (contains '{kw}')")
+                        is_excluded = True
+                        break
+                
+                if is_excluded:
+                    continue
+                
+                # 저자가 있어야 실제 책
+                authors = vol.get("authors", [])
+                if not authors:
+                    logger.debug(f"BookClient: Excluded '{title}' (no authors)")
+                    continue
+                
+                # 설명이 너무 짧으면 제외
+                description = vol.get("description", "")
+                if len(description) < 50:
+                    logger.debug(f"BookClient: Excluded '{title}' (description too short)")
+                    continue
+                
+                # 페이지 수 체크 (너무 짧으면 제외)
+                page_count = vol.get("pageCount", 0)
+                if page_count and page_count < 50:
+                    logger.debug(f"BookClient: Excluded '{title}' (only {page_count} pages)")
                     continue
                 
                 books.append({
                     "id": item.get("id", ""),
                     "title": title,
-                    "authors": vol.get("authors", []),
-                    "author": ", ".join(vol.get("authors", [])),
+                    "authors": authors,
+                    "author": ", ".join(authors),
                     "publisher": vol.get("publisher", ""),
                     "published_date": vol.get("publishedDate", ""),
                     "year": vol.get("publishedDate", "")[:4] if vol.get("publishedDate") else "",
-                    "description": vol.get("description", ""),
-                    "page_count": vol.get("pageCount", 0),
+                    "description": description,
+                    "page_count": page_count,
                     "categories": vol.get("categories", []),
                     "average_rating": vol.get("averageRating", 0),
                     "ratings_count": vol.get("ratingsCount", 0),
@@ -697,17 +732,11 @@ class BookClient:
                     "url": vol.get("infoLink", "") or vol.get("previewLink", ""),
                 })
             
-            logger.info(f"BookClient: Parsed {len(books)} books")
+            logger.info(f"BookClient: Filtered to {len(books)} real books")
             return books
             
-        except requests.exceptions.Timeout:
-            logger.error("BookClient: Request timeout")
-            return []
-        except requests.exceptions.RequestException as e:
-            logger.error(f"BookClient: Request error - {e}")
-            return []
         except Exception as e:
-            logger.error(f"BookClient: Unexpected error - {e}")
+            logger.error(f"BookClient error: {e}")
             import traceback
             traceback.print_exc()
             return []
