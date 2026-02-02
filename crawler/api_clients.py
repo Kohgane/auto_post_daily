@@ -595,8 +595,6 @@ class BlockchainClient:
 
 
 class BookClient:
-    """도서 정보 클라이언트 - 베스트셀러 + 클래식"""
-    
     # 클래식 문학/작가
     CLASSIC_LITERATURE = [
         "shakespeare", "hemingway", "fitzgerald", "orwell", "austen",
@@ -618,57 +616,101 @@ class BookClient:
     ] + CLASSIC_LITERATURE + TRENDING_BOOKS
     
     def __init__(self):
-        self.api_key = os.getenv("GOOGLE_BOOKS_API_KEY", "")
-        self.session = requests.Session()
+        self.api_key = os.getenv("GOOGLE_BOOKS_API_KEY", "").strip()
+        if not self.api_key:
+            logger.warning("BookClient: GOOGLE_BOOKS_API_KEY not set!")
     
-    def search_books(self, query: str, limit: int = 10) -> List[Dict]:
-        """도서 검색 - 베스트셀러 + 클래식"""
-        books = []
+    def search_books(self, query: str = "", limit: int = 15) -> list:
+        """Google Books API로 책 검색"""
+        if not self.api_key:
+            logger.error("BookClient: No API key, returning empty")
+            return []
+        
         try:
+            # 쿼리가 없으면 기본 검색어
+            if not query:
+                import random
+                queries = [
+                    "bestseller 2024",
+                    "new release fiction",
+                    "popular nonfiction",
+                    "award winning books",
+                    "best books 2023",
+                    "recommended reading",
+                ]
+                query = random.choice(queries)
+            
+            url = "https://www.googleapis.com/books/v1/volumes"
             params = {
                 "q": query,
-                "maxResults": limit,
+                "maxResults": min(limit, 40),  # Google Books 최대 40
                 "orderBy": "relevance",
+                "printType": "books",
+                "langRestrict": "en",
+                "key": self.api_key,
             }
-            if self.api_key:
-                params["key"] = self.api_key
             
-            resp = self.session.get(
-                "https://www.googleapis.com/books/v1/volumes",
-                params=params,
-                timeout=15
-            )
-            if resp.status_code == 200:
-                data = resp.json()
-                for item in data.get("items", [])[:limit]:
-                    info = item.get("volumeInfo", {})
-                    
-                    # 클래식인지 확인
-                    authors = info.get("authors", [])
-                    title = info.get("title", "").lower()
-                    is_classic = any(
-                        author.lower() in " ".join(self.CLASSIC_LITERATURE) 
-                        for author in authors
-                    )
-                    
-                    books.append({
-                        "title": info.get("title", ""),
-                        "authors": authors,
-                        "publisher": info.get("publisher", ""),
-                        "published_date": info.get("publishedDate", ""),
-                        "description": info.get("description", "")[:500],
-                        "page_count": info.get("pageCount", 0),
-                        "categories": info.get("categories", []),
-                        "average_rating": info.get("averageRating", 0),
-                        "ratings_count": info.get("ratingsCount", 0),
-                        "image": info.get("imageLinks", {}).get("thumbnail", ""),
-                        "preview_link": info.get("previewLink", ""),
-                        "category": "classic" if is_classic else "trending",
-                    })
-            logger.info(f"Book: got {len(books)} books")
+            logger.info(f"BookClient: Searching '{query}' with limit={limit}")
+            
+            resp = requests.get(url, params=params, timeout=30)
+            
+            logger.info(f"BookClient: Response status={resp.status_code}")
+            
+            if resp.status_code != 200:
+                logger.error(f"BookClient: API error {resp.status_code} - {resp.text[:200]}")
+                return []
+            
+            data = resp.json()
+            items = data.get("items", [])
+            
+            logger.info(f"BookClient: Got {len(items)} items")
+            
+            if not items:
+                logger.warning("BookClient: No items in response")
+                return []
+            
+            books = []
+            for item in items:
+                vol = item.get("volumeInfo", {})
+                
+                # 필수 필드 확인
+                title = vol.get("title", "")
+                if not title:
+                    continue
+                
+                books.append({
+                    "id": item.get("id", ""),
+                    "title": title,
+                    "authors": vol.get("authors", []),
+                    "author": ", ".join(vol.get("authors", [])),
+                    "publisher": vol.get("publisher", ""),
+                    "published_date": vol.get("publishedDate", ""),
+                    "year": vol.get("publishedDate", "")[:4] if vol.get("publishedDate") else "",
+                    "description": vol.get("description", ""),
+                    "page_count": vol.get("pageCount", 0),
+                    "categories": vol.get("categories", []),
+                    "average_rating": vol.get("averageRating", 0),
+                    "ratings_count": vol.get("ratingsCount", 0),
+                    "image": vol.get("imageLinks", {}).get("thumbnail", ""),
+                    "preview_link": vol.get("previewLink", ""),
+                    "info_link": vol.get("infoLink", ""),
+                    "url": vol.get("infoLink", "") or vol.get("previewLink", ""),
+                })
+            
+            logger.info(f"BookClient: Parsed {len(books)} books")
+            return books
+            
+        except requests.exceptions.Timeout:
+            logger.error("BookClient: Request timeout")
+            return []
+        except requests.exceptions.RequestException as e:
+            logger.error(f"BookClient: Request error - {e}")
+            return []
         except Exception as e:
-            logger.debug(f"Google Books failed: {e}")
-        return books
+            logger.error(f"BookClient: Unexpected error - {e}")
+            import traceback
+            traceback.print_exc()
+            return []
     
     def get_book_details(self, volume_id: str) -> Dict:
         """도서 상세 정보"""
