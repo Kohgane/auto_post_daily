@@ -2849,135 +2849,201 @@ DeFi recreates traditional financial services on blockchain:
     if "book" in topic_key or "reading" in topic_key:
         logger.info(f"[{topic}] Trying Book APIs...")
         
+        _crawl_stats["source"] = "googlebooks"
+        _crawl_stats["requested"] = 50
+        
         try:
             if API_CLIENTS_AVAILABLE:
-                from crawler.used_content_tracker import filter_unused_content, mark_content_used
-                from crawler.content_analyzer import analyze_content_depth
-                
                 client = BookClient()
                 
-                # 더 많이 요청 (중복 필터링 대비)
-                request_count = 50
-                _crawl_stats["requested"] = request_count
+                # 여러 쿼리로 시도 (하나 실패해도 다른 것으로)
+                all_books = []
+                queries = [
+                    "bestseller 2024",
+                    "new release fiction",
+                    "popular nonfiction 2024",
+                    "award winning books",
+                    "best books 2023",
+                ]
                 
-                books = client.search_books("bestseller 2024", limit=request_count)
-                _crawl_stats["received"] = len(books)
-                
-                # ===== 중복 필터링 =====
-                books = filter_unused_content(
-                    books, 
-                    topic, 
-                    title_key="title", 
-                    author_key="authors",  # authors는 리스트일 수 있음
-                    year_key="published_date"
-                )
-                
-                logger.info(f"[{topic}] After dedup filter: {len(books)} books")
-                
-                if books:
-                    articles = []
-                    for i, book in enumerate(books[:3]):
-                        title = book.get('title', 'Book')
-                        authors = book.get('authors', [])
-                        author_str = ', '.join(authors) if isinstance(authors, list) else str(authors)
-                        publisher = book.get('publisher', '')
-                        published_date = book.get('published_date', '')
-                        page_count = book.get('page_count', 0)
-                        rating = book.get('average_rating', 0)
-                        description = book.get('description', '')
-                        categories = book.get('categories', [])
-                        
-                        # ===== 콘텐츠 깊이 분석 =====
-                        depth_info = analyze_content_depth(book, topic)
-                        is_academic = depth_info.get("is_academic", False)
-                        is_professional = depth_info.get("is_professional", False)
-                        depth_level = depth_info.get("depth_level", "standard")
-                        
-                        logger.info(f"Book {i+1}: '{title[:40]}...' - depth={depth_level}")
-                        
-                        text_parts = []
-                        text_parts.append(f"📚 {title}\n\n")
-                        
-                        # 기본 정보
-                        if author_str:
-                            text_parts.append(f"**Author:** {author_str}\n")
-                        if publisher:
-                            text_parts.append(f"**Publisher:** {publisher}\n")
-                        if published_date:
-                            text_parts.append(f"**Published:** {published_date}\n")
-                        if page_count:
-                            text_parts.append(f"**Pages:** {page_count}\n")
-                        if rating:
-                            text_parts.append(f"**Rating:** ⭐ {rating}/5\n")
-                        
-                        text_parts.append("\n")
-                        
-                        if description:
-                            text_parts.append(f"## 📖 Synopsis\n\n{description}\n\n")
-                        
-                        if categories:
-                            cat_str = ', '.join(categories) if isinstance(categories, list) else str(categories)
-                            text_parts.append(f"**Genres:** {cat_str}\n\n")
-                        
-                        # ===== 학술 서적인 경우 - 3배 분량의 전문 분석 =====
-                        if is_academic:
-                            text_parts.append(_generate_academic_book_analysis(title, author_str, publisher, description))
-                        
-                        # ===== 전문 서적인 경우 - 2배 분량의 전문가 분석 =====
-                        elif is_professional:
-                            text_parts.append(_generate_professional_book_analysis(title, author_str, description))
-                        
-                        # ===== 일반 서적 - 표준 분석 =====
+                for query in queries:
+                    try:
+                        logger.info(f"[{topic}] Trying query: '{query}'")
+                        books = client.search_books(query, limit=15)
+                        if books:
+                            logger.info(f"[{topic}] Query '{query}': got {len(books)} books")
+                            all_books.extend(books)
                         else:
-                            text_parts.append(_generate_standard_book_analysis(title, author_str))
-                        
-                        full_text = "".join(text_parts)
-                        
-                        # 사용 표시
-                        mark_content_used(
-                            title=title,
-                            author=author_str,
-                            year=published_date[:4] if published_date else "",
-                            topic=topic,
-                            url=book.get("preview_link", "")
-                        )
-                        
-                        article_data = {
-                            "url": book.get("preview_link", ""),
-                            "title": title,
-                            "text": full_text,
-                            "description": f"Book review: {title}",
-                            "images": [book.get("image")] if book.get("image") else [],
-                            "og_image": book.get("image", ""),
-                            "domain": "books.google.com",
-                            "author": author_str,
-                            "year": published_date[:4] if published_date else "",
-                            "category": "academic" if is_academic else ("professional" if is_professional else "standard"),
-                            "depth_info": depth_info,
-                            "enriched": {
-                                "authors": authors, 
-                                "rating": rating,
-                                "publisher": publisher,
-                                "page_count": page_count,
-                            }
-                        }
-                        article_data["goods_keywords"] = generate_search_keywords(article_data, topic)
-                        articles.append(article_data)
+                            logger.warning(f"[{topic}] Query '{query}': got 0 books")
+                    except Exception as e:
+                        logger.warning(f"[{topic}] Query '{query}' failed: {e}")
+                        continue
                     
-                    if articles:
-                        articles = _enrich_with_behind_stories(articles, topic)
-                        update_crawl_stats("googlebooks", request_count, len(books), len(articles), articles)
-                        return articles, []
+                    if len(all_books) >= 50:
+                        break
+                
+                _crawl_stats["received"] = len(all_books)
+                logger.info(f"[{topic}] Total books received: {len(all_books)}")
+                
+                if not all_books:
+                    logger.error(f"[{topic}] No books received from any query!")
+                    # 여기서 폴백으로 가지 않고 다음 시도
+                
+                if all_books:
+                    # 중복 제거 (제목 기준)
+                    seen_titles = set()
+                    unique_books = []
+                    for book in all_books:
+                        title_lower = book.get("title", "").lower().strip()
+                        if title_lower and title_lower not in seen_titles:
+                            seen_titles.add(title_lower)
+                            unique_books.append(book)
+                    
+                    logger.info(f"[{topic}] After title dedup: {len(unique_books)} books")
+                    
+                    # 이미 사용한 콘텐츠 필터링
+                    try:
+                        from crawler.used_content_tracker import filter_unused_content, mark_content_used
+                        unique_books = filter_unused_content(
+                            unique_books, 
+                            topic, 
+                            title_key="title", 
+                            author_key="authors",
+                            year_key="published_date"
+                        )
+                        logger.info(f"[{topic}] After used filter: {len(unique_books)} books")
+                    except ImportError as e:
+                        logger.debug(f"used_content_tracker not available: {e}")
+                    except Exception as e:
+                        logger.warning(f"Content filter failed: {e}")
+                    
+                    if unique_books:
+                        articles = []
+                        
+                        for i, book in enumerate(unique_books[:3]):
+                            try:
+                                title = book.get('title', 'Book')
+                                authors = book.get('authors', [])
+                                author_str = ', '.join(authors) if isinstance(authors, list) else str(authors)
+                                publisher = book.get('publisher', '')
+                                published_date = book.get('published_date', '')
+                                page_count = book.get('page_count', 0)
+                                rating = book.get('average_rating', 0)
+                                description = book.get('description', '')
+                                categories = book.get('categories', [])
+                                
+                                logger.info(f"[{topic}] Processing book {i+1}: '{title[:40]}...'")
+                                
+                                # 콘텐츠 깊이 분석
+                                depth_info = {"is_academic": False, "is_professional": False, "depth_level": "standard"}
+                                try:
+                                    from crawler.content_analyzer import analyze_content_depth
+                                    depth_info = analyze_content_depth(book, topic)
+                                except ImportError:
+                                    pass
+                                except Exception as e:
+                                    logger.debug(f"Content analysis failed: {e}")
+                                
+                                is_academic = depth_info.get("is_academic", False)
+                                is_professional = depth_info.get("is_professional", False)
+                                depth_level = depth_info.get("depth_level", "standard")
+                                
+                                logger.info(f"[{topic}] Book {i+1}: depth={depth_level}")
+                                
+                                # 텍스트 구성
+                                text_parts = []
+                                text_parts.append(f"📚 {title}\n\n")
+                                
+                                if author_str:
+                                    text_parts.append(f"**Author:** {author_str}\n")
+                                if publisher:
+                                    text_parts.append(f"**Publisher:** {publisher}\n")
+                                if published_date:
+                                    text_parts.append(f"**Published:** {published_date}\n")
+                                if page_count:
+                                    text_parts.append(f"**Pages:** {page_count}\n")
+                                if rating:
+                                    text_parts.append(f"**Rating:** ⭐ {rating}/5\n")
+                                
+                                text_parts.append("\n")
+                                
+                                if description:
+                                    text_parts.append(f"## 📖 Synopsis\n\n{description}\n\n")
+                                
+                                if categories:
+                                    cat_str = ', '.join(categories) if isinstance(categories, list) else str(categories)
+                                    text_parts.append(f"**Genres:** {cat_str}\n\n")
+                                
+                                # 깊이별 분석 추가
+                                if is_academic:
+                                    text_parts.append(_generate_academic_book_analysis(title, author_str, publisher, description))
+                                elif is_professional:
+                                    text_parts.append(_generate_professional_book_analysis(title, author_str, description))
+                                else:
+                                    text_parts.append(_generate_standard_book_analysis(title, author_str))
+                                
+                                full_text = "".join(text_parts)
+                                
+                                # 사용 표시
+                                try:
+                                    mark_content_used(
+                                        title=title,
+                                        author=author_str,
+                                        year=published_date[:4] if published_date else "",
+                                        topic=topic,
+                                        url=book.get("preview_link", "")
+                                    )
+                                except:
+                                    pass
+                                
+                                article_data = {
+                                    "url": book.get("preview_link", "") or book.get("info_link", ""),
+                                    "title": title,
+                                    "text": full_text,
+                                    "description": f"Book review: {title}",
+                                    "images": [book.get("image")] if book.get("image") else [],
+                                    "og_image": book.get("image", ""),
+                                    "domain": "books.google.com",
+                                    "author": author_str,
+                                    "year": published_date[:4] if published_date else "",
+                                    "category": "academic" if is_academic else ("professional" if is_professional else "standard"),
+                                    "depth_info": depth_info,
+                                    "enriched": {
+                                        "authors": authors, 
+                                        "rating": rating,
+                                        "publisher": publisher,
+                                        "page_count": page_count,
+                                    }
+                                }
+                                article_data["goods_keywords"] = generate_search_keywords(article_data, topic)
+                                articles.append(article_data)
+                                
+                            except Exception as e:
+                                logger.error(f"[{topic}] Failed to process book {i+1}: {e}")
+                                continue
+                        
+                        if articles:
+                            logger.info(f"[{topic}] Built {len(articles)} book articles")
+                            articles = _enrich_with_behind_stories(articles, topic)
+                            update_crawl_stats("googlebooks", 50, len(all_books), len(articles), articles)
+                            return articles, []
+                        else:
+                            logger.warning(f"[{topic}] No articles built from books")
+                    else:
+                        logger.warning(f"[{topic}] No unique unused books available")
                         
         except ImportError as e:
-            logger.warning(f"Import error in Book section: {e}")
+            logger.warning(f"[{topic}] Import error in Book section: {e}")
         except Exception as e:
-            logger.warning(f"Book API failed: {e}")
+            logger.error(f"[{topic}] Book API failed: {e}")
             import traceback
             traceback.print_exc()
+        
+        # Book 크롤링 완전 실패 시 로그
+        logger.warning(f"[{topic}] Book crawling failed, will fall through to RSS fallback")
 
 
-# ===== 책 분석 생성 함수들 (파일 상단 또는 함수 정의 영역에 추가) =====
+# ===== 책 분석 생성 함수들 =====
 
 def _generate_academic_book_analysis(title: str, author: str, publisher: str, description: str) -> str:
     """학술 서적용 심층 분석 (3배 분량)"""
@@ -3004,7 +3070,7 @@ Consider how this author is positioned within their discipline. Are they establi
 ### 2. Theoretical Framework (이론적 프레임워크)
 
 **Core Theoretical Commitments:**
-Every academic work operates within theoretical assumptions. This text appears to draw on [specific theoretical traditions] while potentially challenging [other approaches].
+Every academic work operates within theoretical assumptions. This text appears to draw on specific theoretical traditions while potentially challenging other approaches.
 
 **Key Concepts Introduced:**
 Academic texts often introduce or refine specialized terminology. Pay attention to how the author defines crucial terms and how these definitions differ from common usage.
@@ -3038,13 +3104,10 @@ Academic rigor depends on appropriate methodology. Consider:
 ### 4. Key Arguments (핵심 논증)
 
 **Central Thesis:**
-The main argument of this work can be summarized as: [Based on the description, the core claim appears to be...]
+The main argument of this work centers on the key themes explored in the synopsis above.
 
 **Supporting Arguments:**
-The central thesis is supported by several subsidiary arguments:
-1. [First major supporting point]
-2. [Second major supporting point]
-3. [Third major supporting point]
+The central thesis is supported by several subsidiary arguments that build the author's case systematically.
 
 **Logical Structure:**
 Evaluate the logical coherence:
@@ -3056,64 +3119,39 @@ Evaluate the logical coherence:
 
 **Strengths:**
 - Rigorous scholarship and careful argumentation
-- Significant contribution to [specific aspect of the field]
-- Novel approach to [particular problem or question]
+- Significant contribution to the field
+- Novel approach to the subject matter
 - Comprehensive engagement with existing literature
 
 **Limitations:**
-- Potential blind spots in [specific areas]
+- Potential blind spots in certain areas
 - Methodological constraints that affect generalizability
-- Underexplored implications of [certain aspects]
+- Underexplored implications
 
 **Scholarly Reception:**
-How has the academic community received this work?
-- Citation patterns
-- Reviews in academic journals
-- Influence on subsequent research
+How has the academic community received this work? Consider citation patterns, reviews in academic journals, and influence on subsequent research.
 
 ### 6. Contribution to Field (학문적 기여)
 
 **Advancing Knowledge:**
-This work contributes to the field by:
-- Introducing new frameworks or concepts
-- Providing novel empirical findings
-- Synthesizing previously disparate literatures
-- Challenging established assumptions
+This work contributes to the field by introducing new frameworks or concepts, providing novel findings, synthesizing previously disparate literatures, and challenging established assumptions.
 
 **Future Research Directions:**
-The work opens avenues for:
-- Further empirical investigation
-- Theoretical refinement
-- Interdisciplinary application
-- Practical implementation
+The work opens avenues for further empirical investigation, theoretical refinement, interdisciplinary application, and practical implementation.
 
 **Broader Implications:**
-Beyond the immediate academic conversation, this work has potential relevance for:
-- Policy considerations
-- Professional practice
-- Public understanding
-- Related disciplines
+Beyond the immediate academic conversation, this work has potential relevance for policy considerations, professional practice, public understanding, and related disciplines.
 
 ### 7. Reading Recommendations (독서 권장사항)
 
 **Prerequisites:**
-To fully engage with this text, readers should have:
-- Familiarity with [foundational concepts]
-- Background in [related areas]
-- Understanding of [methodological approaches]
+To fully engage with this text, readers should have familiarity with foundational concepts, background in related areas, and understanding of methodological approaches.
 
 **Complementary Readings:**
-Consider reading alongside:
-- Foundational texts in the field
-- Works by scholars the author engages with
-- Critical responses and reviews
+Consider reading alongside foundational texts in the field, works by scholars the author engages with, and critical responses and reviews.
 
 **Study Approach:**
-For academic readers:
-- Take systematic notes on key arguments
-- Map the logical structure
-- Identify points of agreement and disagreement
-- Consider how this informs your own research
+For academic readers: Take systematic notes on key arguments, map the logical structure, identify points of agreement and disagreement, and consider how this informs your own research.
 
 ### 8. Citation Information (인용 정보)
 
@@ -3121,7 +3159,6 @@ For academic readers:
 - Title: {title}
 - Author(s): {author}
 - Publisher: {publisher}
-- [Standard citation format would include full publication details]
 
 **How to Cite:**
 When referencing this work in academic writing, use appropriate citation style (APA, MLA, Chicago, etc.) as required by your discipline or publication venue.
@@ -3143,70 +3180,37 @@ This is a professional-level text designed to provide actionable insights for pr
 ### 1. Author Expertise (저자 전문성)
 
 **Professional Background:**
-{author} brings practical expertise to this subject. Professional authors typically combine:
-- Direct industry experience
-- Consulting or advisory work
-- Teaching or training credentials
-- Track record of successful implementation
+{author} brings practical expertise to this subject. Professional authors typically combine direct industry experience, consulting or advisory work, teaching or training credentials, and a track record of successful implementation.
 
 **Credibility Markers:**
-- Previous publications in the field
-- Professional certifications or affiliations
-- Case studies from actual engagements
-- Endorsements from recognized practitioners
+Look for previous publications in the field, professional certifications or affiliations, case studies from actual engagements, and endorsements from recognized practitioners.
 
 ### 2. Practical Application (실무 적용)
 
 **Immediate Applicability:**
-The value of professional literature lies in actionable guidance. This work appears to offer:
-- Specific frameworks and models
-- Step-by-step processes
-- Templates and tools
-- Measurement approaches
+The value of professional literature lies in actionable guidance. This work appears to offer specific frameworks and models, step-by-step processes, templates and tools, and measurement approaches.
 
 **Implementation Considerations:**
-When applying concepts from this text:
-- Context matters—adapt to your specific situation
-- Start with pilot applications
-- Build organizational buy-in
-- Measure and iterate
+When applying concepts from this text: context matters—adapt to your specific situation, start with pilot applications, build organizational buy-in, and measure and iterate.
 
 **Common Challenges:**
-Professional advice often encounters:
-- Organizational resistance to change
-- Resource constraints
-- Competing priorities
-- Skill gaps in execution
+Professional advice often encounters organizational resistance to change, resource constraints, competing priorities, and skill gaps in execution.
 
 ### 3. Industry Relevance (업계 관련성)
 
 **Current Trends:**
-How does this work connect to ongoing developments in the field?
-- Emerging best practices
-- Technological shifts
-- Regulatory changes
-- Market dynamics
+How does this work connect to ongoing developments in the field? Consider emerging best practices, technological shifts, regulatory changes, and market dynamics.
 
 **Competitive Context:**
-Understanding the competitive landscape:
-- What are others in the field doing?
-- Where are the opportunities for differentiation?
-- What are the risks of inaction?
+Understanding the competitive landscape: What are others in the field doing? Where are the opportunities for differentiation? What are the risks of inaction?
 
 ### 4. Case Studies & Examples (사례 연구)
 
 **Learning from Practice:**
-Professional texts gain credibility through:
-- Detailed case studies
-- Before/after comparisons
-- Quantified results
-- Lessons from failures
+Professional texts gain credibility through detailed case studies, before/after comparisons, quantified results, and lessons from failures.
 
 **Transferability:**
-When evaluating examples:
-- How similar is the context to yours?
-- What factors enabled success?
-- What would need adaptation?
+When evaluating examples: How similar is the context to yours? What factors enabled success? What would need adaptation?
 
 ### 5. Critical Assessment (비판적 평가)
 
@@ -3232,11 +3236,7 @@ When evaluating examples:
 5. Build feedback mechanisms
 
 **Resource Requirements:**
-Consider what you'll need:
-- Time investment
-- Financial resources
-- Skill development
-- External support
+Consider what you'll need: time investment, financial resources, skill development, and external support.
 
 ---
 
