@@ -2858,17 +2858,23 @@ DeFi recreates traditional financial services on blockchain:
             if API_CLIENTS_AVAILABLE:
                 client = BookClient()
                 
-                # 여러 쿼리로 시도 (하나 실패해도 다른 것으로)
+                # 더 다양한 검색어 - 실제 책 찾기
                 all_books = []
                 queries = [
-                    "bestseller 2024",
-                    "new release fiction",
-                    "popular nonfiction 2024",
-                    "award winning books",
-                    "best books 2023",
+                    "fiction novel 2024",
+                    "nonfiction biography 2024",
+                    "mystery thriller bestseller",
+                    "romance novel popular",
+                    "science fiction fantasy award",
+                    "self improvement motivation",
+                    "history biography memoir",
+                    "literary fiction award winner",
                 ]
                 
-                for query in queries:
+                import random
+                random.shuffle(queries)  # 매번 다른 순서로
+                
+                for query in queries[:5]:
                     try:
                         logger.info(f"[{topic}] Trying query: '{query}'")
                         books = client.search_books(query, limit=15)
@@ -2887,38 +2893,31 @@ DeFi recreates traditional financial services on blockchain:
                 _crawl_stats["received"] = len(all_books)
                 logger.info(f"[{topic}] Total books received: {len(all_books)}")
                 
-                if not all_books:
-                    logger.error(f"[{topic}] No books received from any query!")
-                    # 여기서 폴백으로 가지 않고 다음 시도
-                
                 if all_books:
-                    # 중복 제거 (제목 기준)
-                    seen_titles = set()
+                    # 중복 제거 (제목+저자 기준)
+                    seen = set()
                     unique_books = []
                     for book in all_books:
-                        title_lower = book.get("title", "").lower().strip()
-                        if title_lower and title_lower not in seen_titles:
-                            seen_titles.add(title_lower)
+                        key = f"{book.get('title', '').lower()}|{book.get('author', '').lower()}"
+                        if key not in seen:
+                            seen.add(key)
                             unique_books.append(book)
                     
-                    logger.info(f"[{topic}] After title dedup: {len(unique_books)} books")
+                    logger.info(f"[{topic}] After dedup: {len(unique_books)} books")
                     
                     # 이미 사용한 콘텐츠 필터링
                     try:
-                        from crawler.used_content_tracker import filter_unused_content, mark_content_used
+                        from crawler.used_content_tracker import filter_unused_content
                         unique_books = filter_unused_content(
-                            unique_books, 
-                            topic, 
+                            unique_books, topic, 
                             title_key="title", 
-                            author_key="authors",
-                            year_key="published_date"
+                            author_key="author", 
+                            year_key="year"
                         )
                         logger.info(f"[{topic}] After used filter: {len(unique_books)} books")
-                    except ImportError as e:
-                        logger.debug(f"used_content_tracker not available: {e}")
-                    except Exception as e:
-                        logger.warning(f"Content filter failed: {e}")
-                    
+                    except ImportError:
+                        pass
+                                        
                     if unique_books:
                         articles = []
                         
