@@ -110,40 +110,183 @@ class PostBuilder:
 
 
     def _get_article_product_link(self, article_index: int, use_amazon: bool = False) -> Tuple[str, str, str, str]:
-        """기사별 제품 링크 생성 - 아마존만 영어 강제"""
+        """기사별 제품 링크 생성 - 콘텐츠 기반 구체적 검색어"""
         
         if article_index < len(self.articles):
             article = self.articles[article_index]
-            goods_keywords = article.get("goods_keywords", [])
             
-            if goods_keywords:
-                idx = article_index % len(goods_keywords)
-                keyword_item = goods_keywords[idx]
+            # 기사에서 정보 추출
+            title = article.get("title", "")
+            author = article.get("author", "")
+            artist = article.get("artist", "")
+            director = article.get("director", "")
+            movie_title = article.get("movie_title", "") or title
+            song_title = article.get("song_title", "") or title
+            album = article.get("album", "")
+            year = article.get("year", "")
+            categories = article.get("categories", []) or article.get("genres", [])
+            cast = article.get("cast", [])
+            
+            # 카테고리/장르 문자열
+            genre_str = ""
+            if categories:
+                if isinstance(categories, list) and categories:
+                    genre_str = categories[0]
+                elif isinstance(categories, str):
+                    genre_str = categories
+            
+            topic_lower = self.topic.lower()
+            
+            # 검색어 후보 리스트 생성
+            keyword_candidates_en = []
+            keyword_candidates_ko = []
+            
+            # ===== 음악 =====
+            if "music" in topic_lower:
+                if artist:
+                    # 아티스트 기반 다양한 굿즈
+                    keyword_candidates_en.extend([
+                        f"{artist} vinyl record",
+                        f"{artist} CD album",
+                        f"{artist} poster",
+                        f"{artist} t-shirt",
+                        f"{artist} merchandise",
+                        f"{artist} concert DVD",
+                    ])
+                    keyword_candidates_ko.extend([
+                        f"{artist} LP 앨범",
+                        f"{artist} CD 앨범",
+                        f"{artist} 포스터",
+                        f"{artist} 티셔츠",
+                        f"{artist} 굿즈",
+                        f"{artist} 콘서트 DVD",
+                    ])
                 
-                # (한글, 영어) 튜플인 경우
-                if isinstance(keyword_item, tuple) and len(keyword_item) == 2:
-                    keyword_ko, keyword_en = keyword_item
-                elif isinstance(keyword_item, list) and len(keyword_item) == 2:
-                    keyword_ko, keyword_en = keyword_item[0], keyword_item[1]
-                else:
-                    keyword_ko = str(keyword_item)
-                    keyword_en = str(keyword_item)
+                if album:
+                    keyword_candidates_en.append(f"{album} vinyl")
+                    keyword_candidates_ko.append(f"{album} LP")
                 
-                if use_amazon:
-                    # ===== 아마존: 영어만! =====
-                    # 한글이 포함되어 있으면 영어로 변환
-                    search_keyword = keyword_en
-                    if re.search(r'[가-힣]', search_keyword):
-                        search_keyword = self._korean_to_english_keyword(keyword_ko)
-                    
-                    search_url = f"https://www.amazon.com/s?k={quote_plus(search_keyword)}"
-                    return search_url, "Amazon", keyword_ko, search_keyword
-                else:
-                    # ===== 쿠팡: 원래 키워드 사용 (한글이든 영어든) =====
-                    search_url = f"https://www.coupang.com/np/search?q={quote_plus(keyword_ko)}"
-                    return search_url, "쿠팡", keyword_ko, keyword_en
+                if song_title and song_title != artist:
+                    keyword_candidates_en.append(f"{song_title} sheet music")
+                    keyword_candidates_ko.append(f"{song_title} 악보")
+            
+            # ===== 영화 =====
+            elif "movie" in topic_lower or "film" in topic_lower:
+                if movie_title:
+                    # 영화 제목 기반 다양한 굿즈
+                    keyword_candidates_en.extend([
+                        f"{movie_title} blu-ray",
+                        f"{movie_title} DVD",
+                        f"{movie_title} poster",
+                        f"{movie_title} soundtrack",
+                        f"{movie_title} art book",
+                        f"{movie_title} figure",
+                    ])
+                    keyword_candidates_ko.extend([
+                        f"{movie_title} 블루레이",
+                        f"{movie_title} DVD",
+                        f"{movie_title} 포스터",
+                        f"{movie_title} OST",
+                        f"{movie_title} 아트북",
+                        f"{movie_title} 피규어",
+                    ])
+                
+                if director:
+                    keyword_candidates_en.append(f"{director} film collection")
+                    keyword_candidates_ko.append(f"{director} 감독 컬렉션")
+                
+                if cast and isinstance(cast, list) and cast:
+                    main_actor = cast[0] if isinstance(cast[0], str) else ""
+                    if main_actor:
+                        keyword_candidates_en.append(f"{main_actor} movie")
+                        keyword_candidates_ko.append(f"{main_actor} 영화")
+                
+                if year:
+                    keyword_candidates_en.append(f"{movie_title} {year}")
+                    keyword_candidates_ko.append(f"{movie_title} {year}")
+            
+            # ===== 책 =====
+            elif "book" in topic_lower:
+                if title:
+                    keyword_candidates_en.extend([
+                        f"{title}",
+                        f"{title} book",
+                        f"{title} paperback",
+                        f"{title} hardcover",
+                    ])
+                    keyword_candidates_ko.extend([
+                        f"{title}",
+                        f"{title} 도서",
+                        f"{title} 책",
+                    ])
+                
+                if author:
+                    keyword_candidates_en.extend([
+                        f"{author} books",
+                        f"{author} collection",
+                    ])
+                    keyword_candidates_ko.extend([
+                        f"{author} 도서",
+                        f"{author} 전집",
+                    ])
+                
+                if genre_str:
+                    keyword_candidates_en.append(f"{genre_str} bestseller")
+                    keyword_candidates_ko.append(f"{genre_str} 베스트셀러")
+            
+            # ===== 기타 주제 =====
+            else:
+                if title:
+                    keyword_candidates_en.append(title[:40])
+                    keyword_candidates_ko.append(title[:30])
+                
+                topic_en = self.topic.replace("-", " ").title()
+                topic_ko = self._get_topic_korean()
+                keyword_candidates_en.append(topic_en)
+                keyword_candidates_ko.append(topic_ko)
+            
+            # 후보가 없으면 기본값
+            if not keyword_candidates_en:
+                topic_en = self.topic.replace("-", " ").title()
+                topic_ko = self._get_topic_korean()
+                keyword_candidates_en = [topic_en]
+                keyword_candidates_ko = [topic_ko]
+            
+            # 인덱스에 따라 다른 키워드 선택 (다양성)
+            idx = article_index % len(keyword_candidates_en)
+            keyword_en = keyword_candidates_en[idx]
+            keyword_ko = keyword_candidates_ko[idx] if idx < len(keyword_candidates_ko) else keyword_candidates_ko[0]
+            
+            # 한글 제거 (아마존용)
+            import re
+            keyword_en_clean = re.sub(r'[가-힣]', '', keyword_en).strip()
+            if not keyword_en_clean or len(keyword_en_clean) < 3:
+                keyword_en_clean = self.topic.replace("-", " ").title()
+            
+            # 너무 길면 자르기
+            keyword_en_clean = keyword_en_clean[:60]
+            keyword_ko = keyword_ko[:40]
+            
+            if use_amazon:
+                search_url = f"https://www.amazon.com/s?k={quote_plus(keyword_en_clean)}"
+                return search_url, "Amazon", keyword_ko, keyword_en_clean
+            else:
+                search_url = f"https://www.coupang.com/np/search?q={quote_plus(keyword_ko)}"
+                return search_url, "쿠팡", keyword_ko, keyword_en_clean
         
+        # 폴백
         return self._get_default_product_link(article_index, use_amazon)
+
+
+    def _get_default_product_link(self, article_index: int, use_amazon: bool) -> Tuple[str, str, str, str]:
+        """기본 제품 링크"""
+        topic_ko = self._get_topic_korean()
+        topic_en = self.topic.replace("-", " ").title()
+        
+        if use_amazon:
+            return f"https://www.amazon.com/s?k={quote_plus(topic_en)}", "Amazon", topic_ko, topic_en
+        else:
+            return f"https://www.coupang.com/np/search?q={quote_plus(topic_ko)}", "쿠팡", topic_ko, topic_en
 
 
     def _korean_to_english_keyword(self, korean: str) -> str:
@@ -810,63 +953,41 @@ Year: {year}
 </section>'''
 
     def _build_product_section(self) -> str:
-        """추천 제품 섹션 - AI 이미지 + 아마존 영어 검색"""
+        """추천 제품 섹션 - 콘텐츠 기반 구체적 검색어"""
         topic_ko = self._get_topic_korean()
         topic_name = self.topic.replace("-", " ").title()
+        topic_lower = self.topic.lower()
+        
         logger.info(f"Product section: {len(self.ai_images) if self.ai_images else 0} AI images available")
-
         
-        # (한글, 영어) 튜플
-        TOPIC_KEYWORDS = {
-            "movie": [("영화 포스터", "Movie Poster"), ("블루레이", "Blu-ray DVD"), ("홈시어터", "Home Theater System"), ("프로젝터", "4K Projector"), ("사운드바", "Soundbar Speaker"), ("팝콘 메이커", "Popcorn Maker Machine")],
-            "music": [("헤드폰", "Wireless Headphones"), ("블루투스 스피커", "Bluetooth Speaker"), ("LP 플레이어", "Vinyl Record Player"), ("음악 앨범", "Music Album CD"), ("마이크", "Studio Microphone"), ("오디오 믹서", "Audio Mixer")],
-            "k-cafe": [("커피원두", "Coffee Beans"), ("에스프레소머신", "Espresso Machine"), ("핸드드립", "Pour Over Coffee"), ("커피그라인더", "Coffee Grinder"), ("커피잔", "Coffee Mug Set"), ("모카포트", "Moka Pot")],
-            "coffee": [("커피원두", "Coffee Beans"), ("에스프레소머신", "Espresso Machine"), ("핸드드립", "Pour Over Coffee"), ("커피그라인더", "Coffee Grinder"), ("커피잔", "Coffee Mug Set"), ("모카포트", "Moka Pot")],
-            "fitness": [("운동복", "Workout Clothes"), ("요가매트", "Yoga Mat"), ("덤벨", "Adjustable Dumbbells"), ("런닝화", "Running Shoes"), ("프로틴", "Whey Protein Powder"), ("스마트워치", "Fitness Smartwatch")],
-            "it-tech": [("스마트폰", "Smartphone Unlocked"), ("노트북", "Laptop Computer"), ("무선이어폰", "Wireless Earbuds"), ("스마트워치", "Smart Watch"), ("태블릿", "Tablet"), ("고속충전기", "Fast Charger")],
-            "blockchain": [("하드웨어월렛", "Hardware Wallet Crypto"), ("비트코인", "Bitcoin Book"), ("블록체인도서", "Blockchain Guide Book"), ("모니터", "Trading Monitor"), ("보안USB", "Security USB Drive"), ("마우스패드", "Large Desk Pad")],
-            "k-beauty": [("스킨케어", "Korean Skincare Set"), ("마스크팩", "Korean Face Mask"), ("선크림", "Korean Sunscreen"), ("클렌저", "Gentle Cleanser"), ("세럼", "Hyaluronic Acid Serum"), ("토너", "Hydrating Toner")],
-            "fashion": [("의류", "Fashion Clothing"), ("가방", "Designer Bag"), ("신발", "Sneakers Shoes"), ("액세서리", "Fashion Accessories"), ("시계", "Wrist Watch"), ("선글라스", "Sunglasses")],
-            "book": [("베스트셀러", "Bestseller Books"), ("자기계발", "Self Help Book"), ("소설", "Fiction Novel"), ("에세이", "Essay Book"), ("경제경영", "Business Book"), ("독서등", "Reading Light")],
-            "health": [("비타민", "Multivitamin"), ("건강보조제", "Health Supplements"), ("마사지건", "Massage Gun"), ("체중계", "Smart Scale"), ("혈압계", "Blood Pressure Monitor"), ("휴식용품", "Relaxation Products")],
-            "travel": [("캐리어", "Luggage Suitcase"), ("여행가방", "Travel Backpack"), ("여권케이스", "Passport Holder"), ("목베개", "Travel Neck Pillow"), ("어댑터", "Universal Travel Adapter"), ("카메라", "Travel Camera")],
-            "gaming": [("게이밍마우스", "Gaming Mouse"), ("게이밍키보드", "Gaming Keyboard"), ("게이밍헤드셋", "Gaming Headset"), ("게이밍모니터", "Gaming Monitor"), ("게이밍의자", "Gaming Chair"), ("게임패드", "Game Controller")],
-            "pets": [("강아지사료", "Dog Food Premium"), ("고양이장난감", "Cat Toys"), ("펫간식", "Pet Treats"), ("펫침대", "Pet Bed"), ("목줄", "Dog Leash"), ("펫캐리어", "Pet Carrier")],
-            "food": [("에어프라이어", "Air Fryer"), ("믹서기", "Blender"), ("냄비세트", "Cookware Set"), ("칼세트", "Kitchen Knife Set"), ("도마", "Cutting Board"), ("요리책", "Cookbook")],
-            "parenting": [("육아용품", "Baby Products"), ("유아도서", "Children Books"), ("유모차", "Baby Stroller"), ("아기띠", "Baby Carrier"), ("젖병", "Baby Bottles"), ("기저귀", "Diapers")],
-            "economy": [("재테크도서", "Investing Book"), ("주식입문", "Stock Market Book"), ("경제신문", "Financial News"), ("계산기", "Financial Calculator"), ("다이어리", "Planner"), ("노트북", "Laptop")],
-        }
+        # 기사에서 키워드 추출
+        keywords = self._extract_product_keywords()
         
-        topic_key = self.topic.lower().replace(" ", "-")
-        keywords = TOPIC_KEYWORDS.get(topic_key, [
-            (topic_ko, topic_name),
-            (f"{topic_ko} 추천", f"Best {topic_name}"),
-            (f"{topic_ko} 인기", f"Popular {topic_name}"),
-            (f"{topic_ko} 베스트", f"Top {topic_name}"),
-            (f"{topic_ko} 필수템", f"{topic_name} Essentials"),
-            (f"{topic_ko} 선물", f"{topic_name} Gift"),
-        ])
-        
+        # 최소 6개 확보
         while len(keywords) < 6:
             keywords.append((topic_ko, topic_name))
         
         cards = []
         for i in range(6):
             use_amazon = (i % 2 == 1)
-            keyword_ko, keyword_en = keywords[i][:2]
+            keyword_ko, keyword_en = keywords[i % len(keywords)]
+            
+            # 한글 제거 (아마존용)
+            import re
+            keyword_en_clean = re.sub(r'[가-힣]', '', keyword_en).strip()
+            if not keyword_en_clean or len(keyword_en_clean) < 3:
+                keyword_en_clean = topic_name
             
             if use_amazon:
-                # 아마존은 영어로 검색
-                link = f"https://www.amazon.com/s?k={quote_plus(keyword_en)}"
+                link = f"https://www.amazon.com/s?k={quote_plus(keyword_en_clean)}"
                 store, btn_bg = "Amazon", "#FF9900"
-                display_keyword = keyword_en  # 영어 표시
+                display_keyword = keyword_en_clean
             else:
-                # 쿠팡은 한글로 검색
                 link = f"https://www.coupang.com/np/search?q={quote_plus(keyword_ko)}"
                 store, btn_bg = "쿠팡", "#E4002B"
-                display_keyword = keyword_ko  # 한글 표시
+                display_keyword = keyword_ko
             
-            # ===== AI 이미지 강제 적용 =====
+            # AI 이미지 사용
             img_url = ""
             if self.ai_images:
                 img_idx = i % len(self.ai_images)
@@ -874,10 +995,9 @@ Year: {year}
             
             if img_url and str(img_url).startswith("http") and "placeholder" not in img_url.lower():
                 img_html = f'''<div style="width:100%;height:120px;overflow:hidden;border-radius:12px 12px 0 0;background:#f5f5f5;">
-<img src="{img_url}" alt="{keyword_en}" style="width:100%;height:100%;object-fit:cover;display:block;">
+<img src="{img_url}" alt="{keyword_en_clean}" style="width:100%;height:100%;object-fit:cover;display:block;">
 </div>'''
             else:
-                # 그라데이션 폴백
                 gradients = [
                     "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
                     "linear-gradient(135deg, #f093fb 0%, #f5576c 100%)",
@@ -886,7 +1006,7 @@ Year: {year}
                     "linear-gradient(135deg, #fa709a 0%, #fee140 100%)",
                     "linear-gradient(135deg, #a8edea 0%, #fed6e3 100%)",
                 ]
-                emojis = ["☕", "🛍️", "🎵", "🎬", "📚", "💄"]
+                emojis = ["🎵", "🎬", "📚", "☕", "👗", "💄"]
                 img_html = f'''<div style="width:100%;height:120px;display:flex;align-items:center;justify-content:center;background:{gradients[i % len(gradients)]};border-radius:12px 12px 0 0;">
 <span style="font-size:40px;">{emojis[i % len(emojis)]}</span>
 </div>'''
@@ -895,15 +1015,12 @@ Year: {year}
 <a href="{link}" target="_blank" rel="noopener nofollow" style="text-decoration:none;display:block;">
 {img_html}
 <div style="padding:14px;text-align:center;">
-<div style="font-size:13px;font-weight:bold;color:#333;margin-bottom:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{display_keyword}</div>
-<div style="font-size:11px;color:#666;margin-bottom:10px;">{keyword_ko if use_amazon else keyword_en}</div>
+<div style="font-size:13px;font-weight:bold;color:#333;margin-bottom:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{display_keyword[:20]}</div>
+<div style="font-size:11px;color:#666;margin-bottom:10px;">{keyword_ko[:15] if use_amazon else keyword_en_clean[:15]}</div>
 <span style="background:{btn_bg};color:white;padding:8px 16px;border-radius:6px;font-size:11px;font-weight:bold;display:inline-block;">🛒 {store}</span>
 </div>
 </a>
 </div>''')
-        
-        # 로그 추가
-        logger.info(f"Product section: {len(self.ai_images)} AI images available")
         
         return f'''
 <section style="margin:50px 0;padding:30px;background:linear-gradient(135deg,#f5f7fa 0%,#e4e8ec 100%);border-radius:20px;">
@@ -914,6 +1031,71 @@ Year: {year}
 </div>
 </section>'''
 
+
+    def _extract_product_keywords(self) -> List[Tuple[str, str]]:
+        """기사들에서 제품 키워드 추출 - 콘텐츠 기반"""
+        keywords = []
+        topic_lower = self.topic.lower()
+        
+        for article in self.articles[:6]:
+            title = article.get("title", "")
+            artist = article.get("artist", "")
+            director = article.get("director", "")
+            author = article.get("author", "")
+            movie_title = article.get("movie_title", "") or title
+            song_title = article.get("song_title", "") or title
+            album = article.get("album", "")
+            categories = article.get("categories", [])
+            
+            # 장르
+            genre = ""
+            if categories:
+                genre = categories[0] if isinstance(categories, list) and categories else str(categories)
+            
+            # ===== 음악 =====
+            if "music" in topic_lower:
+                if artist:
+                    keywords.append((f"{artist} LP 앨범", f"{artist} vinyl record"))
+                    keywords.append((f"{artist} 굿즈", f"{artist} merchandise"))
+                    keywords.append((f"{artist} 포스터", f"{artist} poster"))
+                if album:
+                    keywords.append((f"{album} CD", f"{album} CD album"))
+            
+            # ===== 영화 =====
+            elif "movie" in topic_lower or "film" in topic_lower:
+                if movie_title:
+                    keywords.append((f"{movie_title} 블루레이", f"{movie_title} blu-ray"))
+                    keywords.append((f"{movie_title} 포스터", f"{movie_title} poster"))
+                    keywords.append((f"{movie_title} OST", f"{movie_title} soundtrack"))
+                if director:
+                    keywords.append((f"{director} 감독 컬렉션", f"{director} collection"))
+            
+            # ===== 책 =====
+            elif "book" in topic_lower:
+                if title:
+                    keywords.append((f"{title[:20]} 도서", f"{title[:30]} book"))
+                if author:
+                    keywords.append((f"{author} ���집", f"{author} books"))
+                if genre:
+                    keywords.append((f"{genre} 베스트셀러", f"{genre} bestseller"))
+            
+            # ===== 기타 =====
+            else:
+                if title:
+                    keywords.append((title[:20], title[:30]))
+        
+        # 중복 제거
+        seen = set()
+        unique_keywords = []
+        for ko, en in keywords:
+            key = ko.lower()
+            if key not in seen:
+                seen.add(key)
+                unique_keywords.append((ko, en))
+        
+        return unique_keywords if unique_keywords else [(self._get_topic_korean(), self.topic.replace("-", " ").title())]
+
+    
     def _build_conclusion_section(self) -> str:
         self._generate_conclusion()
         topic_name = self.topic.replace("-", " ").title()
