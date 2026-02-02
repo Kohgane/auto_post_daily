@@ -586,86 +586,171 @@ def get_spotify_track() -> Optional[dict]:
 
 
 def get_music_products() -> list:
-    """음악 관련 제품들"""
+    """음악 관련 제품들 - 스토리 포함"""
+    return get_music_stories()
+    
+def get_music_stories() -> list:
+    """감정 스토리가 있는 음악 시나리오"""
     return [
+        # 힐링/위로 스토리
         {
             "product_name": "Wireless Over-Ear Headphones",
             "search": "wireless over ear headphones noise cancelling",
-            "act1": "person in noisy environment, craving quiet",
-            "act2": "putting on premium headphones, noise cancelling",
-            "act3": "pure silence, then music, perfect isolation",
-            "style": "premium audio, peace",
+            "act1": "person sitting alone after hard day, exhausted expression, reaching for headphones",
+            "act2": "music starting, eyes closing, tension leaving shoulders, peaceful expression forming",
+            "act3": "slight smile appearing, music healing the soul, world feels okay again",
+            "emotion": "healing, comfort, escape",
+            "style": "emotional, warm lighting, intimate",
+            "story_type": "healing",
         },
-        {
-            "product_name": "True Wireless Earbuds",
-            "search": "true wireless earbuds bluetooth anc",
-            "act1": "compact case opening, earbuds ready",
-            "act2": "wireless freedom, no cables, clean look",
-            "act3": "enjoying music anywhere, truly wireless",
-            "style": "minimal, modern, freedom",
-        },
-        {
-            "product_name": "Portable Bluetooth Speaker",
-            "search": "portable bluetooth speaker waterproof",
-            "act1": "outdoor gathering, music needed",
-            "act2": "compact speaker producing big sound",
-            "act3": "party vibes, music bringing people together",
-            "style": "outdoor, social, fun",
-        },
-        {
-            "product_name": "Vinyl Record Player",
-            "search": "vinyl record player turntable",
-            "act1": "browsing vinyl collection, choosing album",
-            "act2": "needle dropping, warm analog sound",
-            "act3": "appreciating music properly, ritual complete",
-            "style": "retro, warm, audiophile",
-        },
+        # 아침 에너지 스토리
         {
             "product_name": "Smart Speaker",
-            "search": "smart speaker voice assistant",
-            "act1": "voice command, music starting instantly",
-            "act2": "hands-free control, smart home vibes",
-            "act3": "music throughout the day, seamless",
-            "style": "smart home, convenience",
+            "search": "smart speaker voice assistant alexa",
+            "act1": "groggy morning, alarm going off, person barely awake in bed",
+            "act2": "voice command, upbeat music filling room, energy starting to flow",
+            "act3": "dancing while getting ready, fully awake, day starting right",
+            "emotion": "energizing, morning, motivation",
+            "style": "bright morning light, energy, movement",
+            "story_type": "morning",
         },
+        # 운동 극복 스토리
         {
-            "product_name": "DAC Headphone Amp",
-            "search": "dac headphone amplifier portable",
-            "act1": "audiophile plugging in DAC to phone",
-            "act2": "immediate sound upgrade, details emerging",
-            "act3": "hearing things never heard before",
-            "style": "audiophile, upgrade, detail",
+            "product_name": "Wireless Workout Earbuds",
+            "search": "wireless earbuds workout sweatproof",
+            "act1": "person struggling during workout, about to give up, exhausted",
+            "act2": "putting in earbuds, perfect song starting, second wind coming",
+            "act3": "pushing through, finishing strong, music made the difference",
+            "emotion": "motivation, strength, triumph",
+            "style": "workout intensity, sweat, determination",
+            "story_type": "workout",
+        },
+        # 로맨틱 스토리
+        {
+            "product_name": "Portable Bluetooth Speaker",
+            "search": "portable bluetooth speaker premium",
+            "act1": "setting up rooftop date, fairy lights, nervous anticipation",
+            "act2": "music playing from speaker, dancing together under stars",
+            "act3": "perfect romantic moment, music bringing them closer",
+            "emotion": "romantic, intimate, magical",
+            "style": "rooftop, fairy lights, night sky",
+            "story_type": "romance",
+        },
+        # 창작/영감 스토리
+        {
+            "product_name": "Studio Monitor Headphones",
+            "search": "studio monitor headphones professional",
+            "act1": "artist staring at blank canvas/screen, creative block, frustrated",
+            "act2": "putting on headphones, inspiration striking, creativity flowing",
+            "act3": "completely lost in creation, masterpiece emerging, music unlocked it",
+            "emotion": "creative, inspired, flow state",
+            "style": "artistic studio, creative energy, focus",
+            "story_type": "creative",
+        },
+        # 추억/향수 스토리
+        {
+            "product_name": "Vinyl Record Player",
+            "search": "vinyl record player turntable vintage",
+            "act1": "finding old record in box, memories flooding back, nostalgic smile",
+            "act2": "needle dropping, familiar song playing, transported to past",
+            "act3": "eyes closed, reliving beautiful memories, music is time machine",
+            "emotion": "nostalgic, memories, bittersweet",
+            "style": "warm vintage, golden hour, emotional",
+            "story_type": "nostalgia",
+        },
+        # 친구들과 파티 스토리
+        {
+            "product_name": "Party Bluetooth Speaker",
+            "search": "bluetooth speaker loud bass party",
+            "act1": "friends arriving at gathering, awkward silence, party not started",
+            "act2": "speaker turning on, beat dropping, everyone starting to move",
+            "act3": "full party mode, everyone dancing and laughing, music brought everyone together",
+            "emotion": "fun, celebration, connection",
+            "style": "party vibes, colorful lights, energy",
+            "story_type": "party",
+        },
+        # 집중/공부 스토리
+        {
+            "product_name": "Noise Cancelling Earbuds",
+            "search": "noise cancelling earbuds anc study",
+            "act1": "trying to focus in noisy environment, distracted, frustrated",
+            "act2": "putting in earbuds, ANC activating, noise disappearing, focus music starting",
+            "act3": "deep focus achieved, work flowing, noise cancelled, productivity unlocked",
+            "emotion": "focus, productivity, calm",
+            "style": "clean workspace, concentration, peace",
+            "story_type": "focus",
+        },
+        # 이별 극복 스토리
+        {
+            "product_name": "Premium Headphones",
+            "search": "premium headphones high quality audio",
+            "act1": "person looking at old photos, heartbreak visible, tears forming",
+            "act2": "putting on headphones, sad song playing, letting emotions out",
+            "act3": "tears drying, strength returning, music helped process the pain",
+            "emotion": "cathartic, healing, strength",
+            "style": "emotional, rain outside, intimate",
+            "story_type": "heartbreak",
+        },
+        # 여행 모험 스토리
+        {
+            "product_name": "Waterproof Portable Speaker",
+            "search": "waterproof bluetooth speaker outdoor",
+            "act1": "packing for road trip, adventure awaiting, excitement building",
+            "act2": "music playing at scenic stop, dancing on mountain/beach, freedom",
+            "act3": "sunset with friends and music, perfect travel moment captured",
+            "emotion": "adventure, freedom, joy",
+            "style": "outdoor adventure, scenic, travel",
+            "story_type": "adventure",
+        },
+        # 자기 발견 스토리
+        {
+            "product_name": "High-Fidelity Earbuds",
+            "search": "high fidelity earbuds audiophile",
+            "act1": "person in crowded city, feeling lost in the noise, overwhelmed",
+            "act2": "earbuds in, personal soundtrack starting, finding inner peace",
+            "act3": "walking confidently through crowd, in own world, music is sanctuary",
+            "emotion": "self-discovery, confidence, peace",
+            "style": "urban, personal moment, contrast",
+            "story_type": "self",
+        },
+        # 아이와 함께 스토리
+        {
+            "product_name": "Family Smart Speaker",
+            "search": "smart speaker family home",
+            "act1": "parent and child in living room, bonding time needed",
+            "act2": "favorite song playing, silly dancing together, pure joy",
+            "act3": "laughter and hugs, music creating precious family memory",
+            "emotion": "family, joy, bonding",
+            "style": "warm home, family moment, genuine joy",
+            "story_type": "family",
         },
     ]
 
 
 def build_music_story(track: dict) -> dict:
-    """음악 정보로 스토리 생성"""
+    """음악 정보로 감정 스토리 생성"""
+    
     title = track.get("title", "")
     artist = track.get("artist", "")
     
-    scenarios = [
-        ("commute", "morning commute, putting on headphones", f"'{title}' playing, world fading away", "arriving refreshed, music made it better"),
-        ("workout", "starting workout, putting in earbuds", f"'{title}' pumping, energy rising", "workout complete, music made it easier"),
-        ("relax", "evening at home, reaching for headphones", f"'{title}' playing, stress melting away", "peaceful state, perfect relaxation"),
-        ("work", "focusing on work, noise around", f"'{title}' helping concentrate", "productive session, music helped focus"),
-    ]
+    stories = get_music_stories()
+    story = random.choice(stories)
     
-    scene = random.choice(scenarios)
-    product = random.choice(get_music_products())
+    # 트랙 정보가 있으면 act2에 포함
+    if title and artist:
+        story = story.copy()
+        story["act2"] = story["act2"].replace(
+            "music starting", 
+            f"'{title}' by {artist} starting"
+        ).replace(
+            "song playing",
+            f"'{title}' playing"
+        ).replace(
+            "beat dropping",
+            f"'{title}' beat dropping"
+        )
     
-    return {
-        "product_name": product["product_name"],
-        "search": product["search"],
-        "act1": scene[1],
-        "act2": scene[2],
-        "act3": scene[3],
-        "emotion": "music, escape, personal moment",
-        "style": f"{scene[0]} vibes, audio focus",
-        "song_title": title,
-        "artist": artist,
-    }
-
+    return story
 
 # ============================================================
 # COFFEE 카테고리
