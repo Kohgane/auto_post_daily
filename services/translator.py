@@ -207,46 +207,61 @@ def safe_translate(text: str, max_length: int = 4000, topic: str = "", depth_inf
         return text
     
     text = text[:max_length]
-    logger.info(f"safe_translate: Starting, {len(text)} chars, topic={topic}")
+    logger.info(f"🌐 Starting translation: {len(text)} chars, topic={topic}")
     
-    # ===== 1. DeepL 시도 (가장 품질 좋음) =====
+    # ===== 1. DeepL 시도 =====
+    logger.info("1️⃣ Trying DeepL...")
     result = _try_deepl(text)
     if result and re.search(r'[가-힣]', result):
         _used_engines.append("DeepL")
-        logger.info(f"✅ DeepL success: {len(result)} chars")
+        logger.info(f"✅ DeepL SUCCESS: {len(result)} chars")
         return result
+    else:
+        logger.warning("❌ DeepL failed or no Korean text")
     
-    # ===== 2. Papago 시도 (한국어 특화) =====
+    # ===== 2. Papago 시도 =====
+    logger.info("2️⃣ Trying Papago...")
     result = _try_papago(text)
     if result and re.search(r'[가-힣]', result):
         _used_engines.append("Papago")
-        logger.info(f"✅ Papago success: {len(result)} chars")
+        logger.info(f"✅ Papago SUCCESS: {len(result)} chars")
         return result
+    else:
+        logger.warning("❌ Papago failed or no Korean text")
     
     # ===== 3. Azure 시도 =====
+    logger.info("3️⃣ Trying Azure...")
     result = _try_azure(text)
     if result and re.search(r'[가-힣]', result):
         _used_engines.append("Azure")
-        logger.info(f"✅ Azure success: {len(result)} chars")
+        logger.info(f"✅ Azure SUCCESS: {len(result)} chars")
         return result
+    else:
+        logger.warning("❌ Azure failed or no Korean text")
     
     # ===== 4. AWS 시도 =====
+    logger.info("4️⃣ Trying AWS...")
     result = _try_aws(text)
     if result and re.search(r'[가-힣]', result):
         _used_engines.append("AWS")
-        logger.info(f"✅ AWS success: {len(result)} chars")
+        logger.info(f"✅ AWS SUCCESS: {len(result)} chars")
         return result
+    else:
+        logger.warning("❌ AWS failed or no Korean text")
     
-    # ===== 5. OpenAI 시도 (창의적 번역, 확장 가능) =====
+    # ===== 5. OpenAI 시도 =====
+    logger.info("5️⃣ Trying OpenAI...")
     prompt = get_translation_prompt(text, topic, depth_info)
     result = _try_openai(prompt, topic, depth_info)
     if result and re.search(r'[가-힣]', result):
         _used_engines.append("OpenAI GPT")
-        logger.info(f"✅ OpenAI success: {len(result)} chars")
+        logger.info(f"✅ OpenAI SUCCESS: {len(result)} chars")
         return result
+    else:
+        logger.warning("❌ OpenAI failed or no Korean text")
     
     # ===== 모두 실패 =====
-    logger.error("❌ All translation APIs failed!")
+    logger.error("❌❌❌ ALL translation APIs failed!")
     return text
 
 
