@@ -1204,55 +1204,55 @@ def get_health_products() -> list:
             "act1": "STUFFY: room air feeling stale, purifier needed",
             "act2": "RUNNING: purifier working, air cleaning quietly",
             "act3": "BREATHING: noticeably better air, easier breathing",
-            "style": "clean air, home, wellness",
+            "style": "clean home, fresh air, wellness",
         },
         {
             "product_name": "Humidifier",
             "search": "humidifier bedroom ultrasonic",
-            "act1": "dry air, skin and throat suffering",
-            "act2": "humidifier misting, moisture returning",
-            "act3": "comfortable sleep, humidity balanced",
-            "style": "moisture, sleep, comfort",
+            "act1": "DRY: skin cracking, throat dry, humidity needed",
+            "act2": "MISTING: cool mist flowing, moisture returning to room",
+            "act3": "COMFORT: sleeping better, skin happier, humidifier helping",
+            "style": "moisture comfort, better sleep",
         },
         {
             "product_name": "Massage Gun",
             "search": "massage gun percussion deep tissue",
-            "act1": "sore muscles, relief needed",
-            "act2": "massage gun working out tension",
-            "act3": "muscles relaxed, pain gone",
-            "style": "recovery, relief, muscle care",
+            "act1": "TIGHT: muscles knotted, tension accumulated, need relief",
+            "act2": "PERCUSSION: massage gun working deep tissue, intense",
+            "act3": "RELEASED: tension gone, muscles loose, instant therapy",
+            "style": "muscle recovery, deep relief",
         },
         {
             "product_name": "Blue Light Glasses",
             "search": "blue light blocking glasses computer",
-            "act1": "long screen time, eyes strained",
-            "act2": "putting on blue light glasses",
-            "act3": "eyes relaxed, no more strain",
-            "style": "eye care, screen time, modern",
+            "act1": "SCREEN TIME: hours at computer, eyes strained",
+            "act2": "PROTECTION: blue light glasses on, softer screen",
+            "act3": "RELIEF: less eye strain, headaches reduced, working better",
+            "style": "digital wellness, eye protection",
         },
         {
-            "product_name": "Water Bottle with Tracker",
-            "search": "water bottle reminder hydration tracker",
-            "act1": "forgetting to drink water",
-            "act2": "smart bottle reminding, tracking intake",
-            "act3": "hydration goals met, feeling great",
-            "style": "hydration, reminder, health",
+            "product_name": "Water Bottle Tracker",
+            "search": "water bottle reminder hydration",
+            "act1": "DEHYDRATED: forgetting to drink water, need reminder",
+            "act2": "GLOWING: bottle reminding to drink, taking sip",
+            "act3": "HYDRATED: daily water goal met, feeling better",
+            "style": "hydration habit, health reminder",
         },
         {
             "product_name": "Posture Corrector",
             "search": "posture corrector back support",
-            "act1": "slouching at desk, back aching",
-            "act2": "wearing posture corrector, spine aligned",
-            "act3": "standing tall, no more back pain",
-            "style": "posture, desk work, relief",
+            "act1": "SLOUCHING: back pain from bad posture, need fix",
+            "act2": "WEARING: posture corrector gently pulling shoulders back",
+            "act3": "STANDING TALL: posture improving, less back pain",
+            "style": "posture health, back care",
         },
         {
             "product_name": "Meditation Cushion",
-            "search": "meditation cushion zafu",
-            "act1": "meditation time, comfort needed",
-            "act2": "sitting on cushion, proper posture",
-            "act3": "deep meditation achieved, cushion helped",
-            "style": "meditation, zen, mindfulness",
+            "search": "meditation cushion zafu buckwheat",
+            "act1": "MEDITATION: wanting deeper practice, proper support needed",
+            "act2": "SITTING: cushion enabling proper posture, comfort",
+            "act3": "STILLNESS: longer meditation achieved, cushion helped",
+            "style": "meditation practice, mindfulness",
         },
     ]
 
@@ -1262,47 +1262,46 @@ def get_health_products() -> list:
 # ============================================================
 
 def get_kcafe_products() -> list:
-    """K-카페 관련 제품들"""
     return [
         {
-            "product_name": "Artisan Coffee Dripper",
+            "product_name": "Ceramic Coffee Dripper",
             "search": "ceramic coffee dripper korean style",
-            "act1": "weekend morning, slow coffee time",
-            "act2": "careful pour over, watching coffee bloom",
-            "act3": "savoring handcrafted cup, cafe at home",
-            "style": "artisan, slow living, craft",
+            "act1": "WEEKEND: slow morning, no rush, artisan coffee time",
+            "act2": "POURING: careful spiral pour, watching coffee bloom",
+            "act3": "SAVORING: cafe-quality at home, weekend ritual complete",
+            "style": "Korean cafe aesthetic, slow living, artisan",
         },
         {
             "product_name": "Korean Tea Set",
             "search": "korean tea set ceramic traditional",
-            "act1": "afternoon tea time, traditional style",
-            "act2": "steeping tea, aroma filling room",
-            "act3": "peaceful tea moment, tradition honored",
-            "style": "traditional, peaceful, ceremony",
+            "act1": "TEA TIME: afternoon pause, traditional tea calling",
+            "act2": "CEREMONY: careful preparation, respect for tradition",
+            "act3": "PEACE: quiet tea moment, tradition honored, calm achieved",
+            "style": "traditional Korean, tea ceremony, peaceful",
         },
         {
             "product_name": "Aesthetic Coffee Mug",
-            "search": "aesthetic coffee mug korean style",
-            "act1": "coffee ready, perfect mug needed",
-            "act2": "pouring into beautiful ceramic mug",
-            "act3": "Instagram-worthy coffee moment",
-            "style": "aesthetic, minimalist, korean",
+            "search": "aesthetic coffee mug korean minimal",
+            "act1": "MUG COLLECTION: choosing perfect vessel for coffee",
+            "act2": "POURING: coffee into beautiful ceramic, aesthetics matter",
+            "act3": "MOMENT: simple pleasure elevated by beautiful mug",
+            "style": "Korean minimal aesthetic, Instagram-worthy",
         },
         {
             "product_name": "Hand Drip Coffee Set",
-            "search": "hand drip coffee set with scale",
-            "act1": "precision coffee brewing setup",
-            "act2": "weighing beans, timing pour, craft brewing",
-            "act3": "barista-level coffee at home",
-            "style": "precision, barista, home cafe",
+            "search": "hand drip coffee set scale timer",
+            "act1": "PRECISION SETUP: scale, timer, kettle, beans, all ready",
+            "act2": "CRAFTING: exact measurements, timed pour, science meets art",
+            "act3": "PERFECT CUP: barista-level result at home, satisfying",
+            "style": "precision brewing, barista at home",
         },
         {
-            "product_name": "Cafe Style Dessert Plates",
-            "search": "cafe dessert plates aesthetic",
-            "act1": "baking complete, presentation time",
-            "act2": "plating dessert on beautiful plate",
-            "act3": "cafe-worthy presentation achieved",
-            "style": "presentation, cafe, aesthetic",
+            "product_name": "Cafe Dessert Plates",
+            "search": "cafe dessert plates aesthetic ceramic",
+            "act1": "PRESENTATION: homemade dessert needs proper stage",
+            "act2": "PLATING: arranging on beautiful plate, cafe style",
+            "act3": "COMPLETE: dessert looks professional, plates elevated everything",
+            "style": "cafe presentation, aesthetic plating",
         },
     ]
 
@@ -1328,20 +1327,17 @@ CATEGORY_HANDLERS = {
 def load_shared_topic() -> dict:
     """공유 주제 로드 - Shorts용"""
     
-    log("[TOPIC] === 주제 생성 시작 ===")
+    log("[TOPIC] === Starting ===")
     
-    # 환경변수에서 카테고리 확인
     category = os.getenv("CATEGORY", "").strip().lower()
-    log(f"[TOPIC] CATEGORY env = '{category}'")
+    log(f"[TOPIC] CATEGORY = '{category}'")
     
     if not category or category == "auto":
-        category = "fashion"  # 기본값
+        category = "fashion"
         log(f"[TOPIC] Using default: {category}")
     
-    # 카테고리 정규화
     category = category.replace("_", "-").replace(" ", "-")
     
-    # 핸들러 찾기
     handler = CATEGORY_HANDLERS.get(category)
     
     if handler:
@@ -1356,7 +1352,7 @@ def load_shared_topic() -> dict:
                     story = story_builder(result)
                     if not is_duplicate(story["product_name"], category):
                         add_to_history(story["product_name"], category)
-                        log(f"[TOPIC] ✓ API: {story['product_name']}")
+                        log(f"[TOPIC] API: {story['product_name']}")
                         return {
                             "blog_topic": category,
                             "product_name": story["product_name"],
@@ -1364,14 +1360,14 @@ def load_shared_topic() -> dict:
                             "story_override": story,
                         }
             
-            # 2차 API 시도
+            # 2차 API
             if api_func2:
                 result = api_func2()
                 if result and story_builder:
                     story = story_builder(result)
                     if not is_duplicate(story["product_name"], category):
                         add_to_history(story["product_name"], category)
-                        log(f"[TOPIC] ✓ API2: {story['product_name']}")
+                        log(f"[TOPIC] API2: {story['product_name']}")
                         return {
                             "blog_topic": category,
                             "product_name": story["product_name"],
@@ -1379,13 +1375,13 @@ def load_shared_topic() -> dict:
                             "story_override": story,
                         }
             
-            # 제품 목록에서 선택
+            # 제품 목록
             if products_func:
                 products = products_func()
                 product = get_non_duplicate(products, category)
                 if not is_duplicate(product["product_name"], category):
                     add_to_history(product["product_name"], category)
-                    log(f"[TOPIC] ✓ Product: {product['product_name']}")
+                    log(f"[TOPIC] Product: {product['product_name']}")
                     return {
                         "blog_topic": category,
                         "product_name": product["product_name"],
@@ -1393,14 +1389,14 @@ def load_shared_topic() -> dict:
                         "story_override": product,
                     }
             
-            log(f"[TOPIC] Attempt {attempt + 1}: duplicate, retrying...")
+            log(f"[TOPIC] Attempt {attempt + 1}: duplicate, retry...")
         
-        # 최대 시도 후 강제 선택
+        # 강제 선택
         if products_func:
             products = products_func()
             product = random.choice(products)
             add_to_history(product["product_name"], category)
-            log(f"[TOPIC] ✓ Forced: {product['product_name']}")
+            log(f"[TOPIC] Forced: {product['product_name']}")
             return {
                 "blog_topic": category,
                 "product_name": product["product_name"],
@@ -1408,8 +1404,7 @@ def load_shared_topic() -> dict:
                 "story_override": product,
             }
     
-    # 핸들러 없으면 기본값
-    log(f"[TOPIC] No handler for {category}, using default")
+    log(f"[TOPIC] No handler for {category}")
     return {
         "blog_topic": category,
         "product_name": "Daily Essential",
