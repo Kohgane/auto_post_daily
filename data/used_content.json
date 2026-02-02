@@ -43,6 +43,29 @@
         "url": "http://books.google.com/books?id=RxukAyjKHUoC&q=bestseller+2024&dq=bestseller+2024&hl=&as_pt=BOOKS&cd=6&source=gbs_api",
         "date": "2026-02-02"
       }
+    },
+    "music": {
+      "c1b25de5736b3da3": {
+        "title": "Bike in L.A. (Roosevelt Remix)",
+        "author": "Rikas",
+        "year": "",
+        "url": "https://www.youtube.com/watch?v=LprJ7RKFO74",
+        "date": "2026-02-02"
+      },
+      "6753c3f6f6e483ea": {
+        "title": "Tuyo (Narcos Theme) (Extended Version)",
+        "author": "Rodrigo Amarante",
+        "year": "",
+        "url": "https://www.youtube.com/watch?v=zNPXnAVyAUA",
+        "date": "2026-02-02"
+      },
+      "5cdeb0f7b6b3f063": {
+        "title": "No Man No Cry (Jimmy Sax Version)",
+        "author": "Oliver Koletzki",
+        "year": "",
+        "url": "https://www.youtube.com/watch?v=7rFptdsrI9M",
+        "date": "2026-02-02"
+      }
     }
   },
   "last_cleanup": ""
