@@ -162,6 +162,23 @@ jobs:
           echo "=== Starting Deploy ==="
           python deploy_all.py
 
+      # ===== 추적 파일 커밋 (중복 방지) =====
+      - name: Commit used content tracker
+        run: |
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          
+          # data 폴더가 없으면 생성
+          mkdir -p data
+          
+          # 추적 파일이 있으면 커밋
+          if [ -f "data/used_content.json" ]; then
+            git add data/used_content.json
+            git diff --staged --quiet || git commit -m "Update used content tracker [skip ci]"
+            git push
+          fi
+        continue-on-error: true
+
       - name: Save topic for Shorts
         if: success()
         env:
