@@ -304,13 +304,22 @@ def _try_deepl(text: str) -> str:
 
 
 def _try_papago(text: str) -> str:
-    """Papago 번역 (네이버)"""
+    """Papago 번역"""
     client_id = os.getenv("PAPAGO_CLIENT_ID", "").strip()
     client_secret = os.getenv("PAPAGO_CLIENT_SECRET", "").strip()
     
-    if not client_id or not client_secret:
-        logger.debug("Papago: No credentials")
+    # 키 존재 여부 상세 로그
+    logger.info(f"Papago: client_id exists={bool(client_id)}, length={len(client_id) if client_id else 0}")
+    logger.info(f"Papago: client_secret exists={bool(client_secret)}, length={len(client_secret) if client_secret else 0}")
+    
+    if not client_id:
+        logger.warning("Papago: PAPAGO_CLIENT_ID is empty or not set")
         return ""
+    if not client_secret:
+        logger.warning("Papago: PAPAGO_CLIENT_SECRET is empty or not set")
+        return ""
+    
+    logger.info(f"Papago: Making request with text length={len(text)}")
     
     try:
         url = "https://openapi.naver.com/v1/papago/n2mt"
@@ -327,16 +336,23 @@ def _try_papago(text: str) -> str:
         
         resp = requests.post(url, headers=headers, data=data, timeout=30)
         
+        logger.info(f"Papago: Response status={resp.status_code}")
+        
         if resp.status_code == 200:
             result = resp.json()
             translated = result.get("message", {}).get("result", {}).get("translatedText", "")
             if translated:
+                logger.info(f"Papago: Success, got {len(translated)} chars")
                 return translated
+            else:
+                logger.warning(f"Papago: Empty translation, response={result}")
         else:
-            logger.warning(f"Papago failed: {resp.status_code}")
+            logger.warning(f"Papago: Failed {resp.status_code} - {resp.text[:200]}")
             
+    except requests.exceptions.Timeout:
+        logger.warning("Papago: Request timeout")
     except Exception as e:
-        logger.warning(f"Papago error: {e}")
+        logger.warning(f"Papago: Exception - {e}")
     
     return ""
 
