@@ -1,32 +1,34 @@
 # -*- coding: utf-8 -*-
 """
 사용된 콘텐츠 추적 - 중복 방지
+레포지토리의 data/used_content.json에 저장
 """
 import os
 import json
 import hashlib
 import logging
 from datetime import datetime, timedelta
-from typing import List, Dict, Set
+from typing import List, Dict
 
 logger = logging.getLogger(__name__)
 
-# 추적 파일 경로 - 여러 경로 시도
+# 추적 파일 경로 - 레포지토리 루트 기준
 def _get_tracker_path() -> str:
-    """추적 파일 경로 찾기"""
-    possible_paths = [
-        os.path.join(os.path.dirname(__file__), "..", "data", "used_content.json"),
-        os.path.join(os.getcwd(), "data", "used_content.json"),
-        "/tmp/used_content.json",  # GitHub Actions 용
-    ]
+    """추적 파일 경로"""
+    # 현재 파일 위치에서 상위로 이동
+    current_dir = os.path.dirname(os.path.abspath(__file__))
+    repo_root = os.path.dirname(current_dir)  # crawler의 상위 = 레포 루트
     
-    for path in possible_paths:
-        dir_path = os.path.dirname(path)
-        if os.path.exists(dir_path) or dir_path == "/tmp":
-            return path
+    tracker_path = os.path.join(repo_root, "data", "used_content.json")
     
-    # 기본 경로
-    return possible_paths[0]
+    # data 디렉토리 생성
+    data_dir = os.path.dirname(tracker_path)
+    if not os.path.exists(data_dir):
+        os.makedirs(data_dir, exist_ok=True)
+        logger.info(f"Created data directory: {data_dir}")
+    
+    logger.info(f"Tracker path: {tracker_path}")
+    return tracker_path
 
 
 def _load_tracker() -> Dict:
@@ -37,10 +39,13 @@ def _load_tracker() -> Dict:
         if os.path.exists(tracker_path):
             with open(tracker_path, "r", encoding="utf-8") as f:
                 data = json.load(f)
-                logger.info(f"Loaded tracker from {tracker_path}: {len(data.get('used', {}))} topics")
+                total_items = sum(len(v) for v in data.get('used', {}).values())
+                logger.info(f"✅ Loaded tracker: {total_items} items from {tracker_path}")
                 return data
+        else:
+            logger.warning(f"⚠️ Tracker file not found: {tracker_path}")
     except Exception as e:
-        logger.warning(f"Failed to load tracker: {e}")
+        logger.error(f"❌ Failed to load tracker: {e}")
     
     return {"used": {}, "last_cleanup": ""}
 
@@ -50,23 +55,18 @@ def _save_tracker(data: Dict):
     tracker_path = _get_tracker_path()
     
     try:
-        # 디렉토리 생성
-        dir_path = os.path.dirname(tracker_path)
-        if dir_path and dir_path != "/tmp":
-            os.makedirs(dir_path, exist_ok=True)
-        
         with open(tracker_path, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
         
-        logger.info(f"Saved tracker to {tracker_path}")
+        total_items = sum(len(v) for v in data.get('used', {}).values())
+        logger.info(f"✅ Saved tracker: {total_items} items to {tracker_path}")
         
     except Exception as e:
-        logger.error(f"Failed to save tracker: {e}")
+        logger.error(f"❌ Failed to save tracker: {e}")
 
 
 def _get_content_hash(title: str, author: str = "", year: str = "") -> str:
     """콘텐츠 해시 생성"""
-    # 정규화
     title_clean = title.lower().strip()
     author_clean = author.lower().strip() if author else ""
     year_clean = str(year)[:4] if year else ""
@@ -88,10 +88,9 @@ def is_content_used(title: str, author: str = "", year: str = "", topic: str = "
     
     if content_hash in used_in_topic:
         used_date = used_in_topic[content_hash].get("date", "")
-        logger.info(f"🔴 Already used: '{title[:30]}...' on {used_date}")
+        logger.info(f"🔴 DUPLICATE: '{title[:40]}...' (used on {used_date})")
         return True
     
-    logger.debug(f"🟢 Not used: '{title[:30]}...'")
     return False
 
 
@@ -116,13 +115,23 @@ def mark_content_used(title: str, author: str = "", year: str = "", topic: str =
     }
     
     _save_tracker(data)
-    logger.info(f"✅ Marked as used: '{title[:30]}...'")
+    logger.info(f"✅ MARKED USED: '{title[:40]}...'")
 
 
 def filter_unused_content(items: List[Dict], topic: str, title_key: str = "title", author_key: str = "author", year_key: str = "year") -> List[Dict]:
     """사용되지 않은 콘텐츠만 필터링"""
     if not items:
+        logger.warning("filter_unused_content: No items to filter")
         return []
+    
+    logger.info(f"🔍 Filtering {len(items)} items for topic '{topic}'")
+    
+    # 먼저 데이터 로드
+    data = _load_tracker()
+    topic_key = topic.lower().replace(" ", "-")
+    used_in_topic = data.get("used", {}).get(topic_key, {})
+    
+    logger.info(f"📊 Already used in '{topic_key}': {len(used_in_topic)} items")
     
     unused = []
     used_count = 0
@@ -132,29 +141,36 @@ def filter_unused_content(items: List[Dict], topic: str, title_key: str = "title
         author = item.get(author_key, "")
         year = str(item.get(year_key, ""))
         
-        # author가 리스트인 경우 처리
+        # author가 리스트인 경우
         if isinstance(author, list):
             author = ", ".join(author) if author else ""
         
-        # year에서 연도만 추출
+        # year에서 연도만
         if year and len(year) >= 4:
             year = year[:4]
         
         if not title:
             continue
         
-        if is_content_used(title, author, year, topic):
+        content_hash = _get_content_hash(title, author, year)
+        
+        if content_hash in used_in_topic:
             used_count += 1
-            logger.info(f"  Filtered out (used): {title[:40]}...")
+            logger.info(f"  🔴 Skip (used): {title[:50]}...")
         else:
             unused.append(item)
+            logger.info(f"  🟢 Available: {title[:50]}...")
     
-    logger.info(f"📊 Filter result: {len(items)} total → {used_count} used → {len(unused)} available")
+    logger.info(f"📊 Filter result: {len(items)} total → {used_count} already used → {len(unused)} available")
+    
+    if len(unused) == 0:
+        logger.warning("⚠️ No unused content available! Consider clearing old entries.")
+    
     return unused
 
 
-def cleanup_old_entries(days: int = 30):
-    """오래된 항목 정리 (기본 30일)"""
+def cleanup_old_entries(days: int = 14):
+    """오래된 항목 정리 (기본 14일)"""
     data = _load_tracker()
     cutoff = (datetime.now() - timedelta(days=days)).strftime("%Y-%m-%d")
     
@@ -169,4 +185,16 @@ def cleanup_old_entries(days: int = 30):
     if cleaned > 0:
         data["last_cleanup"] = datetime.now().strftime("%Y-%m-%d")
         _save_tracker(data)
-        logger.info(f"🧹 Cleaned up {cleaned} old entries (older than {days} days)")
+        logger.info(f"🧹 Cleaned {cleaned} entries older than {days} days")
+
+
+def clear_topic(topic: str):
+    """특정 주제의 모든 사용 기록 삭제"""
+    data = _load_tracker()
+    topic_key = topic.lower().replace(" ", "-")
+    
+    if topic_key in data.get("used", {}):
+        count = len(data["used"][topic_key])
+        del data["used"][topic_key]
+        _save_tracker(data)
+        logger.info(f"🗑️ Cleared {count} entries for topic '{topic_key}'")
