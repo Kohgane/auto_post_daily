@@ -268,20 +268,11 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
         if not access_token:
             return False, "No access token", None
         
-        # 플레이스홀더 확인 - 더 자세한 로그
+        # 플레이스홀더 확인
         placeholder = "BLOGGER_SELF_LINK_PLACEHOLDER"
-        has_placeholder = placeholder in html
+        placeholder_count = html.count(placeholder)
         
-        # HTML 앞부분 로그 (디버깅용)
-        logger.info(f"Blogger: HTML starts with: {html[:200]}...")
-        logger.info(f"Blogger: placeholder found = {has_placeholder}")
-        
-        if not has_placeholder:
-            # 왜 없는지 확인
-            if "<a href=" in html[:500]:
-                logger.info("Blogger: has <a href= but no placeholder")
-            else:
-                logger.warning("Blogger: no <a href= in first 500 chars")
+        logger.info(f"Blogger: placeholder count = {placeholder_count}")
         
         # 3. 포스트 생성 (플레이스홀더 포함 상태로)
         create_resp = requests.post(
@@ -305,32 +296,37 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
         logger.info(f"Blogger: created post ID={post_id}, URL={post_url}")
         
         # 4. 플레이스홀더를 실제 URL로 교체
-        if post_url and post_id and has_placeholder:
-            html_final = html.replace(placeholder, post_url)
+        if post_url and post_id and placeholder_count > 0:
+            # 모든 플레이스홀더 교체
+            html_updated = html.replace(placeholder, post_url)
             
             # 교체 확인
-            if placeholder in html_final:
-                logger.error("Blogger: placeholder still in HTML after replace!")
-            else:
-                logger.info(f"Blogger: replaced placeholder with {post_url}")
+            remaining = html_updated.count(placeholder)
+            logger.info(f"Blogger: replaced {placeholder_count} placeholders, remaining={remaining}")
             
-            # 포스트 업데이트
-            update_resp = requests.put(
-                f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts/{post_id}",
-                headers={
-                    "Authorization": f"Bearer {access_token}",
-                    "Content-Type": "application/json"
-                },
-                json={"title": title, "content": html_final},
-                timeout=30
-            )
-            
-            if update_resp.status_code in (200, 201):
-                logger.info("Blogger: ✅ thumbnail self-link updated!")
+            if remaining == 0:
+                # 포스트 업데이트
+                update_resp = requests.put(
+                    f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts/{post_id}",
+                    headers={
+                        "Authorization": f"Bearer {access_token}",
+                        "Content-Type": "application/json"
+                    },
+                    json={"title": title, "content": html_updated},
+                    timeout=30
+                )
+                
+                if update_resp.status_code in (200, 201):
+                    logger.info("Blogger: ✅ thumbnail self-link updated!")
+                    # 업데이트된 URL 가져오기
+                    updated_data = update_resp.json()
+                    post_url = updated_data.get("url", post_url)
+                else:
+                    logger.warning(f"Blogger: update failed {update_resp.status_code} - {update_resp.text[:100]}")
             else:
-                logger.warning(f"Blogger: update failed {update_resp.status_code}")
+                logger.error(f"Blogger: {remaining} placeholders still remaining after replace!")
         else:
-            logger.warning(f"Blogger: skipped update - url={bool(post_url)}, id={bool(post_id)}, placeholder={has_placeholder}")
+            logger.warning(f"Blogger: skipped update - url={bool(post_url)}, id={bool(post_id)}, placeholders={placeholder_count}")
         
         return True, "Success", post_url
         
