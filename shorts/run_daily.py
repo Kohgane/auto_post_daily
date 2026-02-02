@@ -319,39 +319,42 @@ def get_story_template(topic: str, override: dict = None) -> dict:
 
 
 def build_act_prompt(act_desc: str, act_focus: str, name: str, visual: str, style: str) -> str:
-    """자연스러운 일상 - 제품은 배경처럼"""
+    """영화 장면 프롬프트 - 제품 언급 없음, 순수 시네마"""
     
-    prompt = f"""Candid lifestyle moment, documentary style, NOT an advertisement:
+    # act_desc가 이미 영화 스타일이면 그대로 사용
+    if any(term in act_desc.upper() for term in ["SHOT", "CLOSE-UP", "WIDE", "TRACKING", "POV", "HANDHELD", "DOLLY", "CRANE"]):
+        # 이미 영화 용어 포함 = daily_topic.py에서 온 것
+        prompt = f"""{act_desc}
 
-SCENE: {act_desc}
+Cinematic quality, shot on ARRI Alexa with anamorphic lens.
+{style}
+Natural lighting, shallow depth of field.
+Color graded like Wong Kar-wai or A24 film.
+Film grain, 24fps cinematic motion.
+No text, no logos, no product placement.
+Pure cinema, emotionally authentic moment."""
+    else:
+        # 기존 템플릿에서 온 것 = 영화 스타일로 변환
+        prompt = f"""Cinematic scene, indie film aesthetic:
 
-NATURAL BEHAVIOR:
-- Person doing everyday activity, NOT posing for camera
-- Product "{name}" happens to be in the scene naturally
-- No one is "showing off" the product
-- Feels like secretly filmed real life moment
-- Casual, relaxed body language
+{act_desc}
 
 CINEMATOGRAPHY:
-- Handheld slight movement for authenticity
-- Natural available lighting
-- Shallow depth of field
-- Voyeuristic fly-on-the-wall perspective
-- Muted warm color grading
+- {style}
+- Handheld or Steadicam, intimate framing
+- Natural available light, golden hour preferred
+- Shallow depth of field, bokeh background
 
-MOOD: {style}
-Intimate, personal, authentic moment captured.
+FILM REFERENCE:
+- Wong Kar-wai slow motion romance
+- A24 raw authenticity  
+- Bong Joon-ho social realism
 
-AVOID:
-- Looking at camera
-- Holding product up to show it
-- Unnatural poses or fake smiles
-- Product placement that feels forced
-- Commercial or advertisement aesthetic
-
-This should feel like a scene from a indie film, not a commercial."""
+MOOD: Real human moment, documentary intimacy, no performance.
+4K film quality, subtle grain, 24fps motion blur.
+Absolutely NO product shots, NO advertising aesthetic."""
     
-    return prompt[:500]
+    return prompt[:600]
 
 
 def concat_clips(clips: list, out: str, svc: str) -> bool:
@@ -409,15 +412,22 @@ class BaseVideoClient:
     
     def get_acts(self, product: dict) -> list:
         topic = product.get("blog_topic", "default") if product else "default"
-        story = get_story_template(topic)
-        visual = product.get("visual", "") if product else ""
-        name = product.get("product_name", "product") if product else "product"
-        style = story.get("style", "cinematic")
+        
+        # story_override 확인 (동적 생성된 영화 스타일 스토리)
+        story_override = product.get("story_override") if product else None
+        if story_override:
+            story = story_override
+            log(f"[{self.name}] Using cinema-style story")
+        else:
+            story = get_story_template(topic)
+        
+        # 제품명은 프롬프트에 넣지 않음!
+        style = story.get("style", "cinematic indie film")
         
         return [
-            ("Act 1", story["act1"], "setup", name, visual, style),
-            ("Act 2", story["act2"], "action", name, visual, style),
-            ("Act 3", story["act3"], "payoff", name, visual, style),
+            ("Act 1", story.get("act1", ""), "setup", "", "", style),
+            ("Act 2", story.get("act2", ""), "action", "", "", style),
+            ("Act 3", story.get("act3", ""), "payoff", "", "", style),
         ]
 
 
@@ -978,24 +988,33 @@ class VideoGenerator:
         log(f"[INIT] {len(self.services)} services ready")
 
     def _get_order(self) -> list:
-        """날짜 기반 로테이션"""
+        """크레딧 기반 + 날짜 로테이션"""
         from datetime import datetime
-        
+    
         day = datetime.now().timetuple().tm_yday
-        
-        # 우선순위 그룹
-        primary = ["kling", "runway", "replicate", "luma"]
-        secondary = ["fal", "pollo", "huggingface"]
-        
-        # 날짜별 로테이션
-        rotation = day % len(primary)
-        rotated = primary[rotation:] + primary[:rotation]
-        
+    
+        # 메인 서비스 (로테이션)
+        main_services = ["kling", "runway", "fal", "pollo"]
+        rotation = day % len(main_services)
+        rotated_main = main_services[rotation:] + main_services[:rotation]
+    
+        # 백업 서비스 (Replicate 크레딧 없음, Luma는 마지막 백업)
+        backup = ["replicate", "huggingface", "luma"]
+    
         # 가용한 서비스만
-        order = [s for s in rotated if s in self.services]
-        order += [s for s in secondary if s in self.services and s not in order]
-        
+        order = []
+        for s in rotated_main:
+            if s in self.services:
+                order.append(s)
+    
+        for s in backup:
+            if s in self.services and s not in order:
+                order.append(s)
+    
         log(f"[ROTATION] Day {day} → {' → '.join(order)}")
+        if self.credits:
+            log(f"[CREDITS] {self.credits}")
+    
         return order
 
     def generate(self, prompt: str, out: str, product: dict = None) -> Tuple[bool, str]:
