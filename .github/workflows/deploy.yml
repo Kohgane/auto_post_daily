@@ -32,9 +32,9 @@ jobs:
 
       - name: Pull latest changes
         run: |
-          git pull origin main --rebase || true
+          git pull origin main --rebase || git pull origin main --no-rebase || true
           echo "📄 Current used_content.json:"
-          cat data/used_content.json 2>/dev/null || echo "File not found"
+          cat data/used_content.json 2>/dev/null | head -30 || echo "File not found"
 
       - name: Setup Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
