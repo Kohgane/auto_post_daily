@@ -15,6 +15,62 @@ logger = logging.getLogger(__name__)
 _used_engines = []
 
 
+def get_used_engines() -> list:
+    """사용된 번역 엔진 목록 반환"""
+    return list(set(_used_engines))
+
+
+def safe_translate(text: str, max_length: int = 4000, topic: str = "", depth_info: dict = None) -> str:
+    """안전한 번역 - 9개 API 순차 시도"""
+    global _used_engines
+    
+    if not text or len(text.strip()) < 10:
+        return text
+    
+    text = text[:max_length]
+    logger.info(f"🌐 Starting translation: {len(text)} chars, topic={topic}")
+    
+    # 9개 번역기 순서
+    translators = [
+        ("DeepL", _try_deepl),
+        ("Papago", _try_papago),
+        ("Azure", _try_azure),
+        ("Google Cloud", _try_google_cloud),
+        ("AWS", _try_aws),
+        ("MyMemory", _try_mymemory),
+        ("Lingva", _try_lingva),
+        ("LibreTranslate", _try_libretranslate),
+    ]
+    
+    for i, (name, func) in enumerate(translators):
+        logger.info(f"{i+1}️⃣ Trying {name}...")
+        try:
+            result = func(text)
+            if result and re.search(r'[가-힣]', result):
+                _used_engines.append(name)
+                logger.info(f"✅ {name} SUCCESS: {len(result)} chars")
+                return result
+            else:
+                logger.warning(f"❌ {name} failed or no Korean text")
+        except Exception as e:
+            logger.warning(f"❌ {name} error: {e}")
+    
+    # 마지막: OpenAI
+    logger.info("9️⃣ Trying OpenAI (fallback)...")
+    try:
+        prompt = get_translation_prompt(text, topic, depth_info)
+        result = _try_openai(prompt, topic, depth_info)
+        if result and re.search(r'[가-힣]', result):
+            _used_engines.append("OpenAI GPT")
+            logger.info(f"✅ OpenAI SUCCESS: {len(result)} chars")
+            return result
+    except Exception as e:
+        logger.error(f"❌ OpenAI error: {e}")
+    
+    logger.error("❌❌❌ ALL translation APIs failed!")
+    return text
+
+
 def get_available_translators() -> list:
     """사용 가능한 번역기 목록"""
     available = []
@@ -31,6 +87,10 @@ def get_available_translators() -> list:
         available.append("Azure Translator")
         logger.info("✅ Azure Translator key found")
     
+    if os.getenv("GOOGLE_TRANSLATE_API_KEY", "").strip() or os.getenv("GCP_CREDENTIALS_JSON_B64", "").strip():
+        available.append("Google Cloud")
+        logger.info("✅ Google Cloud credentials found")
+    
     aws_access = os.getenv("AWS_TRANSLATE_ACCESS_KEY_ID", "").strip() or os.getenv("AWS_ACCESS_KEY_ID", "").strip()
     aws_secret = os.getenv("AWS_TRANSLATE_SECRET_ACCESS_KEY", "").strip() or os.getenv("AWS_SECRET_ACCESS_KEY", "").strip()
     if aws_access and aws_secret:
@@ -38,8 +98,7 @@ def get_available_translators() -> list:
         logger.info("✅ AWS Translate credentials found")
     
     # 무료 API는 항상 사용 가능
-    available.append("MyMemory")
-    available.append("Lingva")
+    available.extend(["MyMemory", "Lingva", "LibreTranslate"])
     
     if os.getenv("OPENAI_API_KEY", "").strip():
         available.append("OpenAI GPT")
@@ -47,64 +106,6 @@ def get_available_translators() -> list:
     
     logger.info(f"🌐 Available translators: {available}")
     return available
-
-
-def get_used_engines() -> list:
-    """사용된 번역 엔진 목록 반환"""
-    return list(set(_used_engines))
-
-
-def safe_translate(text: str, max_length: int = 4000, topic: str = "", depth_info: dict = None) -> str:
-    """안전한 번역 - 여러 API 순차 시도 (로테이션)"""
-    global _used_engines
-    
-    if not text or len(text.strip()) < 10:
-        logger.warning(f"safe_translate: Text too short ({len(text) if text else 0} chars)")
-        return text
-    
-    text = text[:max_length]
-    logger.info(f"🌐 Starting translation: {len(text)} chars, topic={topic}")
-    
-    # 번역기 순서 (로테이션을 위해 랜덤 시작점)
-    translators = [
-        ("DeepL", _try_deepl),
-        ("Papago", _try_papago),
-        ("Azure", _try_azure),
-        ("AWS", _try_aws),
-        ("MyMemory", _try_mymemory),
-        ("Lingva", _try_lingva),
-    ]
-    
-    # 로테이션: 매번 다른 순서로 시도 (실패 시 다음으로)
-    # 하지만 품질 순서는 유지 (DeepL > Papago > Azure > AWS > 무료)
-    
-    for i, (name, func) in enumerate(translators):
-        logger.info(f"{i+1}️⃣ Trying {name}...")
-        try:
-            result = func(text)
-            if result and re.search(r'[가-힣]', result):
-                _used_engines.append(name)
-                logger.info(f"✅ {name} SUCCESS: {len(result)} chars")
-                return result
-            else:
-                logger.warning(f"❌ {name} failed or no Korean text")
-        except Exception as e:
-            logger.warning(f"❌ {name} error: {e}")
-    
-    # 마지막: OpenAI (항상 작동하지만 비용 발생)
-    logger.info("7️⃣ Trying OpenAI (fallback)...")
-    try:
-        prompt = get_translation_prompt(text, topic, depth_info)
-        result = _try_openai(prompt, topic, depth_info)
-        if result and re.search(r'[가-힣]', result):
-            _used_engines.append("OpenAI GPT")
-            logger.info(f"✅ OpenAI SUCCESS: {len(result)} chars")
-            return result
-    except Exception as e:
-        logger.error(f"❌ OpenAI error: {e}")
-    
-    logger.error("❌❌❌ ALL translation APIs failed!")
-    return text
 
 
 def _try_deepl(text: str) -> str:
@@ -353,6 +354,100 @@ def _try_lingva(text: str) -> str:
             continue
     
     logger.warning("Lingva: All instances failed")
+    return ""
+
+def _try_google_cloud(text: str) -> str:
+    """Google Cloud Translation (무료 50만자/월)"""
+    # 방법 1: API 키 사용
+    api_key = os.getenv("GOOGLE_TRANSLATE_API_KEY", "").strip()
+    
+    if api_key:
+        try:
+            url = "https://translation.googleapis.com/language/translate/v2"
+            params = {
+                "key": api_key,
+                "q": text[:5000],
+                "source": "en",
+                "target": "ko",
+            }
+            
+            resp = requests.post(url, data=params, timeout=30)
+            
+            logger.info(f"Google Cloud: Response status={resp.status_code}")
+            
+            if resp.status_code == 200:
+                data = resp.json()
+                translated = data.get("data", {}).get("translations", [{}])[0].get("translatedText", "")
+                if translated:
+                    return translated
+            else:
+                logger.warning(f"Google Cloud failed: {resp.status_code} - {resp.text[:100]}")
+                
+        except Exception as e:
+            logger.warning(f"Google Cloud error: {e}")
+    
+    # 방법 2: 서비스 계정 사용 (GCP_CREDENTIALS_JSON_B64)
+    creds_b64 = os.getenv("GCP_CREDENTIALS_JSON_B64", "").strip()
+    if creds_b64:
+        try:
+            import base64
+            import json
+            from google.cloud import translate_v2 as translate
+            from google.oauth2 import service_account
+            
+            creds_json = base64.b64decode(creds_b64).decode()
+            creds_dict = json.loads(creds_json)
+            credentials = service_account.Credentials.from_service_account_info(creds_dict)
+            
+            client = translate.Client(credentials=credentials)
+            result = client.translate(text[:5000], target_language="ko", source_language="en")
+            
+            translated = result.get("translatedText", "")
+            if translated:
+                logger.info(f"Google Cloud (service account): Success, {len(translated)} chars")
+                return translated
+                
+        except ImportError:
+            logger.debug("Google Cloud: google-cloud-translate not installed")
+        except Exception as e:
+            logger.warning(f"Google Cloud (service account) error: {e}")
+    
+    return ""
+
+
+def _try_libretranslate(text: str) -> str:
+    """LibreTranslate (오픈소스, 여러 인스턴스)"""
+    instances = [
+        "https://libretranslate.com",
+        "https://translate.argosopentech.com",
+        "https://libretranslate.de",
+    ]
+    
+    for instance in instances:
+        try:
+            url = f"{instance}/translate"
+            data = {
+                "q": text[:1000],
+                "source": "en",
+                "target": "ko",
+            }
+            
+            resp = requests.post(url, json=data, timeout=15)
+            
+            if resp.status_code == 200:
+                result = resp.json()
+                translated = result.get("translatedText", "")
+                if translated:
+                    logger.info(f"LibreTranslate ({instance}): Success, {len(translated)} chars")
+                    return translated
+            else:
+                logger.debug(f"LibreTranslate ({instance}): HTTP {resp.status_code}")
+                
+        except Exception as e:
+            logger.debug(f"LibreTranslate ({instance}) error: {e}")
+            continue
+    
+    logger.warning("LibreTranslate: All instances failed")
     return ""
 
 
