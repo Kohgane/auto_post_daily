@@ -1175,24 +1175,27 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
     topic_key = topic.lower().replace(" ", "-")
     _crawl_stats = {"source": "none", "requested": 0, "received": 0, "count": 0}
     
-    # ===== 1. 영화 주제 - TMDB (36개 시도) =====
+        # ===== 1. 영화 주제 - TMDB =====
     if "movie" in topic_key or "film" in topic_key:
+        logger.info(f"[{topic}] Trying TMDB...")
+        
         try:
-            from config.my_movies import get_random_movies, get_movie_with_details
+            from config.my_movies import get_random_movies, get_movie_details
             from crawler.used_content_tracker import filter_unused_content, mark_content_used
             
-            request_count = 50  # 더 많이 요청 (중복 대비)
+            request_count = 50
             _crawl_stats["requested"] = request_count
+            _crawl_stats["source"] = "tmdb"
             
             movies = get_random_movies(request_count)
             _crawl_stats["received"] = len(movies)
-            logger.info(f"[{topic}] Movies: requested {request_count}, got {len(movies)}")
+            logger.info(f"[{topic}] Got {len(movies)} movies")
             
-            # ===== 중복 필터링 =====
+            # 중복 필터링
             movies = filter_unused_content(
-                movies, 
-                topic, 
-                title_key="title", 
+                movies,
+                topic,
+                title_key="title",
                 author_key="director",
                 year_key="year"
             )
@@ -1200,488 +1203,650 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
             
             if movies:
                 articles = []
+                
                 for i, movie in enumerate(movies[:3]):
-                    details = get_movie_with_details(movie.get("id")) or movie                    
+                    details = get_movie_details(movie.get("id")) or movie
+                    
                     title = details.get("title", "") or movie.get("title", "")
-                    title_original = details.get("title_original", "")
+                    original_title = details.get("original_title", "") or title
+                    director = details.get("director", "") or movie.get("director", "")
                     year = details.get("year", "") or movie.get("year", "")
                     overview = details.get("overview", "") or movie.get("overview", "")
-                    genres = details.get("genres_str", "") or ", ".join(details.get("genres", []))
-                    director = details.get("director", "")
-                    cast = details.get("cast_str", "") or ", ".join(details.get("cast", [])[:5])
-                    rating = details.get("rating", 0) or movie.get("rating", 0)
-                    runtime = details.get("runtime_str", "") or details.get("runtime", "")
-                    trailer_url = details.get("trailer_url", "")
+                    genres = details.get("genres", []) or movie.get("genres", [])
+                    cast = details.get("cast", []) or movie.get("cast", [])
+                    runtime = details.get("runtime", 0)
+                    vote_average = details.get("vote_average", 0)
+                    vote_count = details.get("vote_count", 0)
+                    poster = details.get("poster", "") or movie.get("poster", "")
+                    backdrop = details.get("backdrop", "") or movie.get("backdrop", "")
                     tagline = details.get("tagline", "")
                     budget = details.get("budget", 0)
                     revenue = details.get("revenue", 0)
+                    production_companies = details.get("production_companies", [])
                     
-                    is_korean = bool(re.search(r'[가-힣]', title))
-                    style_idx = i % 3
+                    # ===== 다양성을 위한 해시 기반 스타일 선택 =====
+                    title_hash = hash(title) if title else hash(str(i))  # <- 수정
+                    director_hash = hash(director) if director else hash(str(i))  # <- 수정
+                    style_idx = (i + title_hash) % 6  # <- 수정: 6개 스타일
+                    
                     text_parts = []
                     
-                    # ===== 클래식/레전드 영화인지 확인 =====
-                    is_classic = _is_classic_movie(title, director, year)
+                    # ===== 헤더 =====
+                    header = f"# 🎬 {title}"
+                    if year:
+                        header += f" ({year})"
+                    header += "\n\n"
                     
-                    # ===== 감독 컨텍스트 =====
-                    director_context = _get_director_context(director) if director else ""
+                    if original_title and original_title != title:
+                        header += f"**Original Title:** {original_title}\n\n"
                     
-                    # 인트로
-                    intro = f"🎬 {title} ({year})\n\n"
-                    if style_idx == 0:
-                        intro += f"Today we're diving deep into '{title}', a {year} release that has captured hearts worldwide. This isn't just another movie - it's an experience that stays with you long after the credits roll.\n\n"
-                        intro += f"From the opening scene, you can tell this is something special. The atmosphere is perfectly crafted, drawing you into its world within minutes. Every scene is designed to evoke specific emotions, and the pacing keeps you engaged throughout.\n\n"
-                        intro += f"What sets '{title}' apart is the attention to detail in every aspect. The cinematography is stunning, performances are top-notch, and the story keeps you guessing until the end.\n\n"
-                        intro += f"I went into this with high expectations, and it exceeded every single one. It's rare to find a film that delivers on all fronts like this one does."
-                    elif style_idx == 1:
-                        intro += f"Have you watched '{title}' yet? If not, you're seriously missing out. Released in {year}, this film has become essential viewing for cinema lovers everywhere.\n\n"
-                        intro += f"I went into this movie with sky-high expectations, and I was not disappointed. In fact, it exceeded everything I had hoped for.\n\n"
-                        intro += f"The storytelling is masterful, weaving together multiple threads into a cohesive and emotionally resonant narrative. This deserves to be experienced on the biggest screen with the best sound system possible.\n\n"
-                        intro += f"Every technical aspect has been carefully considered to create maximum impact."
-                    else:
-                        intro += f"Let me introduce you to one of the best films of {year}: '{title}'. I discovered this gem recently and immediately knew I had to share it.\n\n"
-                        intro += f"What makes this movie so compelling is its ability to balance entertainment with substance. It never talks down to its audience but also doesn't sacrifice accessibility.\n\n"
-                        intro += f"The filmmakers have crafted something that works on multiple levels - it's thrilling, thought-provoking, and emotionally satisfying all at once.\n\n"
-                        intro += f"A friend recommended this and I'm so grateful. Now I'm passing that recommendation to you."
-                    text_parts.append(intro)
+                    text_parts.append(header)
                     
+                    # ===== 실제 TMDB Overview 먼저! =====
+                    if overview and len(overview.strip()) > 50:  # <- 새로 추가
+                        text_parts.append(f"## 📝 Synopsis\n\n{overview}\n\n")  # <- 새로 추가
+                        logger.info(f"[{topic}] Movie {i+1}: Real overview ({len(overview)} chars)")  # <- 새로 추가
+                    
+                    # ===== 태그라인 =====
                     if tagline:
-                        text_parts.append(f'\n\n📝 "{tagline}"\n')
+                        text_parts.append(f"*\"{tagline}\"*\n\n")
                     
-                    # 장르
+                    # ===== 기본 정보 =====
+                    info_parts = []
+                    if director:
+                        info_parts.append(f"**Director:** {director}")
                     if genres:
-                        genre_text = f"\n\n📂 Genre: {genres}\n\n"
-                        genre_text += f"As a {genres} film, '{title}' hits all the right notes while bringing something fresh. The genre elements enhance rather than define the story.\n\n"
-                        genre_text += f"What I appreciate most is how the film respects genre conventions while subverting expectations at key moments. This keeps the experience exciting and unpredictable.\n\n"
-                        genre_text += f"Fans of {genres.split(',')[0].strip() if genres else 'this genre'} will find plenty to love, but the appeal extends beyond genre enthusiasts."
-                        text_parts.append(genre_text)
-                    
-                    # 줄거리
-                    if overview:
-                        plot_text = f"\n\n📖 Synopsis\n\n{overview}\n\n"
-                        plot_text += f"The premise might sound familiar, but the execution is anything but ordinary. The story unfolds in surprising ways that keep you engaged.\n\n"
-                        plot_text += f"Without spoilers, there are several twists that genuinely caught me off guard. These aren't cheap surprises - they're earned through careful storytelling.\n\n"
-                        plot_text += f"The narrative structure is impressive. Information is revealed to keep you invested in unraveling the mystery alongside the characters."
-                        text_parts.append(plot_text)
-                    
-                    # ===== 감독 상세 (레전드 정보 포함) =====
-                    if director:
-                        director_detail = f"\n\n🎬 Director Spotlight: {director}\n\n"
-                        
-                        # 레전드 감독이면 추가 정보
-                        if director_context:
-                            director_detail += f"🏆 **Director Legend Note:**\n{director_context}\n\n"
-                        
-                        director_detail += f"{director}'s unique vision permeates every frame of '{title}'. Known for their distinctive style and uncompromising artistic vision, {director} brings a level of craftsmanship that elevates the material.\n\n"
-                        director_detail += f"Throughout their career, {director} has developed a signature approach to filmmaking that's immediately recognizable. The visual language, pacing, and thematic concerns all bear their unmistakable stamp.\n\n"
-                        director_detail += f"For '{title}', {director} pushed boundaries and took creative risks that paid off beautifully. The result is a film that feels both personally expressive and universally resonant.\n\n"
-                        director_detail += f"Their collaboration with the cast and crew resulted in a seamless creative synergy. You can feel the trust and mutual respect in every scene."
-                        text_parts.append(director_detail)
-                    
-                    # 배우 상세
-                    if cast:
-                        actors = [a.strip() for a in cast.split(",")]
-                        cast_detail = f"\n\n⭐ Cast Deep Dive\n\n"
-                        
-                        if len(actors) >= 1:
-                            cast_detail += f"**{actors[0]}** delivers a tour-de-force performance that anchors the entire film. Their commitment to the role is evident in every scene, from subtle facial expressions to powerful emotional outbursts. This is the kind of performance that stays with you long after viewing.\n\n"
-                        
-                        if len(actors) >= 2:
-                            cast_detail += f"**{actors[1]}** provides exceptional support, creating memorable moments that complement the lead performance perfectly. Their chemistry with the rest of the cast adds depth to the ensemble dynamic.\n\n"
-                        
-                        if len(actors) >= 3:
-                            cast_detail += f"The supporting cast including **{actors[2]}** and others round out the ensemble beautifully. Each actor brings authenticity to their role, creating a believable world populated by real, complex characters.\n\n"
-                        
-                        cast_detail += f"The casting choices throughout are inspired. Every actor seems perfectly matched to their role, creating an ensemble that works together seamlessly."
-                        text_parts.append(cast_detail)
-                    
-                    # 촬영 에피소드
-                    behind_scenes = f"\n\n🎥 Behind the Scenes\n\n"
-                    behind_scenes += f"The making of '{title}' is a story in itself. The production faced numerous challenges that ultimately contributed to the film's unique character.\n\n"
-                    behind_scenes += f"Filming took place over several months, with the cast and crew pushing themselves to capture the director's vision. The dedication of everyone involved is visible in the final product.\n\n"
-                    behind_scenes += f"Several scenes required multiple takes to get just right. The attention to detail extended to every aspect of production - from elaborate sets to carefully designed costumes.\n\n"
-                    behind_scenes += f"The collaborative atmosphere on set fostered creative experimentation. Many of the film's most memorable moments emerged from this spirit of exploration and willingness to try new approaches.\n\n"
-                    behind_scenes += f"Post-production was equally meticulous, with extensive work on color grading, sound design, and visual effects to achieve the film's distinctive look and feel."
-                    text_parts.append(behind_scenes)
-                    
-                    # OST/음악
-                    soundtrack = f"\n\n🎵 Soundtrack & Score\n\n"
-                    soundtrack += f"The musical dimension of '{title}' deserves special recognition. The score perfectly complements the visual storytelling, enhancing emotional moments without ever overwhelming them.\n\n"
-                    soundtrack += f"The composer crafted themes that are both memorable and deeply integrated with the film's emotional arc. Certain musical motifs recur throughout, building familiarity and resonance.\n\n"
-                    soundtrack += f"Sound design works hand-in-hand with the music. The careful layering of diegetic and non-diegetic audio creates an immersive sonic experience that pulls viewers deeper into the story.\n\n"
-                    soundtrack += f"Several key scenes are elevated by their musical accompaniment. The interplay between image and sound in these moments demonstrates the power of cinema as a multi-sensory medium.\n\n"
-                    soundtrack += f"The soundtrack has gained its own following, with many fans seeking it out as a standalone listening experience. It's a testament to the quality of the musical work."
-                    text_parts.append(soundtrack)
-                    
-                    # 촬영 기법
-                    cinematography = f"\n\n📷 Cinematography & Visual Style\n\n"
-                    cinematography += f"The visual approach in '{title}' is striking and purposeful. Every shot has been carefully composed to maximize visual impact while serving the narrative.\n\n"
-                    cinematography += f"The color palette is distinctive, creating a specific atmosphere that becomes part of the film's identity. Lighting choices enhance mood and character in subtle but significant ways.\n\n"
-                    cinematography += f"Camera movement is used expressively. Static shots create tension and contemplation, while dynamic movement brings energy to action sequences. The choices feel organic rather than showy.\n\n"
-                    cinematography += f"Several scenes feature particularly memorable visual compositions that have become iconic. These images linger in memory long after viewing.\n\n"
-                    cinematography += f"The cinematographer's work here represents some of their finest achievements. It's a masterclass in visual storytelling."
-                    text_parts.append(cinematography)
-
-                    # ===== 부기영화 스타일: 숏 분석 =====
-                    shot_analysis = f"\n\n🎥 Shot-by-Shot Analysis (숏 분석)\n\n"
-                    shot_analysis += f"Let's break down some key shots that define this film:\n\n"
-                    shot_analysis += f"**Opening Sequence:**\n"
-                    shot_analysis += f"The very first shot tells you everything you need to know about this director's approach. Notice how the camera establishes the world - this isn't random. Every element in frame is deliberate.\n\n"
-                    shot_analysis += f"**Character Introduction Shots:**\n"
-                    shot_analysis += f"When main characters first appear, pay attention to camera height and angle. Are we looking up at them? Down? Eye level? This positioning reveals power dynamics and audience relationship to characters.\n\n"
-                    shot_analysis += f"**The Pivotal Scene:**\n"
-                    shot_analysis += f"There's always that one scene where everything changes. The cinematographer's choices here - the shift in lighting, the change in lens, the movement (or stillness) - all underscore the narrative turning point.\n\n"
-                    shot_analysis += f"**Climax Construction:**\n"
-                    shot_analysis += f"Watch how shot length changes as tension builds. Quick cuts create anxiety. Long takes create dread. This film uses both strategically.\n\n"
-                    shot_analysis += f"**The Final Frame:**\n"
-                    shot_analysis += f"Great films end on images that linger. This one is no exception. That last shot isn't just an ending - it's a thesis statement."
-                    text_parts.append(shot_analysis)
-                    
-                    # ===== 부기영화 스타일: 감독의 주제의식 =====
-                    theme_deep = f"\n\n🎯 Director's Vision (감독의 주제의식)\n\n"
-                    if director:
-                        theme_deep += f"What is {director} really trying to say with '{title}'?\n\n"
-                    else:
-                        theme_deep += f"What is the director really trying to say with '{title}'?\n\n"
-                    theme_deep += f"**Surface Level:** On first watch, this seems like a straightforward {genres.split(',')[0].strip() if genres else 'drama'}. But look deeper.\n\n"
-                    theme_deep += f"**Hidden Layer:** The recurring visual motifs - mirrors, doorways, shadows - aren't decorative. They're the director speaking in cinema's native language.\n\n"
-                    theme_deep += f"**The Real Question:** Every great film asks a question it doesn't fully answer. This film's question haunts you because it applies to your own life.\n\n"
-                    theme_deep += f"**Why Now?:** Consider when this was made. What was happening in the world? In the industry? These context clues unlock additional meaning.\n\n"
-                    theme_deep += f"**The Uncomfortable Truth:** The best films don't give you comfortable resolutions. They leave you with something to wrestle with. This one definitely does."
-                    text_parts.append(theme_deep)
-                    
-                    # ===== 부기영화 스타일: 시각 언어 =====
-                    visual_language = f"\n\n👁️ Visual Language (시각 언어 해석)\n\n"
-                    visual_language += f"Cinema is a visual medium. Let's decode what we're seeing:\n\n"
-                    visual_language += f"**Color Psychology:**\n"
-                    visual_language += f"Notice the dominant colors in key scenes. Cool blues for isolation. Warm oranges for safety (or its illusion). The color palette isn't aesthetic choice - it's emotional manipulation (in the best way).\n\n"
-                    visual_language += f"**Lighting as Character:**\n"
-                    visual_language += f"Half-lit faces reveal inner conflict. Harsh overhead lighting creates judgment. Soft backlighting suggests hope or memory. The DP isn't just making things pretty - they're telling story.\n\n"
-                    visual_language += f"**Space and Power:**\n"
-                    visual_language += f"Who has space in frame? Who's cramped into corners? Physical space equals psychological space. Characters literally get smaller as they lose agency.\n\n"
-                    visual_language += f"**Movement Grammar:**\n"
-                    visual_language += f"Camera pushes in = emotional intensity. Camera pulls back = revelation or alienation. Lateral movement = journey or transition. Static = contemplation or entrapment.\n\n"
-                    visual_language += f"**The Details:**\n"
-                    visual_language += f"Background actors, set decoration, props - nothing is accidental. Freeze-frame any shot and you'll find layers of intentional detail."
-                    text_parts.append(visual_language)
-                    
-                    # ===== 부기영화 스타일: 사운드 디자인 심층 =====
-                    sound_deep = f"\n\n🔊 Sound Design Deep Dive (사운드 디자인 심층 분석)\n\n"
-                    sound_deep += f"Close your eyes and just listen. Here's what you'll discover:\n\n"
-                    sound_deep += f"**The Silence:**\n"
-                    sound_deep += f"Some of the most powerful moments have no score at all. When the music drops out, pay attention. The filmmaker is saying 'this matters.'\n\n"
-                    sound_deep += f"**Diegetic vs Non-Diegetic:**\n"
-                    sound_deep += f"Music the characters can hear vs music only we hear. When these blur - when score becomes source or vice versa - something meaningful is happening.\n\n"
-                    sound_deep += f"**Sound Bridges:**\n"
-                    sound_deep += f"Audio from the next scene bleeding into current scene. Audio from current scene extending into next. These aren't mistakes - they're connections.\n\n"
-                    sound_deep += f"**The Leitmotif:**\n"
-                    sound_deep += f"Listen for recurring musical phrases attached to characters, places, or ideas. When they return, transformed, the story is commenting on how things have changed.\n\n"
-                    sound_deep += f"**Environmental Storytelling:**\n"
-                    sound_deep += f"Traffic, wind, distant voices, machinery - ambient sound creates world and mood. When it's suddenly absent, reality itself feels disrupted."
-                    text_parts.append(sound_deep)
-                    
-                    # ===== 부기영화 스타일: 편집 리듬 =====
-                    editing_deep = f"\n\n✂️ Editing Rhythm (편집 리듬 분석)\n\n"
-                    editing_deep += f"Editing is invisible magic. Here's how this film uses it:\n\n"
-                    editing_deep += f"**Cutting on Action:**\n"
-                    editing_deep += f"Watch how cuts happen mid-movement. This smoothness hides the surgery. You don't notice cuts because you're following motion.\n\n"
-                    editing_deep += f"**Rhythm Shifts:**\n"
-                    editing_deep += f"Long takes that suddenly give way to rapid cutting. Staccato sequences that resolve into lingering shots. These tempo changes mirror emotional arcs.\n\n"
-                    editing_deep += f"**The Kuleshov Effect:**\n"
-                    editing_deep += f"What we see before and after a face changes how we read that face. The editor knows this. Watch what they're asking you to connect.\n\n"
-                    editing_deep += f"**Parallel Editing:**\n"
-                    editing_deep += f"When the film cross-cuts between locations or timelines, it's creating tension and connection. The juxtaposition is the meaning.\n\n"
-                    editing_deep += f"**What's Left Out:**\n"
-                    editing_deep += f"The cuts we don't see matter as much as the ones we do. Ellipses - skipped time - trust the audience. This film respects your intelligence."
-                    text_parts.append(editing_deep)
-                    
-                    # 영화 뒷이야기
-                    trivia = f"\n\n📝 Interesting Facts & Trivia\n\n"
-                    trivia += f"'{title}' has some fascinating behind-the-scenes stories that add another layer of appreciation for the final product.\n\n"
-                    trivia += f"• The project took several years to develop before cameras finally rolled\n"
-                    trivia += f"• Many of the most memorable scenes were the result of on-set improvisation\n"
-                    trivia += f"• The production made significant efforts to ensure authenticity in every detail\n"
-                    trivia += f"• Cast members underwent extensive preparation to inhabit their roles fully\n"
-                    trivia += f"• Several scenes were rewritten during filming based on creative discoveries\n\n"
-                    trivia += f"These details remind us of the collaborative, organic nature of filmmaking. Great films often emerge from unexpected places."
-                    text_parts.append(trivia)
-                    
-                    # 문화적 영향
-                    cultural = f"\n\n🌍 Cultural Impact\n\n"
-                    cultural += f"'{title}' has made a significant cultural impression since its release. It's become a reference point in discussions about {genres.split(',')[0].strip() if genres else 'cinema'}.\n\n"
-                    cultural += f"The film has influenced subsequent works in the genre. You can see its DNA in many films that followed, testament to its innovative approach.\n\n"
-                    cultural += f"Beyond cinema, the film has permeated popular culture through references, homages, and discussions. Certain scenes and lines have become widely recognized.\n\n"
-                    cultural += f"Film scholars and critics continue to analyze and discuss the work. It's become part of the ongoing conversation about the art form.\n\n"
-                    cultural += f"For many viewers, '{title}' represents a formative cinematic experience - the kind of film that expands understanding of what movies can achieve."
-                    text_parts.append(cultural)
-                    
-                    # 수상 및 인정
-                    awards = f"\n\n🏆 Recognition & Legacy\n\n"
-                    awards += f"'{title}' has received significant recognition from critics and audiences alike. Its quality has been acknowledged across multiple platforms and contexts.\n\n"
-                    awards += f"The film has earned a place in many 'best of' lists and curated collections. Its reputation has only grown over time as more viewers discover it.\n\n"
-                    awards += f"Industry professionals have praised various aspects of the production, from direction to performance to technical craft. The film represents a high watermark in filmmaking.\n\n"
-                    awards += f"Perhaps most importantly, the film has connected deeply with audiences worldwide. The emotional responses it generates speak to its universal appeal and artistic success."
-                    text_parts.append(awards)
-                    
-                    # 기술적 분석
-                    tech_text = "\n\n🎞 Technical Excellence\n\n"
-                    tech_text += f"The technical aspects of '{title}' are impressive. From cinematography to sound design, every element has been crafted with care.\n\n"
-                    tech_text += f"The visual composition is stunning - every shot could be framed. Color and light add layers of meaning to the narrative.\n\n"
-                    tech_text += f"Sound design deserves special mention. It creates an immersive atmosphere that pulls you deeper into the story. Combined with the score, the audio experience is exceptional.\n\n"
-                    tech_text += f"The editing is impressive. The rhythm feels organic, building tension and releasing it at exactly the right moments."
-                    text_parts.append(tech_text)
-                    
-                    # 연출 스타일
-                    directing_style = "\n\n🎬 Directing Style\n\n"
-                    directing_style += f"The directorial approach in '{title}' is immediately distinctive. Every creative decision feels deliberate and purposeful.\n\n"
-                    directing_style += f"There's a clear visual language established from the opening that carries through the entire film. The consistency of vision is remarkable.\n\n"
-                    directing_style += f"Pacing is handled with expert precision. The film knows exactly when to slow down for emotional beats and when to accelerate for tension.\n\n"
-                    directing_style += f"Scene transitions are noteworthy - they're not just functional but often artful, adding to the overall aesthetic experience."
-                    text_parts.append(directing_style)
-                    
-                    # 편집
-                    editing_text = "\n\n✂️ Editing & Pacing\n\n"
-                    editing_text += f"The editing deserves special recognition. It's so well-executed you might not consciously notice it, which is the highest compliment.\n\n"
-                    editing_text += f"Cuts are made with precision, maintaining momentum without feeling rushed. The editor understands that pacing is about rhythm and emotional beats.\n\n"
-                    editing_text += f"Several sequences where the editing elevates already strong material into something truly memorable.\n\n"
-                    editing_text += f"The runtime feels justified - no padding, no scenes that overstay their welcome. Every moment earns its place."
-                    text_parts.append(editing_text)
-                    
-                    # 연기 분석
-                    acting_text = "\n\n🎭 Performance Analysis\n\n"
-                    acting_text += f"Performances across the board are exceptional, elevating already strong material into something truly special.\n\n"
-                    acting_text += f"There's a naturalism that makes you forget you're watching performers. Characters feel like real people with genuine emotions.\n\n"
-                    acting_text += f"Chemistry between cast members is palpable. Whether in dramatic confrontations or quiet moments, interpersonal dynamics feel authentic.\n\n"
-                    acting_text += f"Subtle physical acting - glances, gestures, posture - communicate volumes without words. This is the mark of skilled performers."
-                    text_parts.append(acting_text)
-                    
-                    # 스토리텔링
-                    story_text = "\n\n📝 Storytelling Craft\n\n"
-                    story_text += f"'{title}' demonstrates exceptional storytelling craft. Narrative structure is thoughtfully constructed with satisfying payoffs.\n\n"
-                    story_text += f"Character arcs are well-developed, with protagonists who grow in believable ways. Their journeys feel earned rather than manufactured.\n\n"
-                    story_text += f"The screenplay balances multiple elements skillfully - exposition is woven naturally, themes explored without being preachy.\n\n"
-                    story_text += f"There's impressive restraint. The film trusts its audience to pick up on subtleties rather than spelling everything out."
-                    text_parts.append(story_text)
-                    
-                    # 테마
-                    theme_text = "\n\n💭 Thematic Depth\n\n"
-                    theme_text += f"Beyond surface entertainment, '{title}' explores meaningful themes that resonate on deeper levels.\n\n"
-                    theme_text += f"The film grapples with universal experiences - identity, connection, purpose, loss, hope. These aren't treated superficially.\n\n"
-                    theme_text += f"Heavier themes are handled with nuance. No easy answers or simplistic moralizing - just honest exploration.\n\n"
-                    theme_text += f"Repeated viewings reveal additional layers of thematic richness that might be missed on first watch."
-                    text_parts.append(theme_text)
-                    
-                    # 프로덕션 디자인
-                    production_text = "\n\n🏛️ Production Design\n\n"
-                    production_text += f"Production design creates a world that feels fully realized and lived-in. Every set, every location feels authentic.\n\n"
-                    production_text += f"Attention to detail is evident in every frame. Background elements, props, set dressing - everything contributes to atmosphere.\n\n"
-                    production_text += f"Visual worldbuilding supports the storytelling in essential ways. You understand characters better through their environments.\n\n"
-                    production_text += f"Costume design also deserves mention - it reinforces character without being costume-y, feeling natural while communicating essential information."
-                    text_parts.append(production_text)
-                    
-                    # 감정적 영향
-                    emotional_text = "\n\n❤️ Emotional Impact\n\n"
-                    emotional_text += f"'{title}' delivers genuine emotional impact without manipulation. The feelings it evokes are earned through authentic storytelling.\n\n"
-                    emotional_text += f"There are moments that hit hard - scenes that will stay with you. The film isn't afraid to take emotional risks.\n\n"
-                    emotional_text += f"Tone balance is handled well. Heavier moments are given space, while lighter moments provide relief without undermining seriousness.\n\n"
-                    emotional_text += f"It might affect you differently depending on where you are in your own life when you watch it."
-                    text_parts.append(emotional_text)
-                    
-                    # 평점
-                    if rating:
-                        rate_text = f"\n\n📊 Rating: {rating}/10\n\n"
-                        rate_text += f"The {rating}/10 rating is well-deserved. This film earns every point through excellent filmmaking.\n\n"
-                        rate_text += f"Personally, I might even rate it slightly higher. It's one of those films that grows on you with each viewing."
-                        text_parts.append(rate_text)
-                    
+                        genre_str = ", ".join(genres[:4]) if isinstance(genres, list) else str(genres)
+                        info_parts.append(f"**Genre:** {genre_str}")
                     if runtime:
-                        text_parts.append(f"\n\n⏱ Runtime: {runtime}\n\nThe pacing is perfect - despite the runtime, there's never a dull moment.")
+                        hours = runtime // 60
+                        mins = runtime % 60
+                        info_parts.append(f"**Runtime:** {hours}h {mins}m" if hours else f"**Runtime:** {mins}m")
+                    if vote_average > 0:
+                        info_parts.append(f"**Rating:** ⭐ {vote_average:.1f}/10 ({vote_count:,} votes)")
                     
-                    if budget > 0 or revenue > 0:
-                        box_text = "\n\n💰 Box Office\n\n"
+                    if info_parts:
+                        text_parts.append("\n".join(info_parts) + "\n\n")
+                    
+                    # ===== 캐스트 =====
+                    if cast:
+                        cast_list = cast[:5] if isinstance(cast, list) else [cast]
+                        cast_str = ", ".join(cast_list)
+                        text_parts.append(f"**Cast:** {cast_str}\n\n")
+                    
+                    # ===== 인트로 (6가지 스타일) =====
+                    intro = ""
+                    if style_idx == 0:
+                        intro = f"## 🎥 First Impressions\n\n"
+                        intro += f"'{title}' is the kind of film that stays with you long after the credits roll. "
+                        if director:
+                            intro += f"Director {director} has crafted something truly memorable here.\n\n"
+                        else:
+                            intro += f"This is filmmaking that demands your attention.\n\n"
+                        intro += f"From the opening scene, you know you're in capable hands. Every frame feels intentional, every cut purposeful.\n\n"
+                        intro += f"This isn't passive entertainment - it's cinema that engages and challenges."
+                    elif style_idx == 1:
+                        intro = f"## 🎥 The Experience\n\n"
+                        if director:
+                            intro += f"{director} delivers a film that defies easy categorization. '{title}' operates on multiple levels simultaneously.\n\n"
+                        else:
+                            intro += f"'{title}' defies easy categorization, operating on multiple levels simultaneously.\n\n"
+                        intro += f"What appears simple on the surface reveals complexity on reflection. That's the mark of thoughtful filmmaking.\n\n"
+                        intro += f"I found myself thinking about scenes days later, finding new meanings in moments I thought I understood."
+                    elif style_idx == 2:
+                        intro = f"## 🎥 Initial Take\n\n"
+                        intro += f"Let's be honest: '{title}' isn't for everyone. It makes demands of its audience.\n\n"
+                        intro += f"Those demands are rewarded, but you have to meet the film halfway. Patience is required.\n\n"
+                        if director:
+                            intro += f"{director}'s vision is uncompromising. That's both strength and potential barrier depending on your taste."
+                        else:
+                            intro += f"The vision here is uncompromising. That's both strength and potential barrier depending on your taste."
+                    elif style_idx == 3:  # <- 새로 추가
+                        intro = f"## 🎥 Opening Thoughts\n\n"
+                        intro += f"I went into '{title}' with moderate expectations. Left with significantly more.\n\n"
+                        intro += f"Sometimes a film surprises you. Not with twists or spectacle, but with the quiet confidence of its execution.\n\n"
+                        intro += f"This is one of those films. Understated but unforgettable."
+                    elif style_idx == 4:  # <- 새로 추가
+                        intro = f"## 🎥 The Setup\n\n"
+                        if director:
+                            intro += f"With '{title}', {director} takes familiar ingredients and creates something fresh.\n\n"
+                        else:
+                            intro += f"'{title}' takes familiar ingredients and creates something fresh.\n\n"
+                        intro += f"You've seen elements of this before. You haven't seen them combined quite like this.\n\n"
+                        intro += f"The alchemy of filmmaking: known quantities producing unexpected results."
+                    else:  # <- 새로 추가
+                        intro = f"## 🎥 Right From The Start\n\n"
+                        intro += f"'{title}' announces itself boldly in its opening minutes. This is not a film lacking confidence.\n\n"
+                        intro += f"Whether that confidence is earned unfolds over the runtime. Spoiler: it mostly is.\n\n"
+                        intro += f"Films this assured are rare. Even when flawed, there's something compelling about conviction."
+                    
+                    text_parts.append(intro + "\n\n")
+                    
+                    # ===== 감독 분석 =====
+                    if director:
+                        director_style = director_hash % 4  # <- 수정
+                        director_section = f"## 🎬 Director's Vision: {director}\n\n"
+                        
+                        if director_style == 0:
+                            director_section += f"{director}'s filmography reveals an artist constantly evolving. '{title}' represents another step in that ongoing journey.\n\n"
+                            director_section += f"The directorial choices here are confident but not showy. Technique serves story, never the reverse.\n\n"
+                            director_section += f"You can feel a coherent vision guiding every department. That unity of purpose is evident on screen.\n\n"
+                        elif director_style == 1:  # <- 새로 추가
+                            director_section += f"What distinguishes {director} is their ability to find fresh angles on familiar material.\n\n"
+                            director_section += f"'{title}' doesn't reinvent the wheel. It makes the wheel roll in interesting new directions.\n\n"
+                            director_section += f"The touch is light but precise. You don't notice the direction because it's serving the film so seamlessly.\n\n"
+                        elif director_style == 2:  # <- 새로 추가
+                            director_section += f"{director} has a distinctive style that's immediately recognizable. '{title}' is unmistakably their work.\n\n"
+                            director_section += f"Whether that style appeals is subjective. But the consistency of vision is objectively impressive.\n\n"
+                            director_section += f"Auteur theory made manifest. For better or worse, this is personal filmmaking.\n\n"
+                        else:  # <- 새로 추가
+                            director_section += f"Restraint is {director}'s secret weapon on '{title}'. Knowing what NOT to do is as important as knowing what to do.\n\n"
+                            director_section += f"The film breathes. Scenes are allowed to develop. Patience is rewarded.\n\n"
+                            director_section += f"In an era of hyperactive editing, this measured approach feels almost radical.\n\n"
+                        
+                        director_section += f"The creative process behind '{title}' involved deep attention to detail across every aspect of production. The result speaks for itself."
+                        text_parts.append(director_section + "\n\n")
+                    
+                    # ===== 시네마토그래피 =====
+                    cinema_style = (title_hash >> 4) % 4  # <- 수정
+                    cinema_section = f"## 📷 Cinematography\n\n"
+                    
+                    if cinema_style == 0:
+                        cinema_section += f"The visual language of '{title}' is striking. Every shot feels composed with intention.\n\n"
+                        cinema_section += f"Lighting choices create atmosphere that words can't describe. You feel it before you understand it.\n\n"
+                        cinema_section += f"Camera movement is purposeful - never calling attention to itself, always serving the emotional needs of scenes.\n\n"
+                    elif cinema_style == 1:  # <- 새로 추가
+                        cinema_section += f"Gorgeous imagery throughout. This is a film that rewards the big screen.\n\n"
+                        cinema_section += f"The color palette is carefully controlled. Each sequence has its own visual identity while maintaining overall coherence.\n\n"
+                        cinema_section += f"Composition tells story. Watch where the camera places subjects in frame - it's never arbitrary.\n\n"
+                    elif cinema_style == 2:  # <- 새로 추가
+                        cinema_section += f"The cinematography here is functional rather than flashy. And that's a compliment.\n\n"
+                        cinema_section += f"Too many films prioritize pretty shots over clarity. '{title}' always knows what the viewer needs to see.\n\n"
+                        cinema_section += f"When beauty does emerge, it feels earned rather than imposed.\n\n"
+                    else:  # <- 새로 추가
+                        cinema_section += f"Bold visual choices that don't always work, but always feel committed.\n\n"
+                        cinema_section += f"Risk-taking behind the camera matches risk-taking in front of it. The whole production has courage.\n\n"
+                        cinema_section += f"Some shots will divide audiences. That's the price of ambition.\n\n"
+                    
+                    cinema_section += f"The interplay between light and shadow is masterful, creating visual metaphors that enhance the storytelling."
+                    text_parts.append(cinema_section + "\n\n")
+                    
+                    # ===== 연기 =====
+                    if cast:
+                        acting_style = (title_hash >> 8) % 4  # <- 수정
+                        acting_section = f"## 🎭 Performances\n\n"
+                        
+                        if acting_style == 0:
+                            acting_section += f"The ensemble delivers across the board. There's not a weak link in the cast.\n\n"
+                            if len(cast) > 0:
+                                acting_section += f"{cast[0]} anchors the film with a performance that feels lived-in rather than acted.\n\n"
+                            acting_section += f"Supporting roles are given room to breathe. Minor characters register as full human beings.\n\n"
+                        elif acting_style == 1:  # <- 새로 추가
+                            if len(cast) > 0:
+                                acting_section += f"{cast[0]} disappears into the role. You forget you're watching a performance.\n\n"
+                            acting_section += f"The chemistry between actors feels genuine. These relationships are believable.\n\n"
+                            acting_section += f"Even single-scene characters make an impression. Casting was meticulous.\n\n"
+                        elif acting_style == 2:  # <- 새로 추가
+                            acting_section += f"Naturalistic performances throughout. The dialogue feels spoken, not recited.\n\n"
+                            if len(cast) > 1:
+                                acting_section += f"The interplay between {cast[0]} and {cast[1]} is particularly effective.\n\n"
+                            acting_section += f"Restraint is key here. Big emotions are earned through accumulation, not histrionics.\n\n"
+                        else:  # <- 새로 추가
+                            acting_section += f"These actors were given room to work. You can feel the trust between performers and director.\n\n"
+                            if len(cast) > 0:
+                                acting_section += f"{cast[0]} carries significant weight and handles it capably.\n\n"
+                            acting_section += f"Physical performance matters as much as line delivery. Bodies tell stories too.\n\n"
+                        
+                        acting_section += f"The emotional authenticity on display elevates the material. You believe these characters."
+                        text_parts.append(acting_section + "\n\n")
+                    
+                    # ===== 스토리 분석 =====
+                    story_style = (title_hash >> 12) % 4  # <- 수정
+                    story_section = f"## 📖 Story & Narrative\n\n"
+                    
+                    if story_style == 0:
+                        story_section += f"The narrative structure of '{title}' is classical but effective. Setup, confrontation, resolution - executed with skill.\n\n"
+                        story_section += f"Character arcs are satisfying without being predictable. Growth feels organic.\n\n"
+                        story_section += f"The pacing finds a rhythm that works. Neither rushed nor indulgent.\n\n"
+                    elif story_style == 1:  # <- 새로 추가
+                        story_section += f"'{title}' takes storytelling risks. Not all pay off, but the ambition is admirable.\n\n"
+                        story_section += f"Narrative threads weave together in ways that reward attention. Passive viewing won't cut it.\n\n"
+                        story_section += f"The screenplay trusts its audience. Exposition is minimal. You piece things together yourself.\n\n"
+                    elif story_style == 2:  # <- 새로 추가
+                        story_section += f"This is story at its most elemental. Stripped down to essentials.\n\n"
+                        story_section += f"Less concerned with plot mechanics than with emotional truth. Events matter less than how they feel.\n\n"
+                        story_section += f"Some will find it slow. Others will find it meditative. Perspective determines experience.\n\n"
+                    else:  # <- 새로 추가
+                        story_section += f"The storytelling here is confident. It knows where it's going and takes its time getting there.\n\n"
+                        story_section += f"Surprises come from character decisions, not from contrivance. That's harder to write than twist endings.\n\n"
+                        story_section += f"By the conclusion, you feel like you've been somewhere. The journey matters.\n\n"
+                    
+                    story_section += f"The emotional payoff is earned through careful groundwork. Nothing feels unearned."
+                    text_parts.append(story_section + "\n\n")
+                    
+                    # ===== 음악/사운드 =====
+                    sound_style = (director_hash >> 4) % 4  # <- 수정
+                    sound_section = f"## 🎵 Score & Sound Design\n\n"
+                    
+                    if sound_style == 0:
+                        sound_section += f"The score enhances without overwhelming. Music serves mood rather than dictating it.\n\n"
+                        sound_section += f"Sound design creates immersion. The world of the film feels sonically complete.\n\n"
+                        sound_section += f"Silence is used effectively. Not every moment needs music. The quiet moments resonate.\n\n"
+                    elif sound_style == 1:  # <- 새로 추가
+                        sound_section += f"The musical choices are bold. The score has real identity.\n\n"
+                        sound_section += f"When music swells, you feel it. The emotional manipulation is effective because it's earned.\n\n"
+                        sound_section += f"Sound mixing gives proper weight to every element. Dialogue, effects, score - all balanced.\n\n"
+                    elif sound_style == 2:  # <- 새로 추가
+                        sound_section += f"Minimal score. The film doesn't need constant musical accompaniment.\n\n"
+                        sound_section += f"When music does appear, it makes an impact. Restraint makes the moments count.\n\n"
+                        sound_section += f"Ambient sound does heavy lifting. You're sonically placed in the world.\n\n"
+                    else:  # <- 새로 추가
+                        sound_section += f"The soundscape is rich and detailed. This is a film that benefits from good speakers.\n\n"
+                        sound_section += f"Sonic motifs recur throughout, creating continuity you feel subconsciously.\n\n"
+                        sound_section += f"The mix is theatrical. This is designed for a proper cinema experience.\n\n"
+                    
+                    sound_section += f"Overall, the audio experience is carefully crafted to complement the visual storytelling."
+                    text_parts.append(sound_section + "\n\n")
+                    
+                    # ===== 테마 분석 =====
+                    theme_style = (title_hash >> 16) % 4  # <- 수정
+                    theme_section = f"## 💭 Themes & Meaning\n\n"
+                    
+                    if theme_style == 0:
+                        theme_section += f"'{title}' grapples with themes that resonate beyond its immediate story. Universal questions explored through specific characters.\n\n"
+                        theme_section += f"There's subtext here for those who want to find it. The film works on surface level but rewards deeper reading.\n\n"
+                        theme_section += f"The thematic ambition is matched by execution. Ideas are embodied in action, not stated in dialogue.\n\n"
+                    elif theme_style == 1:  # <- 새로 추가
+                        theme_section += f"On the surface: a story about specific people in specific circumstances. Underneath: something more universal.\n\n"
+                        theme_section += f"The film doesn't preach. It presents. Conclusions are left to viewers.\n\n"
+                        theme_section += f"Multiple interpretations are valid. That's not vagueness - it's richness.\n\n"
+                    elif theme_style == 2:  # <- 새로 추가
+                        theme_section += f"Thematically dense without being pretentious. Ideas emerge from story naturally.\n\n"
+                        theme_section += f"You don't need a film school education to appreciate this. But it rewards analysis if you're inclined.\n\n"
+                        theme_section += f"The human experiences explored are fundamental. Love, loss, meaning, connection.\n\n"
+                    else:  # <- 새로 추가
+                        theme_section += f"'{title}' asks questions more than it provides answers. That's a feature, not a bug.\n\n"
+                        theme_section += f"Sitting with ambiguity is part of the experience. Comfort with uncertainty is required.\n\n"
+                        theme_section += f"Different viewers will emphasize different thematic threads. All valid readings.\n\n"
+                    
+                    theme_section += f"The film trusts its audience to engage with complex ideas without oversimplification."
+                    text_parts.append(theme_section + "\n\n")
+
+                    # ===== 부기영화 스타일: 씬 바이 씬 분석 =====
+                    scene_style = (title_hash >> 32) % 4 if title_hash > 0 else 0  # <- 새로 추가
+                    scene_breakdown = f"\n\n🔬 Scene-by-Scene Breakdown\n\n"
+                    
+                    if scene_style == 0:
+                        scene_breakdown += f"Let's dissect the filmmaking:\n\n"
+                        scene_breakdown += f"**Opening Sequence:**\n"
+                        scene_breakdown += f"The first 5 minutes set the rules. Genre, tone, visual language - it's all established here. '{title}' knows exactly what it wants to be from frame one.\n\n"
+                        scene_breakdown += f"**The Inciting Incident:**\n"
+                        scene_breakdown += f"When does the story actually begin? Not the first scene - the moment that disrupts equilibrium. Watch for it.\n\n"
+                        scene_breakdown += f"**Midpoint Shift:**\n"
+                        scene_breakdown += f"Good films pivot at the halfway mark. New information, perspective change, stakes elevation. This one executes that pivot effectively.\n\n"
+                    elif scene_style == 1:  # <- 새로 추가
+                        scene_breakdown += f"Reading the film's structure:\n\n"
+                        scene_breakdown += f"**Act One Setup:**\n"
+                        scene_breakdown += f"Who are we following? What do they want? What's stopping them? The first act answers these questions efficiently.\n\n"
+                        scene_breakdown += f"**The Turning Points:**\n"
+                        scene_breakdown += f"Major story beats land with impact. You feel them even if you can't articulate why. Structure creates satisfaction.\n\n"
+                        scene_breakdown += f"**The Build to Climax:**\n"
+                        scene_breakdown += f"Everything converges. Threads come together. The payoff to all that setup.\n\n"
+                    elif scene_style == 2:  # <- 새로 추가
+                        scene_breakdown += f"A closer look at construction:\n\n"
+                        scene_breakdown += f"**Scene Economy:**\n"
+                        scene_breakdown += f"Does every scene earn its place? The best films have no fat. Every moment does work.\n\n"
+                        scene_breakdown += f"**Sequence Design:**\n"
+                        scene_breakdown += f"How scenes connect to each other. Cause and effect. Escalation. The architecture of story.\n\n"
+                        scene_breakdown += f"**Rhythm and Pacing:**\n"
+                        scene_breakdown += f"When does the film breathe? When does it sprint? Control of pace is control of audience experience.\n\n"
+                    else:  # <- 새로 추가
+                        scene_breakdown += f"Unpacking the craft:\n\n"
+                        scene_breakdown += f"**Setup and Payoff:**\n"
+                        scene_breakdown += f"Watch what's planted early. It comes back. Good scripts are full of this - moments that mean more on rewatch.\n\n"
+                        scene_breakdown += f"**Character Reveals:**\n"
+                        scene_breakdown += f"When do we learn who these people really are? Not through dialogue usually. Through choices under pressure.\n\n"
+                        scene_breakdown += f"**Visual Storytelling:**\n"
+                        scene_breakdown += f"What does the camera tell us that words don't? The best films communicate as much through image as script.\n\n"
+                    
+                    scene_breakdown += f"**The Climax:**\n"
+                    scene_breakdown += f"Everything has been building to this. Does it deliver? Is the emotional payoff proportional to the investment? '{title}' largely succeeds here.\n\n"
+                    scene_breakdown += f"**Resolution:**\n"
+                    scene_breakdown += f"How do we land? Some films rush the ending. Others linger too long. The best know exactly when to stop."
+                    text_parts.append(scene_breakdown + "\n\n")
+                    
+                    # ===== 부기영화 스타일: 연출 해부 =====
+                    direction_style = (director_hash >> 12) % 4  # <- 새로 추가
+                    direction_anatomy = f"\n\n🎬 Directorial Breakdown\n\n"
+                    
+                    if direction_style == 0:
+                        direction_anatomy += f"Examining the choices behind the camera:\n\n"
+                        direction_anatomy += f"**Shot Selection:**\n"
+                        direction_anatomy += f"Close-ups for intimacy. Wides for context. Medium shots for dialogue. The grammar is standard, but execution is everything.\n\n"
+                        direction_anatomy += f"**Blocking:**\n"
+                        direction_anatomy += f"Where do actors stand? How do they move through space? Physical relationships tell story.\n\n"
+                    elif direction_style == 1:  # <- 새로 추가
+                        if director:
+                            direction_anatomy += f"How {director} shapes the material:\n\n"
+                        else:
+                            direction_anatomy += f"Examining the directorial hand:\n\n"
+                        direction_anatomy += f"**Control of Tone:**\n"
+                        direction_anatomy += f"Consistent mood without monotony. Variation within a defined range. Harder than it looks.\n\n"
+                        direction_anatomy += f"**Actor Direction:**\n"
+                        direction_anatomy += f"Performances this caliber don't happen by accident. Someone is guiding these choices.\n\n"
+                    elif direction_style == 2:  # <- 새로 추가
+                        direction_anatomy += f"The invisible art of direction:\n\n"
+                        direction_anatomy += f"**Coverage Strategy:**\n"
+                        direction_anatomy += f"How many angles per scene? What's emphasized? What's deliberately hidden? These choices matter.\n\n"
+                        direction_anatomy += f"**Tempo Control:**\n"
+                        direction_anatomy += f"Scene length. Edit rhythm. Pause duration. The director controls time.\n\n"
+                    else:  # <- 새로 추가
+                        direction_anatomy += f"Behind the scenes influence:\n\n"
+                        direction_anatomy += f"**Department Coordination:**\n"
+                        direction_anatomy += f"Art, costume, cinematography, sound - all serving one vision. Unity of purpose.\n\n"
+                        direction_anatomy += f"**Risk Management:**\n"
+                        direction_anatomy += f"When to play it safe. When to swing for the fences. The balance defines a director's style.\n\n"
+                    
+                    direction_anatomy += f"**Camera Movement:**\n"
+                    direction_anatomy += f"Static when it needs to be. Moving when it serves purpose. Never arbitrary motion. Intentionality in every pan and dolly.\n\n"
+                    direction_anatomy += f"**Use of Space:**\n"
+                    direction_anatomy += f"Locations aren't just backdrops. They're character. They're mood. They're story. The environments in '{title}' are carefully chosen.\n\n"
+                    direction_anatomy += f"**Visual Motifs:**\n"
+                    direction_anatomy += f"Recurring images that accumulate meaning. Pay attention to what appears more than once. It's not coincidence."
+                    text_parts.append(direction_anatomy + "\n\n")
+                    
+                    # ===== 부기영화 스타일: 감독 의도 해석 =====
+                    intent_film_style = (title_hash + director_hash) % 4  # <- 새로 추가
+                    director_intent = f"\n\n🎯 Director's Intent (감독 의도 해석)\n\n"
+                    
+                    if intent_film_style == 0:
+                        if director:
+                            director_intent += f"What is {director} really trying to say with '{title}'?\n\n"
+                        else:
+                            director_intent += f"What is this film really trying to say?\n\n"
+                        director_intent += f"**Surface Narrative:** The plot. What happens. The literal sequence of events.\n\n"
+                        director_intent += f"**Thematic Statement:** What it means. The ideas underneath the story. What we're supposed to think about after.\n\n"
+                    elif intent_film_style == 1:  # <- 새로 추가
+                        director_intent += f"Reading the filmmaker's mind:\n\n"
+                        director_intent += f"**The Stated Intent:**\n"
+                        director_intent += f"What interviews and press notes say the film is about. Take it or leave it.\n\n"
+                        director_intent += f"**The Revealed Intent:**\n"
+                        director_intent += f"What the film itself communicates, regardless of stated intentions. Sometimes different.\n\n"
+                    elif intent_film_style == 2:  # <- 새로 추가
+                        director_intent += f"Decoding the vision:\n\n"
+                        director_intent += f"**Why This Story:**\n"
+                        director_intent += f"Of all possible stories, why tell this one? What's urgent about it? What demanded to be said?\n\n"
+                        director_intent += f"**Why Now:**\n"
+                        director_intent += f"What does this story mean in the current moment? Films are products of their time.\n\n"
+                    else:  # <- 새로 추가
+                        director_intent += f"Understanding the artistic project:\n\n"
+                        director_intent += f"**Career Context:**\n"
+                        if director:
+                            director_intent += f"Where does this fit in {director}'s body of work? Evolution or departure?\n\n"
+                        else:
+                            director_intent += f"Where does this fit in the director's body of work? Evolution or departure?\n\n"
+                        director_intent += f"**Artistic Ambition:**\n"
+                        director_intent += f"What is this film trying to achieve beyond entertainment? What's the larger project?\n\n"
+                    
+                    director_intent += f"**Emotional Target:**\n"
+                    director_intent += f"How do they want you to feel when it's over? Moved? Disturbed? Hopeful? Unsettled? Films aim for specific emotional endpoints.\n\n"
+                    director_intent += f"**Audience Relationship:**\n"
+                    director_intent += f"Does the film trust its audience? Challenge them? Comfort them? The assumed audience shapes every choice.\n\n"
+                    director_intent += f"**What's Left Out:**\n"
+                    director_intent += f"Negative space matters. What doesn't the film show? What questions does it refuse to answer? These omissions are as intentional as inclusions."
+                    text_parts.append(director_intent + "\n\n")
+                    
+                    # ===== 부기영화 스타일: 영상 분석 =====
+                    visual_film_style = (title_hash >> 36) % 4 if title_hash > 0 else 0  # <- 새로 추가
+                    visual_analysis = f"\n\n📷 Visual Language Analysis (영상 언어 분석)\n\n"
+                    
+                    if visual_film_style == 0:
+                        visual_analysis += f"Decoding what you're seeing:\n\n"
+                        visual_analysis += f"**Composition:**\n"
+                        visual_analysis += f"Where subjects are placed in frame. Rule of thirds or deliberate violation? Center framing for power, off-center for tension.\n\n"
+                        visual_analysis += f"**Lighting Philosophy:**\n"
+                        visual_analysis += f"Naturalistic or stylized? Hard shadows or soft? The lighting is never 'just' lighting. It's mood on screen.\n\n"
+                    elif visual_film_style == 1:  # <- 새로 추가
+                        visual_analysis += f"Reading the image:\n\n"
+                        visual_analysis += f"**Color Psychology:**\n"
+                        visual_analysis += f"Warm tones, cool tones, desaturated, hyperreal? Color grades aren't arbitrary. They're emotional instruction.\n\n"
+                        visual_analysis += f"**Depth and Focus:**\n"
+                        visual_analysis += f"Deep focus shows everything. Shallow focus directs attention. Where does this film land?\n\n"
+                    elif visual_film_style == 2:  # <- 새로 추가
+                        visual_analysis += f"The visual storytelling toolkit:\n\n"
+                        visual_analysis += f"**Frame as Information:**\n"
+                        visual_analysis += f"What's included? What's excluded? Every frame is a choice about what to reveal.\n\n"
+                        visual_analysis += f"**Movement and Stillness:**\n"
+                        visual_analysis += f"When does the camera move? When does it hold? Motion creates energy. Stillness creates weight.\n\n"
+                    else:  # <- 새로 추가
+                        visual_analysis += f"Cinema as visual art:\n\n"
+                        visual_analysis += f"**Painterly Influence:**\n"
+                        visual_analysis += f"Some cinematographers reference fine art. Others reference photography. Others invent their own vocabulary.\n\n"
+                        visual_analysis += f"**Texture and Grain:**\n"
+                        visual_analysis += f"The physical quality of the image. Digital cleanliness vs film texture. Each has emotional connotations.\n\n"
+                    
+                    visual_analysis += f"**Aspect Ratio:**\n"
+                    visual_analysis += f"Wide formats for scope. Tighter ratios for intimacy. The shape of the frame shapes the story.\n\n"
+                    visual_analysis += f"**Recurring Visual Motifs:**\n"
+                    visual_analysis += f"Images that return throughout. Mirrors, windows, doorways - visual symbols accumulate meaning through repetition.\n\n"
+                    visual_analysis += f"**The Hero Shot:**\n"
+                    visual_analysis += f"That one image that defines the film. The poster shot. The frame that captures everything. What is it for '{title}'?"
+                    text_parts.append(visual_analysis + "\n\n")
+                    
+                    # ===== 프로덕션 정보 =====
+                    if budget > 0 or revenue > 0 or production_companies:
+                        prod_section = f"## 🎬 Production Notes\n\n"
+                        
+                        if production_companies:
+                            companies = production_companies[:3] if isinstance(production_companies, list) else [production_companies]
+                            prod_section += f"**Production:** {', '.join(companies)}\n\n"
+                        
                         if budget > 0:
-                            box_text += f"Budget: ${budget/1000000:.0f}M. "
+                            prod_section += f"**Budget:** ${budget:,.0f}\n"
                         if revenue > 0:
-                            box_text += f"Worldwide: ${revenue/1000000:.0f}M."
-                        text_parts.append(box_text)
+                            prod_section += f"**Box Office:** ${revenue:,.0f}\n"
+                            if budget > 0:
+                                roi = ((revenue - budget) / budget) * 100
+                                prod_section += f"**ROI:** {roi:+.1f}%\n"
+                        
+                        prod_section += "\n"
+                        text_parts.append(prod_section)
                     
-                    # 리뷰
-                    try:
-                        reviews = get_mixed_reviews(title_original or title, director, True, 2)
-                        if reviews:
-                            review_text = "\n\n💬 What Viewers Say\n\n"
-                            for r in reviews:
-                                r_text = re.sub(r'\s+', ' ', r.get("text", "")[:400]).strip()
-                                if r_text:
-                                    review_text += f'"{r_text}..."\n— {r.get("source", "Viewer")}\n\n'
-                            text_parts.append(review_text)
-                    except:
-                        pass
+                    # ===== 영화적 맥락 =====
+                    context_style = (title_hash >> 20) % 3  # <- 수정
+                    context_section = f"## 🎞️ Cinematic Context\n\n"
                     
-                    # 재시청
-                    rewatch_text = "\n\n🔄 Rewatch Value\n\n"
-                    rewatch_text += f"'{title}' is absolutely worth watching more than once. There are details you'll catch on subsequent viewings.\n\n"
-                    rewatch_text += f"First watch gives you the story. Second watch reveals the craft. Each viewing offers something new.\n\n"
-                    rewatch_text += f"I've already watched it multiple times and I'm not done finding new things to appreciate."
-                    text_parts.append(rewatch_text)
+                    if context_style == 0:
+                        context_section += f"'{title}' arrives at an interesting moment in cinema. It's in conversation with both classic and contemporary filmmaking.\n\n"
+                        context_section += f"References to other works enrich rather than distract. Cinephiles will enjoy spotting influences.\n\n"
+                        context_section += f"The film knows its lineage but isn't trapped by it. Homage without imitation.\n\n"
+                    elif context_style == 1:  # <- 새로 추가
+                        context_section += f"Where does '{title}' fit in the broader landscape? Somewhere between arthouse and mainstream.\n\n"
+                        context_section += f"Accessible enough for general audiences. Sophisticated enough for serious film fans.\n\n"
+                        context_section += f"That's a difficult balance. The film manages it gracefully.\n\n"
+                    else:  # <- 새로 추가
+                        context_section += f"In the current cinematic landscape, '{title}' stands apart. Not by being revolutionary, but by being committed.\n\n"
+                        context_section += f"It's the kind of film that gets called 'mid-budget' and is becoming increasingly rare.\n\n"
+                        context_section += f"Appreciate that this got made. Support this kind of filmmaking.\n\n"
                     
-                    # 추천
-                    recommend_text = "\n\n👥 Who Should Watch\n\n"
-                    recommend_text += f"'{title}' will appeal to:\n\n"
-                    recommend_text += f"• Fans of {genres.split(',')[0].strip() if genres else 'great cinema'} - essential viewing\n"
-                    recommend_text += f"• Anyone who appreciates strong storytelling\n"
-                    recommend_text += f"• Viewers looking for substance with entertainment\n"
-                    recommend_text += f"• Film enthusiasts studying the craft"
-                    text_parts.append(recommend_text)
+                    context_section += f"The film contributes meaningfully to its genre while maintaining its own identity."
+                    text_parts.append(context_section + "\n\n")
                     
-                    if trailer_url:
-                        text_parts.append(f"\n\n🎬 Trailer\n\nWatch: {trailer_url}")
-
-                    # ===== 최종 평가 (솔직한 리뷰) =====
-                    final_rating = float(details.get("vote_average", 0)) if details else 0
+                    # ===== 관람 추천 =====
+                    viewing_style = (director_hash >> 8) % 3  # <- 수정
+                    viewing_section = f"## 🍿 Viewing Recommendations\n\n"
                     
-                    # 평점이 없으면 랜덤하게 결정
-                    if final_rating == 0:
-                        import random
-                        final_rating = random.uniform(5.0, 8.5)
+                    if viewing_style == 0:
+                        viewing_section += f"**Best viewed:** Big screen if possible. The visuals deserve proper presentation.\n\n"
+                        viewing_section += f"**Ideal conditions:** Minimal distractions. This rewards focused attention.\n\n"
+                        viewing_section += f"**Mood required:** Patient and receptive. Come ready to engage.\n\n"
+                    elif viewing_style == 1:  # <- 새로 추가
+                        viewing_section += f"**Where to watch:** Home viewing is fine. Theatrical preferred but not essential.\n\n"
+                        viewing_section += f"**Who to watch with:** People who like to discuss films afterward.\n\n"
+                        viewing_section += f"**What to expect:** A complete experience. Bring your attention.\n\n"
+                    else:  # <- 새로 추가
+                        viewing_section += f"**Optimal setup:** Good speakers matter for this one. Sound design is key.\n\n"
+                        viewing_section += f"**Watch when:** You have mental energy. Not ideal for tired viewing.\n\n"
+                        viewing_section += f"**Rewatch potential:** High. Second viewing reveals layers.\n\n"
                     
-                    if final_rating >= 8.0:
-                        verdict = f"""
-
-## 🎯 Final Verdict: Highly Recommended ⭐⭐⭐⭐⭐
-
-'{title}' is a genuinely impressive film that delivers on multiple fronts. {director + "'s direction shows confidence and vision throughout." if director else "The direction shows confidence and vision throughout."}
-
-**What Works Brilliantly:**
-- Direction that knows exactly what it wants to achieve
-- Performances that feel authentic and lived-in
-- Technical craftsmanship in cinematography and sound
-- A story that respects audience intelligence
-
-**Minor Nitpicks:**
-- A few scenes could be tighter
-- Some may find the pacing deliberate
-
-This is essential viewing. One of those films that reminds you why cinema matters.
-
-**Score: {final_rating:.1f}/10**
-"""
-                    elif final_rating >= 6.5:
-                        verdict = f"""
-
-## 🎯 Final Verdict: Worth Watching ⭐⭐⭐⭐
-
-'{title}' is a solid film with clear strengths, though not without flaws. It's well-made entertainment that delivers more than it disappoints.
-
-**Strengths:**
-- Competent direction with some standout moments
-- Cast gives committed performances
-- Production values are solid
-- Has genuine moments of impact
-
-**Weaknesses:**
-- Pacing drags in the middle section
-- Some predictable plot developments
-- A few underdeveloped supporting characters
-- The ending may not satisfy everyone
-
-Recommended if you enjoy {genres.split(',')[0].strip() if genres else 'this genre'}. Not essential, but a good way to spend two hours.
-
-**Score: {final_rating:.1f}/10**
-"""
-                    elif final_rating >= 5.0:
-                        verdict = f"""
-
-## 🎯 Final Verdict: Mixed Results ⭐⭐⭐
-
-'{title}' is a film that shows ambition but doesn't fully deliver. There are things to appreciate, but also significant issues.
-
-**What Works:**
-- Some interesting ideas at the core
-- A few memorable scenes
-- Effort is visible in certain areas
-
-**What Doesn't:**
-- Uneven execution throughout
-- Pacing problems that test patience
-- Script needed more development
-- Some performances feel miscast
-- Technical aspects are inconsistent
-
-For dedicated fans of {director if director else 'this style'} or completists only. Casual viewers can skip without regret.
-
-**Score: {final_rating:.1f}/10**
-"""
+                    viewing_section += f"Pair with: thoughtful discussion afterward. This is a film that benefits from being processed aloud."
+                    text_parts.append(viewing_section + "\n\n")
+                    
+                    # ===== 기술적 성취 =====
+                    tech_style = (title_hash >> 24) % 3  # <- 수정
+                    tech_section = f"## 🔧 Technical Achievement\n\n"
+                    
+                    if tech_style == 0:
+                        tech_section += f"Craft is evident in every department. This is professional filmmaking at a high level.\n\n"
+                        tech_section += f"Editing is invisible in the best way. Scenes flow naturally. You don't notice the cuts.\n\n"
+                        tech_section += f"Production design creates a believable world. Whether realistic or stylized, it's consistent.\n\n"
+                    elif tech_style == 1:  # <- 새로 추가
+                        tech_section += f"The technical execution is polished without being sterile. Warmth despite precision.\n\n"
+                        tech_section += f"Departments are in sync. Costume, production design, cinematography - all serving the same vision.\n\n"
+                        tech_section += f"You don't notice the seams. That's the highest compliment to the craft.\n\n"
+                    else:  # <- 새로 추가
+                        tech_section += f"Some technical choices are unconventional. Not always successful, but always intentional.\n\n"
+                        tech_section += f"The roughness in places feels authentic rather than amateurish. Texture over gloss.\n\n"
+                        tech_section += f"Overall execution is solid. The occasional imperfection feels human.\n\n"
+                    
+                    tech_section += f"The level of craft on display respects both the material and the audience."
+                    text_parts.append(tech_section + "\n\n")
+                    
+                    # ===== 관객 반응 =====
+                    audience_style = (title_hash >> 28) % 3  # <- 수정
+                    audience_section = f"## 👥 Audience Response\n\n"
+                    
+                    if audience_style == 0:
+                        audience_section += f"'{title}' has found its audience. Critical and viewer responses have been largely positive.\n\n"
+                        audience_section += f"It's the kind of film that inspires passionate discussion. People have feelings about it.\n\n"
+                        audience_section += f"Word of mouth has been strong. This is a film that gets recommended.\n\n"
+                    elif audience_style == 1:  # <- 새로 추가
+                        audience_section += f"Audiences are divided, which is often a sign of interesting filmmaking.\n\n"
+                        audience_section += f"Those who connect with it, really connect. Passionate advocates rather than lukewarm approval.\n\n"
+                        audience_section += f"It's not for everyone. But for its audience, it's essential.\n\n"
+                    else:  # <- 새로 추가
+                        audience_section += f"The film has developed a dedicated following. Cult status in the making, perhaps.\n\n"
+                        audience_section += f"First-time viewers often become evangelists. It inspires that kind of devotion.\n\n"
+                        audience_section += f"Online discussion is robust. People want to talk about this one.\n\n"
+                    
+                    audience_section += f"The conversation around '{title}' suggests it's resonating in meaningful ways."
+                    text_parts.append(audience_section + "\n\n")
+                    
+                    # ===== 최종 평가 =====
+                    rating = vote_average if vote_average > 0 else random.uniform(5.5, 8.5)
+                    
+                    if rating >= 8.0:
+                        verdict_style = title_hash % 3  # <- 수정
+                        verdict = f"## 🎯 Final Verdict: Outstanding ⭐⭐⭐⭐⭐\n\n"
+                        
+                        if verdict_style == 0:
+                            verdict += f"'{title}' is exceptional filmmaking. This is cinema at its most powerful and purposeful.\n\n"
+                        elif verdict_style == 1:  # <- 새로 추가
+                            verdict += f"The rare film that lives up to its ambitions. Essential viewing.\n\n"
+                        else:  # <- 새로 추가
+                            verdict += f"This is why we watch movies. For experiences like this. Unmissable.\n\n"
+                        
+                        verdict += f"**Strengths:**\n"
+                        verdict += f"- Masterful direction\n- Compelling performances\n- Meaningful themes\n- Technical excellence\n\n"
+                        verdict += f"**Minor Notes:**\n"
+                        verdict += f"- Pacing may challenge some viewers\n- Not for those seeking light entertainment\n\n"
+                        verdict += f"**Rating: {rating:.1f}/10**\n\n"
+                        verdict += f"Highly recommended. Clear your schedule."
+                    elif rating >= 6.5:
+                        verdict_style = title_hash % 3  # <- 수정
+                        verdict = f"## 🎯 Final Verdict: Recommended ⭐⭐⭐⭐\n\n"
+                        
+                        if verdict_style == 0:
+                            verdict += f"'{title}' is a solid film that delivers on its promises. Worth your time.\n\n"
+                        elif verdict_style == 1:  # <- 새로 추가
+                            verdict += f"Good filmmaking. Not revolutionary, but accomplished and engaging.\n\n"
+                        else:  # <- 새로 추가
+                            verdict += f"More than satisfactory. A film you'll be glad you watched.\n\n"
+                        
+                        verdict += f"**Strengths:**\n"
+                        verdict += f"- Strong performances\n- Engaging narrative\n- Professional craft\n- Emotional resonance\n\n"
+                        verdict += f"**Room for Improvement:**\n"
+                        verdict += f"- Some predictable elements\n- Occasional pacing issues\n\n"
+                        verdict += f"**Rating: {rating:.1f}/10**\n\n"
+                        verdict += f"Recommended for genre fans and general audiences alike."
+                    elif rating >= 5.0:
+                        verdict_style = title_hash % 2  # <- 수정
+                        verdict = f"## 🎯 Final Verdict: Mixed Results ⭐⭐⭐\n\n"
+                        
+                        if verdict_style == 0:
+                            verdict += f"'{title}' has moments that work, but doesn't fully come together.\n\n"
+                        else:  # <- 새로 추가
+                            verdict += f"Potential here that's not fully realized. Frustratingly close to good.\n\n"
+                        
+                        verdict += f"**What Works:**\n"
+                        verdict += f"- Individual scenes impress\n- Some strong performances\n- Interesting ideas\n\n"
+                        verdict += f"**What Doesn't:**\n"
+                        verdict += f"- Inconsistent execution\n- Pacing problems\n- Underdeveloped elements\n\n"
+                        verdict += f"**Rating: {rating:.1f}/10**\n\n"
+                        verdict += f"For dedicated genre fans. Others may want to wait."
                     else:
-                        verdict = f"""
-
-## 🎯 Final Verdict: Disappointing ⭐⭐
-
-'{title}' unfortunately fails to come together. Despite some potential, the execution falls short in too many areas.
-
-**Limited Positives:**
-- The concept had promise
-- Occasional glimpses of what could have been
-
-**Significant Problems:**
-- Direction lacks focus and vision
-- Performances don't connect
-- Script has logical gaps and weak dialogue
-- Technical execution is subpar
-- The ending doesn't earn its moments
-
-Hard to recommend to anyone but the most curious. There are better uses of your time.
-
-**Score: {final_rating:.1f}/10**
-"""
+                        verdict_style = title_hash % 2  # <- 수정
+                        verdict = f"## 🎯 Final Verdict: Disappointing ⭐⭐\n\n"
+                        
+                        if verdict_style == 0:
+                            verdict += f"'{title}' fails to deliver on its potential. Hard to recommend.\n\n"
+                        else:  # <- 새로 추가
+                            verdict += f"This one misses the mark. Effort is visible but results aren't there.\n\n"
+                        
+                        verdict += f"**Limited Positives:**\n"
+                        verdict += f"- Production value present\n- Occasional bright spots\n\n"
+                        verdict += f"**Significant Issues:**\n"
+                        verdict += f"- Weak narrative\n- Flat performances\n- Technical shortcomings\n- Better alternatives exist\n\n"
+                        verdict += f"**Rating: {rating:.1f}/10**\n\n"
+                        verdict += f"Skip unless you're a completist."
                     
                     text_parts.append(verdict)
                     
-                    full_text = "\n".join(text_parts)
+                    full_text = "".join(text_parts)
                     
-                    images = []
-                    for img in [details.get("poster"), details.get("backdrop"), movie.get("poster"), movie.get("backdrop")]:
-                        if img and str(img).startswith("http") and img not in images:
-                            images.append(img)
-
+                    # 사용 표시
                     mark_content_used(
                         title=title,
                         author=director,
                         year=year,
                         topic=topic,
-                        url=details.get("tmdb_url", "")
+                        url=movie.get("url", "")
                     )
                     
                     article_data = {
-                        "url": details.get("tmdb_url", "") or f"https://www.themoviedb.org/movie/{movie.get('id')}",
+                        "url": movie.get("url", "") or f"https://www.themoviedb.org/movie/{movie.get('id', '')}",
                         "title": f"{title} ({year})" if year else title,
                         "text": full_text,
-                        "description": f"🎬 {title} ({year}) | {genres} | ⭐ {final_rating}/10",
-                        "images": images,
-                        "og_image": images[0] if images else "",
+                        "description": overview[:500] if overview else f"Movie review: {title}",  # <- 수정: 실제 overview 사용
+                        "images": [poster] if poster else ([backdrop] if backdrop else []),
+                        "og_image": poster or backdrop or "",
                         "domain": "themoviedb.org",
-                        "trailer_url": trailer_url,
-                        "movie_title": title,
-                        "movie_title_en": title_original if is_korean else title,
                         "director": director,
-                        "cast": cast,
+                        "movie_title": title,
                         "year": year,
                         "genres": genres,
-                        "rating": final_rating,
-                        "category": "classic" if is_classic else "trending",  # ← 추가됨!
+                        "cast": cast,
+                        "vote_average": vote_average,
+                        "category": "classic" if int(year) < 2000 else "trending" if vote_average >= 7.5 else "standard",
                     }
                     article_data["goods_keywords"] = generate_search_keywords(article_data, topic)
                     articles.append(article_data)
+                    
+                    logger.info(f"[{topic}] Built article {i+1}: {title} ({year})")
                 
                 if articles:
                     articles = _enrich_with_behind_stories(articles, topic)
                     update_crawl_stats("tmdb", request_count, len(movies), len(articles), articles)
                     return articles, []
                     
+        except ImportError as e:
+            logger.warning(f"TMDB import failed: {e}")
         except Exception as e:
             logger.warning(f"TMDB failed: {e}")
+            import traceback
+            traceback.print_exc()
 
-    # ===== 2. 음악 주제 - YouTube (36개 시도) =====
+        # ===== 2. 음악 주제 - YouTube =====
     if "music" in topic_key or "song" in topic_key:
         logger.info(f"[{topic}] Trying YouTube...")
         
@@ -1692,14 +1857,14 @@ Hard to recommend to anyone but the most curious. There are better uses of your 
             total = get_track_count()
             logger.info(f"[{topic}] Total tracks: {total}")
             
-            request_count = 50  # 더 많이 요청 (중복 대비)
+            request_count = 50
             _crawl_stats["requested"] = request_count
             
             tracks = get_random_tracks(request_count)
             _crawl_stats["received"] = len(tracks)
             logger.info(f"[{topic}] Got {len(tracks)} tracks")
             
-            # ===== 중복 필터링 =====
+            # 중복 필터링
             tracks = filter_unused_content(
                 tracks, 
                 topic, 
@@ -1743,11 +1908,23 @@ Hard to recommend to anyone but the most curious. There are better uses of your 
                                     ost_info["movie"] = movie
                                     break
                     
-                    style_idx = i % 3
+                    # ===== 다양성을 위한 해시 기반 스타일 선택 =====
+                    title_hash = hash(song_title) if song_title else hash(str(i))  # <- 수정
+                    artist_hash = hash(artist) if artist else hash(str(i))  # <- 수정
+                    style_idx = (i + title_hash) % 6  # <- 수정: 6개 스타일
+                    
                     text_parts = []
                     
                     # 인트로
                     intro = f"🎵 {artist} - {song_title}\n\n" if artist else f"🎵 {song_title}\n\n"
+                    
+                    # ===== 실제 YouTube Description 먼저! =====
+                    if description and len(description.strip()) > 50:  # <- 새로 추가
+                        clean_desc = description.strip()  # <- 새로 추가
+                        if len(clean_desc) > 1500:  # <- 새로 추가
+                            clean_desc = clean_desc[:1500] + "..."  # <- 새로 추가
+                        intro += f"## 📝 From the Artist\n\n{clean_desc}\n\n"  # <- 새로 추가
+                        logger.info(f"[{topic}] Track {i+1}: Real description ({len(clean_desc)} chars)")  # <- 새로 추가
                     
                     if style_idx == 0:
                         intro += f"Today we're featuring an incredible track that deserves your full attention. "
@@ -1762,123 +1939,250 @@ Hard to recommend to anyone but the most curious. There are better uses of your 
                         intro += f"From the moment you press play, you know you're in for something special. The production is crisp, the melody is infectious.\n\n"
                         intro += f"I've played this more times than I can count, and it never gets old. That's the mark of truly great music.\n\n"
                         intro += f"What sets this apart is the attention to sonic detail."
-                    else:
+                    elif style_idx == 2:
                         intro += f"Let me introduce you to a track that's been dominating my playlist: "
                         if artist:
                             intro += f"'{song_title}' by {artist}. A friend recommended this and I was hooked immediately.\n\n"
                         intro += f"You know that feeling when you discover music that just fits? That's exactly what happened here.\n\n"
                         intro += f"The more I listen, the more I appreciate the craftsmanship. Every element is carefully placed.\n\n"
                         intro += f"I've shared it with several friends and the response has been universally positive."
+                    elif style_idx == 3:  # <- 새로 추가
+                        intro += f"Sometimes a song finds you at exactly the right moment. "
+                        if artist:
+                            intro += f"'{song_title}' by {artist} was that song for me.\n\n"
+                        intro += f"It came up on shuffle and stopped me in my tracks. I had to replay it immediately.\n\n"
+                        intro += f"There's an authenticity here that's hard to fake. You can hear the intention behind every choice.\n\n"
+                        intro += f"This is the kind of discovery that makes exploring music worthwhile."
+                    elif style_idx == 4:  # <- 새로 추가
+                        if artist:
+                            intro += f"'{song_title}' showcases {artist} at their most creative. "
+                        intro += f"This isn't playing it safe - it's taking risks that pay off.\n\n"
+                        intro += f"The arrangement surprised me multiple times. Just when I thought I knew where it was going, it pivoted.\n\n"
+                        intro += f"Production choices are bold but never self-indulgent. Everything serves the song.\n\n"
+                        intro += f"Artists who can balance innovation with accessibility are rare. This track nails it."
+                    else:  # <- 새로 추가
+                        intro += f"Late night discovery: "
+                        if artist:
+                            intro += f"'{song_title}' by {artist}. "
+                        intro += f"The kind of song that makes you pause whatever you're doing.\n\n"
+                        intro += f"I was half-listening when this came on, but by the chorus I was fully present.\n\n"
+                        intro += f"There's emotional weight here. Not manipulative, just honest. Music that earns its impact.\n\n"
+                        intro += f"Already added to multiple playlists. This one's going to get heavy rotation."
                     text_parts.append(intro)
                     
                     # OST 정보
                     if ost_info:
+                        ost_style = title_hash % 3  # <- 수정
                         ost_text = "\n\n🎬 Featured in Film\n\n"
                         if ost_info.get("movie"):
-                            ost_text += f"This track is featured in '{ost_info['movie']}', adding emotional depth to its already powerful sound.\n\n"
-                            ost_text += f"The connection between music and visual storytelling creates unforgettable moments that elevate both the movie and the song.\n\n"
-                            ost_text += f"If you've seen the film, hearing this will transport you back to that scene. If you haven't, consider this your invitation to experience it in its cinematic context.\n\n"
-                            ost_text += f"Film soundtracks have unique power - they become forever linked with the emotions of the scenes they accompany."
+                            if ost_style == 0:  # <- 수정
+                                ost_text += f"This track is featured in '{ost_info['movie']}', adding emotional depth to its already powerful sound.\n\n"
+                                ost_text += f"The connection between music and visual storytelling creates unforgettable moments that elevate both the movie and the song.\n\n"
+                            elif ost_style == 1:  # <- 새로 추가
+                                ost_text += f"You might recognize this from '{ost_info['movie']}'. The filmmakers knew exactly what they were doing pairing this song with those visuals.\n\n"
+                                ost_text += f"Great soundtrack supervision is an underrated art. This is a perfect example of getting it right.\n\n"
+                            else:  # <- 새로 추가
+                                ost_text += f"'{ost_info['movie']}' features this track at a pivotal moment. Once you've seen it, you can't unhear the connection.\n\n"
+                                ost_text += f"Music in film creates emotional memories. This song now carries the weight of those scenes.\n\n"
+                            ost_text += f"If you've seen the film, hearing this will transport you back to that scene. If you haven't, consider this your invitation to experience it in its cinematic context."
                         else:
                             ost_text += f"This track has been featured in a film soundtrack, speaking to its cinematic quality and emotional impact.\n\n"
                             ost_text += f"Filmmakers choose songs that can carry the weight of visual storytelling. This track clearly has that power."
                         text_parts.append(ost_text)
                     
-                    # ===== 추가 디테일 섹션들 =====
-                    
-                    # 아티스트 상세
+                    # ===== 아티스트 상세 =====
                     if artist:
+                        artist_style = artist_hash % 4  # <- 수정
                         artist_detail = f"\n\n🎤 Artist Deep Dive: {artist}\n\n"
-                        artist_detail += f"{artist}'s musical journey is one of constant evolution and artistic growth. From early beginnings to current success, their trajectory shows genuine artistic development.\n\n"
-                        artist_detail += f"Their sound has developed a distinctive character that's immediately recognizable. While drawing from various influences, {artist} has forged something uniquely their own.\n\n"
+                        
+                        if artist_style == 0:
+                            artist_detail += f"{artist}'s musical journey is one of constant evolution and artistic growth. From early beginnings to current success, their trajectory shows genuine artistic development.\n\n"
+                            artist_detail += f"Their sound has developed a distinctive character that's immediately recognizable. While drawing from various influences, {artist} has forged something uniquely their own.\n\n"
+                        elif artist_style == 1:  # <- 새로 추가
+                            artist_detail += f"What sets {artist} apart is their refusal to repeat themselves. Each release feels like a step forward, not a retread.\n\n"
+                            artist_detail += f"The creative risks they take don't always land, but when they do - like on this track - the results are undeniable.\n\n"
+                        elif artist_style == 2:  # <- 새로 추가
+                            artist_detail += f"{artist} emerged from a crowded scene by being unapologetically themselves. No chasing trends, no focus-grouped decisions.\n\n"
+                            artist_detail += f"That authenticity comes through in every note. You're not hearing a product - you're hearing an artist.\n\n"
+                        else:  # <- 새로 추가
+                            artist_detail += f"The thing about {artist} is consistency. Not sameness - consistency of quality and vision.\n\n"
+                            artist_detail += f"They've built a catalog that rewards deep exploration. This track is a good entry point, but there's so much more to discover.\n\n"
+                        
                         artist_detail += f"The creative process for {artist} involves deep attention to detail and willingness to experiment. Each release shows consideration for both artistic integrity and listener experience.\n\n"
                         artist_detail += f"Beyond the music, {artist} has built a genuine connection with fans through authenticity and consistent quality. This relationship is evident in the passionate response to each new release."
                         text_parts.append(artist_detail)
                     
-                    # 녹음 과정
+                    # ===== 녹음 과정 =====
+                    recording_style = (title_hash >> 4) % 4  # <- 수정
                     recording = f"\n\n🎙️ Recording Process\n\n"
-                    recording += f"The creation of '{song_title}' involved careful attention to every sonic detail. The recording process was designed to capture the emotional essence of the song.\n\n"
-                    recording += f"Multiple takes were recorded to find the perfect performances. The final versions represent the best moments of inspiration and execution.\n\n"
+                    
+                    if recording_style == 0:
+                        recording += f"The creation of '{song_title}' involved careful attention to every sonic detail. The recording process was designed to capture the emotional essence of the song.\n\n"
+                        recording += f"Multiple takes were recorded to find the perfect performances. The final versions represent the best moments of inspiration and execution.\n\n"
+                    elif recording_style == 1:  # <- 새로 추가
+                        recording += f"'{song_title}' came together in an intensive creative session. Sometimes the best work happens when you commit fully to the moment.\n\n"
+                        recording += f"The raw energy of the initial recording was carefully preserved through the production process. Over-polish would have killed what makes this special.\n\n"
+                    elif recording_style == 2:  # <- 새로 추가
+                        recording += f"This track was built layer by layer, each element added with intention. The production is dense but never cluttered.\n\n"
+                        recording += f"Studio time was spent experimenting with textures and arrangements until everything locked into place.\n\n"
+                    else:  # <- 새로 추가
+                        recording += f"The recording approach here was unconventional. Rather than following a standard process, the team let the song dictate its own needs.\n\n"
+                        recording += f"Some elements were captured live. Others were meticulously constructed. The blend is seamless.\n\n"
+                    
                     recording += f"Production decisions were made with both artistic vision and sonic quality in mind. The result is a track that sounds great on any playback system.\n\n"
                     recording += f"Post-production work refined the raw recordings into the polished final product. Mixing and mastering brought out the best qualities of each element."
                     text_parts.append(recording)
                     
-                    # ===== 가사 분석 - 가사가 있을 때만! =====
-                    # description이나 tags에서 가사 관련 정보 확인
+                    # ===== 가사 분석 =====
                     has_lyrics = False
-                    lyrics_keywords = ["lyrics", "lyric", "vocal", "singing", "words", "verse", "chorus"]
                     instrumental_keywords = ["instrumental", "no vocal", "no lyrics", "ambient", "lo-fi", "lofi", "jazz", "classical", "orchestra", "piano solo", "guitar solo"]
-                    
-                    combined_text = f"{title} {description} {' '.join(tags)}".lower()
-                    
-                    # 인스트루멘탈/가사없는 장르인지 확인
-                    is_instrumental = any(kw in combined_text for kw in instrumental_keywords)
-                    
-                    # 가사가 있는 것 같은지 확인 (보컬이 있으면)
-                    has_vocal_hint = any(kw in combined_text for kw in ["vocal", "sing", "voice", "lyrics"])
-                    
-                    # 인스트루멘탈이 아니고, 일반적인 팝/록/힙합 등이면 가사가 있다고 가정
+                    is_instrumental = any(kw in combined for kw in instrumental_keywords)
+                    has_vocal_hint = any(kw in combined for kw in ["vocal", "sing", "voice", "lyrics"])
                     vocal_genres = ["pop", "rock", "hip hop", "hip-hop", "r&b", "soul", "country", "folk", "indie", "alternative", "k-pop", "kpop"]
-                    is_vocal_genre = any(genre in combined_text for genre in vocal_genres)
-                    
+                    is_vocal_genre = any(genre in combined for genre in vocal_genres)
                     has_lyrics = (not is_instrumental) and (has_vocal_hint or is_vocal_genre)
                     
-                    # 가사 분석 - 가사가 있을 때만 추가
                     if has_lyrics:
+                        lyrics_style = (title_hash >> 8) % 4  # <- 수정
                         lyrics_deep = f"\n\n📜 Lyrical Analysis\n\n"
-                        lyrics_deep += f"The lyrics of '{song_title}' reward close attention. There's depth beneath the surface that reveals itself on repeated listens.\n\n"
-                        lyrics_deep += f"Themes explored in the lyrics touch on universal human experiences while maintaining a personal, specific quality. This balance of universal and particular is part of what makes the song resonate.\n\n"
+                        
+                        if lyrics_style == 0:
+                            lyrics_deep += f"The lyrics of '{song_title}' reward close attention. There's depth beneath the surface that reveals itself on repeated listens.\n\n"
+                            lyrics_deep += f"Themes explored in the lyrics touch on universal human experiences while maintaining a personal, specific quality.\n\n"
+                        elif lyrics_style == 1:  # <- 새로 추가
+                            lyrics_deep += f"Lyrically, this track takes a conversational approach. It feels like overhearing someone's inner monologue.\n\n"
+                            lyrics_deep += f"The words are carefully chosen but don't feel labored. Natural expression that still manages to be poetic.\n\n"
+                        elif lyrics_style == 2:  # <- 새로 추가
+                            lyrics_deep += f"The lyrics here are more impressionistic than narrative. Mood and feeling over literal meaning.\n\n"
+                            lyrics_deep += f"You're not supposed to follow a story. You're supposed to feel something. And you will.\n\n"
+                        else:  # <- 새로 추가
+                            lyrics_deep += f"There's vulnerability in these lyrics that's rare. Not performed emotion - real exposure.\n\n"
+                            lyrics_deep += f"The specificity of the imagery makes it universal. Paradox of great songwriting.\n\n"
+                        
                         lyrics_deep += f"Word choices are precise and evocative. Imagery creates vivid mental pictures that enhance the emotional impact of the music.\n\n"
-                        lyrics_deep += f"The relationship between lyrics and melody is carefully crafted. Words fall naturally on beats, phrases breathe in the right places. This integration doesn't happen by accident."
+                        lyrics_deep += f"The relationship between lyrics and melody is carefully crafted. Words fall naturally on beats, phrases breathe in the right places."
                         text_parts.append(lyrics_deep)
                     else:
-                        # 인스트루멘탈인 경우 다른 분석 추가
+                        inst_style = (title_hash >> 8) % 3  # <- 수정
                         instrumental_analysis = f"\n\n🎹 Instrumental Journey\n\n"
-                        instrumental_analysis += f"This is a purely instrumental piece, and that's its strength. Without lyrics to guide interpretation, the music speaks directly to emotion.\n\n"
-                        instrumental_analysis += f"The absence of vocals creates space. Space for instruments to breathe. Space for listeners to project their own meanings.\n\n"
+                        
+                        if inst_style == 0:
+                            instrumental_analysis += f"This is a purely instrumental piece, and that's its strength. Without lyrics to guide interpretation, the music speaks directly to emotion.\n\n"
+                            instrumental_analysis += f"The absence of vocals creates space. Space for instruments to breathe. Space for listeners to project their own meanings.\n\n"
+                        elif inst_style == 1:  # <- 새로 추가
+                            instrumental_analysis += f"No lyrics needed. The instruments tell the complete story on their own.\n\n"
+                            instrumental_analysis += f"There's a narrative arc here even without words. Tension, development, resolution - all communicated through melody and texture.\n\n"
+                        else:  # <- 새로 추가
+                            instrumental_analysis += f"The beauty of instrumental music is the freedom it gives listeners. No words directing your interpretation.\n\n"
+                            instrumental_analysis += f"What this track means to you might be completely different from what it means to me. Both interpretations are valid.\n\n"
+                        
                         instrumental_analysis += f"Each instrument carries the narrative. The melody tells a story. The harmonies add emotional color. The rhythm drives the journey forward.\n\n"
                         instrumental_analysis += f"This is music that rewards both active listening and ambient enjoyment. It works as foreground or background, adapting to your attention level."
                         text_parts.append(instrumental_analysis)
                     
-                    # 뮤직비디오 (있다면)
+                    # ===== 뮤직비디오 =====
+                    mv_style = (title_hash >> 12) % 3  # <- 수정
                     mv_text = f"\n\n🎬 Visual Companion\n\n"
-                    mv_text += f"The visual presentation of '{song_title}' adds another dimension to the musical experience. Imagery was chosen to complement and enhance the song's themes.\n\n"
-                    mv_text += f"Creative direction focused on capturing the song's emotional essence visually. The result is a cohesive audio-visual experience.\n\n"
+                    
+                    if mv_style == 0:
+                        mv_text += f"The visual presentation of '{song_title}' adds another dimension to the musical experience. Imagery was chosen to complement and enhance the song's themes.\n\n"
+                        mv_text += f"Creative direction focused on capturing the song's emotional essence visually. The result is a cohesive audio-visual experience.\n\n"
+                    elif mv_style == 1:  # <- 새로 추가
+                        mv_text += f"Visuals here aren't an afterthought. They're integral to the complete artistic statement.\n\n"
+                        mv_text += f"The imagery doesn't just illustrate the music - it expands it. New meanings emerge from the combination.\n\n"
+                    else:  # <- 새로 추가
+                        mv_text += f"Some songs need videos. Some songs are better as pure audio experiences. This one benefits from visual accompaniment.\n\n"
+                        mv_text += f"The visual style matches the sonic palette. You could watch it muted and still understand the mood.\n\n"
+                    
                     mv_text += f"Visual storytelling works alongside the music to create deeper engagement. Viewers who experience both gain additional layers of meaning and appreciation."
                     text_parts.append(mv_text)
                     
-                    # 라이브 퍼포먼스
+                    # ===== 라이브 퍼포먼스 =====
+                    live_style = (artist_hash >> 4) % 3  # <- 수정
                     live_text = f"\n\n🎸 Live Performance\n\n"
-                    live_text += f"'{song_title}' translates powerfully to the live setting. The energy of live performance adds new dimensions to the recorded version.\n\n"
-                    if artist:
-                        live_text += f"{artist}'s live shows are known for their energy and authenticity. This track has become a highlight of setlists, drawing strong audience response.\n\n"
+                    
+                    if live_style == 0:
+                        live_text += f"'{song_title}' translates powerfully to the live setting. The energy of live performance adds new dimensions to the recorded version.\n\n"
+                        if artist:
+                            live_text += f"{artist}'s live shows are known for their energy and authenticity. This track has become a highlight of setlists, drawing strong audience response.\n\n"
+                    elif live_style == 1:  # <- 새로 추가
+                        live_text += f"Live versions of this track tend to stretch out. Room for improvisation, extended instrumental sections.\n\n"
+                        if artist:
+                            live_text += f"{artist} clearly enjoys performing this one. The energy translates even through recordings of shows.\n\n"
+                    else:  # <- 새로 추가
+                        live_text += f"Some studio tracks fall apart live. This one gains power. The rawness suits it.\n\n"
+                        if artist:
+                            live_text += f"If you get a chance to see {artist} perform, this will likely be a setlist highlight.\n\n"
+                    
                     live_text += f"The song's structure lends itself well to live interpretation. There's room for spontaneity and variation while maintaining the core identity.\n\n"
                     live_text += f"Fan recordings of live performances show the track's impact in real-time. The connection between performer and audience during these moments is palpable."
                     text_parts.append(live_text)
                     
-                    # 팬 반응
+                    # ===== 팬 반응 =====
+                    fan_style = (title_hash >> 16) % 3  # <- 수정
                     fan_response = f"\n\n💬 Fan Response\n\n"
-                    fan_response += f"The reception to '{song_title}' has been overwhelmingly positive. Fans have embraced the track and made it their own in various ways.\n\n"
-                    fan_response += f"Social media engagement shows how deeply the song connects. Personal stories of what the music means to individual listeners reveal its impact.\n\n"
+                    
+                    if fan_style == 0:
+                        fan_response += f"The reception to '{song_title}' has been overwhelmingly positive. Fans have embraced the track and made it their own in various ways.\n\n"
+                        fan_response += f"Social media engagement shows how deeply the song connects. Personal stories of what the music means to individual listeners reveal its impact.\n\n"
+                    elif fan_style == 1:  # <- 새로 추가
+                        fan_response += f"The fan community around this track is passionate and growing. Comments sections are filled with genuine appreciation.\n\n"
+                        fan_response += f"People share stories of where they were when they first heard it. What it helped them through. Music as companion.\n\n"
+                    else:  # <- 새로 추가
+                        fan_response += f"This isn't a track with casual fans. People who love it really love it.\n\n"
+                        fan_response += f"The devotion is earned. When music connects this deeply, loyalty follows naturally.\n\n"
+                    
                     fan_response += f"Cover versions, remixes, and reinterpretations by fans demonstrate the song's influence. It's become source material for creative expression.\n\n"
                     fan_response += f"The community that has formed around this music speaks to its power to bring people together around shared appreciation."
                     text_parts.append(fan_response)
                     
-                    # 곡 분석
+                    # ===== 곡 분석 =====
+                    analysis_style = (title_hash >> 20) % 3  # <- 수정
                     song_text = f"\n\n🎼 Track Analysis\n\n"
-                    song_text += f"'{song_title}' demonstrates masterful composition and production. The structure is perfectly crafted, building tension and releasing it at the right moments.\n\n"
-                    song_text += f"The production is impeccable. Every element sits perfectly in the mix - nothing fights for space, everything has its place.\n\n"
+                    
+                    if analysis_style == 0:
+                        song_text += f"'{song_title}' demonstrates masterful composition and production. The structure is perfectly crafted, building tension and releasing it at the right moments.\n\n"
+                        song_text += f"The production is impeccable. Every element sits perfectly in the mix - nothing fights for space, everything has its place.\n\n"
+                    elif analysis_style == 1:  # <- 새로 추가
+                        song_text += f"From a technical standpoint, this is impressive work. But technical skill alone doesn't explain why it connects emotionally.\n\n"
+                        song_text += f"The magic is in the choices. What to include, what to leave out. Restraint is as important as execution.\n\n"
+                    else:  # <- 새로 추가
+                        song_text += f"The structure here defies expectations in subtle ways. Standard enough to feel familiar, surprising enough to stay interesting.\n\n"
+                        song_text += f"Production serves the song rather than showing off. That's harder than it sounds.\n\n"
+                    
                     song_text += f"Melodically, it's instantly memorable without being repetitive. The hook catches you immediately, but verses provide variation.\n\n"
                     song_text += f"The arrangement evolves beautifully, keeping listeners engaged throughout."
                     text_parts.append(song_text)
 
-                    # ===== 부기영화 스타일: 사운드 바이 사운드 분석 =====
+                                        # ===== 부기영화 스타일: 사운드 바이 사운드 분석 =====
+                    sound_breakdown_style = (title_hash >> 24) % 4  # <- 수정: 4가지 스타일
                     sound_breakdown = f"\n\n🔬 Sound-by-Sound Breakdown\n\n"
-                    sound_breakdown += f"Let's dissect what you're actually hearing:\n\n"
-                    sound_breakdown += f"**0:00-0:30 (Intro):**\n"
-                    sound_breakdown += f"Notice what comes in first. Is it a single instrument? A texture? This isn't random - it's the producer saying 'start here.' The intro establishes the sonic world you're entering.\n\n"
-                    sound_breakdown += f"**The Verse:**\n"
-                    sound_breakdown += f"Stripped back compared to the chorus. But listen to the subtle elements - the breathing room, the space between notes. This restraint makes the hook hit harder.\n\n"
+                    
+                    if sound_breakdown_style == 0:
+                        sound_breakdown += f"Let's dissect what you're actually hearing:\n\n"
+                        sound_breakdown += f"**0:00-0:30 (Intro):**\n"
+                        sound_breakdown += f"Notice what comes in first. Is it a single instrument? A texture? This isn't random - it's the producer saying 'start here.' The intro establishes the sonic world you're entering.\n\n"
+                        sound_breakdown += f"**The Verse:**\n"
+                        sound_breakdown += f"Stripped back compared to the chorus. But listen to the subtle elements - the breathing room, the space between notes. This restraint makes the hook hit harder.\n\n"
+                    elif sound_breakdown_style == 1:  # <- 새로 추가
+                        sound_breakdown += f"Breaking this down element by element:\n\n"
+                        sound_breakdown += f"**The Foundation:**\n"
+                        sound_breakdown += f"Before anything else, what's holding this up? Bass and drums create the floor everything else stands on. In '{song_title}', that foundation is solid.\n\n"
+                        sound_breakdown += f"**The Midrange Battle:**\n"
+                        sound_breakdown += f"This is where most songs get muddy. Too many elements fighting for the same space. Here, everything has room to breathe.\n\n"
+                    elif sound_breakdown_style == 2:  # <- 새로 추가
+                        sound_breakdown += f"A producer's ear view:\n\n"
+                        sound_breakdown += f"**First 10 Seconds:**\n"
+                        sound_breakdown += f"You know immediately if a track has 'it'. Something about the initial sonic impression. '{song_title}' passes this test.\n\n"
+                        sound_breakdown += f"**The Build:**\n"
+                        sound_breakdown += f"How do we get from intro to chorus? The transitions matter as much as the destinations. Listen to what's added (and subtracted) along the way.\n\n"
+                    else:  # <- 새로 추가
+                        sound_breakdown += f"Listening with intention:\n\n"
+                        sound_breakdown += f"**Surface Listen:**\n"
+                        sound_breakdown += f"The hook, the beat, the obvious stuff. This is what catches you on first play.\n\n"
+                        sound_breakdown += f"**Deep Listen:**\n"
+                        sound_breakdown += f"The counter-melodies. The automation. The ghost notes. The stuff that makes you say 'I never noticed that before.'\n\n"
+                    
                     sound_breakdown += f"**Pre-Chorus Build:**\n"
                     sound_breakdown += f"Something changes here. A filter opens. Layers add. The tension ratchets. You're being primed for release. Classic pop architecture, but executed with precision.\n\n"
                     sound_breakdown += f"**The Drop/Chorus:**\n"
@@ -1888,12 +2192,34 @@ Hard to recommend to anyone but the most curious. There are better uses of your 
                     text_parts.append(sound_breakdown)
                     
                     # ===== 부기영화 스타일: 프로덕션 해부 =====
+                    prod_anatomy_style = (artist_hash >> 8) % 4  # <- 수정: 4가지 스타일
                     production_anatomy = f"\n\n🛠️ Production Anatomy\n\n"
-                    production_anatomy += f"Let's get technical about what makes this sound this way:\n\n"
-                    production_anatomy += f"**Frequency Spectrum:**\n"
-                    production_anatomy += f"Low end - punchy or subby? Muddy or clean? The bass decisions define the entire track's energy. This one knows exactly what it's doing down there.\n\n"
-                    production_anatomy += f"**Midrange:**\n"
-                    production_anatomy += f"Where vocals live. Where most instruments fight for space. Good production carves out room for everything. Great production makes it seem effortless.\n\n"
+                    
+                    if prod_anatomy_style == 0:
+                        production_anatomy += f"Let's get technical about what makes this sound this way:\n\n"
+                        production_anatomy += f"**Frequency Spectrum:**\n"
+                        production_anatomy += f"Low end - punchy or subby? Muddy or clean? The bass decisions define the entire track's energy. This one knows exactly what it's doing down there.\n\n"
+                        production_anatomy += f"**Midrange:**\n"
+                        production_anatomy += f"Where vocals live. Where most instruments fight for space. Good production carves out room for everything. Great production makes it seem effortless.\n\n"
+                    elif prod_anatomy_style == 1:  # <- 새로 추가
+                        production_anatomy += f"The nerd's perspective on this production:\n\n"
+                        production_anatomy += f"**The Low End:**\n"
+                        production_anatomy += f"Sub bass and kick relationship is key. They're either friends or enemies. Here, they cooperate beautifully.\n\n"
+                        production_anatomy += f"**The Air:**\n"
+                        production_anatomy += f"That sparkle up top that makes things feel 'expensive'. Some tracks have it, some don't. This one does.\n\n"
+                    elif prod_anatomy_style == 2:  # <- 새로 추가
+                        production_anatomy += f"Production breakdown for the curious:\n\n"
+                        production_anatomy += f"**Compression Choices:**\n"
+                        production_anatomy += f"How much dynamic range is preserved? Modern productions tend to crush. This finds a better balance.\n\n"
+                        production_anatomy += f"**Reverb and Space:**\n"
+                        production_anatomy += f"Where do these sounds exist? A room? A hall? A void? The spatial choices create atmosphere.\n\n"
+                    else:  # <- 새로 추가
+                        production_anatomy += f"Under the hood of '{song_title}':\n\n"
+                        production_anatomy += f"**The Glue:**\n"
+                        production_anatomy += f"What makes all these elements feel like one thing? Bus compression, saturation, careful EQ. The invisible work.\n\n"
+                        production_anatomy += f"**The Character:**\n"
+                        production_anatomy += f"Analog warmth or digital precision? Both have their place. This production knows what it wants to be.\n\n"
+                    
                     production_anatomy += f"**High End:**\n"
                     production_anatomy += f"Sparkle and air. The difference between a track that sounds expensive and one that sounds cheap often lives in the top frequencies.\n\n"
                     production_anatomy += f"**Stereo Field:**\n"
@@ -1903,25 +2229,71 @@ Hard to recommend to anyone but the most curious. There are better uses of your 
                     text_parts.append(production_anatomy)
                     
                     # ===== 부기영화 스타일: 아티스트 의도 해석 =====
+                    intent_style = (title_hash + artist_hash) % 4  # <- 수정: 4가지 스타일
                     artist_intent = f"\n\n🎯 Artist's Intent (아티스트 의도 해석)\n\n"
-                    if artist:
-                        artist_intent += f"What is {artist} really trying to communicate?\n\n"
-                    else:
-                        artist_intent += f"What is the artist really trying to communicate?\n\n"
-                    artist_intent += f"**Surface Level:** Catchy melody, relatable hook. But that's just the entry point.\n\n"
-                    artist_intent += f"**The Subtext:** Listen to the lyric choices. The imagery. The metaphors. There's a story being told that goes beyond the literal words.\n\n"
+                    
+                    if intent_style == 0:
+                        if artist:
+                            artist_intent += f"What is {artist} really trying to communicate?\n\n"
+                        else:
+                            artist_intent += f"What is the artist really trying to communicate?\n\n"
+                        artist_intent += f"**Surface Level:** Catchy melody, relatable hook. But that's just the entry point.\n\n"
+                        artist_intent += f"**The Subtext:** Listen to the lyric choices. The imagery. The metaphors. There's a story being told that goes beyond the literal words.\n\n"
+                    elif intent_style == 1:  # <- 새로 추가
+                        artist_intent += f"Reading between the lines:\n\n"
+                        artist_intent += f"**What's Said:** The literal content. Words and melodies at face value.\n\n"
+                        artist_intent += f"**What's Meant:** The emotion underneath. The real communication happening.\n\n"
+                        artist_intent += f"**What's Felt:** What it does to you, regardless of intent. Art escapes its creator.\n\n"
+                    elif intent_style == 2:  # <- 새로 추가
+                        artist_intent += f"Decoding the message:\n\n"
+                        artist_intent += f"**The Obvious Take:**\n"
+                        artist_intent += f"First impression interpretation. Usually partially right, rarely complete.\n\n"
+                        artist_intent += f"**The Deeper Read:**\n"
+                        artist_intent += f"What reveals itself on repeat listens. The layers under the surface.\n\n"
+                    else:  # <- 새로 추가
+                        if artist:
+                            artist_intent += f"{artist}'s artistic statement here:\n\n"
+                        else:
+                            artist_intent += f"The artistic statement here:\n\n"
+                        artist_intent += f"**Creative Choices:**\n"
+                        artist_intent += f"Why this tempo? Why this key? Why these sounds? Nothing is arbitrary in serious music.\n\n"
+                        artist_intent += f"**Emotional Target:**\n"
+                        artist_intent += f"What feeling is the artist trying to evoke? And do they succeed?\n\n"
+                    
                     artist_intent += f"**Production as Message:** Why these sounds? Why this tempo? The sonic choices aren't just aesthetic - they're communicating something the words alone can't.\n\n"
                     artist_intent += f"**Career Context:** Where does this fit in their discography? What came before? What might come after? Artists evolve, and each release is a statement in an ongoing conversation.\n\n"
                     artist_intent += f"**The Unspoken:** Sometimes what's NOT in a song matters. Absences. Silences. Restraint. The choice not to do something is still a choice."
                     text_parts.append(artist_intent)
                     
-                    # ===== 부기영화 스타일: 뮤직비디오 분석 (있다면) =====
+                    # ===== 부기영화 스타일: 뮤직비디오 분석 =====
+                    mv_analysis_style = (title_hash >> 28) % 4  # <- 수정: 4가지 스타일
                     mv_analysis = f"\n\n🎬 Visual Analysis (영상 분석)\n\n"
-                    mv_analysis += f"If this track has a music video, here's how to read it:\n\n"
-                    mv_analysis += f"**Opening Image:**\n"
-                    mv_analysis += f"The first frame is a thesis statement. Before any action, what does the visual establish?\n\n"
-                    mv_analysis += f"**Color Story:**\n"
-                    mv_analysis += f"Music videos often use color more boldly than film. What's the dominant palette? When does it shift? Color = emotion.\n\n"
+                    
+                    if mv_analysis_style == 0:
+                        mv_analysis += f"If this track has a music video, here's how to read it:\n\n"
+                        mv_analysis += f"**Opening Image:**\n"
+                        mv_analysis += f"The first frame is a thesis statement. Before any action, what does the visual establish?\n\n"
+                        mv_analysis += f"**Color Story:**\n"
+                        mv_analysis += f"Music videos often use color more boldly than film. What's the dominant palette? When does it shift? Color = emotion.\n\n"
+                    elif mv_analysis_style == 1:  # <- 새로 추가
+                        mv_analysis += f"Reading the visual language:\n\n"
+                        mv_analysis += f"**Visual Concept:**\n"
+                        mv_analysis += f"Is there a unifying idea? Performance-based? Narrative? Abstract? The approach tells you how to watch.\n\n"
+                        mv_analysis += f"**Image System:**\n"
+                        mv_analysis += f"Recurring symbols, motifs, visual rhymes. Directors plant these for attentive viewers.\n\n"
+                    elif mv_analysis_style == 2:  # <- 새로 추가
+                        mv_analysis += f"Decoding the visuals:\n\n"
+                        mv_analysis += f"**The Director's Hand:**\n"
+                        mv_analysis += f"Whose vision is this? Does it complement or compete with the music?\n\n"
+                        mv_analysis += f"**Budget on Screen:**\n"
+                        mv_analysis += f"High budget doesn't mean good. Low budget can be creative. What matters is intention.\n\n"
+                    else:  # <- 새로 추가
+                        mv_analysis += f"Visual storytelling breakdown:\n\n"
+                        mv_analysis += f"**World Building:**\n"
+                        mv_analysis += f"What environment does the video create? How does that environment relate to the song's mood?\n\n"
+                        mv_analysis += f"**Performance Capture:**\n"
+                        mv_analysis += f"When the artist appears, how are they presented? Vulnerable? Powerful? Mysterious?\n\n"
+                    
                     mv_analysis += f"**Performance vs Narrative:**\n"
                     mv_analysis += f"Are we watching the artist perform or watching a story unfold? Many videos blend both. The transitions between these modes carry meaning.\n\n"
                     mv_analysis += f"**Sync Points:**\n"
@@ -1930,54 +2302,115 @@ Hard to recommend to anyone but the most curious. There are better uses of your 
                     mv_analysis += f"Like great films, great music videos end on resonant images. What's the last thing you see, and what does it add to the song's meaning?"
                     text_parts.append(mv_analysis)
                     
-                    # 사운드
+                    # ===== 사운드 & 프로덕션 =====
+                    sound_style2 = (artist_hash >> 12) % 3  # <- 수정
                     sound_text = "\n\n🎚 Sound & Production\n\n"
-                    sound_text += f"The sonic quality is exceptional. Whether on studio monitors, headphones, or earbuds, it sounds fantastic.\n\n"
-                    sound_text += f"The mix is clean and dynamic, with each element in its own space. Nothing steps on anything else, yet everything works in harmony.\n\n"
+                    
+                    if sound_style2 == 0:
+                        sound_text += f"The sonic quality is exceptional. Whether on studio monitors, headphones, or earbuds, it sounds fantastic.\n\n"
+                        sound_text += f"The mix is clean and dynamic, with each element in its own space.\n\n"
+                    elif sound_style2 == 1:  # <- 새로 추가
+                        sound_text += f"Production here is confident. Knows what it wants to be and commits fully.\n\n"
+                        sound_text += f"The sonic palette is cohesive. Everything belongs together.\n\n"
+                    else:  # <- 새로 추가
+                        sound_text += f"This translates well across different playback systems. A sign of careful mixing.\n\n"
+                        sound_text += f"Neither over-compressed nor too dynamic. Hits the sweet spot for modern listening habits.\n\n"
+                    
                     sound_text += f"Creative production choices add depth without cluttering. For the best experience, use quality headphones at moderate volume."
                     text_parts.append(sound_text)
                     
-                    # 보컬
-                    vocal_text = "\n\n🎤 Vocal Performance\n\n"
-                    vocal_text += f"The vocal performance is exceptional. Real emotion is conveyed through every phrase, every note choice.\n\n"
-                    vocal_text += f"Technical skill is evident but never at the expense of feeling. The voice serves the song rather than dominating.\n\n"
-                    vocal_text += f"Dynamic range is used effectively - quiet intimate moments contrast beautifully with powerful crescendos.\n\n"
-                    vocal_text += f"There's authenticity in the delivery that can't be faked. You believe what you're hearing."
-                    text_parts.append(vocal_text)
+                    # ===== 보컬 =====
+                    if has_lyrics:
+                        vocal_style = (artist_hash >> 16) % 3  # <- 수정
+                        vocal_text = "\n\n🎤 Vocal Performance\n\n"
+                        
+                        if vocal_style == 0:
+                            vocal_text += f"The vocal performance is exceptional. Real emotion is conveyed through every phrase, every note choice.\n\n"
+                            vocal_text += f"Technical skill is evident but never at the expense of feeling. The voice serves the song rather than dominating.\n\n"
+                        elif vocal_style == 1:  # <- 새로 추가
+                            vocal_text += f"Vocals here are understated but effective. Not showing off - serving the song.\n\n"
+                            vocal_text += f"The delivery feels natural. Conversational rather than performative. That's harder than it sounds.\n\n"
+                        else:  # <- 새로 추가
+                            vocal_text += f"Power and control in equal measure. Knows when to push, knows when to pull back.\n\n"
+                            vocal_text += f"The phrasing is distinctive. You'd recognize this voice anywhere.\n\n"
+                        
+                        vocal_text += f"Dynamic range is used effectively - quiet intimate moments contrast beautifully with powerful crescendos.\n\n"
+                        vocal_text += f"There's authenticity in the delivery that can't be faked. You believe what you're hearing."
+                        text_parts.append(vocal_text)
                     
-                    # 악기
+                    # ===== 악기 =====
+                    inst_style2 = (title_hash >> 32) % 3 if title_hash > 0 else 0  # <- 수정
                     instrument_text = "\n\n🎹 Instrumentation\n\n"
-                    instrument_text += f"The instrumental arrangement demonstrates sophisticated musical thinking. Each element is chosen with purpose.\n\n"
-                    instrument_text += f"The interplay between instruments creates a rich sonic tapestry. Nothing feels extraneous.\n\n"
+                    
+                    if inst_style2 == 0:
+                        instrument_text += f"The instrumental arrangement demonstrates sophisticated musical thinking. Each element is chosen with purpose.\n\n"
+                        instrument_text += f"The interplay between instruments creates a rich sonic tapestry. Nothing feels extraneous.\n\n"
+                    elif inst_style2 == 1:  # <- 새로 추가
+                        instrument_text += f"Less is more here. The arrangement is economical but complete.\n\n"
+                        instrument_text += f"Every instrument has a reason to be there. No filler, no padding.\n\n"
+                    else:  # <- 새로 추가
+                        instrument_text += f"Dense instrumentation that somehow never feels cluttered. That's arrangement skill.\n\n"
+                        instrument_text += f"Layers reveal themselves over time. First listen gets you 60%. Tenth listen gets you the rest.\n\n"
+                    
                     instrument_text += f"Particular attention has been paid to texture. The sonic palette evolves throughout the track.\n\n"
                     instrument_text += f"Whether you focus on individual elements or the whole picture, the arrangement rewards attention."
                     text_parts.append(instrument_text)
                     
-                    # 믹싱
+                    # ===== 믹싱 =====
+                    mix_style = (artist_hash >> 20) % 3  # <- 수정
                     mixing_text = "\n\n🎛️ Mixing & Mastering\n\n"
-                    mixing_text += f"The mix is pristine. Every element has its place in the stereo field and frequency spectrum.\n\n"
-                    mixing_text += f"Balance between elements is perfect - vocals sit naturally against instrumentation without fighting for space.\n\n"
+                    
+                    if mix_style == 0:
+                        mixing_text += f"The mix is pristine. Every element has its place in the stereo field and frequency spectrum.\n\n"
+                        mixing_text += f"Balance between elements is perfect - vocals sit naturally against instrumentation.\n\n"
+                    elif mix_style == 1:  # <- 새로 추가
+                        mixing_text += f"Mixing here prioritizes clarity. You can isolate any element mentally and follow it.\n\n"
+                        mixing_text += f"The low end is tight. The highs are smooth. The mids aren't fighting. Fundamentals executed well.\n\n"
+                    else:  # <- 새로 추가
+                        mixing_text += f"This mix has vibe. Not just technically correct - it has character.\n\n"
+                        mixing_text += f"Someone made artistic decisions here, not just technical ones. The difference matters.\n\n"
+                    
                     mixing_text += f"The mastering provides punch and presence without sacrificing dynamic range. This sounds great at any volume.\n\n"
                     mixing_text += f"Professional polish is evident throughout, but it never feels overly processed. There's warmth here."
                     text_parts.append(mixing_text)
                     
-                    # 무드
+                    # ===== 무드 =====
+                    mood_style = (title_hash >> 36) % 3 if title_hash > 0 else 0  # <- 수정
                     mood_text = "\n\n🌙 Mood & Atmosphere\n\n"
-                    mood_text += f"'{song_title}' creates a distinctive atmosphere that envelops you from the first moment.\n\n"
-                    mood_text += f"The mood is consistent throughout while still offering variation. It's like entering a space with its own emotional climate.\n\n"
+                    
+                    if mood_style == 0:
+                        mood_text += f"'{song_title}' creates a distinctive atmosphere that envelops you from the first moment.\n\n"
+                        mood_text += f"The mood is consistent throughout while still offering variation. It's like entering a space with its own emotional climate.\n\n"
+                    elif mood_style == 1:  # <- 새로 추가
+                        mood_text += f"The vibe here is specific. Not trying to be everything to everyone.\n\n"
+                        mood_text += f"You're either in the mood for this or you're not. When you are, nothing else will do.\n\n"
+                    else:  # <- 새로 추가
+                        mood_text += f"Atmospheric but not ambient. There's substance beneath the mood.\n\n"
+                        mood_text += f"The emotional register is clear but not simplistic. Complexity without confusion.\n\n"
+                    
                     mood_text += f"There's something transportive about the overall vibe - it takes you somewhere else.\n\n"
                     mood_text += f"This atmospheric quality is what makes certain songs perfect for specific moments."
                     text_parts.append(mood_text)
                     
-                    # 리듬
+                    # ===== 리듬 =====
+                    rhythm_style = (artist_hash >> 24) % 3  # <- 수정
                     rhythm_text = "\n\n🥁 Rhythm & Groove\n\n"
-                    rhythm_text += f"The rhythmic foundation is rock solid. It provides the backbone that everything else builds upon.\n\n"
-                    rhythm_text += f"There's an undeniable groove that makes physical response almost involuntary. Your body wants to move.\n\n"
+                    
+                    if rhythm_style == 0:
+                        rhythm_text += f"The rhythmic foundation is rock solid. It provides the backbone that everything else builds upon.\n\n"
+                        rhythm_text += f"There's an undeniable groove that makes physical response almost involuntary. Your body wants to move.\n\n"
+                    elif rhythm_style == 1:  # <- 새로 추가
+                        rhythm_text += f"The groove here is subtle but persistent. Gets into your body before you notice.\n\n"
+                        rhythm_text += f"Head nodding is inevitable. Just give in to it.\n\n"
+                    else:  # <- 새로 추가
+                        rhythm_text += f"Rhythmically adventurous. Plays with expectations. Keeps you slightly off-balance.\n\n"
+                        rhythm_text += f"The push and pull between elements creates momentum. Forward motion is built into the DNA.\n\n"
+                    
                     rhythm_text += f"Subtle variations in rhythmic patterns keep things interesting without disrupting the flow.\n\n"
                     rhythm_text += f"The interplay between rhythm section elements creates something greater than the sum of its parts."
                     text_parts.append(rhythm_text)
                     
-                    # 통계
+                    # ===== 통계 =====
                     if view_count > 0 or like_count > 0:
                         stats_text = "\n\n📊 Popularity\n\n"
                         if view_count >= 1000000:
@@ -1988,36 +2421,72 @@ Hard to recommend to anyone but the most curious. There are better uses of your 
                             stats_text += f"With {like_count/1000:.0f}K likes, the approval is strong."
                         text_parts.append(stats_text)
                     
+                    # ===== 태그 =====
                     if tags:
-                        tag_text = f"\n\n🏷 Genre: {', '.join(tags[:6])}\n\n"
-                        tag_text += f"The genre blend is effective. Various influences are woven together seamlessly.\n\n"
+                        tag_style = title_hash % 2  # <- 수정
+                        if tag_style == 0:
+                            tag_text = f"\n\n🏷 Genre: {', '.join(tags[:6])}\n\n"
+                            tag_text += f"The genre blend is effective. Various influences are woven together seamlessly.\n\n"
+                        else:  # <- 새로 추가
+                            tag_text = f"\n\n🏷 Tags: {', '.join(tags[:6])}\n\n"
+                            tag_text += f"Genre labels only tell part of the story. This transcends easy categorization.\n\n"
                         tag_text += f"If you're a fan of these styles, this will feel both familiar and fresh."
                         text_parts.append(tag_text)
                     
-                    # 청취
+                    # ===== 청취 =====
+                    listen_style = artist_hash % 3  # <- 수정
                     listen_text = "\n\n🎧 Listening Experience\n\n"
-                    listen_text += f"This works beautifully in many contexts - focused listening, background music, or active engagement.\n\n"
-                    listen_text += f"Great for: morning commutes, workouts, creative work, evening wind-down, road trips.\n\n"
+                    
+                    if listen_style == 0:
+                        listen_text += f"This works beautifully in many contexts - focused listening, background music, or active engagement.\n\n"
+                        listen_text += f"Great for: morning commutes, workouts, creative work, evening wind-down, road trips.\n\n"
+                    elif listen_style == 1:  # <- 새로 추가
+                        listen_text += f"Best experienced: late night, headphones on, distractions eliminated.\n\n"
+                        listen_text += f"But also works for: long drives, focused work, decompression after hard days.\n\n"
+                    else:  # <- 새로 추가
+                        listen_text += f"Versatile enough for playlists. Distinctive enough to stand alone.\n\n"
+                        listen_text += f"Works in social settings. Works in solitude. Adapts to context.\n\n"
+                    
                     listen_text += f"No matter my mood or activity, it seems to fit and enhance the moment."
                     text_parts.append(listen_text)
                     
-                    # 감정 여정
+                    # ===== 감정 여정 =====
+                    journey_style = (title_hash + i) % 3  # <- 수정
                     journey_text = "\n\n🎢 Emotional Journey\n\n"
-                    journey_text += f"'{song_title}' takes listeners on a genuine emotional journey over its runtime.\n\n"
-                    journey_text += f"The song doesn't stay in one emotional place - it develops, shifts, builds, and resolves satisfyingly.\n\n"
+                    
+                    if journey_style == 0:
+                        journey_text += f"'{song_title}' takes listeners on a genuine emotional journey over its runtime.\n\n"
+                        journey_text += f"The song doesn't stay in one emotional place - it develops, shifts, builds, and resolves satisfyingly.\n\n"
+                    elif journey_style == 1:  # <- 새로 추가
+                        journey_text += f"There's an arc here. Beginning, middle, end. Emotional narrative.\n\n"
+                        journey_text += f"You end up somewhere different from where you started. That's the point.\n\n"
+                    else:  # <- 새로 추가
+                        journey_text += f"The emotional register shifts subtly throughout. Same mood, different intensities.\n\n"
+                        journey_text += f"It's a journey of depth rather than distance. Going deeper rather than farther.\n\n"
+                    
                     journey_text += f"There are moments of tension and release, anticipation and payoff. This arc-like structure is what makes some songs feel like complete experiences.\n\n"
                     journey_text += f"By the end, you've been somewhere emotionally. That journey is what makes music meaningful."
                     text_parts.append(journey_text)
                     
-                    # 리플레이
+                    # ===== 리플레이 =====
+                    replay_style = artist_hash % 3  # <- 수정
                     replay_text = "\n\n🔁 Replay Value\n\n"
-                    replay_text += f"This is a track with exceptional replay value. It doesn't wear out its welcome no matter how many times you return.\n\n"
-                    replay_text += f"Each listen reveals something new - a detail you hadn't noticed, a production choice that suddenly clicks.\n\n"
+                    
+                    if replay_style == 0:
+                        replay_text += f"This is a track with exceptional replay value. It doesn't wear out its welcome no matter how many times you return.\n\n"
+                        replay_text += f"Each listen reveals something new - a detail you hadn't noticed, a production choice that suddenly clicks.\n\n"
+                    elif replay_style == 1:  # <- 새로 추가
+                        replay_text += f"I've played this too many times to count. Still not tired of it. That's rare.\n\n"
+                        replay_text += f"Replay value is the real test. Anyone can make a song that's good once. Making one that's good forever is different.\n\n"
+                    else:  # <- 새로 추가
+                        replay_text += f"First listen: good. Fifth listen: better. Twentieth listen: still finding new things.\n\n"
+                        replay_text += f"Some songs are growers. This one grew on me fast and kept growing.\n\n"
+                    
                     replay_text += f"Some songs feel finished after a few plays. This one keeps giving.\n\n"
                     replay_text += f"I've lost count of how many times I've listened and I'm still not tired of it."
                     text_parts.append(replay_text)
                     
-                    # 리뷰
+                    # ===== 리뷰 =====
                     try:
                         reviews = get_mixed_reviews(song_title, artist, False, 2)
                         if reviews:
@@ -2033,115 +2502,94 @@ Hard to recommend to anyone but the most curious. There are better uses of your 
                     except:
                         pass
                     
-                    # 플레이리스트
+                    # ===== 플레이리스트 =====
+                    playlist_style = title_hash % 3  # <- 수정
                     playlist_text = "\n\n📋 Playlist Ideas\n\n"
-                    playlist_text += f"'{song_title}' fits many playlist contexts:\n\n"
-                    playlist_text += f"• Morning motivation\n• Workout sessions\n• Creative work\n• Evening wind-down\n• Road trip soundtrack\n\n"
+                    
+                    if playlist_style == 0:
+                        playlist_text += f"'{song_title}' fits many playlist contexts:\n\n"
+                        playlist_text += f"• Morning motivation\n• Workout sessions\n• Creative work\n• Evening wind-down\n• Road trip soundtrack\n\n"
+                    elif playlist_style == 1:  # <- 새로 추가
+                        playlist_text += f"Where this track belongs:\n\n"
+                        playlist_text += f"• Late night vibes\n• Focus/study playlists\n• Chill weekends\n• Rainy day mood\n• Discovery rotation\n\n"
+                    else:  # <- 새로 추가
+                        playlist_text += f"Playlist placement ideas:\n\n"
+                        playlist_text += f"• Energy boost\n• Commute companions\n• Cooking/hosting\n• Pre-game hype\n• Wind-down rituals\n\n"
+                    
                     playlist_text += f"The versatility makes it a playlist essential."
                     text_parts.append(playlist_text)
                     
-                    # 유사
+                    # ===== 유사 =====
                     if artist:
+                        similar_style = artist_hash % 2  # <- 수정
                         similar_text = f"\n\n🔀 If You Like This\n\n"
-                        similar_text += f"Explore more of {artist}'s catalog - there's plenty of quality waiting.\n\n"
-                        similar_text += f"Use this as a jumping-off point to discover related artists."
+                        
+                        if similar_style == 0:
+                            similar_text += f"Explore more of {artist}'s catalog - there's plenty of quality waiting.\n\n"
+                            similar_text += f"Use this as a jumping-off point to discover related artists."
+                        else:  # <- 새로 추가
+                            similar_text += f"{artist} has more where this came from. Start digging.\n\n"
+                            similar_text += f"The algorithm will show you 'similar artists.' Some will hit. Trust your ears."
                         text_parts.append(similar_text)
 
-                    # ===== 최종 평가 (솔직한 리뷰) =====
-                    # 음악은 평점 데이터가 없으므로 랜덤하게 다양한 리뷰 생성
+                    # ===== 최종 평가 =====
                     import random
                     review_score = random.uniform(5.5, 9.5)
                     
                     if review_score >= 8.5:
-                        # 강력 추천
-                        verdict = f"""
-
-## 🎯 Final Verdict: Outstanding ⭐⭐⭐⭐⭐
-
-'{song_title}' by {artist if artist else 'this artist'} is genuinely exceptional. This is the kind of track that reminds you why you love music.
-
-**What Makes It Special:**
-- Production is polished and purposeful
-- Melody sticks with you long after listening
-- Emotional delivery feels authentic
-- High replay value
-
-**Minor Notes:**
-- Some may prefer a different mix
-- The bridge could be slightly stronger
-
-Essential listening. Add to your playlist immediately.
-
-**Rating: {review_score:.1f}/10**
-"""
+                        verdict_style = title_hash % 3  # <- 수정
+                        verdict = f"\n\n## 🎯 Final Verdict: Outstanding ⭐⭐⭐⭐⭐\n\n"
+                        
+                        if verdict_style == 0:
+                            verdict += f"'{song_title}' by {artist if artist else 'this artist'} is genuinely exceptional. This is the kind of track that reminds you why you love music.\n\n"
+                        elif verdict_style == 1:  # <- 새로 추가
+                            verdict += f"This is the real thing. No caveats, no qualifications. Just great music.\n\n"
+                        else:  # <- 새로 추가
+                            verdict += f"Rare air. The kind of track you'll still be listening to years from now.\n\n"
+                        
+                        verdict += f"**What Makes It Special:**\n- Production is polished and purposeful\n- Melody sticks with you long after listening\n- Emotional delivery feels authentic\n- High replay value\n\n"
+                        verdict += f"**Minor Notes:**\n- Some may prefer a different mix\n- The bridge could be slightly stronger\n\n"
+                        verdict += f"Essential listening. Add to your playlist immediately.\n\n**Rating: {review_score:.1f}/10**"
                     elif review_score >= 7.0:
-                        # 추천
-                        verdict = f"""
-
-## 🎯 Final Verdict: Recommended ⭐⭐⭐⭐
-
-'{song_title}' is a solid track that delivers on its promises. Not groundbreaking, but genuinely enjoyable.
-
-**Strengths:**
-- Catchy hook that works
-- Competent production
-- Good energy throughout
-- Worth multiple listens
-
-**Room for Improvement:**
-- Lyrics could be more distinctive
-- Structure is somewhat predictable
-- Doesn't push boundaries
-
-If you enjoy {artist if artist else 'this style'}, you'll likely appreciate this. Good addition to any playlist.
-
-**Rating: {review_score:.1f}/10**
-"""
+                        verdict_style = title_hash % 3  # <- 수정
+                        verdict = f"\n\n## 🎯 Final Verdict: Recommended ⭐⭐⭐⭐\n\n"
+                        
+                        if verdict_style == 0:
+                            verdict += f"'{song_title}' is a solid track that delivers on its promises. Not groundbreaking, but genuinely enjoyable.\n\n"
+                        elif verdict_style == 1:  # <- 새로 추가
+                            verdict += f"Does what it sets out to do and does it well. That's enough.\n\n"
+                        else:  # <- 새로 추가
+                            verdict += f"Good music. Maybe not life-changing, but definitely worth your time.\n\n"
+                        
+                        verdict += f"**Strengths:**\n- Catchy hook that works\n- Competent production\n- Good energy throughout\n- Worth multiple listens\n\n"
+                        verdict += f"**Room for Improvement:**\n- Lyrics could be more distinctive\n- Structure is somewhat predictable\n- Doesn't push boundaries\n\n"
+                        verdict += f"If you enjoy {artist if artist else 'this style'}, you'll likely appreciate this. Good addition to any playlist.\n\n**Rating: {review_score:.1f}/10**"
                     elif review_score >= 5.5:
-                        # 보통
-                        verdict = f"""
-
-## 🎯 Final Verdict: Decent but Forgettable ⭐⭐⭐
-
-'{song_title}' is... fine. It's not bad, but it doesn't leave a lasting impression either.
-
-**What Works:**
-- Technically competent
-- Some enjoyable moments
-- Inoffensive listen
-
-**What Doesn't:**
-- Lacks a memorable hook
-- Generic production choices
-- Doesn't stand out from similar tracks
-- Limited replay motivation
-
-For background listening or completists. Others might want to explore more distinctive options.
-
-**Rating: {review_score:.1f}/10**
-"""
+                        verdict_style = title_hash % 3  # <- 수정
+                        verdict = f"\n\n## 🎯 Final Verdict: Decent but Forgettable ⭐⭐⭐\n\n"
+                        
+                        if verdict_style == 0:
+                            verdict += f"'{song_title}' is... fine. It's not bad, but it doesn't leave a lasting impression either.\n\n"
+                        elif verdict_style == 1:  # <- 새로 추가
+                            verdict += f"Competent but unmemorable. You'll enjoy it, then forget it.\n\n"
+                        else:  # <- 새로 추가
+                            verdict += f"Middle of the road. Neither offensive nor exciting.\n\n"
+                        
+                        verdict += f"**What Works:**\n- Technically competent\n- Some enjoyable moments\n- Inoffensive listen\n\n"
+                        verdict += f"**What Doesn't:**\n- Lacks a memorable hook\n- Generic production choices\n- Doesn't stand out from similar tracks\n- Limited replay motivation\n\n"
+                        verdict += f"For background listening or completists. Others might want to explore more distinctive options.\n\n**Rating: {review_score:.1f}/10**"
                     else:
-                        # 비추천
-                        verdict = f"""
-
-## 🎯 Final Verdict: Skip This One ⭐⭐
-
-'{song_title}' unfortunately doesn't deliver. There might be an audience for this, but it's hard to recommend broadly.
-
-**Limited Appeal:**
-- Some effort is visible
-- Might work for specific tastes
-
-**Issues:**
-- Production feels dated or misguided
-- Hook doesn't land
-- Awkward moments throughout
-- Better alternatives exist in this genre
-
-Unless you're a dedicated fan, your time is better spent elsewhere.
-
-**Rating: {review_score:.1f}/10**
-"""
+                        verdict_style = title_hash % 2  # <- 수정
+                        verdict = f"\n\n## 🎯 Final Verdict: Skip This One ⭐⭐\n\n"
+                        
+                        if verdict_style == 0:
+                            verdict += f"'{song_title}' unfortunately doesn't deliver. There might be an audience for this, but it's hard to recommend broadly.\n\n"
+                        else:  # <- 새로 추가
+                            verdict += f"Not for me, and probably not for you either. Life's too short.\n\n"
+                        
+                        verdict += f"**Limited Appeal:**\n- Some effort is visible\n- Might work for specific tastes\n\n"
+                        verdict += f"**Issues:**\n- Production feels dated or misguided\n- Hook doesn't land\n- Awkward moments throughout\n- Better alternatives exist in this genre\n\n"
+                        verdict += f"Unless you're a dedicated fan, your time is better spent elsewhere.\n\n**Rating: {review_score:.1f}/10**"
                     
                     text_parts.append(verdict)
                     
@@ -2159,7 +2607,7 @@ Unless you're a dedicated fan, your time is better spent elsewhere.
                         "url": details.get("url", "") or track.get("url", ""),
                         "title": f"{artist} - {song_title}" if artist else song_title,
                         "text": full_text,
-                        "description": f"🎵 {artist} - {song_title}" if artist else f"🎵 {song_title}",
+                        "description": description[:500] if description else f"🎵 {artist} - {song_title}",  # <- 수정: 실제 description 사용
                         "images": [thumbnail] if thumbnail else [],
                         "og_image": thumbnail or "",
                         "domain": "youtube.com",
@@ -2167,7 +2615,7 @@ Unless you're a dedicated fan, your time is better spent elsewhere.
                         "artist": artist,
                         "song_title": song_title,
                         "ost_info": ost_info,
-                        "category": "classic" if is_classic_artist(artist) else "trending",  # ← 추가!
+                        "category": "classic" if is_classic_artist(artist) else "trending",
                     }
                     article_data["goods_keywords"] = generate_search_keywords(article_data, topic)
                     articles.append(article_data)
@@ -2179,6 +2627,8 @@ Unless you're a dedicated fan, your time is better spent elsewhere.
                     
         except Exception as e:
             logger.warning(f"YouTube failed: {e}")
+            import traceback
+            traceback.print_exc()
 
     # ===== 3. K-Beauty =====
     if "k-beauty" in topic_key or "beauty" in topic_key or "skincare" in topic_key:
