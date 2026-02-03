@@ -319,40 +319,49 @@ def get_story_template(topic: str, override: dict = None) -> dict:
 
 
 def build_act_prompt(act_desc: str, act_focus: str, name: str, visual: str, style: str) -> str:
-    """영화 장면 프롬프트 - 제품 언급 없음, 순수 시네마"""
+    """영화 스타일 + 제품 자연스럽게 보이게"""
     
-    # act_desc가 이미 영화 스타일이면 그대로 사용
-    if any(term in act_desc.upper() for term in ["SHOT", "CLOSE-UP", "WIDE", "TRACKING", "POV", "HANDHELD", "DOLLY", "CRANE"]):
-        # 이미 영화 용어 포함 = daily_topic.py에서 온 것
+    # 제품명이 있으면 자연스럽게 포함
+    product_context = ""
+    if name and name.strip():
+        product_context = f"The person is naturally using {name} as part of the scene - visible but not the focus."
+    
+    # 영화 용어가 이미 있는지 확인
+    has_cinema_terms = any(term in act_desc.upper() for term in [
+        "SHOT", "CLOSE-UP", "WIDE", "TRACKING", "POV", "HANDHELD", 
+        "DOLLY", "CRANE", "STEADICAM", "AERIAL"
+    ])
+    
+    if has_cinema_terms:
         prompt = f"""{act_desc}
 
-Cinematic quality, shot on ARRI Alexa with anamorphic lens.
-{style}
-Natural lighting, shallow depth of field.
-Color graded like Wong Kar-wai or A24 film.
-Film grain, 24fps cinematic motion.
-No text, no logos, no product placement.
-Pure cinema, emotionally authentic moment."""
+{product_context}
+
+Cinematic quality:
+- {style}
+- Shot on ARRI Alexa, anamorphic lens
+- Natural lighting, shallow depth of field
+- A24 indie film color grading
+- 24fps, subtle film grain
+
+The product should be VISIBLE and IN USE, but filmed beautifully like a movie scene, not an advertisement.
+Real moment, documentary intimacy."""
     else:
-        # 기존 템플릿에서 온 것 = 영화 스타일로 변환
-        prompt = f"""Cinematic scene, indie film aesthetic:
+        prompt = f"""Cinematic scene:
 
 {act_desc}
 
+{product_context}
+
 CINEMATOGRAPHY:
 - {style}
-- Handheld or Steadicam, intimate framing
-- Natural available light, golden hour preferred
-- Shallow depth of field, bokeh background
+- Handheld intimate framing
+- Natural available light
+- Shallow depth of field
 
-FILM REFERENCE:
-- Wong Kar-wai slow motion romance
-- A24 raw authenticity  
-- Bong Joon-ho social realism
-
-MOOD: Real human moment, documentary intimacy, no performance.
-4K film quality, subtle grain, 24fps motion blur.
-Absolutely NO product shots, NO advertising aesthetic."""
+Show the product being used naturally - it should be clearly visible but the scene feels like a movie, not a commercial.
+A24 raw authenticity, Wong Kar-wai beauty.
+4K, film grain, 24fps."""
     
     return prompt[:600]
 
@@ -413,21 +422,23 @@ class BaseVideoClient:
     def get_acts(self, product: dict) -> list:
         topic = product.get("blog_topic", "default") if product else "default"
         
-        # story_override 확인 (동적 생성된 영화 스타일 스토리)
+        # story_override 확인
         story_override = product.get("story_override") if product else None
         if story_override:
             story = story_override
-            log(f"[{self.name}] Using cinema-style story")
+            log(f"[{self.name}] Using story_override")
         else:
             story = get_story_template(topic)
         
-        # 제품명은 프롬프트에 넣지 않음!
-        style = story.get("style", "cinematic indie film")
+        # 제품명과 스타일
+        prod_name = product.get("product_name", "") if product else ""
+        visual = product.get("visual", "") if product else ""
+        style = story.get("style", "cinematic")
         
         return [
-            ("Act 1", story.get("act1", ""), "setup", "", "", style),
-            ("Act 2", story.get("act2", ""), "action", "", "", style),
-            ("Act 3", story.get("act3", ""), "payoff", "", "", style),
+            ("Act 1", story.get("act1", "Scene 1"), "setup", prod_name, visual, style),
+            ("Act 2", story.get("act2", "Scene 2"), "action", prod_name, visual, style),
+            ("Act 3", story.get("act3", "Scene 3"), "payoff", prod_name, visual, style),
         ]
 
 
@@ -956,7 +967,9 @@ class VideoGenerator:
         if stab:
             self.credits["stability"] = stab
 
-        # 서비스 초기화
+        # 서비스 초기화 - 순서 중요!
+        # Luma는 맨 마지막에 추가 (백업용)
+        
         if Config.KLINGAI_ACCESS_KEY and Config.KLINGAI_SECRET_KEY:
             self.services["kling"] = KlingClient()
             log("[INIT] Kling ✓")
@@ -981,11 +994,41 @@ class VideoGenerator:
             self.services["huggingface"] = HuggingFaceClient()
             log("[INIT] HuggingFace ✓")
         
+        # Luma는 마지막 백업으로만!
         if Config.LUMA_API_KEY and (luma is None or luma > 50):
             self.services["luma"] = LumaClient()
-            log("[INIT] Luma ✓")
+            log("[INIT] Luma ✓ (backup only)")
             
         log(f"[INIT] {len(self.services)} services ready")
+
+    def _get_order(self) -> list:
+        """Luma 제외하고 로테이션, Luma는 맨 마지막"""
+        from datetime import datetime
+        
+        day = datetime.now().timetuple().tm_yday
+        
+        # 메인 서비스들 (Luma 제외!)
+        main = ["kling", "runway", "fal", "pollo", "replicate"]
+        
+        # 날짜별 로테이션
+        rotation = day % len(main)
+        rotated = main[rotation:] + main[:rotation]
+        
+        # 가용한 서비스만
+        order = [s for s in rotated if s in self.services]
+        
+        # HuggingFace 추가
+        if "huggingface" in self.services:
+            order.append("huggingface")
+        
+        # Luma는 맨 마지막 백업!
+        if "luma" in self.services:
+            order.append("luma")
+        
+        log(f"[ROTATION] Day {day}: {' → '.join(order)}")
+        log(f"[NOTE] Luma is LAST resort only")
+        
+        return order
 
     def _get_order(self) -> list:
         """크레딧 기반 + 날짜 로테이션"""
