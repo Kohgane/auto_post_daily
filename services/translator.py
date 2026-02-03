@@ -109,7 +109,7 @@ def get_available_translators() -> list:
 
 
 def _try_deepl(text: str) -> str:
-    """DeepL 번역"""
+    """DeepL 번역 - 헤더 인증 방식"""
     api_key = os.getenv("DEEPL_API_KEY", "").strip()
     if not api_key:
         logger.debug("DeepL: No API key")
@@ -122,15 +122,18 @@ def _try_deepl(text: str) -> str:
         else:
             url = "https://api.deepl.com/v2/translate"
         
-        resp = requests.post(
-            url,
-            data={
-                "auth_key": api_key,
-                "text": text[:5000],
-                "target_lang": "KO",
-            },
-            timeout=30
-        )
+        # 헤더 인증 방식으로 변경!
+        headers = {
+            "Authorization": f"DeepL-Auth-Key {api_key}",
+            "Content-Type": "application/json",
+        }
+        
+        payload = {
+            "text": [text[:5000]],
+            "target_lang": "KO",
+        }
+        
+        resp = requests.post(url, headers=headers, json=payload, timeout=30)
         
         logger.info(f"DeepL: Response status={resp.status_code}")
         
@@ -146,39 +149,42 @@ def _try_deepl(text: str) -> str:
     
     return ""
 
-
 def _try_papago(text: str) -> str:
-    """Papago 번역 (네이버)"""
+    """Papago 번역 (네이버 클라우드 플랫폼)"""
     client_id = os.getenv("PAPAGO_CLIENT_ID", "").strip()
     client_secret = os.getenv("PAPAGO_CLIENT_SECRET", "").strip()
     
-    if not client_id:
-        logger.debug("Papago: No client_id")
-        return ""
-    if not client_secret:
-        logger.debug("Papago: No client_secret")
+    if not client_id or not client_secret:
+        logger.debug("Papago: No credentials")
         return ""
     
     try:
-        url = "https://openapi.naver.com/v1/papago/n2mt"
+        # 새 API 엔드포인트 (2024년 이후)
+        url = "https://naveropenapi.apigw.ntruss.com/nmt/v1/translation"
+        
         headers = {
-            "X-Naver-Client-Id": client_id,
-            "X-Naver-Client-Secret": client_secret,
-            "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8"
+            "X-NCP-APIGW-API-KEY-ID": client_id,
+            "X-NCP-APIGW-API-KEY": client_secret,
+            "Content-Type": "application/json",
         }
-        data = {
+        
+        payload = {
             "source": "en",
             "target": "ko",
             "text": text[:5000]
         }
         
-        resp = requests.post(url, headers=headers, data=data, timeout=30)
+        resp = requests.post(url, headers=headers, json=payload, timeout=30)
         
         logger.info(f"Papago: Response status={resp.status_code}")
         
         if resp.status_code == 200:
             result = resp.json()
             translated = result.get("message", {}).get("result", {}).get("translatedText", "")
+            if translated:
+                return translated
+            # 새 API 응답 형식
+            translated = result.get("translatedText", "")
             return translated
         else:
             logger.warning(f"Papago failed: {resp.status_code} - {resp.text[:100]}")
