@@ -198,8 +198,17 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
     username = os.getenv("WP_USERNAME", "").strip()
     app_password = os.getenv("WP_APP_PASSWORD", "").strip()
     
+    logger.info(f"WordPress: site_url='{site_url}'")
+    logger.info(f"WordPress: username='{username}'")
+    logger.info(f"WordPress: app_password length={len(app_password)}, has_spaces={' ' in app_password}")
+    
     if not all([site_url, username, app_password]):
-        return False, "Missing credentials", None
+        missing = []
+        if not site_url: missing.append("WP_SITE_URL")
+        if not username: missing.append("WP_USERNAME")
+        if not app_password: missing.append("WP_APP_PASSWORD")
+        logger.warning(f"WordPress: Missing {missing}")
+        return False, f"Missing: {missing}", None
     
     try:
         featured_media_id = None
@@ -223,9 +232,12 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
             headers={"Content-Type": "application/json"},
             timeout=60
         )
-        if resp.status_code in (200, 201):
-            return True, "Success", resp.json().get("link")
-        return False, f"HTTP {resp.status_code}", None
+        
+        if resp.status_code not in (200, 201):
+            logger.error(f"WordPress: HTTP {resp.status_code}")
+            logger.error(f"WordPress: Response = {resp.text[:500]}")
+            return False, f"HTTP {resp.status_code}", None
+            
     except Exception as e:
         return False, str(e), None
 
