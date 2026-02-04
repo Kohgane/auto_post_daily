@@ -979,75 +979,89 @@ class VideoGenerator:
         if stab:
             self.credits["stability"] = stab
 
-        # 서비스 초기화 - 순서 중요!
-        # Luma는 맨 마지막에 추가 (백업용)
+        # 서비스 초기화 - 각각 로그!
+        log("[INIT] Checking services...")
         
         if Config.KLINGAI_ACCESS_KEY and Config.KLINGAI_SECRET_KEY:
             self.services["kling"] = KlingClient()
-            log("[INIT] Kling ✓")
+            log("[INIT] ✓ Kling")
+        else:
+            log("[INIT] ✗ Kling (no keys)")
             
         if Config.RUNWAY_API_KEY:
             self.services["runway"] = RunwayClient()
-            log("[INIT] Runway ✓")
+            log("[INIT] ✓ Runway")
+        else:
+            log("[INIT] ✗ Runway (no key)")
         
         if Config.FAL_KEY:
             self.services["fal"] = FalClient()
-            log("[INIT] Fal ✓")
+            log("[INIT] ✓ Fal")
+        else:
+            log("[INIT] ✗ Fal (no key)")
             
         if Config.POLLO_API_KEY:
             self.services["pollo"] = PolloClient()
-            log("[INIT] Pollo ✓")
+            log("[INIT] ✓ Pollo")
+        else:
+            log("[INIT] ✗ Pollo (no key)")
             
         if Config.REPLICATE_API_TOKEN:
             self.services["replicate"] = ReplicateClient()
-            log("[INIT] Replicate ✓")
+            log("[INIT] ✓ Replicate")
+        else:
+            log("[INIT] ✗ Replicate (no token)")
         
         if Config.HUGGINGFACE_API_TOKEN:
             self.services["huggingface"] = HuggingFaceClient()
-            log("[INIT] HuggingFace ✓")
+            log("[INIT] ✓ HuggingFace")
+        else:
+            log("[INIT] ✗ HuggingFace (no token)")
         
-        # Luma는 마지막 백업으로만!
-        if Config.LUMA_API_KEY and (luma is None or luma > 50):
+        # Luma 맨 마지막
+        if Config.LUMA_API_KEY:
             self.services["luma"] = LumaClient()
-            log("[INIT] Luma ✓ (backup only)")
+            log("[INIT] ✓ Luma (backup)")
+        else:
+            log("[INIT] ✗ Luma (no key)")
             
-        log(f"[INIT] {len(self.services)} services ready")
-
+        log(f"[INIT] Total: {len(self.services)} services")
+        log(f"[INIT] Available: {list(self.services.keys())}")
+        
     def _get_order(self) -> list:
-        """모든 서비스 균등하게 시도"""
+        """Luma 사용 최소화"""
         from datetime import datetime
+        import random
     
         day = datetime.now().timetuple().tm_yday
+        hour = datetime.now().hour
     
-        # 메인 서비스들
+        # 시드를 날짜+시간으로
+        random.seed(day * 100 + hour)
+    
+        # 가용한 메인 서비스들
         main = []
+        for s in ["kling", "runway", "fal", "pollo", "replicate"]:
+            if s in self.services:
+                main.append(s)
     
-        # 있는 서비스만 추가
-        if "kling" in self.services:
-            main.append("kling")
-        if "runway" in self.services:
-            main.append("runway")
-        if "fal" in self.services:
-            main.append("fal")
-        if "pollo" in self.services:
-            main.append("pollo")
-        if "replicate" in self.services:
-            main.append("replicate")
+        # 셔플
+        random.shuffle(main)
     
-        # 날짜별 로테이션
-        if main:
-            rotation = day % len(main)
-            main = main[rotation:] + main[:rotation]
-    
-        # HuggingFace, Luma는 백업
+        # HuggingFace 추가
         order = main.copy()
         if "huggingface" in self.services:
             order.append("huggingface")
-        if "luma" in self.services:
-            order.append("luma")
     
-        log(f"[ROTATION] Day {day}: {' → '.join(order)}")
-        log(f"[SERVICES] Available: {list(self.services.keys())}")
+        # Luma는 20% 확률로만 리스트에 포함!
+        if "luma" in self.services:
+            if random.random() < 0.2:  # 20%만
+                order.append("luma")
+                log("[ROTATION] Luma included (20% chance)")
+            else:
+                log("[ROTATION] Luma excluded this run")
+    
+        log(f"[ROTATION] Order: {' → '.join(order)}")
     
         return order
 
