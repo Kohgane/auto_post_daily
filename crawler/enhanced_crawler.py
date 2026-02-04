@@ -1175,7 +1175,7 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
     topic_key = topic.lower().replace(" ", "-")
     _crawl_stats = {"source": "none", "requested": 0, "received": 0, "count": 0}
     
-        # ===== 1. 영화 주제 - TMDB =====
+    # ===== 1. 영화 주제 - TMDB =====
     if "movie" in topic_key or "film" in topic_key:
         logger.info(f"[{topic}] Trying TMDB...")
         
@@ -1813,6 +1813,22 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                         url=movie.get("url", "")
                     )
                     
+                    # ===== 영화 goods_keywords 다양화 =====  # <- 새로 추가
+                    movie_goods_list = [  # <- 새로 추가
+                        (f"{title} 블루레이", f"{title} blu-ray"),
+                        (f"{title} DVD", f"{title} DVD"),
+                        (f"{title} 포스터", f"{title} poster"),
+                        (f"{title} OST", f"{title} soundtrack"),
+                        (f"{title} 피규어", f"{title} figure"),
+                        (f"{title} 아트북", f"{title} art book"),
+                        (f"{director} 감독 컬렉션", f"{director} director collection") if director else ("홈시어터", "home theater"),
+                        ("영화 포스터 액자", "movie poster frame"),
+                        ("팝콘 메이커", "popcorn maker"),
+                        ("홈시어터 프로젝터", "home theater projector"),
+                    ]
+                    goods_idx = (i + abs(hash(title))) % len(movie_goods_list)  # <- 새로 추가
+                    selected_goods = movie_goods_list[goods_idx]  # <- 새로 추가
+                    
                     article_data = {
                         "url": movie.get("url", "") or f"https://www.themoviedb.org/movie/{movie.get('id', '')}",
                         "title": f"{title} ({year})" if year else title,
@@ -1828,6 +1844,7 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                         "cast": cast,
                         "vote_average": vote_average,
                         "category": "classic" if int(year) < 2000 else "trending" if vote_average >= 7.5 else "standard",
+                        "goods_keywords": selected_goods,  # <- 수정
                     }
                     article_data["goods_keywords"] = generate_search_keywords(article_data, topic)
                     articles.append(article_data)
@@ -1846,7 +1863,7 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
             import traceback
             traceback.print_exc()
 
-        # ===== 2. 음악 주제 - YouTube =====
+    # ===== 2. 음악 주제 - YouTube =====
     if "music" in topic_key or "song" in topic_key:
         logger.info(f"[{topic}] Trying YouTube...")
         
@@ -2154,7 +2171,7 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                     song_text += f"The arrangement evolves beautifully, keeping listeners engaged throughout."
                     text_parts.append(song_text)
 
-                                        # ===== 부기영화 스타일: 사운드 바이 사운드 분석 =====
+                    # ===== 부기영화 스타일: 사운드 바이 사운드 분석 =====
                     sound_breakdown_style = (title_hash >> 24) % 4  # <- 수정: 4가지 스타일
                     sound_breakdown = f"\n\n🔬 Sound-by-Sound Breakdown\n\n"
                     
@@ -2603,6 +2620,23 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                         url=track.get("url", "")
                     )
                     
+                    # ===== 음악 goods_keywords 다양화 =====  # <- 새로 추가
+                    music_goods_list = [  # <- 새로 추가
+                        (f"{artist} LP 앨범", f"{artist} vinyl record"),
+                        (f"{artist} CD 앨범", f"{artist} CD album"),
+                        (f"{artist} 포스터", f"{artist} poster"),
+                        (f"{artist} 티셔츠", f"{artist} t-shirt"),
+                        (f"{artist} 굿즈", f"{artist} merchandise"),
+                        (f"{artist} 콘서트 DVD", f"{artist} concert DVD"),
+                        (f"{song_title} 악보", f"{song_title} sheet music"),
+                        ("LP 턴테이블", "vinyl record player"),
+                        ("블루투스 스피커", "Bluetooth speaker"),
+                        ("노이즈 캔슬링 헤드폰", "noise canceling headphones"),
+                        ("음악 포스터 액자", "music poster frame"),
+                    ]
+                    goods_idx = (i + abs(hash(song_title))) % len(music_goods_list)  # <- 새로 추가
+                    selected_goods = music_goods_list[goods_idx]  # <- 새로 추가
+                    
                     article_data = {
                         "url": details.get("url", "") or track.get("url", ""),
                         "title": f"{artist} - {song_title}" if artist else song_title,
@@ -2616,6 +2650,7 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                         "song_title": song_title,
                         "ost_info": ost_info,
                         "category": "classic" if is_classic_artist(artist) else "trending",
+                        "goods_keywords": selected_goods,  # <- 수정
                     }
                     article_data["goods_keywords"] = generate_search_keywords(article_data, topic)
                     articles.append(article_data)
