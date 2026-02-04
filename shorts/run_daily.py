@@ -1097,6 +1097,11 @@ class VideoGenerator:
     
         return False, "None"
 
+    # 이거 추가!
+    def get_credits(self) -> dict:
+        """크레딧 정보 반환"""
+        return self.credits
+
 def main():
     log(f"{'=' * 40}\n[SHORTS] v4.5 {datetime.now().isoformat()}\n{'=' * 40}")
     Config.OUTPUT_DIR.mkdir(exist_ok=True)
