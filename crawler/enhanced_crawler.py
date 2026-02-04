@@ -152,12 +152,12 @@ def get_artist_context(artist: str, song_title: str) -> str:
     
     return ""
 
-# 크롤링 설정 (성공률 높이기 위해 조건 완화)
-MIN_TEXT_LENGTH = 100  # 기존 200 → 100으로 낮춤
-MIN_TITLE_LENGTH = 10  # 기존 20 → 10으로 낮춤
-MAX_ARTICLES_PER_FEED = 20  # 피드당 최대 기사 수
-RETRY_COUNT = 3  # 실패 시 재시도 횟수
-REQUEST_TIMEOUT = 15  # 요청 타임아웃 (초)
+# 크롤링 설정 (성공률 높이기 위해 조건 완화 + 수량 증가)
+MIN_TEXT_LENGTH = 50  # 기존 100 → 50으로 더 낮춤
+MIN_TITLE_LENGTH = 5  # 기존 10 → 5로 더 낮춤
+MAX_ARTICLES_PER_FEED = 30  # 기존 20 → 30으로 증가
+RETRY_COUNT = 5  # 기존 3 → 5로 증가
+REQUEST_TIMEOUT = 20  # 기존 15 → 20으로 증가
 
 logger = logging.getLogger(__name__)
 
@@ -1183,7 +1183,7 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
             from config.my_movies import get_random_movies, get_movie_details
             from crawler.used_content_tracker import filter_unused_content, mark_content_used
             
-            request_count = 50
+            request_count = 125
             _crawl_stats["requested"] = request_count
             _crawl_stats["source"] = "tmdb"
             
@@ -1874,7 +1874,7 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
             total = get_track_count()
             logger.info(f"[{topic}] Total tracks: {total}")
             
-            request_count = 50
+            request_count = 125
             _crawl_stats["requested"] = request_count
             
             tracks = get_random_tracks(request_count)
@@ -2672,7 +2672,7 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
         try:
             if API_CLIENTS_AVAILABLE:
                 client = KBeautyClient()
-                products = client.search_products("korean skincare", limit=10)
+                products = client.search_products("korean skincare", limit=25)
                 
                 if products:
                     articles = []
@@ -2893,7 +2893,7 @@ Brightening and softening, rice water and rice bran are staples in Korean beauty
         try:
             if API_CLIENTS_AVAILABLE:
                 client = TechClient()
-                products = client.get_product_hunt_trending(limit=15)
+                products = client.get_product_hunt_trending(limit=40)
                 
                 if products:
                     articles = []
@@ -3137,7 +3137,7 @@ If you use multiple ecosystems:
         try:
             if API_CLIENTS_AVAILABLE:
                 client = BlockchainClient()
-                trending = client.get_trending_coins(limit=10)
+                trending = client.get_trending_coins(limit=25)
                 market = client.get_market_data()
                 
                 if trending:
@@ -3400,7 +3400,7 @@ DeFi recreates traditional financial services on blockchain:
         logger.info(f"[{topic}] Trying Book APIs...")
         
         _crawl_stats["source"] = "googlebooks"
-        _crawl_stats["requested"] = 50
+        _crawl_stats["requested"] = 125
         
         try:
             if API_CLIENTS_AVAILABLE:
@@ -3417,15 +3417,19 @@ DeFi recreates traditional financial services on blockchain:
                     "self improvement motivation",
                     "history biography memoir",
                     "literary fiction award winner",
+                    "psychology self help",  # 추가
+                    "business leadership",  # 추가
+                    "cooking food recipes",  # 추가
+                    "travel adventure",  # 추가
                 ]
                 
                 import random
                 random.shuffle(queries)  # 매번 다른 순서로
                 
-                for query in queries[:5]:
+                for query in queries[:8]:
                     try:
                         logger.info(f"[{topic}] Trying query: '{query}'")
-                        books = client.search_books(query, limit=15)
+                        books = client.search_books(query, limit=25)
                         if books:
                             logger.info(f"[{topic}] Query '{query}': got {len(books)} books")
                             all_books.extend(books)
@@ -3435,7 +3439,7 @@ DeFi recreates traditional financial services on blockchain:
                         logger.warning(f"[{topic}] Query '{query}' failed: {e}")
                         continue
                     
-                    if len(all_books) >= 50:
+                    if len(all_books) >= 125:
                         break
                 
                 _crawl_stats["received"] = len(all_books)
@@ -3872,7 +3876,7 @@ Books are meant to be discussed. Sharing reactions and interpretations reveals d
         try:
             if API_CLIENTS_AVAILABLE:
                 client = GamingClient()
-                games = client.get_trending_games(limit=15)
+                games = client.get_trending_games(limit=40)
                 
                 if games:
                     articles = []
@@ -4137,7 +4141,7 @@ Gaming is best enjoyed as part of a balanced life:
         try:
             if API_CLIENTS_AVAILABLE:
                 client = FoodClient()
-                recipes = client.search_recipes("popular recipes", limit=15)
+                recipes = client.search_recipes("popular recipes", limit=40)
                 
                 if recipes:
                     articles = []
@@ -4409,7 +4413,7 @@ Recipes are guidelines, not laws. Once you understand principles, adapt:
         try:
             if API_CLIENTS_AVAILABLE:
                 client = FitnessClient()
-                exercises = client.get_exercises(limit=15)
+                exercises = client.get_exercises(limit=40)
                 
                 if exercises:
                     articles = []
@@ -4660,7 +4664,7 @@ Common barriers and solutions:
         try:
             if API_CLIENTS_AVAILABLE:
                 client = TravelClient()
-                destinations = client.search_destinations("travel guide", limit=15)
+                destinations = client.search_destinations("travel guide", limit=40)
                 
                 if destinations:
                     articles = []
@@ -4943,8 +4947,8 @@ Food is a window into culture. Strategic eating transforms meals from sustenance
             if API_CLIENTS_AVAILABLE:
                 client = HealthClient()
                 
-                pubmed_articles = client.search_pubmed("health wellness nutrition", limit=3)
-                rss_articles = client.get_health_rss(limit=10)
+                pubmed_articles = client.search_pubmed("health wellness nutrition", limit=8)
+                rss_articles = client.get_health_rss(limit=25)
                 
                 if rss_articles or pubmed_articles:
                     articles = []
@@ -5227,8 +5231,8 @@ Research consistently shows social relationships affect health:
             if API_CLIENTS_AVAILABLE:
                 client = PetsClient()
                 
-                breeds = client.get_pet_breeds("dog", limit=5)
-                care_articles = client.get_pet_care_rss(limit=10)
+                breeds = client.get_pet_breeds("dog", limit=15)
+                care_articles = client.get_pet_care_rss(limit=25)
                 
                 if care_articles or breeds:
                     articles = []
@@ -5496,7 +5500,7 @@ Adding a pet to your life is a long-term commitment. Consider carefully:
                 
                 market = client.get_market_overview()
                 crypto = client.get_crypto_prices()
-                news = client.get_finance_news_rss(limit=10)
+                news = client.get_finance_news_rss(limit=25)
                 
                 if news:
                     articles = []
@@ -5773,7 +5777,7 @@ The only "free lunch" in investing:
         try:
             if API_CLIENTS_AVAILABLE:
                 client = FashionClient()
-                trends = client.get_fashion_trends(limit=15)
+                trends = client.get_fashion_trends(limit=40)
                 
                 if trends:
                     articles = []
@@ -6021,7 +6025,7 @@ Most people blend multiple archetypes. Your style can evolve.
         try:
             if API_CLIENTS_AVAILABLE:
                 client = ParentingClient()
-                parenting_articles = client.get_parenting_articles(limit=15)
+                parenting_articles = client.get_parenting_articles(limit=40)
                 
                 if parenting_articles:
                     articles = []
@@ -6317,7 +6321,7 @@ You can't pour from an empty cup:
         try:
             if API_CLIENTS_AVAILABLE:
                 client = CoffeeClient()
-                coffee_articles = client.get_coffee_articles(limit=15)
+                coffee_articles = client.get_coffee_articles(limit=40)
                 
                 if coffee_articles:
                     articles = []
@@ -6570,7 +6574,7 @@ Popular K-Cafe drinks:
         try:
             if API_CLIENTS_AVAILABLE:
                 client = WorldNewsClient()
-                news = client.get_world_news(limit=15)
+                news = client.get_world_news(limit=40)
                 
                 if news:
                     articles = []
@@ -6792,7 +6796,7 @@ def _enrich_with_behind_stories(articles: list, topic: str) -> list:
     multilingual_articles = []
     if MULTILINGUAL_AVAILABLE:
         try:
-            multilingual_articles = fetch_multilingual_articles(topic, max_per_lang=5)
+            multilingual_articles = fetch_multilingual_articles(topic, max_per_lang=15)
             logger.info(f"[{topic}] Got {len(multilingual_articles)} multilingual articles")
         except Exception as e:
             logger.warning(f"Multilingual fetch failed: {e}")
@@ -6812,7 +6816,7 @@ def _enrich_with_behind_stories(articles: list, topic: str) -> list:
             "https://www.wired.com/feed/rss",
         ]
     
-    request_count = 60
+    request_count = 150
     _crawl_stats["requested"] = request_count
     
     # 다국어 기사 먼저, 그 다음 영어 기사
@@ -6820,7 +6824,7 @@ def _enrich_with_behind_stories(articles: list, topic: str) -> list:
     
     for feed_url in feeds:
         try:
-            articles = fetch_rss_articles(feed_url, max_articles=15)
+            articles = fetch_rss_articles(feed_url, max_articles=40)
             for art in articles:
                 art["source_lang"] = "en"
             all_articles.extend(articles)
