@@ -319,17 +319,29 @@ def get_story_template(topic: str, override: dict = None) -> dict:
 
 
 def build_act_prompt(act_desc: str, act_focus: str, name: str, visual: str, style: str) -> str:
-    """영화 스타일 + 제품 자연스럽게 보이게"""
+    """영화 스타일 + 제품 + 오디오 시각화"""
     
-    # 제품명이 있으면 자연스럽게 포함
+    # 오디오 제품인지 확인
+    audio_keywords = ["sound", "speaker", "audio", "bass", "subwoofer", "headphone", "earbuds"]
+    is_audio_product = any(kw in name.lower() for kw in audio_keywords) if name else False
+    
+    # 제품 컨텍스트
     product_context = ""
     if name and name.strip():
-        product_context = f"The person is naturally using {name} as part of the scene - visible but not the focus."
+        if is_audio_product:
+            product_context = f"""The {name} is visible and IN USE.
+AUDIO VISUALIZATION: Sound should be FELT and subtly SEEN - 
+gentle ripples in the air like heat shimmer, 
+slight movement of nearby objects from bass,
+person physically responding to audio quality.
+NOT cartoon sound waves - subtle, cinematic, realistic."""
+        else:
+            product_context = f"The {name} is naturally visible and being used in the scene."
     
-    # 영화 용어가 이미 있는지 확인
+    # 영화 용어 확인
     has_cinema_terms = any(term in act_desc.upper() for term in [
         "SHOT", "CLOSE-UP", "WIDE", "TRACKING", "POV", "HANDHELD", 
-        "DOLLY", "CRANE", "STEADICAM", "AERIAL"
+        "DOLLY", "CRANE", "STEADICAM", "AUDIO VISUAL", "BASS"
     ])
     
     if has_cinema_terms:
@@ -341,11 +353,11 @@ Cinematic quality:
 - {style}
 - Shot on ARRI Alexa, anamorphic lens
 - Natural lighting, shallow depth of field
-- A24 indie film color grading
+- Denis Villeneuve / Roger Deakins cinematography
 - 24fps, subtle film grain
 
-The product should be VISIBLE and IN USE, but filmed beautifully like a movie scene, not an advertisement.
-Real moment, documentary intimacy."""
+Beautifully filmed, movie quality, NOT an advertisement.
+If audio product: show sound through subtle environmental reactions."""
     else:
         prompt = f"""Cinematic scene:
 
@@ -355,15 +367,15 @@ Real moment, documentary intimacy."""
 
 CINEMATOGRAPHY:
 - {style}
-- Handheld intimate framing
+- Intimate handheld framing
 - Natural available light
 - Shallow depth of field
 
-Show the product being used naturally - it should be clearly visible but the scene feels like a movie, not a commercial.
-A24 raw authenticity, Wong Kar-wai beauty.
+A24 authenticity, Wong Kar-wai beauty.
+Product visible, moment authentic.
 4K, film grain, 24fps."""
     
-    return prompt[:600]
+    return prompt[:700]
 
 
 def concat_clips(clips: list, out: str, svc: str) -> bool:
@@ -1002,61 +1014,40 @@ class VideoGenerator:
         log(f"[INIT] {len(self.services)} services ready")
 
     def _get_order(self) -> list:
-        """Luma 제외하고 로테이션, Luma는 맨 마지막"""
+        """모든 서비스 균등하게 시도"""
         from datetime import datetime
-        
+    
         day = datetime.now().timetuple().tm_yday
-        
-        # 메인 서비스들 (Luma 제외!)
-        main = ["kling", "runway", "fal", "pollo", "replicate"]
-        
+    
+        # 메인 서비스들
+        main = []
+    
+        # 있는 서비스만 추가
+        if "kling" in self.services:
+            main.append("kling")
+        if "runway" in self.services:
+            main.append("runway")
+        if "fal" in self.services:
+            main.append("fal")
+        if "pollo" in self.services:
+            main.append("pollo")
+        if "replicate" in self.services:
+            main.append("replicate")
+    
         # 날짜별 로테이션
-        rotation = day % len(main)
-        rotated = main[rotation:] + main[:rotation]
-        
-        # 가용한 서비스만
-        order = [s for s in rotated if s in self.services]
-        
-        # HuggingFace 추가
+        if main:
+            rotation = day % len(main)
+            main = main[rotation:] + main[:rotation]
+    
+        # HuggingFace, Luma는 백업
+        order = main.copy()
         if "huggingface" in self.services:
             order.append("huggingface")
-        
-        # Luma는 맨 마지막 백업!
         if "luma" in self.services:
             order.append("luma")
-        
+    
         log(f"[ROTATION] Day {day}: {' → '.join(order)}")
-        log(f"[NOTE] Luma is LAST resort only")
-        
-        return order
-
-    def _get_order(self) -> list:
-        """크레딧 기반 + 날짜 로테이션"""
-        from datetime import datetime
-    
-        day = datetime.now().timetuple().tm_yday
-    
-        # 메인 서비스 (로테이션)
-        main_services = ["kling", "runway", "fal", "pollo"]
-        rotation = day % len(main_services)
-        rotated_main = main_services[rotation:] + main_services[:rotation]
-    
-        # 백업 서비스 (Replicate 크레딧 없음, Luma는 마지막 백업)
-        backup = ["replicate", "huggingface", "luma"]
-    
-        # 가용한 서비스만
-        order = []
-        for s in rotated_main:
-            if s in self.services:
-                order.append(s)
-    
-        for s in backup:
-            if s in self.services and s not in order:
-                order.append(s)
-    
-        log(f"[ROTATION] Day {day} → {' → '.join(order)}")
-        if self.credits:
-            log(f"[CREDITS] {self.credits}")
+        log(f"[SERVICES] Available: {list(self.services.keys())}")
     
         return order
 
