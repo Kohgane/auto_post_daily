@@ -152,12 +152,16 @@ def get_artist_context(artist: str, song_title: str) -> str:
     
     return ""
 
-# 크롤링 설정 (성공률 높이기 위해 조건 완화 + 수량 증가)
-MIN_TEXT_LENGTH = 50  # 기존 100 → 50으로 더 낮춤
-MIN_TITLE_LENGTH = 5  # 기존 10 → 5로 더 낮춤
-MAX_ARTICLES_PER_FEED = 30  # 기존 20 → 30으로 증가
-RETRY_COUNT = 5  # 기존 3 → 5로 증가
-REQUEST_TIMEOUT = 20  # 기존 15 → 20으로 증가
+# 크롤링 설정 (성공률 + 수량 대폭 강화)
+MIN_TEXT_LENGTH = 30  # 더 낮춤 - 성공률 증가
+MIN_TITLE_LENGTH = 3  # 더 낮춤 - 성공률 증가
+MAX_ARTICLES_PER_FEED = 50  # 피드당 최대 기사 수 증가
+RETRY_COUNT = 5  # 재시도 횟수 증가
+REQUEST_TIMEOUT = 25  # 타임아웃 증가
+
+# 콘텐츠 확장 배율
+CONTENT_MULTIPLIER = 2.0  # 콘텐츠 2배
+CRAWL_MULTIPLIER = 2.5  # 크롤링 요청 2.5배
 
 logger = logging.getLogger(__name__)
 
@@ -667,32 +671,246 @@ FOMO와 FUD 사이에서:
 - 혼자 아는 것 → 함께 나누는 것
 """
 
-def fetch_rss_articles(feed_url: str, max_articles: int = 15) -> List[Dict]:
-    """RSS 피드에서 기사 가져오기 - 성공률 개선"""
+def fetch_additional_content(topic: str, base_article: dict, multiplier: float = 2.0) -> dict:
+    """기사에 추가 콘텐츠를 크롤링해서 붙이기"""
+    
+    title = base_article.get("title", "")
+    existing_text = base_article.get("text", "")
+    
+    additional_content = []
+    
+    # 1. 관련 뉴스 RSS 크롤링
+    topic_feeds = RSS_FEEDS.get(topic.lower().replace(" ", "-"), [])
+    if not topic_feeds:
+        # 폴백 피드
+        topic_feeds = [
+            "https://www.theverge.com/rss/index.xml",
+            "https://techcrunch.com/feed/",
+        ]
+    
+    for feed_url in topic_feeds[:3]:
+        try:
+            articles = fetch_rss_articles(feed_url, max_articles=5)
+            for art in articles:
+                art_text = art.get("text", "") or art.get("description", "")
+                if art_text and len(art_text) > 100:
+                    # 제목이 다른 기사만 추가 (중복 방지)
+                    if art.get("title", "").lower() != title.lower():
+                        additional_content.append({
+                            "title": art.get("title", ""),
+                            "text": art_text[:800],
+                            "source": art.get("domain", ""),
+                            "url": art.get("url", ""),
+                        })
+                        if len(additional_content) >= 3:
+                            break
+        except:
+            continue
+        
+        if len(additional_content) >= 3:
+            break
+    
+    # 2. 위키피디아 관련 정보 크롤링
+    wiki_content = fetch_wikipedia_content(title, topic)
+    if wiki_content:
+        additional_content.append({
+            "title": "Background Information",
+            "text": wiki_content,
+            "source": "Wikipedia",
+            "url": "",
+        })
+    
+    # 3. Reddit 토론 크롤링
+    reddit_discussions = fetch_reddit_discussions(title, topic, limit=2)
+    additional_content.extend(reddit_discussions)
+    
+    # 추가 콘텐츠를 기존 텍스트에 병합
+    if additional_content:
+        extended_text = existing_text
+        
+        extended_text += "\n\n---\n\n## 🔍 Related Insights\n\n"
+        
+        for i, content in enumerate(additional_content[:4]):
+            if content.get("title"):
+                extended_text += f"### {content['title']}\n\n"
+            if content.get("text"):
+                extended_text += f"{content['text']}\n\n"
+            if content.get("source"):
+                extended_text += f"*Source: {content['source']}*\n\n"
+        
+        base_article["text"] = extended_text
+        base_article["additional_sources"] = len(additional_content)
+        
+        logger.info(f"[{topic}] Extended article with {len(additional_content)} additional sources")
+    
+    return base_article
+
+
+def fetch_wikipedia_content(title: str, topic: str) -> str:
+    """위키피디아에서 관련 정보 크롤링"""
+    try:
+        # 검색어 구성
+        search_terms = [title]
+        if topic:
+            search_terms.append(topic.replace("-", " "))
+        
+        for term in search_terms:
+            try:
+                # 위키피디아 API
+                url = "https://en.wikipedia.org/api/rest_v1/page/summary/" + quote_plus(term)
+                headers = {"User-Agent": "Mozilla/5.0"}
+                
+                resp = requests.get(url, headers=headers, timeout=10)
+                if resp.status_code == 200:
+                    data = resp.json()
+                    extract = data.get("extract", "")
+                    if extract and len(extract) > 100:
+                        return extract[:1500]
+            except:
+                continue
+        
+        return ""
+    except Exception as e:
+        logger.debug(f"Wikipedia fetch failed: {e}")
+        return ""
+
+
+def fetch_reddit_discussions(title: str, topic: str, limit: int = 2) -> List[Dict]:
+    """Reddit에서 관련 토론 크롤링"""
+    discussions = []
+    
+    try:
+        query = f"{title} {topic}".strip()[:50]
+        url = f"https://www.reddit.com/search.json?q={quote_plus(query)}&sort=relevance&limit={limit * 3}"
+        headers = {"User-Agent": "Mozilla/5.0 (compatible; ContentBot/1.0)"}
+        
+        resp = requests.get(url, headers=headers, timeout=10)
+        
+        if resp.status_code == 200:
+            data = resp.json()
+            for post in data.get("data", {}).get("children", []):
+                post_data = post.get("data", {})
+                selftext = post_data.get("selftext", "")
+                post_title = post_data.get("title", "")
+                subreddit = post_data.get("subreddit", "")
+                
+                # 삭제되지 않은 유효한 포스트만
+                if selftext and "[removed]" not in selftext and len(selftext) > 50:
+                    discussions.append({
+                        "title": f"Community Discussion: {post_title[:60]}...",
+                        "text": selftext[:600],
+                        "source": f"r/{subreddit}",
+                        "url": f"https://reddit.com{post_data.get('permalink', '')}",
+                    })
+                    
+                    if len(discussions) >= limit:
+                        break
+    except Exception as e:
+        logger.debug(f"Reddit fetch failed: {e}")
+    
+    return discussions
+
+
+def fetch_news_api_content(query: str, topic: str) -> List[Dict]:
+    """뉴스 API에서 추가 콘텐츠 크롤링"""
     articles = []
+    
+    # NewsAPI (무료 티어)
+    news_api_key = os.getenv("NEWS_API_KEY", "").strip()
+    if news_api_key:
+        try:
+            url = f"https://newsapi.org/v2/everything"
+            params = {
+                "q": query,
+                "apiKey": news_api_key,
+                "pageSize": 5,
+                "language": "en",
+                "sortBy": "relevancy",
+            }
+            resp = requests.get(url, params=params, timeout=10)
+            if resp.status_code == 200:
+                data = resp.json()
+                for art in data.get("articles", []):
+                    if art.get("content"):
+                        articles.append({
+                            "title": art.get("title", ""),
+                            "text": art.get("content", "")[:800],
+                            "source": art.get("source", {}).get("name", ""),
+                            "url": art.get("url", ""),
+                        })
+        except:
+            pass
+    
+    # GNews API (대안)
+    gnews_api_key = os.getenv("GNEWS_API_KEY", "").strip()
+    if gnews_api_key and not articles:
+        try:
+            url = f"https://gnews.io/api/v4/search"
+            params = {
+                "q": query,
+                "token": gnews_api_key,
+                "max": 5,
+                "lang": "en",
+            }
+            resp = requests.get(url, params=params, timeout=10)
+            if resp.status_code == 200:
+                data = resp.json()
+                for art in data.get("articles", []):
+                    if art.get("content"):
+                        articles.append({
+                            "title": art.get("title", ""),
+                            "text": art.get("content", "")[:800],
+                            "source": art.get("source", {}).get("name", ""),
+                            "url": art.get("url", ""),
+                        })
+        except:
+            pass
+    
+    return articles
+
+def fetch_rss_articles(feed_url: str, max_articles: int = 15) -> List[Dict]:
+    """RSS 피드에서 기사 가져오기 - 성공률 대폭 개선"""
+    articles = []
+    
+    # 다양한 User-Agent 로테이션
+    user_agents = [
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15",
+        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:121.0) Gecko/20100101 Firefox/121.0",
+    ]
     
     for attempt in range(RETRY_COUNT):
         try:
+            # 랜덤 User-Agent 선택
+            ua = user_agents[attempt % len(user_agents)]
+            
             # 타임아웃 설정으로 파싱
             feed = feedparser.parse(feed_url, request_headers={
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+                "User-Agent": ua,
+                "Accept": "application/rss+xml, application/xml, text/xml, */*",
+                "Accept-Language": "en-US,en;q=0.9,ko;q=0.8",
+                "Cache-Control": "no-cache",
             })
             
             if not feed.entries:
-                logger.debug(f"No entries in feed: {feed_url}")
-                break
+                logger.debug(f"No entries in feed (attempt {attempt+1}): {feed_url}")
+                if attempt < RETRY_COUNT - 1:
+                    import time
+                    time.sleep(0.5 * (attempt + 1))  # 점진적 대기
+                continue
             
             for entry in feed.entries[:max_articles]:
                 try:
                     title = entry.get("title", "").strip()
                     
-                    # 제목 최소 길이만 체크 (완화)
+                    # 제목 최소 길이만 체크 (매우 완화)
                     if len(title) < MIN_TITLE_LENGTH:
                         continue
                     
                     # 본문 추출 (여러 필드 시도)
                     text = ""
-                    for field in ["content", "summary", "description"]:
+                    for field in ["content", "summary", "description", "subtitle"]:
                         if field in entry:
                             if field == "content" and entry[field]:
                                 text = entry[field][0].get("value", "")
@@ -703,10 +921,11 @@ def fetch_rss_articles(feed_url: str, max_articles: int = 15) -> List[Dict]:
                     
                     # HTML 태그 제거
                     text = re.sub(r'<[^>]+>', '', str(text)).strip()
+                    text = re.sub(r'\s+', ' ', text)  # 다중 공백 제거
                     
-                    # 본문이 너무 짧으면 제목 + 설명으로 보완
+                    # 본문이 너무 짧으면 제목으로 보완
                     if len(text) < MIN_TEXT_LENGTH:
-                        text = f"{title}. {text}"
+                        text = f"{title}. {text}" if text else title
                     
                     # 이미지 추출 (여러 방법 시도)
                     images = []
@@ -744,6 +963,13 @@ def fetch_rss_articles(feed_url: str, max_articles: int = 15) -> List[Dict]:
                             if link.get("type", "").startswith("image"):
                                 images.append(link.get("href", ""))
                     
+                    # 6. image 필드 직접 확인
+                    if "image" in entry:
+                        if isinstance(entry.image, dict):
+                            images.append(entry.image.get("href", "") or entry.image.get("url", ""))
+                        elif isinstance(entry.image, str):
+                            images.append(entry.image)
+                    
                     # 중복 제거
                     images = list(dict.fromkeys([img for img in images if img and img.startswith("http")]))
                     
@@ -766,11 +992,11 @@ def fetch_rss_articles(feed_url: str, max_articles: int = 15) -> List[Dict]:
                         "url": url,
                         "title": title,
                         "text": text,
-                        "description": text[:300] if text else title,
-                        "images": images[:5],  # 최대 5개
+                        "description": text[:500] if text else title,
+                        "images": images[:5],
                         "og_image": og_image,
                         "domain": domain,
-                        "published": entry.get("published", ""),
+                        "published": entry.get("published", "") or entry.get("updated", ""),
                         "author": entry.get("author", ""),
                     }
                     
@@ -788,12 +1014,12 @@ def fetch_rss_articles(feed_url: str, max_articles: int = 15) -> List[Dict]:
             logger.debug(f"Feed fetch attempt {attempt+1} failed: {feed_url} - {e}")
             if attempt < RETRY_COUNT - 1:
                 import time
-                time.sleep(1)  # 1초 대기 후 재시도
+                time.sleep(1 * (attempt + 1))  # 점진적 대기
             continue
     
     logger.info(f"Fetched {len(articles)} articles from {feed_url[:50]}...")
     return articles
-
+    
 
 def crawl_web_page(url: str) -> Dict:
     """웹 페이지 크롤링"""
@@ -1183,7 +1409,7 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
             from config.my_movies import get_random_movies, get_movie_details
             from crawler.used_content_tracker import filter_unused_content, mark_content_used
             
-            request_count = 125
+            request_count = int(125 * CRAWL_MULTIPLIER)  # 50 → 125
             _crawl_stats["requested"] = request_count
             _crawl_stats["source"] = "tmdb"
             
@@ -1874,7 +2100,7 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
             total = get_track_count()
             logger.info(f"[{topic}] Total tracks: {total}")
             
-            request_count = 125
+            request_count = int(125 * CRAWL_MULTIPLIER)  # 50 → 125
             _crawl_stats["requested"] = request_count
             
             tracks = get_random_tracks(request_count)
@@ -2672,7 +2898,7 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
         try:
             if API_CLIENTS_AVAILABLE:
                 client = KBeautyClient()
-                products = client.search_products("korean skincare", limit=25)
+                products = client.search_products("korean skincare", limit=int(25 * CRAWL_MULTIPLIER))  # 10 → 25
                 
                 if products:
                     articles = []
@@ -2893,7 +3119,7 @@ Brightening and softening, rice water and rice bran are staples in Korean beauty
         try:
             if API_CLIENTS_AVAILABLE:
                 client = TechClient()
-                products = client.get_product_hunt_trending(limit=40)
+                products = client.get_product_hunt_trending(limit=int(37 * CRAWL_MULTIPLIER))  # 15 → 37
                 
                 if products:
                     articles = []
@@ -3137,7 +3363,7 @@ If you use multiple ecosystems:
         try:
             if API_CLIENTS_AVAILABLE:
                 client = BlockchainClient()
-                trending = client.get_trending_coins(limit=25)
+                trending = client.get_trending_coins(limit=int(25 * CRAWL_MULTIPLIER))  # 10 → 25
                 market = client.get_market_data()
                 
                 if trending:
@@ -3400,7 +3626,8 @@ DeFi recreates traditional financial services on blockchain:
         logger.info(f"[{topic}] Trying Book APIs...")
         
         _crawl_stats["source"] = "googlebooks"
-        _crawl_stats["requested"] = 125
+        _crawl_stats["requested"] = int(125 * CRAWL_MULTIPLIER)  # 50 → 125
+        books = client.search_books(query, limit=int(37 * CRAWL_MULTIPLIER))  # 15 → 37
         
         try:
             if API_CLIENTS_AVAILABLE:
@@ -3876,7 +4103,7 @@ Books are meant to be discussed. Sharing reactions and interpretations reveals d
         try:
             if API_CLIENTS_AVAILABLE:
                 client = GamingClient()
-                games = client.get_trending_games(limit=40)
+                games = client.get_trending_games(limit=int(37 * CRAWL_MULTIPLIER))  # 15 → 37
                 
                 if games:
                     articles = []
@@ -4141,7 +4368,7 @@ Gaming is best enjoyed as part of a balanced life:
         try:
             if API_CLIENTS_AVAILABLE:
                 client = FoodClient()
-                recipes = client.search_recipes("popular recipes", limit=40)
+                recipes = client.search_recipes("popular recipes", limit=int(37 * CRAWL_MULTIPLIER))  # 15 → 37
                 
                 if recipes:
                     articles = []
@@ -4413,7 +4640,7 @@ Recipes are guidelines, not laws. Once you understand principles, adapt:
         try:
             if API_CLIENTS_AVAILABLE:
                 client = FitnessClient()
-                exercises = client.get_exercises(limit=40)
+                exercises = client.get_exercises(limit=int(37 * CRAWL_MULTIPLIER))  # 15 → 37
                 
                 if exercises:
                     articles = []
@@ -4664,7 +4891,7 @@ Common barriers and solutions:
         try:
             if API_CLIENTS_AVAILABLE:
                 client = TravelClient()
-                destinations = client.search_destinations("travel guide", limit=40)
+                destinations = client.search_destinations("travel guide", limit=int(37 * CRAWL_MULTIPLIER))  # 15 → 37
                 
                 if destinations:
                     articles = []
@@ -4947,8 +5174,8 @@ Food is a window into culture. Strategic eating transforms meals from sustenance
             if API_CLIENTS_AVAILABLE:
                 client = HealthClient()
                 
-                pubmed_articles = client.search_pubmed("health wellness nutrition", limit=8)
-                rss_articles = client.get_health_rss(limit=25)
+                pubmed_articles = client.search_pubmed("health wellness nutrition", limit=int(7 * CRAWL_MULTIPLIER))  # 3 → 7
+                rss_articles = client.get_health_rss(limit=int(25 * CRAWL_MULTIPLIER))  # 10 → 25
                 
                 if rss_articles or pubmed_articles:
                     articles = []
@@ -5231,8 +5458,8 @@ Research consistently shows social relationships affect health:
             if API_CLIENTS_AVAILABLE:
                 client = PetsClient()
                 
-                breeds = client.get_pet_breeds("dog", limit=15)
-                care_articles = client.get_pet_care_rss(limit=25)
+                breeds = client.get_pet_breeds("dog", limit=int(15 * CRAWL_MULTIPLIER))
+                care_articles = client.get_pet_care_rss(limit=int(25 * CRAWL_MULTIPLIER))  # 10 → 25
                 
                 if care_articles or breeds:
                     articles = []
@@ -5500,7 +5727,7 @@ Adding a pet to your life is a long-term commitment. Consider carefully:
                 
                 market = client.get_market_overview()
                 crypto = client.get_crypto_prices()
-                news = client.get_finance_news_rss(limit=25)
+                news = client.get_finance_news_rss(limit=int(25 * CRAWL_MULTIPLIER))  # 10 → 25
                 
                 if news:
                     articles = []
@@ -5777,7 +6004,7 @@ The only "free lunch" in investing:
         try:
             if API_CLIENTS_AVAILABLE:
                 client = FashionClient()
-                trends = client.get_fashion_trends(limit=40)
+                trends = client.get_fashion_trends(limit=int(37 * CRAWL_MULTIPLIER))  # 15 → 37
                 
                 if trends:
                     articles = []
@@ -6025,7 +6252,7 @@ Most people blend multiple archetypes. Your style can evolve.
         try:
             if API_CLIENTS_AVAILABLE:
                 client = ParentingClient()
-                parenting_articles = client.get_parenting_articles(limit=40)
+                parenting_articles = client.get_parenting_articles(limit=int(15 * CRAWL_MULTIPLIER))  # 15 → 37
                 
                 if parenting_articles:
                     articles = []
@@ -6321,7 +6548,7 @@ You can't pour from an empty cup:
         try:
             if API_CLIENTS_AVAILABLE:
                 client = CoffeeClient()
-                coffee_articles = client.get_coffee_articles(limit=40)
+                coffee_articles = client.get_coffee_articles(limit=int(37 * CRAWL_MULTIPLIER))
                 
                 if coffee_articles:
                     articles = []
@@ -6574,7 +6801,7 @@ Popular K-Cafe drinks:
         try:
             if API_CLIENTS_AVAILABLE:
                 client = WorldNewsClient()
-                news = client.get_world_news(limit=40)
+                news = client.get_world_news(limit=int(37 * CRAWL_MULTIPLIER))  # 15 → 37
                 
                 if news:
                     articles = []
@@ -6761,11 +6988,12 @@ International affairs require ongoing attention:
             logger.warning(f"World News sources failed: {e}")
 
 def _enrich_with_behind_stories(articles: list, topic: str) -> list:
-    """모든 기사에 비하인드 스토리 추가"""
+    """모든 기사에 비하인드 스토리 + 추가 크롤링 콘텐츠 추가"""
     try:
         from crawler.behind_story_fetcher import fetch_behind_story
         
         for article in articles:
+            # 1. 비하인드 스토리 추가
             behind_data = fetch_behind_story(article, topic)
             if behind_data:
                 article["behind_the_scenes"] = behind_data.get("behind_the_scenes", "")
@@ -6782,11 +7010,14 @@ def _enrich_with_behind_stories(articles: list, topic: str) -> list:
                             behind_section += f"• {t}\n"
                     
                     article["text"] = existing_text + behind_section
+            
+            # 2. 추가 콘텐츠 크롤링 (콘텐츠 2배 확장)
+            article = fetch_additional_content(topic, article, CONTENT_MULTIPLIER)
         
         return articles
         
     except Exception as e:
-        logger.warning(f"Behind story enrichment failed: {e}")
+        logger.warning(f"Content enrichment failed: {e}")
         return articles
             
     # ===== 다국어 + 일반 RSS 폴백 =====
@@ -6816,7 +7047,7 @@ def _enrich_with_behind_stories(articles: list, topic: str) -> list:
             "https://www.wired.com/feed/rss",
         ]
     
-    request_count = 150
+    request_count = int(60 * CRAWL_MULTIPLIER)  # 60 → 150
     _crawl_stats["requested"] = request_count
     
     # 다국어 기사 먼저, 그 다음 영어 기사
@@ -6824,7 +7055,7 @@ def _enrich_with_behind_stories(articles: list, topic: str) -> list:
     
     for feed_url in feeds:
         try:
-            articles = fetch_rss_articles(feed_url, max_articles=40)
+            articles = fetch_rss_articles(feed_url, max_articles=int(37 * CRAWL_MULTIPLIER))  # 15 → 37
             for art in articles:
                 art["source_lang"] = "en"
             all_articles.extend(articles)
