@@ -194,6 +194,7 @@ def upload_image_to_wordpress(image_url: str) -> int:
 
 
 def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
+    """WordPress에 포스트 - 재시도 로직 추가"""
     site_url = os.getenv("WP_SITE_URL", "").strip()
     username = os.getenv("WP_USERNAME", "").strip()
     app_password = os.getenv("WP_APP_PASSWORD", "").strip()
@@ -210,53 +211,99 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
         logger.warning(f"WordPress: Missing {missing}")
         return False, f"Missing: {missing}", None
     
-    try:
-        featured_media_id = None
-        if featured_image_url:
-            featured_media_id = upload_image_to_wordpress(featured_image_url)
-        
-        api_url = f"{site_url.rstrip('/')}/wp-json/wp/v2/posts"
-        payload = {
-            "title": title,
-            "content": html,
-            "status": os.getenv("WP_POST_STATUS", "publish"),
-        }
-        
-        if featured_media_id:
-            payload["featured_media"] = featured_media_id
-        
-        # 포스트 생성
-        resp = requests.post(
-            api_url,
-            json=payload,
-            auth=(username, app_password),
-            headers={"Content-Type": "application/json"},
-            timeout=60
-        )
-        
-        logger.info(f"WordPress: Response status={resp.status_code}")
-        
-        if resp.status_code in (200, 201):
-            post_data = resp.json()
-            post_url = post_data.get("link", "")
-            logger.info(f"WordPress: ✅ Success - {post_url}")
-            return True, "Success", post_url  # <- return 있음
-        else:
-            error_text = resp.text[:300] if resp.text else "No error text"
-            logger.error(f"WordPress: ❌ HTTP {resp.status_code} - {error_text}")
-            return False, f"HTTP {resp.status_code}", None  # <- return 있음
-            
-    except requests.exceptions.Timeout:
-        logger.error("WordPress: Request timeout")
-        return False, "Timeout", None  # <- return 있음
-    except Exception as e:
-        logger.error(f"WordPress: Exception - {e}")
-        import traceback
-        traceback.print_exc()
-        return False, str(e), None  # <- return 있음
+    # 재시도 설정
+    max_retries = 3
+    retry_delay = 5  # 초
     
-    # ===== 여기 도달하면 안 됨! 하지만 안전을 위해 추가 =====
-    return False, "Unknown error", None  # <- 새로 추가: 폴백 return
+    for attempt in range(max_retries):
+        try:
+            # DNS 해석 테스트
+            from urllib.parse import urlparse
+            parsed = urlparse(site_url)
+            hostname = parsed.netloc
+            
+            import socket
+            try:
+                socket.gethostbyname(hostname)
+                logger.info(f"WordPress: DNS resolved for {hostname}")
+            except socket.gaierror as e:
+                logger.warning(f"WordPress: DNS resolution failed (attempt {attempt+1}): {e}")
+                if attempt < max_retries - 1:
+                    import time
+                    time.sleep(retry_delay * (attempt + 1))
+                    continue
+                else:
+                    return False, f"DNS resolution failed: {hostname}", None
+            
+            featured_media_id = None
+            if featured_image_url:
+                featured_media_id = upload_image_to_wordpress(featured_image_url)
+            
+            api_url = f"{site_url.rstrip('/')}/wp-json/wp/v2/posts"
+            payload = {
+                "title": title,
+                "content": html,
+                "status": os.getenv("WP_POST_STATUS", "publish"),
+            }
+            
+            if featured_media_id:
+                payload["featured_media"] = featured_media_id
+            
+            # 타임아웃 증가 + 재시도
+            resp = requests.post(
+                api_url,
+                json=payload,
+                auth=(username, app_password),
+                headers={"Content-Type": "application/json"},
+                timeout=120  # 60 → 120초로 증가
+            )
+            
+            logger.info(f"WordPress: Response status={resp.status_code}")
+            
+            if resp.status_code in (200, 201):
+                post_data = resp.json()
+                post_url = post_data.get("link", "")
+                logger.info(f"WordPress: ✅ Success - {post_url}")
+                return True, "Success", post_url
+            else:
+                error_text = resp.text[:300] if resp.text else "No error text"
+                logger.error(f"WordPress: ❌ HTTP {resp.status_code} - {error_text}")
+                
+                # 5xx 에러면 재시도
+                if resp.status_code >= 500 and attempt < max_retries - 1:
+                    import time
+                    time.sleep(retry_delay * (attempt + 1))
+                    continue
+                    
+                return False, f"HTTP {resp.status_code}", None
+                
+        except requests.exceptions.Timeout:
+            logger.error(f"WordPress: Request timeout (attempt {attempt+1})")
+            if attempt < max_retries - 1:
+                import time
+                time.sleep(retry_delay * (attempt + 1))
+                continue
+            return False, "Timeout", None
+            
+        except requests.exceptions.ConnectionError as e:
+            logger.error(f"WordPress: Connection error (attempt {attempt+1}) - {e}")
+            if attempt < max_retries - 1:
+                import time
+                time.sleep(retry_delay * (attempt + 1))
+                continue
+            return False, f"Connection error: {str(e)[:100]}", None
+            
+        except Exception as e:
+            logger.error(f"WordPress: Exception (attempt {attempt+1}) - {e}")
+            import traceback
+            traceback.print_exc()
+            if attempt < max_retries - 1:
+                import time
+                time.sleep(retry_delay * (attempt + 1))
+                continue
+            return False, str(e), None
+    
+    return False, "Max retries exceeded", None
 
 
 def post_to_blogger(title: str, html: str, topic: str = ""):
