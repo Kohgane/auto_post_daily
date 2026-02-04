@@ -225,6 +225,7 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
         if featured_media_id:
             payload["featured_media"] = featured_media_id
         
+        # 포스트 생성
         resp = requests.post(
             api_url,
             json=payload,
@@ -233,13 +234,29 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
             timeout=60
         )
         
-        if resp.status_code not in (200, 201):
-            logger.error(f"WordPress: HTTP {resp.status_code}")
-            logger.error(f"WordPress: Response = {resp.text[:500]}")
-            return False, f"HTTP {resp.status_code}", None
+        logger.info(f"WordPress: Response status={resp.status_code}")
+        
+        if resp.status_code in (200, 201):
+            post_data = resp.json()
+            post_url = post_data.get("link", "")
+            logger.info(f"WordPress: ✅ Success - {post_url}")
+            return True, "Success", post_url  # <- return 있음
+        else:
+            error_text = resp.text[:300] if resp.text else "No error text"
+            logger.error(f"WordPress: ❌ HTTP {resp.status_code} - {error_text}")
+            return False, f"HTTP {resp.status_code}", None  # <- return 있음
             
+    except requests.exceptions.Timeout:
+        logger.error("WordPress: Request timeout")
+        return False, "Timeout", None  # <- return 있음
     except Exception as e:
-        return False, str(e), None
+        logger.error(f"WordPress: Exception - {e}")
+        import traceback
+        traceback.print_exc()
+        return False, str(e), None  # <- return 있음
+    
+    # ===== 여기 도달하면 안 됨! 하지만 안전을 위해 추가 =====
+    return False, "Unknown error", None  # <- 새로 추가: 폴백 return
 
 
 def post_to_blogger(title: str, html: str, topic: str = ""):
@@ -513,6 +530,23 @@ def main():
         # 3. 크롤링
         logger.info("🔍 Starting crawl...")
         articles, products = crawl_content(topic)
+
+        # ===== articles가 없으면 중단! =====
+        if not articles or len(articles) == 0:  # <- 새로 추가
+            logger.error("❌ No articles crawled! Aborting.")  # <- 새로 추가
+            # 텔레그램 알림
+            try:
+                send_telegram_notification(
+                    f"❌ Auto Post Daily - FAILED\n"
+                    f"📌 주제: {topic}\n"
+                    f"❌ 크롤링 실패: 0개 기사\n"
+                    f"⏱ Duration: {time.time() - start_time:.1f}s"
+                )
+            except:
+                pass
+            return  # <- 여기서 종료
+    
+        logger.info(f"Crawled {len(articles)} articles")
         
         # 크롤링 상세 정보
         try:
@@ -585,12 +619,21 @@ def main():
         filepath = save_html(html, topic)
         key_logs.append(f"Saved: {filepath}")
         
-        # 7. WordPress 포스팅
+        # ===== WordPress 게시 =====
         logger.info("📤 Posting to WordPress...")
-        wp_success, wp_msg, wp_url = post_to_wordpress(title, html, featured_image)
-        results["wordpress"] = {"success": wp_success, "message": wp_msg, "url": wp_url}
-        key_logs.append(f"WP: {'✅' if wp_success else '❌'} {wp_msg}")
-        logger.info(f"WordPress: {'✅' if wp_success else '❌'} {wp_msg}")
+    
+        wp_result = post_to_wordpress(title, html, featured_image)  # <- 수정
+    
+        if wp_result is None:  # <- 새로 추가
+            logger.error("WordPress: post_to_wordpress returned None!")
+            wp_success, wp_msg, wp_url = False, "Function returned None", None
+        else:
+            wp_success, wp_msg, wp_url = wp_result  # <- 기존 코드
+    
+        if wp_success:
+            logger.info(f"WordPress: ✅ {wp_msg}")
+        else:
+            logger.error(f"WordPress: ❌ {wp_msg}")
         
         # 8. Blogger 포스팅
         logger.info("📤 Posting to Blogger...")
