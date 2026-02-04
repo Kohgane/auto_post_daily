@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 # 번역 모듈 import
 TRANSLATOR_AVAILABLE = False
 
-def _dummy_translate(text, max_length=2000):
+def _dummy_translate(text, max_length=2000, topic=None, depth_info=None):
     return text
 
 def _dummy_translate_title(title):
@@ -107,7 +107,6 @@ class PostBuilder:
                 self._article_genders[i] = gender if gender else detected_gender
         except Exception as e:
             logger.debug(f"Article analysis: {e}")
-
 
     def _get_article_product_link(self, article_index: int, use_amazon: bool = False) -> Tuple[str, str, str, str]:
         """기사별 제품 링크 생성 - 콘텐츠 기반 다양한 검색어"""
@@ -640,14 +639,13 @@ class PostBuilder:
                 keyword_candidates_en = [topic_en]
                 keyword_candidates_ko = [topic_ko]
             
-            # ===== 인덱스 + 해시 기반으로 다양한 키워드 선택 =====  # <- 수정
-            title_hash = hash(title) if title else hash(str(article_index))  # <- 새로 추가
-            idx = (article_index + abs(title_hash)) % len(keyword_candidates_en)  # <- 수정
+            # ===== 인덱스 + 해시 기반으로 다양한 키워드 선택 =====
+            title_hash = hash(title) if title else hash(str(article_index))
+            idx = (article_index + abs(title_hash)) % len(keyword_candidates_en)
             keyword_en = keyword_candidates_en[idx]
             keyword_ko = keyword_candidates_ko[idx] if idx < len(keyword_candidates_ko) else keyword_candidates_ko[0]
             
             # 한글 제거 (아마존용)
-            import re
             keyword_en_clean = re.sub(r'[가-힣]', '', keyword_en).strip()
             if not keyword_en_clean or len(keyword_en_clean) < 3:
                 keyword_en_clean = self.topic.replace("-", " ").title()
@@ -676,38 +674,27 @@ class PostBuilder:
         else:
             return f"https://www.coupang.com/np/search?q={quote_plus(topic_ko)}", "쿠팡", topic_ko, topic_en
 
-
     def _korean_to_english_keyword(self, korean: str) -> str:
         """한글 키워드를 영어로 변환 (아마존용)"""
         korean_to_english = {
-            # 영화
             "영화": "Movie", "포스터": "Poster", "블루레이": "Blu-ray",
             "홈시어터": "Home Theater", "프로젝터": "Projector",
-            # 음악
             "헤드폰": "Headphones", "이어폰": "Earbuds", "스피커": "Speaker",
             "앨범": "Album", "LP": "Vinyl Record",
-            # 책
             "도서": "Book", "책": "Book", "베스트셀러": "Bestseller",
-            # IT
             "스마트폰": "Smartphone", "노트북": "Laptop", "태블릿": "Tablet",
-            # 게임
             "게임": "Game", "게이밍": "Gaming", "콘솔": "Console",
-            # 패션
             "의류": "Clothing", "가방": "Bag", "신발": "Shoes",
-            # 기타
             "추천": "Best", "인기": "Popular",
         }
         
-        # 정확한 매칭
         if korean in korean_to_english:
             return korean_to_english[korean]
         
-        # 부분 매칭
         for ko, en in korean_to_english.items():
             if ko in korean:
                 return en
         
-        # 주제 기반 기본값
         topic_key = self.topic.lower().replace(" ", "-")
         defaults = {
             "movie": "Movie", "music": "Music", "book": "Book",
@@ -788,7 +775,7 @@ class PostBuilder:
                 self._conclusion_en = " ".join(insights[:4])[:800]
         if not self._conclusion_en:
             self._conclusion_en = f"Discover the latest {topic_name} trends, insights, and recommendations."
-        self._conclusion_ko = safe_translate(self._conclusion_en)
+        self._conclusion_ko = safe_translate(self._conclusion_en, topic=self.topic)
         if self._conclusion_ko == self._conclusion_en:
             self._conclusion_ko = f"{self._get_topic_korean()}의 최신 트렌드와 인사이트를 확인해보세요."
 
@@ -807,7 +794,6 @@ class PostBuilder:
             
             if movie_title:
                 year_str = f" ({year})" if year else ""
-                # 영화는 "Review / 리뷰" 추가
                 title_en = f"{movie_title_en or movie_title}{year_str} Review"
                 title_ko = translate_title(movie_title_en or movie_title)
                 if title_ko and title_ko != title_en:
@@ -817,7 +803,6 @@ class PostBuilder:
                 return title_en, title_ko
                 
             elif artist and song_title:
-                # 음악은 "Review / 리뷰" 추가
                 title_en = f"{artist} - {song_title} Review"
                 title_ko = f"{artist} - {song_title} 리뷰"
                 return title_en, title_ko
@@ -846,72 +831,79 @@ class PostBuilder:
             badges.append(f'<span style="background:#fff3e0;color:#e65100;padding:4px 10px;border-radius:6px;font-size:12px;">📦 {product}</span>')
         return "".join(badges)
 
-def _build_article_image(self, image_url: str, title: str, article_url: str = "") -> str:
-    """기사 이미지 - 클릭 시 원본 기사 또는 포스트로 이동"""
-    
-    if not image_url:
-        return ""
-    
-    # 링크 URL 결정 (원본 기사 URL이 있으면 사용, 없으면 이미지 자체로)
-    link_url = article_url if article_url else image_url
-    
-    image_html = f'''
-    <div class="article-image" style="margin: 20px 0; text-align: center;">
-        <a href="{link_url}" target="_blank" rel="noopener noreferrer" style="display: inline-block;">
-            <img src="{image_url}" 
-                 alt="{title}" 
-                 style="max-width: 100%; height: auto; border-radius: 10px; cursor: pointer; transition: transform 0.3s ease;"
-                 onmouseover="this.style.transform='scale(1.03)';"
-                 onmouseout="this.style.transform='scale(1)';"
-                 loading="lazy" />
-        </a>
-    </div>
-    '''
-    
-    return image_html        
-
-def _build_hero_section(self, title: str, subtitle: str, og_image: str) -> str:
-    """Hero 섹션 - 썸네일 클릭 시 포스트로 이동"""
-    
-    # Blogger self-link placeholder
-    placeholder = "BLOGGER_SELF_LINK_PLACEHOLDER"
-    
-    logger.info(f"Hero section: placeholder='{placeholder}', img_url={og_image[:50] if og_image else 'None'}...")
-    
-    # 이미지가 있으면 클릭 가능한 썸네일로 감싸기
-    if og_image:
-        # 썸네일 클릭 시 포스트 자체로 이동 (Blogger에서는 self-link로 대체됨)
+    def _build_article_image(self, image_url: str, title: str, article_url: str = "") -> str:
+        """기사 이미지 - 클릭 시 원본 기사 또는 포스트로 이동"""
+        if not image_url:
+            return ""
+        
+        link_url = article_url if article_url else image_url
+        
         image_html = f'''
-        <a href="{placeholder}" title="{title}" style="display: block; text-decoration: none;">
-            <img src="{og_image}" 
-                 alt="{title}" 
-                 style="width: 100%; max-width: 800px; height: auto; border-radius: 12px; cursor: pointer; transition: transform 0.3s ease, box-shadow 0.3s ease;"
-                 onmouseover="this.style.transform='scale(1.02)'; this.style.boxShadow='0 8px 25px rgba(0,0,0,0.3)';"
-                 onmouseout="this.style.transform='scale(1)'; this.style.boxShadow='none';"
-                 loading="lazy" />
-        </a>
+        <div class="article-image" style="margin: 20px 0; text-align: center;">
+            <a href="{link_url}" target="_blank" rel="noopener noreferrer" style="display: inline-block;">
+                <img src="{image_url}" 
+                     alt="{title}" 
+                     style="max-width: 100%; height: auto; border-radius: 10px; cursor: pointer; transition: transform 0.3s ease;"
+                     onmouseover="this.style.transform='scale(1.03)';"
+                     onmouseout="this.style.transform='scale(1)';"
+                     loading="lazy" />
+            </a>
+        </div>
         '''
-    else:
-        image_html = ""
-    
-    hero_html = f'''
-    <div class="hero-section" style="text-align: center; padding: 30px 20px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 16px; margin-bottom: 30px; color: white;">
-        <h1 style="font-size: 2.2em; margin-bottom: 15px; text-shadow: 2px 2px 4px rgba(0,0,0,0.3);">{title}</h1>
-        <p style="font-size: 1.2em; opacity: 0.9; margin-bottom: 20px;">{subtitle}</p>
-        {image_html}
-    </div>
-    '''
-    
-    logger.info(f"Hero section: ✅ Placeholder included")
-    
-    return hero_html
+        return image_html        
+
+    def _build_hero_section(self) -> str:
+        """Hero 섹션 - 썸네일 클릭 시 포스트로 이동"""
+        # 제목 생성
+        title_en, title_ko = self._generate_title()
+        title = f"{title_en} / {title_ko}" if title_en != title_ko else title_en
+        
+        # 부제목
+        topic_name = self.topic.replace("-", " ").title()
+        topic_ko = self._get_topic_korean()
+        subtitle = f"Daily {topic_name} Digest | {topic_ko} 데일리 다이제스트"
+        
+        # 이미지
+        og_image = self.get_featured_image()
+        
+        # Blogger self-link placeholder
+        placeholder = "BLOGGER_SELF_LINK_PLACEHOLDER"
+        
+        logger.info(f"Hero section: placeholder='{placeholder}', img_url={og_image[:50] if og_image else 'None'}...")
+        
+        # 이미지가 있으면 클릭 가능한 썸네일로 감싸기
+        if og_image:
+            image_html = f'''
+            <a href="{placeholder}" title="{title}" style="display: block; text-decoration: none;">
+                <img src="{og_image}" 
+                     alt="{title}" 
+                     style="width: 100%; max-width: 800px; height: auto; border-radius: 12px; cursor: pointer; transition: transform 0.3s ease, box-shadow 0.3s ease;"
+                     onmouseover="this.style.transform='scale(1.02)'; this.style.boxShadow='0 8px 25px rgba(0,0,0,0.3)';"
+                     onmouseout="this.style.transform='scale(1)'; this.style.boxShadow='none';"
+                     loading="lazy" />
+            </a>
+            '''
+        else:
+            image_html = ""
+        
+        hero_html = f'''
+        <div class="hero-section" style="text-align: center; padding: 30px 20px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 16px; margin-bottom: 30px; color: white;">
+            <h1 style="font-size: 2.2em; margin-bottom: 15px; text-shadow: 2px 2px 4px rgba(0,0,0,0.3);">{title}</h1>
+            <p style="font-size: 1.2em; opacity: 0.9; margin-bottom: 20px;">{subtitle}</p>
+            {image_html}
+        </div>
+        '''
+        
+        logger.info(f"Hero section: ✅ Placeholder included")
+        
+        return hero_html
         
     def _build_intro(self) -> str:
         topic_name = self.topic.replace("-", " ").title()
         topic_ko = self._get_topic_korean()
         count = len(self.articles)
         intro_en = f"Welcome! Today's {topic_name} digest brings you {count} curated articles."
-        intro_ko = safe_translate(intro_en)
+        intro_ko = safe_translate(intro_en, topic=self.topic)
         if intro_ko == intro_en:
             intro_ko = f"환영합니다! 오늘의 {topic_ko} 다이제스트에서 {count}개의 엄선된 기사를 만나보세요."
         highlights = "<br>".join([f"✦ {str(a.get('title', ''))[:70]}" for a in self.articles[:6] if a.get('title')]) or f"✦ {topic_name} 최신 업데이트"
@@ -950,7 +942,6 @@ def _build_hero_section(self, title: str, subtitle: str, og_image: str) -> str:
             return ""
         return f'<div style="margin:35px 0;text-align:center;min-height:100px;"><ins class="adsbygoogle" style="display:block" data-ad-client="{self.adsense_client}" data-ad-slot="{self.adsense_slot}" data-ad-format="auto" data-full-width-responsive="true"></ins><script>(adsbygoogle = window.adsbygoogle || []).push({{}});</script></div>'
 
-
     def _generate_insight_html(self, article: dict, index: int) -> str:
         """Insight 섹션 HTML 생성 - AI로 동적 생성"""
         topic_lower = self.topic.lower()
@@ -961,7 +952,6 @@ def _build_hero_section(self, title: str, subtitle: str, og_image: str) -> str:
         year = article.get("year", "")
         behind_story = article.get("behind_the_scenes", "")
         
-        # AI로 Insight 생성 시도
         insight_content = self._generate_ai_insight(article, index)
         
         if insight_content and insight_content.get("title") and insight_content.get("content"):
@@ -969,7 +959,6 @@ def _build_hero_section(self, title: str, subtitle: str, og_image: str) -> str:
             insight_text = insight_content["content"]
             insight_action = insight_content.get("action", "이 콘텐츠에서 배운 것 하나를 오늘 적용해보세요.")
         else:
-            # AI 실패 시 기본값
             topic_ko = self._get_topic_korean()
             insight_title = f"💡 Insight: {topic_ko}의 가치"
             insight_text = f"이 {topic_ko} 콘텐츠에서 표면을 넘어 더 깊은 가치를 찾아보세요. 단순한 소비를 넘어 통찰을 얻는 것이 중요합니다."
@@ -983,7 +972,6 @@ def _build_hero_section(self, title: str, subtitle: str, og_image: str) -> str:
     <p style="margin:0;font-size:14px;color:#666;"><strong>🎯 실행 포인트:</strong> {insight_action}</p>
   </div>
 </div>'''
-
 
     def _generate_ai_insight(self, article: dict, index: int) -> dict:
         """AI로 Insight 동적 생성"""
@@ -1001,7 +989,6 @@ def _build_hero_section(self, title: str, subtitle: str, og_image: str) -> str:
             category = article.get("category", "trending")
             behind_story = article.get("behind_the_scenes", "")
             
-            # 주제별 컨텍스트
             if "music" in topic_lower:
                 context = f"음악 '{title}'에 대한 인사이트. 프로덕션, 사운드, 아티스트 맥락 등."
             elif "movie" in topic_lower:
@@ -1011,13 +998,13 @@ def _build_hero_section(self, title: str, subtitle: str, og_image: str) -> str:
             elif "travel" in topic_lower:
                 context = f"여행지/장소 '{title}'에 대한 인사이트. 숨겨진 매력, 현지인 팁, 역사적 맥락 등."
             elif "k-cafe" in topic_lower or "coffee" in topic_lower:
-                context = f"카페/커피 '{title}'에 대한 인사이트. ���두, 추출, 분위기, 문화 등."
+                context = f"카페/커피 '{title}'에 대한 인사이트. 원두, 추출, 분위기, 문화 등."
             elif "fashion" in topic_lower:
                 context = f"패션 '{title}'에 대한 인사이트. 스타일 vs 트렌드, 투자 가치, 조합법 등."
             elif "k-beauty" in topic_lower:
                 context = f"뷰티 '{title}'에 대한 인사이트. 성분, 효과, 스킨케어 루틴 등."
             elif "economy" in topic_lower:
-                context = f"경제 '{title}'에 대한 인사이트. 숫자 뒤 의미, 개인 재정 적용, 거시적 맥락 등."
+                context = f"경제 '{title}'에 대한 인사이���. 숫자 뒤 의미, 개인 재정 적용, 거시적 맥락 등."
             elif "blockchain" in topic_lower:
                 context = f"블록체인/크립토 '{title}'에 대한 인사이트. 기술 vs 투기, 리스크 관리 등."
             elif "international" in topic_lower:
@@ -1049,15 +1036,12 @@ JSON만 출력:"""
                     {"role": "system", "content": "당신은 통찰력 있는 콘텐츠 큐레이터입니다. 깊이 있지만 간결한 인사이트를 제공합니다. JSON 형식으로만 답변합니다."},
                     {"role": "user", "content": prompt}
                 ],
-                temperature=0.9,  # 다양성을 위해 높게
+                temperature=0.9,
                 max_tokens=300,
             )
             
             result = response.choices[0].message.content.strip()
             
-            # JSON 파싱
-            import json
-            # JSON 부분만 추출
             if "{" in result and "}" in result:
                 json_str = result[result.find("{"):result.rfind("}")+1]
                 return json.loads(json_str)
@@ -1066,7 +1050,6 @@ JSON만 출력:"""
             logger.debug(f"AI Insight generation failed: {e}")
         
         return {}
-    
 
     def _get_music_movie_context(self, article: dict) -> str:
         """음악/영화 추가 컨텍스트 생성"""
@@ -1086,11 +1069,6 @@ JSON만 출력:"""
 - 음악적 맥락: 장르적 위치, 영향을 준/받은 아티스트
 - 역사적 의미: 발매 당시 반응, 후대에 미친 영향
 
-**감정적 표현 예시:**
-- "이 곡의 인트로가 시작되는 순간, 시간이 멈춘다"
-- "프로듀서의 디테일이 미쳤다, 헤드폰으로 들으면 새로운 소리가 계속 들린다"
-- "이런 곡이 어떻게 탄생했는지 알면 더 소름 돋는다"
-
 Artist: {artist}
 Title: {title}
 Year: {year}
@@ -1107,11 +1085,6 @@ Year: {year}
 - 연기: 배우들의 디테일, 캐스팅 비화
 - 편집: 컷의 리듬, 시간 구성
 - 뒷이야기: 제작 비화, 촬영 중 에피소드, 원작과의 차이
-
-**감정적 표현 예시:**
-- "이 장면에서 숨이 멎었다, 감독이 미쳤다"
-- "배우의 눈빛 하나로 모든 게 설명된다"
-- "엔딩 크레딧이 올라가는데 자리에서 일어날 수가 없었다"
 
 Title: {title}
 Year: {year}
@@ -1138,14 +1111,12 @@ Year: {year}
                 
                 logger.info(f"Article {i+1}: '{title[:40]}...', text_len={len(text_en)}")
                 
-                # 본문이 없거나 짧으면 확장
                 if not text_en or len(text_en) < 100:
                     text_en = f"This article covers {title}. Explore the latest trends and insights in {self.topic.replace('-', ' ')}. For more details, visit the original source."
                 
                 if len(text_en) < 500:
                     text_en = self._expand_content(title, text_en, domain)
                 
-                # 영문 문단 생성
                 paragraphs = []
                 current = []
                 for sent in self._split_sentences(text_en):
@@ -1162,13 +1133,11 @@ Year: {year}
                 if not para_html_en:
                     para_html_en = f'<p style="font-size:15px;line-height:1.9;color:#333;">{text_en[:500]}</p>'
                 
-                # ===== 한글 번역 =====
                 full_text = " ".join(paragraphs)
                 text_ko = ""
                 
                 logger.info(f"Article {i+1}: full_text length = {len(full_text)}")
                 
-                # 콘텐츠 깊이 분석
                 depth_info = None
                 try:
                     from crawler.content_analyzer import analyze_content_depth
@@ -1180,10 +1149,8 @@ Year: {year}
                 
                 if TRANSLATOR_AVAILABLE and full_text and len(full_text) > 50:
                     try:
-                        # 번역할 텍스트 준비
                         topic_lower = self.topic.lower()
                         if "music" in topic_lower or "movie" in topic_lower:
-                            # 음악/영화는 추가 컨텍스트 포함
                             extra_context = self._get_music_movie_context(art)
                             translate_text = full_text + "\n\n" + extra_context
                         else:
@@ -1191,7 +1158,6 @@ Year: {year}
                         
                         logger.info(f"Translating article {i+1}, length: {len(translate_text)}, depth={depth_info.get('depth_level') if depth_info else 'standard'}")
                         
-                        # ===== 번역 호출 (한 번만!) =====
                         text_ko = safe_translate(
                             translate_text[:4000], 
                             topic=self.topic,
@@ -1212,12 +1178,10 @@ Year: {year}
                 else:
                     logger.warning(f"Translation skipped: TRANSLATOR_AVAILABLE={TRANSLATOR_AVAILABLE}, text_len={len(full_text)}")
                 
-                # 한글이 없으면 기본 메시지
                 if not text_ko or not re.search(r'[가-힣]', text_ko):
                     topic_ko = self._get_topic_korean()
                     text_ko = f"이 기사는 {topic_ko} 관련 최신 소식을 다루고 있습니다. {title[:30]}에 대한 자세한 내용은 원문을 참조해주세요. {topic_ko} 분야의 트렌드와 인사이트를 확인해보세요."
                 
-                # 한글 문단
                 ko_paragraphs = []
                 ko_current = []
                 for sent in self._split_sentences(text_ko):
@@ -1232,7 +1196,6 @@ Year: {year}
                 if not para_html_ko:
                     para_html_ko = f'<p style="font-size:15px;line-height:1.9;color:#333;">{text_ko}</p>'
                 
-                # ===== 이미지 URL 안전하게 추출 =====
                 img = self._get_article_image(i, 0)
                 if isinstance(img, dict):
                     img_url = img.get('url', '')
@@ -1241,11 +1204,9 @@ Year: {year}
                 else:
                     img_url = ""
                 
-                # 이미지 URL이 없으면 플레이스홀더
                 if not img_url or not img_url.startswith("http"):
                     img_url = f"https://via.placeholder.com/800x400/333/fff?text={quote_plus(self.topic)}"
                 
-                # 제품 링크
                 use_amazon = (i % 2 == 1)
                 try:
                     product_url, store, keyword_ko, keyword_en = self._get_article_product_link(i, use_amazon)
