@@ -1305,11 +1305,60 @@ def get_kcafe_products() -> list:
         },
     ]
 
+# ============================================================
+# BLOCKCHAIN / CRYPTO 카테고리
+# ============================================================
+
+def get_blockchain_products() -> list:
+    return [
+        {
+            "product_name": "Hardware Wallet",
+            "search": "hardware wallet crypto ledger trezor",
+            "act1": "CLOSE-UP: sleek hardware wallet in hand, small screen displaying crypto balance, secure feeling",
+            "act2": "TRANSACTION: connecting to laptop, confirming transaction on device screen, physical button press for security",
+            "act3": "SECURE: wallet back in safe place, peace of mind expression, assets protected",
+            "style": "tech noir, secure vibes, cyberpunk subtle, blue accent lighting",
+        },
+        {
+            "product_name": "Crypto Trading Monitor",
+            "search": "ultrawide monitor trading setup curved",
+            "act1": "WIDE: multiple screens showing charts, candles moving, professional trading setup",
+            "act2": "FOCUS: eyes scanning charts, quick decision moment, mouse click, trade executed",
+            "act3": "REACTION: slight nod of satisfaction, green numbers, successful trade",
+            "style": "trading floor aesthetic, green and red glow, Matrix vibes subtle",
+        },
+        {
+            "product_name": "Mining Rig Frame",
+            "search": "gpu mining rig frame aluminum",
+            "act1": "DETAIL: GPU fans spinning, LED lights pulsing, organized cable management",
+            "act2": "HEAT SHIMMER: warm air rising from rig, hash rate display, productive machine",
+            "act3": "WIDE: rig in room context, passive income vibes, technology working for you",
+            "style": "tech industrial, RGB glow, cyberpunk mining",
+        },
+        {
+            "product_name": "Cold Storage Steel Plate",
+            "search": "crypto seed phrase backup steel plate",
+            "act1": "MACRO: steel plate with engraved words, fireproof and waterproof, permanent backup",
+            "act2": "PROCESS: carefully stamping letters, creating permanent record, focused precision",
+            "act3": "SECURE: plate stored in fireproof safe, ultimate security, peace of mind",
+            "style": "industrial detail, permanent record, security aesthetic",
+        },
+        {
+            "product_name": "Blockchain Developer Setup",
+            "search": "mechanical keyboard developer coding rgb",
+            "act1": "CODE: screen with smart contract code, syntax highlighting, blockchain development",
+            "act2": "TYPING: fingers on mechanical keyboard, code flowing, building the future",
+            "act3": "DEPLOY: transaction confirmed, contract deployed, creation satisfaction",
+            "style": "developer aesthetic, code on screen, hacker vibes positive",
+        },
+    ]
+    
 
 # ============================================================
 # 메인 함수
 # ============================================================
 
+# CATEGORY_HANDLERS에 추가
 CATEGORY_HANDLERS = {
     "book": (get_nyt_bestseller, get_open_library_book, get_book_products, build_book_story),
     "movie": (get_tmdb_movie, None, get_movie_products, build_movie_story),
@@ -1321,6 +1370,9 @@ CATEGORY_HANDLERS = {
     "travel": (get_travel_destination, None, get_travel_products, build_travel_story),
     "fitness": (None, None, get_fitness_products, None),
     "health": (None, None, get_health_products, None),
+    # 새로 추가!
+    "blockchain": (None, None, get_blockchain_products, None),
+    "crypto": (None, None, get_blockchain_products, None),
 }
 
 
