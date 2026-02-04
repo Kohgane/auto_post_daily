@@ -325,107 +325,67 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
     
     logger.info(f"Blogger: Posting '{title[:50]}...'")
     
+    # placeholder 개수 확인
+    placeholder = "BLOGGER_SELF_LINK_PLACEHOLDER"
+    placeholder_count = html.count(placeholder)
+    logger.info(f"Blogger: Found {placeholder_count} placeholders")
+    
     try:
-        # 1. 토큰 갱신
-        token_resp = requests.post(
-            "https://oauth2.googleapis.com/token",
-            data={
-                "client_id": client_id,
-                "client_secret": client_secret,
-                "refresh_token": refresh_token,
-                "grant_type": "refresh_token"
-            },
-            timeout=15
-        )
+        # 1단계: 먼저 포스트 생성
+        post_data = {
+            "kind": "blogger#post",
+            "title": title,
+            "content": html,  # placeholder 포함된 상태로 먼저 생성
+        }
         
-        if token_resp.status_code != 200:
-            logger.error(f"Blogger: Token refresh failed {token_resp.status_code}")
-            return False, "Token error", None
-        
-        access_token = token_resp.json().get("access_token")
-        if not access_token:
-            logger.error("Blogger: No access token in response")
-            return False, "No access token", None
-        
-        logger.info("Blogger: Token refreshed successfully")
-        
-        # 2. 플레이스홀더 확인
-        placeholder = "BLOGGER_SELF_LINK_PLACEHOLDER"
-        placeholder_count = html.count(placeholder)
-        logger.info(f"Blogger: Found {placeholder_count} placeholders")
-        
-        # 3. 포스트 생성 (플레이스홀더 포함 상태로)
-        create_resp = requests.post(
-            f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts/",
-            headers={
-                "Authorization": f"Bearer {access_token}",
-                "Content-Type": "application/json"
-            },
-            json={"title": title, "content": html},
+        resp = requests.post(
+            f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts",
+            headers=headers,
+            json=post_data,
             timeout=60
         )
         
-        if create_resp.status_code not in (200, 201):
-            error_text = create_resp.text[:200] if create_resp.text else "No error text"
-            logger.error(f"Blogger: Create failed {create_resp.status_code} - {error_text}")
-            return False, f"HTTP {create_resp.status_code}", None
-        
-        post_data = create_resp.json()
-        post_url = post_data.get("url", "")
-        post_id = post_data.get("id")
-        
-        logger.info(f"Blogger: Created post ID={post_id}")
-        logger.info(f"Blogger: Post URL={post_url}")
-        
-        # 4. 플레이스홀더를 실제 URL로 교체
-        if post_url and post_id and placeholder_count > 0:
-            # 모든 플레이스홀더를 실제 URL로 교체
-            html_updated = html.replace(placeholder, post_url)
+        if resp.status_code in (200, 201):
+            result = resp.json()
+            post_id = result.get("id")
+            post_url = result.get("url", "")
             
-            # 교체 확인
-            remaining = html_updated.count(placeholder)
+            logger.info(f"Blogger: Created post ID={post_id}")
+            logger.info(f"Blogger: Post URL={post_url}")
             
-            if remaining > 0:
-                logger.error(f"Blogger: Replace failed! {remaining} placeholders still remain")
-            else:
+            # 2단계: placeholder를 실제 URL로 교체
+            if post_url and placeholder_count > 0:
+                updated_html = html.replace(placeholder, post_url)
                 logger.info(f"Blogger: Replaced {placeholder_count} placeholders with {post_url}")
                 
-                # 포스트 업데이트
+                # 3단계: 포스트 업데이트
+                update_data = {
+                    "kind": "blogger#post",
+                    "id": post_id,
+                    "title": title,
+                    "content": updated_html,
+                }
+                
                 update_resp = requests.put(
                     f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts/{post_id}",
-                    headers={
-                        "Authorization": f"Bearer {access_token}",
-                        "Content-Type": "application/json"
-                    },
-                    json={"title": title, "content": html_updated},
-                    timeout=30
+                    headers=headers,
+                    json=update_data,
+                    timeout=60
                 )
                 
                 if update_resp.status_code in (200, 201):
                     logger.info("Blogger: ✅ Post updated with self-link!")
-                    # 업데이트된 URL 가져오기
-                    updated_data = update_resp.json()
-                    final_url = updated_data.get("url", post_url)
-                    return True, "Success", final_url
                 else:
-                    logger.warning(f"Blogger: Update failed {update_resp.status_code}")
+                    logger.warning(f"Blogger: Update failed - {update_resp.status_code}")
+            
+            logger.info("Blogger: ✅ Success")
+            return True, "Success", post_url
         else:
-            if not post_url:
-                logger.warning("Blogger: No post URL returned")
-            if not post_id:
-                logger.warning("Blogger: No post ID returned")
-            if placeholder_count == 0:
-                logger.warning("Blogger: No placeholders found in HTML")
-        
-        return True, "Success", post_url
-        
-    except requests.exceptions.Timeout:
-        logger.error("Blogger: Request timeout")
-        return False, "Timeout", None
+            logger.error(f"Blogger: ❌ HTTP {resp.status_code} - {resp.text[:200]}")
+            return False, f"HTTP {resp.status_code}", None
+            
     except Exception as e:
-        logger.error(f"Blogger: Unexpected error - {e}")
-        import traceback
-        traceback.print_exc()
+        logger.error(f"Blogger: Exception - {e}")
         return False, str(e), None
 
 
