@@ -845,59 +845,66 @@ class PostBuilder:
         if product:
             badges.append(f'<span style="background:#fff3e0;color:#e65100;padding:4px 10px;border-radius:6px;font-size:12px;">📦 {product}</span>')
         return "".join(badges)
-        
 
-    def _build_hero_section(self) -> str:
-        """히어로 섹션 - 블로거 썸네일 클릭 가능"""
-        img = self._get_article_image(0, 0)
-        topic_name = self.topic.replace("-", " ").title()
-        topic_ko = self._get_topic_korean()
-        
-        # 이미지 URL 안전하게 추출
-        if isinstance(img, dict):
-            img_url = img.get('url', '')
-        elif isinstance(img, str):
-            img_url = img
-        else:
-            img_url = ""
-        
-        if not img_url or not img_url.startswith("http"):
-            img_url = f"https://via.placeholder.com/1200x500/333/fff?text={quote_plus(topic_name)}"
-        
-        # 블로거용 플레이스홀더 - 정확한 문자열!
-        placeholder = "BLOGGER_SELF_LINK_PLACEHOLDER"
-        
-        # 음악/영화면 제목에 리뷰 추가
-        topic_lower = self.topic.lower()
-        display_topic = topic_name
-        display_topic_ko = topic_ko
-        if "music" in topic_lower:
-            display_topic = f"{topic_name} Review"
-            display_topic_ko = f"{topic_ko} 리뷰"
-        elif "movie" in topic_lower:
-            display_topic = f"{topic_name} Review"
-            display_topic_ko = f"{topic_ko} 리뷰"
-        
-        # 로깅 추가
-        logger.info(f"Hero section: placeholder='{placeholder}', img_url={img_url[:50]}...")
-        
-        html = f'''<div style="position:relative;margin-bottom:35px;">
-<a href="{placeholder}" target="_blank" rel="noopener" style="display:block;cursor:pointer;text-decoration:none;">
-<img src="{img_url}" alt="{display_topic}" style="width:100%;height:500px;object-fit:cover;border-radius:20px;box-shadow:0 6px 25px rgba(0,0,0,0.15);cursor:pointer;" onerror="this.src='https://via.placeholder.com/1200x500/333/fff?text=Image'">
-</a>
-<div style="position:absolute;bottom:30px;left:30px;background:rgba(0,0,0,0.85);color:white;padding:22px 32px;border-radius:14px;max-width:85%;pointer-events:none;">
-<h1 style="margin:0;font-size:30px;line-height:1.3;">{display_topic}</h1>
-<p style="margin:10px 0 0 0;font-size:17px;opacity:0.9;">{display_topic_ko}</p>
-</div>
-</div>'''
-        
-        # 플레이스홀더가 들어갔는지 확인
-        if placeholder in html:
-            logger.info(f"Hero section: ✅ Placeholder included")
-        else:
-            logger.error(f"Hero section: ❌ Placeholder NOT included!")
-        
-        return html
+def _build_article_image(self, image_url: str, title: str, article_url: str = "") -> str:
+    """기사 이미지 - 클릭 시 원본 기사 또는 포스트로 이동"""
+    
+    if not image_url:
+        return ""
+    
+    # 링크 URL 결정 (원본 기사 URL이 있으면 사용, 없으면 이미지 자체로)
+    link_url = article_url if article_url else image_url
+    
+    image_html = f'''
+    <div class="article-image" style="margin: 20px 0; text-align: center;">
+        <a href="{link_url}" target="_blank" rel="noopener noreferrer" style="display: inline-block;">
+            <img src="{image_url}" 
+                 alt="{title}" 
+                 style="max-width: 100%; height: auto; border-radius: 10px; cursor: pointer; transition: transform 0.3s ease;"
+                 onmouseover="this.style.transform='scale(1.03)';"
+                 onmouseout="this.style.transform='scale(1)';"
+                 loading="lazy" />
+        </a>
+    </div>
+    '''
+    
+    return image_html        
+
+def _build_hero_section(self, title: str, subtitle: str, og_image: str) -> str:
+    """Hero 섹션 - 썸네일 클릭 시 포스트로 이동"""
+    
+    # Blogger self-link placeholder
+    placeholder = "BLOGGER_SELF_LINK_PLACEHOLDER"
+    
+    logger.info(f"Hero section: placeholder='{placeholder}', img_url={og_image[:50] if og_image else 'None'}...")
+    
+    # 이미지가 있으면 클릭 가능한 썸네일로 감싸기
+    if og_image:
+        # 썸네일 클릭 시 포스트 자체로 이동 (Blogger에서는 self-link로 대체됨)
+        image_html = f'''
+        <a href="{placeholder}" title="{title}" style="display: block; text-decoration: none;">
+            <img src="{og_image}" 
+                 alt="{title}" 
+                 style="width: 100%; max-width: 800px; height: auto; border-radius: 12px; cursor: pointer; transition: transform 0.3s ease, box-shadow 0.3s ease;"
+                 onmouseover="this.style.transform='scale(1.02)'; this.style.boxShadow='0 8px 25px rgba(0,0,0,0.3)';"
+                 onmouseout="this.style.transform='scale(1)'; this.style.boxShadow='none';"
+                 loading="lazy" />
+        </a>
+        '''
+    else:
+        image_html = ""
+    
+    hero_html = f'''
+    <div class="hero-section" style="text-align: center; padding: 30px 20px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 16px; margin-bottom: 30px; color: white;">
+        <h1 style="font-size: 2.2em; margin-bottom: 15px; text-shadow: 2px 2px 4px rgba(0,0,0,0.3);">{title}</h1>
+        <p style="font-size: 1.2em; opacity: 0.9; margin-bottom: 20px;">{subtitle}</p>
+        {image_html}
+    </div>
+    '''
+    
+    logger.info(f"Hero section: ✅ Placeholder included")
+    
+    return hero_html
         
     def _build_intro(self) -> str:
         topic_name = self.topic.replace("-", " ").title()
