@@ -1067,20 +1067,35 @@ class VideoGenerator:
 
     def generate(self, prompt: str, out: str, product: dict = None) -> Tuple[bool, str]:
         order = self._get_order()
-        
+    
+        if not order:
+            log("[GEN] No services available!")
+            # Luma 강제 추가
+            if "luma" in self.services:
+                order = ["luma"]
+            else:
+                return False, "None"
+    
         for name in order:
             log(f"\n{'=' * 25}\n[GEN] {name.upper()}\n{'=' * 25}")
             try:
                 if self.services[name].generate(prompt, out, product):
                     return True, name.capitalize()
-                log(f"[GEN] {name} failed, next...")
+                log(f"[GEN] {name} failed, trying next...")
             except Exception as e:
-                log(f"[GEN] {name} error: {e}")
+                log(f"[GEN] {name} error: {str(e)[:50]}")
+                continue
+    
+        # 모든 서비스 실패 시 Luma 강제 시도 (order에 없었던 경우)
+        if "luma" in self.services and "luma" not in order:
+            log("\n[GEN] All failed, forcing Luma as last resort...")
+            try:
+                if self.services["luma"].generate(prompt, out, product):
+                    return True, "Luma"
+            except:
+                pass
+    
         return False, "None"
-
-    def get_credits(self) -> dict:
-        return self.credits
-
 
 def main():
     log(f"{'=' * 40}\n[SHORTS] v4.5 {datetime.now().isoformat()}\n{'=' * 40}")
