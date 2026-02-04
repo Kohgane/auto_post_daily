@@ -461,6 +461,11 @@ class KlingClient(BaseVideoClient):
         self.access_key = Config.KLINGAI_ACCESS_KEY
         self.secret_key = Config.KLINGAI_SECRET_KEY
         self.base_url = "https://api.klingai.com/v1"
+        if Config.POLLO_API_KEY:
+            self.services["pollo"] = PolloClient()
+            log("[INIT] ✓ Pollo")
+        else:
+            log("[INIT] ✗ Pollo (no key)")
 
     def _get_token(self) -> Optional[str]:
         if not self.access_key or not self.secret_key:
@@ -979,9 +984,9 @@ class VideoGenerator:
         if stab:
             self.credits["stability"] = stab
 
-        # 서비스 초기화 - 각각 로그!
         log("[INIT] Checking services...")
         
+        # 메인 서비스들
         if Config.KLINGAI_ACCESS_KEY and Config.KLINGAI_SECRET_KEY:
             self.services["kling"] = KlingClient()
             log("[INIT] ✓ Kling")
@@ -1021,85 +1026,79 @@ class VideoGenerator:
         # Luma 맨 마지막
         if Config.LUMA_API_KEY:
             self.services["luma"] = LumaClient()
-            log("[INIT] ✓ Luma (backup)")
+            log("[INIT] ✓ Luma (backup only)")
         else:
             log("[INIT] ✗ Luma (no key)")
             
         log(f"[INIT] Total: {len(self.services)} services")
-        log(f"[INIT] Available: {list(self.services.keys())}")
-        
+        log(f"[INIT] Ready: {list(self.services.keys())}")
+
     def _get_order(self) -> list:
-        """Luma 사용 최소화"""
+        """서비스 순서 - Luma 최소화"""
         from datetime import datetime
-        import random
-    
+        
         day = datetime.now().timetuple().tm_yday
-        hour = datetime.now().hour
-    
-        # 시드를 날짜+시간으로
-        random.seed(day * 100 + hour)
-    
-        # 가용한 메인 서비스들
-        main = []
-        for s in ["kling", "runway", "fal", "pollo", "replicate"]:
-            if s in self.services:
-                main.append(s)
-    
-        # 셔플
-        random.shuffle(main)
-    
+        
+        # 메인 서비스 (Luma, HuggingFace 제외)
+        main = ["kling", "runway", "fal", "pollo", "replicate"]
+        available = [s for s in main if s in self.services]
+        
+        log(f"[ORDER] Available main: {available}")
+        
+        # 날짜 로테이션
+        if available:
+            rot = day % len(available)
+            available = available[rot:] + available[:rot]
+        
+        order = available.copy()
+        
         # HuggingFace 추가
-        order = main.copy()
         if "huggingface" in self.services:
             order.append("huggingface")
-    
-        # Luma는 20% 확률로만 리스트에 포함!
-        if "luma" in self.services:
-            if random.random() < 0.2:  # 20%만
-                order.append("luma")
-                log("[ROTATION] Luma included (20% chance)")
-            else:
-                log("[ROTATION] Luma excluded this run")
-    
-        log(f"[ROTATION] Order: {' → '.join(order)}")
-    
+        
+        # Luma는 5일에 1번만
+        if "luma" in self.services and day % 5 == 0:
+            order.append("luma")
+            log("[ORDER] Luma included (every 5 days)")
+        
+        log(f"[ORDER] Final order: {' → '.join(order)}")
+        
         return order
 
     def generate(self, prompt: str, out: str, product: dict = None) -> Tuple[bool, str]:
         order = self._get_order()
-    
+        
         if not order:
-            log("[GEN] No services available!")
-            # Luma 강제 추가
-            if "luma" in self.services:
-                order = ["luma"]
-            else:
-                return False, "None"
-    
+            log("[GEN] No services in order!")
+            order = [s for s in self.services.keys()]
+        
+        log(f"[GEN] Trying: {order}")
+        
         for name in order:
+            if name not in self.services:
+                continue
+                
             log(f"\n{'=' * 25}\n[GEN] {name.upper()}\n{'=' * 25}")
             try:
-                if self.services[name].generate(prompt, out, product):
+                result = self.services[name].generate(prompt, out, product)
+                if result:
                     return True, name.capitalize()
-                log(f"[GEN] {name} failed, trying next...")
+                log(f"[GEN] {name} failed, next...")
             except Exception as e:
-                log(f"[GEN] {name} error: {str(e)[:50]}")
-                continue
-    
-        # 모든 서비스 실패 시 Luma 강제 시도 (order에 없었던 경우)
+                log(f"[GEN] {name} error: {str(e)[:80]}")
+        
+        # 모두 실패 시 Luma 강제
         if "luma" in self.services and "luma" not in order:
-            log("\n[GEN] All failed, forcing Luma as last resort...")
+            log("\n[GEN] All failed, forcing Luma...")
             try:
                 if self.services["luma"].generate(prompt, out, product):
-                    return True, "Luma"
-            except:
-                pass
-    
+                    return True, "Luma (forced)"
+            except Exception as e:
+                log(f"[GEN] Luma error: {e}")
+        
         return False, "None"
 
-    # 이거 추가!
     def get_credits(self) -> dict:
-        """크레딧 정보 반환"""
         return self.credits
 
 def main():
