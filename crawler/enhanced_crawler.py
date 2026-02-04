@@ -2846,6 +2846,26 @@ Brightening and softening, rice water and rice bran are staples in Korean beauty
                         
                         full_text = "".join(text_parts)
                         
+                        # ===== K-뷰티 goods_keywords 다양화 =====
+                        brand = product.get("brand", "")
+                        product_name = product.get("name", "")[:20]
+                        beauty_goods_list = [
+                            (f"{brand} 스킨케어 세트", f"{brand} skincare set") if brand else ("한국 스킨케어", "Korean skincare"),
+                            (f"{brand} 세럼", f"{brand} serum") if brand else ("비타민C 세럼", "vitamin C serum"),
+                            (f"{brand} 수분크림", f"{brand} moisturizer") if brand else ("히알루론산 크림", "hyaluronic acid cream"),
+                            ("달팽이 크림", "snail mucin cream"),
+                            ("마스크팩 세트", "sheet mask variety pack"),
+                            ("LED 마스크", "LED face mask"),
+                            ("옥 롤러", "jade roller"),
+                            ("화장품 냉장고", "beauty fridge"),
+                            ("레티놀 크림", "retinol cream"),
+                            ("나이아신아마이드 세럼", "niacinamide serum"),
+                            ("선크림 SPF50", "sunscreen SPF50"),
+                            ("클렌징 밤", "cleansing balm"),
+                        ]
+                        goods_idx = (i + abs(hash(product_name))) % len(beauty_goods_list)
+                        selected_goods = beauty_goods_list[goods_idx]
+                        
                         articles.append({
                             "url": f"https://world.openbeautyfacts.org/product/{product.get('name', '')}",
                             "title": product.get("name", "K-Beauty Product"),
@@ -2854,7 +2874,8 @@ Brightening and softening, rice water and rice bran are staples in Korean beauty
                             "images": [product.get("image")] if product.get("image") else [],
                             "og_image": product.get("image", ""),
                             "domain": "openbeautyfacts.org",
-                            "enriched": {"ingredients": ingredients_info, "brand": product.get("brand")}
+                            "enriched": {"ingredients": ingredients_info, "brand": product.get("brand")},
+                            "goods_keywords": selected_goods,
                         })
                     
                     if articles:
@@ -3070,6 +3091,26 @@ If you use multiple ecosystems:
                         
                         full_text = "".join(text_parts)
                         
+                        # ===== IT/테크 goods_keywords 다양화 =====
+                        tech_name = product.get("name", "")
+                        tech_goods_list = [
+                            (f"{tech_name} 액세서리", f"{tech_name} accessories") if tech_name else ("테크 액세서리", "tech accessories"),
+                            ("무선 이어버드", "wireless earbuds"),
+                            ("기계식 키보드", "mechanical keyboard"),
+                            ("게이밍 마우스", "gaming mouse"),
+                            ("보조 배터리", "portable charger"),
+                            ("USB-C 허브", "USB-C hub"),
+                            ("모니터 받침대", "monitor stand"),
+                            ("웹캠 HD", "webcam HD"),
+                            ("로봇 청소기", "robot vacuum"),
+                            ("무선 충전 패드", "wireless charging pad"),
+                            ("노트북 스탠드", "laptop stand"),
+                            ("스마트워치", "smartwatch"),
+                            ("스마트홈 허브", "smart home hub"),
+                        ]
+                        goods_idx = (i + abs(hash(tech_name))) % len(tech_goods_list)
+                        selected_goods = tech_goods_list[goods_idx]
+                        
                         articles.append({
                             "url": product.get("website", ""),
                             "title": product.get("name", "Tech Product"),
@@ -3078,7 +3119,8 @@ If you use multiple ecosystems:
                             "images": [product.get("image")] if product.get("image") else [],
                             "og_image": product.get("image", ""),
                             "domain": "producthunt.com",
-                            "enriched": {"specs": specs, "votes": product.get("votes")}
+                            "enriched": {"specs": specs, "votes": product.get("votes")},
+                            "goods_keywords": selected_goods,
                         })
                     
                     if articles:
@@ -3314,6 +3356,26 @@ DeFi recreates traditional financial services on blockchain:
                         
                         full_text = "".join(text_parts)
                         
+                        # ===== 블록체인 goods_keywords 다양화 =====
+                        coin_name = coin.get("name", "")
+                        coin_symbol = coin.get("symbol", "")
+                        crypto_goods_list = [
+                            (f"{coin_name} 하드웨어 지갑", f"{coin_name} hardware wallet"),
+                            (f"{coin_symbol} 투자 책", f"{coin_symbol} investment book"),
+                            (f"{coin_name} NFT 아트", f"{coin_name} NFT art"),
+                            (f"{coin_name} 굿즈", f"{coin_name} merchandise"),
+                            (f"{coin_symbol} 스티커", f"{coin_symbol} sticker"),
+                            ("레저 나노 X", "Ledger Nano X"),
+                            ("트레저 모델 T", "Trezor Model T"),
+                            ("암호화폐 투자 책", "cryptocurrency investing book"),
+                            ("블록체인 기술 책", "blockchain technology book"),
+                            ("비트코인 티셔츠", "Bitcoin t-shirt"),
+                            ("크립토 머그컵", "crypto mug"),
+                            ("NFT 아트 프린트", "NFT art print"),
+                        ]
+                        goods_idx = (i + abs(hash(coin_name))) % len(crypto_goods_list)
+                        selected_goods = crypto_goods_list[goods_idx]
+                        
                         articles.append({
                             "url": details.get("homepage", "") or f"https://www.coingecko.com/en/coins/{coin.get('name', '').lower()}",
                             "title": f"{coin.get('name', '')} ({coin.get('symbol', '')}) - Crypto Update",
@@ -3322,7 +3384,8 @@ DeFi recreates traditional financial services on blockchain:
                             "images": [coin.get("thumb")] if coin.get("thumb") else [],
                             "og_image": details.get("image", "") or coin.get("thumb", ""),
                             "domain": "coingecko.com",
-                            "enriched": {"price_data": details, "market_data": market}
+                            "enriched": {"price_data": details, "market_data": market},
+                            "goods_keywords": selected_goods,
                         })
                     
                     if articles:
@@ -4029,6 +4092,25 @@ Gaming is best enjoyed as part of a balanced life:
                         
                         full_text = "".join(text_parts)
                         
+                                                # ===== 게이밍 goods_keywords 다양화 =====
+                        game_name = game.get("name", "")
+                        gaming_goods_list = [
+                            (f"{game_name} 공략집", f"{game_name} guide book"),
+                            (f"{game_name} 피규어", f"{game_name} figure"),
+                            (f"{game_name} 포스터", f"{game_name} poster"),
+                            (f"{game_name} OST", f"{game_name} soundtrack"),
+                            (f"{game_name} 아트북", f"{game_name} art book"),
+                            ("게이밍 키보드", "gaming keyboard"),
+                            ("게이밍 마우스", "gaming mouse"),
+                            ("게이밍 헤드셋", "gaming headset"),
+                            ("게이밍 의자", "gaming chair"),
+                            ("게이밍 모니터", "gaming monitor"),
+                            ("PS5 컨트롤러", "PS5 controller"),
+                            ("Xbox 컨트롤러", "Xbox controller"),
+                        ]
+                        goods_idx = (i + abs(hash(game_name))) % len(gaming_goods_list)
+                        selected_goods = gaming_goods_list[goods_idx]
+                        
                         articles.append({
                             "url": f"https://rawg.io/games/{game.get('name', '').lower().replace(' ', '-')}",
                             "title": game.get("name", "Game"),
@@ -4037,7 +4119,8 @@ Gaming is best enjoyed as part of a balanced life:
                             "images": [game.get("image")] if game.get("image") else [],
                             "og_image": game.get("image", ""),
                             "domain": "rawg.io",
-                            "enriched": {"rating": game.get("rating"), "metacritic": game.get("metacritic")}
+                            "enriched": {"rating": game.get("rating"), "metacritic": game.get("metacritic")},
+                            "goods_keywords": selected_goods,
                         })
                     
                     if articles:
@@ -4279,6 +4362,27 @@ Recipes are guidelines, not laws. Once you understand principles, adapt:
                         
                         full_text = "".join(text_parts)
                         
+                        # ===== 음식/요리 goods_keywords 다양화 =====
+                        recipe_title = recipe.get("title", "")
+                        cuisines = details.get("cuisines", [])
+                        cuisine = cuisines[0] if cuisines else ""
+                        food_goods_list = [
+                            (f"{cuisine} 요리책", f"{cuisine} cookbook") if cuisine else ("요리책", "cookbook"),
+                            ("주방 저울", "kitchen scale"),
+                            ("캐스트 아이언 팬", "cast iron pan"),
+                            ("칼 세트", "knife set"),
+                            ("도마", "cutting board"),
+                            ("믹싱볼 세트", "mixing bowl set"),
+                            ("에어프라이어", "air fryer"),
+                            ("인스턴트팟", "Instant Pot"),
+                            ("푸드 프로세서", "food processor"),
+                            ("실리콘 주걱 세트", "silicone spatula set"),
+                            ("계량컵 세트", "measuring cup set"),
+                            ("오븐 장갑", "oven mitts"),
+                        ]
+                        goods_idx = (i + abs(hash(recipe_title))) % len(food_goods_list)
+                        selected_goods = food_goods_list[goods_idx]
+                        
                         articles.append({
                             "url": recipe.get("source_url", ""),
                             "title": recipe.get("title", "Recipe"),
@@ -4287,7 +4391,8 @@ Recipes are guidelines, not laws. Once you understand principles, adapt:
                             "images": [recipe.get("image")] if recipe.get("image") else [],
                             "og_image": recipe.get("image", ""),
                             "domain": "spoonacular.com",
-                            "enriched": {"ingredients": details.get("ingredients", []), "cuisines": details.get("cuisines", [])}
+                            "enriched": {"ingredients": details.get("ingredients", []), "cuisines": details.get("cuisines", [])},
+                            "goods_keywords": selected_goods,
                         })
                     
                     if articles:
@@ -4509,6 +4614,25 @@ Common barriers and solutions:
                         
                         full_text = "".join(text_parts)
                         
+                        # ===== 피트니스 goods_keywords 다양화 =====
+                        fitness_goods_list = [
+                            (f"{body_part} 운동 기구", f"{body_part} workout equipment"),
+                            ("요가 매트", "yoga mat"),
+                            ("저항 밴드", "resistance bands"),
+                            ("폼롤러", "foam roller"),
+                            ("덤벨 세트", "dumbbell set"),
+                            ("케틀벨", "kettlebell"),
+                            ("풀업바", "pull-up bar"),
+                            ("운동 장갑", "workout gloves"),
+                            ("피트니스 트래커", "fitness tracker"),
+                            ("프로틴 파우더", "protein powder"),
+                            ("운동복 세트", "workout clothes"),
+                            ("러닝화", "running shoes"),
+                            ("점핑 로프", "jump rope"),
+                        ]
+                        goods_idx = (i + abs(hash(body_part))) % len(fitness_goods_list)
+                        selected_goods = fitness_goods_list[goods_idx]
+                        
                         articles.append({
                             "url": "https://exercisedb.io",
                             "title": f"{body_part.title()} Workout Guide",
@@ -4517,7 +4641,8 @@ Common barriers and solutions:
                             "images": [exs[0].get("gif_url")] if exs and exs[0].get("gif_url") else [],
                             "og_image": exs[0].get("gif_url", "") if exs else "",
                             "domain": "exercisedb.io",
-                            "enriched": {"body_part": body_part, "exercises": exs[:4]}
+                            "enriched": {"body_part": body_part, "exercises": exs[:4]},
+                            "goods_keywords": selected_goods,
                         })
                     
                     if articles:
@@ -4771,6 +4896,26 @@ Food is a window into culture. Strategic eating transforms meals from sustenance
                         
                         full_text = "".join(text_parts)
                         
+                        # ===== 여행 goods_keywords 다양화 =====
+                        dest_title = dest.get("title", "")
+                        travel_goods_list = [
+                            (f"{dest_title[:20]} 가이드북", f"{dest_title[:20]} travel guide") if dest_title else ("여행 가이드북", "travel guide"),
+                            ("기내용 캐리어", "carry-on luggage"),
+                            ("여행용 파우치 세트", "packing cubes"),
+                            ("목 베개", "travel pillow"),
+                            ("휴대용 저울", "portable luggage scale"),
+                            ("여행용 어댑터", "travel adapter"),
+                            ("여권 케이스", "passport holder"),
+                            ("여행용 배낭", "travel backpack"),
+                            ("압박 양말", "compression socks"),
+                            ("여행 다이어리", "travel journal"),
+                            ("방수 카메라", "waterproof camera"),
+                            ("포켓 와이파이", "portable wifi hotspot"),
+                            ("여행용 세면도구", "travel toiletry bag"),
+                        ]
+                        goods_idx = (i + abs(hash(dest_title))) % len(travel_goods_list)
+                        selected_goods = travel_goods_list[goods_idx]
+                        
                         articles.append({
                             "url": dest.get("url", ""),
                             "title": dest.get("title", "Travel Guide"),
@@ -4779,7 +4924,8 @@ Food is a window into culture. Strategic eating transforms meals from sustenance
                             "images": [],
                             "og_image": "",
                             "domain": "travel",
-                            "enriched": travel_info
+                            "enriched": travel_info,
+                            "goods_keywords": selected_goods,
                         })
                     
                     if articles:
@@ -5035,6 +5181,25 @@ Research consistently shows social relationships affect health:
                         
                         full_text = "".join(text_parts)
                         
+                        # ===== 건강 goods_keywords 다양화 =====
+                        health_title = article.get("title", "")
+                        health_goods_list = [
+                            ("종합 비타민", "multivitamin"),
+                            ("오메가3 영양제", "omega 3 supplement"),
+                            ("유산균", "probiotic supplement"),
+                            ("마그네슘 영양제", "magnesium supplement"),
+                            ("비타민D", "vitamin D supplement"),
+                            ("혈압계", "blood pressure monitor"),
+                            ("체중계", "smart scale"),
+                            ("마사지건", "massage gun"),
+                            ("필라테스 링", "pilates ring"),
+                            ("아로마 디퓨저", "aromatherapy diffuser"),
+                            ("가습기", "humidifier"),
+                            ("수면 안대", "sleep mask"),
+                        ]
+                        goods_idx = (i + abs(hash(health_title))) % len(health_goods_list)
+                        selected_goods = health_goods_list[goods_idx]
+                        
                         articles.append({
                             "url": article.get("url", ""),
                             "title": article.get("title", "Health Article"),
@@ -5043,7 +5208,8 @@ Research consistently shows social relationships affect health:
                             "images": [],
                             "og_image": "",
                             "domain": "healthline.com",
-                            "enriched": {"pubmed_reference": pubmed_articles[i] if i < len(pubmed_articles) else None}
+                            "enriched": {"pubmed_reference": pubmed_articles[i] if i < len(pubmed_articles) else None},
+                            "goods_keywords": selected_goods,
                         })
                     
                     if articles:
@@ -5282,6 +5448,25 @@ Adding a pet to your life is a long-term commitment. Consider carefully:
                         
                         full_text = "".join(text_parts)
                         
+                        # ===== 반려동물 goods_keywords 다양화 =====
+                        pet_title = article.get("title", "")
+                        pet_goods_list = [
+                            ("강아지 사료", "dog food premium"),
+                            ("고양이 사료", "cat food premium"),
+                            ("펫 캐리어", "pet carrier"),
+                            ("펫 침대", "pet bed"),
+                            ("자동 급식기", "automatic pet feeder"),
+                            ("강아지 장난감", "dog toys"),
+                            ("고양이 장난감", "cat toys"),
+                            ("펫 브러시", "pet grooming brush"),
+                            ("강아지 목줄", "dog leash"),
+                            ("고양이 화장실", "cat litter box"),
+                            ("펫 샴푸", "pet shampoo"),
+                            ("강아지 간식", "dog treats"),
+                        ]
+                        goods_idx = (i + abs(hash(pet_title))) % len(pet_goods_list)
+                        selected_goods = pet_goods_list[goods_idx]
+                        
                         articles.append({
                             "url": article.get("url", ""),
                             "title": article.get("title", "Pet Care"),
@@ -5290,7 +5475,8 @@ Adding a pet to your life is a long-term commitment. Consider carefully:
                             "images": [],
                             "og_image": "",
                             "domain": "akc.org",
-                            "enriched": {"breeds": breeds[:3] if breeds else []}
+                            "enriched": {"breeds": breeds[:3] if breeds else []},
+                            "goods_keywords": selected_goods,
                         })
                     
                     if articles:
@@ -5542,6 +5728,25 @@ The only "free lunch" in investing:
                         
                         full_text = "".join(text_parts)
                         
+                        # ===== 경제/금융 goods_keywords 다양화 =====
+                        finance_title = article.get("title", "")
+                        finance_goods_list = [
+                            ("투자 책", "investing book"),
+                            ("재테크 책", "personal finance book"),
+                            ("주식 입문서", "stock market beginner book"),
+                            ("경제학 책", "economics book"),
+                            ("재무 계획 노트", "financial planner"),
+                            ("가계부", "budget planner"),
+                            ("비즈니스 다이어리", "business planner"),
+                            ("데스크 오거나이저", "desk organizer"),
+                            ("노트북 스탠드", "laptop stand"),
+                            ("비즈니스 가방", "business bag"),
+                            ("명함 지갑", "business card holder"),
+                            ("고급 펜", "premium pen"),
+                        ]
+                        goods_idx = (i + abs(hash(finance_title))) % len(finance_goods_list)
+                        selected_goods = finance_goods_list[goods_idx]
+                        
                         articles.append({
                             "url": article.get("url", ""),
                             "title": article.get("title", "Finance News"),
@@ -5550,7 +5755,8 @@ The only "free lunch" in investing:
                             "images": [],
                             "og_image": "",
                             "domain": "reuters.com",
-                            "enriched": {"market_data": market, "crypto_prices": crypto}
+                            "enriched": {"market_data": market, "crypto_prices": crypto},
+                            "goods_keywords": selected_goods,
                         })
                     
                     if articles:
@@ -5768,6 +5974,27 @@ Most people blend multiple archetypes. Your style can evolve.
                         
                         full_text = "".join(text_parts)
                         
+                        # ===== 패션 goods_keywords 다양화 =====
+                        fashion_title = article.get("title", "")
+                        brands = fashion_info.get("brands", [])
+                        brand = brands[0] if brands else ""
+                        fashion_goods_list = [
+                            (f"{brand} 의류", f"{brand} clothing") if brand else ("패션 의류", "fashion clothing"),
+                            (f"{brand} 가방", f"{brand} bag") if brand else ("크로스백", "crossbody bag"),
+                            ("미니멀 시계", "minimalist watch"),
+                            ("가죽 지갑", "leather wallet"),
+                            ("선글라스", "sunglasses"),
+                            ("스니커즈", "sneakers"),
+                            ("캐시미어 스웨터", "cashmere sweater"),
+                            ("실크 스카프", "silk scarf"),
+                            ("디자이너 벨트", "designer belt"),
+                            ("트렌치코트", "trench coat"),
+                            ("패션 주얼리", "fashion jewelry"),
+                            ("토트백", "tote bag"),
+                        ]
+                        goods_idx = (i + abs(hash(fashion_title))) % len(fashion_goods_list)
+                        selected_goods = fashion_goods_list[goods_idx]
+                        
                         articles.append({
                             "url": article.get("url", ""),
                             "title": article.get("title", "Fashion Trend"),
@@ -5776,7 +6003,8 @@ Most people blend multiple archetypes. Your style can evolve.
                             "images": [],
                             "og_image": "",
                             "domain": article.get("source", "vogue.com"),
-                            "enriched": fashion_info
+                            "enriched": fashion_info,
+                            "goods_keywords": selected_goods,
                         })
                     
                     if articles:
@@ -6044,6 +6272,25 @@ You can't pour from an empty cup:
                         
                         full_text = "".join(text_parts)
                         
+                        # ===== 육아 goods_keywords 다양화 =====
+                        parenting_title = article.get("title", "")
+                        parenting_goods_list = [
+                            ("육아 책", "parenting book"),
+                            ("아기 장난감", "baby toys"),
+                            ("유아 교구", "educational toys"),
+                            ("아기 띠", "baby carrier"),
+                            ("유모차", "stroller"),
+                            ("기저귀 가방", "diaper bag"),
+                            ("수유 쿠션", "nursing pillow"),
+                            ("아기 모니터", "baby monitor"),
+                            ("아기 침대", "baby crib"),
+                            ("이유식 용품", "baby feeding supplies"),
+                            ("아기 목욕용품", "baby bath supplies"),
+                            ("아기 책", "baby books"),
+                        ]
+                        goods_idx = (i + abs(hash(parenting_title))) % len(parenting_goods_list)
+                        selected_goods = parenting_goods_list[goods_idx]
+                        
                         articles.append({
                             "url": article.get("url", ""),
                             "title": article.get("title", "Parenting Guide"),
@@ -6052,7 +6299,8 @@ You can't pour from an empty cup:
                             "images": [],
                             "og_image": "",
                             "domain": "parents.com",
-                            "enriched": age_info
+                            "enriched": age_info,
+                            "goods_keywords": selected_goods,
                         })
                     
                     if articles:
@@ -6273,6 +6521,29 @@ Popular K-Cafe drinks:
                         
                         full_text = "".join(text_parts)
                         
+                        # ===== 커피 goods_keywords 다양화 =====
+                        coffee_title = article.get("title", "")
+                        origins = coffee_info.get("origins", [])
+                        origin = origins[0]["en"] if origins else ""
+                        coffee_goods_list = [
+                            (f"{origin} 원두", f"{origin} coffee beans") if origin else ("스페셜티 원두", "specialty coffee beans"),
+                            ("커피 그라인더", "coffee grinder"),
+                            ("핸드드립 세트", "pour over coffee maker"),
+                            ("프렌치프레스", "French press"),
+                            ("에스프레소 머신", "espresso machine"),
+                            ("커피 저울", "coffee scale"),
+                            ("드립포트", "gooseneck kettle"),
+                            ("텀블러", "travel coffee mug"),
+                            ("콜드브루 메이커", "cold brew maker"),
+                            ("원두 보관통", "coffee bean storage"),
+                            ("라떼아트 피처", "latte art pitcher"),
+                            ("에어로프레스", "Aeropress"),
+                            ("케멕스", "Chemex"),
+                            ("모카포트", "Moka pot"),
+                        ]
+                        goods_idx = (i + abs(hash(coffee_title))) % len(coffee_goods_list)
+                        selected_goods = coffee_goods_list[goods_idx]
+                        
                         articles.append({
                             "url": article.get("url", ""),
                             "title": article.get("title", "Coffee Article"),
@@ -6281,7 +6552,8 @@ Popular K-Cafe drinks:
                             "images": [],
                             "og_image": "",
                             "domain": "sprudge.com",
-                            "enriched": coffee_info
+                            "enriched": coffee_info,
+                            "goods_keywords": selected_goods,
                         })
                     
                     if articles:
@@ -6443,6 +6715,27 @@ International affairs require ongoing attention:
                         
                         full_text = "".join(text_parts)
                         
+                        # ===== 월드뉴스 goods_keywords 다양화 =====
+                        news_title = article.get("title", "")
+                        countries = geo_info.get("countries", [])
+                        country = countries[0]["en"] if countries else ""
+                        world_goods_list = [
+                            (f"{country} 여행 책", f"{country} travel book") if country else ("세계사 책", "world history book"),
+                            ("세계 지도", "world map"),
+                            ("국제 뉴스 구독", "news subscription"),
+                            ("언어 학습 앱", "language learning app"),
+                            ("세계사 책", "world history book"),
+                            ("정치학 책", "political science book"),
+                            ("경제학 책", "economics book"),
+                            ("지정학 책", "geopolitics book"),
+                            ("외교 관련 책", "diplomacy book"),
+                            ("국제 관계론", "international relations book"),
+                            ("다큐멘터리 DVD", "documentary DVD"),
+                            ("글로벌 이슈 책", "global issues book"),
+                        ]
+                        goods_idx = (i + abs(hash(news_title))) % len(world_goods_list)
+                        selected_goods = world_goods_list[goods_idx]
+                        
                         articles.append({
                             "url": article.get("url", ""),
                             "title": article.get("title", "World News"),
@@ -6451,7 +6744,8 @@ International affairs require ongoing attention:
                             "images": [],
                             "og_image": "",
                             "domain": article.get("source", "reuters.com"),
-                            "enriched": geo_info
+                            "enriched": geo_info,
+                            "goods_keywords": selected_goods,
                         })
                     
                     if articles:
