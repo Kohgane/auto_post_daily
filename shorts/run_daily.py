@@ -948,52 +948,59 @@ class VideoGenerator:
         if stab:
             self.credits["stability"] = stab
 
-        log("[INIT] Checking services...")
+        log("[INIT] === Checking Video Services ===")
         
+        # Kling
         if Config.KLINGAI_ACCESS_KEY and Config.KLINGAI_SECRET_KEY:
             self.services["kling"] = KlingClient()
-            log("[INIT] ✓ Kling")
+            log(f"[INIT] ✓ Kling (keys present)")
         else:
-            log("[INIT] ✗ Kling (no keys)")
+            log(f"[INIT] ✗ Kling - ACCESS: {bool(Config.KLINGAI_ACCESS_KEY)}, SECRET: {bool(Config.KLINGAI_SECRET_KEY)}")
             
+        # Runway
         if Config.RUNWAY_API_KEY:
             self.services["runway"] = RunwayClient()
-            log("[INIT] ✓ Runway")
+            log(f"[INIT] ✓ Runway")
         else:
             log("[INIT] ✗ Runway (no key)")
         
+        # Fal
         if Config.FAL_KEY:
             self.services["fal"] = FalClient()
-            log("[INIT] ✓ Fal")
+            log(f"[INIT] ✓ Fal")
         else:
             log("[INIT] ✗ Fal (no key)")
             
+        # Pollo
         if Config.POLLO_API_KEY:
             self.services["pollo"] = PolloClient()
-            log("[INIT] ✓ Pollo")
+            log(f"[INIT] ✓ Pollo")
         else:
             log("[INIT] ✗ Pollo (no key)")
             
+        # Replicate
         if Config.REPLICATE_API_TOKEN:
             self.services["replicate"] = ReplicateClient()
-            log("[INIT] ✓ Replicate")
+            log(f"[INIT] ✓ Replicate")
         else:
             log("[INIT] ✗ Replicate (no token)")
         
+        # HuggingFace
         if Config.HUGGINGFACE_API_TOKEN:
             self.services["huggingface"] = HuggingFaceClient()
-            log("[INIT] ✓ HuggingFace")
+            log(f"[INIT] ✓ HuggingFace")
         else:
             log("[INIT] ✗ HuggingFace (no token)")
         
+        # Luma (backup)
         if Config.LUMA_API_KEY:
             self.services["luma"] = LumaClient()
-            log("[INIT] ✓ Luma (backup)")
+            log(f"[INIT] ✓ Luma (backup) - Credits: {luma}")
         else:
             log("[INIT] ✗ Luma (no key)")
             
-        log(f"[INIT] Total: {len(self.services)} services")
-        log(f"[INIT] Ready: {list(self.services.keys())}")
+        log(f"[INIT] === {len(self.services)} services ready ===")
+        log(f"[INIT] Services: {list(self.services.keys())}")
 
     def _get_order(self) -> list:
         from datetime import datetime
