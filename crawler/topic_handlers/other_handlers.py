@@ -1,0 +1,413 @@
+# -*- coding: utf-8 -*-
+"""
+Other Handlers - 기타 주제 크롤링 (Beauty, Tech, Blockchain, Gaming, Food, Fitness, Travel, Health, Pets, Fashion, Parenting, Coffee)
+"""
+import logging
+import random
+from typing import List, Dict, Tuple
+
+from crawler.topic_handlers.base import (
+    RSS_FEEDS, CRAWL_MULTIPLIER,
+    fetch_rss_articles, update_crawl_stats,
+    expand_article_content, enrich_with_behind_stories, generate_search_keywords
+)
+
+logger = logging.getLogger(__name__)
+
+# API 클라이언트 import
+try:
+    from crawler.api_clients import (
+        KBeautyClient, TechClient, BlockchainClient,
+        GamingClient, FoodClient, FitnessClient, TravelClient,
+        HealthClient, PetsClient, FashionClient, ParentingClient, CoffeeClient
+    )
+    API_CLIENTS_AVAILABLE = True
+except ImportError:
+    API_CLIENTS_AVAILABLE = False
+
+
+# ========== K-Beauty ==========
+def crawl_beauty(topic: str) -> Tuple[List[Dict], List[Dict]]:
+    """K-Beauty 크롤링"""
+    logger.info(f"[{topic}] Starting beauty crawl...")
+    
+    if API_CLIENTS_AVAILABLE:
+        try:
+            client = KBeautyClient()
+            products = client.search_products("korean skincare", limit=int(25 * CRAWL_MULTIPLIER))
+            
+            if products:
+                articles = []
+                for i, product in enumerate(products[:3]):
+                    text = _generate_beauty_content(product)
+                    
+                    beauty_goods_list = [
+                        ("한국 스킨케어 세트", "Korean skincare set"),
+                        ("히알루론산 세럼", "hyaluronic acid serum"),
+                        ("마스크팩", "sheet mask variety pack"),
+                        ("선크림 SPF50", "sunscreen SPF50"),
+                    ]
+                    goods_idx = (i + abs(hash(product.get("name", "")))) % len(beauty_goods_list)
+                    
+                    articles.append({
+                        "url": f"https://world.openbeautyfacts.org/product/{product.get('name', '')}",
+                        "title": product.get("name", "K-Beauty Product"),
+                        "text": text,
+                        "description": f"K-Beauty product: {product.get('name')}",
+                        "images": [product.get("image")] if product.get("image") else [],
+                        "og_image": product.get("image", ""),
+                        "domain": "openbeautyfacts.org",
+                        "goods_keywords": beauty_goods_list[goods_idx],
+                    })
+                
+                if articles:
+                    articles = enrich_with_behind_stories(articles, topic)
+                    update_crawl_stats("openbeautyfacts", 25, len(products), len(articles), articles)
+                    return articles, []
+                    
+        except Exception as e:
+            logger.warning(f"KBeautyClient failed: {e}")
+    
+    return _crawl_rss_generic(topic, "k-beauty")
+
+
+def _generate_beauty_content(product: dict) -> str:
+    """뷰티 콘텐츠 생성"""
+    name = product.get("name", "Beauty Product")
+    brand = product.get("brand", "Unknown Brand")
+    
+    return f"""# 🧴 {name}
+
+**Brand:** {brand}
+
+## Understanding K-Beauty
+
+Korean skincare focuses on prevention, hydration, and gentle care. This philosophy has revolutionized skincare worldwide.
+
+### Key Principles
+
+1. **Prevention over Treatment** - Maintain healthy skin through consistent care
+2. **Layering Technique** - Build hydration with lightweight formulas
+3. **Ingredient Innovation** - Cutting-edge ingredients years ahead of trends
+
+### Building Your Routine
+
+**Morning:**
+1. Gentle Cleanser
+2. Toner
+3. Essence
+4. Serum
+5. Moisturizer
+6. Sunscreen (SPF 30+)
+
+**Evening:**
+1. Oil Cleanser
+2. Water Cleanser
+3. Exfoliant (2-3x weekly)
+4. Toner
+5. Serum/Treatment
+6. Moisturizer
+7. Sleeping Mask (optional)
+
+### Pro Tips
+
+- Double cleanse always
+- Sunscreen is non-negotiable
+- Consistency over products
+- Listen to your skin
+
+---
+
+*Invest in your skin - it's going to represent you for a long time.*
+"""
+
+
+# ========== Tech ==========
+def crawl_tech(topic: str) -> Tuple[List[Dict], List[Dict]]:
+    """Tech 크롤링"""
+    logger.info(f"[{topic}] Starting tech crawl...")
+    
+    if API_CLIENTS_AVAILABLE:
+        try:
+            client = TechClient()
+            products = client.get_product_hunt_trending(limit=int(30 * CRAWL_MULTIPLIER))
+            
+            if products:
+                articles = []
+                for i, product in enumerate(products[:3]):
+                    text = _generate_tech_content(product)
+                    
+                    tech_goods_list = [
+                        ("무선 이어버드", "wireless earbuds"),
+                        ("기계식 키보드", "mechanical keyboard"),
+                        ("USB-C 허브", "USB-C hub"),
+                        ("스마트워치", "smartwatch"),
+                    ]
+                    goods_idx = (i + abs(hash(product.get("name", "")))) % len(tech_goods_list)
+                    
+                    articles.append({
+                        "url": product.get("website", ""),
+                        "title": product.get("name", "Tech Product"),
+                        "text": text,
+                        "description": product.get("tagline", ""),
+                        "images": [product.get("image")] if product.get("image") else [],
+                        "og_image": product.get("image", ""),
+                        "domain": "producthunt.com",
+                        "goods_keywords": tech_goods_list[goods_idx],
+                    })
+                
+                if articles:
+                    articles = enrich_with_behind_stories(articles, topic)
+                    update_crawl_stats("producthunt", 30, len(products), len(articles), articles)
+                    return articles, []
+                    
+        except Exception as e:
+            logger.warning(f"TechClient failed: {e}")
+    
+    return _crawl_rss_generic(topic, "it-tech")
+
+
+def _generate_tech_content(product: dict) -> str:
+    """테크 콘텐츠 생성"""
+    name = product.get("name", "Tech Product")
+    tagline = product.get("tagline", "")
+    votes = product.get("votes", 0)
+    
+    return f"""# 🚀 {name}
+
+{tagline}
+
+**Upvotes:** {votes} 🔥
+
+## Technical Deep Dive
+
+### Evaluating Tech Products
+
+When assessing new technology:
+
+1. **Performance** - Does it deliver on promises?
+2. **Build Quality** - Is it built to last?
+3. **Value** - Price vs. features
+4. **Ecosystem** - How does it integrate?
+
+### Key Considerations
+
+**Before You Buy:**
+- Read multiple reviews
+- Check return policies
+- Consider your actual needs
+- Wait for real-world testing
+
+**Security Essentials:**
+- Use strong, unique passwords
+- Enable two-factor authentication
+- Keep software updated
+- Be cautious with permissions
+
+### Future-Proofing
+
+- Buy for today's needs
+- Prioritize longer software support
+- Balance innovation with reliability
+
+---
+
+*Technology should serve you, not the other way around.*
+"""
+
+
+# ========== Blockchain ==========
+def crawl_blockchain(topic: str) -> Tuple[List[Dict], List[Dict]]:
+    """Blockchain 크롤링"""
+    logger.info(f"[{topic}] Starting blockchain crawl...")
+    
+    if API_CLIENTS_AVAILABLE:
+        try:
+            client = BlockchainClient()
+            trending = client.get_trending_coins(limit=int(25 * CRAWL_MULTIPLIER))
+            
+            if trending:
+                articles = []
+                for i, coin in enumerate(trending[:3]):
+                    details = client.get_coin_details(coin.get("name", "").lower().replace(" ", "-"))
+                    text = _generate_blockchain_content(coin, details)
+                    
+                    crypto_goods_list = [
+                        ("레저 나노 X", "Ledger Nano X"),
+                        ("트레저 모델 T", "Trezor Model T"),
+                        ("암호화폐 투자 책", "cryptocurrency investing book"),
+                        ("비트코인 티셔츠", "Bitcoin t-shirt"),
+                    ]
+                    goods_idx = (i + abs(hash(coin.get("name", "")))) % len(crypto_goods_list)
+                    
+                    articles.append({
+                        "url": f"https://www.coingecko.com/en/coins/{coin.get('name', '').lower()}",
+                        "title": f"{coin.get('name', '')} ({coin.get('symbol', '')}) - Crypto Update",
+                        "text": text,
+                        "description": f"Cryptocurrency update for {coin.get('name')}",
+                        "images": [coin.get("thumb")] if coin.get("thumb") else [],
+                        "og_image": coin.get("thumb", ""),
+                        "domain": "coingecko.com",
+                        "goods_keywords": crypto_goods_list[goods_idx],
+                    })
+                
+                if articles:
+                    articles = enrich_with_behind_stories(articles, topic)
+                    update_crawl_stats("coingecko", 25, len(trending), len(articles), articles)
+                    return articles, []
+                    
+        except Exception as e:
+            logger.warning(f"BlockchainClient failed: {e}")
+    
+    return _crawl_rss_generic(topic, "blockchain")
+
+
+def _generate_blockchain_content(coin: dict, details: dict) -> str:
+    """블록체인 콘텐츠 생성"""
+    name = coin.get("name", "Cryptocurrency")
+    symbol = coin.get("symbol", "")
+    price = details.get("current_price_usd", 0) if details else 0
+    change = details.get("price_change_24h", 0) if details else 0
+    
+    return f"""# ₿ {name} ({symbol})
+
+**Current Price:** ${price:,.2f}
+**24h Change:** {"📈" if change > 0 else "📉"} {change:.2f}%
+
+## Understanding Blockchain
+
+### How It Works
+
+- **Blocks:** Containers of transaction data
+- **Chain:** Sequence forming complete history
+- **Nodes:** Computers maintaining copies
+- **Consensus:** Agreement mechanism
+
+### Key Properties
+
+1. **Immutability** - Data cannot be altered
+2. **Transparency** - All transactions visible
+3. **Decentralization** - No single point of failure
+4. **Security** - Cryptographic protection
+
+### Risk Management
+
+**Essential Strategies:**
+- Never invest more than you can afford to lose
+- Dollar-cost averaging reduces timing risk
+- Diversify across projects
+- Have a clear investment thesis
+
+### Security Essentials
+
+- Use hardware wallets for significant holdings
+- Never share your seed phrase
+- Verify addresses before sending
+- Be skeptical of too-good-to-be-true offers
+
+---
+
+*DYOR - Do Your Own Research*
+"""
+
+
+# ========== Gaming ==========
+def crawl_gaming(topic: str) -> Tuple[List[Dict], List[Dict]]:
+    """Gaming 크롤링"""
+    logger.info(f"[{topic}] Starting gaming crawl...")
+    return _crawl_rss_generic(topic, "gaming")
+
+
+# ========== Food ==========
+def crawl_food(topic: str) -> Tuple[List[Dict], List[Dict]]:
+    """Food 크롤링"""
+    logger.info(f"[{topic}] Starting food crawl...")
+    return _crawl_rss_generic(topic, "food")
+
+
+# ========== Fitness ==========
+def crawl_fitness(topic: str) -> Tuple[List[Dict], List[Dict]]:
+    """Fitness 크롤링"""
+    logger.info(f"[{topic}] Starting fitness crawl...")
+    return _crawl_rss_generic(topic, "fitness")
+
+
+# ========== Travel ==========
+def crawl_travel(topic: str) -> Tuple[List[Dict], List[Dict]]:
+    """Travel 크롤링"""
+    logger.info(f"[{topic}] Starting travel crawl...")
+    return _crawl_rss_generic(topic, "travel")
+
+
+# ========== Health ==========
+def crawl_health(topic: str) -> Tuple[List[Dict], List[Dict]]:
+    """Health 크롤링"""
+    logger.info(f"[{topic}] Starting health crawl...")
+    return _crawl_rss_generic(topic, "health")
+
+
+# ========== Pets ==========
+def crawl_pets(topic: str) -> Tuple[List[Dict], List[Dict]]:
+    """Pets 크롤링"""
+    logger.info(f"[{topic}] Starting pets crawl...")
+    return _crawl_rss_generic(topic, "pets")
+
+
+# ========== Fashion ==========
+def crawl_fashion(topic: str) -> Tuple[List[Dict], List[Dict]]:
+    """Fashion 크롤링"""
+    logger.info(f"[{topic}] Starting fashion crawl...")
+    return _crawl_rss_generic(topic, "fashion")
+
+
+# ========== Parenting ==========
+def crawl_parenting(topic: str) -> Tuple[List[Dict], List[Dict]]:
+    """Parenting 크롤링"""
+    logger.info(f"[{topic}] Starting parenting crawl...")
+    return _crawl_rss_generic(topic, "parenting")
+
+
+# ========== Coffee ==========
+def crawl_coffee(topic: str) -> Tuple[List[Dict], List[Dict]]:
+    """Coffee 크롤링"""
+    logger.info(f"[{topic}] Starting coffee crawl...")
+    return _crawl_rss_generic(topic, "coffee")
+
+
+# ========== RSS Fallback ==========
+def crawl_rss_fallback(topic: str) -> Tuple[List[Dict], List[Dict]]:
+    """일반 RSS 폴백 크롤링"""
+    logger.info(f"[{topic}] Starting RSS fallback crawl...")
+    return _crawl_rss_generic(topic, topic.lower().replace(" ", "-"))
+
+
+def _crawl_rss_generic(topic: str, feed_key: str) -> Tuple[List[Dict], List[Dict]]:
+    """범용 RSS 크롤링"""
+    feeds = RSS_FEEDS.get(feed_key, [])
+    
+    if not feeds:
+        # 기본 뉴스 피드 사용
+        feeds = [
+            "https://www.theverge.com/rss/index.xml",
+            "https://techcrunch.com/feed/",
+        ]
+    
+    all_articles = []
+    for feed_url in feeds[:5]:
+        try:
+            articles = fetch_rss_articles(feed_url, max_articles=10)
+            all_articles.extend(articles)
+            if len(all_articles) >= 15:
+                break
+        except Exception as e:
+            logger.debug(f"Feed failed: {feed_url} - {e}")
+            continue
+    
+    if all_articles:
+        articles = all_articles[:3]
+        for i, art in enumerate(articles):
+            art = expand_article_content(art, topic)
+            art["goods_keywords"] = generate_search_keywords(art, topic)
+        
+        articles = enrich_with_behind_stories(articles, topic)
+        
