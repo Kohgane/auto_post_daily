@@ -1570,6 +1570,17 @@ Year: {year}
                 keywords.append(("에어로프레스", "Aeropress"))
                 keywords.append(("콜드브루 메이커", "cold brew maker"))
             
+            # ===== 게이밍 =====
+            elif "gaming" in topic_lower or "game" in topic_lower:
+                keywords.append(("게이밍 헤드셋", "gaming headset"))
+                keywords.append(("게이밍 마우스", "gaming mouse"))
+                keywords.append(("기계식 키보드", "mechanical keyboard"))
+                keywords.append(("게이밍 의자", "gaming chair"))
+                keywords.append(("게이밍 모니터", "gaming monitor"))
+                keywords.append(("게임 컨트롤러", "game controller"))
+                keywords.append(("마우스 패드", "gaming mouse pad"))
+                keywords.append(("게이밍 책상", "gaming desk"))
+            
             # ===== 기타 =====
             else:
                 if title:
