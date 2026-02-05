@@ -10,7 +10,7 @@ from crawler.topic_handlers.economy_handler import crawl_economy
 from crawler.topic_handlers.other_handlers import (
     crawl_beauty, crawl_tech, crawl_blockchain,
     crawl_gaming, crawl_food, crawl_fitness,
-    crawl_travel, crawl_health, crawl_pets,
+    crawl_travel, crawl_health, crawl_pets, crawl_world_news,  # <- 추가!
     crawl_fashion, crawl_parenting, crawl_coffee,
     crawl_rss_fallback
 )
@@ -46,6 +46,12 @@ TOPIC_CRAWLERS = {
     "pet": crawl_pets,
     "fashion": crawl_fashion,
     "parenting": crawl_parenting,
+    # ===== 국제정세 추가 =====
+    "world-news": crawl_world_news,
+    "world": crawl_world_news,
+    "international": crawl_world_news,
+    "global": crawl_world_news,
+    "international-affairs": crawl_world_news,
     "coffee": crawl_coffee,
     "cafe": crawl_coffee,
 }
@@ -80,5 +86,6 @@ __all__ = [
     'crawl_fashion',
     'crawl_parenting',
     'crawl_coffee',
+    'crawl_world_news',  # <- 추가!
     'crawl_rss_fallback',
 ]
