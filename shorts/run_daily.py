@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Daily Shorts Pipeline v4.5
+Daily Shorts Pipeline v4.6
 """
 
 import os
@@ -122,6 +122,14 @@ STORY_TEMPLATES = {
         "emotion": "reading escape",
         "style": "cozy reading spot, lamp light, book lover moment",
         "search": "bestseller novel hardcover fiction book"
+    },
+    "blockchain": {
+        "act1": "Developer at desk with multiple monitors, crypto charts visible, focused coding",
+        "act2": "Checking hardware wallet, confirming transaction on small screen, security conscious",
+        "act3": "Leaning back satisfied, green candles on screen, successful trade or deployment",
+        "emotion": "crypto confidence",
+        "style": "tech noir, blue monitor glow, cyberpunk subtle",
+        "search": "hardware wallet crypto ledger trezor"
     },
     "default": {
         "act1": "Person in everyday setting, going about normal routine",
@@ -300,13 +308,9 @@ def save_video_direct(data: bytes, path: str, svc: str) -> bool:
 
 
 def get_story_template(topic: str, override: dict = None) -> dict:
-    """스토리 템플릿 가져오기 (오버라이드 지원)"""
-    
-    # 오버라이드 있으면 그거 사용 (book API에서 동적 생성된 경우)
     if override:
         return override
     
-    # 기존 로직
     tk = topic.lower().replace(" ", "-").replace("_", "-")
     if tk in STORY_TEMPLATES:
         return STORY_TEMPLATES[tk]
@@ -319,7 +323,7 @@ def get_story_template(topic: str, override: dict = None) -> dict:
 
 
 def build_act_prompt(act_desc: str, act_focus: str, name: str, visual: str, style: str) -> str:
-    """영화 스타일 + 제품 + 오디오 시각화"""
+    """영화 스타일 + 제품 자연스럽게"""
     
     # 오디오 제품인지 확인
     audio_keywords = ["sound", "speaker", "audio", "bass", "subwoofer", "headphone", "earbuds"]
@@ -330,18 +334,14 @@ def build_act_prompt(act_desc: str, act_focus: str, name: str, visual: str, styl
     if name and name.strip():
         if is_audio_product:
             product_context = f"""The {name} is visible and IN USE.
-AUDIO VISUALIZATION: Sound should be FELT and subtly SEEN - 
-gentle ripples in the air like heat shimmer, 
-slight movement of nearby objects from bass,
-person physically responding to audio quality.
-NOT cartoon sound waves - subtle, cinematic, realistic."""
+AUDIO VISUALIZATION: Sound subtly visible - gentle air ripples, slight object movement from bass, person physically responding to audio."""
         else:
-            product_context = f"The {name} is naturally visible and being used in the scene."
+            product_context = f"The {name} is naturally visible and being used."
     
     # 영화 용어 확인
     has_cinema_terms = any(term in act_desc.upper() for term in [
         "SHOT", "CLOSE-UP", "WIDE", "TRACKING", "POV", "HANDHELD", 
-        "DOLLY", "CRANE", "STEADICAM", "AUDIO VISUAL", "BASS"
+        "DOLLY", "CRANE", "STEADICAM", "AUDIO", "BASS"
     ])
     
     if has_cinema_terms:
@@ -349,37 +349,22 @@ NOT cartoon sound waves - subtle, cinematic, realistic."""
 
 {product_context}
 
-Cinematic quality:
-- {style}
-- Shot on ARRI Alexa, anamorphic lens
-- Natural lighting, shallow depth of field
-- Denis Villeneuve / Roger Deakins cinematography
-- 24fps, subtle film grain
-
-Beautifully filmed, movie quality, NOT an advertisement.
-If audio product: show sound through subtle environmental reactions."""
+Cinematic: {style}
+ARRI Alexa, anamorphic, shallow DOF, 24fps, film grain.
+Movie quality, NOT advertisement."""
     else:
-        prompt = f"""Cinematic scene:
-
-{act_desc}
+        prompt = f"""Cinematic scene: {act_desc}
 
 {product_context}
 
-CINEMATOGRAPHY:
-- {style}
-- Intimate handheld framing
-- Natural available light
-- Shallow depth of field
-
-A24 authenticity, Wong Kar-wai beauty.
-Product visible, moment authentic.
-4K, film grain, 24fps."""
+Style: {style}
+Handheld, natural light, shallow DOF.
+A24 authenticity, 4K, 24fps."""
     
-    return prompt[:700]
+    return prompt[:600]
 
 
 def concat_clips(clips: list, out: str, svc: str) -> bool:
-    """클립 2배 늘리기 + 합치기"""
     try:
         if len(clips) == 0:
             return False
@@ -434,15 +419,12 @@ class BaseVideoClient:
     def get_acts(self, product: dict) -> list:
         topic = product.get("blog_topic", "default") if product else "default"
         
-        # story_override 확인
         story_override = product.get("story_override") if product else None
         if story_override:
             story = story_override
-            log(f"[{self.name}] Using story_override")
         else:
             story = get_story_template(topic)
         
-        # 제품명과 스타일
         prod_name = product.get("product_name", "") if product else ""
         visual = product.get("visual", "") if product else ""
         style = story.get("style", "cinematic")
@@ -461,11 +443,6 @@ class KlingClient(BaseVideoClient):
         self.access_key = Config.KLINGAI_ACCESS_KEY
         self.secret_key = Config.KLINGAI_SECRET_KEY
         self.base_url = "https://api.klingai.com/v1"
-        if Config.POLLO_API_KEY:
-            self.services["pollo"] = PolloClient()
-            log("[INIT] ✓ Pollo")
-        else:
-            log("[INIT] ✗ Pollo (no key)")
 
     def _get_token(self) -> Optional[str]:
         if not self.access_key or not self.secret_key:
@@ -501,7 +478,6 @@ class KlingClient(BaseVideoClient):
             
             log(f"[KLING] {act_name}...")
             
-            # 3번 재시도 with 대기
             for attempt in range(3):
                 try:
                     r = requests.post(
@@ -526,10 +502,9 @@ class KlingClient(BaseVideoClient):
                                 log(f"[KLING] {act_name} ✓")
                                 break
                     elif r.status_code == 429:
-                        wait = 60 * (attempt + 1)  # 60초, 120초, 180초
+                        wait = 60 * (attempt + 1)
                         log(f"[KLING] Rate limit, waiting {wait}s...")
                         time.sleep(wait)
-                        # 토큰 갱신
                         token = self._get_token()
                         headers["Authorization"] = f"Bearer {token}"
                         continue
@@ -543,7 +518,6 @@ class KlingClient(BaseVideoClient):
                     log(f"[KLING] {str(e)[:50]}")
                     break
             
-            # Act 사이 대기 (rate limit 방지)
             if clips:
                 time.sleep(10)
         
@@ -566,7 +540,7 @@ class KlingClient(BaseVideoClient):
                         if videos and videos[0].get("url"):
                             return download_video(videos[0]["url"], out, "KLING")
                     elif status == "failed":
-                        log(f"[KLING] Task failed")
+                        log("[KLING] Task failed")
                         return False
             except:
                 pass
@@ -600,7 +574,6 @@ class RunwayClient(BaseVideoClient):
             log(f"[RUNWAY] {act_name}...")
             
             try:
-                # gen3a_turbo 시도
                 r = requests.post(
                     f"{self.base_url}/text_to_video",
                     headers=headers,
@@ -624,14 +597,11 @@ class RunwayClient(BaseVideoClient):
                 elif r.status_code == 402:
                     log("[RUNWAY] No credits!")
                     break
-                elif r.status_code == 400:
-                    # 상세 에러 로그
-                    log(f"[RUNWAY] Bad request: {r.text[:100]}")
                 elif r.status_code == 401:
-                    log("[RUNWAY] Auth failed - check API key")
+                    log("[RUNWAY] Auth failed")
                     return False
                 else:
-                    log(f"[RUNWAY] Error: {r.status_code} - {r.text[:80]}")
+                    log(f"[RUNWAY] Error: {r.status_code}")
             except Exception as e:
                 log(f"[RUNWAY] {str(e)[:50]}")
         
@@ -660,6 +630,7 @@ class RunwayClient(BaseVideoClient):
                 pass
             time.sleep(15)
         return False
+
 
 class FalClient(BaseVideoClient):
     name = "FAL"
@@ -840,17 +811,10 @@ class ReplicateClient(BaseVideoClient):
                             break
                     except Exception as e:
                         err = str(e)
-                        if "429" in err:
-                            log("[REPLICATE] Rate limit, trying next...")
-                            continue
-                        elif "402" in err or "credit" in err.lower():
+                        if "402" in err or "credit" in err.lower():
                             log("[REPLICATE] No credits!")
                             return concat_clips(clips, out, "REPLICATE") if clips else False
-                        elif "404" in err:
-                            continue
-                        else:
-                            log(f"[REPLICATE] {model.split('/')[1]}: {err[:40]}")
-                            continue
+                        log(f"[REPLICATE] {model.split('/')[1]}: {err[:40]}")
                 
                 if not success and clips:
                     break
@@ -877,7 +841,7 @@ class HuggingFaceClient(BaseVideoClient):
         story = get_story_template(topic)
         name = product.get("product_name", "product") if product else "product"
         
-        full_prompt = f"4K commercial: {name}. {story['act1'][:30]}. {story['act2'][:30]}. NO TEXT."
+        full_prompt = f"4K cinematic: {name}. {story['act1'][:30]}. {story['act2'][:30]}. NO TEXT."
         
         models = ["ByteDance/AnimateDiff-Lightning", "ali-vilab/text-to-video-ms-1.7b"]
         headers = {"Authorization": f"Bearer {self.token}"}
@@ -986,7 +950,6 @@ class VideoGenerator:
 
         log("[INIT] Checking services...")
         
-        # 메인 서비스들
         if Config.KLINGAI_ACCESS_KEY and Config.KLINGAI_SECRET_KEY:
             self.services["kling"] = KlingClient()
             log("[INIT] ✓ Kling")
@@ -1023,10 +986,9 @@ class VideoGenerator:
         else:
             log("[INIT] ✗ HuggingFace (no token)")
         
-        # Luma 맨 마지막
         if Config.LUMA_API_KEY:
             self.services["luma"] = LumaClient()
-            log("[INIT] ✓ Luma (backup only)")
+            log("[INIT] ✓ Luma (backup)")
         else:
             log("[INIT] ✗ Luma (no key)")
             
@@ -1034,34 +996,30 @@ class VideoGenerator:
         log(f"[INIT] Ready: {list(self.services.keys())}")
 
     def _get_order(self) -> list:
-        """서비스 순서 - Luma 최소화"""
         from datetime import datetime
         
         day = datetime.now().timetuple().tm_yday
         
-        # 메인 서비스 (Luma, HuggingFace 제외)
         main = ["kling", "runway", "fal", "pollo", "replicate"]
         available = [s for s in main if s in self.services]
         
-        log(f"[ORDER] Available main: {available}")
+        log(f"[ORDER] Main available: {available}")
         
-        # 날짜 로테이션
         if available:
             rot = day % len(available)
             available = available[rot:] + available[:rot]
         
         order = available.copy()
         
-        # HuggingFace 추가
         if "huggingface" in self.services:
             order.append("huggingface")
         
-        # Luma는 5일에 1번만
+        # Luma는 5일에 1번만 자동 포함
         if "luma" in self.services and day % 5 == 0:
             order.append("luma")
-            log("[ORDER] Luma included (every 5 days)")
+            log("[ORDER] Luma included (day % 5)")
         
-        log(f"[ORDER] Final order: {' → '.join(order)}")
+        log(f"[ORDER] Final: {' → '.join(order)}")
         
         return order
 
@@ -1069,8 +1027,8 @@ class VideoGenerator:
         order = self._get_order()
         
         if not order:
-            log("[GEN] No services in order!")
-            order = [s for s in self.services.keys()]
+            log("[GEN] No services!")
+            order = list(self.services.keys())
         
         log(f"[GEN] Trying: {order}")
         
@@ -1101,8 +1059,9 @@ class VideoGenerator:
     def get_credits(self) -> dict:
         return self.credits
 
+
 def main():
-    log(f"{'=' * 40}\n[SHORTS] v4.5 {datetime.now().isoformat()}\n{'=' * 40}")
+    log(f"{'=' * 40}\n[SHORTS] v4.6 {datetime.now().isoformat()}\n{'=' * 40}")
     Config.OUTPUT_DIR.mkdir(exist_ok=True)
     Config.ARTIFACTS_DIR.mkdir(exist_ok=True)
     out = str(Config.OUTPUT_DIR / "video.mp4")
@@ -1129,6 +1088,7 @@ def main():
                 "product_name": shared.get("product_name", "Product"),
                 "blog_topic": shared.get("blog_topic", "default"),
                 "visual": shared.get("shorts_visual", ""),
+                "story_override": shared.get("story_override"),
             }
             
             actual_topic = product["blog_topic"]
@@ -1145,9 +1105,9 @@ def main():
             }
             
             if topic_matched:
-                log(f"[TOPIC] ✅ 주제 일치: {actual_topic}")
+                log(f"[TOPIC] ✅ {actual_topic}")
             else:
-                log(f"[TOPIC] ⚠️ 주제 불일치! 요청: {expected_topic}, 실제: {actual_topic}")
+                log(f"[TOPIC] ⚠️ Mismatch! Want: {expected_topic}, Got: {actual_topic}")
             
             log(f"[TOPIC] {product['blog_topic']} → {product['product_name']}")
         except Exception as e:
@@ -1157,15 +1117,14 @@ def main():
 
         name = product['product_name']
 
-        log("\n[2] Video (3-Act Story)...")
-        # story_override 확인
+        log("\n[2] Video...")
         story_override = product.get("story_override")
         if story_override:
             story = story_override
-            log(f"[STORY] Using override: {story.get('product_name', 'N/A')}")
+            log(f"[STORY] Override: {story.get('product_name', 'N/A')}")
         else:
             story = get_story_template(product["blog_topic"])
-            log(f"[STORY] Using template for: {product['blog_topic']}")
+            log(f"[STORY] Template: {product['blog_topic']}")
         
         generator = VideoGenerator()
         credits = generator.get_credits()
@@ -1178,7 +1137,6 @@ def main():
         log(f"\n[SUCCESS] {svc}")
 
         log("\n[3] Links...")
-        # 검색어 우선순위: story > product > name
         search_query = story.get("search", "") or product.get("search", "") or name
         log(f"[LINKS] Search: {search_query}")
         links = AffiliateLinkGenerator.generate_all(search_query)
