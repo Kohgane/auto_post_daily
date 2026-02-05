@@ -1352,6 +1352,50 @@ def get_blockchain_products() -> list:
             "style": "developer aesthetic, code on screen, hacker vibes positive",
         },
     ]
+
+def get_economy_products() -> list:
+    return [
+        {
+            "product_name": "Financial Planner Notebook",
+            "search": "financial planner budget notebook",
+            "act1": "CLOSE-UP: pen hovering over budget page, numbers being calculated, focused concentration",
+            "act2": "WRITING: filling in expense categories, income vs spending, taking control",
+            "act3": "SATISFACTION: closing planner, organized finances, stress reduced",
+            "style": "organized life, financial control, clean desk aesthetic",
+        },
+        {
+            "product_name": "Investment Book",
+            "search": "investment book stocks beginner",
+            "act1": "READING: person on couch with investment book, highlighter in hand, learning",
+            "act2": "FOCUS: underlining key passage, taking notes, building knowledge",
+            "act3": "CHECKING PHONE: looking at stock app with new understanding, knowledge applied",
+            "style": "self-education, financial literacy, growth mindset",
+        },
+        {
+            "product_name": "Calculator Desktop",
+            "search": "financial calculator desktop office",
+            "act1": "DESK SETUP: clean workspace, calculator prominent, papers organized",
+            "act2": "CALCULATING: fingers on keys, numbers on screen, analysis happening",
+            "act3": "RESULT: satisfied nod at calculation, decision made, clarity achieved",
+            "style": "office productivity, number crunching, professional",
+        },
+        {
+            "product_name": "Stock Trading Monitor",
+            "search": "dual monitor setup trading stocks",
+            "act1": "WIDE: multi-monitor setup, charts and tickers, trader's perspective",
+            "act2": "ANALYSIS: studying candlestick patterns, indicators, strategic thinking",
+            "act3": "EXECUTION: clicking trade, confirmation, calculated risk taken",
+            "style": "trading aesthetic, green and red, focused intensity",
+        },
+        {
+            "product_name": "Budgeting App Subscription",
+            "search": "budgeting app tablet smartphone",
+            "act1": "MODERN: tablet showing colorful budget app, categories visible",
+            "act2": "REVIEWING: swiping through spending categories, insights appearing",
+            "act3": "PROGRESS: seeing savings grow on screen, technology helping finance",
+            "style": "modern fintech, clean UI, financial progress",
+        },
+    ]
     
 
 # ============================================================
@@ -1373,6 +1417,9 @@ CATEGORY_HANDLERS = {
     # 새로 추가!
     "blockchain": (None, None, get_blockchain_products, None),
     "crypto": (None, None, get_blockchain_products, None),
+    "economy": (None, None, get_economy_products, None),
+    "finance": (None, None, get_economy_products, None),
+    "money": (None, None, get_economy_products, None),
 }
 
 
