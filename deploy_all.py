@@ -306,72 +306,68 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
     return False, "Max retries exceeded", None
 
 
-def post_to_blogger(title: str, html: str, topic: str = ""):
-    """Blogger에 포스트 게시 - 썸네일 자기 링크"""
+def post_to_blogger(title: str, html: str):
+    """Blogger에 포스팅"""
     blog_id = os.getenv("BLOGGER_BLOG_ID", "").strip()
-    client_id = os.getenv("BLOGGER_CLIENT_ID", "").strip()
-    client_secret = os.getenv("BLOGGER_CLIENT_SECRET", "").strip()
-    refresh_token = os.getenv("BLOGGER_REFRESH_TOKEN", "").strip()
     
-    if not all([blog_id, client_id, client_secret, refresh_token]):
-        logger.warning("Blogger: Missing credentials")
-        return False, "Missing credentials", None
-    
-    if not title or len(title.strip()) < 3:
-        title = f"{topic.replace('-', ' ').title()} Daily" if topic else "Daily Review"
-    
-    if len(title) > 150:
-        title = title[:147] + "..."
+    if not blog_id:
+        logger.warning("Blogger: BLOGGER_BLOG_ID not set")
+        return False, "Missing BLOGGER_BLOG_ID", None
     
     logger.info(f"Blogger: Posting '{title[:50]}...'")
     
-    # placeholder 개수 확인
+    # placeholder 찾기
     placeholder = "BLOGGER_SELF_LINK_PLACEHOLDER"
     placeholder_count = html.count(placeholder)
     logger.info(f"Blogger: Found {placeholder_count} placeholders")
     
     try:
-        # 1단계: 먼저 포스트 생성
-        post_data = {
-            "kind": "blogger#post",
-            "title": title,
-            "content": html,  # placeholder 포함된 상태로 먼저 생성
+        # 토큰 갱신
+        access_token = refresh_blogger_token()
+        if not access_token:
+            return False, "Token refresh failed", None
+        
+        logger.info("Blogger: Token refreshed successfully")
+        
+        # headers 정의 (이 부분이 누락된 것 같음)
+        headers = {
+            "Authorization": f"Bearer {access_token}",
+            "Content-Type": "application/json",
         }
         
-        resp = requests.post(
-            f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts",
-            headers=headers,
-            json=post_data,
-            timeout=60
-        )
+        # 포스트 생성
+        url = f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts"
+        payload = {
+            "kind": "blogger#post",
+            "title": title,
+            "content": html,
+        }
+        
+        resp = requests.post(url, headers=headers, json=payload, timeout=60)
         
         if resp.status_code in (200, 201):
-            result = resp.json()
-            post_id = result.get("id")
-            post_url = result.get("url", "")
+            post_data = resp.json()
+            post_id = post_data.get("id", "")
+            post_url = post_data.get("url", "")
             
             logger.info(f"Blogger: Created post ID={post_id}")
             logger.info(f"Blogger: Post URL={post_url}")
             
-            # 2단계: placeholder를 실제 URL로 교체
-            if post_url and placeholder_count > 0:
+            # placeholder 교체
+            if placeholder_count > 0 and post_url:
                 updated_html = html.replace(placeholder, post_url)
                 logger.info(f"Blogger: Replaced {placeholder_count} placeholders with {post_url}")
                 
-                # 3단계: 포스트 업데이트
-                update_data = {
+                # 포스트 업데이트
+                update_url = f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts/{post_id}"
+                update_payload = {
                     "kind": "blogger#post",
                     "id": post_id,
                     "title": title,
                     "content": updated_html,
                 }
                 
-                update_resp = requests.put(
-                    f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts/{post_id}",
-                    headers=headers,
-                    json=update_data,
-                    timeout=60
-                )
+                update_resp = requests.put(update_url, headers=headers, json=update_payload, timeout=60)
                 
                 if update_resp.status_code in (200, 201):
                     logger.info("Blogger: ✅ Post updated with self-link!")
@@ -381,11 +377,13 @@ def post_to_blogger(title: str, html: str, topic: str = ""):
             logger.info("Blogger: ✅ Success")
             return True, "Success", post_url
         else:
-            logger.error(f"Blogger: ❌ HTTP {resp.status_code} - {resp.text[:200]}")
+            error_text = resp.text[:300] if resp.text else "No error text"
+            logger.error(f"Blogger: ❌ HTTP {resp.status_code} - {error_text}")
             return False, f"HTTP {resp.status_code}", None
             
     except Exception as e:
         logger.error(f"Blogger: Exception - {e}")
+        logger.info(f"Blogger: ❌ {e}")
         return False, str(e), None
 
 
