@@ -154,7 +154,7 @@ class TMDBClient:
         
         cast = [c.get("name") for c in credits.get("cast", [])[:10]]
         movie["cast"] = cast
-        movie["cast_str"] = ", ".join(cast[: 5])
+        movie["cast_str"] = ", ".join(cast[:5])
         
         # 트레일러
         videos = data.get("videos", {}).get("results", [])
@@ -212,7 +212,7 @@ class MovieManager:
         try:
             data = {
                 "cached_at": datetime.now().isoformat(),
-                "movies":  self.movies,
+                "movies": self.movies,
             }
             CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
             with open(CACHE_FILE, "w", encoding="utf-8") as f:
@@ -227,7 +227,7 @@ class MovieManager:
         random.shuffle(movies)
         return movies[:min(count, len(movies))]
 
-    def get_movie_with_details(self, movie_id: int) -> dict:  # <- self 추가!
+    def get_movie_with_details(self, movie_id: int) -> Optional[Dict]:
         """영화 상세 정보 + 비하인드 스토리"""
         api_key = os.getenv("TMDB_API_KEY", "")
         if not api_key or not movie_id:
@@ -262,6 +262,7 @@ class MovieManager:
             trivia = []
         
             try:
+                # 1. 영화 관련 뉴스/리뷰 (reviews)
                 reviews_url = f"https://api.themoviedb.org/3/movie/{movie_id}/reviews"
                 reviews_resp = requests.get(reviews_url, params={"api_key": api_key}, timeout=10)
                 if reviews_resp.status_code == 200:
@@ -271,6 +272,7 @@ class MovieManager:
                         if content:
                             trivia.append(f"Review: {content}...")
             
+                # 2. 제작 정보 추출
                 production = data.get("production_companies", [])
                 production_names = [p.get("name", "") for p in production[:3]]
             
@@ -278,6 +280,7 @@ class MovieManager:
                 revenue = data.get("revenue", 0)
                 runtime = data.get("runtime", 0)
             
+                # 비하인드 스토리 구성
                 behind_parts = []
             
                 if production_names:
@@ -295,6 +298,7 @@ class MovieManager:
                 if runtime:
                     behind_parts.append(f"The final cut runs {runtime} minutes.")
             
+                # 태그라인
                 tagline = data.get("tagline", "")
                 if tagline:
                     behind_parts.append(f'The film\'s tagline: "{tagline}"')
@@ -307,8 +311,8 @@ class MovieManager:
             return {
                 "id": movie_id,
                 "title": data.get("title", ""),
-                "original_title": data.get("original_title", ""),  # <- 수정: title_original → original_title
-                "year": data.get("release_date", "")[:4] if data.get("release_date") else "",
+                "title_original": data.get("original_title", ""),
+                "year": data.get("release_date", "")[:4],
                 "overview": data.get("overview", ""),
                 "tagline": data.get("tagline", ""),
                 "director": director,
@@ -316,16 +320,15 @@ class MovieManager:
                 "cast_str": ", ".join(cast),
                 "genres": [g.get("name", "") for g in data.get("genres", [])],
                 "genres_str": ", ".join([g.get("name", "") for g in data.get("genres", [])]),
-                "vote_average": data.get("vote_average", 0),  # <- 수정: rating → vote_average
+                "rating": data.get("vote_average", 0),
                 "vote_count": data.get("vote_count", 0),
                 "runtime": runtime,
                 "runtime_str": f"{runtime}분" if runtime else "",
                 "budget": budget,
                 "revenue": revenue,
-                "production_companies": production_names,  # <- 새로 추가
                 "poster": f"https://image.tmdb.org/t/p/w500{data.get('poster_path', '')}" if data.get("poster_path") else "",
                 "backdrop": f"https://image.tmdb.org/t/p/original{data.get('backdrop_path', '')}" if data.get("backdrop_path") else "",
-                "url": f"https://www.themoviedb.org/movie/{movie_id}",  # <- 수정: tmdb_url → url
+                "tmdb_url": f"https://www.themoviedb.org/movie/{movie_id}",
                 "behind_the_scenes": behind_the_scenes,
                 "trivia": trivia,
             }
@@ -361,12 +364,15 @@ def get_random_movies(count: int = 6) -> List[Dict]:
     return _get_manager().get_random_movies(count)
 
 
+def get_movie_details(movie_id: int) -> Optional[Dict]:
+    """영화 상세 정보 (TMDBClient 사용)"""
+    return _get_manager().client.get_movie_details(movie_id)
+
+
 def get_movie_with_details(movie_id: int) -> Optional[Dict]:
+    """영화 상세 정보 + 비하인드 스토리"""
     return _get_manager().get_movie_with_details(movie_id)
 
-def get_movie_details(movie_id: int) -> Optional[Dict]:  # <- 새로 추가! (별칭)
-    """get_movie_with_details의 별칭 - enhanced_crawler.py 호환용"""
-    return _get_manager().get_movie_with_details(movie_id)
 
 def get_all_movies() -> List[Dict]:
     return _get_manager().get_all_movies()
