@@ -44,10 +44,14 @@ def crawl_content(topic: str):
     """크롤링 - 여러 경로 시도"""
     try:
         from crawler.enhanced_crawler import crawl_for_topic
-        articles, products = crawl_for_topic(topic)
-        if articles:
-            logger.info(f"Crawled {len(articles)} articles from crawler.enhanced_crawler")
-            return articles, products
+        result = crawl_for_topic(topic)
+        if result is not None and isinstance(result, tuple) and len(result) == 2:
+            articles, products = result
+            if articles:
+                logger.info(f"Crawled {len(articles)} articles from crawler.enhanced_crawler")
+                return articles, products
+        else:
+            logger.warning(f"crawl_for_topic returned invalid result: {type(result)}")
     except ImportError:
         pass
     except Exception as e:
@@ -55,10 +59,14 @@ def crawl_content(topic: str):
     
     try:
         from crawlers.enhanced_crawler import crawl_topic
-        articles, products = crawl_topic(topic)
-        if articles:
-            logger.info(f"Crawled {len(articles)} articles from crawlers.enhanced_crawler")
-            return articles, products
+        result = crawl_topic(topic)
+        if result is not None and isinstance(result, tuple) and len(result) == 2:
+            articles, products = result
+            if articles:
+                logger.info(f"Crawled {len(articles)} articles from crawlers.enhanced_crawler")
+                return articles, products
+        else:
+            logger.warning(f"crawl_topic returned invalid result: {type(result)}")
     except ImportError:
         pass
     except Exception as e:
