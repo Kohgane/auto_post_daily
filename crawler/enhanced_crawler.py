@@ -5717,7 +5717,7 @@ Adding a pet to your life is a long-term commitment. Consider carefully:
         except Exception as e:
             logger.warning(f"Pet sources failed: {e}")
 
-    # ===== 13. Economy/Finance =====
+        # ===== 13. Economy/Finance =====
     if "economy" in topic_key or "finance" in topic_key or "money" in topic_key:
         logger.info(f"[{topic}] Trying Economy sources...")
         
@@ -5727,7 +5727,11 @@ Adding a pet to your life is a long-term commitment. Consider carefully:
                 
                 market = client.get_market_overview()
                 crypto = client.get_crypto_prices()
-                news = client.get_finance_news_rss(limit=int(25 * CRAWL_MULTIPLIER))  # 10 → 25
+                news = client.get_finance_news_rss(limit=int(25 * CRAWL_MULTIPLIER))
+                
+                _crawl_stats["source"] = "finance_rss"
+                _crawl_stats["requested"] = int(25 * CRAWL_MULTIPLIER)
+                _crawl_stats["received"] = len(news) if news else 0
                 
                 if news:
                     articles = []
@@ -5992,10 +5996,62 @@ The only "free lunch" in investing:
                     
                     if articles:
                         articles = _enrich_with_behind_stories(articles, topic)
-                        update_crawl_stats("finance_rss", 10, len(news), len(articles), articles)
+                        update_crawl_stats("finance_rss", int(25 * CRAWL_MULTIPLIER), len(news), len(articles), articles)
                         return articles, []
+                    else:
+                        logger.warning(f"[{topic}] No articles built from finance news")
+                else:
+                    logger.warning(f"[{topic}] No finance news received")
+            else:
+                logger.warning(f"[{topic}] API_CLIENTS_AVAILABLE is False")
+                
         except Exception as e:
             logger.warning(f"Economy sources failed: {e}")
+            import traceback
+            traceback.print_exc()
+        
+        # ===== Economy RSS 폴백 =====
+        logger.info(f"[{topic}] Trying Economy RSS fallback...")
+        try:
+            feeds = RSS_FEEDS.get("economy", [])
+            if feeds:
+                all_articles = []
+                for feed_url in feeds[:5]:
+                    try:
+                        feed_articles = fetch_rss_articles(feed_url, max_articles=10)
+                        all_articles.extend(feed_articles)
+                        if len(all_articles) >= 10:
+                            break
+                    except:
+                        continue
+                
+                if all_articles:
+                    articles = []
+                    for i, art in enumerate(all_articles[:3]):
+                        text = art.get("text", "") or art.get("description", "")
+                        if len(text) < 200:
+                            text = expand_article_content(art, topic).get("text", text)
+                        
+                        finance_title = art.get("title", "")
+                        finance_goods_list = [
+                            ("투자 책", "investing book"),
+                            ("재테크 책", "personal finance book"),
+                            ("주식 입문서", "stock market beginner book"),
+                            ("경제학 책", "economics book"),
+                        ]
+                        goods_idx = (i + abs(hash(finance_title))) % len(finance_goods_list)
+                        selected_goods = finance_goods_list[goods_idx]
+                        
+                        art["goods_keywords"] = selected_goods
+                        art["text"] = text
+                        articles.append(art)
+                    
+                    if articles:
+                        articles = _enrich_with_behind_stories(articles, topic)
+                        update_crawl_stats("economy_rss_fallback", 30, len(all_articles), len(articles), articles)
+                        return articles, []
+        except Exception as e:
+            logger.warning(f"Economy RSS fallback failed: {e}")
             
     # ===== 14. Fashion =====
     if "fashion" in topic_key or "style" in topic_key:
