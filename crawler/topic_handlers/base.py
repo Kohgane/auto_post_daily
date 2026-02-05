@@ -111,6 +111,18 @@ RSS_FEEDS = {
         "https://www.gamespot.com/feeds/mashup/",
         "https://kotaku.com/rss",
     ],
+        "world-news": [
+        "https://feeds.reuters.com/Reuters/worldNews",
+        "https://feeds.bbci.co.uk/news/world/rss.xml",
+        "https://rss.nytimes.com/services/xml/rss/nyt/World.xml",
+        "https://www.aljazeera.com/xml/rss/all.xml",
+        "https://www.theguardian.com/world/rss",
+    ],
+    "international-affairs": [
+        "https://feeds.reuters.com/Reuters/worldNews",
+        "https://feeds.bbci.co.uk/news/world/rss.xml",
+        "https://foreignpolicy.com/feed/",
+    ],
 }
 
 # ===== 레전드 리스트 =====
