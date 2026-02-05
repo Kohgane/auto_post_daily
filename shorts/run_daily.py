@@ -131,6 +131,22 @@ STORY_TEMPLATES = {
         "style": "tech noir, blue monitor glow, cyberpunk subtle",
         "search": "hardware wallet crypto ledger trezor"
     },
+    "economy": {
+        "act1": "Person at desk with financial documents, calculator, focused on numbers",
+        "act2": "Writing in budget planner, tracking expenses, taking control of finances",
+        "act3": "Closing planner satisfied, financial clarity achieved, stress reduced",
+        "emotion": "financial control",
+        "style": "clean desk, organized finances, productivity aesthetic",
+        "search": "financial planner budget notebook organizer"
+    },
+    "finance": {
+        "act1": "Person at desk with financial documents, calculator, focused on numbers",
+        "act2": "Writing in budget planner, tracking expenses, taking control of finances",
+        "act3": "Closing planner satisfied, financial clarity achieved, stress reduced",
+        "emotion": "financial control",
+        "style": "clean desk, organized finances, productivity aesthetic",
+        "search": "financial planner budget notebook organizer"
+    },
     "default": {
         "act1": "Person in everyday setting, going about normal routine",
         "act2": "Using product naturally as part of activity, not focusing on it",
