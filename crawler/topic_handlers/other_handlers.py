@@ -310,6 +310,119 @@ def _generate_blockchain_content(coin: dict, details: dict) -> str:
 *DYOR - Do Your Own Research*
 """
 
+# ========== World News / International ==========
+def crawl_world_news(topic: str) -> Tuple[List[Dict], List[Dict]]:
+    """국제정세/세계뉴스 크롤링"""
+    logger.info(f"[{topic}] Starting world news crawl...")
+    
+    try:
+        from crawler.api_clients import WorldNewsClient
+        client = WorldNewsClient()
+        news = client.get_world_news(limit=int(25 * CRAWL_MULTIPLIER))
+        
+        if news:
+            articles = []
+            for i, item in enumerate(news[:3]):
+                text = _generate_world_news_content(item)
+                
+                world_goods_list = [
+                    ("세계지도 포스터", "world map poster"),
+                    ("국제정세 책", "international affairs book"),
+                    ("외교 역사책", "diplomacy history book"),
+                    ("지정학 책", "geopolitics book"),
+                    ("여권 케이스", "passport case"),
+                    ("세계사 책", "world history book"),
+                ]
+                goods_idx = (i + abs(hash(item.get("title", "")))) % len(world_goods_list)
+                
+                articles.append({
+                    "url": item.get("url", ""),
+                    "title": item.get("title", "World News"),
+                    "text": text,
+                    "description": item.get("summary", "")[:500],
+                    "images": [],
+                    "og_image": "",
+                    "domain": item.get("source", "world-news"),
+                    "goods_keywords": world_goods_list[goods_idx],
+                })
+            
+            if articles:
+                articles = enrich_with_behind_stories(articles, topic)
+                update_crawl_stats("world_news_api", 25, len(news), len(articles), articles)
+                return articles, []
+                
+    except Exception as e:
+        logger.warning(f"WorldNewsClient failed: {e}")
+    
+    # RSS 폴백
+    return _crawl_rss_generic(topic, "world-news")
+
+
+def _generate_world_news_content(item: dict) -> str:
+    """국제뉴스 콘텐츠 생성"""
+    title = item.get("title", "International Update")
+    summary = item.get("summary", "") or item.get("text", "") or item.get("description", "")
+    
+    return f"""# 🌍 {title}
+
+{summary}
+
+## 💡 Global Context
+
+Understanding international developments requires examining multiple perspectives and historical context.
+
+### Key Considerations
+
+**Geopolitical Factors:**
+- Regional power dynamics and alliances
+- Economic interdependencies between nations
+- Historical relationships and tensions
+- International institutions and their roles
+
+**Why This Matters:**
+- Global events impact local economies
+- Supply chains connect distant regions
+- Policy decisions have ripple effects worldwide
+- Understanding context prevents misinformation
+
+### Multiple Perspectives
+
+International news often looks different depending on the source:
+- Western media perspectives
+- Regional viewpoints
+- Economic vs. political framing
+- Historical context variations
+
+**Critical Reading Tips:**
+1. Check multiple sources from different regions
+2. Look for primary sources when possible
+3. Consider the publication's perspective
+4. Verify claims before sharing
+
+## 📊 Analysis Framework
+
+**Short-term Impact:**
+- Market reactions and currency movements
+- Immediate diplomatic responses
+- Media narrative development
+
+**Long-term Considerations:**
+- Shifts in regional balance of power
+- Trade relationship evolution
+- Alliance restructuring
+- Precedent-setting implications
+
+### For Further Understanding
+
+- Follow developments from multiple news sources
+- Consider historical parallels
+- Watch for expert analysis and commentary
+- Be cautious of sensationalized reporting
+
+---
+
+*Stay informed, stay critical.*
+"""
 
 # ========== Gaming ==========
 def crawl_gaming(topic: str) -> Tuple[List[Dict], List[Dict]]:
