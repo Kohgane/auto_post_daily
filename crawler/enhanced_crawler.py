@@ -6052,6 +6052,10 @@ The only "free lunch" in investing:
                         return articles, []
         except Exception as e:
             logger.warning(f"Economy RSS fallback failed: {e}")
+
+        # Economy 모든 방법 실패 시 빈 리스트 반환
+        logger.warning(f"[{topic}] Economy: All methods failed, returning empty")
+        return [], []
             
     # ===== 14. Fashion =====
     if "fashion" in topic_key or "style" in topic_key:
