@@ -5717,7 +5717,7 @@ Adding a pet to your life is a long-term commitment. Consider carefully:
         except Exception as e:
             logger.warning(f"Pet sources failed: {e}")
 
-        # ===== 13. Economy/Finance =====
+    # ===== 13. Economy/Finance =====
     if "economy" in topic_key or "finance" in topic_key or "money" in topic_key:
         logger.info(f"[{topic}] Trying Economy sources...")
         
