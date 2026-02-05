@@ -1,0 +1,84 @@
+# -*- coding: utf-8 -*-
+"""
+Topic Handlers - 주제별 크롤러 모듈
+"""
+
+from crawler.topic_handlers.movie_handler import crawl_movie
+from crawler.topic_handlers.music_handler import crawl_music
+from crawler.topic_handlers.book_handler import crawl_book
+from crawler.topic_handlers.economy_handler import crawl_economy
+from crawler.topic_handlers.other_handlers import (
+    crawl_beauty, crawl_tech, crawl_blockchain,
+    crawl_gaming, crawl_food, crawl_fitness,
+    crawl_travel, crawl_health, crawl_pets,
+    crawl_fashion, crawl_parenting, crawl_coffee,
+    crawl_rss_fallback
+)
+
+# 주제별 크롤러 매핑
+TOPIC_CRAWLERS = {
+    "movie": crawl_movie,
+    "film": crawl_movie,
+    "music": crawl_music,
+    "song": crawl_music,
+    "book": crawl_book,
+    "reading": crawl_book,
+    "economy": crawl_economy,
+    "finance": crawl_economy,
+    "k-beauty": crawl_beauty,
+    "beauty": crawl_beauty,
+    "skincare": crawl_beauty,
+    "it-tech": crawl_tech,
+    "tech": crawl_tech,
+    "technology": crawl_tech,
+    "blockchain": crawl_blockchain,
+    "crypto": crawl_blockchain,
+    "bitcoin": crawl_blockchain,
+    "gaming": crawl_gaming,
+    "game": crawl_gaming,
+    "food": crawl_food,
+    "recipe": crawl_food,
+    "fitness": crawl_fitness,
+    "workout": crawl_fitness,
+    "travel": crawl_travel,
+    "health": crawl_health,
+    "pets": crawl_pets,
+    "pet": crawl_pets,
+    "fashion": crawl_fashion,
+    "parenting": crawl_parenting,
+    "coffee": crawl_coffee,
+    "cafe": crawl_coffee,
+}
+
+def get_crawler_for_topic(topic: str):
+    """주제에 맞는 크롤러 함수 반환"""
+    topic_key = topic.lower().replace(" ", "-")
+    
+    for key, crawler_func in TOPIC_CRAWLERS.items():
+        if key in topic_key:
+            return crawler_func
+    
+    # 폴백: RSS 크롤링
+    return crawl_rss_fallback
+
+__all__ = [
+    'TOPIC_CRAWLERS',
+    'get_crawler_for_topic',
+    'crawl_movie',
+    'crawl_music',
+    'crawl_book',
+    'crawl_economy',
+    'crawl_beauty',
+    'crawl_tech',
+    'crawl_blockchain',
+    'crawl_gaming',
+    'crawl_food',
+    'crawl_fitness',
+    'crawl_travel',
+    'crawl_health',
+    'crawl_pets',
+    'crawl_fashion',
+    'crawl_parenting',
+    'crawl_coffee',
+    'crawl_rss_fallback',
+]
