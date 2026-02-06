@@ -1080,9 +1080,8 @@ Year: {year}
         return image_html        
 
     def _build_hero_section(self, title: str = "", subtitle: str = "", og_image: str = "") -> str:
-        """Hero 섹션 - 썸네일 클릭 시 포스트로 이동 (Blogger 호환)"""
+        """Hero 섹션 - 썸네일 클릭 시 포스트로 이동 (Blogger 완전 호환)"""
         
-        # 파라미터가 없으면 기본값 사용
         if not title:
             title_en, title_ko = self._generate_title()
             title = title_en
@@ -1096,37 +1095,20 @@ Year: {year}
         
         logger.info(f"Hero section: placeholder='{placeholder}', img_url={og_image[:50] if og_image else 'None'}...")
         
-        # 이미지가 있으면 클릭 가능한 썸네일로 감싸기
-        # Blogger 호환: 인라인 JS 제거, 순수 CSS hover 효과 사용
+        # 이미지 HTML - Blogger 호환: 최대한 단순하게!
+        # <style> 태그 제거, 인라인 JS 제거, 기본 스타일만
         if og_image:
-            image_html = f'''
-            <a href="{placeholder}" title="{title}" class="hero-thumbnail-link" style="display: block; text-decoration: none;">
-                <img src="{og_image}" 
-                     alt="{title}" 
-                     class="hero-thumbnail"
-                     style="width: 100%; max-width: 800px; height: auto; border-radius: 12px; cursor: pointer;"
-                     loading="lazy" />
-            </a>
-            <style>
-            .hero-thumbnail-link:hover .hero-thumbnail {{
-                transform: scale(1.02);
-                box-shadow: 0 8px 25px rgba(0,0,0,0.3);
-            }}
-            .hero-thumbnail {{
-                transition: transform 0.3s ease, box-shadow 0.3s ease;
-            }}
-            </style>
-            '''
+            image_html = f'''<a href="{placeholder}"><img src="{og_image}" alt="{title}" style="max-width:100%;height:auto;border-radius:12px;cursor:pointer;" /></a>'''
         else:
             image_html = ""
         
         hero_html = f'''
-        <div class="hero-section" style="text-align: center; padding: 30px 20px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 16px; margin-bottom: 30px; color: white;">
-            <h1 style="font-size: 2.2em; margin-bottom: 15px; text-shadow: 2px 2px 4px rgba(0,0,0,0.3);">{title}</h1>
-            <p style="font-size: 1.2em; opacity: 0.9; margin-bottom: 20px;">{subtitle}</p>
-            {image_html}
-        </div>
-        '''
+<div style="text-align:center;padding:30px 20px;background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);border-radius:16px;margin-bottom:30px;color:white;">
+<h1 style="font-size:2.2em;margin-bottom:15px;">{title}</h1>
+<p style="font-size:1.2em;opacity:0.9;margin-bottom:20px;">{subtitle}</p>
+{image_html}
+</div>
+'''
         
         return hero_html
 
