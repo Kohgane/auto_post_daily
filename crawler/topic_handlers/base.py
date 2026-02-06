@@ -551,13 +551,13 @@ def fetch_reddit_content(query: str, limit: int = 3) -> List[str]:
 
 
 def expand_article_content(article: dict, topic: str) -> dict:
-    """기사 내용 확장 - 크롤링 기반 4배 확장"""
+    """기사 내용 확장 - 크롤링 기반 확장 (고정 템플릿 제거, 실제 콘텐츠만)"""
     text = article.get("text", "") or article.get("description", "")
     title = article.get("title", "")
     topic_name = topic.replace("-", " ").title()
     
     # 1. 원본 텍스트가 충분하면 그대로 유지
-    if len(text) >= 2000:
+    if len(text) >= 3000:
         return article
     
     expanded_parts = [f"# {title}\n\n{text}\n\n"]
@@ -574,66 +574,64 @@ def expand_article_content(article: dict, topic: str) -> dict:
 
 """)
     
-    # 3. Reddit에서 커뮤니티 의견 크롤링
-    reddit_contents = fetch_reddit_content(f"{title} {topic}", limit=2)
+    # 3. Reddit에서 커뮤니티 의견 크롤링 (더 많이)
+    reddit_contents = fetch_reddit_content(f"{title} {topic}", limit=4)
     if reddit_contents:
-        expanded_parts.append(f"""
+        expanded_parts.append("""
 ---
 
 ## 💬 Community Perspectives
 
-What people are saying about this topic:
-
 """)
         for i, content in enumerate(reddit_contents):
-            expanded_parts.append(f"**Discussion {i+1}:**\n{content[:600]}...\n\n")
+            # 각 토론 내용을 더 길게 (800자)
+            expanded_parts.append(f"**Discussion {i+1}:**\n{content[:800]}\n\n")
     
-    # 4. 관련 기사 크롤링해서 추가
+    # 4. 관련 기사 크롤링해서 추가 (6개로 증가)
     existing_titles = {title.lower()}
-    additional = fetch_additional_articles(topic, existing_titles, limit=3)
+    additional = fetch_additional_articles(topic, existing_titles, limit=6)
     
     if additional:
-        expanded_parts.append(f"""
+        expanded_parts.append("""
 ---
 
 ## 🔗 Related Developments
 
 """)
-        for art in additional[:3]:
+        for art in additional[:6]:
             art_title = art.get("title", "")
-            art_text = art.get("text", "")[:500] or art.get("description", "")[:500]
+            # 기사 텍스트를 더 길게 (800자)
+            art_text = art.get("text", "")[:800] or art.get("description", "")[:800]
             art_url = art.get("url", "")
+            art_domain = art.get("domain", "Source")
+            
             if art_title and art_text:
                 expanded_parts.append(f"""
 ### {art_title}
 
-{art_text}...
+{art_text}
 
-*Source: [{art.get('domain', 'Link')}]({art_url})*
+*Source: [{art_domain}]({art_url})*
 
 """)
     
-    # 5. 분석 섹션 추가 (크롤링된 내용 기반)
+    # 5. 추가 위키피디아 검색 (토픽 자체로)
+    wiki_topic = fetch_wikipedia_summary(topic_name)
+    if wiki_topic and wiki_topic != wiki_content:
+        expanded_parts.append(f"""
+---
+
+## 📖 About {topic_name}
+
+{wiki_topic}
+
+""")
+    
+    # 6. 출처 표시
     expanded_parts.append(f"""
 ---
 
-## 💡 Analysis & Insights
-
-This development in {topic_name} represents significant trends worth monitoring.
-
-**Key Takeaways:**
-- The {topic_name} sector continues to evolve rapidly
-- These developments have implications for consumers and professionals alike
-- Staying informed helps in making better decisions
-
-**What This Means for You:**
-1. Consider how this affects your interests or work
-2. Follow developments from multiple sources
-3. Evaluate claims critically before acting
-
----
-
-*This content was curated from multiple sources to provide comprehensive coverage.*
+*This content was curated from multiple verified sources including RSS feeds, Wikipedia, and community discussions.*
 """)
     
     article["text"] = "".join(expanded_parts)
