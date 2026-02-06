@@ -1080,7 +1080,7 @@ Year: {year}
         return image_html        
 
     def _build_hero_section(self, title: str = "", subtitle: str = "", og_image: str = "") -> str:
-        """Hero 섹션 - 썸네일 클릭 시 포스트로 이동"""
+        """Hero 섹션 - 썸네일 클릭 시 포스트로 이동 (Blogger 호환)"""
         
         # 파라미터가 없으면 기본값 사용
         if not title:
@@ -1097,17 +1097,25 @@ Year: {year}
         logger.info(f"Hero section: placeholder='{placeholder}', img_url={og_image[:50] if og_image else 'None'}...")
         
         # 이미지가 있으면 클릭 가능한 썸네일로 감싸기
+        # Blogger 호환: 인라인 JS 제거, 순수 CSS hover 효과 사용
         if og_image:
-            # 썸네일 클릭 시 포스트 자체로 이동 (Blogger에서는 self-link로 대체됨)
             image_html = f'''
-            <a href="{placeholder}" title="{title}" style="display: block; text-decoration: none;">
+            <a href="{placeholder}" title="{title}" class="hero-thumbnail-link" style="display: block; text-decoration: none;">
                 <img src="{og_image}" 
                      alt="{title}" 
-                     style="width: 100%; max-width: 800px; height: auto; border-radius: 12px; cursor: pointer; transition: transform 0.3s ease, box-shadow 0.3s ease;"
-                     onmouseover="this.style.transform='scale(1.02)'; this.style.boxShadow='0 8px 25px rgba(0,0,0,0.3)';"
-                     onmouseout="this.style.transform='scale(1)'; this.style.boxShadow='none';"
+                     class="hero-thumbnail"
+                     style="width: 100%; max-width: 800px; height: auto; border-radius: 12px; cursor: pointer;"
                      loading="lazy" />
             </a>
+            <style>
+            .hero-thumbnail-link:hover .hero-thumbnail {{
+                transform: scale(1.02);
+                box-shadow: 0 8px 25px rgba(0,0,0,0.3);
+            }}
+            .hero-thumbnail {{
+                transition: transform 0.3s ease, box-shadow 0.3s ease;
+            }}
+            </style>
             '''
         else:
             image_html = ""
@@ -1119,8 +1127,6 @@ Year: {year}
             {image_html}
         </div>
         '''
-        
-        logger.info(f"Hero section: ✅ Placeholder included")
         
         return hero_html
 
