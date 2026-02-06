@@ -1505,7 +1505,6 @@ CATEGORY_HANDLERS = {
 
 def load_blog_shared_topic() -> Optional[dict]:
     """블로그에서 저장한 공유 주제 로드"""
-    import json
     from pathlib import Path
     
     shared_file = Path("artifacts/shared_topic.json")
@@ -1518,98 +1517,114 @@ def load_blog_shared_topic() -> Optional[dict]:
         with open(shared_file, "r", encoding="utf-8") as f:
             data = json.load(f)
         
-        log(f"[SHARED] Loaded: {data.get('product_name', 'Unknown')}")
+        log(f"[SHARED] Loaded from blog: {data.get('product_name', 'Unknown')}")
         return data
     except Exception as e:
         log(f"[SHARED] Failed to load: {e}")
         return None
 
 
-def generate_story_from_blog(shared_data: dict) -> dict:
+def generate_story_from_blog(shared_data: dict, category: str) -> dict:
     """블로그 크롤링 결과로 영상 스토리 생성"""
     
     product_name = shared_data.get("product_name", "")
-    topic = shared_data.get("blog_topic", "default")
-    hint = shared_data.get("story_hint", {})
+    description = shared_data.get("description", "")
+    search = shared_data.get("search", "")
     
-    # 제품명에서 키워드 추출해서 스토리 타입 결정
     name_lower = product_name.lower()
     
+    # 제품 타입 감지
     if any(kw in name_lower for kw in ["keyboard", "키보드"]):
         story_type = "keyboard"
     elif any(kw in name_lower for kw in ["mouse", "마우스"]):
         story_type = "mouse"
     elif any(kw in name_lower for kw in ["monitor", "모니터", "display"]):
         story_type = "monitor"
-    elif any(kw in name_lower for kw in ["headphone", "earbuds", "이어폰", "헤드폰"]):
+    elif any(kw in name_lower for kw in ["headphone", "earbuds", "이어폰", "헤드폰", "speaker"]):
         story_type = "audio"
     elif any(kw in name_lower for kw in ["laptop", "macbook", "노트북"]):
         story_type = "laptop"
     elif any(kw in name_lower for kw in ["phone", "iphone", "galaxy", "폰"]):
         story_type = "phone"
+    elif any(kw in name_lower for kw in ["camera", "카메라", "lens"]):
+        story_type = "camera"
+    elif any(kw in name_lower for kw in ["watch", "시계", "band"]):
+        story_type = "watch"
     else:
         story_type = "generic"
     
-    # 스토리 타입별 템플릿
-    story_templates = {
+    templates = {
         "keyboard": {
-            "act1": f"SAME PERSON: frustrated with old keyboard, keys not responding, looking at {product_name}",
-            "act2": f"SAME PERSON: unboxing {product_name}, first keypress, satisfying click, eyes light up",
-            "act3": f"SAME PERSON: typing rapidly on {product_name}, productivity flow, keyboard was worth it",
+            "act1": f"SAME PERSON: frustrated typing on old keyboard, considering {product_name[:30]}",
+            "act2": f"SAME PERSON: trying {product_name[:30]}, first keypress, satisfying click",
+            "act3": f"SAME PERSON: productivity flow with {product_name[:30]}, satisfied",
             "style": "typing satisfaction, productivity upgrade",
         },
         "mouse": {
-            "act1": f"SAME PERSON: uncomfortable with old mouse, wrist pain, considering upgrade",
-            "act2": f"SAME PERSON: {product_name} in hand, ergonomic fit, smooth glide test",
-            "act3": f"SAME PERSON: working comfortably with {product_name}, no pain, precision clicks",
+            "act1": f"SAME PERSON: wrist pain from old mouse, looking at {product_name[:30]}",
+            "act2": f"SAME PERSON: {product_name[:30]} in hand, ergonomic fit, smooth glide",
+            "act3": f"SAME PERSON: working comfortably, precision clicks, no pain",
             "style": "ergonomic comfort, precision control",
         },
         "monitor": {
-            "act1": f"SAME PERSON: squinting at small screen, cramped windows, needs more space",
-            "act2": f"SAME PERSON: {product_name} powering on, massive screen, jaw dropping",
-            "act3": f"SAME PERSON: windows perfectly arranged on {product_name}, productivity paradise",
+            "act1": f"SAME PERSON: cramped on small screen, needs more space",
+            "act2": f"SAME PERSON: {product_name[:30]} powering on, massive screen, amazed",
+            "act3": f"SAME PERSON: windows arranged perfectly, productivity paradise",
             "style": "screen upgrade, workspace transformation",
         },
         "audio": {
-            "act1": f"SAME PERSON: noisy environment, can't focus, reaching for {product_name}",
-            "act2": f"SAME PERSON: putting on {product_name}, world goes quiet, relief visible",
-            "act3": f"SAME PERSON: lost in music/focus with {product_name}, personal sanctuary",
+            "act1": f"SAME PERSON: noisy environment, can't focus, reaching for {product_name[:30]}",
+            "act2": f"SAME PERSON: putting on {product_name[:30]}, world goes quiet, relief",
+            "act3": f"SAME PERSON: lost in music, personal sanctuary achieved",
             "style": "audio escape, noise cancellation",
         },
         "laptop": {
-            "act1": f"SAME PERSON: slow old laptop, spinning wheel, frustration mounting",
-            "act2": f"SAME PERSON: opening {product_name} for first time, speed visible, impressed",
-            "act3": f"SAME PERSON: working smoothly on {product_name}, portability, productivity",
+            "act1": f"SAME PERSON: slow old laptop, frustration mounting",
+            "act2": f"SAME PERSON: opening {product_name[:30]}, speed impressive",
+            "act3": f"SAME PERSON: working smoothly, portability and power",
             "style": "performance upgrade, mobility",
         },
         "phone": {
-            "act1": f"SAME PERSON: old phone lagging, battery dying, need upgrade",
-            "act2": f"SAME PERSON: unboxing {product_name}, premium feel, camera test",
-            "act3": f"SAME PERSON: capturing perfect photo with {product_name}, sharing moment",
+            "act1": f"SAME PERSON: old phone lagging, battery dying",
+            "act2": f"SAME PERSON: unboxing {product_name[:30]}, premium feel",
+            "act3": f"SAME PERSON: capturing perfect photo, sharing moment",
             "style": "mobile upgrade, camera quality",
         },
+        "camera": {
+            "act1": f"SAME PERSON: blurry phone photos, needs real camera",
+            "act2": f"SAME PERSON: {product_name[:30]} in hands, first shot, quality visible",
+            "act3": f"SAME PERSON: reviewing stunning photos, camera worth it",
+            "style": "photography upgrade, visual quality",
+        },
+        "watch": {
+            "act1": f"SAME PERSON: checking phone constantly for time/notifications",
+            "act2": f"SAME PERSON: {product_name[:30]} on wrist, glancing at watch instead",
+            "act3": f"SAME PERSON: phone stays in pocket, wrist check, efficient",
+            "style": "wearable convenience, smart lifestyle",
+        },
         "generic": {
-            "act1": f"SAME PERSON: life before {product_name}, problem visible",
-            "act2": f"SAME PERSON: discovering {product_name}, trying it out, hope",
-            "act3": f"SAME PERSON: life improved with {product_name}, satisfaction",
+            "act1": f"SAME PERSON: life before {product_name[:30]}, problem visible",
+            "act2": f"SAME PERSON: discovering {product_name[:30]}, trying it out",
+            "act3": f"SAME PERSON: life improved with {product_name[:30]}, satisfaction",
             "style": "before/after transformation",
         },
     }
     
-    template = story_templates.get(story_type, story_templates["generic"])
+    template = templates.get(story_type, templates["generic"])
     
     return {
-        "product_name": product_name,
-        "search": shared_data.get("search", product_name),
+        "product_name": product_name[:50],
+        "search": search if search else product_name,
         "act1": template["act1"],
         "act2": template["act2"],
         "act3": template["act3"],
         "style": template["style"],
         "source": "blog_crawl",
-    }    
+    }
+
 
 def load_shared_topic() -> dict:
-    """공유 주제 로드 - Shorts용"""
+    """공유 주제 로드 - 블로그 결과 우선!"""
     
     log("[TOPIC] === Starting ===")
     
@@ -1619,22 +1634,32 @@ def load_shared_topic() -> dict:
     if not category or category == "auto":
         category = "fashion"
         log(f"[TOPIC] Using default: {category}")
-
-    # 🆕 1순위: 블로그 크롤링 결과
+    
+    category = category.replace("_", "-").replace(" ", "-")
+    
+    # 🆕 1순위: 블로그 크롤링 결과!
     blog_data = load_blog_shared_topic()
     if blog_data:
-        story = generate_story_from_blog(blog_data)
-        log(f"[TOPIC] Using blog crawl: {story['product_name']}")
+        # 블로그 주제와 현재 주제 일치 확인
+        blog_topic = blog_data.get("blog_topic", "").lower().replace("_", "-")
         
-        return {
-            "blog_topic": blog_data.get("blog_topic", category),
-            "product_name": story["product_name"],
-            "shorts_visual": story.get("style", ""),
-            "story_override": story,
-            "search": story.get("search", ""),
-        }
+        if blog_topic == category or not category or category == "auto":
+            story = generate_story_from_blog(blog_data, category)
+            log(f"[TOPIC] ✅ Using blog crawl: {story['product_name']}")
+            
+            add_to_history(story["product_name"], blog_topic or category)
+            
+            return {
+                "blog_topic": blog_topic or category,
+                "product_name": story["product_name"],
+                "shorts_visual": story.get("style", ""),
+                "story_override": story,
+                "search": story.get("search", ""),
+            }
+        else:
+            log(f"[TOPIC] Blog topic '{blog_topic}' != current '{category}', using fallback")
     
-    # 2순위: 기존 로직 (하드코딩 폴백)
+    # 2순위: 기존 로직 (CATEGORY_HANDLERS)
     log("[TOPIC] No blog data, using fallback...")
     
     category = category.replace("_", "-").replace(" ", "-")
