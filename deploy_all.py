@@ -565,6 +565,41 @@ def send_telegram_notification(results: dict, topic: str):
     if resp.status_code != 200:
         logger.warning(f"Telegram send failed: {resp.status_code}")
 
+def save_shared_topic(topic: str, articles: list, products: list):
+    """Shorts와 공유할 주제 정보 저장"""
+    import json
+    from pathlib import Path
+    
+    if not articles:
+        return
+    
+    # 첫 번째 기사에서 제품 정보 추출
+    article = articles[0]
+    
+    shared_data = {
+        "blog_topic": topic,
+        "product_name": article.get("title", "")[:50],
+        "search": article.get("goods_keywords", ("", ""))[1] if article.get("goods_keywords") else "",
+        "source_url": article.get("url", ""),
+        "source_domain": article.get("domain", ""),
+        "crawled_at": datetime.now().isoformat(),
+        # 영상용 스토리 힌트
+        "story_hint": {
+            "title": article.get("title", ""),
+            "description": article.get("description", "")[:200] if article.get("description") else "",
+        }
+    }
+    
+    # artifacts 폴더에 저장
+    artifacts_dir = Path("artifacts")
+    artifacts_dir.mkdir(exist_ok=True)
+    
+    shared_file = artifacts_dir / "shared_topic.json"
+    with open(shared_file, "w", encoding="utf-8") as f:
+        json.dump(shared_data, f, ensure_ascii=False, indent=2)
+    
+    logger.info(f"[SHARED] Saved: {shared_data['product_name']}")
+
 
 def main():
     start_time = time.time()
