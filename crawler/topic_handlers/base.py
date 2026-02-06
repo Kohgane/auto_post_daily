@@ -551,7 +551,7 @@ def fetch_reddit_content(query: str, limit: int = 3) -> List[str]:
 
 
 def expand_article_content(article: dict, topic: str) -> dict:
-    """기사 내용 확장 - 크롤링 기반 확장 (고정 템플릿 제거, 실제 콘텐츠만)"""
+    """기사 내용 확장 - 원본 콘텐츠 기반 확장 (외부 API 의존도 감소)"""
     text = article.get("text", "") or article.get("description", "")
     title = article.get("title", "")
     topic_name = topic.replace("-", " ").title()
@@ -560,12 +560,34 @@ def expand_article_content(article: dict, topic: str) -> dict:
     if len(text) >= 3000:
         return article
     
-    expanded_parts = [f"# {title}\n\n{text}\n\n"]
+    expanded_parts = []
     
-    # 2. 위키피디아에서 배경 정보 크롤링
-    wiki_content = fetch_wikipedia_summary(title)
-    if wiki_content:
-        expanded_parts.append(f"""
+    # 메인 제목과 원본 텍스트
+    expanded_parts.append(f"# {title}\n\n{text}\n\n")
+    
+    # 2. 기사 메타데이터 활용
+    author = article.get("author", "")
+    published = article.get("published", "")
+    domain = article.get("domain", "")
+    url = article.get("url", "")
+    
+    if author or published or domain:
+        meta_parts = []
+        if author:
+            meta_parts.append(f"**Author:** {author}")
+        if published:
+            meta_parts.append(f"**Published:** {published}")
+        if domain:
+            meta_parts.append(f"**Source:** [{domain}]({url})")
+        
+        expanded_parts.append("---\n\n## 📋 Article Details\n\n")
+        expanded_parts.append(" | ".join(meta_parts) + "\n\n")
+    
+    # 3. 위키피디아 시도 (실패해도 계속 진행)
+    try:
+        wiki_content = fetch_wikipedia_summary(title)
+        if wiki_content and len(wiki_content) > 100:
+            expanded_parts.append(f"""
 ---
 
 ## 📚 Background Context
@@ -573,68 +595,84 @@ def expand_article_content(article: dict, topic: str) -> dict:
 {wiki_content}
 
 """)
+            logger.info(f"Wikipedia: Got {len(wiki_content)} chars for '{title[:30]}...'")
+    except Exception as e:
+        logger.warning(f"Wikipedia failed: {e}")
     
-    # 3. Reddit에서 커뮤니티 의견 크롤링 (더 많이)
-    reddit_contents = fetch_reddit_content(f"{title} {topic}", limit=4)
-    if reddit_contents:
-        expanded_parts.append("""
+    # 4. 관련 기사 크롤링 (더 많이, 실패해도 계속)
+    try:
+        existing_titles = {title.lower()}
+        additional = fetch_additional_articles(topic, existing_titles, limit=8)
+        
+        if additional:
+            expanded_parts.append("""
 ---
 
-## 💬 Community Perspectives
+## 🔗 Related News
 
 """)
-        for i, content in enumerate(reddit_contents):
-            # 각 토론 내용을 더 길게 (800자)
-            expanded_parts.append(f"**Discussion {i+1}:**\n{content[:800]}\n\n")
-    
-    # 4. 관련 기사 크롤링해서 추가 (6개로 증가)
-    existing_titles = {title.lower()}
-    additional = fetch_additional_articles(topic, existing_titles, limit=6)
-    
-    if additional:
-        expanded_parts.append("""
----
-
-## 🔗 Related Developments
-
-""")
-        for art in additional[:6]:
-            art_title = art.get("title", "")
-            # 기사 텍스트를 더 길게 (800자)
-            art_text = art.get("text", "")[:800] or art.get("description", "")[:800]
-            art_url = art.get("url", "")
-            art_domain = art.get("domain", "Source")
-            
-            if art_title and art_text:
-                expanded_parts.append(f"""
-### {art_title}
+            for idx, art in enumerate(additional[:8]):
+                art_title = art.get("title", "")
+                art_text = (art.get("text", "") or art.get("description", ""))[:1000]
+                art_url = art.get("url", "")
+                art_domain = art.get("domain", "Source")
+                
+                if art_title and len(art_text) > 50:
+                    expanded_parts.append(f"""
+### {idx + 1}. {art_title}
 
 {art_text}
 
 *Source: [{art_domain}]({art_url})*
 
 """)
+            logger.info(f"Additional articles: Got {len(additional)} for topic '{topic}'")
+        else:
+            logger.warning(f"No additional articles found for topic '{topic}'")
+    except Exception as e:
+        logger.warning(f"Additional articles failed: {e}")
     
-    # 5. 추가 위키피디아 검색 (토픽 자체로)
-    wiki_topic = fetch_wikipedia_summary(topic_name)
-    if wiki_topic and wiki_topic != wiki_content:
-        expanded_parts.append(f"""
+    # 5. Reddit 시도 (실패해도 계속)
+    try:
+        reddit_contents = fetch_reddit_content(f"{title} {topic}", limit=3)
+        if reddit_contents:
+            expanded_parts.append("""
 ---
 
-## 📖 About {topic_name}
-
-{wiki_topic}
+## 💬 What People Are Saying
 
 """)
+            for i, content in enumerate(reddit_contents):
+                expanded_parts.append(f"**Comment {i+1}:**\n> {content[:600]}\n\n")
+            logger.info(f"Reddit: Got {len(reddit_contents)} discussions")
+    except Exception as e:
+        logger.warning(f"Reddit failed: {e}")
     
-    # 6. 출처 표시
+    # 6. 콘텐츠가 너무 짧으면 원본 텍스트 반복 확장
+    current_text = "".join(expanded_parts)
+    if len(current_text) < 2000 and text:
+        # 원본 텍스트를 다른 형태로 재활용
+        sentences = text.split(". ")
+        if len(sentences) > 3:
+            expanded_parts.append("""
+---
+
+## 📝 Key Points Summary
+
+""")
+            for i, sentence in enumerate(sentences[:10]):
+                if len(sentence) > 20:
+                    expanded_parts.append(f"- {sentence.strip()}.\n")
+    
+    # 7. 출처 표시
     expanded_parts.append(f"""
 ---
 
-*This content was curated from multiple verified sources including RSS feeds, Wikipedia, and community discussions.*
+*Content curated from {domain if domain else 'various sources'}. Visit the original source for full details.*
 """)
     
     article["text"] = "".join(expanded_parts)
+    logger.info(f"Expanded article: {len(article['text'])} chars total")
     return article
 
 
