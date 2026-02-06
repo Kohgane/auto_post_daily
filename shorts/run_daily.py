@@ -131,21 +131,37 @@ STORY_TEMPLATES = {
         "style": "tech noir, blue monitor glow, cyberpunk subtle",
         "search": "hardware wallet crypto ledger trezor"
     },
+    "it-tech": {
+        "act1": "Tech enthusiast at clean desk setup, RGB glowing, ready to upgrade",
+        "act2": "Unboxing or using new tech gear, satisfying moments, quality visible",
+        "act3": "Complete setup achieved, tech life goals, productivity or gaming ready",
+        "emotion": "tech satisfaction",
+        "style": "battlestation aesthetic, RGB ambient, clean tech",
+        "search": "mechanical keyboard rgb gaming setup"
+    },
+    "tech": {
+        "act1": "Tech enthusiast at clean desk setup, RGB glowing, ready to upgrade",
+        "act2": "Unboxing or using new tech gear, satisfying moments, quality visible",
+        "act3": "Complete setup achieved, tech life goals, productivity or gaming ready",
+        "emotion": "tech satisfaction",
+        "style": "battlestation aesthetic, RGB ambient, clean tech",
+        "search": "mechanical keyboard rgb gaming setup"
+    },
     "economy": {
-        "act1": "Person at desk with financial documents, calculator, focused on numbers",
-        "act2": "Writing in budget planner, tracking expenses, taking control of finances",
-        "act3": "Closing planner satisfied, financial clarity achieved, stress reduced",
+        "act1": "Person at desk with financial documents, focused on numbers and planning",
+        "act2": "Writing in budget planner, calculating, taking control of finances",
+        "act3": "Closing planner satisfied, financial clarity achieved, future secured",
         "emotion": "financial control",
-        "style": "clean desk, organized finances, productivity aesthetic",
-        "search": "financial planner budget notebook organizer"
+        "style": "organized desk, financial planning, adult responsibility",
+        "search": "budget planner financial notebook organizer"
     },
     "finance": {
-        "act1": "Person at desk with financial documents, calculator, focused on numbers",
-        "act2": "Writing in budget planner, tracking expenses, taking control of finances",
-        "act3": "Closing planner satisfied, financial clarity achieved, stress reduced",
+        "act1": "Person at desk with financial documents, focused on numbers and planning",
+        "act2": "Writing in budget planner, calculating, taking control of finances",
+        "act3": "Closing planner satisfied, financial clarity achieved, future secured",
         "emotion": "financial control",
-        "style": "clean desk, organized finances, productivity aesthetic",
-        "search": "financial planner budget notebook organizer"
+        "style": "organized desk, financial planning, adult responsibility",
+        "search": "budget planner financial notebook organizer"
     },
     "default": {
         "act1": "Person in everyday setting, going about normal routine",
