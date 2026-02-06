@@ -167,53 +167,150 @@ def crawl_tech(topic: str) -> Tuple[List[Dict], List[Dict]]:
     return _crawl_rss_generic(topic, "it-tech")
 
 
-def _generate_tech_content(product: dict) -> str:
-    """테크 콘텐츠 생성"""
+def _generate_tech_content(product: dict, index: int = 0) -> str:
+    """테크 콘텐츠 생성 - 다양화 + 실제 본문 포함"""
     name = product.get("name", "Tech Product")
     tagline = product.get("tagline", "")
     votes = product.get("votes", 0)
+    # 실제 크롤링된 본문 사용!
+    actual_text = product.get("text", "") or product.get("description", "")
     
-    return f"""# 🚀 {name}
+    # 해시 기반 스타일 다양화
+    name_hash = hash(name) if name else index
+    style_idx = (index + abs(name_hash)) % 5
+    
+    # 기본 헤더
+    content = f"""# 🚀 {name}
 
 {tagline}
 
-**Upvotes:** {votes} 🔥
+**Community Interest:** {votes} upvotes 🔥
 
-## Technical Deep Dive
+"""
+    
+    # 실제 크롤링된 본문 추가 (핵심!)
+    if actual_text and len(actual_text) > 50:
+        content += f"## 📝 Overview\n\n{actual_text}\n\n"
+    
+    # 스타일별 다른 분석 섹션
+    if style_idx == 0:
+        content += f"""## 🔍 Technical Analysis
 
-### Evaluating Tech Products
+### What Makes This Different?
 
-When assessing new technology:
+When evaluating {name}, consider these key factors:
 
-1. **Performance** - Does it deliver on promises?
-2. **Build Quality** - Is it built to last?
-3. **Value** - Price vs. features
-4. **Ecosystem** - How does it integrate?
+1. **Problem Solved** - What pain point does this address?
+2. **Target Users** - Who benefits most from this?
+3. **Competitive Landscape** - How does it compare to alternatives?
 
-### Key Considerations
+### Implementation Considerations
 
-**Before You Buy:**
-- Read multiple reviews
-- Check return policies
-- Consider your actual needs
-- Wait for real-world testing
+- Integration complexity with existing workflows
+- Learning curve for teams
+- Scalability as needs grow
+- Support and documentation quality
 
-**Security Essentials:**
-- Use strong, unique passwords
-- Enable two-factor authentication
-- Keep software updated
-- Be cautious with permissions
+### Our Assessment
 
-### Future-Proofing
+{name} represents an interesting approach to solving real problems. The community response ({votes} upvotes) suggests genuine interest from developers and tech enthusiasts.
+"""
+    elif style_idx == 1:
+        content += f"""## 💡 Innovation Breakdown
 
-- Buy for today's needs
-- Prioritize longer software support
-- Balance innovation with reliability
+### The Core Value Proposition
+
+{name} enters a competitive space with a clear differentiation strategy. Here's what stands out:
+
+**Strengths:**
+- Fresh approach to existing problems
+- Strong community backing
+- Active development momentum
+
+**Questions to Consider:**
+- Long-term viability and business model
+- Privacy and security implications
+- Vendor lock-in concerns
+
+### Who Should Pay Attention?
+
+- Early adopters looking for efficiency gains
+- Teams frustrated with current solutions
+- Anyone following {tagline.split()[0] if tagline else 'tech'} trends
+"""
+    elif style_idx == 2:
+        content += f"""## 🎯 Practical Perspective
+
+### Real-World Application
+
+Beyond the hype, what does {name} actually deliver?
+
+**Use Cases:**
+1. Professional workflows requiring efficiency
+2. Teams seeking better collaboration
+3. Individual productivity enhancement
+
+**Getting Started:**
+- Evaluate against your specific needs
+- Start with a small pilot project
+- Measure actual impact before scaling
+
+### Bottom Line
+
+The {votes} upvotes suggest community validation. However, your mileage may vary based on specific use cases and requirements.
+"""
+    elif style_idx == 3:
+        content += f"""## 🔬 Deep Dive
+
+### Under the Hood
+
+What powers {name}? Let's examine the technical foundation:
+
+**Architecture:**
+- Modern approach to common challenges
+- Built with scalability in mind
+- Focus on developer experience
+
+**Trade-offs:**
+- Complexity vs. flexibility
+- Performance vs. features
+- Cost vs. capability
+
+### Future Outlook
+
+The trajectory of {name} depends on sustained development and community engagement. Current momentum is promising.
+"""
+    else:
+        content += f"""## 📊 Market Context
+
+### Where {name} Fits
+
+In the crowded tech landscape, positioning matters:
+
+**Category:** {tagline.split('-')[0].strip() if tagline and '-' in tagline else 'Productivity Tool'}
+**Competition:** Established players + emerging alternatives
+**Differentiation:** Unique approach to common problems
+
+### Adoption Considerations
+
+1. **Timing** - Is the market ready?
+2. **Ecosystem** - Integration possibilities
+3. **Community** - {votes} supporters and growing
+
+### Strategic Takeaway
+
+For organizations evaluating {name}, the key question isn't whether it's good, but whether it's right for your specific context.
+"""
+    
+    # 공통 마무리
+    content += """
 
 ---
 
-*Technology should serve you, not the other way around.*
+*Technology should serve your goals, not the other way around. Evaluate tools based on your specific needs.*
 """
+    
+    return content
 
 
 # ========== Blockchain ==========
