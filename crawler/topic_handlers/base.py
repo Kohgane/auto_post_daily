@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Base - 공통 상수, 유틸리티, 통계 관리 (콘텐츠 4배 확장 버전)
+원본 리스트 전체 복원
 """
 import os
 import re
@@ -17,11 +18,11 @@ logger = logging.getLogger(__name__)
 # ===== 크롤링 설정 - 4배로 강화 =====
 MIN_TEXT_LENGTH = 30
 MIN_TITLE_LENGTH = 3
-MAX_ARTICLES_PER_FEED = 100  # 50 -> 100
+MAX_ARTICLES_PER_FEED = 100
 RETRY_COUNT = 5
 REQUEST_TIMEOUT = 25
-CONTENT_MULTIPLIER = 4.0  # 2.0 -> 4.0
-CRAWL_MULTIPLIER = 4.0    # 2.5 -> 4.0
+CONTENT_MULTIPLIER = 4.0
+CRAWL_MULTIPLIER = 4.0
 
 # ===== 크롤 통계 =====
 _crawl_stats = {}
@@ -42,6 +43,203 @@ def update_crawl_stats(source: str, requested: int, received: int, used: int, ar
         _crawl_stats["images"] = images
     
     logger.info(f"📊 Crawl Stats: source={source}, requested={requested}, received={received}, used={used}")
+
+
+# ===== 레전드 감독 리스트 (전체) =====
+LEGEND_DIRECTORS = [
+    "christopher nolan", "quentin tarantino", "martin scorsese", 
+    "steven spielberg", "david fincher", "denis villeneuve",
+    "ridley scott", "james cameron", "peter jackson", "tim burton",
+    "coen brothers", "wes anderson", "guillermo del toro",
+    "stanley kubrick", "alfred hitchcock", "akira kurosawa",
+    "hayao miyazaki", "bong joon-ho", "park chan-wook",
+    "wong kar-wai", "ang lee", "zhang yimou", "clint eastwood",
+    "francis ford coppola", "woody allen", "paul thomas anderson",
+    "darren aronofsky", "terrence malick", "david lynch",
+    "spike lee", "michael mann", "tony scott", "sam mendes",
+    "alfonso cuaron", "alejandro inarritu", "george miller",
+    # 추가 감독들
+    "roman polanski", "sergio leone", "john ford", "orson welles",
+    "billy wilder", "john huston", "william wyler", "howard hawks",
+    "fritz lang", "f.w. murnau", "ingmar bergman", "andrei tarkovsky",
+    "federico fellini", "michelangelo antonioni", "luchino visconti",
+    "jean-luc godard", "francois truffaut", "louis malle", "jean renoir",
+    "werner herzog", "rainer werner fassbinder", "wim wenders",
+    "pedro almodovar", "luis bunuel", "carlos saura",
+    "satyajit ray", "mira nair", "deepa mehta",
+    "zhang yimou", "chen kaige", "jia zhangke", "edward yang", "hou hsiao-hsien",
+    "kim ki-duk", "lee chang-dong", "hong sang-soo",
+    "takeshi kitano", "hirokazu kore-eda", "takashi miike", "satoshi kon",
+    "john cassavetes", "robert altman", "hal ashby", "sydney pollack",
+    "william friedkin", "brian de palma", "john carpenter", "george romero",
+    "david cronenberg", "oliver stone", "ron howard", "barry levinson",
+    "cameron crowe", "kevin smith", "richard linklater", "gus van sant",
+    "todd haynes", "sofia coppola", "spike jonze", "charlie kaufman",
+    "ava duvernay", "barry jenkins", "jordan peele", "ryan coogler",
+    "taika waititi", "edgar wright", "matthew vaughn", "guy ritchie",
+]
+
+# ===== 클래식 영화 리스트 (전체) =====
+CLASSIC_MOVIES = [
+    "godfather", "shawshank", "pulp fiction", "fight club",
+    "inception", "interstellar", "dark knight", "matrix",
+    "forrest gump", "schindler", "goodfellas", "psycho",
+    "citizen kane", "casablanca", "gone with the wind",
+    "2001 space odyssey", "clockwork orange", "shining",
+    "blade runner", "alien", "terminator", "back to the future",
+    "star wars", "lord of the rings", "jurassic park",
+    "titanic", "avatar", "gladiator", "braveheart",
+    "parasite", "oldboy", "spirited away", "princess mononoke",
+    # 추가 클래식 영화들
+    "vertigo", "rear window", "north by northwest", "the birds",
+    "taxi driver", "raging bull", "mean streets", "the departed",
+    "apocalypse now", "the conversation", "patton",
+    "chinatown", "rosemary's baby", "the pianist",
+    "the good the bad and the ugly", "once upon a time in the west",
+    "singin in the rain", "sunset boulevard", "some like it hot",
+    "the apartment", "double indemnity",
+    "the wizard of oz", "e.t.", "close encounters", "jaws",
+    "raiders of the lost ark", "saving private ryan",
+    "kill bill", "django unchained", "inglourious basterds", "reservoir dogs",
+    "the silence of the lambs", "se7en", "zodiac", "gone girl",
+    "no country for old men", "fargo", "the big lebowski", "true grit",
+    "grand budapest hotel", "moonrise kingdom", "rushmore",
+    "pan's labyrinth", "shape of water", "hellboy",
+    "leon the professional", "la femme nikita", "the fifth element",
+    "amelie", "city of lost children", "delicatessen",
+    "metropolis", "m", "nosferatu",
+    "the seventh seal", "wild strawberries", "persona",
+    "8 1/2", "la dolce vita", "amarcord",
+    "seven samurai", "rashomon", "ikiru", "yojimbo", "ran",
+    "stalker", "solaris", "mirror",
+    "breathless", "contempt", "pierrot le fou",
+    "400 blows", "jules and jim", "day for night",
+    "my neighbor totoro", "howl's moving castle", "nausicaa",
+    "akira", "ghost in the shell", "perfect blue",
+    "the lives of others", "run lola run", "wings of desire",
+    "cinema paradiso", "life is beautiful", "the bicycle thief",
+    "city of god", "central station",
+    "crouching tiger", "hero", "house of flying daggers", "in the mood for love",
+    "memories of murder", "mother", "the host",
+    "battle royale", "ring", "audition",
+    "train to busan", "the wailing", "i saw the devil",
+    "a separation", "the salesman",
+    "pather panchali", "the apu trilogy",
+    "amelie", "the intouchables", "portrait of a lady on fire",
+    "la la land", "whiplash", "moonlight", "get out",
+    "everything everywhere all at once", "the shape of water",
+]
+
+# ===== 클래식/레전드 아티스트 리스트 (전체) =====
+LEGEND_ARTISTS = [
+    "beatles", "queen", "pink floyd", "led zeppelin", "miles davis",
+    "john coltrane", "bob dylan", "david bowie", "michael jackson",
+    "prince", "stevie wonder", "aretha franklin", "marvin gaye",
+    "elvis", "rolling stones", "nirvana", "radiohead", "u2",
+    "coldplay", "oasis", "eric clapton", "jimi hendrix", "the doors",
+    "frank sinatra", "louis armstrong", "ella fitzgerald", "billie holiday",
+    "nina simone", "ray charles", "james brown", "whitney houston",
+    "mariah carey", "celine dion", "elton john", "billy joel",
+    "fleetwood mac", "eagles", "beach boys", "simon & garfunkel",
+    # 추가 레전드 아티스트들
+    "the who", "deep purple", "black sabbath", "ac/dc", "aerosmith",
+    "van halen", "guns n roses", "metallica", "iron maiden", "judas priest",
+    "rush", "yes", "genesis", "king crimson", "emerson lake palmer",
+    "the police", "sting", "dire straits", "phil collins",
+    "bon jovi", "def leppard", "journey", "foreigner", "boston",
+    "rem", "pearl jam", "soundgarden", "alice in chains", "smashing pumpkins",
+    "red hot chili peppers", "foo fighters", "green day", "blink-182",
+    "the cure", "depeche mode", "new order", "joy division", "the smiths",
+    "talking heads", "blondie", "ramones", "the clash", "sex pistols",
+    "madonna", "janet jackson", "tina turner", "diana ross", "cher",
+    "barbra streisand", "bette midler", "carole king", "joni mitchell",
+    "dolly parton", "emmylou harris", "linda ronstadt",
+    "johnny cash", "willie nelson", "waylon jennings", "merle haggard",
+    "garth brooks", "george strait", "alan jackson",
+    "duke ellington", "count basie", "charlie parker", "dizzy gillespie",
+    "thelonious monk", "charles mingus", "ornette coleman", "sonny rollins",
+    "herbie hancock", "wayne shorter", "chick corea", "pat metheny",
+    "bob marley", "peter tosh", "jimmy cliff",
+    "fela kuti", "miriam makeba", "youssou n'dour",
+    "buena vista social club", "carlos santana", "caetano veloso", "gilberto gil",
+    "abba", "bee gees", "donna summer", "earth wind fire", "kool and the gang",
+    "james taylor", "cat stevens", "neil young", "van morrison", "tom petty",
+    "bruce springsteen", "john mellencamp", "bob seger", "jackson browne",
+    "paul mccartney", "john lennon", "george harrison", "ringo starr",
+    "mick jagger", "keith richards", "roger waters", "david gilmour",
+    "robert plant", "jimmy page", "john bonham", "john paul jones",
+    "freddie mercury", "brian may", "roger taylor", "john deacon",
+    "kurt cobain", "eddie vedder", "chris cornell", "layne staley",
+    "thom yorke", "bono", "chris martin", "liam gallagher", "noel gallagher",
+    "amy winehouse", "adele", "beyonce", "rihanna", "lady gaga",
+    "taylor swift", "ed sheeran", "bruno mars", "the weeknd", "drake",
+    "kanye west", "jay-z", "eminem", "kendrick lamar", "j. cole",
+    "nas", "tupac", "biggie", "notorious b.i.g.", "dr. dre", "snoop dogg",
+    "outkast", "lauryn hill", "missy elliott", "queen latifah",
+    "daft punk", "kraftwerk", "aphex twin", "boards of canada", "massive attack",
+    "portishead", "tricky", "bjork", "sigur ros", "arcade fire",
+    "bts", "blackpink", "twice", "exo", "bigbang", "2ne1", "girls generation",
+    "babymetal", "x japan", "one ok rock", "l'arc-en-ciel",
+]
+
+# ===== 감독 상세 정보 =====
+DIRECTOR_INFO = {
+    "christopher nolan": "시간과 현실의 마술사. 'Inception', 'Interstellar', 'Tenet' 등 지적 블록버스터의 대명사. IMAX와 실제 촬영에 대한 집착으로 유명.",
+    "quentin tarantino": "대사와 폭력의 미학. 비선형 서사, 팝 컬처 레퍼런스, 그리고 잊을 수 없는 사운드트랙. 영화광을 위한 영화를 만든다.",
+    "martin scorsese": "미국 영화의 거장. 'Taxi Driver', 'Goodfellas', 'The Departed' 등 범죄 드라마의 교과서를 썼다.",
+    "steven spielberg": "블록버스터의 아버지. 'Jaws', 'E.T.', 'Jurassic Park', 'Schindler's List' - 장르를 가리지 않는 천재.",
+    "david fincher": "어둠 속의 완벽주의자. 'Se7en', 'Fight Club', 'Zodiac' - 불안한 분위기와 치밀한 연출의 대가.",
+    "denis villeneuve": "현대 SF의 새 지평. 'Arrival', 'Blade Runner 2049', 'Dune' - 거대한 스케일과 깊은 사유.",
+    "stanley kubrick": "완벽주의의 대명사. '2001: A Space Odyssey', 'A Clockwork Orange', 'The Shining' - 모든 장르에서 걸작을 남긴 전설.",
+    "alfred hitchcock": "서스펜스의 거장. 'Psycho', 'Vertigo', 'Rear Window' - 스릴러 장르를 정의한 감독.",
+    "akira kurosawa": "일본 영화의 황제. '7인의 사무라이', '라쇼몽' - 서양 영화에도 지대한 영향을 끼친 거장.",
+    "hayao miyazaki": "애니메이션의 신. '센과 치히로', '이웃집 토토로' - 상상력과 따뜻함이 공존하는 세계.",
+    "bong joon-ho": "'기생충'으로 오스카 역사를 쓴 감독. 장르를 넘나드는 사회 비판과 블랙 코미디의 대가.",
+    "park chan-wook": "'올드보이'의 감독. 복수 3부작으로 한국 영화의 위상을 높였다. 미학적 폭력의 거장.",
+    "wong kar-wai": "'화양연화', '중경삼림'. 홍콩 느와르와 로맨스의 시적 표현. 독특한 색감과 슬로모션.",
+    "ridley scott": "'Blade Runner', 'Gladiator', 'Alien'. SF와 역사극 모두에서 비주얼의 극한을 보여준다.",
+    "james cameron": "'Titanic', 'Avatar', 'Terminator'. 기술 혁신과 흥행의 왕. 박스오피스 역사를 다시 쓴 감독.",
+    "francis ford coppola": "'대부' 3부작. 미국 영화 역사상 가장 위대한 시리즈를 만든 거장.",
+    "wes anderson": "'Grand Budapest Hotel', 'Moonrise Kingdom'. 대칭 구도와 파스텔 색감. 독보적인 비주얼 스타일.",
+    "guillermo del toro": "'Pan's Labyrinth', 'The Shape of Water'. 다크 판타지와 괴물에 대한 사랑. 오스카 감독상 수상.",
+    "coen brothers": "'Fargo', 'No Country for Old Men', 'The Big Lebowski'. 형제 감독의 완벽한 콤비. 블랙코미디와 범죄물의 정수.",
+    "tim burton": "'Edward Scissorhands', 'Beetlejuice', 'Batman'. 고딕 판타지와 기괴함의 미학.",
+    "ang lee": "'Crouching Tiger', 'Brokeback Mountain', 'Life of Pi'. 동서양을 넘나드는 서사의 마술사.",
+    "david lynch": "'Mulholland Drive', 'Blue Velvet', 'Twin Peaks'. 초현실주의와 악몽의 세계.",
+    "spike lee": "'Do the Right Thing', 'Malcolm X', 'BlacKkKlansman'. 인종 문제와 사회 비판의 목소리.",
+    "alfonso cuaron": "'Gravity', 'Roma', 'Children of Men'. 롱테이크의 마술사. 기술과 감성의 완벽한 조화.",
+    "alejandro inarritu": "'Birdman', 'The Revenant', 'Babel'. 고통과 구원의 서사. 연속 오스카 수상.",
+}
+
+# ===== 아티스트 상세 정보 =====
+ARTIST_INFO = {
+    "miles davis": "재즈의 전설. 'Kind of Blue'는 역사상 가장 많이 팔린 재즈 앨범. 모달 재즈를 개척하고, 쿨 재즈, 퓨전까지 장르를 넘나든 혁신가.",
+    "the beatles": "록 역사를 바꾼 밴드. 스튜디오 기법의 혁신, 팝음악의 예술화. 'Sgt. Pepper's'는 컨셉 앨범의 시작.",
+    "queen": "프레디 머큐리의 압도적 보컬과 브라이언 메이의 기타. 'Bohemian Rhapsody'는 록 오페라의 정점.",
+    "pink floyd": "프로그레시브 록의 대명사. 'The Dark Side of the Moon'은 차트에 937주 머문 전설. 앨범아트도 아이콘.",
+    "led zeppelin": "하드록의 선구자. 지미 페이지의 리프는 교과서. 'Stairway to Heaven'은 록 역사 최고의 곡 중 하나.",
+    "david bowie": "끊임없는 변신의 아이콘. 글램록부터 일렉트로닉까지. 음악과 비주얼 모두 혁명적.",
+    "michael jackson": "팝의 황제. 'Thriller'는 역사상 가장 많이 팔린 앨범. 뮤직비디오를 예술의 경지로.",
+    "nirvana": "그런지의 탄생. 'Smells Like Teen Spirit'은 90년대 록의 상징. 커트 코베인의 영향력은 여전히.",
+    "radiohead": "'OK Computer'로 록의 미래를 제시. 끊임없는 실험과 진화. 'Kid A'는 일렉트로니카와 록의 융합.",
+    "bob dylan": "노래하는 시인. 노벨문학상 수상. 포크와 록의 경계를 허물다.",
+    "prince": "미니애폴리스의 천재. 모든 악기를 연주하고 모든 장르를 넘나든 괴물.",
+    "stevie wonder": "맹인 천재 뮤지션. 70년대 소울과 펑크의 정점. 'Songs in the Key of Life'는 걸작.",
+    "aretha franklin": "소울의 여왕. 'Respect'는 여성 권리의 anthem. 가스펠에서 팝까지.",
+    "elvis": "로큰롤의 왕. 흑인 음악을 백인 대중에게. 문화 혁명의 상징.",
+    "rolling stones": "50년 넘게 현역. 블루스 기반의 록. 믹 재거의 카리스마.",
+    "jimi hendrix": "일렉트릭 기타의 신. 3년의 짧은 커리어로 영원한 레전드.",
+    "frank sinatra": "크루너의 대명사. 재즈와 팝의 가교. '마이 웨이'는 불멸의 명곡.",
+    "bob marley": "레게의 전설. 음악으로 세상을 바꾸려 한 혁명가. 'One Love'의 메시지.",
+    "amy winehouse": "요절한 천재. 'Back to Black'은 21세기 소울의 걸작. 27세에 세상을 떠나다.",
+    "adele": "목소리만으로 세계를 정복. '21', '25', '30' 모두 천만장 이상 판매.",
+    "beyonce": "현대 팝의 여왕. 완벽한 퍼포먼스와 사회적 메시지의 결합.",
+    "kanye west": "논란과 천재성. 힙합의 경계를 확장. 패션과 음악의 크로스오버.",
+    "kendrick lamar": "퓰리처상 수상 래퍼. 'DAMN.', 'To Pimp a Butterfly'로 힙합의 예술성을 증명.",
+    "daft punk": "프렌치 하우스의 전설. 'Random Access Memories'로 그래미 석권. 로봇 헬멧의 신비.",
+    "bts": "K-Pop의 세계화. 빌보드 정복. 팬덤 문화의 새로운 패러다임.",
+}
+
 
 # ===== RSS 피드 설정 - 피드 수 확대 =====
 RSS_FEEDS = {
@@ -157,28 +355,20 @@ RSS_FEEDS = {
         "https://foreignpolicy.com/feed/",
         "https://www.cfr.org/rss.xml",
     ],
+    "music": [
+        "https://pitchfork.com/rss/news/",
+        "https://www.rollingstone.com/music/feed/",
+        "https://www.nme.com/music/feed",
+        "https://consequence.net/feed/",
+    ],
+    "movie": [
+        "https://www.hollywoodreporter.com/feed/",
+        "https://variety.com/feed/",
+        "https://deadline.com/feed/",
+        "https://www.indiewire.com/feed/",
+    ],
 }
 
-# ===== 레전드 리스트 =====
-LEGEND_DIRECTORS = [
-    "christopher nolan", "quentin tarantino", "martin scorsese", 
-    "steven spielberg", "david fincher", "denis villeneuve",
-    "ridley scott", "james cameron", "peter jackson", "tim burton",
-    "stanley kubrick", "alfred hitchcock", "akira kurosawa",
-    "hayao miyazaki", "bong joon-ho", "park chan-wook",
-]
-
-CLASSIC_MOVIES = [
-    "godfather", "shawshank", "pulp fiction", "fight club",
-    "inception", "interstellar", "dark knight", "matrix",
-    "forrest gump", "schindler", "goodfellas", "psycho",
-    "blade runner", "alien", "star wars", "lord of the rings",
-]
-
-LEGEND_ARTISTS = [
-    "beatles", "queen", "pink floyd", "led zeppelin", "miles davis",
-    "bob dylan", "david bowie", "michael jackson", "nirvana", "radiohead",
-]
 
 # ===== 공통 함수들 =====
 
@@ -366,7 +556,7 @@ def expand_article_content(article: dict, topic: str) -> dict:
     title = article.get("title", "")
     topic_name = topic.replace("-", " ").title()
     
-    # 1. 원본 텍스트가 충���하면 그대로 유지
+    # 1. 원본 텍스트가 충분하면 그대로 유지
     if len(text) >= 2000:
         return article
     
@@ -454,6 +644,7 @@ def generate_search_keywords(article: dict, topic: str = "") -> List[Tuple[str, 
     """검색 키워드 생성 - 쿠팡용 한글 키워드 우선"""
     keywords = []
     topic_key = topic.lower().replace(" ", "-")
+    topic_name = topic.replace("-", " ").title()
     
     # 쿠팡용 키워드 (한글, 영문) 쌍
     TOPIC_KW = {
@@ -531,3 +722,31 @@ def is_classic_artist(artist: str) -> bool:
         return False
     artist_lower = artist.lower()
     return any(legend in artist_lower for legend in LEGEND_ARTISTS)
+
+
+def get_director_context(director: str) -> str:
+    """감독별 추가 컨텍스트"""
+    if not director:
+        return ""
+    
+    director_lower = director.lower()
+    
+    for known_director, info in DIRECTOR_INFO.items():
+        if known_director in director_lower:
+            return info
+    
+    return ""
+
+
+def get_artist_context(artist: str, song_title: str = "") -> str:
+    """아티스트별 추가 컨텍스트"""
+    if not artist:
+        return ""
+    
+    artist_lower = artist.lower()
+    
+    for known_artist, info in ARTIST_INFO.items():
+        if known_artist in artist_lower:
+            return f"\n\n🏆 **Artist Legend Note:**\n{info}\n"
+    
+    return ""
