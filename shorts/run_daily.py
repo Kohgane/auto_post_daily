@@ -355,7 +355,11 @@ def get_story_template(topic: str, override: dict = None) -> dict:
 
 
 def build_act_prompt(act_desc: str, act_focus: str, name: str, visual: str, style: str) -> str:
-    """영화 스타일 + 제품 자연스럽게"""
+    """SF 영화 스타일 + 제품"""
+    
+    # 테크 제품인지 확인
+    tech_keywords = ["keyboard", "monitor", "mouse", "usb", "dock", "webcam", "desk", "lamp", "ssd", "hub"]
+    is_tech_product = any(kw in name.lower() for kw in tech_keywords) if name else False
     
     # 오디오 제품인지 확인
     audio_keywords = ["sound", "speaker", "audio", "bass", "subwoofer", "headphone", "earbuds"]
@@ -364,16 +368,23 @@ def build_act_prompt(act_desc: str, act_focus: str, name: str, visual: str, styl
     # 제품 컨텍스트
     product_context = ""
     if name and name.strip():
-        if is_audio_product:
+        if is_tech_product:
+            product_context = f"""The {name} is the HERO of this scene.
+SCI-FI AESTHETIC: Technology filmed like alien artifact.
+Neon reflections, volumetric light beams, lens flares.
+Product glowing subtly, mysterious and powerful.
+Blade Runner / Tron / 2001 Space Odyssey vibes."""
+        elif is_audio_product:
             product_context = f"""The {name} is visible and IN USE.
-AUDIO VISUALIZATION: Sound subtly visible - gentle air ripples, slight object movement from bass, person physically responding to audio."""
+AUDIO VISUALIZATION: Sound subtly visible - gentle air ripples, slight object movement from bass."""
         else:
             product_context = f"The {name} is naturally visible and being used."
     
     # 영화 용어 확인
     has_cinema_terms = any(term in act_desc.upper() for term in [
         "SHOT", "CLOSE-UP", "WIDE", "TRACKING", "POV", "HANDHELD", 
-        "DOLLY", "CRANE", "STEADICAM", "AUDIO", "BASS"
+        "DOLLY", "CRANE", "STEADICAM", "AUDIO", "BASS",
+        "BLADE RUNNER", "TRON", "MATRIX", "2001", "ALIEN"
     ])
     
     if has_cinema_terms:
@@ -381,20 +392,27 @@ AUDIO VISUALIZATION: Sound subtly visible - gentle air ripples, slight object mo
 
 {product_context}
 
-Cinematic: {style}
-ARRI Alexa, anamorphic, shallow DOF, 24fps, film grain.
-Movie quality, NOT advertisement."""
+CINEMATOGRAPHY:
+- {style}
+- Anamorphic lens flares, shallow DOF
+- Volumetric lighting, fog/haze
+- Neon color palette: cyan, magenta, orange
+- 24fps, film grain, cinematic blacks
+
+Shot like Denis Villeneuve directing a tech commercial.
+Roger Deakins lighting. Hans Zimmer would score this.
+NOT an advertisement - a short film about technology."""
     else:
         prompt = f"""Cinematic scene: {act_desc}
 
 {product_context}
 
 Style: {style}
-Handheld, natural light, shallow DOF.
-A24 authenticity, 4K, 24fps."""
+Sci-fi aesthetic, clean futuristic.
+Technology as beautiful, almost sacred.
+4K, anamorphic, film grain."""
     
-    return prompt[:600]
-
+    return prompt[:700]
 
 def concat_clips(clips: list, out: str, svc: str) -> bool:
     try:
