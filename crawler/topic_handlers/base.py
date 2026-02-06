@@ -369,6 +369,93 @@ RSS_FEEDS = {
     ],
 }
 
+# ===== 주제 관련 키워드 =====
+TOPIC_KEYWORDS = {
+    "it-tech": ["apple", "iphone", "ipad", "google", "microsoft", "ai", "tech", "software", "app", 
+                "startup", "gadget", "device", "computer", "smartphone", "android", "ios", 
+                "machine learning", "cloud", "saas", "programming", "developer", "api"],
+    "blockchain": ["bitcoin", "ethereum", "crypto", "blockchain", "nft", "defi", "web3", "token", 
+                   "mining", "wallet", "exchange", "binance", "coinbase"],
+    "economy": ["stock", "market", "economy", "finance", "investment", "bank", "inflation", 
+                "interest rate", "gdp", "recession", "trading", "fed", "central bank"],
+    "k-beauty": ["skincare", "beauty", "cosmetic", "makeup", "serum", "moisturizer", "korean", 
+                 "k-beauty", "mask", "cream", "lotion"],
+    "fashion": ["fashion", "clothing", "style", "outfit", "designer", "brand", "wear", "trend"],
+    "health": ["health", "medical", "wellness", "fitness", "diet", "nutrition", "exercise", "mental"],
+    "travel": ["travel", "trip", "destination", "hotel", "flight", "vacation", "tourism", "adventure"],
+    "food": ["food", "recipe", "cooking", "restaurant", "chef", "cuisine", "meal", "dish"],
+    "gaming": ["game", "gaming", "playstation", "xbox", "nintendo", "esports", "steam", "pc game"],
+    "music": ["music", "song", "album", "artist", "concert", "spotify", "playlist", "band"],
+    "movie": ["movie", "film", "cinema", "director", "actor", "netflix", "streaming", "hollywood"],
+}
+
+
+def is_relevant_to_topic(article: dict, topic: str) -> bool:
+    """기사가 주제와 관련있는지 확인"""
+    topic_key = topic.lower().replace(" ", "-")
+    keywords = TOPIC_KEYWORDS.get(topic_key, [])
+    
+    if not keywords:
+        return True  # 키워드가 없으면 통과
+    
+    title = article.get("title", "").lower()
+    text = (article.get("text", "") or article.get("description", "")).lower()
+    content = f"{title} {text}"
+    
+    # 최소 1개의 관련 키워드 포함 필요
+    for keyword in keywords:
+        if keyword in content:
+            return True
+    
+    return False
+
+
+def filter_relevant_articles(articles: List[Dict], topic: str) -> List[Dict]:
+    """주제와 관련된 기사만 필터링"""
+    relevant = []
+    for article in articles:
+        if is_relevant_to_topic(article, topic):
+            relevant.append(article)
+    
+    logger.info(f"Topic filter: {len(articles)} -> {len(relevant)} articles for '{topic}'")
+    return relevant
+
+
+def extract_keywords_from_article(article: dict, topic: str) -> List[Tuple[str, str]]:
+    """기사 제목/내용에서 키워드 추출하여 검색어 생성"""
+    title = article.get("title", "")
+    text = article.get("text", "") or article.get("description", "")
+    
+    # 제목에서 핵심 단어 추출 (2-3 단어)
+    title_words = [w for w in title.split() if len(w) > 3 and w.isalpha()][:3]
+    main_keyword = " ".join(title_words) if title_words else title[:30]
+    
+    # 브랜드/제품명 추출
+    brands = ["Apple", "Google", "Microsoft", "Samsung", "Sony", "Nintendo", "Amazon", 
+              "Tesla", "Meta", "OpenAI", "iPhone", "iPad", "MacBook", "Galaxy", "Pixel"]
+    found_brand = None
+    for brand in brands:
+        if brand.lower() in title.lower() or brand.lower() in text.lower():
+            found_brand = brand
+            break
+    
+    keywords = []
+    
+    # 브랜드가 있으면 브랜드 기반 키워드
+    if found_brand:
+        keywords.append((f"{found_brand} 관련 제품", f"{found_brand} products"))
+        keywords.append((f"{found_brand} 액세서리", f"{found_brand} accessories"))
+    
+    # 제목 기반 키워드
+    if main_keyword:
+        keywords.append((f"{main_keyword} 관련", main_keyword))
+    
+    # 토픽 기반 기본 키워드도 추가
+    topic_keywords = generate_search_keywords(article, topic)
+    keywords.extend(topic_keywords[:2])
+    
+    return keywords[:5]  # 최대 5개
+
 
 # ===== 공통 함수들 =====
 
