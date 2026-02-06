@@ -12,6 +12,8 @@ from typing import List, Dict, Tuple, Optional
 from datetime import datetime
 from urllib.parse import quote_plus, urlparse
 import feedparser
+import re
+from collections import Counter
 
 logger = logging.getLogger(__name__)
 
@@ -371,13 +373,34 @@ RSS_FEEDS = {
 
 # ===== 주제 관련 키워드 =====
 TOPIC_KEYWORDS = {
-    "it-tech": ["apple", "iphone", "ipad", "google", "microsoft", "ai", "tech", "software", "app", 
-                "startup", "gadget", "device", "computer", "smartphone", "android", "ios", 
-                "machine learning", "cloud", "saas", "programming", "developer", "api"],
+    "it-tech": [
+        "apple", "iphone", "ipad", "mac", "google", "android", "microsoft", "windows",
+        "ai", "artificial intelligence", "machine learning", "chatgpt", "gpt", "openai",
+        "tech", "software", "app", "startup", "gadget", "device", "smartphone",
+        "cloud", "saas", "api", "developer", "programming", "code", "silicon valley",
+        "meta", "facebook", "instagram", "whatsapp", "zuckerberg",  # 메타 관련 추가
+        "amazon", "aws", "tesla", "elon musk", "spacex",
+    ],
+    "movie": [
+        "movie", "film", "cinema", "director", "actor", "actress", "hollywood",
+        "netflix", "disney", "warner", "paramount", "box office", "premiere",
+        "oscar", "academy", "cannes", "sundance", "streaming",
+    ],
+    "music": [
+        "music", "song", "album", "artist", "singer", "band", "concert",
+        "spotify", "grammy", "billboard", "tour", "release", "single",
+    ],
+    "economy": [
+        "stock", "market", "economy", "finance", "investment", "bank",
+        "inflation", "fed", "interest rate", "gdp", "recession", "trading",
+        "cryptocurrency", "bitcoin", "earnings", "ipo", "central bank",
+    ],
+    "book": [
+        "book", "author", "novel", "bestseller", "publishing", "literary",
+        "fiction", "nonfiction", "reading", "library",
+    ],
     "blockchain": ["bitcoin", "ethereum", "crypto", "blockchain", "nft", "defi", "web3", "token", 
                    "mining", "wallet", "exchange", "binance", "coinbase"],
-    "economy": ["stock", "market", "economy", "finance", "investment", "bank", "inflation", 
-                "interest rate", "gdp", "recession", "trading", "fed", "central bank"],
     "k-beauty": ["skincare", "beauty", "cosmetic", "makeup", "serum", "moisturizer", "korean", 
                  "k-beauty", "mask", "cream", "lotion"],
     "fashion": ["fashion", "clothing", "style", "outfit", "designer", "brand", "wear", "trend"],
@@ -385,41 +408,146 @@ TOPIC_KEYWORDS = {
     "travel": ["travel", "trip", "destination", "hotel", "flight", "vacation", "tourism", "adventure"],
     "food": ["food", "recipe", "cooking", "restaurant", "chef", "cuisine", "meal", "dish"],
     "gaming": ["game", "gaming", "playstation", "xbox", "nintendo", "esports", "steam", "pc game"],
-    "music": ["music", "song", "album", "artist", "concert", "spotify", "playlist", "band"],
-    "movie": ["movie", "film", "cinema", "director", "actor", "netflix", "streaming", "hollywood"],
 }
 
 
-def is_relevant_to_topic(article: dict, topic: str) -> bool:
-    """기사가 주제와 관련있는지 확인"""
-    topic_key = topic.lower().replace(" ", "-")
-    keywords = TOPIC_KEYWORDS.get(topic_key, [])
+# ===== 공통 제외 키워드만 유지 (이건 필수) =====
+GLOBAL_EXCLUDE_KEYWORDS = [
+    # 범죄/스캔들
+    "epstein", "scandal", "arrest", "murder", "assault", "rape", "abuse",
+    "lawsuit", "accused", "convicted", "prison", "crime", "criminal",
+    # 정치 논쟁
+    "trump impeach", "biden scandal", "election fraud",
+    # 클릭베이트/저품질
+    "you won't believe", "shocking", "click here", "subscribe now",
+    # 스팸성
+    "casino", "gambling", "lottery", "forex trading", "crypto scam",
+]
+
+
+def extract_keywords_from_text(text: str, top_n: int = 20) -> List[str]:
+    """텍스트에서 키워드 자동 추출 (TF 기반)"""
+    if not text:
+        return []
     
-    if not keywords:
-        return True  # 키워드가 없으면 통과
+    # 소문자 변환 + 특수문자 제거
+    text_clean = re.sub(r'[^a-zA-Z\s]', ' ', text.lower())
+    words = text_clean.split()
+    
+    # 불용어 제거
+    STOPWORDS = {
+        'the', 'a', 'an', 'and', 'or', 'but', 'in', 'on', 'at', 'to', 'for',
+        'of', 'with', 'by', 'from', 'as', 'is', 'was', 'are', 'were', 'been',
+        'be', 'have', 'has', 'had', 'do', 'does', 'did', 'will', 'would', 'could',
+        'should', 'may', 'might', 'can', 'this', 'that', 'these', 'those',
+        'it', 'its', 'they', 'them', 'their', 'we', 'our', 'you', 'your',
+        'he', 'she', 'his', 'her', 'i', 'me', 'my', 'what', 'which', 'who',
+        'how', 'when', 'where', 'why', 'all', 'each', 'every', 'both', 'few',
+        'more', 'most', 'other', 'some', 'such', 'no', 'not', 'only', 'same',
+        'so', 'than', 'too', 'very', 'just', 'also', 'now', 'new', 'first',
+        'last', 'long', 'great', 'little', 'own', 'still', 'back', 'even',
+        'well', 'way', 'after', 'before', 'over', 'under', 'again', 'further',
+        'then', 'once', 'here', 'there', 'about', 'into', 'through', 'during',
+        'out', 'up', 'down', 'off', 'between', 'under', 'above', 'below',
+        'any', 'being', 'get', 'got', 'one', 'two', 'three', 'like', 'many',
+        'said', 'says', 'say', 'year', 'years', 'day', 'days', 'time', 'week',
+    }
+    
+    # 3글자 이상, 불용어 아닌 것만
+    meaningful = [w for w in words if len(w) >= 3 and w not in STOPWORDS]
+    
+    # 빈도 계산
+    freq = Counter(meaningful)
+    
+    # 상위 N개 반환
+    return [word for word, _ in freq.most_common(top_n)]
+
+
+def build_topic_keywords_from_crawl(articles: List[Dict], topic: str) -> List[str]:
+    """크롤링된 기사들에서 토픽 키워드 자동 생성"""
+    all_text = ""
+    
+    for art in articles:
+        title = art.get("title", "")
+        text = art.get("text", "") or art.get("description", "")
+        all_text += f" {title} {text}"
+    
+    # 텍스트에서 키워드 추출
+    keywords = extract_keywords_from_text(all_text, top_n=30)
+    
+    # 토픽명도 키워드에 추가
+    topic_words = topic.lower().replace("-", " ").split()
+    keywords = topic_words + keywords
+    
+    # 중복 제거
+    seen = set()
+    unique = []
+    for kw in keywords:
+        if kw not in seen:
+            seen.add(kw)
+            unique.append(kw)
+    
+    logger.info(f"Built {len(unique)} keywords from crawl for '{topic}': {unique[:10]}...")
+    return unique
+
+
+def is_relevant_to_topic(article: dict, topic: str, reference_keywords: List[str] = None) -> bool:
+    """기사가 주제와 관련있는지 확인 - 크롤링 기반 동적 키워드"""
     
     title = article.get("title", "").lower()
     text = (article.get("text", "") or article.get("description", "")).lower()
     content = f"{title} {text}"
     
-    # 최소 1개의 관련 키워드 포함 필요
-    for keyword in keywords:
-        if keyword in content:
+    # ===== 1. 공통 제외 키워드 체크 =====
+    for exclude in GLOBAL_EXCLUDE_KEYWORDS:
+        if exclude.lower() in content:
+            logger.debug(f"Excluded by '{exclude}': {title[:40]}")
+            return False
+    
+    # ===== 2. 키워드 매칭 =====
+    # reference_keywords가 있으면 사용, 없으면 토픽명만 체크
+    if reference_keywords:
+        match_count = 0
+        for kw in reference_keywords[:15]:  # 상위 15개만 체크
+            if kw in content:
+                match_count += 1
+        
+        # 최소 2개 매치 필요
+        if match_count >= 2:
+            return True
+    
+    # 토픽명 자체가 있으면 통과
+    topic_words = topic.lower().replace("-", " ").split()
+    for tw in topic_words:
+        if len(tw) >= 2 and tw in content:
             return True
     
     return False
 
 
-def filter_relevant_articles(articles: List[Dict], topic: str) -> List[Dict]:
-    """주제와 관련된 기사만 필터링"""
-    relevant = []
-    for article in articles:
-        if is_relevant_to_topic(article, topic):
-            relevant.append(article)
+def filter_relevant_articles(articles: List[Dict], topic: str, reference_articles: List[Dict] = None) -> List[Dict]:
+    """주제와 관련된 기사만 필터링 - 크롤링 기반"""
     
-    logger.info(f"Topic filter: {len(articles)} -> {len(relevant)} articles for '{topic}'")
+    # 참조 기사에서 키워드 추출 (있으면)
+    reference_keywords = []
+    if reference_articles:
+        reference_keywords = build_topic_keywords_from_crawl(reference_articles, topic)
+    else:
+        # 필터링 대상 자체에서 키워드 추출 (첫 5개 기사 기준)
+        reference_keywords = build_topic_keywords_from_crawl(articles[:5], topic)
+    
+    relevant = []
+    excluded_count = 0
+    
+    for article in articles:
+        if is_relevant_to_topic(article, topic, reference_keywords):
+            relevant.append(article)
+        else:
+            excluded_count += 1
+    
+    logger.info(f"Topic filter '{topic}': {len(articles)} -> {len(relevant)} (excluded {excluded_count})")
     return relevant
-
+    
 
 def extract_keywords_from_article(article: dict, topic: str) -> List[Tuple[str, str]]:
     """기사 제목/내용에서 키워드 추출하여 검색어 생성"""
@@ -577,28 +705,77 @@ def fetch_rss_articles(feed_url: str, max_articles: int = 30) -> List[Dict]:
     return articles
 
 
-def fetch_additional_articles(topic: str, existing_titles: set, limit: int = 10) -> List[Dict]:
-    """추가 기사 크롤링 - 콘텐츠 확장용"""
-    feeds = RSS_FEEDS.get(topic.lower().replace(" ", "-"), [])
-    if not feeds:
-        feeds = RSS_FEEDS.get("it-tech", [])  # 폴백
+def fetch_additional_articles(topic: str, existing_titles: set, limit: int = 12) -> List[Dict]:
+    """관련 기사 가져오기 - 주제 필터링 강화!"""
+    topic_key = topic.lower().replace(" ", "-")
     
-    additional = []
-    for feed_url in feeds:
+    # 토픽별 전용 RSS 피드 (주제와 관련된 것만!)
+    TOPIC_SPECIFIC_FEEDS = {
+        "it-tech": [
+            "https://techcrunch.com/feed/",
+            "https://www.theverge.com/tech/rss/index.xml",
+            "https://9to5mac.com/feed/",
+            "https://9to5google.com/feed/",
+            "https://www.wired.com/feed/tag/ai/latest/rss",
+        ],
+        "movie": [
+            "https://www.hollywoodreporter.com/feed/",
+            "https://deadline.com/feed/",
+            "https://variety.com/feed/",
+        ],
+        "music": [
+            "https://pitchfork.com/feed/feed-news/rss",
+            "https://www.billboard.com/feed/",
+        ],
+        "economy": [
+            "https://feeds.bloomberg.com/markets/news.rss",
+            "https://feeds.reuters.com/reuters/businessNews",
+        ],
+        "book": [
+            "https://www.theguardian.com/books/rss",
+            "https://lithub.com/feed/",
+        ],
+    }
+    
+    feeds = TOPIC_SPECIFIC_FEEDS.get(topic_key, RSS_FEEDS.get(topic_key, []))
+    
+    if not feeds:
+        logger.warning(f"No feeds for topic: {topic}")
+        return []
+    
+    all_articles = []
+    
+    for feed_url in feeds[:5]:
         try:
-            articles = fetch_rss_articles(feed_url, max_articles=20)
+            articles = fetch_rss_articles(feed_url, max_articles=10)
+            
             for art in articles:
                 title = art.get("title", "").lower()
-                # 중복 제외
-                if title not in existing_titles:
-                    additional.append(art)
-                    existing_titles.add(title)
-                    if len(additional) >= limit:
-                        return additional
-        except:
+                
+                # 이미 있는 제목 스킵
+                if title in existing_titles:
+                    continue
+                
+                # 🔥 주제 관련성 체크!
+                if not is_relevant_to_topic(art, topic):
+                    logger.debug(f"Skipped irrelevant: {title[:50]}")
+                    continue
+                
+                existing_titles.add(title)
+                all_articles.append(art)
+                
+                if len(all_articles) >= limit:
+                    break
+                    
+        except Exception as e:
+            logger.debug(f"Feed failed: {feed_url} - {e}")
             continue
+        
+        if len(all_articles) >= limit:
+            break
     
-    return additional
+    logger.info(f"fetch_additional_articles: Got {len(all_articles)} relevant articles for '{topic}'")
+    return all_articles[:limit]
 
 
 def fetch_wikipedia_summary(query: str) -> str:
@@ -812,10 +989,44 @@ What people are saying about this topic:
 *This content is compiled from multiple sources for informational purposes. Visit original sources for complete coverage.*
 """)
     
-    article["text"] = "".join(expanded_parts)
     final_len = len(article["text"])
     logger.info(f"Expanded article: {final_len} chars (wiki:{wiki_added}, related:{related_added}, reddit:{reddit_added})")
+    # 🔥 마지막에 중복 문장 제거!
+    final_text = "".join(expanded_parts)
+    final_text = _remove_duplicate_sentences(final_text)
+    
+    article["text"] = final_text
     return article
+
+
+def _remove_duplicate_sentences(text: str) -> str:
+    """중복 문장 제거"""
+    if not text:
+        return text
+    
+    lines = text.split("\n")
+    seen_sentences = set()
+    unique_lines = []
+    
+    for line in lines:
+        # 빈 줄이나 마크다운 헤더는 유지
+        if not line.strip() or line.strip().startswith("#") or line.strip().startswith("---"):
+            unique_lines.append(line)
+            continue
+        
+        # 문장 정규화 (공백, 특수문자 제거 후 비교)
+        normalized = ''.join(c.lower() for c in line if c.isalnum() or c.isspace())
+        normalized = ' '.join(normalized.split())[:100]  # 앞 100자만 비교
+        
+        if normalized and len(normalized) > 30:
+            if normalized in seen_sentences:
+                # 중복! 스킵
+                continue
+            seen_sentences.add(normalized)
+        
+        unique_lines.append(line)
+    
+    return "\n".join(unique_lines)
 
 
 def _blur_personal_info(text: str) -> str:
