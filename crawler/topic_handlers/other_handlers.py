@@ -157,10 +157,13 @@ def crawl_tech(topic: str) -> Tuple[List[Dict], List[Dict]]:
                 
                 articles = []
                 for i, product in enumerate(filtered[:3]):
-                    text = _generate_tech_content(product)
+                    text = _generate_tech_content(product, i)  # index 전달!
                     
-                    # 🔥 기사 기반 동적 키워드!
-                    goods_keywords = extract_keywords_from_article(product, topic)
+                    # 🔥 기사 기반 동적 키워드 - 리스트 전체 저장!
+                    all_keywords = extract_keywords_from_article(product, topic)
+                    
+                    # 첫번째 키워드는 기본, 나머지는 대체 옵션으로
+                    primary_keyword = all_keywords[0] if all_keywords else ("기술 제품", "tech product")
                     
                     articles.append({
                         "url": product.get("website", ""),
@@ -170,7 +173,8 @@ def crawl_tech(topic: str) -> Tuple[List[Dict], List[Dict]]:
                         "images": [product.get("image")] if product.get("image") else [],
                         "og_image": product.get("image", ""),
                         "domain": "producthunt.com",
-                        "goods_keywords": goods_keywords[0] if goods_keywords else ("기술 제품", "tech product"),
+                        "goods_keywords": primary_keyword,
+                        "all_keywords": all_keywords,  # 🔥 전체 키워드도 저장!
                     })
                 
                 if articles:
@@ -185,150 +189,68 @@ def crawl_tech(topic: str) -> Tuple[List[Dict], List[Dict]]:
 
 
 def _generate_tech_content(product: dict, index: int = 0) -> str:
-    """테크 콘텐츠 생성 - 다양화 + 실제 본문 포함"""
+    """테크 콘텐츠 생성 - 실제 데이터 중심, 템플릿 최소화"""
     name = product.get("name", "Tech Product")
     tagline = product.get("tagline", "")
     votes = product.get("votes", 0)
-    # 실제 크롤링된 본문 사용!
+    website = product.get("website", "")
+    category = product.get("category", "")
+    
+    # 실제 크롤링된 본문 - 이게 핵심!
     actual_text = product.get("text", "") or product.get("description", "")
     
-    # 해시 기반 스타일 다양화
-    name_hash = hash(name) if name else index
-    style_idx = (index + abs(name_hash)) % 5
-    
-    # 기본 헤더
-    content = f"""# 🚀 {name}
+    # ===== 헤더: 핵심 정보만 =====
+    content = f"""# {name}
 
-{tagline}
-
-**Community Interest:** {votes} upvotes 🔥
+> {tagline}
 
 """
-    
-    # 실제 크롤링된 본문 추가 (핵심!)
-    if actual_text and len(actual_text) > 50:
-        content += f"## 📝 Overview\n\n{actual_text}\n\n"
-    
-    # 스타일별 다른 분석 섹션
-    if style_idx == 0:
-        content += f"""## 🔍 Technical Analysis
 
-### What Makes This Different?
-
-When evaluating {name}, consider these key factors:
-
-1. **Problem Solved** - What pain point does this address?
-2. **Target Users** - Who benefits most from this?
-3. **Competitive Landscape** - How does it compare to alternatives?
-
-### Implementation Considerations
-
-- Integration complexity with existing workflows
-- Learning curve for teams
-- Scalability as needs grow
-- Support and documentation quality
-
-### Our Assessment
-
-{name} represents an interesting approach to solving real problems. The community response ({votes} upvotes) suggests genuine interest from developers and tech enthusiasts.
-"""
-    elif style_idx == 1:
-        content += f"""## 💡 Innovation Breakdown
-
-### The Core Value Proposition
-
-{name} enters a competitive space with a clear differentiation strategy. Here's what stands out:
-
-**Strengths:**
-- Fresh approach to existing problems
-- Strong community backing
-- Active development momentum
-
-**Questions to Consider:**
-- Long-term viability and business model
-- Privacy and security implications
-- Vendor lock-in concerns
-
-### Who Should Pay Attention?
-
-- Early adopters looking for efficiency gains
-- Teams frustrated with current solutions
-- Anyone following {tagline.split()[0] if tagline else 'tech'} trends
-"""
-    elif style_idx == 2:
-        content += f"""## 🎯 Practical Perspective
-
-### Real-World Application
-
-Beyond the hype, what does {name} actually deliver?
-
-**Use Cases:**
-1. Professional workflows requiring efficiency
-2. Teams seeking better collaboration
-3. Individual productivity enhancement
-
-**Getting Started:**
-- Evaluate against your specific needs
-- Start with a small pilot project
-- Measure actual impact before scaling
-
-### Bottom Line
-
-The {votes} upvotes suggest community validation. However, your mileage may vary based on specific use cases and requirements.
-"""
-    elif style_idx == 3:
-        content += f"""## 🔬 Deep Dive
-
-### Under the Hood
-
-What powers {name}? Let's examine the technical foundation:
-
-**Architecture:**
-- Modern approach to common challenges
-- Built with scalability in mind
-- Focus on developer experience
-
-**Trade-offs:**
-- Complexity vs. flexibility
-- Performance vs. features
-- Cost vs. capability
-
-### Future Outlook
-
-The trajectory of {name} depends on sustained development and community engagement. Current momentum is promising.
-"""
+    # ===== 핵심 데이터: 실제 크롤링된 내용 =====
+    if actual_text and len(actual_text) > 30:
+        # 문장 분리
+        sentences = [s.strip() for s in actual_text.replace("\n", " ").split(". ") if len(s.strip()) > 15]
+        
+        # 첫 섹션: 핵심 사실 (첫 3-5 문장)
+        if sentences:
+            content += "## 📌 Key Facts\n\n"
+            for i, sentence in enumerate(sentences[:5]):
+                content += f"• {sentence}.\n"
+            content += "\n"
+        
+        # 전체 내용
+        content += f"## 📰 Full Details\n\n{actual_text}\n\n"
+        
+        # 중요 포인트 추출 (길이가 충분하면)
+        if len(sentences) > 5:
+            content += "## 💡 Notable Points\n\n"
+            for i, sentence in enumerate(sentences[5:12]):
+                content += f"{i+1}. {sentence}.\n"
+            content += "\n"
     else:
-        content += f"""## 📊 Market Context
-
-### Where {name} Fits
-
-In the crowded tech landscape, positioning matters:
-
-**Category:** {tagline.split('-')[0].strip() if tagline and '-' in tagline else 'Productivity Tool'}
-**Competition:** Established players + emerging alternatives
-**Differentiation:** Unique approach to common problems
-
-### Adoption Considerations
-
-1. **Timing** - Is the market ready?
-2. **Ecosystem** - Integration possibilities
-3. **Community** - {votes} supporters and growing
-
-### Strategic Takeaway
-
-For organizations evaluating {name}, the key question isn't whether it's good, but whether it's right for your specific context.
-"""
+        # 실제 내용 없으면 tagline만
+        content += f"## Overview\n\n{tagline}\n\n"
     
-    # 공통 마무리
-    content += """
+    # ===== 메타 정보 (실제 데이터만) =====
+    meta_parts = []
+    if votes and votes > 0:
+        meta_parts.append(f"**Community Interest:** {votes} upvotes")
+    if category:
+        meta_parts.append(f"**Category:** {category}")
+    if website:
+        meta_parts.append(f"**Website:** [{website}]({website})")
+    
+    if meta_parts:
+        content += "---\n\n## 📋 Product Info\n\n"
+        content += "\n".join(meta_parts) + "\n\n"
+    
+    # ===== 간단한 마무리 (짧게!) =====
+    content += f"""---
 
----
-
-*Technology should serve your goals, not the other way around. Evaluate tools based on your specific needs.*
+*Source: Product Hunt | {name}*
 """
     
     return content
-
 
 # ========== Blockchain ==========
 def crawl_blockchain(topic: str) -> Tuple[List[Dict], List[Dict]]:
