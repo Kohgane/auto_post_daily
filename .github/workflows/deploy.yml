@@ -207,6 +207,7 @@ jobs:
           fi
         continue-on-error: true
 
+      # 🆕 shared_topic.json 포함해서 업로드
       - name: Upload artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 
         with:
@@ -217,29 +218,22 @@ jobs:
             data/used_content.json
         if: always()
 
-      - name: Save topic for Shorts
-        if: success()
-        env:
-          CATEGORY: ${{ steps.category.outputs.category }}
-        run: |
-          mkdir -p artifacts
-          python3 -c "
-          import json
-          import os
-          from datetime import datetime
-          category = os.getenv('CATEGORY', 'default')
-          data = {'date': datetime.now().strftime('%Y-%m-%d'), 'topic': category, 'source': 'deploy_workflow'}
-          with open('artifacts/daily_topic.json', 'w') as f:
-              json.dump(data, f, indent=2)
-          print(f'📦 Saved topic for Shorts: {category}')
-          "
-
-      - name: Upload topic artifact
+      # 🆕 shared_topic.json 별도 업로드 (Shorts에서 사용)
+      - name: Upload shared topic for Shorts
         if: success()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: daily-topic
-          path: artifacts/daily_topic.json
+          name: shared-topic
+          path: artifacts/shared_topic.json
+          retention-days: 1
+          if-no-files-found: warn
+
+      - name: Upload category artifact
+        if: success()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: category-data
+          path: artifacts/category.txt
           retention-days: 1
 
       - name: Upload HTML artifact
@@ -249,14 +243,6 @@ jobs:
           name: generated-post
           path: out/*.html
           if-no-files-found: ignore
-
-      - name: Upload category artifact
-        if: success()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: category-data
-          path: artifacts/category.txt
-          retention-days: 1
 
   # 블로그 성공 후 Shorts 자동 실행
   trigger-shorts:
@@ -291,7 +277,6 @@ jobs:
             if (!category || category.trim() === '') {
               console.log('⚠️ Category is empty! Not triggering Shorts.');
               
-              // 텔레그램 알림
               const token = process.env.TELEGRAM_BOT_TOKEN;
               const chatId = process.env.TELEGRAM_CHAT_ID;
               if (token && chatId) {
@@ -323,7 +308,6 @@ jobs:
             } catch (error) {
               console.log(`❌ Failed to trigger: ${error.message}`);
               
-              // 텔레그램 알림
               const token = process.env.TELEGRAM_BOT_TOKEN;
               const chatId = process.env.TELEGRAM_CHAT_ID;
               if (token && chatId) {
