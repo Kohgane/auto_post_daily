@@ -594,7 +594,7 @@ def crawl_rss_fallback(topic: str) -> Tuple[List[Dict], List[Dict]]:
 # 파일 맨 끝의 _crawl_rss_generic 함수 수정
 
 def _crawl_rss_generic(topic: str, feed_key: str) -> Tuple[List[Dict], List[Dict]]:
-    """범용 RSS 크롤링 - 4배 강화"""
+    """범용 RSS 크롤링 - 실제 본문 활용 + 4배 강화"""
     feeds = RSS_FEEDS.get(feed_key, [])
     
     if not feeds:
@@ -604,13 +604,12 @@ def _crawl_rss_generic(topic: str, feed_key: str) -> Tuple[List[Dict], List[Dict
         ]
     
     all_articles = []
-    # 더 많은 피드에서 크롤링
-    for feed_url in feeds[:8]:  # 5 -> 8
+    for feed_url in feeds[:10]:  # 8 -> 10
         try:
-            articles = fetch_rss_articles(feed_url, max_articles=25)  # 10 -> 25
+            articles = fetch_rss_articles(feed_url, max_articles=30)  # 25 -> 30
             all_articles.extend(articles)
             logger.info(f"[{topic}] Got {len(articles)} from {feed_url[:40]}...")
-            if len(all_articles) >= 40:  # 15 -> 40
+            if len(all_articles) >= 50:  # 40 -> 50
                 break
         except Exception as e:
             logger.debug(f"Feed failed: {feed_url} - {e}")
@@ -619,25 +618,32 @@ def _crawl_rss_generic(topic: str, feed_key: str) -> Tuple[List[Dict], List[Dict
     logger.info(f"[{topic}] Total articles collected: {len(all_articles)}")
     
     if all_articles:
-        # 3개 선택
-        articles = all_articles[:3]
+        # 6개 선택 (3개 -> 6개로 증가!)
+        articles = all_articles[:6]
         
         for i, art in enumerate(articles):
-            # 크롤링 기반 확장
+            # 실제 RSS 본문을 콘텐츠에 포함!
+            original_text = art.get("text", "") or art.get("description", "")
+            
+            # 크롤링 기반 확장 (기존 텍스트 유지하면서 확장)
             art = expand_article_content(art, topic)
             
-            # 키워드 생성
+            # 원본 텍스트가 손실되지 않도록 보장
+            if original_text and len(original_text) > 100:
+                current_text = art.get("text", "")
+                if original_text not in current_text:
+                    art["text"] = f"## 📰 Original Report\n\n{original_text}\n\n{current_text}"
+            
+            # 키워드 생성 다양화
             if "goods_keywords" not in art:
                 art["goods_keywords"] = generate_search_keywords(art, topic)
         
         # Behind Stories 추가
         articles = enrich_with_behind_stories(articles, topic)
         
-        # 통계 업데이트
-        update_crawl_stats(f"{feed_key}_rss", len(feeds) * 25, len(all_articles), len(articles), articles)
+        update_crawl_stats(f"{feed_key}_rss", len(feeds) * 30, len(all_articles), len(articles), articles)
         
-        return articles, []  # <-- 이 return 문이 누락되어 있었음!
+        return articles, []
     
     logger.warning(f"[{topic}] No articles found in RSS feeds")
     return [], []
-        
