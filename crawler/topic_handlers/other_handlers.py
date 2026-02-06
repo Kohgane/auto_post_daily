@@ -124,26 +124,43 @@ Korean skincare focuses on prevention, hydration, and gentle care. This philosop
 
 # ========== Tech ==========
 def crawl_tech(topic: str) -> Tuple[List[Dict], List[Dict]]:
-    """Tech 크롤링"""
+    """Tech 크롤링 - 주제 필터링 강화"""
     logger.info(f"[{topic}] Starting tech crawl...")
     
     if API_CLIENTS_AVAILABLE:
         try:
             client = TechClient()
-            products = client.get_product_hunt_trending(limit=int(30 * CRAWL_MULTIPLIER))
+            products = client.get_product_hunt_trending(limit=int(50 * CRAWL_MULTIPLIER))
             
             if products:
+                # 🔥 주제 필터링 추가!
+                from crawler.topic_handlers.base import filter_relevant_articles, extract_keywords_from_article
+                
+                # 기사로 변환
+                temp_articles = []
+                for product in products:
+                    temp_articles.append({
+                        "title": product.get("name", ""),
+                        "text": product.get("tagline", "") + " " + product.get("description", ""),
+                        "description": product.get("tagline", ""),
+                        **product
+                    })
+                
+                # 주제 관련 기사만 필터링
+                filtered = filter_relevant_articles(temp_articles, topic)
+                logger.info(f"[{topic}] After topic filter: {len(filtered)} products")
+                
+                if not filtered:
+                    # 필터링 후 없으면 원본에서 3개
+                    filtered = temp_articles[:3]
+                    logger.warning(f"[{topic}] No relevant products, using top 3")
+                
                 articles = []
-                for i, product in enumerate(products[:3]):
+                for i, product in enumerate(filtered[:3]):
                     text = _generate_tech_content(product)
                     
-                    tech_goods_list = [
-                        ("무선 이어버드", "wireless earbuds"),
-                        ("기계식 키보드", "mechanical keyboard"),
-                        ("USB-C 허브", "USB-C hub"),
-                        ("스마트워치", "smartwatch"),
-                    ]
-                    goods_idx = (i + abs(hash(product.get("name", "")))) % len(tech_goods_list)
+                    # 🔥 기사 기반 동적 키워드!
+                    goods_keywords = extract_keywords_from_article(product, topic)
                     
                     articles.append({
                         "url": product.get("website", ""),
@@ -153,12 +170,12 @@ def crawl_tech(topic: str) -> Tuple[List[Dict], List[Dict]]:
                         "images": [product.get("image")] if product.get("image") else [],
                         "og_image": product.get("image", ""),
                         "domain": "producthunt.com",
-                        "goods_keywords": tech_goods_list[goods_idx],
+                        "goods_keywords": goods_keywords[0] if goods_keywords else ("기술 제품", "tech product"),
                     })
                 
                 if articles:
                     articles = enrich_with_behind_stories(articles, topic)
-                    update_crawl_stats("producthunt", 30, len(products), len(articles), articles)
+                    update_crawl_stats("producthunt", 50, len(products), len(articles), articles)
                     return articles, []
                     
         except Exception as e:
