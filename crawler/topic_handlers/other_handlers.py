@@ -611,7 +611,9 @@ def crawl_rss_fallback(topic: str) -> Tuple[List[Dict], List[Dict]]:
 # 파일 맨 끝의 _crawl_rss_generic 함수 수정
 
 def _crawl_rss_generic(topic: str, feed_key: str) -> Tuple[List[Dict], List[Dict]]:
-    """범용 RSS 크롤링 - 실제 본문 활용 + 4배 강화"""
+    """범용 RSS 크롤링 - 주제 필터링 + 동적 키워드"""
+    from crawler.topic_handlers.base import filter_relevant_articles, extract_keywords_from_article
+    
     feeds = RSS_FEEDS.get(feed_key, [])
     
     if not feeds:
@@ -621,12 +623,12 @@ def _crawl_rss_generic(topic: str, feed_key: str) -> Tuple[List[Dict], List[Dict
         ]
     
     all_articles = []
-    for feed_url in feeds[:10]:  # 8 -> 10
+    for feed_url in feeds[:10]:
         try:
-            articles = fetch_rss_articles(feed_url, max_articles=30)  # 25 -> 30
+            articles = fetch_rss_articles(feed_url, max_articles=30)
             all_articles.extend(articles)
             logger.info(f"[{topic}] Got {len(articles)} from {feed_url[:40]}...")
-            if len(all_articles) >= 50:  # 40 -> 50
+            if len(all_articles) >= 60:
                 break
         except Exception as e:
             logger.debug(f"Feed failed: {feed_url} - {e}")
@@ -635,29 +637,30 @@ def _crawl_rss_generic(topic: str, feed_key: str) -> Tuple[List[Dict], List[Dict
     logger.info(f"[{topic}] Total articles collected: {len(all_articles)}")
     
     if all_articles:
-        # 6개 선택 (3개 -> 6개로 증가!)
-        articles = all_articles[:6]
+        # 🔥 주제 필터링!
+        filtered = filter_relevant_articles(all_articles, topic)
+        if not filtered:
+            filtered = all_articles[:6]
+            logger.warning(f"[{topic}] No relevant articles, using first 6")
+        
+        articles = filtered[:6]
         
         for i, art in enumerate(articles):
-            # 실제 RSS 본문을 콘텐츠에 포함!
             original_text = art.get("text", "") or art.get("description", "")
             
-            # 크롤링 기반 확장 (기존 텍스트 유지하면서 확장)
             art = expand_article_content(art, topic)
             
-            # 원본 텍스트가 손실되지 않도록 보장
             if original_text and len(original_text) > 100:
                 current_text = art.get("text", "")
                 if original_text not in current_text:
                     art["text"] = f"## 📰 Original Report\n\n{original_text}\n\n{current_text}"
             
-            # 키워드 생성 다양화
+            # 🔥 기사 기반 동적 키워드!
             if "goods_keywords" not in art:
-                art["goods_keywords"] = generate_search_keywords(art, topic)
+                dynamic_keywords = extract_keywords_from_article(art, topic)
+                art["goods_keywords"] = dynamic_keywords[0] if dynamic_keywords else generate_search_keywords(art, topic)[0]
         
-        # Behind Stories 추가
         articles = enrich_with_behind_stories(articles, topic)
-        
         update_crawl_stats(f"{feed_key}_rss", len(feeds) * 30, len(all_articles), len(articles), articles)
         
         return articles, []
