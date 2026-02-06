@@ -316,6 +316,83 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
     
     return False, "Max retries exceeded", None
 
+def refresh_blogger_token() -> str:
+    """Google OAuth2 리프레시 토큰으로 액세스 토큰 갱신"""
+    client_id = os.getenv("BLOGGER_CLIENT_ID", "").strip()
+    client_secret = os.getenv("BLOGGER_CLIENT_SECRET", "").strip()
+    refresh_token = os.getenv("BLOGGER_REFRESH_TOKEN", "").strip()
+    
+    if not all([client_id, client_secret, refresh_token]):
+        missing = []
+        if not client_id: missing.append("BLOGGER_CLIENT_ID")
+        if not client_secret: missing.append("BLOGGER_CLIENT_SECRET")
+        if not refresh_token: missing.append("BLOGGER_REFRESH_TOKEN")
+        logger.warning(f"Blogger: Missing credentials: {missing}")
+        return None
+    
+    try:
+        token_url = "https://oauth2.googleapis.com/token"
+        payload = {
+            "client_id": client_id,
+            "client_secret": client_secret,
+            "refresh_token": refresh_token,
+            "grant_type": "refresh_token",
+        }
+        
+        resp = requests.post(token_url, data=payload, timeout=30)
+        
+        if resp.status_code == 200:
+            data = resp.json()
+            access_token = data.get("access_token")
+            if access_token:
+                logger.info("Blogger: Access token refreshed successfully")
+                return access_token
+            else:
+                logger.error("Blogger: No access_token in response")
+                return None
+        else:
+            error_text = resp.text[:300] if resp.text else "No error text"
+            logger.error(f"Blogger: Token refresh failed - HTTP {resp.status_code} - {error_text}")
+            return None
+            
+    except Exception as e:
+        logger.error(f"Blogger: Token refresh exception - {e}")
+        return None
+
+
+def send_slack_notification(results: dict, topic: str):
+    """슬랙 알림 (옵션)"""
+    webhook_url = os.getenv("SLACK_WEBHOOK_URL", "").strip()
+    
+    if not webhook_url:
+        logger.info("Slack: SLACK_WEBHOOK_URL not set, skipping")
+        return
+    
+    try:
+        status = "✅ SUCCESS" if results.get("success") else "❌ FAILED"
+        
+        message = {
+            "text": f"{status} - Auto Post Daily",
+            "blocks": [
+                {
+                    "type": "section",
+                    "text": {
+                        "type": "mrkdwn",
+                        "text": f"*{status}*\n📌 Topic: {topic}\n⏱ Duration: {results.get('duration', 0):.1f}s"
+                    }
+                }
+            ]
+        }
+        
+        resp = requests.post(webhook_url, json=message, timeout=30)
+        if resp.status_code == 200:
+            logger.info("Slack: ✅ Notification sent")
+        else:
+            logger.warning(f"Slack: Failed - HTTP {resp.status_code}")
+            
+    except Exception as e:
+        logger.warning(f"Slack: Exception - {e}")
+
 
 def post_to_blogger(title: str, html: str):
     """Blogger에 포스팅"""
