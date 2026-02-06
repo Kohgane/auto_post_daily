@@ -638,129 +638,320 @@ def fetch_reddit_content(query: str, limit: int = 3) -> List[str]:
 
 
 def expand_article_content(article: dict, topic: str) -> dict:
-    """기사 내용 확장 - 원본 콘텐츠 기반 확장 (외부 API 의존도 감소)"""
+    """기사 내용 확장 - 원본 콘텐츠 기반 + 팩트 중심 + 2배 분량"""
     text = article.get("text", "") or article.get("description", "")
     title = article.get("title", "")
     topic_name = topic.replace("-", " ").title()
     
-    # 1. 원본 텍스트가 충분하면 그대로 유지
-    if len(text) >= 3000:
+    # 1. 원본 텍스트가 충분하면 그대로 유지 (6000으로 상향)
+    if len(text) >= 6000:
         return article
     
     expanded_parts = []
     
-    # 메인 제목과 원본 텍스트
-    expanded_parts.append(f"# {title}\n\n{text}\n\n")
+    # ===== 메인 헤더 + 팩트 요약 =====
+    expanded_parts.append(f"# {title}\n\n")
     
-    # 2. 기사 메타데이터 활용
+    # 핵심 팩트 추출 (첫 3문장)
+    sentences = [s.strip() for s in text.replace("\n", " ").split(". ") if len(s.strip()) > 20]
+    if sentences:
+        key_facts = sentences[:3]
+        expanded_parts.append("## 📌 Key Facts\n\n")
+        for fact in key_facts:
+            expanded_parts.append(f"• **{fact}.**\n")
+        expanded_parts.append("\n---\n\n")
+    
+    # 원본 전체 텍스트
+    expanded_parts.append(f"## 📰 Full Report\n\n{text}\n\n")
+    
+    # ===== 기사 메타데이터 =====
     author = article.get("author", "")
     published = article.get("published", "")
     domain = article.get("domain", "")
     url = article.get("url", "")
     
     if author or published or domain:
-        meta_parts = []
-        if author:
-            meta_parts.append(f"**Author:** {author}")
-        if published:
-            meta_parts.append(f"**Published:** {published}")
-        if domain:
-            meta_parts.append(f"**Source:** [{domain}]({url})")
-        
         expanded_parts.append("---\n\n## 📋 Article Details\n\n")
-        expanded_parts.append(" | ".join(meta_parts) + "\n\n")
+        if author:
+            expanded_parts.append(f"**Author:** {author}\n\n")
+        if published:
+            expanded_parts.append(f"**Published:** {published}\n\n")
+        if domain:
+            expanded_parts.append(f"**Source:** [{domain}]({url})\n\n")
     
-    # 3. 위키피디아 시도 (실패해도 계속 진행)
+    # ===== 위키피디아 (실패해도 계속) =====
+    wiki_added = False
     try:
-        wiki_content = fetch_wikipedia_summary(title)
-        if wiki_content and len(wiki_content) > 100:
-            expanded_parts.append(f"""
+        # 제목에서 핵심 키워드 추출해서 검색
+        search_terms = [title]
+        # 브랜드/제품명 추출 시도
+        for word in title.split():
+            if len(word) > 4 and word[0].isupper():
+                search_terms.append(word)
+        
+        for term in search_terms[:2]:
+            wiki_content = fetch_wikipedia_summary(term)
+            if wiki_content and len(wiki_content) > 150:
+                expanded_parts.append(f"""
 ---
 
-## 📚 Background Context
+## 📚 Background: {term}
 
 {wiki_content}
 
 """)
-            logger.info(f"Wikipedia: Got {len(wiki_content)} chars for '{title[:30]}...'")
+                wiki_added = True
+                logger.info(f"Wikipedia: Got {len(wiki_content)} chars for '{term}'")
+                break
     except Exception as e:
-        logger.warning(f"Wikipedia failed: {e}")
+        logger.debug(f"Wikipedia failed: {e}")
     
-    # 4. 관련 기사 크롤링 (더 많이, 실패해도 계속)
+    # ===== 관련 기사 크롤링 (2배 확장: 8 -> 12개) =====
+    related_added = 0
     try:
         existing_titles = {title.lower()}
-        additional = fetch_additional_articles(topic, existing_titles, limit=8)
+        additional = fetch_additional_articles(topic, existing_titles, limit=12)
         
         if additional:
             expanded_parts.append("""
 ---
 
-## 🔗 Related News
+## 🔗 Related Coverage
 
 """)
-            for idx, art in enumerate(additional[:8]):
+            for idx, art in enumerate(additional[:12]):
                 art_title = art.get("title", "")
-                art_text = (art.get("text", "") or art.get("description", ""))[:1000]
+                art_text = (art.get("text", "") or art.get("description", ""))[:1500]  # 1000 -> 1500
                 art_url = art.get("url", "")
                 art_domain = art.get("domain", "Source")
                 
                 if art_title and len(art_text) > 50:
+                    # 관련 기사도 팩트 추출
+                    art_sentences = [s.strip() for s in art_text.split(". ") if len(s.strip()) > 15]
+                    
                     expanded_parts.append(f"""
 ### {idx + 1}. {art_title}
 
-{art_text}
-
-*Source: [{art_domain}]({art_url})*
-
 """)
-            logger.info(f"Additional articles: Got {len(additional)} for topic '{topic}'")
-        else:
-            logger.warning(f"No additional articles found for topic '{topic}'")
+                    # 핵심 문장 강조
+                    if art_sentences:
+                        expanded_parts.append(f"**핵심:** {art_sentences[0]}.\n\n")
+                    
+                    expanded_parts.append(f"{art_text}\n\n")
+                    expanded_parts.append(f"*Source: [{art_domain}]({art_url})*\n\n")
+                    related_added += 1
+            
+            logger.info(f"Additional articles: Got {related_added} for topic '{topic}'")
     except Exception as e:
         logger.warning(f"Additional articles failed: {e}")
     
-    # 5. Reddit 시도 (실패해도 계속)
+    # ===== Reddit/커뮤니티 반응 =====
+    reddit_added = False
     try:
-        reddit_contents = fetch_reddit_content(f"{title} {topic}", limit=3)
+        reddit_contents = fetch_reddit_content(f"{title} {topic}", limit=5)  # 3 -> 5
         if reddit_contents:
             expanded_parts.append("""
 ---
 
-## 💬 What People Are Saying
+## 💬 Community Discussion
+
+What people are saying about this topic:
 
 """)
             for i, content in enumerate(reddit_contents):
-                expanded_parts.append(f"**Comment {i+1}:**\n> {content[:600]}\n\n")
+                # 개인정보 블러 처리
+                clean_content = _blur_personal_info(content[:800])
+                expanded_parts.append(f"**Perspective {i+1}:**\n> {clean_content}\n\n")
+            reddit_added = True
             logger.info(f"Reddit: Got {len(reddit_contents)} discussions")
     except Exception as e:
-        logger.warning(f"Reddit failed: {e}")
+        logger.debug(f"Reddit failed: {e}")
     
-    # 6. 콘텐츠가 너무 짧으면 원본 텍스트 반복 확장
+    # ===== 콘텐츠 보강: 분석 섹션 추가 =====
     current_text = "".join(expanded_parts)
-    if len(current_text) < 2000 and text:
-        # 원본 텍스트를 다른 형태로 재활용
-        sentences = text.split(". ")
-        if len(sentences) > 3:
-            expanded_parts.append("""
+    if len(current_text) < 4000:
+        expanded_parts.append(_generate_analysis_section(title, text, topic))
+    
+    # ===== 핵심 포인트 요약 (문장 기반) =====
+    if len(current_text) < 5000 and sentences:
+        expanded_parts.append("""
 ---
 
-## 📝 Key Points Summary
+## 📝 Key Takeaways
 
 """)
-            for i, sentence in enumerate(sentences[:10]):
-                if len(sentence) > 20:
-                    expanded_parts.append(f"- {sentence.strip()}.\n")
+        # 문장에서 핵심 포인트 추출
+        for i, sentence in enumerate(sentences[3:15]):  # 앞 3개 제외, 최대 12개
+            if len(sentence) > 25:
+                expanded_parts.append(f"{i+1}. {sentence.strip()}.\n")
+        expanded_parts.append("\n")
     
-    # 7. 출처 표시
+    # ===== 전문가 인사이트 (토픽 기반) =====
+    if len(current_text) < 5500:
+        insight = _get_topic_insight(topic, title)
+        if insight:
+            expanded_parts.append(f"""
+---
+
+## 💡 Expert Insight
+
+{insight}
+
+""")
+    
+    # ===== 출처 및 면책 =====
     expanded_parts.append(f"""
 ---
 
-*Content curated from {domain if domain else 'various sources'}. Visit the original source for full details.*
+## 📖 Sources & Attribution
+
+- **Primary Source:** [{domain if domain else 'Original Article'}]({url if url else '#'})
+- **Topic:** {topic_name}
+- **Content Type:** Curated news digest with analysis
+
+*This content is compiled from multiple sources for informational purposes. Visit original sources for complete coverage.*
 """)
     
     article["text"] = "".join(expanded_parts)
-    logger.info(f"Expanded article: {len(article['text'])} chars total")
+    final_len = len(article["text"])
+    logger.info(f"Expanded article: {final_len} chars (wiki:{wiki_added}, related:{related_added}, reddit:{reddit_added})")
     return article
+
+
+def _blur_personal_info(text: str) -> str:
+    """개인정보 블러 처리"""
+    import re
+    # 이메일 블러
+    text = re.sub(r'[\w\.-]+@[\w\.-]+\.\w+', '[email protected]', text)
+    # 전화번호 블러
+    text = re.sub(r'\b\d{3}[-.]?\d{3,4}[-.]?\d{4}\b', '***-****-****', text)
+    # @username 블러
+    text = re.sub(r'@[\w]+', '@user', text)
+    return text
+
+
+def _generate_analysis_section(title: str, text: str, topic: str) -> str:
+    """토픽 기반 분석 섹션 생성"""
+    topic_key = topic.lower().replace(" ", "-")
+    
+    analysis_templates = {
+        "it-tech": f"""
+---
+
+## 🔍 Tech Analysis
+
+**Industry Impact:**
+This development signals important shifts in the technology landscape. Key considerations:
+
+1. **Market Position** - How this affects competitive dynamics
+2. **User Experience** - Practical implications for end users  
+3. **Innovation Trend** - Where technology is heading
+4. **Investment Signal** - What this means for the sector
+
+**Technical Perspective:**
+The technical implications extend beyond the immediate announcement. Industry watchers should monitor how competitors respond and what this means for the broader ecosystem.
+
+""",
+        "movie": f"""
+---
+
+## 🎬 Film Analysis
+
+**Cinematic Context:**
+Understanding this within the broader film landscape:
+
+1. **Genre Evolution** - How this fits current trends
+2. **Audience Reception** - What viewers are responding to
+3. **Industry Dynamics** - Box office and streaming implications
+4. **Creative Direction** - Artistic choices and their impact
+
+**Viewing Recommendations:**
+For those interested in similar content, consider exploring films with similar themes, directors, or cast members.
+
+""",
+        "music": f"""
+---
+
+## 🎵 Music Analysis
+
+**Musical Context:**
+This release/news fits into a broader musical conversation:
+
+1. **Sound Evolution** - How the artist's style has developed
+2. **Industry Position** - Commercial and critical standing
+3. **Cultural Impact** - What this means for listeners
+4. **Production Quality** - Technical and artistic merits
+
+**Listening Notes:**
+Pay attention to the production choices, lyrical themes, and how this connects to the artist's broader catalog.
+
+""",
+        "economy": f"""
+---
+
+## 📊 Economic Analysis
+
+**Market Implications:**
+Understanding the broader economic context:
+
+1. **Market Reaction** - Immediate and expected responses
+2. **Sector Impact** - Which industries are most affected
+3. **Consumer Effect** - What this means for everyday people
+4. **Policy Considerations** - Potential regulatory responses
+
+**Investment Perspective:**
+While past performance doesn't guarantee future results, understanding these dynamics helps inform decision-making.
+
+""",
+    }
+    
+    # 매칭되는 템플릿 찾기
+    for key, template in analysis_templates.items():
+        if key in topic_key:
+            return template
+    
+    # 기본 분석 템플릿
+    return f"""
+---
+
+## 🔍 Analysis
+
+**Key Observations:**
+This development reflects important trends in the {topic.replace("-", " ")} space:
+
+1. **Immediate Impact** - Direct effects on stakeholders
+2. **Trend Indicator** - What this signals for the industry
+3. **Future Outlook** - Potential developments to watch
+4. **Actionable Insights** - What readers can take away
+
+**Context:**
+Understanding the full picture requires considering multiple perspectives and sources. This curated content aims to provide a comprehensive overview.
+
+"""
+
+
+def _get_topic_insight(topic: str, title: str) -> str:
+    """토픽별 전문가 인사이트 생성"""
+    topic_key = topic.lower().replace(" ", "-")
+    
+    insights = {
+        "it-tech": "Technology moves fast, but lasting impact comes from solutions that genuinely improve user experiences. The most successful innovations address real problems rather than creating new ones.",
+        "movie": "Great films connect with audiences through authentic storytelling and emotional resonance. Technical excellence matters, but story and character remain the foundation of memorable cinema.",
+        "music": "Music evolves continuously, but timeless tracks share common elements: genuine emotion, craftsmanship, and the ability to connect with listeners across contexts and generations.",
+        "economy": "Economic developments affect everyone differently. Understanding the fundamentals—supply, demand, policy, and human behavior—helps navigate uncertainty with greater confidence.",
+        "book": "Reading remains one of the most efficient ways to gain deep knowledge. The best books offer not just information, but frameworks for thinking that apply across domains.",
+        "k-beauty": "Korean skincare philosophy emphasizes consistency and prevention over quick fixes. The layering approach works because it addresses skin health systematically.",
+        "fashion": "Style is personal expression. The most enduring fashion choices balance current trends with individual authenticity and practical considerations.",
+        "gaming": "Gaming has evolved from entertainment to social platform to competitive sport. Understanding this evolution helps appreciate both the culture and the industry.",
+        "health": "Health is holistic—physical, mental, and social factors all interconnect. Sustainable improvements come from consistent, evidence-based approaches rather than quick fixes.",
+        "travel": "Meaningful travel comes from genuine cultural engagement, not just destination checking. The best experiences often come from unexpected discoveries.",
+    }
+    
+    for key, insight in insights.items():
+        if key in topic_key:
+            return insight
+    
+    return f"Staying informed about {topic.replace('-', ' ')} developments helps make better decisions. Quality sources and critical thinking remain essential in navigating information."
 
 
 def generate_search_keywords(article: dict, topic: str = "") -> List[Tuple[str, str]]:
