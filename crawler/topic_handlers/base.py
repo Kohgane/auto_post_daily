@@ -29,6 +29,241 @@ CRAWL_MULTIPLIER = 4.0
 # ===== 크롤 통계 =====
 _crawl_stats = {}
 
+# 전역 캐시 - 같은 기사 중복 방지
+_USED_ARTICLE_TITLES = set()
+_USED_ARTICLE_URLS = set()
+
+
+def clear_article_cache():
+    """기사 캐시 초기화 (새 세션 시작 시)"""
+    global _USED_ARTICLE_TITLES, _USED_ARTICLE_URLS
+    _USED_ARTICLE_TITLES = set()
+    _USED_ARTICLE_URLS = set()
+
+
+def is_article_used(article: dict) -> bool:
+    """이미 사용한 기사인지 확인"""
+    title = article.get("title", "").lower().strip()
+    url = article.get("url", "").lower().strip()
+    
+    # 제목 유사도 체크 (앞 50자)
+    title_key = title[:50] if title else ""
+    
+    if title_key and title_key in _USED_ARTICLE_TITLES:
+        return True
+    if url and url in _USED_ARTICLE_URLS:
+        return True
+    
+    return False
+
+
+def mark_article_used(article: dict):
+    """기사를 사용함으로 표시"""
+    title = article.get("title", "").lower().strip()
+    url = article.get("url", "").lower().strip()
+    
+    if title:
+        _USED_ARTICLE_TITLES.add(title[:50])
+    if url:
+        _USED_ARTICLE_URLS.add(url)
+
+
+def expand_article_content(article: dict, topic: str) -> dict:
+    """기사 내용 확장 - 중복 제거 + 관련성 설명"""
+    text = article.get("text", "") or article.get("description", "")
+    title = article.get("title", "")
+    topic_name = topic.replace("-", " ").title()
+    
+    # 이미 충분한 길이면 중복 제거만 하고 반환
+    if len(text) >= 6000:
+        article["text"] = _remove_duplicate_sentences(text)
+        return article
+    
+    expanded_parts = []
+    
+    # ===== 메인 콘텐츠 (1번만!) =====
+    expanded_parts.append(f"# {title}\n\n")
+    
+    # 원본 텍스트 (1번만 표시!)
+    if text and len(text) > 50:
+        expanded_parts.append(f"{text}\n\n")
+    
+    # ===== 메타 정보 =====
+    author = article.get("author", "")
+    domain = article.get("domain", "")
+    url = article.get("url", "")
+    
+    if domain or url:
+        expanded_parts.append("---\n\n")
+        if domain:
+            expanded_parts.append(f"**Source:** [{domain}]({url})\n\n")
+    
+    # ===== 위키피디아 (제목에서 핵심 인물/제품 추출) =====
+    wiki_added = False
+    try:
+        # 제목에서 고유명사 추출
+        proper_nouns = _extract_proper_nouns(title)
+        
+        for noun in proper_nouns[:2]:
+            wiki_content = fetch_wikipedia_summary(noun)
+            if wiki_content and len(wiki_content) > 150:
+                expanded_parts.append(f"""
+---
+
+## 📚 About: {noun}
+
+{wiki_content}
+
+""")
+                wiki_added = True
+                break
+    except Exception as e:
+        logger.debug(f"Wikipedia failed: {e}")
+    
+    # ===== 관련 기사 (같은 주제 + 연관성 설명!) =====
+    try:
+        main_keywords = extract_keywords_from_text(title + " " + text, top_n=10)
+        
+        existing_titles = {title.lower()}
+        additional = fetch_additional_articles(topic, existing_titles, limit=8)
+        
+        # 메인 기사와 관련 있는 것만 필터링
+        relevant_additional = []
+        for art in additional:
+            if is_article_used(art):
+                continue
+            
+            art_title = art.get("title", "").lower()
+            art_text = (art.get("text", "") or art.get("description", "")).lower()
+            
+            # 메인 기사 키워드와 매칭 체크
+            match_count = sum(1 for kw in main_keywords if kw in art_title or kw in art_text)
+            
+            if match_count >= 2:  # 최소 2개 키워드 매치
+                art["relevance_reason"] = _explain_relevance(title, art.get("title", ""), main_keywords)
+                relevant_additional.append(art)
+                mark_article_used(art)
+        
+        if relevant_additional:
+            expanded_parts.append("""
+---
+
+## 🔗 Related Coverage
+
+""")
+            for idx, art in enumerate(relevant_additional[:6]):
+                art_title = art.get("title", "")
+                art_text = (art.get("text", "") or art.get("description", ""))[:800]
+                art_url = art.get("url", "")
+                art_domain = art.get("domain", "Source")
+                relevance = art.get("relevance_reason", "")
+                
+                expanded_parts.append(f"""
+### {idx + 1}. {art_title}
+
+""")
+                # 🔥 관련성 설명 추가!
+                if relevance:
+                    expanded_parts.append(f"**Why this matters:** {relevance}\n\n")
+                
+                expanded_parts.append(f"{art_text}\n\n")
+                expanded_parts.append(f"*Source: [{art_domain}]({art_url})*\n\n")
+                
+    except Exception as e:
+        logger.warning(f"Additional articles failed: {e}")
+    
+    # ===== 출처 =====
+    expanded_parts.append(f"""
+---
+
+*Sources compiled for {topic_name} coverage.*
+""")
+    
+    # 중복 문장 제거 후 저장
+    final_text = "".join(expanded_parts)
+    article["text"] = _remove_duplicate_sentences(final_text)
+    
+    return article
+
+
+def _extract_proper_nouns(text: str) -> List[str]:
+    """텍스트에서 고유명사 추출 (대문자 시작)"""
+    words = text.split()
+    proper_nouns = []
+    
+    for word in words:
+        clean = ''.join(c for c in word if c.isalnum())
+        # 대문자로 시작하고 3글자 이상
+        if len(clean) >= 3 and clean[0].isupper() and clean[1:].islower():
+            proper_nouns.append(clean)
+    
+    # 중복 제거
+    seen = set()
+    unique = []
+    for noun in proper_nouns:
+        if noun.lower() not in seen:
+            seen.add(noun.lower())
+            unique.append(noun)
+    
+    return unique
+
+
+def _explain_relevance(main_title: str, related_title: str, keywords: List[str]) -> str:
+    """관련 기사가 왜 포함됐는지 설명 생성"""
+    main_lower = main_title.lower()
+    related_lower = related_title.lower()
+    
+    # 공통 키워드 찾기
+    common = []
+    for kw in keywords:
+        if kw in main_lower and kw in related_lower:
+            common.append(kw)
+    
+    if common:
+        return f"Both articles discuss: {', '.join(common[:3])}"
+    
+    # 기본 설명
+    return "Related to the main topic"
+
+
+def _remove_duplicate_sentences(text: str) -> str:
+    """중복 문장/단락 제거"""
+    if not text:
+        return text
+    
+    lines = text.split("\n")
+    seen_content = set()
+    unique_lines = []
+    
+    for line in lines:
+        stripped = line.strip()
+        
+        # 빈 줄, 마크다운 헤더, 구분선은 유지
+        if not stripped or stripped.startswith("#") or stripped.startswith("---") or stripped.startswith("*"):
+            unique_lines.append(line)
+            continue
+        
+        # 정규화 (공백, 특수문자 제거)
+        normalized = ''.join(c.lower() for c in stripped if c.isalnum() or c.isspace())
+        normalized = ' '.join(normalized.split())
+        
+        # 짧은 줄은 중복 체크 안함
+        if len(normalized) < 40:
+            unique_lines.append(line)
+            continue
+        
+        # 앞 80자로 중복 체크
+        key = normalized[:80]
+        
+        if key in seen_content:
+            logger.debug(f"Removed duplicate: {stripped[:50]}...")
+            continue
+        
+        seen_content.add(key)
+        unique_lines.append(line)
+    
+    return "\n".join(unique_lines)
+
 def get_crawl_stats() -> dict:
     return _crawl_stats.copy()
 
@@ -997,36 +1232,6 @@ What people are saying about this topic:
     
     article["text"] = final_text
     return article
-
-
-def _remove_duplicate_sentences(text: str) -> str:
-    """중복 문장 제거"""
-    if not text:
-        return text
-    
-    lines = text.split("\n")
-    seen_sentences = set()
-    unique_lines = []
-    
-    for line in lines:
-        # 빈 줄이나 마크다운 헤더는 유지
-        if not line.strip() or line.strip().startswith("#") or line.strip().startswith("---"):
-            unique_lines.append(line)
-            continue
-        
-        # 문장 정규화 (공백, 특수문자 제거 후 비교)
-        normalized = ''.join(c.lower() for c in line if c.isalnum() or c.isspace())
-        normalized = ' '.join(normalized.split())[:100]  # 앞 100자만 비교
-        
-        if normalized and len(normalized) > 30:
-            if normalized in seen_sentences:
-                # 중복! 스킵
-                continue
-            seen_sentences.add(normalized)
-        
-        unique_lines.append(line)
-    
-    return "\n".join(unique_lines)
 
 
 def _blur_personal_info(text: str) -> str:
