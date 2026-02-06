@@ -9,11 +9,30 @@ on:
         default: 'auto'
   repository_dispatch:
     types: [trigger-shorts]
+
 jobs:
   run-shorts:  
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+
+      # 🆕 블로그에서 저장한 shared_topic.json 다운로드
+      - name: Download shared topic from blog
+        uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16
+        with:
+          name: shared-topic
+          path: artifacts/
+        continue-on-error: true  # 파일 없어도 계속 진행
+
+      - name: Check shared topic
+        run: |
+          echo "=== Checking shared topic ==="
+          if [ -f "artifacts/shared_topic.json" ]; then
+            echo "✅ shared_topic.json found!"
+            cat artifacts/shared_topic.json
+          else
+            echo "⚠️ shared_topic.json not found, will use fallback"
+          fi
 
       # 히스토리 캐시 복원
       - name: Restore history cache
@@ -38,7 +57,7 @@ jobs:
           echo "=== Topic Detection ==="
           echo "Input: '$INPUT_CAT'"
           
-          if [[ -n "$INPUT_CAT" && "$INPUT_CAT" != "" ]]; then
+          if [[ -n "$INPUT_CAT" && "$INPUT_CAT" != "" && "$INPUT_CAT" != "auto" ]]; then
             FINAL_TOPIC="$INPUT_CAT"
             echo "📌 From input: $FINAL_TOPIC"
           else
@@ -71,7 +90,10 @@ jobs:
           REPLICATE_API_TOKEN: ${{ secrets.REPLICATE_API_TOKEN }}
           LUMA_API_KEY: ${{ secrets.LUMA_API_KEY }}
           FAL_KEY: ${{ secrets.FAL_KEY }}
-          NYT_API_KEY: ${{ secrets.NYT_API_KEY }}  # ← 이거 추가!
+          NYT_API_KEY: ${{ secrets.NYT_API_KEY }}
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          SPOTIFY_CLIENT_ID: ${{ secrets.SPOTIFY_CLIENT_ID }}
+          SPOTIFY_CLIENT_SECRET: ${{ secrets.SPOTIFY_CLIENT_SECRET }}
           HUGGINGFACE_API_TOKEN: ${{ secrets.HUGGINGFACE_API_TOKEN }}
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
@@ -98,3 +120,4 @@ jobs:
             out/
             artifacts/
           if-no-files-found: ignore
+          
