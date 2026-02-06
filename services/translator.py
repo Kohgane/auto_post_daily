@@ -502,6 +502,48 @@ def _try_openai(prompt: str, topic: str = "", depth_info: dict = None) -> str:
     
     return ""
 
+def translate_content(text: str, target_lang: str = "ko") -> str:
+    """콘텐츠 번역 - 길이 검증 포함"""
+    if not text:
+        return ""
+    
+    original_len = len(text)
+    translated = _do_translate(text, target_lang)  # 기존 번역 로직
+    translated_len = len(translated)
+    
+    # 🔥 번역 결과가 원본의 30% 미만이면 경고
+    if translated_len < original_len * 0.8:
+        logger.warning(f"Translation too short: {translated_len}/{original_len} ({translated_len/original_len*100:.1f}%)")
+        
+        # 청크 단위로 재번역 시도
+        translated = _translate_in_chunks(text, target_lang, chunk_size=2000)
+    
+    return translated
+
+
+def _translate_in_chunks(text: str, target_lang: str, chunk_size: int = 2000) -> str:
+    """긴 텍스트를 청크로 나눠서 번역"""
+    if len(text) <= chunk_size:
+        return _do_translate(text, target_lang)
+    
+    # 문단 단위로 분리
+    paragraphs = text.split("\n\n")
+    translated_parts = []
+    current_chunk = ""
+    
+    for para in paragraphs:
+        if len(current_chunk) + len(para) < chunk_size:
+            current_chunk += para + "\n\n"
+        else:
+            if current_chunk:
+                translated_parts.append(_do_translate(current_chunk, target_lang))
+            current_chunk = para + "\n\n"
+    
+    if current_chunk:
+        translated_parts.append(_do_translate(current_chunk, target_lang))
+    
+    return "\n\n".join(translated_parts)
+
 
 def get_translation_prompt(text: str, topic: str = "", depth_info: dict = None) -> str:
     """번역 프롬프트 생성"""
