@@ -109,14 +109,22 @@ def _crawl_rss_final_fallback(topic: str) -> Tuple[List[Dict], List[Dict]]:
 
 
 def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
+    """주제별 크롤링"""
+    logger.info(f"[{topic}] Starting crawl...")
+    
+    # 🔥 새 토픽 시작할 때 기사 캐시 초기화!
+    try:
+        from crawler.topic_handlers.base import clear_article_cache
+        clear_article_cache()
+    except:
+        pass
+    
     """
     주제별 크롤링 - topic_handlers 모듈 사용
     
     이 함수가 메인 엔트리포인트.
     모든 실제 로직은 crawler/topic_handlers/ 에 있음.
-    """
-    logger.info(f"[{topic}] Starting crawl via topic_handlers...")
-    
+    """    
     try:
         # topic_handlers 모듈에서 적절한 크롤러 가져오기
         from crawler.topic_handlers import get_crawler_for_topic
