@@ -1396,14 +1396,128 @@ def get_economy_products() -> list:
             "style": "modern fintech, clean UI, financial progress",
         },
     ]
-    
+
+# ============================================================
+# IT-TECH 카테고리
+# ============================================================
+
+def get_tech_products() -> list:
+    return [
+        {
+            "product_name": "Mechanical Keyboard",
+            "search": "mechanical keyboard rgb gaming wireless",
+            "act1": "CLOSE-UP: fingers hovering over RGB keyboard, anticipation, satisfying keys waiting",
+            "act2": "TYPING: rapid keystrokes, satisfying clicks, RGB reflecting on fingers, flow state",
+            "act3": "WIDE: complete desk setup glowing, keyboard as centerpiece, tech life achieved",
+            "style": "tech aesthetic, RGB underglow, clean battlestation",
+        },
+        {
+            "product_name": "Ultrawide Monitor",
+            "search": "ultrawide curved monitor 34 inch 4k",
+            "act1": "REVEAL: monitor powering on, massive curved screen illuminating face with awe",
+            "act2": "IMMERSION: multiple windows tiled perfectly, productivity paradise, screen real estate",
+            "act3": "LEAN BACK: appreciating the setup, ultrawide life, no going back",
+            "style": "workstation goals, cinematic curve, productivity zen",
+        },
+        {
+            "product_name": "Wireless Gaming Mouse",
+            "search": "wireless gaming mouse ergonomic lightweight",
+            "act1": "UNBOX: sleek mouse emerging from box, premium feel, weightless design",
+            "act2": "PRECISION: smooth gliding on mousepad, pixel-perfect aim, competitive edge",
+            "act3": "VICTORY: leaning back satisfied after win, mouse delivered",
+            "style": "esports aesthetic, precision, competitive gaming",
+        },
+        {
+            "product_name": "USB-C Docking Station",
+            "search": "usb c docking station thunderbolt hub",
+            "act1": "CABLE CHAOS: desk with too many cables, frustration visible",
+            "act2": "ONE CABLE: plugging single USB-C, everything connecting magically",
+            "act3": "CLEAN DESK: minimal setup, all devices working, cable management win",
+            "style": "minimalist tech, cable management, satisfying organization",
+        },
+        {
+            "product_name": "4K Webcam",
+            "search": "4k webcam streaming video conference",
+            "act1": "BEFORE: grainy laptop webcam footage, unprofessional look",
+            "act2": "UPGRADE: mounting 4K webcam, adjusting angle, light ring on",
+            "act3": "PROFESSIONAL: crystal clear video call, confident presence, level up",
+            "style": "content creator, professional streaming, video quality",
+        },
+        {
+            "product_name": "Standing Desk Converter",
+            "search": "standing desk converter adjustable height",
+            "act1": "SITTING: slouched posture, back pain expression, need change",
+            "act2": "RISING: desk elevating smoothly, transitioning to standing",
+            "act3": "ENERGIZED: working standing, better posture, health conscious",
+            "style": "ergonomic workspace, health tech, productivity",
+        },
+        {
+            "product_name": "Smart LED Desk Lamp",
+            "search": "led desk lamp smart adjustable temperature",
+            "act1": "DARK: working in poor lighting, eye strain visible",
+            "act2": "ADJUST: lamp turning on, adjusting color temperature, perfect light",
+            "act3": "FOCUSED: working comfortably, eyes relaxed, smart lighting",
+            "style": "ambient lighting, eye care, smart home desk",
+        },
+        {
+            "product_name": "Portable SSD",
+            "search": "portable ssd external drive fast usb c",
+            "act1": "WAITING: progress bar crawling, old drive frustration",
+            "act2": "SPEED: plugging in SSD, transfer flying, instant satisfaction",
+            "act3": "DONE: pocketing tiny drive, terabytes in palm, tech marvel",
+            "style": "speed demon, portable power, tech minimal",
+        },
+    ]
+
+
+# ============================================================
+# ECONOMY / FINANCE 카테고리
+# ============================================================
+
+def get_economy_products() -> list:
+    return [
+        {
+            "product_name": "Budget Planner Notebook",
+            "search": "budget planner notebook financial organizer",
+            "act1": "OPENING: fresh planner, blank pages, new financial chapter beginning",
+            "act2": "WRITING: filling income and expenses, numbers adding up, clarity forming",
+            "act3": "CLOSING: satisfied with plan, financial control achieved, stress lifted",
+            "style": "organized finances, clean desk, adulting aesthetic",
+        },
+        {
+            "product_name": "Investment Guide Book",
+            "search": "investing book stocks beginner guide",
+            "act1": "READING: person absorbed in investment book, highlighter ready",
+            "act2": "LEARNING: underlining key concepts, taking margin notes, knowledge building",
+            "act3": "APPLYING: checking stock app with new understanding, theory to practice",
+            "style": "financial literacy, self-education, wealth building",
+        },
+        {
+            "product_name": "Financial Calculator",
+            "search": "financial calculator hp professional",
+            "act1": "SETUP: calculator on desk with documents, serious calculation ahead",
+            "act2": "COMPUTING: fingers on keys, complex formula, result appearing",
+            "act3": "DECISION: nodding at result, investment decision made, data-driven",
+            "style": "professional finance, number crunching, analytical",
+        },
+        {
+            "product_name": "Dual Monitor Trading Setup",
+            "search": "dual monitor arm desk mount trading",
+            "act1": "MARKETS OPEN: multiple screens lighting up, charts loading, game time",
+            "act2": "ANALYSIS: scanning charts, indicators flashing, pattern recognition",
+            "act3": "EXECUTION: clicking trade button, order filled, calculated move",
+            "style": "trading floor home edition, market intensity, focused wealth",
+        },
+    ]
 
 # ============================================================
 # 메인 함수
 # ============================================================
+# CATEGORY_HANDLERS 완전판
+# ============================================================
 
-# CATEGORY_HANDLERS에 추가
 CATEGORY_HANDLERS = {
+    # 기존
     "book": (get_nyt_bestseller, get_open_library_book, get_book_products, build_book_story),
     "movie": (get_tmdb_movie, None, get_movie_products, build_movie_story),
     "music": (get_spotify_track, None, get_music_products, build_music_story),
@@ -1414,14 +1528,23 @@ CATEGORY_HANDLERS = {
     "travel": (get_travel_destination, None, get_travel_products, build_travel_story),
     "fitness": (None, None, get_fitness_products, None),
     "health": (None, None, get_health_products, None),
+    
     # 새로 추가!
-    "blockchain": (None, None, get_blockchain_products, None),
-    "crypto": (None, None, get_blockchain_products, None),
+    "it-tech": (None, None, get_tech_products, None),
+    "tech": (None, None, get_tech_products, None),
+    "it": (None, None, get_tech_products, None),
+    "gadget": (None, None, get_tech_products, None),
+    "gadgets": (None, None, get_tech_products, None),
+    
     "economy": (None, None, get_economy_products, None),
     "finance": (None, None, get_economy_products, None),
     "money": (None, None, get_economy_products, None),
+    "investing": (None, None, get_economy_products, None),
+    
+    "blockchain": (None, None, get_blockchain_products, None),
+    "crypto": (None, None, get_blockchain_products, None),
 }
-
+    
 
 def load_shared_topic() -> dict:
     """공유 주제 로드 - Shorts용"""
