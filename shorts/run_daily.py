@@ -355,7 +355,7 @@ def get_story_template(topic: str, override: dict = None) -> dict:
 
 
 def build_act_prompt(act_desc: str, act_focus: str, name: str, visual: str, style: str) -> str:
-    """SF 영화 스타일 + 제품"""
+    """연결된 스토리 + 제품 명확히"""
     
     # 테크 제품인지 확인
     tech_keywords = ["keyboard", "monitor", "mouse", "usb", "dock", "webcam", "desk", "lamp", "ssd", "hub"]
@@ -369,48 +369,31 @@ def build_act_prompt(act_desc: str, act_focus: str, name: str, visual: str, styl
     product_context = ""
     if name and name.strip():
         if is_tech_product:
-            product_context = f"""The {name} is the HERO of this scene.
-SCI-FI AESTHETIC: Technology filmed like alien artifact.
-Neon reflections, volumetric light beams, lens flares.
-Product glowing subtly, mysterious and powerful.
-Blade Runner / Tron / 2001 Space Odyssey vibes."""
+            product_context = f"""IMPORTANT: The {name} must be CLEARLY VISIBLE and recognizable.
+Show the actual product being used by a real person.
+This is part of a CONTINUOUS STORY - same person, same room, same lighting throughout.
+Cinematic but GROUNDED - not abstract, not surreal."""
         elif is_audio_product:
             product_context = f"""The {name} is visible and IN USE.
-AUDIO VISUALIZATION: Sound subtly visible - gentle air ripples, slight object movement from bass."""
+Sound subtly visualized through environment reactions."""
         else:
             product_context = f"The {name} is naturally visible and being used."
     
-    # 영화 용어 확인
-    has_cinema_terms = any(term in act_desc.upper() for term in [
-        "SHOT", "CLOSE-UP", "WIDE", "TRACKING", "POV", "HANDHELD", 
-        "DOLLY", "CRANE", "STEADICAM", "AUDIO", "BASS",
-        "BLADE RUNNER", "TRON", "MATRIX", "2001", "ALIEN"
-    ])
-    
-    if has_cinema_terms:
-        prompt = f"""{act_desc}
+    prompt = f"""{act_desc}
 
 {product_context}
 
-CINEMATOGRAPHY:
-- {style}
-- Anamorphic lens flares, shallow DOF
-- Volumetric lighting, fog/haze
-- Neon color palette: cyan, magenta, orange
-- 24fps, film grain, cinematic blacks
-
-Shot like Denis Villeneuve directing a tech commercial.
-Roger Deakins lighting. Hans Zimmer would score this.
-NOT an advertisement - a short film about technology."""
-    else:
-        prompt = f"""Cinematic scene: {act_desc}
-
-{product_context}
+CRITICAL RULES:
+1. SAME PERSON in all acts - consistent appearance
+2. SAME ROOM/SETTING - continuous environment  
+3. PRODUCT CLEARLY VISIBLE - not abstract
+4. REALISTIC - real person using real tech product
+5. CINEMATIC LIGHTING - but grounded in reality
 
 Style: {style}
-Sci-fi aesthetic, clean futuristic.
-Technology as beautiful, almost sacred.
-4K, anamorphic, film grain."""
+Shallow depth of field, natural lighting with tech glow.
+Modern apartment or office setting.
+4K, 24fps, subtle film grain."""
     
     return prompt[:700]
 
