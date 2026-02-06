@@ -721,6 +721,28 @@ def main():
                     json.dump(crawl_data, f, ensure_ascii=False, indent=2)
             except Exception as e:
                 logger.warning(f"Failed to save crawl data: {e}")
+
+            # 🆕 Shorts와 공유할 주제 정보 저장
+            try:
+                first_article = articles[0] if articles else {}
+                goods_kw = first_article.get("goods_keywords", ("", ""))
+                
+                shared_topic = {
+                    "date": datetime.now().strftime("%Y-%m-%d"),
+                    "blog_topic": topic,
+                    "product_name": first_article.get("title", "Daily Essential")[:60],
+                    "search": goods_kw[1] if isinstance(goods_kw, (list, tuple)) and len(goods_kw) > 1 else "",
+                    "source_url": first_article.get("url", ""),
+                    "source_domain": first_article.get("domain", ""),
+                    "description": first_article.get("description", "")[:300] if first_article.get("description") else "",
+                }
+                
+                with open("artifacts/shared_topic.json", "w", encoding="utf-8") as f:
+                    json.dump(shared_topic, f, ensure_ascii=False, indent=2)
+                
+                logger.info(f"📦 Saved shared_topic: {shared_topic['product_name']}")
+            except Exception as e:
+                logger.warning(f"Failed to save shared_topic: {e}")
             
             results["crawl_stats"]["articles"] = len(articles)
             results["crawl_stats"]["products"] = len(products)
