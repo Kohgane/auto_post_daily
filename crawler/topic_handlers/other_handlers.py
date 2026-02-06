@@ -494,33 +494,53 @@ def crawl_rss_fallback(topic: str) -> Tuple[List[Dict], List[Dict]]:
     return _crawl_rss_generic(topic, topic.lower().replace(" ", "-"))
 
 
+# 파일 맨 끝의 _crawl_rss_generic 함수 수정
+
 def _crawl_rss_generic(topic: str, feed_key: str) -> Tuple[List[Dict], List[Dict]]:
-    """범용 RSS 크롤링"""
+    """범용 RSS 크롤링 - 4배 강화"""
     feeds = RSS_FEEDS.get(feed_key, [])
     
     if not feeds:
-        # 기본 뉴스 피드 사용
         feeds = [
             "https://www.theverge.com/rss/index.xml",
             "https://techcrunch.com/feed/",
         ]
     
     all_articles = []
-    for feed_url in feeds[:5]:
+    # 더 많은 피드에서 크롤링
+    for feed_url in feeds[:8]:  # 5 -> 8
         try:
-            articles = fetch_rss_articles(feed_url, max_articles=10)
+            articles = fetch_rss_articles(feed_url, max_articles=25)  # 10 -> 25
             all_articles.extend(articles)
-            if len(all_articles) >= 15:
+            logger.info(f"[{topic}] Got {len(articles)} from {feed_url[:40]}...")
+            if len(all_articles) >= 40:  # 15 -> 40
                 break
         except Exception as e:
             logger.debug(f"Feed failed: {feed_url} - {e}")
             continue
     
+    logger.info(f"[{topic}] Total articles collected: {len(all_articles)}")
+    
     if all_articles:
+        # 3개 선택
         articles = all_articles[:3]
-        for i, art in enumerate(articles):
-            art = expand_article_content(art, topic)
-            art["goods_keywords"] = generate_search_keywords(art, topic)
         
+        for i, art in enumerate(articles):
+            # 크롤링 기반 확장
+            art = expand_article_content(art, topic)
+            
+            # 키워드 생성
+            if "goods_keywords" not in art:
+                art["goods_keywords"] = generate_search_keywords(art, topic)
+        
+        # Behind Stories 추가
         articles = enrich_with_behind_stories(articles, topic)
+        
+        # 통계 업데이트
+        update_crawl_stats(f"{feed_key}_rss", len(feeds) * 25, len(all_articles), len(articles), articles)
+        
+        return articles, []  # <-- 이 return 문이 누락되어 있었음!
+    
+    logger.warning(f"[{topic}] No articles found in RSS feeds")
+    return [], []
         
