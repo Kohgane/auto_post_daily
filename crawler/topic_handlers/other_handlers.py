@@ -189,68 +189,21 @@ def crawl_tech(topic: str) -> Tuple[List[Dict], List[Dict]]:
 
 
 def _generate_tech_content(product: dict, index: int = 0) -> str:
-    """테크 콘텐츠 생성 - 실제 데이터 중심, 템플릿 최소화"""
+    """테크 콘텐츠 - 원본 데이터만 반환 (expand_article_content에서 확장)"""
     name = product.get("name", "Tech Product")
     tagline = product.get("tagline", "")
-    votes = product.get("votes", 0)
-    website = product.get("website", "")
-    category = product.get("category", "")
-    
-    # 실제 크롤링된 본문 - 이게 핵심!
     actual_text = product.get("text", "") or product.get("description", "")
     
-    # ===== 헤더: 핵심 정보만 =====
-    content = f"""# {name}
-
-> {tagline}
-
-"""
-
-    # ===== 핵심 데이터: 실제 크롤링된 내용 =====
+    # 🔥 최소한의 원본 데이터만! 섹션 헤더 없이!
+    content = ""
+    
+    if tagline:
+        content += f"{tagline}\n\n"
+    
     if actual_text and len(actual_text) > 30:
-        # 문장 분리
-        sentences = [s.strip() for s in actual_text.replace("\n", " ").split(". ") if len(s.strip()) > 15]
-        
-        # 첫 섹션: 핵심 사실 (첫 3-5 문장)
-        if sentences:
-            content += "## 📌 Key Facts\n\n"
-            for i, sentence in enumerate(sentences[:5]):
-                content += f"• {sentence}.\n"
-            content += "\n"
-        
-        # 전체 내용
-        content += f"## 📰 Full Details\n\n{actual_text}\n\n"
-        
-        # 중요 포인트 추출 (길이가 충분하면)
-        if len(sentences) > 5:
-            content += "## 💡 Notable Points\n\n"
-            for i, sentence in enumerate(sentences[5:12]):
-                content += f"{i+1}. {sentence}.\n"
-            content += "\n"
-    else:
-        # 실제 내용 없으면 tagline만
-        content += f"## Overview\n\n{tagline}\n\n"
+        content += f"{actual_text}\n"
     
-    # ===== 메타 정보 (실제 데이터만) =====
-    meta_parts = []
-    if votes and votes > 0:
-        meta_parts.append(f"**Community Interest:** {votes} upvotes")
-    if category:
-        meta_parts.append(f"**Category:** {category}")
-    if website:
-        meta_parts.append(f"**Website:** [{website}]({website})")
-    
-    if meta_parts:
-        content += "---\n\n## 📋 Product Info\n\n"
-        content += "\n".join(meta_parts) + "\n\n"
-    
-    # ===== 간단한 마무리 (짧게!) =====
-    content += f"""---
-
-*Source: Product Hunt | {name}*
-"""
-    
-    return content
+    return content.strip()
 
 # ========== Blockchain ==========
 def crawl_blockchain(topic: str) -> Tuple[List[Dict], List[Dict]]:
