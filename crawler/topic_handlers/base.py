@@ -701,6 +701,13 @@ RSS_FEEDS = {
         "https://www.whowhatwear.com/rss",
         "https://www.instyle.com/feeds/all/ins.rss",
     ],
+    "photo": [
+    "https://petapixel.com/feed/",
+    "https://www.dpreview.com/feeds/news.xml",
+    "https://fstoppers.com/rss.xml",
+    "https://www.diyphotography.net/feed/",
+    "https://www.imaging-resource.com/feed",
+    ],
     "book": [
         "https://www.theguardian.com/books/rss",
         "https://lithub.com/feed/",
