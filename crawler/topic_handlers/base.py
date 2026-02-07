@@ -1197,27 +1197,132 @@ def fetch_additional_articles(topic: str, existing_titles: set, limit: int = 10)
     """관련 기사 가져오기 - 토픽 RSS만 사용"""
     topic_key = topic.lower().replace(" ", "-")
     
-    # 토픽별 전용 피드만 사용!
+    # 토픽별 전용 피드 (전체!)
     TOPIC_FEEDS = {
         "it-tech": [
             "https://9to5mac.com/feed/",
             "https://9to5google.com/feed/",
-            "https://techcrunch.com/category/apps/feed/",
+            "https://techcrunch.com/feed/",
             "https://www.theverge.com/tech/rss/index.xml",
+            "https://www.wired.com/feed/rss",
         ],
         "movie": [
             "https://www.hollywoodreporter.com/feed/",
             "https://deadline.com/feed/",
+            "https://variety.com/feed/",
+            "https://collider.com/feed/",
         ],
         "music": [
             "https://pitchfork.com/feed/feed-news/rss",
+            "https://www.rollingstone.com/music/feed/",
+            "https://consequence.net/feed/",
         ],
-        # 다른 토픽...
+        "k-beauty": [
+            "https://www.allure.com/feed/rss",
+            "https://www.byrdie.com/rss",
+            "https://www.refinery29.com/beauty/rss.xml",
+        ],
+        "fashion": [
+            "https://www.vogue.com/feed/rss",
+            "https://www.harpersbazaar.com/rss/all.xml/",
+            "https://fashionista.com/.rss/full/",
+            "https://hypebeast.com/feed",
+        ],
+        "book": [
+            "https://www.theguardian.com/books/rss",
+            "https://lithub.com/feed/",
+            "https://bookriot.com/feed/",
+        ],
+        "travel": [
+            "https://www.lonelyplanet.com/feed.xml",
+            "https://www.cntraveler.com/feed/rss",
+            "https://www.travelandleisure.com/feeds/all",
+        ],
+        "health": [
+            "https://www.healthline.com/rss/nutrition",
+            "https://www.medicalnewstoday.com/rss",
+            "https://www.webmd.com/rss/default.xml",
+        ],
+        "economy": [
+            "https://feeds.bloomberg.com/markets/news.rss",
+            "https://feeds.reuters.com/reuters/businessNews",
+            "https://www.cnbc.com/id/100003114/device/rss/rss.html",
+        ],
+        "international-affairs": [
+            "https://www.bbc.com/news/world/rss.xml",
+            "https://rss.nytimes.com/services/xml/rss/nyt/World.xml",
+            "https://www.theguardian.com/world/rss",
+            "https://foreignpolicy.com/feed/",
+        ],
+        "world-news": [
+            "https://www.bbc.com/news/world/rss.xml",
+            "https://rss.nytimes.com/services/xml/rss/nyt/World.xml",
+            "https://www.aljazeera.com/xml/rss/all.xml",
+        ],
+        "blockchain": [
+            "https://cointelegraph.com/rss",
+            "https://www.coindesk.com/arc/outboundfeeds/rss/",
+            "https://decrypt.co/feed",
+        ],
+        "gaming": [
+            "https://www.ign.com/rss/articles",
+            "https://kotaku.com/rss",
+            "https://www.gamespot.com/feeds/news/",
+        ],
+        "coffee": [
+            "https://dailycoffeenews.com/feed/",
+            "https://sprudge.com/feed",
+        ],
+        "food": [
+            "https://www.seriouseats.com/rss",
+            "https://www.bonappetit.com/feed/rss",
+            "https://www.eater.com/rss/index.xml",
+        ],
+        "fitness": [
+            "https://www.menshealth.com/rss/all.xml/",
+            "https://www.self.com/feed/rss",
+            "https://www.shape.com/rss/all.xml/",
+        ],
+        "pets": [
+            "https://www.petmd.com/rss/all",
+            "https://www.akc.org/feed/",
+        ],
+        "parenting": [
+            "https://www.parents.com/feed/",
+            "https://www.todaysparent.com/feed/",
+        ],
+        "sports": [
+            "https://www.espn.com/espn/rss/news",
+            "https://www.cbssports.com/rss/headlines/",
+        ],
+        "science": [
+            "https://www.sciencedaily.com/rss/all.xml",
+            "https://www.nature.com/nature.rss",
+        ],
+        "art": [
+            "https://www.artforum.com/rss.xml",
+            "https://news.artnet.com/feed",
+        ],
+        "interior": [
+            "https://www.dezeen.com/interiors/feed/",
+            "https://www.architecturaldigest.com/feed/rss",
+            "https://www.apartmenttherapy.com/main.rss",
+        ],
+        "automotive": [
+            "https://www.autoblog.com/rss.xml",
+            "https://www.caranddriver.com/rss/all.xml",
+            "https://electrek.co/feed/",
+            "https://insideevs.com/rss/articles/",
+        ],
     }
     
     feeds = TOPIC_FEEDS.get(topic_key, [])
     if not feeds:
         feeds = RSS_FEEDS.get(topic_key, [])
+    
+    if not feeds:
+        logger.warning(f"No feeds for topic: {topic_key}")
+        return []
     
     all_articles = []
     
@@ -1232,9 +1337,9 @@ def fetch_additional_articles(topic: str, existing_titles: set, limit: int = 10)
                 if title_lower in existing_titles:
                     continue
                 
-                # 🔥 글로벌 제외 키워드 체크
+                # 글로벌 제외 키워드 체크
                 content = title_lower + " " + (art.get("text", "") or "").lower()
-                if any(ex in content for ex in GLOBAL_EXCLUDE_KEYWORDS):
+                if any(ex.lower() in content for ex in GLOBAL_EXCLUDE_KEYWORDS):
                     continue
                 
                 existing_titles.add(title_lower)
@@ -1242,14 +1347,15 @@ def fetch_additional_articles(topic: str, existing_titles: set, limit: int = 10)
                 
                 if len(all_articles) >= limit:
                     break
-        except:
+        except Exception as e:
+            logger.debug(f"Feed failed: {feed_url} - {e}")
             continue
         
         if len(all_articles) >= limit:
             break
     
+    logger.info(f"fetch_additional_articles: {len(all_articles)} for '{topic_key}'")
     return all_articles[:limit]
-
 
 def fetch_wikipedia_summary(query: str) -> str:
     """위키피디아에서 관련 정보 크롤링"""
