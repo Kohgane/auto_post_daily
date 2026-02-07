@@ -162,11 +162,23 @@ def crawl_book(topic: str) -> Tuple[List[Dict], List[Dict]]:
 
 def _generate_book_content(title: str, author: str, description: str, 
                           rating: float, categories: list) -> str:
-    """책 콘텐츠 - 실제 내용만"""
-    cat_str = ', '.join(categories[:3]) if isinstance(categories, list) else str(categories)
-    content = f"**{title}** by {author}\n\n"
-    if cat_str:
-        content += f"Genre: {cat_str}\n\n"
+    """책 콘텐츠 - 실제 내용 + 메타"""
+    content = ""
     if description:
-        content += description
+        content = description
+    
+    # 메타 정보
+    meta = []
+    if author:
+        meta.append(f"Author: {author}")
+    if categories:
+        cat_str = ', '.join(categories[:3]) if isinstance(categories, list) else str(categories)
+        if cat_str:
+            meta.append(f"Genre: {cat_str}")
+    if rating and rating > 0:
+        meta.append(f"Rating: ⭐ {rating}/5")
+    
+    if meta:
+        content += "\n\n" + " | ".join(meta)
+    
     return content.strip()
