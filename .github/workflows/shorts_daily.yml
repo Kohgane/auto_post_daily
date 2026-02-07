@@ -16,13 +16,21 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
 
-      # 🆕 블로그에서 저장한 shared_topic.json 다운로드
-      - name: Download shared topic from blog
-        uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16
-        with:
-          name: shared-topic
-          path: artifacts/
-        continue-on-error: true  # 파일 없어도 계속 진행
+      # 🆕 repository_dispatch에서 shared_topic 받기
+      - name: Restore shared topic from dispatch
+        if: github.event_name == 'repository_dispatch'
+        run: |
+          mkdir -p artifacts
+          
+          SHARED_B64="${{ github.event.client_payload.shared_topic_b64 }}"
+          
+          if [ -n "$SHARED_B64" ] && [ "$SHARED_B64" != "" ]; then
+            echo "$SHARED_B64" | base64 -d > artifacts/shared_topic.json
+            echo "✅ Restored shared_topic.json from dispatch!"
+            cat artifacts/shared_topic.json
+          else
+            echo "⚠️ No shared_topic in dispatch payload"
+          fi
 
       - name: Check shared topic
         run: |
@@ -51,17 +59,19 @@ jobs:
 
       - name: Determine topic
         id: topic
-        env:
-          INPUT_CAT: ${{ github.event.inputs.category }}
         run: |
           echo "=== Topic Detection ==="
-          echo "Input: '$INPUT_CAT'"
           
-          if [[ -n "$INPUT_CAT" && "$INPUT_CAT" != "" && "$INPUT_CAT" != "auto" ]]; then
-            FINAL_TOPIC="$INPUT_CAT"
+          # repository_dispatch면 payload에서
+          if [ "${{ github.event_name }}" == "repository_dispatch" ]; then
+            FINAL_TOPIC="${{ github.event.client_payload.category }}"
+            echo "📦 From dispatch: $FINAL_TOPIC"
+          # workflow_dispatch면 input에서
+          elif [ -n "${{ github.event.inputs.category }}" ]; then
+            FINAL_TOPIC="${{ github.event.inputs.category }}"
             echo "📌 From input: $FINAL_TOPIC"
           else
-            echo "📅 Calculating today's topic..."
+            # 자동 계산
             FINAL_TOPIC=$(python3 -c "
           import sys
           sys.path.insert(0, '.')
