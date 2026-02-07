@@ -273,13 +273,169 @@ def _generate_world_news_content(item: dict) -> str:
     summary = item.get("summary", "") or item.get("text", "") or item.get("description", "")
     return summary.strip()
 
-# ===== 모든 콘텐츠 생성 함수 - 템플릿 없이 실제 내용만 =====
 
-def _generate_tech_content(product: dict, index: int = 0) -> str:
-    """테크 콘텐츠 - 실제 내용만"""
-    tagline = product.get("tagline", "")
-    text = product.get("text", "") or product.get("description", "")
-    return f"{tagline}\n\n{text}".strip() if text else tagline
+# ========== Interior ==========
+def crawl_interior(topic: str) -> Tuple[List[Dict], List[Dict]]:
+    """인테리어 크롤링"""
+    logger.info(f"[{topic}] Starting interior crawl...")
+    
+    articles = []
+    
+    # RSS 크롤링
+    feeds = RSS_FEEDS.get("interior", [])
+    
+    for feed_url in feeds[:4]:
+        try:
+            feed_articles = fetch_rss_articles(feed_url, max_articles=10)
+            
+            for art in feed_articles:
+                if len(articles) >= 5:
+                    break
+                
+                title = art.get("title", "")
+                text = art.get("text", "") or art.get("description", "")
+                url = art.get("url", "")
+                
+                if not title or len(text) < 50:
+                    continue
+                
+                # 콘텐츠 생성
+                content = _generate_interior_content(art)
+                
+                # 키워드 추출
+                from crawler.topic_handlers.base import extract_keywords_from_article
+                keywords = extract_keywords_from_article(art, topic)
+                
+                articles.append({
+                    "url": url,
+                    "title": title,
+                    "text": content,
+                    "description": text[:500],
+                    "images": art.get("images", []),
+                    "og_image": art.get("og_image", ""),
+                    "domain": art.get("domain", "interior-news"),
+                    "goods_keywords": keywords[0] if keywords else ("인테리어 소품", "interior decor"),
+                })
+                
+        except Exception as e:
+            logger.debug(f"Interior RSS failed: {feed_url} - {e}")
+            continue
+    
+    if articles:
+        articles = enrich_with_behind_stories(articles, topic)
+        update_crawl_stats("interior_rss", 40, len(articles) * 2, len(articles), articles)
+        return articles, []
+    
+    return _crawl_rss_generic(topic, "interior")
+
+
+def _generate_interior_content(item: dict) -> str:
+    """인테리어 콘텐츠 - 실제 내용 + 메타"""
+    text = item.get("text", "") or item.get("description", "")
+    
+    content = text
+    
+    meta = []
+    style = item.get("style", "")
+    room = item.get("room", "") or item.get("space", "")
+    designer = item.get("designer", "") or item.get("author", "")
+    
+    if style:
+        meta.append(f"Style: {style}")
+    if room:
+        meta.append(f"Space: {room}")
+    if designer:
+        meta.append(f"Designer: {designer}")
+    
+    if meta:
+        content += "\n\n" + " | ".join(meta)
+    
+    return content.strip()
+
+
+# ========== Automotive ==========
+def crawl_automotive(topic: str) -> Tuple[List[Dict], List[Dict]]:
+    """자동차 크롤링"""
+    logger.info(f"[{topic}] Starting automotive crawl...")
+    
+    articles = []
+    
+    # RSS 크롤링
+    feeds = RSS_FEEDS.get("automotive", [])
+    
+    for feed_url in feeds[:4]:
+        try:
+            feed_articles = fetch_rss_articles(feed_url, max_articles=10)
+            
+            for art in feed_articles:
+                if len(articles) >= 5:
+                    break
+                
+                title = art.get("title", "")
+                text = art.get("text", "") or art.get("description", "")
+                url = art.get("url", "")
+                
+                if not title or len(text) < 50:
+                    continue
+                
+                # 콘텐츠 생성
+                content = _generate_automotive_content(art)
+                
+                # 키워드 추출
+                from crawler.topic_handlers.base import extract_keywords_from_article
+                keywords = extract_keywords_from_article(art, topic)
+                
+                articles.append({
+                    "url": url,
+                    "title": title,
+                    "text": content,
+                    "description": text[:500],
+                    "images": art.get("images", []),
+                    "og_image": art.get("og_image", ""),
+                    "domain": art.get("domain", "auto-news"),
+                    "goods_keywords": keywords[0] if keywords else ("자동차 용품", "car accessories"),
+                })
+                
+        except Exception as e:
+            logger.debug(f"Automotive RSS failed: {feed_url} - {e}")
+            continue
+    
+    if articles:
+        articles = enrich_with_behind_stories(articles, topic)
+        update_crawl_stats("automotive_rss", 40, len(articles) * 2, len(articles), articles)
+        return articles, []
+    
+    return _crawl_rss_generic(topic, "automotive")
+
+
+def _generate_automotive_content(item: dict) -> str:
+    """자동차 콘텐츠 - 실제 내용 + 메타"""
+    text = item.get("text", "") or item.get("description", "")
+    
+    content = text
+    
+    meta = []
+    make = item.get("make", "") or item.get("brand", "")
+    model = item.get("model", "")
+    year = item.get("year", "")
+    price = item.get("price", "")
+    engine = item.get("engine", "") or item.get("powertrain", "")
+    
+    if make:
+        meta.append(f"Make: {make}")
+    if model:
+        meta.append(f"Model: {model}")
+    if year:
+        meta.append(f"Year: {year}")
+    if price:
+        meta.append(f"Price: {price}")
+    if engine:
+        meta.append(f"Engine: {engine}")
+    
+    if meta:
+        content += "\n\n" + " | ".join(meta)
+    
+    return content.strip()
 
 
 def _generate_beauty_content(product: dict) -> str:
@@ -453,55 +609,6 @@ def _generate_fitness_content(item: dict) -> str:
     
     return content.strip()
 
-
-def _generate_interior_content(item: dict) -> str:
-    """인테리어 콘텐츠 - 실제 내용 + 메타"""
-    text = item.get("text", "") or item.get("description", "")
-    
-    content = text
-    
-    # 메타 정보
-    meta = []
-    style = item.get("style", "")
-    room = item.get("room", "") or item.get("space", "")
-    
-    if style:
-        meta.append(f"Style: {style}")
-    if room:
-        meta.append(f"Room: {room}")
-    
-    if meta:
-        content += "\n\n" + " | ".join(meta)
-    
-    return content.strip()
-
-
-def _generate_automotive_content(item: dict) -> str:
-    """자동차 콘텐츠 - 실제 내용 + 메타"""
-    text = item.get("text", "") or item.get("description", "")
-    
-    content = text
-    
-    # 메타 정보
-    meta = []
-    make = item.get("make", "") or item.get("brand", "")
-    model = item.get("model", "")
-    year = item.get("year", "")
-    price = item.get("price", "")
-    
-    if make:
-        meta.append(f"Make: {make}")
-    if model:
-        meta.append(f"Model: {model}")
-    if year:
-        meta.append(f"Year: {year}")
-    if price:
-        meta.append(f"Price: {price}")
-    
-    if meta:
-        content += "\n\n" + " | ".join(meta)
-    
-    return content.strip()
 
 # ========== Gaming ==========
 def crawl_gaming(topic: str) -> Tuple[List[Dict], List[Dict]]:
