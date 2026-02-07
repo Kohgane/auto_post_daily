@@ -13,8 +13,8 @@ DEFAULT_TOPICS = [
     "k-beauty", "k-cafe", "fashion", "book", "music", "movie",
     "blockchain", "economy", "it-tech", "international-affairs",
     "coffee", "photo", "travel", "living", "health", "self-improvement",
-    "food", "gaming", "sports", "science", "art", "education",
-    "environment", "politics", "business", "pets", "parenting", "fitness","world-news",  # ← 추가!
+    "food", "gaming", "sports", "science", "art", "education","interior",
+    "automotive", "environment", "politics", "business", "pets", "parenting", "fitness","world-news",  # ← 추가!
 ]
 
 # 패션 브랜드 DB (브랜드명: 한글명)
