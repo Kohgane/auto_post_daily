@@ -46,6 +46,8 @@ TOPIC_CRAWLERS = {
     "pet": crawl_pets,
     "fashion": crawl_fashion,
     "parenting": crawl_parenting,
+    "interior": crawl_interior,
+    "automotive": crawl_automotive,
     # ===== 국제정세 추가 =====
     "world-news": crawl_world_news,
     "world": crawl_world_news,
