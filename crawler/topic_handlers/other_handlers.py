@@ -72,55 +72,11 @@ def crawl_beauty(topic: str) -> Tuple[List[Dict], List[Dict]]:
 
 
 def _generate_beauty_content(product: dict) -> str:
-    """뷰티 콘텐츠 생성"""
-    name = product.get("name", "Beauty Product")
-    brand = product.get("brand", "Unknown Brand")
-    
-    return f"""# 🧴 {name}
-
-**Brand:** {brand}
-
-## Understanding K-Beauty
-
-Korean skincare focuses on prevention, hydration, and gentle care. This philosophy has revolutionized skincare worldwide.
-
-### Key Principles
-
-1. **Prevention over Treatment** - Maintain healthy skin through consistent care
-2. **Layering Technique** - Build hydration with lightweight formulas
-3. **Ingredient Innovation** - Cutting-edge ingredients years ahead of trends
-
-### Building Your Routine
-
-**Morning:**
-1. Gentle Cleanser
-2. Toner
-3. Essence
-4. Serum
-5. Moisturizer
-6. Sunscreen (SPF 30+)
-
-**Evening:**
-1. Oil Cleanser
-2. Water Cleanser
-3. Exfoliant (2-3x weekly)
-4. Toner
-5. Serum/Treatment
-6. Moisturizer
-7. Sleeping Mask (optional)
-
-### Pro Tips
-
-- Double cleanse always
-- Sunscreen is non-negotiable
-- Consistency over products
-- Listen to your skin
-
----
-
-*Invest in your skin - it's going to represent you for a long time.*
-"""
-
+    """뷰티 콘텐츠 - 실제 내용만"""
+    name = product.get("name", "")
+    brand = product.get("brand", "")
+    text = product.get("text", "") or product.get("description", "")
+    return f"{name} by {brand}\n\n{text}".strip() if text else f"{name} by {brand}"
 
 # ========== Tech ==========
 def crawl_tech(topic: str) -> Tuple[List[Dict], List[Dict]]:
@@ -189,21 +145,10 @@ def crawl_tech(topic: str) -> Tuple[List[Dict], List[Dict]]:
 
 
 def _generate_tech_content(product: dict, index: int = 0) -> str:
-    """테크 콘텐츠 - 원본 데이터만 반환 (expand_article_content에서 확장)"""
-    name = product.get("name", "Tech Product")
+    """테크 콘텐츠 - 실제 내용만"""
     tagline = product.get("tagline", "")
-    actual_text = product.get("text", "") or product.get("description", "")
-    
-    # 🔥 최소한의 원본 데이터만! 섹션 헤더 없이!
-    content = ""
-    
-    if tagline:
-        content += f"{tagline}\n\n"
-    
-    if actual_text and len(actual_text) > 30:
-        content += f"{actual_text}\n"
-    
-    return content.strip()
+    text = product.get("text", "") or product.get("description", "")
+    return f"{tagline}\n\n{text}".strip() if text else tagline
 
 # ========== Blockchain ==========
 def crawl_blockchain(topic: str) -> Tuple[List[Dict], List[Dict]]:
@@ -348,70 +293,17 @@ def crawl_world_news(topic: str) -> Tuple[List[Dict], List[Dict]]:
 
 
 def _generate_world_news_content(item: dict) -> str:
-    """국제뉴스 콘텐츠 생성"""
-    title = item.get("title", "International Update")
+    """국제뉴스 콘텐츠 생성 - 실��� 내용만, 템플릿 없음"""
+    title = item.get("title", "")
     summary = item.get("summary", "") or item.get("text", "") or item.get("description", "")
     
-    return f"""# 🌍 {title}
-
-{summary}
-
-## 💡 Global Context
-
-Understanding international developments requires examining multiple perspectives and historical context.
-
-### Key Considerations
-
-**Geopolitical Factors:**
-- Regional power dynamics and alliances
-- Economic interdependencies between nations
-- Historical relationships and tensions
-- International institutions and their roles
-
-**Why This Matters:**
-- Global events impact local economies
-- Supply chains connect distant regions
-- Policy decisions have ripple effects worldwide
-- Understanding context prevents misinformation
-
-### Multiple Perspectives
-
-International news often looks different depending on the source:
-- Western media perspectives
-- Regional viewpoints
-- Economic vs. political framing
-- Historical context variations
-
-**Critical Reading Tips:**
-1. Check multiple sources from different regions
-2. Look for primary sources when possible
-3. Consider the publication's perspective
-4. Verify claims before sharing
-
-## 📊 Analysis Framework
-
-**Short-term Impact:**
-- Market reactions and currency movements
-- Immediate diplomatic responses
-- Media narrative development
-
-**Long-term Considerations:**
-- Shifts in regional balance of power
-- Trade relationship evolution
-- Alliance restructuring
-- Precedent-setting implications
-
-### For Further Understanding
-
-- Follow developments from multiple news sources
-- Consider historical parallels
-- Watch for expert analysis and commentary
-- Be cautious of sensationalized reporting
-
----
-
-*Stay informed, stay critical.*
-"""
+    # 🔥 템플릿 없이 실제 내용만 반환!
+    content = ""
+    
+    if summary:
+        content = summary
+    
+    return content.strip()
 
 # ========== Gaming ==========
 def crawl_gaming(topic: str) -> Tuple[List[Dict], List[Dict]]:
