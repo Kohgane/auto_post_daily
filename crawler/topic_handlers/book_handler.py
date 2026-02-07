@@ -162,66 +162,11 @@ def crawl_book(topic: str) -> Tuple[List[Dict], List[Dict]]:
 
 def _generate_book_content(title: str, author: str, description: str, 
                           rating: float, categories: list) -> str:
-    """책 리뷰 콘텐츠 생성"""
-    
+    """책 콘텐츠 - 실제 내용만"""
     cat_str = ', '.join(categories[:3]) if isinstance(categories, list) else str(categories)
-    
-    content = f"""# 📚 {title}
-
-**Author:** {author}
-**Genre:** {cat_str if cat_str else "General Fiction"}
-**Rating:** ⭐ {rating}/5 (if available)
-
----
-
-## 📖 Synopsis
-
-{description if description else f"'{title}' by {author} is a compelling read that has captured readers' attention."}
-
----
-
-## 💡 Why Read This Book?
-
-### Key Themes
-
-This book explores important themes that resonate with readers:
-
-1. **Character Development** - Well-crafted characters that feel real
-2. **Narrative Structure** - Engaging pacing that keeps you turning pages
-3. **Thematic Depth** - Ideas that stay with you after finishing
-4. **Writing Quality** - Prose that flows naturally
-
-### Who Should Read This
-
-- Readers who enjoy {cat_str if cat_str else "thoughtful fiction"}
-- Those looking for their next great read
-- Book club members seeking discussion material
-- Anyone wanting to expand their literary horizons
-
-## 📝 Reading Notes
-
-**Best read:** When you have uninterrupted time
-**Pair with:** A cup of coffee or tea
-**Discussion potential:** High - lots to unpack
-
-### The Reading Experience
-
-Some books are meant to be consumed quickly. Others reward patience and attention. '{title}' falls into the latter category.
-
-{author}'s writing style is distinctive. You'll notice:
-- Careful word choice
-- Attention to detail
-- Emotional authenticity
-- Structural innovation
-
-## 🎯 Final Thoughts
-
-'{title}' is {"a must-read that deserves a place on your shelf" if rating and rating >= 4.0 else "worth your consideration if you enjoy the genre"}.
-
-**Recommendation Level:** {"Highly Recommended" if rating and rating >= 4.0 else "Recommended"}
-
----
-
-*Happy reading!*
-"""
-    return content
+    content = f"**{title}** by {author}\n\n"
+    if cat_str:
+        content += f"Genre: {cat_str}\n\n"
+    if description:
+        content += description
+    return content.strip()
