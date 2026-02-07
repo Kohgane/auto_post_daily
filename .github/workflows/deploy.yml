@@ -250,20 +250,47 @@ jobs:
     if: success()
     runs-on: ubuntu-latest
     steps:
-      - name: Download category
+      - name: Checkout (for reading artifacts)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+
+      - name: Download artifacts from deploy job
         uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16
         with:
-          name: category-data
-          path: artifacts
-      
-      - name: Read category
-        id: read-cat
+          name: daily-output
+          path: artifacts/
+        continue-on-error: true
+
+      - name: Read category and shared topic
+        id: read-data
         run: |
-          CATEGORY=$(cat artifacts/category.txt)
+          # Category 읽기
+          if [ -f "artifacts/artifacts/category.txt" ]; then
+            CATEGORY=$(cat artifacts/artifacts/category.txt)
+          elif [ -f "artifacts/category.txt" ]; then
+            CATEGORY=$(cat artifacts/category.txt)
+          else
+            CATEGORY=""
+          fi
           echo "category=$CATEGORY" >> $GITHUB_OUTPUT
-          echo "📋 Category from file: $CATEGORY"
+          echo "📋 Category: $CATEGORY"
+          
+          # shared_topic.json 읽기
+          SHARED_TOPIC="{}"
+          if [ -f "artifacts/artifacts/shared_topic.json" ]; then
+            SHARED_TOPIC=$(cat artifacts/artifacts/shared_topic.json)
+            echo "📦 Found shared_topic.json"
+          elif [ -f "artifacts/shared_topic.json" ]; then
+            SHARED_TOPIC=$(cat artifacts/shared_topic.json)
+            echo "📦 Found shared_topic.json"
+          else
+            echo "⚠️ shared_topic.json not found"
+          fi
+          
+          # JSON을 base64로 인코딩 (특수문자 문제 방지)
+          SHARED_B64=$(echo "$SHARED_TOPIC" | base64 -w 0)
+          echo "shared_topic_b64=$SHARED_B64" >> $GITHUB_OUTPUT
       
-      - name: Trigger Shorts workflow
+      - name: Trigger Shorts via repository_dispatch
         uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -271,42 +298,31 @@ jobs:
         with:
           github-token: ${{ secrets.PAT_TOKEN }}
           script: |
-            const category = '${{ steps.read-cat.outputs.category }}';
-            console.log(`📋 Category value: "${category}"`);
+            const category = '${{ steps.read-data.outputs.category }}';
+            const sharedTopicB64 = '${{ steps.read-data.outputs.shared_topic_b64 }}';
+            
+            console.log(`📋 Category: "${category}"`);
+            console.log(`📦 Shared topic (b64): ${sharedTopicB64.substring(0, 50)}...`);
             
             if (!category || category.trim() === '') {
               console.log('⚠️ Category is empty! Not triggering Shorts.');
-              
-              const token = process.env.TELEGRAM_BOT_TOKEN;
-              const chatId = process.env.TELEGRAM_CHAT_ID;
-              if (token && chatId) {
-                await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({
-                    chat_id: chatId,
-                    text: '❌ [Shorts Trigger] Category가 비어있어서 Shorts 실행 안 됨!'
-                  })
-                });
-              }
               return;
             }
             
-            console.log(`🎬 Triggering Shorts with category: ${category}`);
-            
             try {
-              await github.rest.actions.createWorkflowDispatch({
+              // repository_dispatch로 데이터 전달!
+              await github.rest.repos.createDispatchEvent({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
-                workflow_id: 'shorts_daily.yml',
-                ref: 'main',
-                inputs: {
-                  category: category.trim()
+                event_type: 'trigger-shorts',
+                client_payload: {
+                  category: category.trim(),
+                  shared_topic_b64: sharedTopicB64
                 }
               });
-              console.log('✅ Shorts workflow triggered successfully!');
+              console.log('✅ Shorts triggered via repository_dispatch!');
             } catch (error) {
-              console.log(`❌ Failed to trigger: ${error.message}`);
+              console.log(`❌ Failed: ${error.message}`);
               
               const token = process.env.TELEGRAM_BOT_TOKEN;
               const chatId = process.env.TELEGRAM_CHAT_ID;
