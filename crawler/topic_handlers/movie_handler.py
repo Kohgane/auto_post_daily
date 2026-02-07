@@ -113,22 +113,25 @@ def crawl_movie(topic: str) -> Tuple[List[Dict], List[Dict]]:
 def _generate_movie_content(title: str, director: str, year: str, 
                            overview: str, genres: list, cast: list, 
                            vote_average: float) -> str:
-    """영화 콘텐츠 - 실제 내용만"""
+    """영화 콘텐츠 - 실제 내용 + 메타"""
     content = ""
     if overview:
         content = overview
     
+    # 메타 정보
     meta = []
     if director:
         meta.append(f"Director: {director}")
     if year:
         meta.append(f"Year: {year}")
     if genres:
-        meta.append(f"Genre: {', '.join(genres[:3])}")
+        genre_str = ', '.join(genres[:3]) if isinstance(genres, list) else str(genres)
+        meta.append(f"Genre: {genre_str}")
     if cast:
-        meta.append(f"Cast: {', '.join(cast[:5])}")
-    if vote_average:
-        meta.append(f"Rating: {vote_average}/10")
+        cast_str = ', '.join(cast[:5]) if isinstance(cast, list) else str(cast)
+        meta.append(f"Cast: {cast_str}")
+    if vote_average and vote_average > 0:
+        meta.append(f"Rating: ⭐ {vote_average}/10")
     
     if meta:
         content += "\n\n" + " | ".join(meta)
