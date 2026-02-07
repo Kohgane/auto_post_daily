@@ -110,68 +110,19 @@ def crawl_music(topic: str) -> Tuple[List[Dict], List[Dict]]:
 
 
 def _generate_music_content(song_title: str, artist: str, description: str) -> str:
-    """음악 리뷰 콘텐츠 생성"""
+    """음악 콘텐츠 - 실제 내용 + 메타"""
+    content = ""
+    if description:
+        content = description
     
-    content = f"""# 🎵 {artist} - {song_title}
-
-## 📝 About This Track
-
-{description[:1000] if description else f"'{song_title}' by {artist} is a track that deserves your attention."}
-
----
-
-## 🎤 Artist Spotlight: {artist}
-
-{artist}'s musical journey represents constant evolution and artistic growth. Their sound has developed a distinctive character that's immediately recognizable.
-
-### What Makes This Track Special
-
-From the moment you press play, you know you're in for something special. The production is crisp, the melody is infectious.
-
-**Key Elements:**
-1. **Production Quality** - Clean mix with attention to detail
-2. **Melodic Hook** - Memorable and engaging
-3. **Emotional Delivery** - Authentic performance
-4. **Replay Value** - Gets better with each listen
-
-### Technical Analysis
-
-The arrangement demonstrates sophisticated musical thinking. Each element is chosen with purpose.
-
-**Sound Design:**
-- Well-balanced frequency spectrum
-- Thoughtful stereo placement
-- Dynamic range preserved
-- Professional mastering
-
-### Listening Experience
-
-This works beautifully in many contexts:
-- 🎧 Focused listening with quality headphones
-- 🚗 Road trips and commutes
-- 💻 Background for creative work
-- 🌙 Late night vibes
-
-## 🎯 Final Verdict
-
-'{song_title}' is {"genuinely exceptional - essential listening" if artist in str(LEGEND_ARTISTS) else "a solid addition to your playlist"}.
-
-**Highlights:**
-- Production is polished and purposeful
-- Melody sticks with you
-- Emotional delivery feels authentic
-- High replay value
-
----
-
-## 📋 Playlist Recommendations
-
-This track fits well in:
-- Chill vibes
-- Focus/study sessions
-- Weekend relaxation
-- Discovery rotation
-
-*Add to your playlist and enjoy!*
-"""
-    return content
+    # 메타 정보
+    meta = []
+    if artist:
+        meta.append(f"Artist: {artist}")
+    if song_title:
+        meta.append(f"Track: {song_title}")
+    
+    if meta:
+        content += "\n\n" + " | ".join(meta)
+    
+    return content.strip()
