@@ -150,6 +150,89 @@ def _generate_tech_content(product: dict, index: int = 0) -> str:
     text = product.get("text", "") or product.get("description", "")
     return f"{tagline}\n\n{text}".strip() if text else tagline
 
+# ========== Photo ==========
+def crawl_photo(topic: str) -> Tuple[List[Dict], List[Dict]]:
+    """사진/포토그래피 크롤링"""
+    logger.info(f"[{topic}] Starting photo crawl...")
+    
+    articles = []
+    
+    feeds = [
+        "https://petapixel.com/feed/",
+        "https://www.dpreview.com/feeds/news.xml",
+        "https://fstoppers.com/rss.xml",
+        "https://www.diyphotography.net/feed/",
+    ]
+    
+    for feed_url in feeds[:4]:
+        try:
+            feed_articles = fetch_rss_articles(feed_url, max_articles=10)
+            
+            for art in feed_articles:
+                if len(articles) >= 5:
+                    break
+                
+                title = art.get("title", "")
+                text = art.get("text", "") or art.get("description", "")
+                url = art.get("url", "")
+                
+                if not title or len(text) < 50:
+                    continue
+                
+                # 콘텐츠 생성
+                content = _generate_photo_content(art)
+                
+                # 키워드 추출
+                from crawler.topic_handlers.base import extract_keywords_from_article
+                keywords = extract_keywords_from_article(art, topic)
+                
+                articles.append({
+                    "url": url,
+                    "title": title,
+                    "text": content,
+                    "description": text[:500],
+                    "images": art.get("images", []),
+                    "og_image": art.get("og_image", ""),
+                    "domain": art.get("domain", "photo-news"),
+                    "goods_keywords": keywords[0] if keywords else ("카메라", "camera"),
+                })
+                
+        except Exception as e:
+            logger.debug(f"Photo RSS failed: {feed_url} - {e}")
+            continue
+    
+    if articles:
+        articles = enrich_with_behind_stories(articles, topic)
+        update_crawl_stats("photo_rss", 40, len(articles) * 2, len(articles), articles)
+        return articles, []
+    
+    return _crawl_rss_generic(topic, "photo")
+
+
+def _generate_photo_content(item: dict) -> str:
+    """사진 콘텐츠 - 실제 내용 + 메타"""
+    text = item.get("text", "") or item.get("description", "")
+    
+    content = text
+    
+    # 메타 정보
+    meta = []
+    camera = item.get("camera", "") or item.get("gear", "")
+    photographer = item.get("photographer", "") or item.get("author", "")
+    category = item.get("category", "")
+    
+    if camera:
+        meta.append(f"Gear: {camera}")
+    if photographer:
+        meta.append(f"Photographer: {photographer}")
+    if category:
+        meta.append(f"Category: {category}")
+    
+    if meta:
+        content += "\n\n" + " | ".join(meta)
+    
+    return content.strip()
+
 # ========== Blockchain ==========
 def crawl_blockchain(topic: str) -> Tuple[List[Dict], List[Dict]]:
     """Blockchain 크롤링"""
