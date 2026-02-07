@@ -1,75 +1,95 @@
 def build_post_html(article: dict, translated: str, topic: str) -> str:
-    """포스트 HTML 생성 - 출처는 맨 밑에만"""
+    """포스트 HTML - 링크는 맨 밑에 분리"""
     
-    title = article.get("title", "")
-    text = article.get("text", "")
-    sources = article.get("sources", [])
-    domain = article.get("domain", "")
-    url = article.get("url", "")
+    # 본문에서 링크 섹션 제거
+    text = _remove_link_sections(article.get("text", ""))
+    translated = _remove_link_sections(translated)
     
-    # 영문 본문에서 출처 섹션 제거 (나중에 맨 밑에 추가할 거니까)
-    text_without_sources = _remove_sources_section(text)
+    # 링크 수집
+    links = _extract_all_links(article)
     
-    # 한글 번역에서도 출처 섹션 제거
-    translated_without_sources = _remove_sources_section(translated)
-    
-    html_parts = []
-    
-    # 1. 영문 본문 (출처 제외)
-    html_parts.append(f"""
+    html = f"""
+<!-- 영문 본문 -->
 <div class="content-en">
-{markdown_to_html(text_without_sources)}
+{markdown_to_html(text)}
 </div>
-""")
-    
-    # 2. 한글 번역 (출처 제외) - 초록색 상자
-    html_parts.append(f"""
-<div class="content-kr" style="background-color: #d4edda; padding: 15px; border-radius: 8px; margin: 20px 0;">
+
+<!-- 한글 번역 (초록상자) -->
+<div class="content-kr" style="background: #d4edda; padding: 15px; border-radius: 8px;">
 <h4>💬 한글</h4>
-{markdown_to_html(translated_without_sources)}
+{markdown_to_html(translated)}
 </div>
-""")
-    
-    # 3. 출처 섹션 (맨 밑에 한 번만)
-    html_parts.append(f"""
-<div class="sources" style="margin-top: 30px; padding-top: 20px; border-top: 1px solid #ddd;">
-<h4>📚 Sources</h4>
+
+<!-- 🔗 링크 섹션 (초록상자 바깥) -->
+<div class="links-section" style="margin-top: 30px; padding: 15px; border-top: 2px solid #007bff;">
+<h4>🔗 관련 링크 (Links)</h4>
 <ul>
-<li><strong>Primary:</strong> <a href="{url}">{domain}</a></li>
-""")
+"""
     
-    for src in sources:
-        src_name = src.get("name", "Source")
-        src_url = src.get("url", "#")
-        if src_url and src_url != "#" and src_url != url:
-            html_parts.append(f'<li><a href="{src_url}">{src_name}</a></li>\n')
+    for link in links:
+        name = link.get("name", "Link")
+        url = link.get("url", "#")
+        link_type = link.get("type", "")
+        
+        if url and url != "#":
+            html += f'<li><a href="{url}" target="_blank">{name}</a>'
+            if link_type:
+                html += f' <span style="color: #666;">({link_type})</span>'
+            html += '</li>\n'
     
-    html_parts.append("</ul></div>")
+    html += """
+</ul>
+</div>
+"""
     
-    return "".join(html_parts)
+    return html
 
 
-def _remove_sources_section(text: str) -> str:
-    """텍스트에서 출처 섹션 제거"""
-    if not text:
-        return text
-    
-    # 출처 섹션 시작점 찾기
+def _remove_link_sections(text: str) -> str:
+    """본문에서 링크/출처 섹션 제거"""
     markers = [
-        "## 📚 Sources",
-        "## 📖 Sources",
-        "## Sources",
-        "---\n\n## 📚",
-        "---\n\n## 📖",
+        "## 🔗", "## 📚 Sources", "## 📖 Sources",
+        "## Where to Get", "## 🛒 Where",
+        "[Read/Buy]", "[Sample Chapter]",
     ]
     
     for marker in markers:
         if marker in text:
             idx = text.find(marker)
-            # marker 앞의 --- 도 제거
-            if idx > 3 and text[idx-4:idx] == "---\n":
-                idx -= 4
+            # 해당 섹션 전체 제거
             text = text[:idx].strip()
-            break
+    
+    # 인라인 링크도 텍스트만 남기고 제거
+    import re
+    text = re.sub(r'\[([^\]]+)\]\([^)]+\)', r'\1', text)
     
     return text
+
+
+def _extract_all_links(article: dict) -> List[Dict]:
+    """기사에서 모든 링크 추출"""
+    links = []
+    
+    # 기본 출처
+    if article.get("url"):
+        links.append({
+            "name": article.get("domain", "Source"),
+            "url": article.get("url"),
+            "type": "Primary"
+        })
+    
+    # sources 필드
+    for src in article.get("sources", []):
+        if src.get("url") and src.get("url") != "#":
+            links.append(src)
+    
+    # 중복 제거
+    seen = set()
+    unique = []
+    for link in links:
+        url = link.get("url", "")
+        if url and url not in seen:
+            seen.add(url)
+            unique.append(link)
+    
+    return unique
