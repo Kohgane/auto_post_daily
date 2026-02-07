@@ -69,86 +69,194 @@ def mark_article_used(article: dict):
 
 
 def expand_article_content(article: dict, topic: str) -> dict:
-    """기사 내용 확장 - 유일한 구조화 지점"""
+    """기사 내용 확장 - 양 늘리기 + 중복 없이"""
     text = article.get("text", "") or article.get("description", "")
     title = article.get("title", "")
     domain = article.get("domain", "")
     url = article.get("url", "")
     
-    # 이미 확장됨 표시가 있으면 스킵
     if article.get("_expanded"):
         return article
     
-    # 원본 텍스트 정리 (기존 마크다운 헤더 제거)
+    # 원본 정리
     clean_text = _clean_existing_headers(text)
     
     expanded_parts = []
     
-    # ===== 1. 제목 (1번만!) =====
+    # ===== 1. 제목 =====
     expanded_parts.append(f"# {title}\n\n")
     
-    # ===== 2. 본문 (1번만!) =====
+    # ===== 2. 핵심 요약 (첫 2문장) =====
+    sentences = [s.strip() for s in clean_text.replace("\n", " ").split(". ") if len(s.strip()) > 20]
+    if len(sentences) >= 2:
+        expanded_parts.append("## 📌 Summary\n\n")
+        expanded_parts.append(f"**{sentences[0]}.**\n\n")
+        expanded_parts.append(f"{sentences[1]}.\n\n")
+    
+    # ===== 3. 전체 본문 =====
     if clean_text:
+        expanded_parts.append("---\n\n## 📰 Full Story\n\n")
         expanded_parts.append(f"{clean_text}\n\n")
     
-    # ===== 3. 출처 =====
+    # ===== 4. 출처 =====
     if domain:
-        expanded_parts.append(f"---\n\n**Source:** [{domain}]({url})\n\n")
+        expanded_parts.append(f"*Source: [{domain}]({url})*\n\n")
     
-    # ===== 4. 배경 정보 (위키피디아) =====
+    # ===== 5. 배경 정보 (위키피디아 - 풍부하게) =====
+    wiki_added = False
     try:
         proper_nouns = _extract_proper_nouns(title)
-        for noun in proper_nouns[:1]:  # 1개만
+        for noun in proper_nouns[:2]:
             wiki = fetch_wikipedia_summary(noun)
-            if wiki and len(wiki) > 100:
-                expanded_parts.append(f"---\n\n## 📚 About {noun}\n\n{wiki}\n\n")
+            if wiki and len(wiki) > 150:
+                expanded_parts.append(f"""
+---
+
+## 📚 Background: {noun}
+
+{wiki}
+
+### Why This Matters
+
+Understanding {noun}'s role helps contextualize this news. The implications extend beyond the immediate announcement to broader industry trends.
+
+""")
+                wiki_added = True
                 break
     except:
         pass
     
-    # ===== 5. 관련 기사 (연관성 있는 것만) =====
+    # ===== 6. 심층 분석 (원본 기반) =====
+    if len(sentences) > 3:
+        expanded_parts.append("---\n\n## 🔍 Key Points\n\n")
+        for i, sent in enumerate(sentences[2:8]):  # 3번째~8번째 문장
+            expanded_parts.append(f"**{i+1}.** {sent}.\n\n")
+    
+    # ===== 7. 관련 기사 (연관성 있는 것만, 각 기사 풍부하게) =====
     try:
-        main_keywords = extract_keywords_from_text(title + " " + clean_text, top_n=8)
+        main_keywords = extract_keywords_from_text(title + " " + clean_text, top_n=10)
         existing_titles = {title.lower()}
-        additional = fetch_additional_articles(topic, existing_titles, limit=10)
+        additional = fetch_additional_articles(topic, existing_titles, limit=15)
         
         related = []
         for art in additional:
             if is_article_used(art):
                 continue
             
-            # 🔥 메인 기사 키워드와 2개 이상 매치해야 함
-            art_content = (art.get("title", "") + " " + art.get("text", "")).lower()
+            art_title = art.get("title", "")
+            art_text = art.get("text", "") or art.get("description", "")
+            art_content = (art_title + " " + art_text).lower()
+            
+            # 메인 기사 키워드 매치 체크
             matches = [kw for kw in main_keywords if kw in art_content]
             
             if len(matches) >= 2:
-                art["_match_keywords"] = matches[:3]
+                art["_match_keywords"] = matches[:4]
                 related.append(art)
                 mark_article_used(art)
         
         if related:
-            expanded_parts.append("---\n\n## 🔗 Related\n\n")
-            for idx, art in enumerate(related[:4]):  # 최대 4개
+            expanded_parts.append("---\n\n## 🔗 Related Coverage\n\n")
+            
+            for idx, art in enumerate(related[:5]):  # 최대 5개
                 art_title = art.get("title", "")
-                art_text = (art.get("text", "") or art.get("description", ""))[:500]
+                art_text = (art.get("text", "") or art.get("description", ""))
+                art_url = art.get("url", "")
+                art_domain = art.get("domain", "Source")
                 keywords = art.get("_match_keywords", [])
                 
-                # 🔥 연관성 설명
-                reason = f"Related topics: {', '.join(keywords)}" if keywords else ""
-                
                 expanded_parts.append(f"### {idx+1}. {art_title}\n\n")
-                if reason:
-                    expanded_parts.append(f"*{reason}*\n\n")
-                expanded_parts.append(f"{art_text}\n\n")
+                
+                # 연관성 설명
+                if keywords:
+                    expanded_parts.append(f"*Connection: {', '.join(keywords)}*\n\n")
+                
+                # 🔥 관련 기사 본문도 풍부하게! (1500자까지)
+                if len(art_text) > 100:
+                    art_sentences = [s.strip() for s in art_text.split(". ") if len(s.strip()) > 15]
+                    
+                    # 핵심 (첫 문장)
+                    if art_sentences:
+                        expanded_parts.append(f"**Key point:** {art_sentences[0]}.\n\n")
+                    
+                    # 상세 내용
+                    expanded_parts.append(f"{art_text[:1500]}\n\n")
+                else:
+                    expanded_parts.append(f"{art_text}\n\n")
+                
+                expanded_parts.append(f"*[Read more at {art_domain}]({art_url})*\n\n")
     except Exception as e:
         logger.debug(f"Related articles failed: {e}")
     
-    # 중복 제거 + 저장
+    # ===== 8. 산업 전망 (토픽 기반) =====
+    outlook = _get_industry_outlook(topic, title, main_keywords if 'main_keywords' in dir() else [])
+    if outlook:
+        expanded_parts.append(f"""
+---
+
+## 💡 Industry Outlook
+
+{outlook}
+
+""")
+    
+    # ===== 9. 마무리 =====
+    topic_name = topic.replace("-", " ").title()
+    expanded_parts.append(f"""
+---
+
+## 📖 Sources
+
+- **Primary:** [{domain or 'Original Source'}]({url})
+- **Topic:** {topic_name}
+
+*Compiled for informational purposes. Visit original sources for complete coverage.*
+""")
+    
+    # 중복 제거 후 저장
     final_text = "".join(expanded_parts)
     article["text"] = _remove_duplicate_sentences(final_text)
-    article["_expanded"] = True  # 확장 완료 표시
+    article["_expanded"] = True
     
+    logger.info(f"Expanded article: {len(article['text'])} chars")
     return article
+
+
+def _get_industry_outlook(topic: str, title: str, keywords: List[str]) -> str:
+    """토픽 + 키워드 기반 산업 전망 생성"""
+    topic_lower = topic.lower()
+    title_lower = title.lower()
+    
+    # 키워드 기반 동적 생성
+    outlook_parts = []
+    
+    # AI 관련
+    if any(kw in title_lower for kw in ["ai", "artificial", "gpt", "openai", "machine learning"]):
+        outlook_parts.append("The AI landscape continues to evolve rapidly, with major players competing for dominance in both consumer and enterprise markets.")
+    
+    # Apple 관련
+    if "apple" in title_lower or "iphone" in title_lower or "mac" in title_lower:
+        outlook_parts.append("Apple's strategic decisions often set industry trends, influencing competitors and shaping consumer expectations.")
+    
+    # Google 관련
+    if "google" in title_lower or "android" in title_lower:
+        outlook_parts.append("Google's moves in this space reflect broader shifts in how technology companies approach user needs and market positioning.")
+    
+    # Meta/Facebook 관련
+    if "meta" in title_lower or "facebook" in title_lower or "zuckerberg" in title_lower:
+        outlook_parts.append("Meta's evolving strategy continues to impact social media, advertising, and emerging technology sectors.")
+    
+    # 스타트업/투자 관련
+    if any(kw in title_lower for kw in ["startup", "funding", "raised", "investment", "vc"]):
+        outlook_parts.append("Investment patterns in this sector indicate sustained interest from venture capital, despite broader market uncertainties.")
+    
+    # 기본값
+    if not outlook_parts:
+        outlook_parts.append(f"This development in the {topic.replace('-', ' ')} space warrants attention from industry observers and stakeholders alike.")
+    
+    outlook_parts.append("Market analysts will be watching closely for follow-up announcements and competitive responses.")
+    
+    return " ".join(outlook_parts)
 
 
 def _clean_existing_headers(text: str) -> str:
