@@ -14,6 +14,8 @@ from urllib.parse import quote_plus, urlparse
 import feedparser
 import re
 from collections import Counter
+import requests
+from bs4 import BeautifulSoup
 
 logger = logging.getLogger(__name__)
 
@@ -68,73 +70,117 @@ def mark_article_used(article: dict):
         _USED_ARTICLE_URLS.add(url)
 
 
+def fetch_full_article_content(url: str, max_chars: int = 5000) -> str:
+    """URL에서 실제 기사 본문 크롤링"""
+    if not url:
+        return ""
+    
+    try:
+        headers = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+        }
+        response = requests.get(url, headers=headers, timeout=10)
+        response.raise_for_status()
+        
+        soup = BeautifulSoup(response.text, 'html.parser')
+        
+        # 불필요한 요소 제거
+        for tag in soup.find_all(['script', 'style', 'nav', 'header', 'footer', 'aside', 'iframe', 'form']):
+            tag.decompose()
+        
+        # 본문 추출 시도 (사이트별 선택자)
+        content = ""
+        
+        # 일반적인 본문 컨테이너
+        selectors = [
+            'article', 
+            '[class*="article-body"]',
+            '[class*="story-body"]',
+            '[class*="post-content"]',
+            '[class*="entry-content"]',
+            '[class*="content-body"]',
+            'main',
+        ]
+        
+        for selector in selectors:
+            container = soup.select_one(selector)
+            if container:
+                # p 태그에서 텍스트 추출
+                paragraphs = container.find_all('p')
+                text_parts = [p.get_text().strip() for p in paragraphs if len(p.get_text().strip()) > 30]
+                if text_parts:
+                    content = "\n\n".join(text_parts)
+                    break
+        
+        # 선택자 못 찾으면 모든 p 태그
+        if not content:
+            paragraphs = soup.find_all('p')
+            text_parts = [p.get_text().strip() for p in paragraphs if len(p.get_text().strip()) > 50]
+            content = "\n\n".join(text_parts[:20])  # 상위 20개 단락
+        
+        # 최대 길이 제한
+        if len(content) > max_chars:
+            content = content[:max_chars] + "..."
+        
+        logger.info(f"Fetched {len(content)} chars from {url[:50]}")
+        return content
+        
+    except Exception as e:
+        logger.warning(f"Failed to fetch article content: {url[:50]} - {e}")
+        return ""
+
+
 def expand_article_content(article: dict, topic: str) -> dict:
-    """기사 내용 확장 - 양 늘리기 + 중복 없이"""
+    """기사 내용 확장 - 실제 콘텐츠 + 양 보장"""
     text = article.get("text", "") or article.get("description", "")
     title = article.get("title", "")
-    domain = article.get("domain", "")
     url = article.get("url", "")
+    domain = article.get("domain", "")
     
     if article.get("_expanded"):
         return article
-    
-    # 원본 정리
-    clean_text = _clean_existing_headers(text)
     
     expanded_parts = []
     
     # ===== 1. 제목 =====
     expanded_parts.append(f"# {title}\n\n")
     
-    # ===== 2. 핵심 요약 (첫 2문장) =====
-    sentences = [s.strip() for s in clean_text.replace("\n", " ").split(". ") if len(s.strip()) > 20]
-    if len(sentences) >= 2:
-        expanded_parts.append("## 📌 Summary\n\n")
-        expanded_parts.append(f"**{sentences[0]}.**\n\n")
-        expanded_parts.append(f"{sentences[1]}.\n\n")
+    # ===== 2. 원문 크롤링 (핵심!) =====
+    original_len = len(text)
+    if len(text) < 1500 and url:
+        full_content = fetch_full_article_content(url, max_chars=8000)
+        if len(full_content) > len(text):
+            text = full_content
+            logger.info(f"Crawled: {original_len} -> {len(text)} chars")
     
-    # ===== 3. 전체 본문 =====
-    if clean_text:
-        expanded_parts.append("---\n\n## 📰 Full Story\n\n")
-        expanded_parts.append(f"{clean_text}\n\n")
+    # ===== 3. 본문 =====
+    if text:
+        expanded_parts.append(f"{text}\n\n")
     
     # ===== 4. 출처 =====
-    if domain:
+    if domain and url:
         expanded_parts.append(f"*Source: [{domain}]({url})*\n\n")
     
-    # ===== 5. 배경 정보 (위키피디아 - 풍부하게) =====
-    wiki_added = False
+    # ===== 5. 배경 (위키피디아) =====
+    wiki_content = ""
     try:
         proper_nouns = _extract_proper_nouns(title)
-        for noun in proper_nouns[:2]:
+        for noun in proper_nouns[:2]:  # 2개까지 시도
             wiki = fetch_wikipedia_summary(noun)
-            if wiki and len(wiki) > 150:
-                expanded_parts.append(f"""
----
-
-## 📚 Background: {noun}
-
-{wiki}
-
-### Why This Matters
-
-Understanding {noun}'s role helps contextualize this news. The implications extend beyond the immediate announcement to broader industry trends.
-
-""")
-                wiki_added = True
-                break
+            if wiki and len(wiki) > 100:
+                wiki_content += f"---\n\n## About {noun}\n\n{wiki}\n\n"
     except:
         pass
     
-    # ===== 6. 심층 분석 (원본 기반) =====
-    if len(sentences) > 3:
-        expanded_parts.append("---\n\n## 🔍 Key Points\n\n")
-        for i, sent in enumerate(sentences[2:8]):  # 3번째~8번째 문장
-            expanded_parts.append(f"**{i+1}.** {sent}.\n\n")
+    if wiki_content:
+        expanded_parts.append(wiki_content)
     
-    # ===== 7. 관련 기사 (연관성 있는 것만, 각 기사 풍부하게) =====
+    # ===== 6. 관련 기사 (엄격 필터링 + 원문 크롤링) =====
+    related_content = ""
     try:
-        main_keywords = extract_keywords_from_text(title + " " + clean_text, top_n=10)
+        main_keywords = extract_keywords_from_text(title + " " + text, top_n=8)
+        title_nouns = [w.lower() for w in title.split() if len(w) > 3]
+        
         existing_titles = {title.lower()}
         additional = fetch_additional_articles(topic, existing_titles, limit=15)
         
@@ -143,121 +189,65 @@ Understanding {noun}'s role helps contextualize this news. The implications exte
             if is_article_used(art):
                 continue
             
-            art_title = art.get("title", "")
-            art_text = art.get("text", "") or art.get("description", "")
-            art_content = (art_title + " " + art_text).lower()
+            art_content = (art.get("title", "") + " " + art.get("text", "")).lower()
             
-            # 메인 기사 키워드 매치 체크
-            matches = [kw for kw in main_keywords if kw in art_content]
+            # 고유명사 또는 키워드 3개+ 매치
+            noun_match = sum(1 for n in title_nouns if n in art_content)
+            kw_match = sum(1 for k in main_keywords if k in art_content)
             
-            if len(matches) >= 2:
-                art["_match_keywords"] = matches[:4]
+            if noun_match >= 1 or kw_match >= 3:
                 related.append(art)
                 mark_article_used(art)
         
         if related:
-            expanded_parts.append("---\n\n## 🔗 Related Coverage\n\n")
+            related_content = "---\n\n## Related\n\n"
             
-            for idx, art in enumerate(related[:5]):  # 최대 5개
+            for idx, art in enumerate(related[:5]):  # 🔥 5개로 증가
                 art_title = art.get("title", "")
-                art_text = (art.get("text", "") or art.get("description", ""))
+                art_text = art.get("text", "") or art.get("description", "")
                 art_url = art.get("url", "")
-                art_domain = art.get("domain", "Source")
-                keywords = art.get("_match_keywords", [])
                 
-                expanded_parts.append(f"### {idx+1}. {art_title}\n\n")
+                # 🔥 관련 기사도 원문 크롤링!
+                if len(art_text) < 500 and art_url:
+                    full = fetch_full_article_content(art_url, max_chars=3000)
+                    if len(full) > len(art_text):
+                        art_text = full
                 
-                # 연관성 설명
-                if keywords:
-                    expanded_parts.append(f"*Connection: {', '.join(keywords)}*\n\n")
+                related_content += f"### {art_title}\n\n{art_text}\n\n"
                 
-                # 🔥 관련 기사 본문도 풍부하게! (1500자까지)
-                if len(art_text) > 100:
-                    art_sentences = [s.strip() for s in art_text.split(". ") if len(s.strip()) > 15]
-                    
-                    # 핵심 (첫 문장)
-                    if art_sentences:
-                        expanded_parts.append(f"**Key point:** {art_sentences[0]}.\n\n")
-                    
-                    # 상세 내용
-                    expanded_parts.append(f"{art_text[:1500]}\n\n")
-                else:
-                    expanded_parts.append(f"{art_text}\n\n")
-                
-                expanded_parts.append(f"*[Read more at {art_domain}]({art_url})*\n\n")
     except Exception as e:
-        logger.debug(f"Related articles failed: {e}")
+        logger.debug(f"Related failed: {e}")
     
-    # ===== 8. 산업 전망 (토픽 기반) =====
-    outlook = _get_industry_outlook(topic, title, main_keywords if 'main_keywords' in dir() else [])
-    if outlook:
-        expanded_parts.append(f"""
----
-
-## 💡 Industry Outlook
-
-{outlook}
-
-""")
+    if related_content:
+        expanded_parts.append(related_content)
     
-    # ===== 9. 마무리 =====
-    topic_name = topic.replace("-", " ").title()
-    expanded_parts.append(f"""
----
-
-## 📖 Sources
-
-- **Primary:** [{domain or 'Original Source'}]({url})
-- **Topic:** {topic_name}
-
-*Compiled for informational purposes. Visit original sources for complete coverage.*
-""")
-    
-    # 중복 제거 후 저장
+    # ===== 7. 최종 길이 체크 =====
     final_text = "".join(expanded_parts)
-    article["text"] = _remove_duplicate_sentences(final_text)
+    final_text = _remove_duplicate_sentences(final_text)
+    
+    # 🔥 최소 3000자 보장
+    if len(final_text) < 3000:
+        logger.warning(f"Short content: {len(final_text)} chars, adding more related")
+        # 추가 관련 기사 시도
+        try:
+            more = fetch_additional_articles(topic, existing_titles, limit=10)
+            for art in more[:3]:
+                if len(final_text) >= 5000:
+                    break
+                art_url = art.get("url", "")
+                if art_url:
+                    extra = fetch_full_article_content(art_url, max_chars=2000)
+                    if extra:
+                        final_text += f"\n\n---\n\n### {art.get('title', '')}\n\n{extra}\n\n"
+        except:
+            pass
+    
+    article["text"] = final_text
     article["_expanded"] = True
     
-    logger.info(f"Expanded article: {len(article['text'])} chars")
+    logger.info(f"Final: {len(article['text'])} chars")
     return article
-
-
-def _get_industry_outlook(topic: str, title: str, keywords: List[str]) -> str:
-    """토픽 + 키워드 기반 산업 전망 생성"""
-    topic_lower = topic.lower()
-    title_lower = title.lower()
     
-    # 키워드 기반 동적 생성
-    outlook_parts = []
-    
-    # AI 관련
-    if any(kw in title_lower for kw in ["ai", "artificial", "gpt", "openai", "machine learning"]):
-        outlook_parts.append("The AI landscape continues to evolve rapidly, with major players competing for dominance in both consumer and enterprise markets.")
-    
-    # Apple 관련
-    if "apple" in title_lower or "iphone" in title_lower or "mac" in title_lower:
-        outlook_parts.append("Apple's strategic decisions often set industry trends, influencing competitors and shaping consumer expectations.")
-    
-    # Google 관련
-    if "google" in title_lower or "android" in title_lower:
-        outlook_parts.append("Google's moves in this space reflect broader shifts in how technology companies approach user needs and market positioning.")
-    
-    # Meta/Facebook 관련
-    if "meta" in title_lower or "facebook" in title_lower or "zuckerberg" in title_lower:
-        outlook_parts.append("Meta's evolving strategy continues to impact social media, advertising, and emerging technology sectors.")
-    
-    # 스타트업/투자 관련
-    if any(kw in title_lower for kw in ["startup", "funding", "raised", "investment", "vc"]):
-        outlook_parts.append("Investment patterns in this sector indicate sustained interest from venture capital, despite broader market uncertainties.")
-    
-    # 기본값
-    if not outlook_parts:
-        outlook_parts.append(f"This development in the {topic.replace('-', ' ')} space warrants attention from industry observers and stakeholders alike.")
-    
-    outlook_parts.append("Market analysts will be watching closely for follow-up announcements and competitive responses.")
-    
-    return " ".join(outlook_parts)
-
 
 def _clean_existing_headers(text: str) -> str:
     """기존 마크다운 헤더 제거 (중복 방지)"""
@@ -829,35 +819,31 @@ def build_topic_keywords_from_crawl(articles: List[Dict], topic: str) -> List[st
     return unique
 
 
-def is_relevant_to_topic(article: dict, topic: str, reference_keywords: List[str] = None) -> bool:
-    """기사가 주제와 관련있는지 확인 - 크롤링 기반 동적 키워드"""
+def is_relevant_to_topic(article: dict, topic: str, main_article_title: str = "") -> bool:
+    """관련성 체크 - 메인 기사 제목 기준"""
     
     title = article.get("title", "").lower()
     text = (article.get("text", "") or article.get("description", "")).lower()
     content = f"{title} {text}"
     
-    # ===== 1. 공통 제외 키워드 체크 =====
+    # 1. 글로벌 제외 키워드
     for exclude in GLOBAL_EXCLUDE_KEYWORDS:
         if exclude.lower() in content:
-            logger.debug(f"Excluded by '{exclude}': {title[:40]}")
             return False
     
-    # ===== 2. 키워드 매칭 =====
-    # reference_keywords가 있으면 사용, 없으면 토픽명만 체크
-    if reference_keywords:
-        match_count = 0
-        for kw in reference_keywords[:15]:  # 상위 15개만 체크
-            if kw in content:
-                match_count += 1
+    # 2. 메인 기사 제목이 있으면 그것과 비교
+    if main_article_title:
+        main_nouns = [w.lower() for w in main_article_title.split() 
+                      if len(w) > 3 and w[0].isupper()]
         
-        # 최소 2개 매치 필요
-        if match_count >= 2:
-            return True
+        # 고유명사 1개 이상 매치 필요
+        matches = sum(1 for noun in main_nouns if noun in content)
+        return matches >= 1
     
-    # 토픽명 자체가 있으면 통과
+    # 3. 토픽 키워드 체크 (폴백)
     topic_words = topic.lower().replace("-", " ").split()
     for tw in topic_words:
-        if len(tw) >= 2 and tw in content:
+        if len(tw) >= 3 and tw in content:
             return True
     
     return False
@@ -1332,130 +1318,6 @@ def _blur_personal_info(text: str) -> str:
     # @username 블러
     text = re.sub(r'@[\w]+', '@user', text)
     return text
-
-
-def _generate_analysis_section(title: str, text: str, topic: str) -> str:
-    """토픽 기반 분석 섹션 생성"""
-    topic_key = topic.lower().replace(" ", "-")
-    
-    analysis_templates = {
-        "it-tech": f"""
----
-
-## 🔍 Tech Analysis
-
-**Industry Impact:**
-This development signals important shifts in the technology landscape. Key considerations:
-
-1. **Market Position** - How this affects competitive dynamics
-2. **User Experience** - Practical implications for end users  
-3. **Innovation Trend** - Where technology is heading
-4. **Investment Signal** - What this means for the sector
-
-**Technical Perspective:**
-The technical implications extend beyond the immediate announcement. Industry watchers should monitor how competitors respond and what this means for the broader ecosystem.
-
-""",
-        "movie": f"""
----
-
-## 🎬 Film Analysis
-
-**Cinematic Context:**
-Understanding this within the broader film landscape:
-
-1. **Genre Evolution** - How this fits current trends
-2. **Audience Reception** - What viewers are responding to
-3. **Industry Dynamics** - Box office and streaming implications
-4. **Creative Direction** - Artistic choices and their impact
-
-**Viewing Recommendations:**
-For those interested in similar content, consider exploring films with similar themes, directors, or cast members.
-
-""",
-        "music": f"""
----
-
-## 🎵 Music Analysis
-
-**Musical Context:**
-This release/news fits into a broader musical conversation:
-
-1. **Sound Evolution** - How the artist's style has developed
-2. **Industry Position** - Commercial and critical standing
-3. **Cultural Impact** - What this means for listeners
-4. **Production Quality** - Technical and artistic merits
-
-**Listening Notes:**
-Pay attention to the production choices, lyrical themes, and how this connects to the artist's broader catalog.
-
-""",
-        "economy": f"""
----
-
-## 📊 Economic Analysis
-
-**Market Implications:**
-Understanding the broader economic context:
-
-1. **Market Reaction** - Immediate and expected responses
-2. **Sector Impact** - Which industries are most affected
-3. **Consumer Effect** - What this means for everyday people
-4. **Policy Considerations** - Potential regulatory responses
-
-**Investment Perspective:**
-While past performance doesn't guarantee future results, understanding these dynamics helps inform decision-making.
-
-""",
-    }
-    
-    # 매칭되는 템플릿 찾기
-    for key, template in analysis_templates.items():
-        if key in topic_key:
-            return template
-    
-    # 기본 분석 템플릿
-    return f"""
----
-
-## 🔍 Analysis
-
-**Key Observations:**
-This development reflects important trends in the {topic.replace("-", " ")} space:
-
-1. **Immediate Impact** - Direct effects on stakeholders
-2. **Trend Indicator** - What this signals for the industry
-3. **Future Outlook** - Potential developments to watch
-4. **Actionable Insights** - What readers can take away
-
-**Context:**
-Understanding the full picture requires considering multiple perspectives and sources. This curated content aims to provide a comprehensive overview.
-
-"""
-
-
-def _get_topic_insight(topic: str, title: str) -> str:
-    """토픽별 전문가 인사이트 생성"""
-    topic_key = topic.lower().replace(" ", "-")
-    
-    insights = {
-        "it-tech": "Technology moves fast, but lasting impact comes from solutions that genuinely improve user experiences. The most successful innovations address real problems rather than creating new ones.",
-        "movie": "Great films connect with audiences through authentic storytelling and emotional resonance. Technical excellence matters, but story and character remain the foundation of memorable cinema.",
-        "music": "Music evolves continuously, but timeless tracks share common elements: genuine emotion, craftsmanship, and the ability to connect with listeners across contexts and generations.",
-        "economy": "Economic developments affect everyone differently. Understanding the fundamentals—supply, demand, policy, and human behavior—helps navigate uncertainty with greater confidence.",
-        "book": "Reading remains one of the most efficient ways to gain deep knowledge. The best books offer not just information, but frameworks for thinking that apply across domains.",
-        "k-beauty": "Korean skincare philosophy emphasizes consistency and prevention over quick fixes. The layering approach works because it addresses skin health systematically.",
-        "fashion": "Style is personal expression. The most enduring fashion choices balance current trends with individual authenticity and practical considerations.",
-        "gaming": "Gaming has evolved from entertainment to social platform to competitive sport. Understanding this evolution helps appreciate both the culture and the industry.",
-        "health": "Health is holistic—physical, mental, and social factors all interconnect. Sustainable improvements come from consistent, evidence-based approaches rather than quick fixes.",
-        "travel": "Meaningful travel comes from genuine cultural engagement, not just destination checking. The best experiences often come from unexpected discoveries.",
-    }
-    
-    for key, insight in insights.items():
-        if key in topic_key:
-            return insight
-    
-    return f"Staying informed about {topic.replace('-', ' ')} developments helps make better decisions. Quality sources and critical thinking remain essential in navigating information."
 
 
 def generate_search_keywords(article: dict, topic: str = "") -> List[Tuple[str, str]]:
