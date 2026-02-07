@@ -9,7 +9,8 @@ from crawler.topic_handlers.book_handler import crawl_book
 from crawler.topic_handlers.economy_handler import crawl_economy
 from crawler.topic_handlers.other_handlers import (
     crawl_beauty, crawl_tech, crawl_blockchain,
-    crawl_gaming, crawl_food, crawl_fitness,
+    crawl_gaming, crawl_food, crawl_fitness, crawl_photo,  # 이거 추가!
+    crawl_interior, crawl_automotive,
     crawl_travel, crawl_health, crawl_pets, crawl_world_news,  # <- 추가!
     crawl_fashion, crawl_parenting, crawl_coffee,
     crawl_rss_fallback
