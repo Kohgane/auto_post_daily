@@ -958,6 +958,44 @@ def is_relevant_to_topic(article: dict, topic: str, main_article_title: str = ""
     
     return False
 
+def is_relevant_to_main_article(main_title: str, related_article: dict) -> bool:
+    """관련 기사가 메인 기사와 실제로 관련 있는지 확인"""
+    
+    # 메인 기사에서 고유명사 추출
+    main_nouns = []
+    for word in main_title.split():
+        clean = ''.join(c for c in word if c.isalnum())
+        if len(clean) >= 3:
+            main_nouns.append(clean.lower())
+    
+    # 관련 기사 내용
+    related_title = related_article.get("title", "").lower()
+    related_text = (related_article.get("text", "") or related_article.get("description", "")).lower()
+    related_content = f"{related_title} {related_text}"
+    
+    # 🔥 메인 기사의 핵심 단어가 최소 2개 포함되어야 함
+    match_count = sum(1 for noun in main_nouns if noun in related_content)
+    
+    if match_count >= 2:
+        return True
+    
+    # 🔥 완전히 다른 주제면 제외
+    unrelated_topics = [
+        ("japan", ["super bowl", "olympics", "winter games", "nfl", "football"]),
+        ("iran", ["olympics", "sports", "super bowl", "entertainment"]),
+        ("trump", ["olympics", "winter games", "sports score"]),
+        ("election", ["sports", "entertainment", "recipe", "cooking"]),
+    ]
+    
+    main_lower = main_title.lower()
+    for main_topic, excludes in unrelated_topics:
+        if main_topic in main_lower:
+            for exclude in excludes:
+                if exclude in related_content:
+                    return False
+    
+    return match_count >= 1
+
 
 def filter_relevant_articles(articles: List[Dict], topic: str, reference_articles: List[Dict] = None) -> List[Dict]:
     """주제와 관련된 기사만 필터링 - 크롤링 기반"""
@@ -1304,12 +1342,18 @@ def expand_article_content(article: dict, topic: str) -> dict:
     
     # ===== 관련 기사 크롤링 (2배 확장: 8 -> 12개) =====
     related_added = 0
-    try:
-        existing_titles = {title.lower()}
-        additional = fetch_additional_articles(topic, existing_titles, limit=12)
-        
-        if additional:
-            expanded_parts.append("""
+    # 관련 기사 필터링 부분에서:
+    for art in additional:
+        if is_article_used(art):
+            continue
+    
+        # 🔥 메인 기사와 관련 있는지 확인
+        if not is_relevant_to_main_article(title, art):
+            logger.debug(f"Excluded unrelated: {art.get('title', '')[:40]}")
+            continue
+    
+        related.append(art)
+        mark_article_used(art)
 ---
 
 ## 🔗 Related Coverage
