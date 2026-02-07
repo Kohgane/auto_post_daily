@@ -143,80 +143,239 @@ def _build_deep_book_content(book: Dict) -> str:
     
     parts = []
     
-    # ===== 1. 제목과 기본 정보 =====
+    # ===== 1. 기본 정보 =====
     parts.append(f"# {title}\n\n")
-    parts.append(f"**Author:** {author_str}\n\n")
+    parts.append(f"**저자 (Author):** {author_str}\n\n")
     
     if publisher:
-        parts.append(f"**Publisher:** {publisher}\n\n")
+        parts.append(f"**출판사 (Publisher):** {publisher}\n\n")
     if published_date:
-        parts.append(f"**Published:** {published_date}\n\n")
+        parts.append(f"**출간일 (Published):** {published_date}\n\n")
     if page_count:
-        parts.append(f"**Pages:** {page_count}\n\n")
+        parts.append(f"**페이지 (Pages):** {page_count}p\n\n")
     if categories:
-        parts.append(f"**Genre:** {category_str}\n\n")
+        parts.append(f"**장르 (Genre):** {category_str}\n\n")
     if rating:
-        parts.append(f"**Rating:** ⭐ {rating}/5 ({ratings_count} reviews)\n\n")
+        parts.append(f"**평점 (Rating):** ⭐ {rating}/5 ({ratings_count}개 리뷰)\n\n")
     
-    # ===== 2. 책 소개 (Overview) =====
-    parts.append("---\n\n## 📖 About This Book\n\n")
+    # ===== 2. 책 소개 / 줄거리 =====
+    parts.append("---\n\n## 📖 줄거리 및 소개 (About This Book)\n\n")
     parts.append(f"{description}\n\n")
     
-    # ===== 3. 저자 정보 (Wikipedia) =====
+    # 더 긴 설명이 있으면 추가
+    if len(description) > 500:
+        # 핵심 문장 강조
+        sentences = description.split(". ")
+        if len(sentences) > 3:
+            parts.append("**핵심 포인트:**\n\n")
+            for sent in sentences[:5]:
+                if len(sent) > 30:
+                    parts.append(f"- {sent}.\n")
+            parts.append("\n")
+    
+    # ===== 3. 이 책의 주제 / 핵심 메시지 =====
+    parts.append("---\n\n## 🎯 주제와 핵심 메시지 (Theme & Key Message)\n\n")
+    themes = _extract_book_themes(book)
+    for theme in themes:
+        parts.append(f"- **{theme}**\n")
+    parts.append("\n")
+    
+    # ===== 4. 저자 소개 (Wikipedia) =====
     if authors:
         try:
             author_wiki = fetch_wikipedia_summary(authors[0])
             if author_wiki and len(author_wiki) > 150:
-                parts.append(f"---\n\n## ✍️ About the Author: {authors[0]}\n\n")
+                parts.append(f"---\n\n## ✍️ 저자 소개: {authors[0]}\n\n")
                 parts.append(f"{author_wiki}\n\n")
+                
+                # 저자의 다른 작품
+                other_works = _get_author_other_works(authors[0], title)
+                if other_works:
+                    parts.append("**저자의 다른 작품:**\n\n")
+                    for work in other_works[:3]:
+                        parts.append(f"- {work}\n")
+                    parts.append("\n")
         except:
             pass
     
-    # ===== 4. 독자 반응 (Reddit) =====
+    # ===== 5. 독자 반응 / 리뷰 (Reddit) =====
     try:
-        reactions = fetch_reddit_content(f"{title} book review", limit=5)
+        reactions = fetch_reddit_content(f'"{title}" book review', limit=5)
         if reactions:
-            parts.append("---\n\n## 💬 Reader Reviews & Discussions\n\n")
-            parts.append("What readers are saying:\n\n")
+            parts.append("---\n\n## 💬 독자 반응 및 리뷰 (Reader Reviews)\n\n")
+            parts.append("이 책을 읽은 독자들의 생각:\n\n")
             
             for i, reaction in enumerate(reactions):
                 clean = _blur_personal_info(reaction[:500])
-                parts.append(f"**Reader {i+1}:**\n> _{clean}_\n\n")
+                # 긍정/부정 키워드 체크
+                sentiment = _detect_sentiment(clean)
+                emoji = "👍" if sentiment == "positive" else "👎" if sentiment == "negative" else "💭"
+                parts.append(f"**{emoji} 독자 {i+1}:**\n> _{clean}_\n\n")
     except:
         pass
     
-    # ===== 5. 이 책을 읽어야 하는 이유 =====
-    parts.append("---\n\n## 🎯 Why Read This Book?\n\n")
-    
+    # ===== 6. 이 책을 추천하는 이유 =====
+    parts.append("---\n\n## 🌟 이 책을 추천하는 이유 (Why Read This?)\n\n")
     reasons = _generate_reading_reasons(book)
-    for reason in reasons:
-        parts.append(f"- {reason}\n")
+    for i, reason in enumerate(reasons):
+        parts.append(f"{i+1}. {reason}\n")
     parts.append("\n")
     
-    # ===== 6. 비슷한 책 추천 =====
+    # ===== 7. 이런 분께 추천 =====
+    parts.append("---\n\n## 👥 이런 분께 추천합니다 (Who Should Read This?)\n\n")
+    target_readers = _get_target_readers(book)
+    for reader in target_readers:
+        parts.append(f"- {reader}\n")
+    parts.append("\n")
+    
+    # ===== 8. 인상적인 구절 / 명언 =====
+    quotes = _get_book_quotes(title, authors[0] if authors else "")
+    if quotes:
+        parts.append("---\n\n## 💎 인상적인 구절 (Notable Quotes)\n\n")
+        for quote in quotes[:3]:
+            parts.append(f"> \"{quote}\"\n\n")
+    
+    # ===== 9. 비슷한 책 추천 =====
     try:
         similar_books = _fetch_similar_books(title, authors[0] if authors else "")
         if similar_books:
-            parts.append("---\n\n## 📚 If You Liked This, You'll Also Enjoy\n\n")
+            parts.append("---\n\n## 📚 비슷한 책 추천 (Similar Books)\n\n")
             
             for sb in similar_books[:3]:
                 sb_title = sb.get("title", "")
                 sb_authors = ", ".join(sb.get("authors", []))
-                sb_desc = sb.get("description", "")[:300]
+                sb_rating = sb.get("averageRating", 0)
                 
-                parts.append(f"### {sb_title}\n")
-                parts.append(f"**By:** {sb_authors}\n\n")
-                parts.append(f"{sb_desc}...\n\n")
+                rating_str = f"⭐ {sb_rating}" if sb_rating else ""
+                parts.append(f"- **{sb_title}** - {sb_authors} {rating_str}\n")
+            parts.append("\n")
     except:
         pass
     
-    # ===== 7. 구매/읽기 정보 =====
-    parts.append("---\n\n## 🛒 Where to Get This Book\n\n")
-    parts.append(f"- **Google Books:** [Read/Buy]({book.get('infoLink', '#')})\n")
-    parts.append(f"- **Preview:** [Sample Chapter]({book.get('previewLink', '#')})\n")
-    parts.append("- Available at major bookstores and libraries\n\n")
+    # 🔥 링크는 여기서 추가하지 않음! sources에 저장
+    # (HTML 렌더링에서 초록상자 바깥 맨 밑에 추가)
     
     return "".join(parts)
+
+
+def _extract_book_themes(book: Dict) -> List[str]:
+    """책의 주제 추출"""
+    themes = []
+    description = book.get("description", "").lower()
+    categories = book.get("categories", [])
+    
+    # 카테고리 기반
+    for cat in categories:
+        themes.append(cat)
+    
+    # 설명에서 키워드 기반 주제 추출
+    theme_keywords = {
+        "love": "사랑과 관계",
+        "family": "가족의 의미",
+        "success": "성공과 성취",
+        "money": "재정과 투자",
+        "leadership": "리더십",
+        "self-help": "자기계발",
+        "psychology": "심리와 마음",
+        "history": "역사적 통찰",
+        "science": "과학적 발견",
+        "technology": "기술의 미래",
+        "philosophy": "철학적 사유",
+        "adventure": "모험과 도전",
+        "mystery": "미스터리와 서스펜스",
+    }
+    
+    for kw, theme in theme_keywords.items():
+        if kw in description:
+            themes.append(theme)
+    
+    if not themes:
+        themes = ["삶에 대한 통찰", "새로운 관점 제시"]
+    
+    return themes[:5]
+
+
+def _get_target_readers(book: Dict) -> List[str]:
+    """대상 독자 추출"""
+    readers = []
+    categories = book.get("categories", [])
+    description = book.get("description", "").lower()
+    
+    # 카테고리 기반
+    category_targets = {
+        "Business": "비즈니스와 경영에 관심 있는 분",
+        "Self-Help": "자기계발을 원하는 분",
+        "Fiction": "소설을 즐기는 분",
+        "History": "역사에 관심 있는 분",
+        "Science": "과학적 호기심이 있는 분",
+        "Psychology": "심리학에 관심 있는 분",
+    }
+    
+    for cat in categories:
+        for key, target in category_targets.items():
+            if key.lower() in cat.lower():
+                readers.append(target)
+    
+    # 기본 대상
+    if "invest" in description or "stock" in description:
+        readers.append("투자에 관심 있는 분")
+    if "beginner" in description:
+        readers.append("해당 분야 입문자")
+    
+    if not readers:
+        readers = ["새로운 지식을 얻고 싶은 분", "깊이 있는 독서를 원하는 분"]
+    
+    return readers[:4]
+
+
+def _get_book_quotes(title: str, author: str) -> List[str]:
+    """책에서 인용구 가져오기 (Goodreads 또는 검색)"""
+    quotes = []
+    
+    # 일반적인 영감 주는 인용구 (실제로는 API로 가져와야 함)
+    # 여기서는 책 제목/저자 기반으로 생성
+    try:
+        # Goodreads quotes 검색 시도 (실제 구현 필요)
+        pass
+    except:
+        pass
+    
+    return quotes
+
+
+def _get_author_other_works(author: str, current_title: str) -> List[str]:
+    """저자의 다른 작품 가져오기"""
+    other_works = []
+    
+    try:
+        books = _fetch_google_books(f"inauthor:{author}", max_results=5)
+        for book in books:
+            btitle = book.get("title", "")
+            if btitle.lower() != current_title.lower() and btitle:
+                other_works.append(btitle)
+                if len(other_works) >= 3:
+                    break
+    except:
+        pass
+    
+    return other_works
+
+
+def _detect_sentiment(text: str) -> str:
+    """간단한 감정 분석"""
+    text_lower = text.lower()
+    
+    positive = ["love", "great", "amazing", "excellent", "recommend", "best", "wonderful", "enjoyed"]
+    negative = ["boring", "waste", "terrible", "disappointed", "bad", "poor", "skip"]
+    
+    pos_count = sum(1 for w in positive if w in text_lower)
+    neg_count = sum(1 for w in negative if w in text_lower)
+    
+    if pos_count > neg_count:
+        return "positive"
+    elif neg_count > pos_count:
+        return "negative"
+    return "neutral"
 
 
 def _generate_reading_reasons(book: Dict) -> List[str]:
