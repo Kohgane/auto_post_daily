@@ -69,121 +69,116 @@ def mark_article_used(article: dict):
 
 
 def expand_article_content(article: dict, topic: str) -> dict:
-    """기사 내용 확장 - 중복 제거 + 관련성 설명"""
+    """기사 내용 확장 - 유일한 구조화 지점"""
     text = article.get("text", "") or article.get("description", "")
     title = article.get("title", "")
-    topic_name = topic.replace("-", " ").title()
-    
-    # 이미 충분한 길이면 중복 제거만 하고 반환
-    if len(text) >= 6000:
-        article["text"] = _remove_duplicate_sentences(text)
-        return article
-    
-    expanded_parts = []
-    
-    # ===== 메인 콘텐츠 (1번만!) =====
-    expanded_parts.append(f"# {title}\n\n")
-    
-    # 원본 텍스트 (1번만 표시!)
-    if text and len(text) > 50:
-        expanded_parts.append(f"{text}\n\n")
-    
-    # ===== 메타 정보 =====
-    author = article.get("author", "")
     domain = article.get("domain", "")
     url = article.get("url", "")
     
-    if domain or url:
-        expanded_parts.append("---\n\n")
-        if domain:
-            expanded_parts.append(f"**Source:** [{domain}]({url})\n\n")
+    # 이미 확장됨 표시가 있으면 스킵
+    if article.get("_expanded"):
+        return article
     
-    # ===== 위키피디아 (제목에서 핵심 인물/제품 추출) =====
-    wiki_added = False
+    # 원본 텍스트 정리 (기존 마크다운 헤더 제거)
+    clean_text = _clean_existing_headers(text)
+    
+    expanded_parts = []
+    
+    # ===== 1. 제목 (1번만!) =====
+    expanded_parts.append(f"# {title}\n\n")
+    
+    # ===== 2. 본문 (1번만!) =====
+    if clean_text:
+        expanded_parts.append(f"{clean_text}\n\n")
+    
+    # ===== 3. 출처 =====
+    if domain:
+        expanded_parts.append(f"---\n\n**Source:** [{domain}]({url})\n\n")
+    
+    # ===== 4. 배경 정보 (위키피디아) =====
     try:
-        # 제목에서 고유명사 추출
         proper_nouns = _extract_proper_nouns(title)
-        
-        for noun in proper_nouns[:2]:
-            wiki_content = fetch_wikipedia_summary(noun)
-            if wiki_content and len(wiki_content) > 150:
-                expanded_parts.append(f"""
----
-
-## 📚 About: {noun}
-
-{wiki_content}
-
-""")
-                wiki_added = True
+        for noun in proper_nouns[:1]:  # 1개만
+            wiki = fetch_wikipedia_summary(noun)
+            if wiki and len(wiki) > 100:
+                expanded_parts.append(f"---\n\n## 📚 About {noun}\n\n{wiki}\n\n")
                 break
-    except Exception as e:
-        logger.debug(f"Wikipedia failed: {e}")
+    except:
+        pass
     
-    # ===== 관련 기사 (같은 주제 + 연관성 설명!) =====
+    # ===== 5. 관련 기사 (연관성 있는 것만) =====
     try:
-        main_keywords = extract_keywords_from_text(title + " " + text, top_n=10)
-        
+        main_keywords = extract_keywords_from_text(title + " " + clean_text, top_n=8)
         existing_titles = {title.lower()}
-        additional = fetch_additional_articles(topic, existing_titles, limit=8)
+        additional = fetch_additional_articles(topic, existing_titles, limit=10)
         
-        # 메인 기사와 관련 있는 것만 필터링
-        relevant_additional = []
+        related = []
         for art in additional:
             if is_article_used(art):
                 continue
             
-            art_title = art.get("title", "").lower()
-            art_text = (art.get("text", "") or art.get("description", "")).lower()
+            # 🔥 메인 기사 키워드와 2개 이상 매치해야 함
+            art_content = (art.get("title", "") + " " + art.get("text", "")).lower()
+            matches = [kw for kw in main_keywords if kw in art_content]
             
-            # 메인 기사 키워드와 매칭 체크
-            match_count = sum(1 for kw in main_keywords if kw in art_title or kw in art_text)
-            
-            if match_count >= 2:  # 최소 2개 키워드 매치
-                art["relevance_reason"] = _explain_relevance(title, art.get("title", ""), main_keywords)
-                relevant_additional.append(art)
+            if len(matches) >= 2:
+                art["_match_keywords"] = matches[:3]
+                related.append(art)
                 mark_article_used(art)
         
-        if relevant_additional:
-            expanded_parts.append("""
----
-
-## 🔗 Related Coverage
-
-""")
-            for idx, art in enumerate(relevant_additional[:6]):
+        if related:
+            expanded_parts.append("---\n\n## 🔗 Related\n\n")
+            for idx, art in enumerate(related[:4]):  # 최대 4개
                 art_title = art.get("title", "")
-                art_text = (art.get("text", "") or art.get("description", ""))[:800]
-                art_url = art.get("url", "")
-                art_domain = art.get("domain", "Source")
-                relevance = art.get("relevance_reason", "")
+                art_text = (art.get("text", "") or art.get("description", ""))[:500]
+                keywords = art.get("_match_keywords", [])
                 
-                expanded_parts.append(f"""
-### {idx + 1}. {art_title}
-
-""")
-                # 🔥 관련성 설명 추가!
-                if relevance:
-                    expanded_parts.append(f"**Why this matters:** {relevance}\n\n")
+                # 🔥 연관성 설명
+                reason = f"Related topics: {', '.join(keywords)}" if keywords else ""
                 
+                expanded_parts.append(f"### {idx+1}. {art_title}\n\n")
+                if reason:
+                    expanded_parts.append(f"*{reason}*\n\n")
                 expanded_parts.append(f"{art_text}\n\n")
-                expanded_parts.append(f"*Source: [{art_domain}]({art_url})*\n\n")
-                
     except Exception as e:
-        logger.warning(f"Additional articles failed: {e}")
+        logger.debug(f"Related articles failed: {e}")
     
-    # ===== 출처 =====
-    expanded_parts.append(f"""
----
-
-*Sources compiled for {topic_name} coverage.*
-""")
-    
-    # 중복 문장 제거 후 저장
+    # 중복 제거 + 저장
     final_text = "".join(expanded_parts)
     article["text"] = _remove_duplicate_sentences(final_text)
+    article["_expanded"] = True  # 확장 완료 표시
     
     return article
+
+
+def _clean_existing_headers(text: str) -> str:
+    """기존 마크다운 헤더 제거 (중복 방지)"""
+    if not text:
+        return ""
+    
+    lines = text.split("\n")
+    clean_lines = []
+    
+    skip_patterns = [
+        "# 🚀", "## 📌", "## 📰", "## 📋", "## 🔍", 
+        "**Community Interest:**", "*Source: Product Hunt",
+        "# Key Facts", "# Full Details", "# Full Report",
+    ]
+    
+    for line in lines:
+        stripped = line.strip()
+        
+        # 스킵할 패턴이면 제외
+        if any(stripped.startswith(p) for p in skip_patterns):
+            continue
+        
+        # 빈 헤더 제거 (# 만 있는 경우)
+        if stripped == "#" or stripped == "##" or stripped == "###":
+            continue
+        
+        clean_lines.append(line)
+    
+    return "\n".join(clean_lines).strip()
 
 
 def _extract_proper_nouns(text: str) -> List[str]:
@@ -940,76 +935,61 @@ def fetch_rss_articles(feed_url: str, max_articles: int = 30) -> List[Dict]:
     return articles
 
 
-def fetch_additional_articles(topic: str, existing_titles: set, limit: int = 12) -> List[Dict]:
-    """관련 기사 가져오기 - 주제 필터링 강화!"""
+def fetch_additional_articles(topic: str, existing_titles: set, limit: int = 10) -> List[Dict]:
+    """관련 기사 가져오기 - 토픽 RSS만 사용"""
     topic_key = topic.lower().replace(" ", "-")
     
-    # 토픽별 전용 RSS 피드 (주제와 관련된 것만!)
-    TOPIC_SPECIFIC_FEEDS = {
+    # 토픽별 전용 피드만 사용!
+    TOPIC_FEEDS = {
         "it-tech": [
-            "https://techcrunch.com/feed/",
-            "https://www.theverge.com/tech/rss/index.xml",
             "https://9to5mac.com/feed/",
             "https://9to5google.com/feed/",
-            "https://www.wired.com/feed/tag/ai/latest/rss",
+            "https://techcrunch.com/category/apps/feed/",
+            "https://www.theverge.com/tech/rss/index.xml",
         ],
         "movie": [
             "https://www.hollywoodreporter.com/feed/",
             "https://deadline.com/feed/",
-            "https://variety.com/feed/",
         ],
         "music": [
             "https://pitchfork.com/feed/feed-news/rss",
-            "https://www.billboard.com/feed/",
         ],
-        "economy": [
-            "https://feeds.bloomberg.com/markets/news.rss",
-            "https://feeds.reuters.com/reuters/businessNews",
-        ],
-        "book": [
-            "https://www.theguardian.com/books/rss",
-            "https://lithub.com/feed/",
-        ],
+        # 다른 토픽...
     }
     
-    feeds = TOPIC_SPECIFIC_FEEDS.get(topic_key, RSS_FEEDS.get(topic_key, []))
-    
+    feeds = TOPIC_FEEDS.get(topic_key, [])
     if not feeds:
-        logger.warning(f"No feeds for topic: {topic}")
-        return []
+        feeds = RSS_FEEDS.get(topic_key, [])
     
     all_articles = []
     
-    for feed_url in feeds[:5]:
+    for feed_url in feeds[:4]:
         try:
-            articles = fetch_rss_articles(feed_url, max_articles=10)
+            articles = fetch_rss_articles(feed_url, max_articles=8)
             
             for art in articles:
-                title = art.get("title", "").lower()
+                title_lower = art.get("title", "").lower()
                 
                 # 이미 있는 제목 스킵
-                if title in existing_titles:
+                if title_lower in existing_titles:
                     continue
                 
-                # 🔥 주제 관련성 체크!
-                if not is_relevant_to_topic(art, topic):
-                    logger.debug(f"Skipped irrelevant: {title[:50]}")
+                # 🔥 글로벌 제외 키워드 체크
+                content = title_lower + " " + (art.get("text", "") or "").lower()
+                if any(ex in content for ex in GLOBAL_EXCLUDE_KEYWORDS):
                     continue
                 
-                existing_titles.add(title)
+                existing_titles.add(title_lower)
                 all_articles.append(art)
                 
                 if len(all_articles) >= limit:
                     break
-                    
-        except Exception as e:
-            logger.debug(f"Feed failed: {feed_url} - {e}")
+        except:
             continue
         
         if len(all_articles) >= limit:
             break
     
-    logger.info(f"fetch_additional_articles: Got {len(all_articles)} relevant articles for '{topic}'")
     return all_articles[:limit]
 
 
