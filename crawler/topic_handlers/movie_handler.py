@@ -113,59 +113,24 @@ def crawl_movie(topic: str) -> Tuple[List[Dict], List[Dict]]:
 def _generate_movie_content(title: str, director: str, year: str, 
                            overview: str, genres: list, cast: list, 
                            vote_average: float) -> str:
-    """영화 리뷰 콘텐츠 생성"""
+    """영화 콘텐츠 - 실제 내용만"""
+    content = ""
+    if overview:
+        content = overview
     
-    genre_str = ", ".join(genres[:4]) if isinstance(genres, list) else str(genres)
-    cast_str = ", ".join(cast[:5]) if isinstance(cast, list) else str(cast)
+    meta = []
+    if director:
+        meta.append(f"Director: {director}")
+    if year:
+        meta.append(f"Year: {year}")
+    if genres:
+        meta.append(f"Genre: {', '.join(genres[:3])}")
+    if cast:
+        meta.append(f"Cast: {', '.join(cast[:5])}")
+    if vote_average:
+        meta.append(f"Rating: {vote_average}/10")
     
-    content = f"""# 🎬 {title} ({year})
-
-## 📝 Synopsis
-
-{overview}
-
----
-
-**Director:** {director}
-**Genre:** {genre_str}
-**Cast:** {cast_str}
-**Rating:** ⭐ {vote_average:.1f}/10
-
----
-
-## 🎥 Review
-
-'{title}' is a film that deserves attention. {f"Director {director} brings their unique vision to this project." if director else "The direction is confident and assured."}
-
-From the opening scenes, you can tell this is a carefully crafted production. Every frame feels intentional, every performance considered.
-
-### What Works
-
-The film succeeds in several key areas:
-
-1. **Visual Storytelling** - The cinematography creates atmosphere that words can't describe
-2. **Performance Quality** - {cast[0] if cast else "The lead actor"} delivers a memorable performance
-3. **Narrative Structure** - The pacing finds a rhythm that keeps you engaged
-4. **Thematic Depth** - There's substance beneath the surface entertainment
-
-### Technical Excellence
-
-The production values are evident throughout. Lighting, sound design, and editing work in harmony to serve the story.
-
-The score enhances without overwhelming. Music serves mood rather than dictating it.
-
-### Final Verdict
-
-'{title}' is {"essential viewing for cinema enthusiasts" if vote_average >= 7.5 else "worth your time if you enjoy the genre"}.
-
-**Rating: {vote_average:.1f}/10**
-
----
-
-## 🍿 Viewing Recommendations
-
-- **Best viewed:** Big screen if possible
-- **Mood required:** Patient and receptive
-- **Pair with:** Discussion afterward
-"""
-    return content
+    if meta:
+        content += "\n\n" + " | ".join(meta)
+    
+    return content.strip()
