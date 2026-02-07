@@ -30,6 +30,7 @@ TOPIC_CRAWLERS = {
     "skincare": crawl_beauty,
     "it-tech": crawl_tech,
     "tech": crawl_tech,
+    "photo": crawl_photo,
     "technology": crawl_tech,
     "blockchain": crawl_blockchain,
     "crypto": crawl_blockchain,
