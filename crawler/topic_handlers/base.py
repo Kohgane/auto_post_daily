@@ -774,6 +774,22 @@ RSS_FEEDS = {
         "https://www.foodnetwork.com/fn-dish/rss",
         "https://smittenkitchen.com/feed/",
     ],
+    "interior": [
+        "https://www.dezeen.com/interiors/feed/",
+        "https://www.architecturaldigest.com/feed/rss",
+        "https://www.dwell.com/feed",
+        "https://www.houzz.com/rss/articles",
+        "https://www.apartmenttherapy.com/main.rss",
+    ],
+    
+    "automotive": [
+        "https://www.autoblog.com/rss.xml",
+        "https://www.caranddriver.com/rss/all.xml",
+        "https://www.motortrend.com/feed/",
+        "https://www.topgear.com/rss.xml",
+        "https://electrek.co/feed/",  # 전기차
+        "https://insideevs.com/rss/articles/",
+    ],
     "gaming": [
         "https://www.ign.com/rss/articles",
         "https://www.gamespot.com/feeds/mashup/",
@@ -1449,8 +1465,9 @@ What people are saying about this topic:
 - **Topic:** {topic_name}
 - **Content Type:** Curated news digest with analysis
 
-*This content is compiled from multiple sources for informational purposes. Visit original sources for complete coverage.*
+*This content is compiled from multiple sources for informational purposes. Visit original sources for complete coverage.* 
 """)
+
     
     final_len = len(article["text"])
     logger.info(f"Expanded article: {final_len} chars (wiki:{wiki_added}, related:{related_added}, reddit:{reddit_added})")
