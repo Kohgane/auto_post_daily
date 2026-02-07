@@ -196,54 +196,30 @@ def crawl_blockchain(topic: str) -> Tuple[List[Dict], List[Dict]]:
     return _crawl_rss_generic(topic, "blockchain")
 
 
-def _generate_blockchain_content(coin: dict, details: dict) -> str:
-    """블록체인 콘텐츠 생성"""
-    name = coin.get("name", "Cryptocurrency")
-    symbol = coin.get("symbol", "")
-    price = details.get("current_price_usd", 0) if details else 0
-    change = details.get("price_change_24h", 0) if details else 0
+def _generate_blockchain_content(item: dict) -> str:
+    """블록체인 콘텐츠 - 실제 내용 + 메타"""
+    text = item.get("text", "") or item.get("description", "")
     
-    return f"""# ₿ {name} ({symbol})
-
-**Current Price:** ${price:,.2f}
-**24h Change:** {"📈" if change > 0 else "📉"} {change:.2f}%
-
-## Understanding Blockchain
-
-### How It Works
-
-- **Blocks:** Containers of transaction data
-- **Chain:** Sequence forming complete history
-- **Nodes:** Computers maintaining copies
-- **Consensus:** Agreement mechanism
-
-### Key Properties
-
-1. **Immutability** - Data cannot be altered
-2. **Transparency** - All transactions visible
-3. **Decentralization** - No single point of failure
-4. **Security** - Cryptographic protection
-
-### Risk Management
-
-**Essential Strategies:**
-- Never invest more than you can afford to lose
-- Dollar-cost averaging reduces timing risk
-- Diversify across projects
-- Have a clear investment thesis
-
-### Security Essentials
-
-- Use hardware wallets for significant holdings
-- Never share your seed phrase
-- Verify addresses before sending
-- Be skeptical of too-good-to-be-true offers
-
----
-
-*DYOR - Do Your Own Research*
-"""
-
+    content = text
+    
+    # 메타 정보
+    meta = []
+    coin = item.get("coin", "") or item.get("cryptocurrency", "")
+    price = item.get("price", "")
+    change = item.get("change", "") or item.get("price_change", "")
+    
+    if coin:
+        meta.append(f"Coin: {coin}")
+    if price:
+        meta.append(f"Price: {price}")
+    if change:
+        meta.append(f"Change: {change}")
+    
+    if meta:
+        content += "\n\n" + " | ".join(meta)
+    
+    return content.strip()
+    
 # ========== World News / International ==========
 def crawl_world_news(topic: str) -> Tuple[List[Dict], List[Dict]]:
     """국제정세/세계뉴스 크롤링"""
@@ -293,15 +269,237 @@ def crawl_world_news(topic: str) -> Tuple[List[Dict], List[Dict]]:
 
 
 def _generate_world_news_content(item: dict) -> str:
-    """국제뉴스 콘텐츠 생성 - 실��� 내용만, 템플릿 없음"""
-    title = item.get("title", "")
+    """국제뉴스 콘텐츠 - 실제 내용만"""
     summary = item.get("summary", "") or item.get("text", "") or item.get("description", "")
+    return summary.strip()
+
+# ===== 모든 콘텐츠 생성 함수 - 템플릿 없이 실제 내용만 =====
+
+def _generate_tech_content(product: dict, index: int = 0) -> str:
+    """테크 콘텐츠 - 실제 내용만"""
+    tagline = product.get("tagline", "")
+    text = product.get("text", "") or product.get("description", "")
+    return f"{tagline}\n\n{text}".strip() if text else tagline
+
+
+def _generate_beauty_content(product: dict) -> str:
+    """뷰티 콘텐츠 - 실제 내용만"""
+    name = product.get("name", "")
+    brand = product.get("brand", "")
+    text = product.get("text", "") or product.get("description", "")
     
-    # 🔥 템플릿 없이 실제 내용만 반환!
-    content = ""
+    content = f"{name}"
+    if brand:
+        content += f" by {brand}"
+    if text:
+        content += f"\n\n{text}"
+    return content.strip()
+
+
+def _generate_world_news_content(item: dict) -> str:
+    """국제뉴스 콘텐츠 - 실제 내용만"""
+    summary = item.get("summary", "") or item.get("text", "") or item.get("description", "")
+    return summary.strip()
+
+
+def _generate_fashion_content(item: dict) -> str:
+    """패션 콘텐츠 - 실제 내용만"""
+    text = item.get("text", "") or item.get("description", "")
+    brand = item.get("brand", "")
     
-    if summary:
-        content = summary
+    content = text
+    if brand:
+        content += f"\n\nBrand: {brand}"
+    return content.strip()
+
+
+def _generate_travel_content(item: dict) -> str:
+    """여행 콘텐츠 - 실제 내용만"""
+    text = item.get("text", "") or item.get("description", "")
+    location = item.get("location", "") or item.get("destination", "")
+    
+    content = text
+    if location:
+        content += f"\n\nLocation: {location}"
+    return content.strip()
+
+
+def _generate_health_content(item: dict) -> str:
+    """건강 콘텐츠 - 실제 내용만"""
+    text = item.get("text", "") or item.get("description", "")
+    return text.strip()
+
+
+def _generate_food_content(item: dict) -> str:
+    """음식 콘텐츠 - 실제 내용만"""
+    text = item.get("text", "") or item.get("description", "")
+    cuisine = item.get("cuisine", "")
+    
+    content = text
+    if cuisine:
+        content += f"\n\nCuisine: {cuisine}"
+    return content.strip()
+
+
+def _generate_gaming_content(item: dict) -> str:
+    """게이밍 콘텐츠 - 실제 내용 + 메타"""
+    text = item.get("text", "") or item.get("description", "")
+    
+    content = text
+    
+    # 메타 정보
+    meta = []
+    platform = item.get("platform", "")
+    developer = item.get("developer", "")
+    genre = item.get("genre", "")
+    
+    if platform:
+        meta.append(f"Platform: {platform}")
+    if developer:
+        meta.append(f"Developer: {developer}")
+    if genre:
+        meta.append(f"Genre: {genre}")
+    
+    if meta:
+        content += "\n\n" + " | ".join(meta)
+    
+    return content.strip()
+
+
+def _generate_coffee_content(item: dict) -> str:
+    """커피 콘텐츠 - 실제 내용만"""
+    text = item.get("text", "") or item.get("description", "")
+    origin = item.get("origin", "")
+    roast = item.get("roast", "")
+    
+    content = text
+    meta = []
+    if origin:
+        meta.append(f"Origin: {origin}")
+    if roast:
+        meta.append(f"Roast: {roast}")
+    
+    if meta:
+        content += "\n\n" + " | ".join(meta)
+    
+    return content.strip()
+
+
+def _generate_pets_content(item: dict) -> str:
+    """반려동물 콘텐츠 - 실제 내용 + 메타"""
+    text = item.get("text", "") or item.get("description", "")
+    
+    content = text
+    
+    # 메타 정보
+    meta = []
+    pet_type = item.get("pet_type", "") or item.get("animal", "")
+    breed = item.get("breed", "")
+    
+    if pet_type:
+        meta.append(f"Pet: {pet_type}")
+    if breed:
+        meta.append(f"Breed: {breed}")
+    
+    if meta:
+        content += "\n\n" + " | ".join(meta)
+    
+    return content.strip()
+
+
+def _generate_parenting_content(item: dict) -> str:
+    """육아 콘텐츠 - 실제 내용 + 메타"""
+    text = item.get("text", "") or item.get("description", "")
+    
+    content = text
+    
+    # 메타 정보
+    meta = []
+    age_group = item.get("age_group", "") or item.get("child_age", "")
+    category = item.get("category", "")
+    
+    if age_group:
+        meta.append(f"Age: {age_group}")
+    if category:
+        meta.append(f"Category: {category}")
+    
+    if meta:
+        content += "\n\n" + " | ".join(meta)
+    
+    return content.strip()
+
+
+def _generate_fitness_content(item: dict) -> str:
+    """피트니스 콘텐츠 - 실제 내용 + 메타"""
+    text = item.get("text", "") or item.get("description", "")
+    
+    content = text
+    
+    # 메타 정보
+    meta = []
+    workout_type = item.get("workout_type", "") or item.get("exercise", "")
+    duration = item.get("duration", "")
+    difficulty = item.get("difficulty", "")
+    
+    if workout_type:
+        meta.append(f"Workout: {workout_type}")
+    if duration:
+        meta.append(f"Duration: {duration}")
+    if difficulty:
+        meta.append(f"Level: {difficulty}")
+    
+    if meta:
+        content += "\n\n" + " | ".join(meta)
+    
+    return content.strip()
+
+
+def _generate_interior_content(item: dict) -> str:
+    """인테리어 콘텐츠 - 실제 내용 + 메타"""
+    text = item.get("text", "") or item.get("description", "")
+    
+    content = text
+    
+    # 메타 정보
+    meta = []
+    style = item.get("style", "")
+    room = item.get("room", "") or item.get("space", "")
+    
+    if style:
+        meta.append(f"Style: {style}")
+    if room:
+        meta.append(f"Room: {room}")
+    
+    if meta:
+        content += "\n\n" + " | ".join(meta)
+    
+    return content.strip()
+
+
+def _generate_automotive_content(item: dict) -> str:
+    """자동차 콘텐츠 - 실제 내용 + 메타"""
+    text = item.get("text", "") or item.get("description", "")
+    
+    content = text
+    
+    # 메타 정보
+    meta = []
+    make = item.get("make", "") or item.get("brand", "")
+    model = item.get("model", "")
+    year = item.get("year", "")
+    price = item.get("price", "")
+    
+    if make:
+        meta.append(f"Make: {make}")
+    if model:
+        meta.append(f"Model: {model}")
+    if year:
+        meta.append(f"Year: {year}")
+    if price:
+        meta.append(f"Price: {price}")
+    
+    if meta:
+        content += "\n\n" + " | ".join(meta)
     
     return content.strip()
 
