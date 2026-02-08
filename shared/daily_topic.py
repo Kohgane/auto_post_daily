@@ -1531,6 +1531,15 @@ def generate_story_from_blog(shared_data: dict, category: str) -> dict:
     description = shared_data.get("description", "")
     search = shared_data.get("search", "")
     
+    # 🆕 search가 리스트면 문자열로 변환
+    if isinstance(search, (list, tuple)):
+        # 영어 버전 우선, 없으면 첫 번째
+        search = search[1] if len(search) > 1 else (search[0] if search else "")
+    
+    # search가 비어있으면 product_name 사용
+    if not search:
+        search = product_name
+        
     name_lower = product_name.lower()
     
     # 제품 타입 감지
