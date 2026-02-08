@@ -790,57 +790,66 @@ def main():
             except Exception as e:
                 logger.warning(f"Failed to save crawl data: {e}")
 
-                        # 🆕 Shorts와 공유할 주제 정보 저장
+            # 🆕 Shorts와 공유할 주제 정보 저장
             try:
                 first_article = articles[0] if articles else {}
-                goods_kw = first_article.get("goods_keywords", ("", ""))
+                goods_kw = first_article.get("goods_keywords", None)
                 
-                # goods_keywords 처리 (제품 키워드!)
-                if isinstance(goods_kw, (list, tuple)) and len(goods_kw) > 1:
-                    product_kr, product_en = goods_kw[0], goods_kw[1]
-                elif isinstance(goods_kw, (list, tuple)) and len(goods_kw) == 1:
-                    product_kr, product_en = goods_kw[0], goods_kw[0]
-                elif isinstance(goods_kw, str) and goods_kw:
-                    product_kr, product_en = goods_kw, goods_kw
-                else:
-                    product_kr, product_en = "", ""
+                # goods_keywords 처리
+                product_kr = ""
+                product_en = ""
                 
-                # 🆕 product_name은 goods_keywords 사용! (기사 제목 X)
-                # goods_keywords가 없으면 기사 제목 폴백
-                if product_en:
-                    final_product_name = product_en[:60]
-                elif product_kr:
-                    final_product_name = product_kr[:60]
+                if goods_kw:
+                    if isinstance(goods_kw, (list, tuple)) and len(goods_kw) >= 2:
+                        product_kr, product_en = str(goods_kw[0]), str(goods_kw[1])
+                    elif isinstance(goods_kw, (list, tuple)) and len(goods_kw) == 1:
+                        product_kr = product_en = str(goods_kw[0])
+                    elif isinstance(goods_kw, str):
+                        product_kr = product_en = goods_kw
+                
+                # 🆕 product_name = goods_keywords 영어 버전!
+                if product_en and product_en.strip():
+                    final_product_name = product_en.strip()
+                    final_search = product_en.strip()
+                elif product_kr and product_kr.strip():
+                    final_product_name = product_kr.strip()
+                    final_search = product_kr.strip()
                 else:
+                    # goods_keywords 없으면 기사 제목 (폴백)
                     final_product_name = first_article.get("title", "Daily Essential")[:60]
+                    final_search = final_product_name
                 
                 shared_topic = {
                     "date": datetime.now().strftime("%Y-%m-%d"),
                     "blog_topic": topic,
                     # 🆕 제품명 = goods_keywords!
                     "product_name": final_product_name,
-                    "search": product_en if product_en else final_product_name,
-                    # 기사 정보는 별도로
+                    "product_kr": product_kr,  # 한글 버전도 저장
+                    "search": final_search,
+                    # 기사 정보
                     "article_title": first_article.get("title", "")[:100],
                     "source_url": first_article.get("url", ""),
                     "source_domain": first_article.get("domain", ""),
                     "description": first_article.get("description", "")[:500] if first_article.get("description") else "",
-                    "text_preview": first_article.get("text", "")[:1000] if first_article.get("text") else "",
+                    "text_preview": first_article.get("text", "")[:800] if first_article.get("text") else "",
                     "author": first_article.get("author", ""),
                     "director": first_article.get("director", ""),
                     "genre": first_article.get("genre", ""),
-                    "year": first_article.get("year", ""),
                 }
                 
                 with open("artifacts/shared_topic.json", "w", encoding="utf-8") as f:
                     json.dump(shared_topic, f, ensure_ascii=False, indent=2)
                 
                 logger.info(f"📦 Saved shared_topic:")
-                logger.info(f"   - product_name: {shared_topic['product_name']}")
-                logger.info(f"   - search: {shared_topic['search']}")
-                logger.info(f"   - article_title: {shared_topic['article_title'][:50]}...")
+                logger.info(f"   - product_name: {final_product_name}")
+                logger.info(f"   - search: {final_search}")
+                logger.info(f"   - goods_keywords: {goods_kw}")
+                logger.info(f"   - article: {first_article.get('title', '')[:40]}...")
+                
             except Exception as e:
                 logger.warning(f"Failed to save shared_topic: {e}")
+                import traceback
+                traceback.print_exc()
             
             results["crawl_stats"]["articles"] = len(articles)
             results["crawl_stats"]["products"] = len(products)
