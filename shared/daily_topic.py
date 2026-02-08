@@ -1525,23 +1525,22 @@ def load_blog_shared_topic() -> Optional[dict]:
 
 
 def generate_story_from_blog(shared_data: dict, category: str) -> dict:
-    """블로그 크롤링 결과로 영상 스토리 생성 - 카테고리별 상세 처리!"""
+    """블로그 크롤링 결과로 영상 스토리 생성"""
     
     product_name = shared_data.get("product_name", "")
+    article_title = shared_data.get("article_title", "")  # 🆕 기사 제목 별도
     description = shared_data.get("description", "")
     text_preview = shared_data.get("text_preview", "")
-    author = shared_data.get("author", "")
-    director = shared_data.get("director", "")
-    genre = shared_data.get("genre", "")
     search = shared_data.get("search", "")
     
-    # search가 리스트면 문자열로 변환
+    # search가 리스트면 문자열로
     if isinstance(search, (list, tuple)):
         search = search[1] if len(search) > 1 else (search[0] if search else "")
     
     if not search:
         search = product_name
     
+    # 🆕 ��품명으로 스토리 타입 결정 (기사 제목 X!)
     name_lower = product_name.lower()
     cat_lower = category.lower().replace("_", "-").replace(" ", "-")
     content = (description or text_preview or "").lower()
