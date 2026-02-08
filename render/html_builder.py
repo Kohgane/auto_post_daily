@@ -144,3 +144,41 @@ def _build_links_section(sources: List[Dict]) -> str:
 """
     
     return html
+
+
+def _build_affiliate_links(article: dict) -> str:
+    """외부 링크 섹션 - 실제 콘텐츠 기반 키워드"""
+    
+    goods_keywords = article.get("goods_keywords", [])
+    
+    if not goods_keywords:
+        return ""
+    
+    html = """
+<div class="affiliate-links" style="margin-top: 30px; padding: 20px; background: #f8f9fa; border-radius: 8px;">
+<h4>🛒 관련 제품 보기</h4>
+<div style="display: flex; flex-wrap: wrap; gap: 10px; margin-top: 15px;">
+"""
+    
+    for kr_keyword, en_keyword in goods_keywords[:4]:
+        # 쿠팡 링크
+        coupang_url = f"https://www.coupang.com/np/search?q={en_keyword.replace(' ', '+')}"
+        # 아마존 링크
+        amazon_url = f"https://www.amazon.com/s?k={en_keyword.replace(' ', '+')}"
+        
+        html += f"""
+<div style="flex: 1; min-width: 200px; padding: 10px; border: 1px solid #ddd; border-radius: 8px; background: white;">
+    <strong>{kr_keyword}</strong>
+    <div style="margin-top: 8px;">
+        <a href="{coupang_url}" target="_blank" style="margin-right: 10px;">🛒 쿠팡</a>
+        <a href="{amazon_url}" target="_blank">🌐 Amazon</a>
+    </div>
+</div>
+"""
+    
+    html += """
+</div>
+</div>
+"""
+    
+    return html
