@@ -154,6 +154,8 @@ def expand_article_content(article: dict, topic: str) -> dict:
     # 메인 주제 추출
     main_subject = _extract_main_subject(title)
     main_keywords = _extract_main_keywords(title, text)
+    # 🔥 실제 콘텐츠 기반 goods_keywords 생성
+    article["goods_keywords"] = _extract_product_keywords(title, text, topic)
     
     expanded_parts = []
     
@@ -339,6 +341,111 @@ def expand_article_content(article: dict, topic: str) -> dict:
     
     logger.info(f"Expanded ('{main_subject}'): {len(article['text'])} chars, {len(sources)} sources")
     return article
+
+def _extract_product_keywords(title: str, text: str, topic: str) -> List[Tuple[str, str]]:
+    """실제 콘텐츠에서 제품/검색 키워드 추출"""
+    keywords = []
+    content = (title + " " + text).lower()
+    
+    # 🔥 1. 제목에서 제품명/브랜드 추출
+    title_words = title.split()
+    product_names = []
+    
+    # 대문자로 시작하는 단어 = 브랜드/제품명 가능성
+    for i, word in enumerate(title_words):
+        clean = ''.join(c for c in word if c.isalnum())
+        if len(clean) >= 2 and clean[0].isupper():
+            # 연속된 고유명사 합치기
+            if product_names and i > 0 and title_words[i-1][0].isupper():
+                product_names[-1] = product_names[-1] + " " + clean
+            else:
+                product_names.append(clean)
+    
+    # 제품명을 키워드로 추가
+    for name in product_names[:3]:
+        if len(name) >= 3:
+            keywords.append((name, name))
+    
+    # 🔥 2. 콘텐츠에서 제품 카테고리 추출
+    product_patterns = {
+        # IT/Tech
+        "controller": ("게임 컨트롤러", "gaming controller"),
+        "gamepad": ("게임패드", "gamepad"),
+        "keyboard": ("키보드", "mechanical keyboard"),
+        "mouse": ("게이밍 마우스", "gaming mouse"),
+        "monitor": ("모니터", "gaming monitor"),
+        "headset": ("헤드셋", "gaming headset"),
+        "laptop": ("노트북", "laptop"),
+        "tablet": ("태블릿", "tablet"),
+        "smartphone": ("스마트폰", "smartphone"),
+        "smartwatch": ("스마트워치", "smartwatch"),
+        "earbuds": ("이어버드", "wireless earbuds"),
+        "speaker": ("스피커", "bluetooth speaker"),
+        "camera": ("카메라", "camera"),
+        "drone": ("드론", "drone"),
+        "vr": ("VR 헤드셋", "VR headset"),
+        "gpu": ("그래픽카드", "graphics card"),
+        "cpu": ("CPU", "processor"),
+        "ssd": ("SSD", "SSD storage"),
+        "router": ("라우터", "wifi router"),
+        
+        # Gaming
+        "nintendo": ("닌텐도", "Nintendo"),
+        "switch": ("닌텐도 스위치", "Nintendo Switch"),
+        "playstation": ("플레이스테이션", "PlayStation"),
+        "xbox": ("엑스박스", "Xbox"),
+        "steam deck": ("스팀덱", "Steam Deck"),
+        "ps5": ("PS5", "PlayStation 5"),
+        
+        # Software/Apps
+        "app": ("앱", "app"),
+        "software": ("소프트웨어", "software"),
+        
+        # Books
+        "book": ("책", "book"),
+        "novel": ("소설", "novel"),
+        "ebook": ("전자책", "ebook"),
+        
+        # Economy/Business
+        "stock": ("주식", "stock investment"),
+        "crypto": ("암호화폐", "cryptocurrency"),
+        "bitcoin": ("비트코인", "bitcoin"),
+        "etf": ("ETF", "ETF investment"),
+    }
+    
+    for pattern, (kr, en) in product_patterns.items():
+        if pattern in content:
+            keywords.append((kr, en))
+            if len(keywords) >= 5:
+                break
+    
+    # 🔥 3. 토픽별 기본 키워드 (폴백)
+    if len(keywords) < 2:
+        topic_defaults = {
+            "it-tech": [("테크 가젯", "tech gadget"), ("전자기기", "electronics")],
+            "economy": [("투자 도서", "investment book"), ("경제 뉴스", "economy news")],
+            "blockchain": [("암호화폐", "cryptocurrency"), ("블록체인", "blockchain")],
+            "book": [("베스트셀러", "bestseller book"), ("신간", "new release book")],
+            "game": [("게임", "video game"), ("게이밍 기어", "gaming gear")],
+            "movie": [("영화", "movie"), ("스트리밍", "streaming")],
+            "music": [("음악", "music"), ("헤드폰", "headphones")],
+            "interior": [("인테리어", "interior design"), ("가구", "furniture")],
+            "automotive": [("자동차", "automobile"), ("전기차", "electric vehicle")],
+            "science": [("과학", "science"), ("교육", "education")],
+            "photo": [("카메라", "camera"), ("사진", "photography")],
+        }
+        keywords.extend(topic_defaults.get(topic, [("관련 제품", "related product")]))
+    
+    # 중복 제거
+    seen = set()
+    unique = []
+    for kr, en in keywords:
+        if en.lower() not in seen:
+            seen.add(en.lower())
+            unique.append((kr, en))
+    
+    return unique[:5]
+
 
 def _extract_main_subject(title: str) -> str:
     """제목에서 메인 주제 추출"""
