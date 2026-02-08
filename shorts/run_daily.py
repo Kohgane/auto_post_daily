@@ -1178,6 +1178,20 @@ def main():
 
         log("\n[3] Links...")
         search_query = story.get("search", "") or product.get("search", "") or name
+        
+        # search가 리스트/튜플이면 문자열로
+        if isinstance(search_query, (list, tuple)):
+            # 영어 버전(인덱스 1) 우선, 없으면 첫 번째
+            if len(search_query) > 1:
+                search_query = str(search_query[1])
+            elif len(search_query) == 1:
+                search_query = str(search_query[0])
+            else:
+                search_query = name
+        
+        # 최종 확인
+        search_query = str(search_query) if search_query else name
+        
         log(f"[LINKS] Search: {search_query}")
         links = AffiliateLinkGenerator.generate_all(search_query)
 
