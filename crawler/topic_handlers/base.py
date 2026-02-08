@@ -131,7 +131,7 @@ def fetch_full_article_content(url: str, max_chars: int = 5000) -> str:
 
 
 def expand_article_content(article: dict, topic: str) -> dict:
-    """기사 내용 확장 - 하나의 소제를 깊이 있게, 서론-본론-결론 구조"""
+    """기사 내용 확장 - 첫 번째 소제 집중, 3배 분량"""
     text = article.get("text", "") or article.get("description", "")
     title = article.get("title", "")
     url = article.get("url", "")
@@ -140,124 +140,139 @@ def expand_article_content(article: dict, topic: str) -> dict:
     if article.get("_expanded"):
         return article
     
-    # 원문 크롤링 확대
-    if len(text) < 3000 and url:
-        full_content = fetch_full_article_content(url, max_chars=15000)
+    # 🔥 원문 크롤링 더 많이 (20000자)
+    if len(text) < 5000 and url:
+        full_content = fetch_full_article_content(url, max_chars=20000)
         if len(full_content) > len(text):
             text = full_content
+            logger.info(f"Fetched full content: {len(text)} chars")
     
     sources = []
     if domain and url:
         sources.append({"name": domain, "url": url, "type": "Primary", "image": article.get("og_image", "")})
     
-    # 🔥 메인 주제 추출 (이걸 중심으로 모든 내용 전개)
+    # 메인 주제 추출
     main_subject = _extract_main_subject(title)
     main_keywords = _extract_main_keywords(title, text)
     
     expanded_parts = []
     
     # ========================================
-    # 서론 (Introduction) - 무슨 얘기인지 명확히
+    # 🔥 제목 - 완전히 유지
     # ========================================
     expanded_parts.append(f"# {title}\n\n")
     
-    expanded_parts.append("## 📌 서론 (Introduction)\n\n")
-    
-    # 핵심 요약: 무엇이, 왜, 어떻게
+    # ========================================
+    # 서론 - 더 길게 (기존 3문장 → 8문장)
+    # ========================================
     sentences = [s.strip() for s in text.replace("\n", " ").split(". ") if len(s.strip()) > 20]
     
+    expanded_parts.append("## 📌 서론 (Introduction)\n\n")
+    
     if sentences:
-        # 첫 3문장으로 핵심만 요약
-        intro = ". ".join(sentences[:3]) + "."
-        expanded_parts.append(f"{intro}\n\n")
+        # 🔥 첫 8문장으로 서론 확장
+        intro_sentences = sentences[:8]
         
-        # 이 기사에서 다룰 내용 예고
-        expanded_parts.append(f"**이 기사에서는 '{main_subject}'에 대해 자세히 살펴봅니다.**\n\n")
+        # 첫 단락: 핵심 요약
+        expanded_parts.append(f"**핵심:** {intro_sentences[0]}.\n\n")
+        
+        # 나머지 서론 문장
+        for sent in intro_sentences[1:]:
+            if len(sent) > 25:
+                expanded_parts.append(f"{sent}.\n\n")
+        
+        expanded_parts.append(f"\n**이 기사의 핵심 주제: '{main_subject}'**\n\n")
     
     # ========================================
-    # 본론 (Main Content) - 메인 주제만 깊이 파기
+    # 🔥 본론 1: 현재 상황 - 대폭 확장
     # ========================================
-    expanded_parts.append("---\n\n## 📰 본론: 상세 분석\n\n")
+    expanded_parts.append("---\n\n## 📰 본론 1: 현재 상황\n\n")
     
-    # 🔥 메인 주제와 관련된 문장만 필터링
+    # 메인 키워드 관련 문장 필터링
     relevant_sentences = []
-    for sent in sentences[3:]:
-        # 메인 키워드가 포함된 문장만 사용
+    for sent in sentences[8:]:
         sent_lower = sent.lower()
-        if any(kw.lower() in sent_lower for kw in main_keywords):
+        if any(kw.lower() in sent_lower for kw in main_keywords[:5]):
             relevant_sentences.append(sent)
     
-    # 관련 문장이 부족하면 원본 문장 사용
-    if len(relevant_sentences) < 10:
-        relevant_sentences = sentences[3:30]
+    # 🔥 최소 15문장 확보
+    if len(relevant_sentences) < 15:
+        relevant_sentences = sentences[8:40]
     
-    # 본론 1: 현재 상황
-    expanded_parts.append(f"### 1. {main_subject} - 현재 상황\n\n")
-    for sent in relevant_sentences[:8]:
+    # 본론 1에 충분한 문장 배치
+    for i, sent in enumerate(relevant_sentences[:15]):
         if len(sent) > 25:
-            # 숫자/퍼센트 강조
-            if any(c.isdigit() for c in sent):
+            # 중요 키워드 강조
+            if any(kw.lower() in sent.lower() for kw in main_keywords[:3]):
+                expanded_parts.append(f"**{sent}.**\n\n")
+            elif any(c.isdigit() for c in sent):  # 숫자 포함
                 expanded_parts.append(f"**{sent}.**\n\n")
             else:
                 expanded_parts.append(f"{sent}.\n\n")
     
-    # 본론 2: 배경 및 원인
-    expanded_parts.append(f"### 2. 배경 및 원인\n\n")
+    # ========================================
+    # 본론 2: 배경 및 맥락
+    # ========================================
+    expanded_parts.append("---\n\n## 📚 본론 2: 배경 및 맥락\n\n")
     
-    # 위키피디아에서 메인 주제 배경 가져오기
+    # Wikipedia 배경
     try:
-        wiki = fetch_wikipedia_summary(main_subject)
-        if wiki and len(wiki) > 150:
-            expanded_parts.append(f"{wiki}\n\n")
-            sources.append({
-                "name": f"Wikipedia - {main_subject}",
-                "url": f"https://en.wikipedia.org/wiki/{main_subject.replace(' ', '_')}",
-                "type": "Background",
-                "image": ""
-            })
+        for subject in [main_subject] + main_keywords[:2]:
+            wiki = fetch_wikipedia_summary(subject)
+            if wiki and len(wiki) > 200:
+                expanded_parts.append(f"### {subject} 배경\n\n")
+                expanded_parts.append(f"{wiki}\n\n")
+                sources.append({
+                    "name": f"Wikipedia - {subject}",
+                    "url": f"https://en.wikipedia.org/wiki/{subject.replace(' ', '_')}",
+                    "type": "Background",
+                    "image": ""
+                })
+                break
     except:
         pass
     
     # 추가 배경 문장
-    for sent in relevant_sentences[8:15]:
+    for sent in relevant_sentences[15:25]:
         if len(sent) > 25:
             expanded_parts.append(f"{sent}.\n\n")
     
+    # ========================================
     # 본론 3: 반응과 여론
-    expanded_parts.append(f"### 3. {main_subject}에 대한 반응\n\n")
+    # ========================================
+    expanded_parts.append("---\n\n## 💬 본론 3: 반응과 여론\n\n")
     
     try:
-        # 🔥 메인 주제로만 검색
-        reddit_contents = fetch_reddit_content(main_subject, limit=5)
+        reddit_contents = fetch_reddit_content(f"{main_subject}", limit=5)
         if reddit_contents:
+            expanded_parts.append(f"**'{main_subject}'에 대한 사람들의 반응:**\n\n")
             for i, content in enumerate(reddit_contents):
-                clean = _blur_personal_info(content[:500])
+                clean = _blur_personal_info(content[:600])
                 expanded_parts.append(f"**의견 {i+1}:**\n> _{clean}_\n\n")
-            
             sources.append({"name": "Reddit", "url": "https://reddit.com", "type": "Reactions", "image": ""})
     except:
         pass
     
-    # 본론 4: 관련 동향 (같은 주제만!)
-    expanded_parts.append(f"### 4. 관련 동향\n\n")
+    # ========================================
+    # 본론 4: 관련 동향 (같은 주제만)
+    # ========================================
+    expanded_parts.append("---\n\n## 🔍 본론 4: 관련 동향\n\n")
     
     try:
         existing_titles = {title.lower()}
         additional = fetch_additional_articles(topic, existing_titles, limit=10)
         
-        # 🔥 메인 키워드가 포함된 기사만 필터링
         related = []
         for art in additional:
             if is_article_used(art):
                 continue
             
-            art_title = art.get("title", "").lower()
-            art_text = (art.get("text", "") or "").lower()
+            art_content = (art.get("title", "") + " " + art.get("text", "")).lower()
             
-            # 메인 키워드 2개 이상 매치해야 관련 기사로 인정
-            match_count = sum(1 for kw in main_keywords if kw.lower() in art_title or kw.lower() in art_text)
+            # 🔥 메인 키워드 3개 이상 매치해야 관련 기사
+            match_count = sum(1 for kw in main_keywords[:5] if kw.lower() in art_content)
             
-            if match_count >= 2:
+            if match_count >= 3:
                 related.append(art)
                 mark_article_used(art)
                 if len(related) >= 3:
@@ -270,14 +285,13 @@ def expand_article_content(article: dict, topic: str) -> dict:
                 art_url = art.get("url", "")
                 art_domain = art.get("domain", "")
                 
-                # 관련 기사도 원문 크롤링
-                if len(art_text) < 500 and art_url:
-                    full = fetch_full_article_content(art_url, max_chars=2000)
+                if len(art_text) < 800 and art_url:
+                    full = fetch_full_article_content(art_url, max_chars=3000)
                     if len(full) > len(art_text):
                         art_text = full
                 
-                expanded_parts.append(f"**{art_title}**\n\n")
-                expanded_parts.append(f"{art_text[:1000]}\n\n")
+                expanded_parts.append(f"### {art_title}\n\n")
+                expanded_parts.append(f"{art_text[:1500]}\n\n")
                 
                 if art_domain and art_url:
                     sources.append({
@@ -287,34 +301,33 @@ def expand_article_content(article: dict, topic: str) -> dict:
                         "image": art.get("og_image", "")
                     })
         else:
-            # 관련 기사가 없으면 원본 텍스트에서 더 추출
-            for sent in relevant_sentences[15:25]:
+            # 관련 기사 없���면 원본에서 더 추출
+            for sent in relevant_sentences[25:35]:
                 if len(sent) > 25:
                     expanded_parts.append(f"{sent}.\n\n")
-                    
-    except Exception as e:
-        logger.debug(f"Related failed: {e}")
+    except:
+        pass
     
     # ========================================
-    # 결론 (Conclusion) - 시사점과 전망
+    # 결론: 시사점과 전망
     # ========================================
     expanded_parts.append("---\n\n## 💡 결론: 시사점과 전망\n\n")
     
-    # 🔥 메인 주제 기반 시사점
+    # 시사점 문장 추출
     implications = _generate_focused_implications(main_subject, text, topic)
     expanded_parts.append(f"{implications}\n\n")
     
-    # 핵심 수치 요약
+    # 핵심 수치
     key_data = _extract_key_data(text)
     if key_data:
         expanded_parts.append("### 📊 핵심 수치\n\n")
-        for data in key_data[:4]:
+        for data in key_data[:5]:
             expanded_parts.append(f"- **{data}**\n")
         expanded_parts.append("\n")
     
-    # 마무리 문장
+    # 마무리
     expanded_parts.append(f"### 📝 요약\n\n")
-    expanded_parts.append(f"'{main_subject}'와 관련된 이번 소식은 {topic.replace('-', ' ')} 분야에 중요한 영향을 미칠 것으로 보입니다. 향후 추가적인 발전 상황을 주시할 필요가 있습니다.\n\n")
+    expanded_parts.append(f"**'{main_subject}'** 관련 이번 소식은 {topic.replace('-', ' ')} 분야에서 주목할 만한 변화입니다. 향후 추가 발전 상황을 지켜볼 필요가 있습니다.\n\n")
     
     # 최종 정리
     final_text = "".join(expanded_parts)
@@ -324,9 +337,8 @@ def expand_article_content(article: dict, topic: str) -> dict:
     article["sources"] = sources
     article["_expanded"] = True
     
-    logger.info(f"Expanded (focused on '{main_subject}'): {len(article['text'])} chars")
+    logger.info(f"Expanded ('{main_subject}'): {len(article['text'])} chars, {len(sources)} sources")
     return article
-
 
 def _extract_main_subject(title: str) -> str:
     """제목에서 메인 주제 추출"""
