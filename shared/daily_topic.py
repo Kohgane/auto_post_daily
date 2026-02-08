@@ -1525,24 +1525,360 @@ def load_blog_shared_topic() -> Optional[dict]:
 
 
 def generate_story_from_blog(shared_data: dict, category: str) -> dict:
-    """블로그 크롤링 결과로 영상 스토리 생성"""
+    """블로그 크롤링 결과로 영상 스토리 생성 - 카테고리별 상세 처리!"""
     
     product_name = shared_data.get("product_name", "")
     description = shared_data.get("description", "")
+    text_preview = shared_data.get("text_preview", "")
+    author = shared_data.get("author", "")
+    director = shared_data.get("director", "")
+    genre = shared_data.get("genre", "")
     search = shared_data.get("search", "")
     
-    # 🆕 search가 리스트면 문자열로 변환
+    # search가 리스트면 문자열로 변환
     if isinstance(search, (list, tuple)):
-        # 영어 버전 우선, 없으면 첫 번째
         search = search[1] if len(search) > 1 else (search[0] if search else "")
     
-    # search가 비어있으면 product_name 사용
     if not search:
         search = product_name
-        
-    name_lower = product_name.lower()
     
-    # 제품 타입 감지
+    name_lower = product_name.lower()
+    cat_lower = category.lower().replace("_", "-").replace(" ", "-")
+    content = (description or text_preview or "").lower()
+    
+    # ============================================================
+    # 1. 카테고리별 스토리 생성 (우선!)
+    # ============================================================
+    
+    # ----- BOOK -----
+    if "book" in cat_lower or "reading" in cat_lower:
+        title_short = product_name[:35]
+        author_name = author[:20] if author else ""
+        
+        # 분위기 감지
+        if any(w in content for w in ["love", "romance", "heart", "relationship", "passion"]):
+            mood = "romance"
+        elif any(w in content for w in ["thriller", "murder", "crime", "mystery", "detective", "killer"]):
+            mood = "thriller"
+        elif any(w in content for w in ["fantasy", "magic", "dragon", "wizard", "kingdom"]):
+            mood = "fantasy"
+        elif any(w in content for w in ["sci-fi", "space", "future", "robot", "alien"]):
+            mood = "scifi"
+        elif any(w in content for w in ["self-help", "success", "habit", "productivity", "mindset"]):
+            mood = "selfhelp"
+        elif any(w in content for w in ["history", "war", "historical", "century", "empire"]):
+            mood = "history"
+        elif any(w in content for w in ["psychedelic", "drug", "consciousness", "mind", "trip"]):
+            mood = "psychedelic"
+        elif any(w in content for w in ["horror", "scary", "ghost", "demon", "fear"]):
+            mood = "horror"
+        elif any(w in content for w in ["comedy", "funny", "humor", "laugh"]):
+            mood = "comedy"
+        elif any(w in name_lower for w in ["ceo", "business", "startup", "company", "leader"]):
+            mood = "business"
+        else:
+            mood = "general"
+        
+        book_stories = {
+            "romance": {
+                "act1": f"SAME PERSON: cozy evening setup, picking up '{title_short}', anticipation visible",
+                "act2": f"SAME PERSON: deep in emotional scene, hand on heart, feeling the love story",
+                "act3": f"SAME PERSON: closing book with satisfied sigh, beautiful romance, dreamy smile",
+                "style": "warm lighting, romantic reading, emotional journey",
+                "search": f'"{product_name[:40]}" romance novel book',
+            },
+            "thriller": {
+                "act1": f"SAME PERSON: dark room, single lamp, opening '{title_short}', tension starting",
+                "act2": f"SAME PERSON: gripping book tightly, can't look away, heart racing visibly",
+                "act3": f"SAME PERSON: gasp at twist ending, mind blown expression, brilliant thriller",
+                "style": "noir lighting, suspenseful reading, edge of seat",
+                "search": f'"{product_name[:40]}" thriller mystery book',
+            },
+            "fantasy": {
+                "act1": f"SAME PERSON: escaping into '{title_short}', leaving mundane world behind",
+                "act2": f"SAME PERSON: lost in magical world, eyes wide with wonder, imagination alive",
+                "act3": f"SAME PERSON: reluctantly closing book, wishing to stay in that world longer",
+                "style": "dreamy atmosphere, fantasy escape, wonder",
+                "search": f'"{product_name[:40]}" fantasy novel book',
+            },
+            "scifi": {
+                "act1": f"SAME PERSON: futuristic curiosity, opening '{title_short}', ready for journey",
+                "act2": f"SAME PERSON: mind expanding with concepts, contemplating future possibilities",
+                "act3": f"SAME PERSON: looking up from book at sky, perspective forever changed",
+                "style": "contemplative, sci-fi wonder, mind expansion",
+                "search": f'"{product_name[:40]}" science fiction book',
+            },
+            "selfhelp": {
+                "act1": f"SAME PERSON: ready for change, opening '{title_short}' with notebook ready",
+                "act2": f"SAME PERSON: underlining key insights, nodding along, taking notes",
+                "act3": f"SAME PERSON: closing book with determination, ready to apply lessons",
+                "style": "motivational, growth mindset, actionable reading",
+                "search": f'"{product_name[:40]}" self help book',
+            },
+            "history": {
+                "act1": f"SAME PERSON: curious about the past, opening '{title_short}'",
+                "act2": f"SAME PERSON: absorbed in historical narrative, learning from history",
+                "act3": f"SAME PERSON: thoughtful expression, history teaches us, wisdom gained",
+                "style": "contemplative, historical journey, wisdom",
+                "search": f'"{product_name[:40]}" history book',
+            },
+            "psychedelic": {
+                "act1": f"SAME PERSON: open-minded expression, starting unconventional '{title_short}'",
+                "act2": f"SAME PERSON: absorbed in mind-expanding content, perspective shifting",
+                "act3": f"SAME PERSON: contemplative look, consciousness expanded, new understanding",
+                "style": "trippy vibes subtle, mind expansion, alternative thinking",
+                "search": f'"{product_name[:40]}" consciousness book',
+            },
+            "horror": {
+                "act1": f"SAME PERSON: dark room, late night, bravely opening '{title_short}'",
+                "act2": f"SAME PERSON: reading with blanket pulled up, scared but can't stop",
+                "act3": f"SAME PERSON: finishing chapter, checking over shoulder, deliciously scared",
+                "style": "horror atmosphere, scared reading, thrilling fear",
+                "search": f'"{product_name[:40]}" horror book',
+            },
+            "comedy": {
+                "act1": f"SAME PERSON: needing a laugh, picking up '{title_short}'",
+                "act2": f"SAME PERSON: trying not to laugh out loud, failing, genuine joy",
+                "act3": f"SAME PERSON: wiping tears of laughter, best comedy read, mood lifted",
+                "style": "bright mood, genuine laughter, joy",
+                "search": f'"{product_name[:40]}" comedy humor book',
+            },
+            "business": {
+                "act1": f"SAME PERSON: professional setting, opening '{title_short}' for insights",
+                "act2": f"SAME PERSON: highlighting key strategies, business mind at work",
+                "act3": f"SAME PERSON: closing book with new ideas, ready to implement",
+                "style": "professional reading, business insights, strategic thinking",
+                "search": f'"{product_name[:40]}" business book',
+            },
+            "general": {
+                "act1": f"SAME PERSON: quiet moment, settling in with '{title_short}'",
+                "act2": f"SAME PERSON: immersed in story, turning pages, engaged reader",
+                "act3": f"SAME PERSON: satisfied with read, good book experience, contemplative",
+                "style": "cozy reading, book lover moment, peaceful",
+                "search": f'"{product_name[:40]}" book',
+            },
+        }
+        
+        story = book_stories.get(mood, book_stories["general"])
+        return {
+            "product_name": product_name[:50],
+            "search": story["search"],
+            "act1": story["act1"],
+            "act2": story["act2"],
+            "act3": story["act3"],
+            "style": story["style"],
+            "source": f"blog_book_{mood}",
+        }
+    
+    # ----- MOVIE -----
+    elif "movie" in cat_lower or "film" in cat_lower:
+        title_short = product_name[:35]
+        director_name = director[:20] if director else ""
+        
+        # 장르 감지
+        if any(w in content for w in ["action", "explosion", "fight", "chase"]):
+            mood = "action"
+        elif any(w in content for w in ["comedy", "funny", "laugh", "humor"]):
+            mood = "comedy"
+        elif any(w in content for w in ["horror", "scary", "terror", "fear"]):
+            mood = "horror"
+        elif any(w in content for w in ["romance", "love", "relationship"]):
+            mood = "romance"
+        elif any(w in content for w in ["drama", "emotional", "powerful"]):
+            mood = "drama"
+        elif any(w in content for w in ["sci-fi", "space", "future", "alien"]):
+            mood = "scifi"
+        else:
+            mood = "general"
+        
+        movie_stories = {
+            "action": {
+                "act1": f"SAME PERSON: home theater ready, starting '{title_short}', popcorn ready",
+                "act2": f"SAME PERSON: on edge of seat, action scene reflecting in eyes, adrenaline",
+                "act3": f"SAME PERSON: pumping fist at climax, amazing action movie, satisfied",
+                "style": "action movie night, adrenaline viewing, excitement",
+            },
+            "comedy": {
+                "act1": f"SAME PERSON: cozy setup, starting '{title_short}', ready to laugh",
+                "act2": f"SAME PERSON: laughing uncontrollably, wiping tears, comedy gold",
+                "act3": f"SAME PERSON: still chuckling, best comedy, mood lifted",
+                "style": "comedy night, genuine laughter, joy",
+            },
+            "horror": {
+                "act1": f"SAME PERSON: dark room, starting '{title_short}', blanket ready",
+                "act2": f"SAME PERSON: peeking through fingers, scared but loving it",
+                "act3": f"SAME PERSON: credits rolling, heart still racing, great horror",
+                "style": "horror viewing, scared watching, thrilling",
+            },
+            "romance": {
+                "act1": f"SAME PERSON: wine poured, starting '{title_short}', romantic mood",
+                "act2": f"SAME PERSON: hand on heart, emotional scene, feeling the love",
+                "act3": f"SAME PERSON: happy tears, beautiful love story, satisfied",
+                "style": "romantic movie night, emotional viewing",
+            },
+            "drama": {
+                "act1": f"SAME PERSON: serious mood, starting '{title_short}', focused",
+                "act2": f"SAME PERSON: deeply moved by powerful scene, emotional impact",
+                "act3": f"SAME PERSON: contemplative as credits roll, powerful film",
+                "style": "drama viewing, emotional depth, powerful cinema",
+            },
+            "scifi": {
+                "act1": f"SAME PERSON: excited for '{title_short}', sci-fi fan ready",
+                "act2": f"SAME PERSON: amazed by visuals, immersed in future world",
+                "act3": f"SAME PERSON: mind blown, incredible sci-fi, wanting more",
+                "style": "sci-fi viewing, visual amazement, wonder",
+            },
+            "general": {
+                "act1": f"SAME PERSON: movie night setup, starting '{title_short}'",
+                "act2": f"SAME PERSON: absorbed in the film, good storytelling",
+                "act3": f"SAME PERSON: satisfied viewer, great movie experience",
+                "style": "movie night, cinematic experience",
+            },
+        }
+        
+        story = movie_stories.get(mood, movie_stories["general"])
+        return {
+            "product_name": product_name[:50],
+            "search": f'"{product_name[:40]}" movie streaming',
+            "act1": story["act1"],
+            "act2": story["act2"],
+            "act3": story["act3"],
+            "style": story["style"],
+            "source": f"blog_movie_{mood}",
+        }
+    
+    # ----- MUSIC -----
+    elif "music" in cat_lower or "song" in cat_lower:
+        title_short = product_name[:35]
+        
+        return {
+            "product_name": product_name[:50],
+            "search": f'"{product_name[:40]}" music album',
+            "act1": f"SAME PERSON: putting on headphones, starting '{title_short}', anticipation",
+            "act2": f"SAME PERSON: lost in the music, eyes closed, feeling every beat",
+            "act3": f"SAME PERSON: song ends, peaceful smile, music heals everything",
+            "style": "music listening, emotional escape, audio bliss",
+            "source": "blog_music",
+        }
+    
+    # ----- ECONOMY/FINANCE/BLOCKCHAIN -----
+    elif any(w in cat_lower for w in ["economy", "finance", "blockchain", "crypto"]):
+        title_short = product_name[:35]
+        
+        # 뉴스/분석 기사
+        return {
+            "product_name": product_name[:50],
+            "search": "financial news app subscription",
+            "act1": f"SAME PERSON: morning coffee, checking financial news about '{title_short[:25]}'",
+            "act2": f"SAME PERSON: analyzing the implications, thoughtful expression, taking notes",
+            "act3": f"SAME PERSON: informed decision made, staying ahead of market, confident",
+            "style": "financial awareness, informed investor, market analysis",
+            "source": "blog_finance",
+        }
+    
+    # ----- IT-TECH -----
+    elif any(w in cat_lower for w in ["it-tech", "tech", "technology", "gadget"]):
+        title_short = product_name[:35]
+        
+        # 테크 뉴스/리뷰
+        return {
+            "product_name": product_name[:50],
+            "search": "tech news gadget review",
+            "act1": f"SAME PERSON: tech enthusiast, reading about '{title_short[:25]}'",
+            "act2": f"SAME PERSON: impressed by the innovation, imagining possibilities",
+            "act3": f"SAME PERSON: adding to wishlist, tech future is exciting",
+            "style": "tech enthusiasm, innovation excitement, gadget love",
+            "source": "blog_tech",
+        }
+    
+    # ----- INTERNATIONAL/WORLD NEWS -----
+    elif any(w in cat_lower for w in ["international", "world", "global", "news"]):
+        title_short = product_name[:35]
+        
+        return {
+            "product_name": product_name[:50],
+            "search": "world news app subscription",
+            "act1": f"SAME PERSON: morning routine, catching up on '{title_short[:25]}'",
+            "act2": f"SAME PERSON: reading in-depth analysis, understanding global events",
+            "act3": f"SAME PERSON: informed citizen, knowledge is power, ready for the day",
+            "style": "informed citizen, global awareness, news consumption",
+            "source": "blog_world_news",
+        }
+    
+    # ----- TRAVEL -----
+    elif "travel" in cat_lower:
+        title_short = product_name[:35]
+        
+        return {
+            "product_name": product_name[:50],
+            "search": "travel gear luggage accessories",
+            "act1": f"SAME PERSON: wanderlust hitting, reading about '{title_short[:25]}'",
+            "act2": f"SAME PERSON: daydreaming about the destination, planning begins",
+            "act3": f"SAME PERSON: booking confirmed, adventure awaits, excited traveler",
+            "style": "wanderlust, travel dreams, adventure planning",
+            "source": "blog_travel",
+        }
+    
+    # ----- HEALTH/FITNESS -----
+    elif any(w in cat_lower for w in ["health", "fitness", "workout"]):
+        title_short = product_name[:35]
+        
+        return {
+            "product_name": product_name[:50],
+            "search": "fitness tracker health app",
+            "act1": f"SAME PERSON: health conscious, learning about '{title_short[:25]}'",
+            "act2": f"SAME PERSON: inspired to improve, taking action",
+            "act3": f"SAME PERSON: healthier lifestyle, progress visible, feeling good",
+            "style": "health journey, fitness motivation, wellness",
+            "source": "blog_health",
+        }
+    
+    # ----- BEAUTY/K-BEAUTY -----
+    elif any(w in cat_lower for w in ["beauty", "k-beauty", "skincare"]):
+        title_short = product_name[:35]
+        
+        return {
+            "product_name": product_name[:50],
+            "search": "korean skincare routine products",
+            "act1": f"SAME PERSON: skincare routine, discovering '{title_short[:25]}'",
+            "act2": f"SAME PERSON: applying product, self-care moment, ritual",
+            "act3": f"SAME PERSON: glowing skin result, beauty routine success",
+            "style": "skincare ritual, K-beauty glow, self-care",
+            "source": "blog_beauty",
+        }
+    
+    # ----- FASHION -----
+    elif "fashion" in cat_lower:
+        title_short = product_name[:35]
+        
+        return {
+            "product_name": product_name[:50],
+            "search": "fashion accessories style",
+            "act1": f"SAME PERSON: outfit planning, inspired by '{title_short[:25]}'",
+            "act2": f"SAME PERSON: trying on pieces, mirror check, style forming",
+            "act3": f"SAME PERSON: confident exit, outfit on point, style achieved",
+            "style": "fashion forward, style confidence, outfit goals",
+            "source": "blog_fashion",
+        }
+    
+    # ----- COFFEE/CAFE -----
+    elif any(w in cat_lower for w in ["coffee", "cafe", "k-cafe"]):
+        title_short = product_name[:35]
+        
+        return {
+            "product_name": product_name[:50],
+            "search": "coffee brewing equipment",
+            "act1": f"SAME PERSON: coffee ritual, inspired by '{title_short[:25]}'",
+            "act2": f"SAME PERSON: brewing process, aroma rising, anticipation",
+            "act3": f"SAME PERSON: first sip, perfect cup achieved, coffee bliss",
+            "style": "coffee ritual, brewing art, morning bliss",
+            "source": "blog_coffee",
+        }
+    
+    # ============================================================
+    # 2. 제품 타입 감지 (카테고리 매칭 안 되면)
+    # ============================================================
+    
     if any(kw in name_lower for kw in ["keyboard", "키보드"]):
         story_type = "keyboard"
     elif any(kw in name_lower for kw in ["mouse", "마우스"]):
@@ -1612,10 +1948,10 @@ def generate_story_from_blog(shared_data: dict, category: str) -> dict:
             "style": "wearable convenience, smart lifestyle",
         },
         "generic": {
-            "act1": f"SAME PERSON: life before {product_name[:30]}, problem visible",
-            "act2": f"SAME PERSON: discovering {product_name[:30]}, trying it out",
-            "act3": f"SAME PERSON: life improved with {product_name[:30]}, satisfaction",
-            "style": "before/after transformation",
+            "act1": f"SAME PERSON: curious about '{product_name[:30]}', exploring",
+            "act2": f"SAME PERSON: experiencing '{product_name[:30]}', impressed",
+            "act3": f"SAME PERSON: life enhanced by '{product_name[:30]}', satisfied",
+            "style": "discovery journey, life improvement",
         },
     }
     
@@ -1628,7 +1964,7 @@ def generate_story_from_blog(shared_data: dict, category: str) -> dict:
         "act2": template["act2"],
         "act3": template["act3"],
         "style": template["style"],
-        "source": "blog_crawl",
+        "source": f"blog_product_{story_type}",
     }
 
 
