@@ -1525,24 +1525,26 @@ def load_blog_shared_topic() -> Optional[dict]:
 
 
 def generate_story_from_blog(shared_data: dict, category: str) -> dict:
-    """블로그 크롤링 결과로 영상 스토리 생성"""
+    """블로그 크롤링 결과로 영상 스토리 생성 - 카테고리별 상세 처리!"""
     
     product_name = shared_data.get("product_name", "")
+    description = shared_data.get("description", "")
+    text_preview = shared_data.get("text_preview", "")
     search = shared_data.get("search", "")
     
-    # 🆕 product_name이 튜플 문자열이면 파싱
+    # product_name 튜플 문자열 파싱
     if isinstance(product_name, str) and (product_name.startswith("(") or product_name.startswith("[")):
         import ast
         try:
             parsed = ast.literal_eval(product_name)
             if isinstance(parsed, (list, tuple)) and len(parsed) >= 2:
-                product_name = str(parsed[1])  # 영어
+                product_name = str(parsed[1])
             elif isinstance(parsed, (list, tuple)) and len(parsed) == 1:
                 product_name = str(parsed[0])
         except:
             pass
     
-    # search도 마찬가지
+    # search 처리
     if isinstance(search, str) and (search.startswith("(") or search.startswith("[")):
         import ast
         try:
@@ -1554,17 +1556,177 @@ def generate_story_from_blog(shared_data: dict, category: str) -> dict:
         except:
             pass
     
-    # search가 리스트/튜플이면 문자열로
     if isinstance(search, (list, tuple)):
         search = search[1] if len(search) > 1 else (search[0] if search else "")
     
-    if not search or search in ["", "tech news gadget review"]:
+    if not search:
         search = product_name
-        
-    # 🆕 ��품명으로 스토리 타입 결정 (기사 제목 X!)
+    
     name_lower = product_name.lower()
     cat_lower = category.lower().replace("_", "-").replace(" ", "-")
     content = (description or text_preview or "").lower()
+    
+    # ============================================================
+    # IT-TECH 카테고리: 전부 하이테크/사이버펑크 스타일!
+    # ============================================================
+    
+    if any(w in cat_lower for w in ["it-tech", "tech", "technology", "gadget"]):
+        
+        # 제품 타입 감지
+        if any(kw in name_lower for kw in ["keyboard", "키보드"]):
+            return {
+                "product_name": product_name[:50],
+                "search": search if search else "mechanical keyboard rgb",
+                "act1": "BLADE RUNNER AESTHETIC: Dark room, single RGB keyboard glowing in darkness, neon reflections on desk, fingers hovering like hacker about to breach mainframe",
+                "act2": "MATRIX TYPING: Rapid keystrokes, RGB waves rippling across keys, code reflecting in glasses, each keystroke with satisfying click, digital warrior at work",
+                "act3": "TRON COMMAND CENTER: Pull back revealing full battlestation glowing, multiple monitors, keyboard centerpiece, RGB pulsing like heartbeat, tech mastery",
+                "style": "Blade Runner 2049 meets Tron Legacy, neon noir, cyberpunk battlestation, Roger Deakins lighting",
+                "source": "blog_tech_keyboard",
+            }
+        
+        elif any(kw in name_lower for kw in ["mouse", "마우스"]):
+            return {
+                "product_name": product_name[:50],
+                "search": search if search else "gaming mouse wireless rgb",
+                "act1": "ESPORTS ARENA: Dark competitive arena aesthetic, gaming mouse on RGB pad, LEDs pulsing in rhythm, weapon of precision ready",
+                "act2": "JOHN WICK PRECISION: Micro-movements in slow motion, DPI switching visualized with HUD overlay, surgical accuracy, every millisecond counts",
+                "act3": "VICTORY MOMENT: Leaning back in RGB gaming throne, victory screen reflecting, mouse delivered the clutch, esports glory achieved",
+                "style": "Esports arena noir, competitive precision, RGB weapon aesthetic, slow-mo action",
+                "source": "blog_tech_mouse",
+            }
+        
+        elif any(kw in name_lower for kw in ["monitor", "모니터", "display", "screen"]):
+            return {
+                "product_name": product_name[:50],
+                "search": search if search else "ultrawide curved monitor 4k",
+                "act1": "2001 MONOLITH: Ultrawide curved screen in total darkness, blue light illuminating awestruck face, first power-on moment, alien technology",
+                "act2": "MINORITY REPORT: Hands gesturing near screen, multiple windows arranging perfectly, data visualization, productivity transcendence",
+                "act3": "COMMAND CENTER REVEAL: Dolly back showing full setup, ultrawide as centerpiece, ambient RGB perfect, mission control achieved",
+                "style": "Kubrick 2001 monolith, Minority Report UI, ultrawide cinematic ratio, workspace of the future",
+                "source": "blog_tech_monitor",
+            }
+        
+        elif any(kw in name_lower for kw in ["headphone", "earbuds", "이어폰", "헤드폰", "audio", "speaker", "sound"]):
+            return {
+                "product_name": product_name[:50],
+                "search": search if search else "noise cancelling headphones wireless",
+                "act1": "CHAOS TO SILENCE: Overwhelming city noise visualized as static, headphones descending onto head, ANC activating like force field",
+                "act2": "AUDIO DIMENSION: Sound waves visible in air, bass pulsing through environment, person floating in pure audio space, Her movie intimacy",
+                "act3": "PERSONAL CONCERT: Eyes closed, world completely dissolved, slight movement to unheard music, transcendent audio sanctuary",
+                "style": "Audio visualization, Blade Runner 2049 hologram aesthetic, noise cancellation as superpower, ASMR cinematic",
+                "source": "blog_tech_audio",
+            }
+        
+        elif any(kw in name_lower for kw in ["laptop", "macbook", "노트북", "computer", "pc"]):
+            return {
+                "product_name": product_name[:50],
+                "search": search if search else "laptop thin powerful",
+                "act1": "MONOLITH UNBOXING: Premium laptop emerging from darkness like 2001 monolith, aluminum catching light, technological artifact revealed",
+                "act2": "POWER UNLEASHED: Lid opening, screen illuminating face with possibilities, instant wake, raw computational power visible in speed",
+                "act3": "ANYWHERE COMMAND: Coffee shop transforms into command center, digital nomad empire, portability meets unlimited power, future of work",
+                "style": "Premium product reveal, Apple aesthetic meets cyberpunk, portable power, anywhere productivity",
+                "source": "blog_tech_laptop",
+            }
+        
+        elif any(kw in name_lower for kw in ["phone", "iphone", "galaxy", "smartphone", "mobile"]):
+            return {
+                "product_name": product_name[:50],
+                "search": search if search else "smartphone flagship camera",
+                "act1": "FLAGSHIP REVEAL: Phone emerging from minimal packaging, glass and metal catching light, camera array like spaceship sensors",
+                "act2": "COMPUTATIONAL MAGIC: Night mode activating, impossible low-light shot captured, AI processing visualized, pocket supercomputer",
+                "act3": "CONTENT EMPIRE: Shooting, editing, publishing all on phone, social media numbers rising, pocket production studio",
+                "style": "Flagship reveal, computational photography magic, pocket powerhouse, creator aesthetic",
+                "source": "blog_tech_phone",
+            }
+        
+        elif any(kw in name_lower for kw in ["camera", "카메라", "lens", "photo"]):
+            return {
+                "product_name": product_name[:50],
+                "search": search if search else "mirrorless camera professional",
+                "act1": "PHOTOGRAPHER'S RITUAL: Camera body in dramatic side light, lens mounting with satisfying click, tool of visual storytelling ready",
+                "act2": "DECISIVE MOMENT: POV through viewfinder, focus pulling in slow motion, perfect composition found, Henri Cartier-Bresson moment",
+                "act3": "MASTERPIECE REVIEW: Stunning image appearing on screen, photographer's satisfied nod, art created, visual poetry captured",
+                "style": "Photography art, decisive moment aesthetic, Roger Deakins cinematography, visual storytelling",
+                "source": "blog_tech_camera",
+            }
+        
+        elif any(kw in name_lower for kw in ["watch", "시계", "smartwatch", "wearable"]):
+            return {
+                "product_name": product_name[:50],
+                "search": search if search else "smartwatch fitness tracker",
+                "act1": "WRIST COMPUTER: Smartwatch glowing in darkness, health metrics pulsing like vital signs, wearable future activated",
+                "act2": "GLANCEABLE LIFE: Wrist turn, notifications flowing, fitness rings closing, entire digital life on wrist, phone obsolete",
+                "act3": "BIONIC HUMAN: Running with data overlay, heart rate visualized, performance optimized, human-tech fusion achieved",
+                "style": "Wearable tech, biometric visualization, Iron Man HUD aesthetic, quantified self",
+                "source": "blog_tech_watch",
+            }
+        
+        elif any(kw in name_lower for kw in ["gpu", "graphics", "rtx", "gaming", "rig"]):
+            return {
+                "product_name": product_name[:50],
+                "search": search if search else "graphics card gaming rtx",
+                "act1": "POWER CORE: GPU in dramatic lighting, fans starting to spin, RGB awakening, raw graphical power about to unleash",
+                "act2": "FRAMES UNLEASHED: Game loading in 4K, ray tracing visible, impossible graphics rendered in real-time, visual transcendence",
+                "act3": "BATTLESTATION COMPLETE: Full gaming rig glowing, GPU as heart of beast, ready for any challenge, ultimate gaming shrine",
+                "style": "PC master race aesthetic, RGB shrine, ray tracing beauty, gaming paradise",
+                "source": "blog_tech_gpu",
+            }
+        
+        elif any(kw in name_lower for kw in ["vr", "virtual", "headset", "meta", "quest"]):
+            return {
+                "product_name": product_name[:50],
+                "search": search if search else "vr headset virtual reality",
+                "act1": "READY PLAYER ONE: VR headset in hands, gateway to another dimension, real world about to dissolve",
+                "act2": "DIGITAL REALM: Headset on, hands reaching into virtual space, environment materializing, Matrix entry sequence",
+                "act3": "TRANSCENDENCE: Fully immersed, physical body forgotten, exploring impossible worlds, future is now",
+                "style": "Ready Player One, Matrix digital realm, VR transcendence, metaverse aesthetic",
+                "source": "blog_tech_vr",
+            }
+        
+        elif any(kw in name_lower for kw in ["drone", "dji", "aerial"]):
+            return {
+                "product_name": product_name[:50],
+                "search": search if search else "drone camera 4k",
+                "act1": "FLIGHT CHECK: Drone unfolding like mechanical bird, propellers testing, ready for sky conquest",
+                "act2": "AERIAL PERSPECTIVE: Drone rising, POV shifting to aerial, world shrinking below, god-view achieved",
+                "act3": "IMPOSSIBLE SHOT: Epic landscape captured, cinematic movement through air, perspectives never seen before",
+                "style": "Aerial cinematography, god-view aesthetic, impossible angles, drone photography",
+                "source": "blog_tech_drone",
+            }
+        
+        elif any(kw in name_lower for kw in ["robot", "ai", "smart home", "automation"]):
+            return {
+                "product_name": product_name[:50],
+                "search": search if search else "smart home automation",
+                "act1": "HER AWAKENING: Smart home activating, lights adjusting, AI assistant greeting, living with artificial intelligence",
+                "act2": "AUTOMATION SYMPHONY: Devices responding to voice, robot vacuum navigating, home running itself, Ex Machina domestic",
+                "act3": "FUTURE LIVING: Relaxing while technology handles everything, seamless integration, living in tomorrow today",
+                "style": "Her movie aesthetic, smart home symphony, AI domestic, seamless future",
+                "source": "blog_tech_smarthome",
+            }
+        
+        elif any(kw in name_lower for kw in ["charger", "cable", "usb", "dock", "hub"]):
+            return {
+                "product_name": product_name[:50],
+                "search": search if search else "usb c hub dock",
+                "act1": "CABLE CHAOS: Desk with tangled cables, nightmare of modern life, solution in hand",
+                "act2": "ONE CABLE DREAM: Single cable connecting, everything working instantly, cable management porn, satisfying click",
+                "act3": "CLEAN DESK ACHIEVED: Minimal setup, hidden cables, zen workspace, organization victory",
+                "style": "Cable management satisfaction, minimal desk, organization porn, clean tech aesthetic",
+                "source": "blog_tech_accessories",
+            }
+        
+        else:
+            # IT-Tech 기본 폴백 (하이테크 스타일!)
+            return {
+                "product_name": product_name[:50],
+                "search": search if search else "tech gadget innovation",
+                "act1": "TECH REVEAL: Product emerging from darkness, LED indicators awakening, innovation in physical form, future unboxing",
+                "act2": "FIRST CONTACT: Hands interacting with new technology, interface responding, possibilities expanding, tech adoption moment",
+                "act3": "LIFE UPGRADED: Technology integrated seamlessly, problems solved elegantly, living in the future, tech enhancement complete",
+                "style": "Premium tech reveal, innovation aesthetic, Blade Runner meets Apple, future now",
+                "source": "blog_tech_generic",
+            }
     
     # ============================================================
     # 1. 카테고리별 스토리 생성 (우선!)
@@ -1794,21 +1956,6 @@ def generate_story_from_blog(shared_data: dict, category: str) -> dict:
             "act3": f"SAME PERSON: informed decision made, staying ahead of market, confident",
             "style": "financial awareness, informed investor, market analysis",
             "source": "blog_finance",
-        }
-    
-    # ----- IT-TECH -----
-    elif any(w in cat_lower for w in ["it-tech", "tech", "technology", "gadget"]):
-        title_short = product_name[:35]
-        
-        # 테크 뉴스/리뷰
-        return {
-            "product_name": product_name[:50],
-            "search": "tech news gadget review",
-            "act1": f"SAME PERSON: tech enthusiast, reading about '{title_short[:25]}'",
-            "act2": f"SAME PERSON: impressed by the innovation, imagining possibilities",
-            "act3": f"SAME PERSON: adding to wishlist, tech future is exciting",
-            "style": "tech enthusiasm, innovation excitement, gadget love",
-            "source": "blog_tech",
         }
     
     # ----- INTERNATIONAL/WORLD NEWS -----
