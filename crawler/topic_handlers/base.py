@@ -376,57 +376,143 @@ def _extract_main_keywords(title: str, text: str) -> List[str]:
 
 
 def _generate_focused_implications(main_subject: str, text: str, topic: str) -> str:
-    """메인 주제 기반 시사점 생성"""
-    content = text.lower()
+    """메인 주제 기반 시사점 - 실제 내용에서 추출"""
+    sentences = [s.strip() for s in text.split(". ") if len(s.strip()) > 30]
+    
     implications = []
     
-    # 주제 관련 시��점
-    implications.append(f"**{main_subject}**와 관련된 이번 발표/소식은 업계에 중요한 시사점을 제공합니다.")
+    # 🔥 텍스트에서 시사점이 될 만한 문장 추출
+    implication_keywords = [
+        "impact", "affect", "influence", "change", "future", "expect",
+        "suggest", "indicate", "mean", "result", "lead", "cause",
+        "important", "significant", "concern", "opportunity", "challenge"
+    ]
     
-    # 키워드 기반 추가 시사점
-    if "ceo" in content or "executive" in content:
-        implications.append("경영진 변화는 기업의 전략적 방향에 영향을 미칠 수 있습니다.")
+    for sent in sentences[-10:]:  # 뒷부분 문장에서 시사점 찾기
+        sent_lower = sent.lower()
+        if any(kw in sent_lower for kw in implication_keywords):
+            implications.append(sent)
+            if len(implications) >= 3:
+                break
     
-    if "layoff" in content or "cutting" in content or "staff" in content:
-        implications.append("인력 구조조정은 기업 효율성과 비용 절감에 대한 압박을 반영합니다.")
+    # 부족하면 마지막 문장들 사용
+    if len(implications) < 2:
+        implications.extend(sentences[-3:])
     
-    if "growth" in content or "revenue" in content:
-        implications.append("재무 성과는 투자자들의 관심을 끌 것으로 예상됩니다.")
-    
-    if "technology" in content or "ai" in content or "innovation" in content:
-        implications.append("기술 혁신이 비즈니스 모델에 미치는 영향이 커지고 있습니다.")
-    
-    if "market" in content or "competition" in content:
-        implications.append("시장 경쟁 환경 변화에 따른 기업들의 대응 전략이 주목됩니다.")
-    
-    return " ".join(implications[:3])
+    return ". ".join(implications[:3]) + "."
 
 
 def _generate_expert_analysis(title: str, text: str, topic: str) -> str:
-    """전문가 분석 생성"""
-    content = (title + " " + text).lower()
+    """전문가 분석 - 실제 내용 기반"""
+    sentences = [s.strip() for s in text.split(". ") if len(s.strip()) > 30]
+    
     analysis = []
     
-    # 토픽별 분석
-    if topic in ["economy", "blockchain", "business"]:
-        if "growth" in content or "increase" in content:
-            analysis.append("시장 전문가들은 이러한 성장세가 당분간 지속될 것으로 전망하고 있습니다.")
-        if "decline" in content or "fall" in content:
-            analysis.append("일부 분석가들은 이번 하락이 일시적 조정일 수 있다고 보고 있습니다.")
-        if "policy" in content or "regulation" in content:
-            analysis.append("정책 변화가 시장에 미치는 영향을 주시할 필요가 있습니다.")
+    # 🔥 분석/전망 관련 문장 추출
+    analysis_keywords = [
+        "analyst", "expert", "according", "report", "study", "research",
+        "forecast", "predict", "outlook", "trend", "growth", "decline",
+        "believe", "think", "view", "opinion", "perspective"
+    ]
     
-    if topic in ["it-tech", "science"]:
-        if "ai" in content or "artificial" in content:
-            analysis.append("AI 기술의 발전이 산업 전반에 미치는 영향이 확대되고 있습니다.")
-        if "launch" in content or "release" in content:
-            analysis.append("신제품 출시가 시장 경쟁 구도에 변화를 가져올 것으로 예상됩니다.")
+    for sent in sentences:
+        sent_lower = sent.lower()
+        if any(kw in sent_lower for kw in analysis_keywords):
+            analysis.append(sent)
+            if len(analysis) >= 3:
+                break
     
-    if not analysis:
-        analysis.append("이 분야 전문가들은 향후 전개 상황을 주의 깊게 지켜볼 필요가 있다고 조언합니다.")
-        analysis.append("관련 동향이 업계에 미치는 영향에 대한 추가 분석이 필요합니다.")
+    # 부족하면 중간 부분 문장 사용
+    if len(analysis) < 2:
+        mid_start = len(sentences) // 3
+        analysis.extend(sentences[mid_start:mid_start+3])
     
-    return " ".join(analysis)
+    return ". ".join(analysis[:3]) + "."
+
+
+def _extract_book_themes(book: Dict) -> List[str]:
+    """책의 주제 - 실제 설명에서 추출"""
+    description = book.get("description", "")
+    categories = book.get("categories", [])
+    
+    themes = []
+    
+    # 카테고리 사용
+    themes.extend(categories[:3])
+    
+    # 🔥 설명에서 주제 키워드 추출
+    sentences = description.split(". ")
+    for sent in sentences[:5]:
+        # 주요 명사구 추출 (간단한 방식)
+        words = sent.split()
+        for i, word in enumerate(words):
+            if len(word) > 4 and word[0].isupper() and word.isalpha():
+                themes.append(word)
+                break
+    
+    # 중복 제거
+    seen = set()
+    unique_themes = []
+    for t in themes:
+        if t.lower() not in seen:
+            seen.add(t.lower())
+            unique_themes.append(t)
+    
+    return unique_themes[:5] if unique_themes else ["다양한 주제를 다룸"]
+
+
+def _get_target_readers(book: Dict) -> List[str]:
+    """대상 독자 - 실제 내용 기반"""
+    description = book.get("description", "").lower()
+    categories = book.get("categories", [])
+    
+    readers = []
+    
+    # 🔥 설명에서 대상 독자 힌트 추출
+    if "beginner" in description or "introduction" in description:
+        readers.append("이 분야를 처음 접하는 분")
+    if "advanced" in description or "professional" in description:
+        readers.append("전문적인 지식을 원하는 분")
+    if "practical" in description or "guide" in description:
+        readers.append("실용적인 정보를 원하는 분")
+    if "story" in description or "narrative" in description:
+        readers.append("이야기를 즐기는 분")
+    
+    # 카테고리 기반
+    for cat in categories:
+        readers.append(f"{cat}에 관심 있는 분")
+    
+    return readers[:4] if readers else ["이 주제에 관심 있는 모든 분"]
+
+
+def _generate_reading_reasons(book: Dict) -> List[str]:
+    """읽어야 하는 이유 - 실제 데이터 기반"""
+    reasons = []
+    
+    rating = book.get("averageRating", 0)
+    ratings_count = book.get("ratingsCount", 0)
+    page_count = book.get("pageCount", 0)
+    description = book.get("description", "")
+    
+    # 🔥 실제 데이터 기반
+    if rating >= 4.0 and ratings_count > 0:
+        reasons.append(f"독자 평점 {rating}/5 ({ratings_count}개 리뷰)")
+    
+    if page_count:
+        if page_count < 200:
+            reasons.append(f"간결한 분량 ({page_count}페이지)")
+        elif page_count > 400:
+            reasons.append(f"깊이 있는 내용 ({page_count}페이지)")
+    
+    # 설명에서 특징 추출
+    if "bestseller" in description.lower():
+        reasons.append("베스트셀러")
+    if "award" in description.lower():
+        reasons.append("수상작")
+    if "new" in description.lower() or "latest" in description.lower():
+        reasons.append("최신 정보 반영")
+    
+    return reasons[:4] if reasons else ["새로운 관점과 통찰 제공"]
 
 
 def _extract_key_data(text: str) -> List[str]:
