@@ -7,7 +7,8 @@ import hashlib
 import os
 import re
 import json
-import logging
+import logging    
+import random
 from typing import Dict, List, Tuple, Optional
 from urllib.parse import quote_plus
 from datetime import datetime
@@ -1419,175 +1420,157 @@ Year: {year}
 </section>'''
 
 
-    def _extract_product_keywords(self) -> List[Tuple[str, str]]:
-        """기사들에서 제품 키워드 추출 - 모든 주제 다양화"""
-        keywords = []
-        topic_lower = self.topic.lower()
+    import random
+import requests
+
+def _extract_product_keywords(self) -> List[Tuple[str, str]]:
+    """기사들에서 제품 키워드 추출 - 외부 API로 관련 제품 동적 생성"""
+    keywords = []
+    
+    for idx, article in enumerate(self.articles[:6]):
+        # 1. 크롤러에서 이미 생성한 goods_keywords 먼저 사용
+        if "goods_keywords" in article and article["goods_keywords"]:
+            art_keywords = article["goods_keywords"]
+            
+            if isinstance(art_keywords, list):
+                for kw in art_keywords:
+                    if isinstance(kw, tuple) and len(kw) >= 2:
+                        keywords.append(kw)
+                    elif isinstance(kw, str):
+                        keywords.append((kw, kw))
+            elif isinstance(art_keywords, tuple) and len(art_keywords) >= 2:
+                keywords.append(art_keywords)
+            continue
         
-        for idx, article in enumerate(self.articles[:6]):
-            title = article.get("title", "")
-            artist = article.get("artist", "")
-            director = article.get("director", "")
-            author = article.get("author", "")
-            movie_title = article.get("movie_title", "") or title
-            song_title = article.get("song_title", "") or title
-            album = article.get("album", "")
-            categories = article.get("categories", [])
-            brand = article.get("brand", "")
-            coin_name = article.get("coin_name", "") or article.get("name", "")
-            coin_symbol = article.get("symbol", "") or article.get("coin_symbol", "")
-            
-            # 장르
-            genre = ""
-            if categories:
-                genre = categories[0] if isinstance(categories, list) and categories else str(categories)
-            
-            # ===== 음악 =====
-            if "music" in topic_lower:
-                if artist:
-                    keywords.append((f"{artist} LP 앨범", f"{artist} vinyl record"))
-                    keywords.append((f"{artist} 굿즈", f"{artist} merchandise"))
-                    keywords.append((f"{artist} 포스터", f"{artist} poster"))
-                    keywords.append((f"{artist} 티셔츠", f"{artist} t-shirt"))
-                if album:
-                    keywords.append((f"{album} CD", f"{album} CD album"))
-                keywords.append(("블루투스 스피커", "Bluetooth speaker"))
-                keywords.append(("LP 턴테이블", "vinyl record player"))
-            
-            # ===== 영화 =====
-            elif "movie" in topic_lower or "film" in topic_lower:
-                if movie_title:
-                    keywords.append((f"{movie_title} 블루레이", f"{movie_title} blu-ray"))
-                    keywords.append((f"{movie_title} 포스터", f"{movie_title} poster"))
-                    keywords.append((f"{movie_title} OST", f"{movie_title} soundtrack"))
-                    keywords.append((f"{movie_title} 피규어", f"{movie_title} figure"))
-                if director:
-                    keywords.append((f"{director} 감독 컬렉션", f"{director} collection"))
-                keywords.append(("홈시어터 프로젝터", "home theater projector"))
-                keywords.append(("팝콘 메이커", "popcorn maker"))
-            
-            # ===== 책 =====
-            elif "book" in topic_lower:
-                if title:
-                    keywords.append((f"{title[:20]} 도서", f"{title[:30]} book"))
-                if author:
-                    keywords.append((f"{author} 전집", f"{author} books"))
-                if genre:
-                    keywords.append((f"{genre} 베스트셀러", f"{genre} bestseller"))
-                keywords.append(("독서등", "book light"))
-                keywords.append(("북마크 세트", "bookmark set"))
-                keywords.append(("독서대", "book stand"))
-            
-            # ===== 블록체인/크립토 =====
-            elif "blockchain" in topic_lower or "crypto" in topic_lower or "coin" in topic_lower:
-                if coin_name:
-                    keywords.append((f"{coin_name} 하드웨어 지갑", f"{coin_name} hardware wallet"))
-                    keywords.append((f"{coin_symbol} 투자 책", f"{coin_symbol} investment book"))
-                    keywords.append((f"{coin_name} 굿즈", f"{coin_name} merchandise"))
-                keywords.append(("레저 나노 X", "Ledger Nano X"))
-                keywords.append(("트레저 지갑", "Trezor wallet"))
-                keywords.append(("암호화폐 책", "cryptocurrency book"))
-                keywords.append(("블록체인 입문", "blockchain beginner"))
-                keywords.append(("비트코인 티셔츠", "Bitcoin t-shirt"))
-            
-            # ===== K-뷰티 =====
-            elif "beauty" in topic_lower or "k-beauty" in topic_lower:
-                if brand:
-                    keywords.append((f"{brand} 스킨케어", f"{brand} skincare"))
-                    keywords.append((f"{brand} 세럼", f"{brand} serum"))
-                keywords.append(("달팽이 크림", "snail mucin cream"))
-                keywords.append(("비타민C 세럼", "vitamin C serum"))
-                keywords.append(("마스크팩 세트", "sheet mask pack"))
-                keywords.append(("히알루론산 수분크림", "hyaluronic acid moisturizer"))
-                keywords.append(("LED 마스크", "LED face mask"))
-                keywords.append(("옥 롤러", "jade roller"))
-            
-            # ===== 패션 =====
-            elif "fashion" in topic_lower:
-                if brand:
-                    keywords.append((f"{brand} 의류", f"{brand} clothing"))
-                    keywords.append((f"{brand} 가방", f"{brand} bag"))
-                keywords.append(("미니멀 시계", "minimalist watch"))
-                keywords.append(("가죽 지갑", "leather wallet"))
-                keywords.append(("선글라스", "sunglasses"))
-                keywords.append(("크로스백", "crossbody bag"))
-                keywords.append(("캐시미어 스웨터", "cashmere sweater"))
-                keywords.append(("트렌치코트", "trench coat"))
-            
-            # ===== IT/테크 =====
-            elif "it" in topic_lower or "tech" in topic_lower:
-                keywords.append(("무선 이어버드", "wireless earbuds"))
-                keywords.append(("기계식 키보드", "mechanical keyboard"))
-                keywords.append(("보조 배터리", "portable charger"))
-                keywords.append(("USB-C 허브", "USB-C hub"))
-                keywords.append(("웹캠", "webcam HD"))
-                keywords.append(("로봇 청소기", "robot vacuum"))
-                keywords.append(("노트북 스탠드", "laptop stand"))
-                keywords.append(("스마트워치", "smartwatch"))
-            
-            # ===== 여행 =====
-            elif "travel" in topic_lower:
-                keywords.append(("기내용 캐리어", "carry-on luggage"))
-                keywords.append(("여행용 파우치", "packing cubes"))
-                keywords.append(("목 베개", "travel pillow"))
-                keywords.append(("여행용 어댑터", "travel adapter"))
-                keywords.append(("여권 케이스", "passport holder"))
-                keywords.append(("여행 배낭", "travel backpack"))
-                keywords.append(("여행 다이어리", "travel journal"))
-                keywords.append(("포켓 와이파이", "portable wifi"))
-            
-            # ===== 건강/헬스 =====
-            elif "health" in topic_lower or "fitness" in topic_lower:
-                keywords.append(("요가 매트", "yoga mat"))
-                keywords.append(("저항 밴드", "resistance bands"))
-                keywords.append(("폼롤러", "foam roller"))
-                keywords.append(("프로틴 파우더", "protein powder"))
-                keywords.append(("종합 비타민", "multivitamin"))
-                keywords.append(("마사지건", "massage gun"))
-                keywords.append(("스마트 체중계", "smart scale"))
-                keywords.append(("피트니스 트래커", "fitness tracker"))
-            
-            # ===== 커피 =====
-            elif "coffee" in topic_lower:
-                keywords.append(("커피 그라인더", "coffee grinder"))
-                keywords.append(("핸드드립 세트", "pour over coffee"))
-                keywords.append(("에스프레소 머신", "espresso machine"))
-                keywords.append(("드립포트", "gooseneck kettle"))
-                keywords.append(("텀블러", "travel mug"))
-                keywords.append(("원두 보관통", "coffee storage"))
-                keywords.append(("에어로프레스", "Aeropress"))
-                keywords.append(("콜드브루 메이커", "cold brew maker"))
-            
-            # ===== 게이밍 =====
-            elif "gaming" in topic_lower or "game" in topic_lower:
-                keywords.append(("게이밍 헤드셋", "gaming headset"))
-                keywords.append(("게이밍 마우스", "gaming mouse"))
-                keywords.append(("기계식 키보드", "mechanical keyboard"))
-                keywords.append(("게이밍 의자", "gaming chair"))
-                keywords.append(("게이밍 모니터", "gaming monitor"))
-                keywords.append(("게임 컨트롤러", "game controller"))
-                keywords.append(("마우스 패드", "gaming mouse pad"))
-                keywords.append(("게이밍 책상", "gaming desk"))
-            
-            # ===== 기타 =====
-            else:
-                if title:
-                    keywords.append((title[:20], title[:30]))
-                topic_ko = self._get_topic_korean()
-                topic_en = self.topic.replace("-", " ").title()
-                keywords.append((f"{topic_ko} 가이드", f"{topic_en} guide"))
-                keywords.append((f"{topic_ko} 책", f"{topic_en} book"))
+        # 2. 제목에서 고유명사 추출
+        title = article.get("title", "")
+        extracted = self._extract_proper_nouns_from_title(title)
         
-        # 중복 제거
-        seen = set()
-        unique_keywords = []
-        for ko, en in keywords:
-            key = ko.lower()
-            if key not in seen:
-                seen.add(key)
-                unique_keywords.append((ko, en))
+        for name in extracted[:2]:
+            keywords.append((name, name))
+            
+            # 🔥 3. 외부 API로 관련 제품 가져오기!
+            related = self._fetch_related_products_from_api(name)
+            if related:
+                keywords.extend(random.sample(related, min(4, len(related))))
+    
+    # 중복 제거
+    seen = set()
+    unique = []
+    for kr, en in keywords:
+        key = en.lower()
+        if key not in seen and len(en) >= 2:
+            seen.add(key)
+            unique.append((kr, en))
+    
+    # 부족하면 토픽 기반 추가
+    if len(unique) < 2:
+        topic_name = self.topic.replace("-", " ")
+        related = self._fetch_related_products_from_api(topic_name)
+        if related:
+            unique.extend(related[:3])
+        else:
+            unique.append((topic_name, topic_name))
+    
+    random.shuffle(unique)
+    return unique[:6]
+
+
+def _fetch_related_products_from_api(self, keyword: str) -> List[Tuple[str, str]]:
+    """외부 API로 관련 제품/검색어 가져오기"""
+    related = []
+    
+    # 🔥 방법 1: Google Autocomplete API (무료)
+    try:
+        url = f"http://suggestqueries.google.com/complete/search"
+        params = {
+            "client": "firefox",
+            "q": keyword,
+        }
+        resp = requests.get(url, params=params, timeout=5)
+        if resp.status_code == 200:
+            data = resp.json()
+            suggestions = data[1] if len(data) > 1 else []
+            
+            for suggestion in suggestions[:8]:
+                if suggestion.lower() != keyword.lower():
+                    related.append((suggestion, suggestion))
+    except:
+        pass
+    
+    # 🔥 방법 2: DuckDuckGo Autocomplete (폴백)
+    if not related:
+        try:
+            url = f"https://duckduckgo.com/ac/"
+            params = {"q": keyword}
+            resp = requests.get(url, params=params, timeout=5)
+            if resp.status_code == 200:
+                data = resp.json()
+                for item in data[:8]:
+                    phrase = item.get("phrase", "")
+                    if phrase and phrase.lower() != keyword.lower():
+                        related.append((phrase, phrase))
+        except:
+            pass
+    
+    # 🔥 방법 3: 쿠팡 자동완성 (한국어 제품)
+    if len(related) < 4:
+        try:
+            url = f"https://www.coupang.com/ac/v1"
+            params = {"q": keyword}
+            headers = {"User-Agent": "Mozilla/5.0"}
+            resp = requests.get(url, params=params, headers=headers, timeout=5)
+            if resp.status_code == 200:
+                data = resp.json()
+                for item in data.get("suggestions", [])[:5]:
+                    text = item.get("text", "") or item.get("keyword", "")
+                    if text and text.lower() != keyword.lower():
+                        related.append((text, keyword))  # 한글, 영문
+        except:
+            pass
+    
+    return related
+
+
+def _extract_proper_nouns_from_title(self, title: str) -> List[str]:
+    """제목에서 고유명사 추출"""
+    if not title:
+        return []
+    
+    skip_words = {"The", "A", "An", "Is", "Are", "Was", "Were", "Has", "Have", 
+                  "How", "What", "Why", "When", "Where", "Who", "And", "Or", 
+                  "But", "For", "With", "From", "Into", "About", "This", "That",
+                  "New", "Could", "Would", "Should", "Will", "Can", "May", "Just",
+                  "After", "Before", "During", "While", "Says", "Said", "Its"}
+    
+    proper_nouns = []
+    words = title.split()
+    
+    i = 0
+    while i < len(words):
+        word = words[i]
+        clean = ''.join(c for c in word if c.isalnum())
         
-        return unique_keywords if unique_keywords else [(self._get_topic_korean(), self.topic.replace("-", " ").title())]
+        if len(clean) >= 2 and clean[0].isupper() and clean not in skip_words:
+            combined = clean
+            j = i + 1
+            while j < len(words):
+                next_word = words[j]
+                next_clean = ''.join(c for c in next_word if c.isalnum())
+                
+                if next_clean and (next_clean[0].isupper() or next_clean[0].isdigit()):
+                    combined += " " + next_clean
+                    j += 1
+                else:
+                    break
+            
+            if len(combined) >= 3:
+                proper_nouns.append(combined)
+            i = j
+        else:
+            i += 1
+    
+    return proper_nouns[:5]
     
     def _build_conclusion_section(self) -> str:
         self._generate_conclusion()
