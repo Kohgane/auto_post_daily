@@ -8,7 +8,7 @@ import os
 import re
 import json
 import logging    
-import random
+import requests
 from typing import Dict, List, Tuple, Optional
 from urllib.parse import quote_plus
 from datetime import datetime
@@ -109,588 +109,6 @@ class PostBuilder:
         except Exception as e:
             logger.debug(f"Article analysis: {e}")
 
-    def _get_article_product_link(self, article_index: int, use_amazon: bool = False) -> Tuple[str, str, str, str]:
-        """기사별 제품 링크 생성 - 콘텐츠 기반 다양한 검색어"""
-        
-        if article_index < len(self.articles):
-            article = self.articles[article_index]
-            
-            # 기사에서 정보 추출
-            title = article.get("title", "")
-            author = article.get("author", "")
-            artist = article.get("artist", "")
-            director = article.get("director", "")
-            movie_title = article.get("movie_title", "") or title
-            song_title = article.get("song_title", "") or title
-            album = article.get("album", "")
-            year = article.get("year", "")
-            categories = article.get("categories", []) or article.get("genres", [])
-            cast = article.get("cast", [])
-            
-            # 블록체인/크립토
-            coin_name = article.get("coin_name", "") or article.get("name", "")
-            coin_symbol = article.get("symbol", "") or article.get("coin_symbol", "")
-            
-            # 뷰티/패션
-            brand = article.get("brand", "")
-            product_name = article.get("product_name", "") or title
-            
-            # 여행
-            destination = article.get("destination", "") or article.get("place", "")
-            country = article.get("country", "")
-            
-            # 건강
-            ingredient = article.get("ingredient", "")
-            condition = article.get("condition", "")
-            
-            # 커피
-            roaster = article.get("roaster", "")
-            origin = article.get("origin", "")
-            
-            # IT/테크
-            tech_brand = article.get("tech_brand", "") or article.get("brand", "")
-            product_type = article.get("product_type", "")
-            
-            topic_lower = self.topic.lower()
-            
-            # 검색어 후보 리스트
-            keyword_candidates_en = []
-            keyword_candidates_ko = []
-            
-            # ===== 음악 =====
-            if "music" in topic_lower:
-                if artist:
-                    keyword_candidates_en.extend([
-                        f"{artist} vinyl record",
-                        f"{artist} CD album",
-                        f"{artist} poster",
-                        f"{artist} t-shirt",
-                        f"{artist} merchandise",
-                        f"{artist} concert DVD",
-                        f"{artist} biography book",
-                        f"{artist} photo book",
-                    ])
-                    keyword_candidates_ko.extend([
-                        f"{artist} LP 앨범",
-                        f"{artist} CD 앨범",
-                        f"{artist} 포스터",
-                        f"{artist} 티셔츠",
-                        f"{artist} 굿즈",
-                        f"{artist} 콘서트 DVD",
-                        f"{artist} 전기 책",
-                        f"{artist} 포토북",
-                    ])
-                if album:
-                    keyword_candidates_en.append(f"{album} vinyl")
-                    keyword_candidates_ko.append(f"{album} LP")
-                if song_title and song_title != artist:
-                    keyword_candidates_en.append(f"{song_title} sheet music")
-                    keyword_candidates_ko.append(f"{song_title} 악보")
-                # 일반 음악 관련
-                keyword_candidates_en.extend([
-                    "vinyl record player",
-                    "Bluetooth speaker",
-                    "noise canceling headphones",
-                    "music poster frame",
-                ])
-                keyword_candidates_ko.extend([
-                    "LP 턴테이블",
-                    "블루투스 스피커",
-                    "노이즈 캔슬링 헤드폰",
-                    "음악 포스터 액자",
-                ])
-            
-            # ===== 영화 =====
-            elif "movie" in topic_lower or "film" in topic_lower:
-                if movie_title:
-                    keyword_candidates_en.extend([
-                        f"{movie_title} blu-ray",
-                        f"{movie_title} DVD",
-                        f"{movie_title} poster",
-                        f"{movie_title} soundtrack",
-                        f"{movie_title} art book",
-                        f"{movie_title} figure",
-                        f"{movie_title} funko pop",
-                        f"{movie_title} t-shirt",
-                    ])
-                    keyword_candidates_ko.extend([
-                        f"{movie_title} 블루레이",
-                        f"{movie_title} DVD",
-                        f"{movie_title} 포스터",
-                        f"{movie_title} OST",
-                        f"{movie_title} 아트북",
-                        f"{movie_title} 피규어",
-                        f"{movie_title} 펀코팝",
-                        f"{movie_title} 티셔츠",
-                    ])
-                if director:
-                    keyword_candidates_en.extend([
-                        f"{director} film collection",
-                        f"{director} director book",
-                    ])
-                    keyword_candidates_ko.extend([
-                        f"{director} 감독 컬렉션",
-                        f"{director} 감독론 책",
-                    ])
-                if cast and isinstance(cast, list) and cast:
-                    main_actor = cast[0] if isinstance(cast[0], str) else ""
-                    if main_actor:
-                        keyword_candidates_en.append(f"{main_actor} movie collection")
-                        keyword_candidates_ko.append(f"{main_actor} 영화 컬렉션")
-                # 일반 영화 관련
-                keyword_candidates_en.extend([
-                    "home theater projector",
-                    "movie poster frame",
-                    "popcorn maker",
-                ])
-                keyword_candidates_ko.extend([
-                    "홈시어터 프로젝터",
-                    "영화 포스터 액자",
-                    "팝콘 메이커",
-                ])
-            
-            # ===== 책 =====
-            elif "book" in topic_lower:
-                if title:
-                    keyword_candidates_en.extend([
-                        f"{title[:30]}",
-                        f"{title[:30]} book",
-                        f"{title[:30]} paperback",
-                        f"{title[:30]} hardcover",
-                        f"{title[:30]} audiobook",
-                        f"{title[:30]} ebook",
-                    ])
-                    keyword_candidates_ko.extend([
-                        f"{title[:20]}",
-                        f"{title[:20]} 도서",
-                        f"{title[:20]} 책",
-                        f"{title[:20]} 페이퍼백",
-                        f"{title[:20]} 오디오북",
-                    ])
-                if author:
-                    keyword_candidates_en.extend([
-                        f"{author} books",
-                        f"{author} collection",
-                        f"{author} complete works",
-                    ])
-                    keyword_candidates_ko.extend([
-                        f"{author} 도서",
-                        f"{author} 전집",
-                        f"{author} 작품집",
-                    ])
-                # 일반 책 관련
-                keyword_candidates_en.extend([
-                    "book light reading lamp",
-                    "bookmark set",
-                    "book stand holder",
-                    "reading glasses",
-                ])
-                keyword_candidates_ko.extend([
-                    "독서등",
-                    "북마크 세트",
-                    "독서대",
-                    "독서 안경",
-                ])
-            
-            # ===== 블록체인/크립토 =====
-            elif "blockchain" in topic_lower or "crypto" in topic_lower or "coin" in topic_lower:
-                if coin_name:
-                    keyword_candidates_en.extend([
-                        f"{coin_name} hardware wallet",
-                        f"{coin_symbol} investment book",
-                        f"{coin_name} NFT art",
-                        f"{coin_name} merchandise",
-                        f"{coin_symbol} sticker",
-                        f"{coin_name} hoodie",
-                    ])
-                    keyword_candidates_ko.extend([
-                        f"{coin_name} 하드웨어 지갑",
-                        f"{coin_symbol} 투자 책",
-                        f"{coin_name} NFT 아트",
-                        f"{coin_name} 굿즈",
-                        f"{coin_symbol} 스티커",
-                        f"{coin_name} 후디",
-                    ])
-                # 일반 크립토 관련
-                keyword_candidates_en.extend([
-                    "Ledger Nano X hardware wallet",
-                    "Trezor Model T wallet",
-                    "cryptocurrency investing book",
-                    "blockchain technology guide",
-                    "Bitcoin hardware wallet",
-                    "Ethereum staking guide",
-                    "crypto trading book",
-                    "NFT art print",
-                    "DeFi investment guide",
-                    "Web3 developer book",
-                    "Bitcoin t-shirt",
-                    "crypto mug",
-                ])
-                keyword_candidates_ko.extend([
-                    "레저 나노 X 하드웨어 지갑",
-                    "트레저 모델 T 지갑",
-                    "암호화폐 투자 책",
-                    "블록체인 기술 가이드",
-                    "비트코인 하드웨어 지갑",
-                    "이더리움 스테이킹 가이드",
-                    "크립토 트레이딩 책",
-                    "NFT 아트 프린트",
-                    "디파이 투자 가이드",
-                    "웹3 개발 책",
-                    "비트코인 티셔츠",
-                    "크립토 머그컵",
-                ])
-            
-            # ===== K-뷰티 =====
-            elif "k-beauty" in topic_lower or "beauty" in topic_lower or "cosmetic" in topic_lower:
-                if brand:
-                    keyword_candidates_en.extend([
-                        f"{brand} skincare set",
-                        f"{brand} serum",
-                        f"{brand} moisturizer",
-                        f"{brand} cleanser",
-                        f"{brand} mask pack",
-                        f"{brand} sunscreen",
-                    ])
-                    keyword_candidates_ko.extend([
-                        f"{brand} 스킨케어 세트",
-                        f"{brand} 세럼",
-                        f"{brand} 수분크림",
-                        f"{brand} 클렌저",
-                        f"{brand} 마스크팩",
-                        f"{brand} 선크림",
-                    ])
-                if product_name and product_name != title:
-                    keyword_candidates_en.append(f"{product_name}")
-                    keyword_candidates_ko.append(f"{product_name}")
-                # 일반 뷰티 관련
-                keyword_candidates_en.extend([
-                    "Korean skincare set",
-                    "snail mucin essence",
-                    "vitamin C serum",
-                    "hyaluronic acid moisturizer",
-                    "sheet mask variety pack",
-                    "beauty fridge",
-                    "jade roller",
-                    "LED face mask",
-                    "retinol cream",
-                    "niacinamide serum",
-                ])
-                keyword_candidates_ko.extend([
-                    "한국 스킨케어 세트",
-                    "달팽이 크림",
-                    "비타민C 세럼",
-                    "히알루론산 수분크림",
-                    "마스크팩 세트",
-                    "화장품 냉장고",
-                    "옥 롤러",
-                    "LED 마스크",
-                    "레티놀 크림",
-                    "나이아신아마이드 세럼",
-                ])
-            
-            # ===== 패션 =====
-            elif "fashion" in topic_lower or "style" in topic_lower:
-                if brand:
-                    keyword_candidates_en.extend([
-                        f"{brand} clothing",
-                        f"{brand} accessories",
-                        f"{brand} bag",
-                        f"{brand} shoes",
-                        f"{brand} jacket",
-                    ])
-                    keyword_candidates_ko.extend([
-                        f"{brand} 의류",
-                        f"{brand} 액세서리",
-                        f"{brand} 가방",
-                        f"{brand} 신발",
-                        f"{brand} 자켓",
-                    ])
-                # 일반 패션 관련
-                keyword_candidates_en.extend([
-                    "minimalist watch",
-                    "leather wallet",
-                    "sunglasses",
-                    "crossbody bag",
-                    "sneakers",
-                    "cashmere sweater",
-                    "silk scarf",
-                    "designer belt",
-                    "fashion jewelry set",
-                    "trench coat",
-                ])
-                keyword_candidates_ko.extend([
-                    "미니멀 시계",
-                    "가죽 지갑",
-                    "선글라스",
-                    "크로스백",
-                    "스니커즈",
-                    "캐시미어 스웨터",
-                    "실크 스카프",
-                    "디자이너 벨트",
-                    "패션 주얼리 세트",
-                    "트렌치코트",
-                ])
-            
-            # ===== IT/테크 =====
-            elif "it" in topic_lower or "tech" in topic_lower or "gadget" in topic_lower:
-                if tech_brand:
-                    keyword_candidates_en.extend([
-                        f"{tech_brand} laptop",
-                        f"{tech_brand} tablet",
-                        f"{tech_brand} earbuds",
-                        f"{tech_brand} smartwatch",
-                        f"{tech_brand} accessories",
-                    ])
-                    keyword_candidates_ko.extend([
-                        f"{tech_brand} 노트북",
-                        f"{tech_brand} 태블릿",
-                        f"{tech_brand} 이어버드",
-                        f"{tech_brand} 스마트워치",
-                        f"{tech_brand} 액세서리",
-                    ])
-                # 일반 테크 관련
-                keyword_candidates_en.extend([
-                    "wireless earbuds",
-                    "mechanical keyboard",
-                    "gaming mouse",
-                    "portable charger",
-                    "USB-C hub",
-                    "monitor stand",
-                    "webcam HD",
-                    "smart home hub",
-                    "robot vacuum",
-                    "wireless charging pad",
-                    "laptop stand",
-                    "noise canceling headphones",
-                ])
-                keyword_candidates_ko.extend([
-                    "무선 이어버드",
-                    "기계식 키보드",
-                    "게이밍 마우스",
-                    "보조 배터리",
-                    "USB-C 허브",
-                    "모니터 받침대",
-                    "웹캠 HD",
-                    "스마트홈 허브",
-                    "로봇 청소기",
-                    "무선 충전 패드",
-                    "노트북 스탠드",
-                    "노이즈 캔슬링 헤드폰",
-                ])
-            
-            # ===== 여행 =====
-            elif "travel" in topic_lower or "trip" in topic_lower:
-                if destination:
-                    keyword_candidates_en.extend([
-                        f"{destination} travel guide",
-                        f"{destination} map",
-                        f"{destination} souvenir",
-                        f"{destination} photo book",
-                    ])
-                    keyword_candidates_ko.extend([
-                        f"{destination} 여행 가이드북",
-                        f"{destination} 지도",
-                        f"{destination} 기념품",
-                        f"{destination} 포토북",
-                    ])
-                if country:
-                    keyword_candidates_en.append(f"{country} travel book")
-                    keyword_candidates_ko.append(f"{country} 여행 책")
-                # 일반 여행 관련
-                keyword_candidates_en.extend([
-                    "carry-on luggage",
-                    "packing cubes",
-                    "travel pillow",
-                    "portable luggage scale",
-                    "travel adapter",
-                    "passport holder",
-                    "travel backpack",
-                    "compression socks",
-                    "noise canceling earbuds",
-                    "travel journal",
-                    "waterproof camera",
-                    "portable wifi hotspot",
-                ])
-                keyword_candidates_ko.extend([
-                    "기내용 캐리어",
-                    "여행용 파우치 세트",
-                    "목 베개",
-                    "휴대용 저울",
-                    "여행용 어댑터",
-                    "여권 케이스",
-                    "여행용 배낭",
-                    "압박 양말",
-                    "무선 이어폰",
-                    "여행 다이어리",
-                    "방수 카메라",
-                    "포켓 와이파이",
-                ])
-            
-            # ===== 건강/헬스 =====
-            elif "health" in topic_lower or "wellness" in topic_lower or "fitness" in topic_lower:
-                if ingredient:
-                    keyword_candidates_en.extend([
-                        f"{ingredient} supplement",
-                        f"{ingredient} vitamins",
-                    ])
-                    keyword_candidates_ko.extend([
-                        f"{ingredient} 영양제",
-                        f"{ingredient} 비타민",
-                    ])
-                # 일반 건강 관련
-                keyword_candidates_en.extend([
-                    "fitness tracker",
-                    "yoga mat",
-                    "resistance bands",
-                    "foam roller",
-                    "protein powder",
-                    "multivitamin",
-                    "omega 3 supplement",
-                    "probiotic",
-                    "massage gun",
-                    "smart scale",
-                    "water bottle",
-                    "meal prep containers",
-                ])
-                keyword_candidates_ko.extend([
-                    "피트니스 트래커",
-                    "요가 매트",
-                    "저항 밴드",
-                    "폼롤러",
-                    "프로틴 파우더",
-                    "종합 비타민",
-                    "오메가3 영양제",
-                    "유산균",
-                    "마사지건",
-                    "스마트 체중계",
-                    "물병",
-                    "밀프렙 용기",
-                ])
-            
-            # ===== 커피 =====
-            elif "coffee" in topic_lower or "cafe" in topic_lower:
-                if roaster:
-                    keyword_candidates_en.extend([
-                        f"{roaster} coffee beans",
-                        f"{roaster} roasted coffee",
-                    ])
-                    keyword_candidates_ko.extend([
-                        f"{roaster} 원두",
-                        f"{roaster} 로스팅 커피",
-                    ])
-                if origin:
-                    keyword_candidates_en.append(f"{origin} coffee beans")
-                    keyword_candidates_ko.append(f"{origin} 원두")
-                # 일반 커피 관련
-                keyword_candidates_en.extend([
-                    "coffee grinder",
-                    "pour over coffee maker",
-                    "French press",
-                    "espresso machine",
-                    "coffee scale",
-                    "gooseneck kettle",
-                    "travel coffee mug",
-                    "cold brew maker",
-                    "coffee bean storage",
-                    "latte art pitcher",
-                    "Aeropress",
-                    "Chemex",
-                ])
-                keyword_candidates_ko.extend([
-                    "커피 그라인더",
-                    "핸드드립 세트",
-                    "프렌치프레스",
-                    "에스프레소 머신",
-                    "커피 저울",
-                    "드립포트",
-                    "텀블러",
-                    "콜드브루 메이커",
-                    "원두 보관통",
-                    "라떼아트 피처",
-                    "에어로프레스",
-                    "케멕스",
-                ])
-            
-            # ===== 게이밍 =====
-            elif "gaming" in topic_lower or "game" in topic_lower:
-                keyword_candidates_en.extend([
-                    "gaming headset",
-                    "gaming mouse",
-                    "mechanical keyboard RGB",
-                    "gaming chair",
-                    "gaming monitor",
-                    "controller",
-                    "mouse pad XXL",
-                    "gaming desk",
-                    "capture card",
-                    "streaming microphone",
-                ])
-                keyword_candidates_ko.extend([
-                    "게이밍 헤드셋",
-                    "게이밍 마우스",
-                    "기계식 키보드 RGB",
-                    "게이밍 의자",
-                    "게이밍 모니터",
-                    "게임 컨트롤러",
-                    "마우스패드 XXL",
-                    "게이밍 데스크",
-                    "캡처카드",
-                    "스트리밍 마이크",
-                ])
-            
-            # ===== 기타 주제 =====
-            else:
-                if title:
-                    keyword_candidates_en.append(title[:40])
-                    keyword_candidates_ko.append(title[:30])
-                
-                topic_en = self.topic.replace("-", " ").title()
-                topic_ko = self._get_topic_korean()
-                keyword_candidates_en.extend([
-                    topic_en,
-                    f"{topic_en} guide",
-                    f"{topic_en} book",
-                    f"{topic_en} accessories",
-                ])
-                keyword_candidates_ko.extend([
-                    topic_ko,
-                    f"{topic_ko} 가이드",
-                    f"{topic_ko} 책",
-                    f"{topic_ko} 용품",
-                ])
-            
-            # 후보가 없으면 기본값
-            if not keyword_candidates_en:
-                topic_en = self.topic.replace("-", " ").title()
-                topic_ko = self._get_topic_korean()
-                keyword_candidates_en = [topic_en]
-                keyword_candidates_ko = [topic_ko]
-            
-            # ===== 인덱스 + 해시 기반으로 다양한 키워드 선택 =====
-            title_hash = hash(title) if title else hash(str(article_index))
-            idx = (article_index + abs(title_hash)) % len(keyword_candidates_en)
-            keyword_en = keyword_candidates_en[idx]
-            keyword_ko = keyword_candidates_ko[idx] if idx < len(keyword_candidates_ko) else keyword_candidates_ko[0]
-            
-            # 한글 제거 (아마존용)
-            keyword_en_clean = re.sub(r'[가-힣]', '', keyword_en).strip()
-            if not keyword_en_clean or len(keyword_en_clean) < 3:
-                keyword_en_clean = self.topic.replace("-", " ").title()
-            
-            # 너무 길면 자르기
-            keyword_en_clean = keyword_en_clean[:60]
-            keyword_ko = keyword_ko[:40]
-            
-            if use_amazon:
-                search_url = f"https://www.amazon.com/s?k={quote_plus(keyword_en_clean)}"
-                return search_url, "Amazon", keyword_ko, keyword_en_clean
-            else:
-                search_url = f"https://www.coupang.com/np/search?q={quote_plus(keyword_ko)}"
-                return search_url, "쿠팡", keyword_ko, keyword_en_clean
-        
-        # 폴백
-        return self._get_default_product_link(article_index, use_amazon)
 
     def _get_default_product_link(self, article_index: int, use_amazon: bool) -> Tuple[str, str, str, str]:
         """기본 제품 링크"""
@@ -1420,157 +838,157 @@ Year: {year}
 </section>'''
 
 
-    import random
-import requests
-
-def _extract_product_keywords(self) -> List[Tuple[str, str]]:
-    """기사들에서 제품 키워드 추출 - 외부 API로 관련 제품 동적 생성"""
-    keywords = []
-    
-    for idx, article in enumerate(self.articles[:6]):
-        # 1. 크롤러에서 이미 생성한 goods_keywords 먼저 사용
-        if "goods_keywords" in article and article["goods_keywords"]:
-            art_keywords = article["goods_keywords"]
-            
-            if isinstance(art_keywords, list):
-                for kw in art_keywords:
-                    if isinstance(kw, tuple) and len(kw) >= 2:
-                        keywords.append(kw)
-                    elif isinstance(kw, str):
-                        keywords.append((kw, kw))
-            elif isinstance(art_keywords, tuple) and len(art_keywords) >= 2:
-                keywords.append(art_keywords)
-            continue
+    def _extract_product_keywords(self) -> List[Tuple[str, str]]:
+        """기사들에서 제품 키워드 추출 - 외부 API로 관련 제품 동적 생성"""
+        keywords = []
         
-        # 2. 제목에서 고유명사 추출
-        title = article.get("title", "")
-        extracted = self._extract_proper_nouns_from_title(title)
-        
-        for name in extracted[:2]:
-            keywords.append((name, name))
+        for idx, article in enumerate(self.articles[:6]):
+            # 1. 크롤러에서 이미 생성한 goods_keywords 먼저 사용
+            if "goods_keywords" in article and article["goods_keywords"]:
+                art_keywords = article["goods_keywords"]
+                
+                if isinstance(art_keywords, list):
+                    for kw in art_keywords:
+                        if isinstance(kw, tuple) and len(kw) >= 2:
+                            keywords.append(kw)
+                        elif isinstance(kw, str):
+                            keywords.append((kw, kw))
+                elif isinstance(art_keywords, tuple) and len(art_keywords) >= 2:
+                    keywords.append(art_keywords)
+                continue
             
-            # 🔥 3. 외부 API로 관련 제품 가져오기!
-            related = self._fetch_related_products_from_api(name)
+            # 2. 제목에서 고유명사 추출
+            title = article.get("title", "")
+            extracted = self._extract_proper_nouns_from_title(title)
+            
+            for name in extracted[:2]:
+                keywords.append((name, name))
+                
+                # 🔥 3. 외부 API로 관련 제품 가져오기 (랜덤 4개)
+                related = self._fetch_related_products_from_api(name)
+                if related:
+                    sample_count = min(4, len(related))
+                    keywords.extend(random.sample(related, sample_count))
+        
+        # 중복 제거
+        seen = set()
+        unique = []
+        for kr, en in keywords:
+            key = en.lower()
+            if key not in seen and len(en) >= 2:
+                seen.add(key)
+                unique.append((kr, en))
+        
+        # 부족하면 토픽 기반 추가
+        if len(unique) < 2:
+            topic_name = self.topic.replace("-", " ")
+            related = self._fetch_related_products_from_api(topic_name)
             if related:
-                keywords.extend(random.sample(related, min(4, len(related))))
-    
-    # 중복 제거
-    seen = set()
-    unique = []
-    for kr, en in keywords:
-        key = en.lower()
-        if key not in seen and len(en) >= 2:
-            seen.add(key)
-            unique.append((kr, en))
-    
-    # 부족하면 토픽 기반 추가
-    if len(unique) < 2:
-        topic_name = self.topic.replace("-", " ")
-        related = self._fetch_related_products_from_api(topic_name)
-        if related:
-            unique.extend(related[:3])
-        else:
-            unique.append((topic_name, topic_name))
-    
-    random.shuffle(unique)
-    return unique[:6]
+                unique.extend(related[:3])
+            else:
+                unique.append((topic_name, topic_name))
+        
+        random.shuffle(unique)
+        return unique[:6]
 
-
-def _fetch_related_products_from_api(self, keyword: str) -> List[Tuple[str, str]]:
-    """외부 API로 관련 제품/검색어 가져오기"""
-    related = []
-    
-    # 🔥 방법 1: Google Autocomplete API (무료)
-    try:
-        url = f"http://suggestqueries.google.com/complete/search"
-        params = {
-            "client": "firefox",
-            "q": keyword,
-        }
-        resp = requests.get(url, params=params, timeout=5)
-        if resp.status_code == 200:
-            data = resp.json()
-            suggestions = data[1] if len(data) > 1 else []
-            
-            for suggestion in suggestions[:8]:
-                if suggestion.lower() != keyword.lower():
-                    related.append((suggestion, suggestion))
-    except:
-        pass
-    
-    # 🔥 방법 2: DuckDuckGo Autocomplete (폴백)
-    if not related:
+    def _fetch_related_products_from_api(self, keyword: str) -> List[Tuple[str, str]]:
+        """외부 API로 관련 제품/검색어 가져오기"""
+        related = []
+        
+        # 🔥 방법 1: Google Autocomplete API (무료)
         try:
-            url = f"https://duckduckgo.com/ac/"
-            params = {"q": keyword}
+            url = "http://suggestqueries.google.com/complete/search"
+            params = {
+                "client": "firefox",
+                "q": keyword,
+            }
             resp = requests.get(url, params=params, timeout=5)
             if resp.status_code == 200:
                 data = resp.json()
-                for item in data[:8]:
-                    phrase = item.get("phrase", "")
-                    if phrase and phrase.lower() != keyword.lower():
-                        related.append((phrase, phrase))
-        except:
-            pass
-    
-    # 🔥 방법 3: 쿠팡 자동완성 (한국어 제품)
-    if len(related) < 4:
-        try:
-            url = f"https://www.coupang.com/ac/v1"
-            params = {"q": keyword}
-            headers = {"User-Agent": "Mozilla/5.0"}
-            resp = requests.get(url, params=params, headers=headers, timeout=5)
-            if resp.status_code == 200:
-                data = resp.json()
-                for item in data.get("suggestions", [])[:5]:
-                    text = item.get("text", "") or item.get("keyword", "")
-                    if text and text.lower() != keyword.lower():
-                        related.append((text, keyword))  # 한글, 영문
-        except:
-            pass
-    
-    return related
-
-
-def _extract_proper_nouns_from_title(self, title: str) -> List[str]:
-    """제목에서 고유명사 추출"""
-    if not title:
-        return []
-    
-    skip_words = {"The", "A", "An", "Is", "Are", "Was", "Were", "Has", "Have", 
-                  "How", "What", "Why", "When", "Where", "Who", "And", "Or", 
-                  "But", "For", "With", "From", "Into", "About", "This", "That",
-                  "New", "Could", "Would", "Should", "Will", "Can", "May", "Just",
-                  "After", "Before", "During", "While", "Says", "Said", "Its"}
-    
-    proper_nouns = []
-    words = title.split()
-    
-    i = 0
-    while i < len(words):
-        word = words[i]
-        clean = ''.join(c for c in word if c.isalnum())
-        
-        if len(clean) >= 2 and clean[0].isupper() and clean not in skip_words:
-            combined = clean
-            j = i + 1
-            while j < len(words):
-                next_word = words[j]
-                next_clean = ''.join(c for c in next_word if c.isalnum())
+                suggestions = data[1] if len(data) > 1 else []
                 
-                if next_clean and (next_clean[0].isupper() or next_clean[0].isdigit()):
-                    combined += " " + next_clean
-                    j += 1
-                else:
-                    break
+                for suggestion in suggestions[:8]:
+                    if suggestion.lower() != keyword.lower():
+                        related.append((suggestion, suggestion))
+        except Exception:
+            pass
+        
+        # 🔥 방법 2: DuckDuckGo Autocomplete (폴백)
+        if not related:
+            try:
+                url = "https://duckduckgo.com/ac/"
+                params = {"q": keyword}
+                resp = requests.get(url, params=params, timeout=5)
+                if resp.status_code == 200:
+                    data = resp.json()
+                    for item in data[:8]:
+                        phrase = item.get("phrase", "")
+                        if phrase and phrase.lower() != keyword.lower():
+                            related.append((phrase, phrase))
+            except Exception:
+                pass
+        
+        # 🔥 방법 3: 쿠팡 자동완성 (한국어 제품)
+        if len(related) < 4:
+            try:
+                url = "https://www.coupang.com/ac/v1"
+                params = {"q": keyword}
+                headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
+                resp = requests.get(url, params=params, headers=headers, timeout=5)
+                if resp.status_code == 200:
+                    data = resp.json()
+                    for item in data.get("suggestions", [])[:5]:
+                        text = item.get("text", "") or item.get("keyword", "")
+                        if text and text.lower() != keyword.lower():
+                            related.append((text, keyword))
+            except Exception:
+                pass
+        
+        return related
+
+    def _extract_proper_nouns_from_title(self, title: str) -> List[str]:
+        """제목에서 고유명사 추출"""
+        if not title:
+            return []
+        
+        skip_words = {"The", "A", "An", "Is", "Are", "Was", "Were", "Has", "Have", 
+                      "How", "What", "Why", "When", "Where", "Who", "And", "Or", 
+                      "But", "For", "With", "From", "Into", "About", "This", "That",
+                      "New", "Could", "Would", "Should", "Will", "Can", "May", "Just",
+                      "After", "Before", "During", "While", "Says", "Said", "Its",
+                      "More", "Most", "Some", "All", "Any", "Each", "Every", "Both",
+                      "Other", "Another", "Such", "Only", "Own", "Same", "So", "Than",
+                      "Too", "Very", "Just", "Now", "Here", "There", "Then", "Once"}
+        
+        proper_nouns = []
+        words = title.split()
+        
+        i = 0
+        while i < len(words):
+            word = words[i]
+            clean = ''.join(c for c in word if c.isalnum())
             
-            if len(combined) >= 3:
-                proper_nouns.append(combined)
-            i = j
-        else:
-            i += 1
-    
-    return proper_nouns[:5]
+            if len(clean) >= 2 and clean[0].isupper() and clean not in skip_words:
+                combined = clean
+                j = i + 1
+                while j < len(words):
+                    next_word = words[j]
+                    next_clean = ''.join(c for c in next_word if c.isalnum())
+                    
+                    if next_clean and (next_clean[0].isupper() or next_clean[0].isdigit()):
+                        combined += " " + next_clean
+                        j += 1
+                    else:
+                        break
+                
+                if len(combined) >= 3:
+                    proper_nouns.append(combined)
+                i = j
+            else:
+                i += 1
+        
+        return proper_nouns[:5]
+        
     
     def _build_conclusion_section(self) -> str:
         self._generate_conclusion()
