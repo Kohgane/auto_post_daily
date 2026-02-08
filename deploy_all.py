@@ -601,11 +601,12 @@ def save_shared_topic(topic: str, articles: list, products: list):
     logger.info(f"[SHARED] Saved: {shared_data['product_name']}")
 
 
-def format_title(title: str, max_length: int = 200) -> str:
-    """제목 포맷팅 - 자연스럽게 자르기"""
+def format_title(title: str, max_length: int = 250) -> str:
+    """제목 포맷팅 - 최대한 자르지 않기"""
     if not title:
         return "Untitled"
     
+    # 🔥 max_length 확대: 200 → 250
     # 이미 짧으면 그대로
     if len(title) <= max_length:
         return title
@@ -621,33 +622,51 @@ def format_title(title: str, max_length: int = 200) -> str:
             cut_points.append((i, 2))
         elif char == ',':
             cut_points.append((i, 3))
-        elif char == ' ' and i > 50:  # 최소 50자 이후의 공백
+        elif char == ' ' and i > 100:  # 🔥 최소 100자 이후의 공백 (기존 50 → 100)
             cut_points.append((i, 4))
     
     if cut_points:
-        # 우선순위 높은 것 중 가장 뒤에 있는 것 선택
+        # 🔥 우선순위 높은 것 중 가장 뒤에 있는 것 선택
+        # 최대한 긴 제목 유지
         cut_points.sort(key=lambda x: (x[1], -x[0]))
         best_cut = cut_points[0][0]
+        
+        # 🔥 너무 짧게 잘리면 다음 옵션 사용
+        if best_cut < 80 and len(cut_points) > 1:
+            # 더 긴 위치 찾기
+            for pos, priority in cut_points:
+                if pos >= 80:
+                    best_cut = pos
+                    break
+        
         return title[:best_cut].strip()
     
-    # 자를 곳이 없으면 단어 단위로
+    # 자를 곳이 없으면 단어 단위로 (최대한 길게)
     words = title[:max_length].split()
     return " ".join(words[:-1]) if len(words) > 1 else title[:max_length]
 
 
-def format_bilingual_title(en_title: str, kr_title: str, max_total: int = 150) -> str:
-    """영문/한글 병기 제목 - 균형있게"""
+def format_bilingual_title(en_title: str, kr_title: str) -> str:
+    """영문/한글 병기 제목 - 둘 다 최대한 유지"""
     
-    # 각각 최대 길이 계산
-    max_each = (max_total - 3) // 2  # " / " 공간 확보
+    # 🔥 전체 최대 길이 확대
+    MAX_TOTAL = 300
     
-    # 영문 제목 처리
-    en_clean = format_title(en_title, max_each)
+    # 영문 먼저 (최대 180자)
+    en_clean = format_title(en_title, max_length=180)
     
-    # 한글 제목 처리
-    kr_clean = format_title(kr_title, max_each)
+    # 한글 (최대 100자)
+    kr_clean = format_title(kr_title, max_length=100)
     
-    return f"{en_clean} / {kr_clean}"
+    combined = f"{en_clean} / {kr_clean}"
+    
+    # 전체 길이 체크
+    if len(combined) > MAX_TOTAL:
+        # 한글 먼저 줄이기
+        kr_clean = format_title(kr_title, max_length=80)
+        combined = f"{en_clean} / {kr_clean}"
+    
+    return combined
 
 
 def main():
@@ -771,42 +790,55 @@ def main():
             except Exception as e:
                 logger.warning(f"Failed to save crawl data: {e}")
 
-            # 🆕 Shorts와 공유할 주제 정보 저장 (상세 정보 포함!)
+                        # 🆕 Shorts와 공유할 주제 정보 저장
             try:
                 first_article = articles[0] if articles else {}
                 goods_kw = first_article.get("goods_keywords", ("", ""))
                 
-                # goods_keywords 처리
+                # goods_keywords 처리 (제품 키워드!)
                 if isinstance(goods_kw, (list, tuple)) and len(goods_kw) > 1:
-                    search_kr, search_en = goods_kw[0], goods_kw[1]
+                    product_kr, product_en = goods_kw[0], goods_kw[1]
                 elif isinstance(goods_kw, (list, tuple)) and len(goods_kw) == 1:
-                    search_kr, search_en = goods_kw[0], goods_kw[0]
+                    product_kr, product_en = goods_kw[0], goods_kw[0]
+                elif isinstance(goods_kw, str) and goods_kw:
+                    product_kr, product_en = goods_kw, goods_kw
                 else:
-                    search_kr, search_en = str(goods_kw), str(goods_kw)
+                    product_kr, product_en = "", ""
+                
+                # 🆕 product_name은 goods_keywords 사용! (기사 제목 X)
+                # goods_keywords가 없으면 기사 제목 폴백
+                if product_en:
+                    final_product_name = product_en[:60]
+                elif product_kr:
+                    final_product_name = product_kr[:60]
+                else:
+                    final_product_name = first_article.get("title", "Daily Essential")[:60]
                 
                 shared_topic = {
                     "date": datetime.now().strftime("%Y-%m-%d"),
                     "blog_topic": topic,
-                    "product_name": first_article.get("title", "Daily Essential")[:60],
-                    "search": search_en,  # 영어 검색어만!
+                    # 🆕 제품명 = goods_keywords!
+                    "product_name": final_product_name,
+                    "search": product_en if product_en else final_product_name,
+                    # 기사 정보는 별도로
+                    "article_title": first_article.get("title", "")[:100],
                     "source_url": first_article.get("url", ""),
                     "source_domain": first_article.get("domain", ""),
-                    # 🆕 상세 정보 추가!
                     "description": first_article.get("description", "")[:500] if first_article.get("description") else "",
                     "text_preview": first_article.get("text", "")[:1000] if first_article.get("text") else "",
                     "author": first_article.get("author", ""),
-                    "director": first_article.get("director", ""),  # 영화용
+                    "director": first_article.get("director", ""),
                     "genre": first_article.get("genre", ""),
                     "year": first_article.get("year", ""),
-                    "og_image": first_article.get("og_image", ""),
                 }
                 
                 with open("artifacts/shared_topic.json", "w", encoding="utf-8") as f:
                     json.dump(shared_topic, f, ensure_ascii=False, indent=2)
                 
-                logger.info(f"📦 Saved shared_topic: {shared_topic['product_name']}")
-                logger.info(f"📦 - search: {shared_topic['search']}")
-                logger.info(f"📦 - description: {shared_topic['description'][:50]}...")
+                logger.info(f"📦 Saved shared_topic:")
+                logger.info(f"   - product_name: {shared_topic['product_name']}")
+                logger.info(f"   - search: {shared_topic['search']}")
+                logger.info(f"   - article_title: {shared_topic['article_title'][:50]}...")
             except Exception as e:
                 logger.warning(f"Failed to save shared_topic: {e}")
             
