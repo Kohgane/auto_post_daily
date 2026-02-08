@@ -93,3 +93,54 @@ def _extract_all_links(article: dict) -> List[Dict]:
             unique.append(link)
     
     return unique
+
+def _build_links_section(sources: List[Dict]) -> str:
+    """링크 섹션 - 이미지 포함"""
+    if not sources:
+        return ""
+    
+    html = """
+<div class="links-section" style="margin-top: 40px; padding: 20px; border-top: 3px solid #007bff; background: #f8f9fa;">
+<h3>🔗 관련 링크 (Related Links)</h3>
+<div style="display: flex; flex-wrap: wrap; gap: 15px; margin-top: 15px;">
+"""
+    
+    for src in sources[:6]:  # 최대 6개
+        name = src.get("name", "Source")
+        url = src.get("url", "#")
+        link_type = src.get("type", "")
+        image = src.get("image", "")
+        
+        if not url or url == "#":
+            continue
+        
+        # 이미지가 있으면 카드 스타일
+        if image:
+            html += f"""
+<div style="width: 180px; border: 1px solid #ddd; border-radius: 8px; overflow: hidden; background: white;">
+    <a href="{url}" target="_blank" style="text-decoration: none; color: inherit;">
+        <img src="{image}" alt="{name}" style="width: 100%; height: 100px; object-fit: cover;">
+        <div style="padding: 10px;">
+            <strong style="font-size: 12px; color: #333;">{name}</strong>
+            <br><span style="font-size: 10px; color: #666;">{link_type}</span>
+        </div>
+    </a>
+</div>
+"""
+        else:
+            # 이미지 없으면 텍스트 링크
+            html += f"""
+<div style="padding: 10px; border: 1px solid #ddd; border-radius: 8px; background: white;">
+    <a href="{url}" target="_blank" style="text-decoration: none;">
+        <strong>{name}</strong>
+        <br><span style="font-size: 11px; color: #666;">{link_type}</span>
+    </a>
+</div>
+"""
+    
+    html += """
+</div>
+</div>
+"""
+    
+    return html
