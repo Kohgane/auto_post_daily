@@ -1358,6 +1358,8 @@ def fetch_rss_articles(feed_url: str, max_articles: int = 30) -> List[Dict]:
                 continue
             
             for entry in feed.entries[:max_articles]:
+                # 🔥 제목 정리 - 완전한 제목 유지
+                title = _clean_title(title)
                 try:
                     title = entry.get("title", "").strip()
                     if len(title) < MIN_TITLE_LENGTH:
@@ -1448,6 +1450,36 @@ def fetch_rss_articles(feed_url: str, max_articles: int = 30) -> List[Dict]:
     
     logger.info(f"Fetched {len(articles)} articles from {feed_url[:50]}...")
     return articles
+
+def _clean_title(title: str) -> str:
+    """제목 정리 - 잘린 부분 복구 또는 정리"""
+    if not title:
+        return ""
+    
+    # HTML 엔티티 디코딩
+    import html
+    title = html.unescape(title)
+    
+    # 불필요한 접미사 제거
+    suffixes_to_remove = [
+        " - The Guardian", " | The Verge", " - BBC News",
+        " - TechCrunch", " | Reuters", " - Bloomberg",
+    ]
+    for suffix in suffixes_to_remove:
+        if title.endswith(suffix):
+            title = title[:-len(suffix)]
+    
+    # 끝이 이상하게 잘렸으면 정리
+    if title.endswith(("...", "…")):
+        # 마지막 완전한 문장/절까지
+        for sep in [". ", "! ", "? ", ": ", ", "]:
+            if sep in title:
+                idx = title.rfind(sep)
+                if idx > len(title) // 2:  # 절반 이상이면 자르기
+                    title = title[:idx+1].strip()
+                    break
+    
+    return title.strip()
 
 
 def fetch_additional_articles(topic: str, existing_titles: set, limit: int = 10) -> List[Dict]:
