@@ -154,8 +154,6 @@ def expand_article_content(article: dict, topic: str) -> dict:
     # 메인 주제 추출
     main_subject = _extract_main_subject(title)
     main_keywords = _extract_main_keywords(title, text)
-    # 🔥 실제 콘텐츠 기반 goods_keywords 생성
-    article["goods_keywords"] = _extract_product_keywords(title, text, topic)
     
     expanded_parts = []
     
@@ -338,6 +336,9 @@ def expand_article_content(article: dict, topic: str) -> dict:
     article["text"] = final_text
     article["sources"] = sources
     article["_expanded"] = True
+
+    # 🔥 실제 콘텐츠 기반 goods_keywords 생성
+    article["goods_keywords"] = _extract_product_keywords(title, text, topic)
     
     logger.info(f"Expanded ('{main_subject}'): {len(article['text'])} chars, {len(sources)} sources")
     return article
