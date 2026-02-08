@@ -86,51 +86,35 @@ def add_to_history(product_name: str, category: str) -> None:
 # ============================================================
 
 def generate_story_with_gpt(product_name: str, category: str, description: str = "") -> Optional[dict]:
-    """GPT-4o-mini로 동적 시네마틱 스토리 생성"""
+    """GPT-4o-mini로 동적 시네마틱 스토리 생성 - 제품 중심!"""
     
     api_key = os.getenv("OPENAI_API_KEY")
     if not api_key:
         log("[GPT] No API key")
         return None
     
-    # 카테고리별 스타일 힌트
-    style_hints = {
-        "it-tech": "Blade Runner, Tron, Matrix, cyberpunk neon, futuristic",
-        "tech": "Her, Ex Machina, clean futurism, smart home",
-        "economy": "The Big Short, Wall Street, Margin Call, trading floor",
-        "finance": "Billions, Succession, sophisticated wealth",
-        "blockchain": "Mr. Robot, hacker aesthetic, crypto noir",
-        "crypto": "cyberpunk, mining rigs, DeFi dashboard",
-        "book": "Dead Poets Society, Cinema Paradiso, cozy library",
-        "movie": "Cinema Paradiso, film noir, home theater magic",
-        "music": "Whiplash, La La Land, vinyl aesthetic, audiophile",
-        "coffee": "artisan cafe, slow living, barista ritual",
-        "k-beauty": "K-drama aesthetic, glass skin, soft glow",
-        "fashion": "Devil Wears Prada, runway confidence, street style",
-        "travel": "Walter Mitty, Into the Wild, wanderlust epic",
-        "fitness": "Rocky, Creed, training montage, victory",
-        "health": "wellness journey, morning ritual, self-care",
-    }
-    
-    style_hint = style_hints.get(category.lower(), "cinematic, modern, visually striking")
-    
-    prompt = f"""You are a cinematic video director creating a 15-second YouTube Shorts video.
+    prompt = f"""You are creating a 15-second YouTube Shorts PRODUCT video for affiliate marketing.
 
-Product/Topic: {product_name}
 Category: {category}
-Context: {description[:300] if description else 'N/A'}
-Style Reference: {style_hint}
+Topic/Context: {product_name}
+Additional Info: {description[:200] if description else 'N/A'}
 
-Create a visually stunning 3-act story for this SHORT video. Requirements:
-- Use SPECIFIC film terminology (WIDE SHOT, CLOSE-UP, TRACKING, DOLLY, SLOW-MO, POV, etc.)
-- Reference the style aesthetics above
-- Make it MODERN, CINEMATIC, visually STRIKING
-- Each act: ONE continuous shot description, 30-50 words
-- Include camera movement and lighting details
-- Style: Reference specific films/directors
+YOUR TASK:
+1. Think of a SPECIFIC, PURCHASABLE product that fits this category
+   - NOT abstract concepts like "Style Essentials" or "Tech Experience"
+   - REAL products like "Wireless Noise-Cancelling Headphones" or "Leather Tote Bag"
+   
+2. Create a 3-act mini-story:
+   - Act 1: Person has a PROBLEM that this product solves
+   - Act 2: Person USES the product (show product details)
+   - Act 3: Problem SOLVED, satisfaction visible
 
-Respond ONLY with this JSON (no markdown, no code blocks):
-{{"act1": "SHOT TYPE: description...", "act2": "SHOT TYPE: description...", "act3": "SHOT TYPE: description...", "style": "Director/Film reference, visual style", "search": "3-4 product search keywords"}}"""
+3. Use cinematic film terminology (CLOSE-UP, TRACKING, MACRO, POV, etc.)
+
+4. The PRODUCT must be clearly VISIBLE in every act
+
+RESPOND ONLY WITH JSON (no markdown, no explanation):
+{{"product_name": "Exact Purchasable Product Name", "act1": "SHOT TYPE: Problem scene, reaching for [product]...", "act2": "SHOT TYPE: Using [product], showing features...", "act3": "SHOT TYPE: Life improved with [product]...", "style": "Film/director reference", "search": "exact product search terms for Amazon/shopping"}}"""
 
     try:
         r = requests.post(
@@ -142,7 +126,7 @@ Respond ONLY with this JSON (no markdown, no code blocks):
             json={
                 "model": "gpt-4o-mini",
                 "messages": [{"role": "user", "content": prompt}],
-                "temperature": 0.9,
+                "temperature": 0.85,
                 "max_tokens": 500
             },
             timeout=30
@@ -151,7 +135,7 @@ Respond ONLY with this JSON (no markdown, no code blocks):
         if r.status_code == 200:
             content = r.json()["choices"][0]["message"]["content"].strip()
             
-            # JSON 파싱 (```json 제거)
+            # JSON 파싱
             if "```" in content:
                 parts = content.split("```")
                 for part in parts:
@@ -162,25 +146,22 @@ Respond ONLY with this JSON (no markdown, no code blocks):
                     content = content[4:]
                 content = content.strip()
             
-            # JSON 추출
             start = content.find("{")
             end = content.rfind("}") + 1
             if start != -1 and end > start:
                 content = content[start:end]
             
             story = json.loads(content)
-            story["product_name"] = product_name[:50]
             story["source"] = "gpt_generated"
             
-            log(f"[GPT] ✅ Generated for: {product_name[:30]}")
-            log(f"[GPT] Style: {story.get('style', '')[:60]}")
+            log(f"[GPT] ✅ Product: {story.get('product_name', 'Unknown')}")
+            log(f"[GPT] Search: {story.get('search', '')[:50]}")
             return story
         else:
             log(f"[GPT] API error: {r.status_code}")
             
     except json.JSONDecodeError as e:
         log(f"[GPT] JSON parse error: {e}")
-        log(f"[GPT] Raw content: {content[:200] if 'content' in dir() else 'N/A'}")
     except Exception as e:
         log(f"[GPT] Failed: {e}")
     
