@@ -1524,616 +1524,127 @@ def load_blog_shared_topic() -> Optional[dict]:
         return None
 
 
+def generate_story_with_gpt(product_name: str, category: str, description: str = "") -> dict:
+    """GPT-4o-mini로 동적 시네마틱 스토리 생성"""
+    
+    api_key = os.getenv("OPENAI_API_KEY")
+    if not api_key:
+        log("[GPT] No API key")
+        return None
+    
+    prompt = f"""You are a cinematic video director creating a 15-second YouTube Shorts video.
+
+Product/Topic: {product_name}
+Category: {category}
+Context: {description[:200] if description else 'N/A'}
+
+Create a visually stunning 3-act story. Requirements:
+- Use film terminology (WIDE, CLOSE-UP, TRACKING, SLOW-MO, etc.)
+- Reference movie aesthetics (Blade Runner, Tron, Matrix for tech / Cinema Paradiso for movies / etc.)
+- Make it modern, cinematic, visually striking
+- Each act: ONE continuous shot, max 50 words
+- Style: Reference specific films/directors
+
+Respond ONLY with this JSON (no markdown):
+{{"act1": "...", "act2": "...", "act3": "...", "style": "...", "search": "product keywords"}}"""
+
+    try:
+        r = requests.post(
+            "https://api.openai.com/v1/chat/completions",
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json"
+            },
+            json={
+                "model": "gpt-4o-mini",
+                "messages": [{"role": "user", "content": prompt}],
+                "temperature": 0.9,
+                "max_tokens": 400
+            },
+            timeout=30
+        )
+        
+        if r.status_code == 200:
+            content = r.json()["choices"][0]["message"]["content"].strip()
+            
+            # JSON 파싱 (```json 제거)
+            if "```" in content:
+                content = content.split("```")[1]
+                if content.startswith("json"):
+                    content = content[4:]
+                content = content.strip()
+            
+            story = json.loads(content)
+            story["product_name"] = product_name[:50]
+            story["source"] = "gpt_generated"
+            
+            log(f"[GPT] ✅ Generated: {product_name[:30]}")
+            log(f"[GPT] Style: {story.get('style', '')[:50]}")
+            return story
+        else:
+            log(f"[GPT] API error: {r.status_code}")
+            
+    except json.JSONDecodeError as e:
+        log(f"[GPT] JSON parse error: {e}")
+    except Exception as e:
+        log(f"[GPT] Failed: {e}")
+    
+    return None
+
+
 def generate_story_from_blog(shared_data: dict, category: str) -> dict:
-    """블로그 크롤링 결과로 영상 스토리 생성 - 카테고리별 상세 처리!"""
+    """블로그 크롤링 결과로 영상 스토리 생성"""
     
     product_name = shared_data.get("product_name", "")
     description = shared_data.get("description", "")
     text_preview = shared_data.get("text_preview", "")
     search = shared_data.get("search", "")
     
-    # product_name 튜플 문자열 파싱
+    # 튜플 문자열 파싱
     if isinstance(product_name, str) and (product_name.startswith("(") or product_name.startswith("[")):
         import ast
         try:
             parsed = ast.literal_eval(product_name)
-            if isinstance(parsed, (list, tuple)) and len(parsed) >= 2:
-                product_name = str(parsed[1])
-            elif isinstance(parsed, (list, tuple)) and len(parsed) == 1:
-                product_name = str(parsed[0])
-        except:
-            pass
-    
-    # search 처리
-    if isinstance(search, str) and (search.startswith("(") or search.startswith("[")):
-        import ast
-        try:
-            parsed = ast.literal_eval(search)
-            if isinstance(parsed, (list, tuple)) and len(parsed) >= 2:
-                search = str(parsed[1])
-            elif isinstance(parsed, (list, tuple)) and len(parsed) == 1:
-                search = str(parsed[0])
+            if isinstance(parsed, (list, tuple)):
+                product_name = str(parsed[1]) if len(parsed) >= 2 else str(parsed[0])
         except:
             pass
     
     if isinstance(search, (list, tuple)):
         search = search[1] if len(search) > 1 else (search[0] if search else "")
+    elif isinstance(search, str) and (search.startswith("(") or search.startswith("[")):
+        import ast
+        try:
+            parsed = ast.literal_eval(search)
+            if isinstance(parsed, (list, tuple)):
+                search = str(parsed[1]) if len(parsed) >= 2 else str(parsed[0])
+        except:
+            pass
     
     if not search:
         search = product_name
     
-    name_lower = product_name.lower()
-    cat_lower = category.lower().replace("_", "-").replace(" ", "-")
-    content = (description or text_preview or "").lower()
+    # 🆕 1순위: GPT 동적 생성!
+    gpt_story = generate_story_with_gpt(
+        product_name=product_name,
+        category=category,
+        description=description or text_preview
+    )
     
-    # ============================================================
-    # IT-TECH 카테고리: 전부 하이테크/사이버펑크 스타일!
-    # ============================================================
+    if gpt_story:
+        # search 보정
+        if not gpt_story.get("search") or gpt_story["search"] == "product keywords":
+            gpt_story["search"] = search if search else product_name
+        return gpt_story
     
-    if any(w in cat_lower for w in ["it-tech", "tech", "technology", "gadget"]):
-        
-        # 제품 타입 감지
-        if any(kw in name_lower for kw in ["keyboard", "키보드"]):
-            return {
-                "product_name": product_name[:50],
-                "search": search if search else "mechanical keyboard rgb",
-                "act1": "BLADE RUNNER AESTHETIC: Dark room, single RGB keyboard glowing in darkness, neon reflections on desk, fingers hovering like hacker about to breach mainframe",
-                "act2": "MATRIX TYPING: Rapid keystrokes, RGB waves rippling across keys, code reflecting in glasses, each keystroke with satisfying click, digital warrior at work",
-                "act3": "TRON COMMAND CENTER: Pull back revealing full battlestation glowing, multiple monitors, keyboard centerpiece, RGB pulsing like heartbeat, tech mastery",
-                "style": "Blade Runner 2049 meets Tron Legacy, neon noir, cyberpunk battlestation, Roger Deakins lighting",
-                "source": "blog_tech_keyboard",
-            }
-        
-        elif any(kw in name_lower for kw in ["mouse", "마우스"]):
-            return {
-                "product_name": product_name[:50],
-                "search": search if search else "gaming mouse wireless rgb",
-                "act1": "ESPORTS ARENA: Dark competitive arena aesthetic, gaming mouse on RGB pad, LEDs pulsing in rhythm, weapon of precision ready",
-                "act2": "JOHN WICK PRECISION: Micro-movements in slow motion, DPI switching visualized with HUD overlay, surgical accuracy, every millisecond counts",
-                "act3": "VICTORY MOMENT: Leaning back in RGB gaming throne, victory screen reflecting, mouse delivered the clutch, esports glory achieved",
-                "style": "Esports arena noir, competitive precision, RGB weapon aesthetic, slow-mo action",
-                "source": "blog_tech_mouse",
-            }
-        
-        elif any(kw in name_lower for kw in ["monitor", "모니터", "display", "screen"]):
-            return {
-                "product_name": product_name[:50],
-                "search": search if search else "ultrawide curved monitor 4k",
-                "act1": "2001 MONOLITH: Ultrawide curved screen in total darkness, blue light illuminating awestruck face, first power-on moment, alien technology",
-                "act2": "MINORITY REPORT: Hands gesturing near screen, multiple windows arranging perfectly, data visualization, productivity transcendence",
-                "act3": "COMMAND CENTER REVEAL: Dolly back showing full setup, ultrawide as centerpiece, ambient RGB perfect, mission control achieved",
-                "style": "Kubrick 2001 monolith, Minority Report UI, ultrawide cinematic ratio, workspace of the future",
-                "source": "blog_tech_monitor",
-            }
-        
-        elif any(kw in name_lower for kw in ["headphone", "earbuds", "이어폰", "헤드폰", "audio", "speaker", "sound"]):
-            return {
-                "product_name": product_name[:50],
-                "search": search if search else "noise cancelling headphones wireless",
-                "act1": "CHAOS TO SILENCE: Overwhelming city noise visualized as static, headphones descending onto head, ANC activating like force field",
-                "act2": "AUDIO DIMENSION: Sound waves visible in air, bass pulsing through environment, person floating in pure audio space, Her movie intimacy",
-                "act3": "PERSONAL CONCERT: Eyes closed, world completely dissolved, slight movement to unheard music, transcendent audio sanctuary",
-                "style": "Audio visualization, Blade Runner 2049 hologram aesthetic, noise cancellation as superpower, ASMR cinematic",
-                "source": "blog_tech_audio",
-            }
-        
-        elif any(kw in name_lower for kw in ["laptop", "macbook", "노트북", "computer", "pc"]):
-            return {
-                "product_name": product_name[:50],
-                "search": search if search else "laptop thin powerful",
-                "act1": "MONOLITH UNBOXING: Premium laptop emerging from darkness like 2001 monolith, aluminum catching light, technological artifact revealed",
-                "act2": "POWER UNLEASHED: Lid opening, screen illuminating face with possibilities, instant wake, raw computational power visible in speed",
-                "act3": "ANYWHERE COMMAND: Coffee shop transforms into command center, digital nomad empire, portability meets unlimited power, future of work",
-                "style": "Premium product reveal, Apple aesthetic meets cyberpunk, portable power, anywhere productivity",
-                "source": "blog_tech_laptop",
-            }
-        
-        elif any(kw in name_lower for kw in ["phone", "iphone", "galaxy", "smartphone", "mobile"]):
-            return {
-                "product_name": product_name[:50],
-                "search": search if search else "smartphone flagship camera",
-                "act1": "FLAGSHIP REVEAL: Phone emerging from minimal packaging, glass and metal catching light, camera array like spaceship sensors",
-                "act2": "COMPUTATIONAL MAGIC: Night mode activating, impossible low-light shot captured, AI processing visualized, pocket supercomputer",
-                "act3": "CONTENT EMPIRE: Shooting, editing, publishing all on phone, social media numbers rising, pocket production studio",
-                "style": "Flagship reveal, computational photography magic, pocket powerhouse, creator aesthetic",
-                "source": "blog_tech_phone",
-            }
-        
-        elif any(kw in name_lower for kw in ["camera", "카메라", "lens", "photo"]):
-            return {
-                "product_name": product_name[:50],
-                "search": search if search else "mirrorless camera professional",
-                "act1": "PHOTOGRAPHER'S RITUAL: Camera body in dramatic side light, lens mounting with satisfying click, tool of visual storytelling ready",
-                "act2": "DECISIVE MOMENT: POV through viewfinder, focus pulling in slow motion, perfect composition found, Henri Cartier-Bresson moment",
-                "act3": "MASTERPIECE REVIEW: Stunning image appearing on screen, photographer's satisfied nod, art created, visual poetry captured",
-                "style": "Photography art, decisive moment aesthetic, Roger Deakins cinematography, visual storytelling",
-                "source": "blog_tech_camera",
-            }
-        
-        elif any(kw in name_lower for kw in ["watch", "시계", "smartwatch", "wearable"]):
-            return {
-                "product_name": product_name[:50],
-                "search": search if search else "smartwatch fitness tracker",
-                "act1": "WRIST COMPUTER: Smartwatch glowing in darkness, health metrics pulsing like vital signs, wearable future activated",
-                "act2": "GLANCEABLE LIFE: Wrist turn, notifications flowing, fitness rings closing, entire digital life on wrist, phone obsolete",
-                "act3": "BIONIC HUMAN: Running with data overlay, heart rate visualized, performance optimized, human-tech fusion achieved",
-                "style": "Wearable tech, biometric visualization, Iron Man HUD aesthetic, quantified self",
-                "source": "blog_tech_watch",
-            }
-        
-        elif any(kw in name_lower for kw in ["gpu", "graphics", "rtx", "gaming", "rig"]):
-            return {
-                "product_name": product_name[:50],
-                "search": search if search else "graphics card gaming rtx",
-                "act1": "POWER CORE: GPU in dramatic lighting, fans starting to spin, RGB awakening, raw graphical power about to unleash",
-                "act2": "FRAMES UNLEASHED: Game loading in 4K, ray tracing visible, impossible graphics rendered in real-time, visual transcendence",
-                "act3": "BATTLESTATION COMPLETE: Full gaming rig glowing, GPU as heart of beast, ready for any challenge, ultimate gaming shrine",
-                "style": "PC master race aesthetic, RGB shrine, ray tracing beauty, gaming paradise",
-                "source": "blog_tech_gpu",
-            }
-        
-        elif any(kw in name_lower for kw in ["vr", "virtual", "headset", "meta", "quest"]):
-            return {
-                "product_name": product_name[:50],
-                "search": search if search else "vr headset virtual reality",
-                "act1": "READY PLAYER ONE: VR headset in hands, gateway to another dimension, real world about to dissolve",
-                "act2": "DIGITAL REALM: Headset on, hands reaching into virtual space, environment materializing, Matrix entry sequence",
-                "act3": "TRANSCENDENCE: Fully immersed, physical body forgotten, exploring impossible worlds, future is now",
-                "style": "Ready Player One, Matrix digital realm, VR transcendence, metaverse aesthetic",
-                "source": "blog_tech_vr",
-            }
-        
-        elif any(kw in name_lower for kw in ["drone", "dji", "aerial"]):
-            return {
-                "product_name": product_name[:50],
-                "search": search if search else "drone camera 4k",
-                "act1": "FLIGHT CHECK: Drone unfolding like mechanical bird, propellers testing, ready for sky conquest",
-                "act2": "AERIAL PERSPECTIVE: Drone rising, POV shifting to aerial, world shrinking below, god-view achieved",
-                "act3": "IMPOSSIBLE SHOT: Epic landscape captured, cinematic movement through air, perspectives never seen before",
-                "style": "Aerial cinematography, god-view aesthetic, impossible angles, drone photography",
-                "source": "blog_tech_drone",
-            }
-        
-        elif any(kw in name_lower for kw in ["robot", "ai", "smart home", "automation"]):
-            return {
-                "product_name": product_name[:50],
-                "search": search if search else "smart home automation",
-                "act1": "HER AWAKENING: Smart home activating, lights adjusting, AI assistant greeting, living with artificial intelligence",
-                "act2": "AUTOMATION SYMPHONY: Devices responding to voice, robot vacuum navigating, home running itself, Ex Machina domestic",
-                "act3": "FUTURE LIVING: Relaxing while technology handles everything, seamless integration, living in tomorrow today",
-                "style": "Her movie aesthetic, smart home symphony, AI domestic, seamless future",
-                "source": "blog_tech_smarthome",
-            }
-        
-        elif any(kw in name_lower for kw in ["charger", "cable", "usb", "dock", "hub"]):
-            return {
-                "product_name": product_name[:50],
-                "search": search if search else "usb c hub dock",
-                "act1": "CABLE CHAOS: Desk with tangled cables, nightmare of modern life, solution in hand",
-                "act2": "ONE CABLE DREAM: Single cable connecting, everything working instantly, cable management porn, satisfying click",
-                "act3": "CLEAN DESK ACHIEVED: Minimal setup, hidden cables, zen workspace, organization victory",
-                "style": "Cable management satisfaction, minimal desk, organization porn, clean tech aesthetic",
-                "source": "blog_tech_accessories",
-            }
-        
-        else:
-            # IT-Tech 기본 폴백 (하이테크 스타일!)
-            return {
-                "product_name": product_name[:50],
-                "search": search if search else "tech gadget innovation",
-                "act1": "TECH REVEAL: Product emerging from darkness, LED indicators awakening, innovation in physical form, future unboxing",
-                "act2": "FIRST CONTACT: Hands interacting with new technology, interface responding, possibilities expanding, tech adoption moment",
-                "act3": "LIFE UPGRADED: Technology integrated seamlessly, problems solved elegantly, living in the future, tech enhancement complete",
-                "style": "Premium tech reveal, innovation aesthetic, Blade Runner meets Apple, future now",
-                "source": "blog_tech_generic",
-            }
+    # 2순위: 시네마틱 폴백
+    log(f"[STORY] GPT failed, using fallback for: {category}")
+    fallback = get_category_cinematic_fallback(category)
+    fallback["product_name"] = product_name[:50] if product_name else fallback["product_name"]
+    fallback["search"] = search if search else fallback.get("search", "")
+    fallback["source"] = "cinematic_fallback"
     
-    # ============================================================
-    # 1. 카테고리별 스토리 생성 (우선!)
-    # ============================================================
-    
-    # ----- BOOK -----
-    if "book" in cat_lower or "reading" in cat_lower:
-        title_short = product_name[:35]
-        author_name = author[:20] if author else ""
-        
-        # 분위기 감지
-        if any(w in content for w in ["love", "romance", "heart", "relationship", "passion"]):
-            mood = "romance"
-        elif any(w in content for w in ["thriller", "murder", "crime", "mystery", "detective", "killer"]):
-            mood = "thriller"
-        elif any(w in content for w in ["fantasy", "magic", "dragon", "wizard", "kingdom"]):
-            mood = "fantasy"
-        elif any(w in content for w in ["sci-fi", "space", "future", "robot", "alien"]):
-            mood = "scifi"
-        elif any(w in content for w in ["self-help", "success", "habit", "productivity", "mindset"]):
-            mood = "selfhelp"
-        elif any(w in content for w in ["history", "war", "historical", "century", "empire"]):
-            mood = "history"
-        elif any(w in content for w in ["psychedelic", "drug", "consciousness", "mind", "trip"]):
-            mood = "psychedelic"
-        elif any(w in content for w in ["horror", "scary", "ghost", "demon", "fear"]):
-            mood = "horror"
-        elif any(w in content for w in ["comedy", "funny", "humor", "laugh"]):
-            mood = "comedy"
-        elif any(w in name_lower for w in ["ceo", "business", "startup", "company", "leader"]):
-            mood = "business"
-        else:
-            mood = "general"
-        
-        book_stories = {
-            "romance": {
-                "act1": f"SAME PERSON: cozy evening setup, picking up '{title_short}', anticipation visible",
-                "act2": f"SAME PERSON: deep in emotional scene, hand on heart, feeling the love story",
-                "act3": f"SAME PERSON: closing book with satisfied sigh, beautiful romance, dreamy smile",
-                "style": "warm lighting, romantic reading, emotional journey",
-                "search": f'"{product_name[:40]}" romance novel book',
-            },
-            "thriller": {
-                "act1": f"SAME PERSON: dark room, single lamp, opening '{title_short}', tension starting",
-                "act2": f"SAME PERSON: gripping book tightly, can't look away, heart racing visibly",
-                "act3": f"SAME PERSON: gasp at twist ending, mind blown expression, brilliant thriller",
-                "style": "noir lighting, suspenseful reading, edge of seat",
-                "search": f'"{product_name[:40]}" thriller mystery book',
-            },
-            "fantasy": {
-                "act1": f"SAME PERSON: escaping into '{title_short}', leaving mundane world behind",
-                "act2": f"SAME PERSON: lost in magical world, eyes wide with wonder, imagination alive",
-                "act3": f"SAME PERSON: reluctantly closing book, wishing to stay in that world longer",
-                "style": "dreamy atmosphere, fantasy escape, wonder",
-                "search": f'"{product_name[:40]}" fantasy novel book',
-            },
-            "scifi": {
-                "act1": f"SAME PERSON: futuristic curiosity, opening '{title_short}', ready for journey",
-                "act2": f"SAME PERSON: mind expanding with concepts, contemplating future possibilities",
-                "act3": f"SAME PERSON: looking up from book at sky, perspective forever changed",
-                "style": "contemplative, sci-fi wonder, mind expansion",
-                "search": f'"{product_name[:40]}" science fiction book',
-            },
-            "selfhelp": {
-                "act1": f"SAME PERSON: ready for change, opening '{title_short}' with notebook ready",
-                "act2": f"SAME PERSON: underlining key insights, nodding along, taking notes",
-                "act3": f"SAME PERSON: closing book with determination, ready to apply lessons",
-                "style": "motivational, growth mindset, actionable reading",
-                "search": f'"{product_name[:40]}" self help book',
-            },
-            "history": {
-                "act1": f"SAME PERSON: curious about the past, opening '{title_short}'",
-                "act2": f"SAME PERSON: absorbed in historical narrative, learning from history",
-                "act3": f"SAME PERSON: thoughtful expression, history teaches us, wisdom gained",
-                "style": "contemplative, historical journey, wisdom",
-                "search": f'"{product_name[:40]}" history book',
-            },
-            "psychedelic": {
-                "act1": f"SAME PERSON: open-minded expression, starting unconventional '{title_short}'",
-                "act2": f"SAME PERSON: absorbed in mind-expanding content, perspective shifting",
-                "act3": f"SAME PERSON: contemplative look, consciousness expanded, new understanding",
-                "style": "trippy vibes subtle, mind expansion, alternative thinking",
-                "search": f'"{product_name[:40]}" consciousness book',
-            },
-            "horror": {
-                "act1": f"SAME PERSON: dark room, late night, bravely opening '{title_short}'",
-                "act2": f"SAME PERSON: reading with blanket pulled up, scared but can't stop",
-                "act3": f"SAME PERSON: finishing chapter, checking over shoulder, deliciously scared",
-                "style": "horror atmosphere, scared reading, thrilling fear",
-                "search": f'"{product_name[:40]}" horror book',
-            },
-            "comedy": {
-                "act1": f"SAME PERSON: needing a laugh, picking up '{title_short}'",
-                "act2": f"SAME PERSON: trying not to laugh out loud, failing, genuine joy",
-                "act3": f"SAME PERSON: wiping tears of laughter, best comedy read, mood lifted",
-                "style": "bright mood, genuine laughter, joy",
-                "search": f'"{product_name[:40]}" comedy humor book',
-            },
-            "business": {
-                "act1": f"SAME PERSON: professional setting, opening '{title_short}' for insights",
-                "act2": f"SAME PERSON: highlighting key strategies, business mind at work",
-                "act3": f"SAME PERSON: closing book with new ideas, ready to implement",
-                "style": "professional reading, business insights, strategic thinking",
-                "search": f'"{product_name[:40]}" business book',
-            },
-            "general": {
-                "act1": f"SAME PERSON: quiet moment, settling in with '{title_short}'",
-                "act2": f"SAME PERSON: immersed in story, turning pages, engaged reader",
-                "act3": f"SAME PERSON: satisfied with read, good book experience, contemplative",
-                "style": "cozy reading, book lover moment, peaceful",
-                "search": f'"{product_name[:40]}" book',
-            },
-        }
-        
-        story = book_stories.get(mood, book_stories["general"])
-        return {
-            "product_name": product_name[:50],
-            "search": story["search"],
-            "act1": story["act1"],
-            "act2": story["act2"],
-            "act3": story["act3"],
-            "style": story["style"],
-            "source": f"blog_book_{mood}",
-        }
-    
-    # ----- MOVIE -----
-    elif "movie" in cat_lower or "film" in cat_lower:
-        title_short = product_name[:35]
-        director_name = director[:20] if director else ""
-        
-        # 장르 감지
-        if any(w in content for w in ["action", "explosion", "fight", "chase"]):
-            mood = "action"
-        elif any(w in content for w in ["comedy", "funny", "laugh", "humor"]):
-            mood = "comedy"
-        elif any(w in content for w in ["horror", "scary", "terror", "fear"]):
-            mood = "horror"
-        elif any(w in content for w in ["romance", "love", "relationship"]):
-            mood = "romance"
-        elif any(w in content for w in ["drama", "emotional", "powerful"]):
-            mood = "drama"
-        elif any(w in content for w in ["sci-fi", "space", "future", "alien"]):
-            mood = "scifi"
-        else:
-            mood = "general"
-        
-        movie_stories = {
-            "action": {
-                "act1": f"SAME PERSON: home theater ready, starting '{title_short}', popcorn ready",
-                "act2": f"SAME PERSON: on edge of seat, action scene reflecting in eyes, adrenaline",
-                "act3": f"SAME PERSON: pumping fist at climax, amazing action movie, satisfied",
-                "style": "action movie night, adrenaline viewing, excitement",
-            },
-            "comedy": {
-                "act1": f"SAME PERSON: cozy setup, starting '{title_short}', ready to laugh",
-                "act2": f"SAME PERSON: laughing uncontrollably, wiping tears, comedy gold",
-                "act3": f"SAME PERSON: still chuckling, best comedy, mood lifted",
-                "style": "comedy night, genuine laughter, joy",
-            },
-            "horror": {
-                "act1": f"SAME PERSON: dark room, starting '{title_short}', blanket ready",
-                "act2": f"SAME PERSON: peeking through fingers, scared but loving it",
-                "act3": f"SAME PERSON: credits rolling, heart still racing, great horror",
-                "style": "horror viewing, scared watching, thrilling",
-            },
-            "romance": {
-                "act1": f"SAME PERSON: wine poured, starting '{title_short}', romantic mood",
-                "act2": f"SAME PERSON: hand on heart, emotional scene, feeling the love",
-                "act3": f"SAME PERSON: happy tears, beautiful love story, satisfied",
-                "style": "romantic movie night, emotional viewing",
-            },
-            "drama": {
-                "act1": f"SAME PERSON: serious mood, starting '{title_short}', focused",
-                "act2": f"SAME PERSON: deeply moved by powerful scene, emotional impact",
-                "act3": f"SAME PERSON: contemplative as credits roll, powerful film",
-                "style": "drama viewing, emotional depth, powerful cinema",
-            },
-            "scifi": {
-                "act1": f"SAME PERSON: excited for '{title_short}', sci-fi fan ready",
-                "act2": f"SAME PERSON: amazed by visuals, immersed in future world",
-                "act3": f"SAME PERSON: mind blown, incredible sci-fi, wanting more",
-                "style": "sci-fi viewing, visual amazement, wonder",
-            },
-            "general": {
-                "act1": f"SAME PERSON: movie night setup, starting '{title_short}'",
-                "act2": f"SAME PERSON: absorbed in the film, good storytelling",
-                "act3": f"SAME PERSON: satisfied viewer, great movie experience",
-                "style": "movie night, cinematic experience",
-            },
-        }
-        
-        story = movie_stories.get(mood, movie_stories["general"])
-        return {
-            "product_name": product_name[:50],
-            "search": f'"{product_name[:40]}" movie streaming',
-            "act1": story["act1"],
-            "act2": story["act2"],
-            "act3": story["act3"],
-            "style": story["style"],
-            "source": f"blog_movie_{mood}",
-        }
-    
-    # ----- MUSIC -----
-    elif "music" in cat_lower or "song" in cat_lower:
-        title_short = product_name[:35]
-        
-        return {
-            "product_name": product_name[:50],
-            "search": f'"{product_name[:40]}" music album',
-            "act1": f"SAME PERSON: putting on headphones, starting '{title_short}', anticipation",
-            "act2": f"SAME PERSON: lost in the music, eyes closed, feeling every beat",
-            "act3": f"SAME PERSON: song ends, peaceful smile, music heals everything",
-            "style": "music listening, emotional escape, audio bliss",
-            "source": "blog_music",
-        }
-    
-    # ----- ECONOMY/FINANCE/BLOCKCHAIN -----
-    elif any(w in cat_lower for w in ["economy", "finance", "blockchain", "crypto"]):
-        title_short = product_name[:35]
-        
-        # 뉴스/분석 기사
-        return {
-            "product_name": product_name[:50],
-            "search": "financial news app subscription",
-            "act1": f"SAME PERSON: morning coffee, checking financial news about '{title_short[:25]}'",
-            "act2": f"SAME PERSON: analyzing the implications, thoughtful expression, taking notes",
-            "act3": f"SAME PERSON: informed decision made, staying ahead of market, confident",
-            "style": "financial awareness, informed investor, market analysis",
-            "source": "blog_finance",
-        }
-    
-    # ----- INTERNATIONAL/WORLD NEWS -----
-    elif any(w in cat_lower for w in ["international", "world", "global", "news"]):
-        title_short = product_name[:35]
-        
-        return {
-            "product_name": product_name[:50],
-            "search": "world news app subscription",
-            "act1": f"SAME PERSON: morning routine, catching up on '{title_short[:25]}'",
-            "act2": f"SAME PERSON: reading in-depth analysis, understanding global events",
-            "act3": f"SAME PERSON: informed citizen, knowledge is power, ready for the day",
-            "style": "informed citizen, global awareness, news consumption",
-            "source": "blog_world_news",
-        }
-    
-    # ----- TRAVEL -----
-    elif "travel" in cat_lower:
-        title_short = product_name[:35]
-        
-        return {
-            "product_name": product_name[:50],
-            "search": "travel gear luggage accessories",
-            "act1": f"SAME PERSON: wanderlust hitting, reading about '{title_short[:25]}'",
-            "act2": f"SAME PERSON: daydreaming about the destination, planning begins",
-            "act3": f"SAME PERSON: booking confirmed, adventure awaits, excited traveler",
-            "style": "wanderlust, travel dreams, adventure planning",
-            "source": "blog_travel",
-        }
-    
-    # ----- HEALTH/FITNESS -----
-    elif any(w in cat_lower for w in ["health", "fitness", "workout"]):
-        title_short = product_name[:35]
-        
-        return {
-            "product_name": product_name[:50],
-            "search": "fitness tracker health app",
-            "act1": f"SAME PERSON: health conscious, learning about '{title_short[:25]}'",
-            "act2": f"SAME PERSON: inspired to improve, taking action",
-            "act3": f"SAME PERSON: healthier lifestyle, progress visible, feeling good",
-            "style": "health journey, fitness motivation, wellness",
-            "source": "blog_health",
-        }
-    
-    # ----- BEAUTY/K-BEAUTY -----
-    elif any(w in cat_lower for w in ["beauty", "k-beauty", "skincare"]):
-        title_short = product_name[:35]
-        
-        return {
-            "product_name": product_name[:50],
-            "search": "korean skincare routine products",
-            "act1": f"SAME PERSON: skincare routine, discovering '{title_short[:25]}'",
-            "act2": f"SAME PERSON: applying product, self-care moment, ritual",
-            "act3": f"SAME PERSON: glowing skin result, beauty routine success",
-            "style": "skincare ritual, K-beauty glow, self-care",
-            "source": "blog_beauty",
-        }
-    
-    # ----- FASHION -----
-    elif "fashion" in cat_lower:
-        title_short = product_name[:35]
-        
-        return {
-            "product_name": product_name[:50],
-            "search": "fashion accessories style",
-            "act1": f"SAME PERSON: outfit planning, inspired by '{title_short[:25]}'",
-            "act2": f"SAME PERSON: trying on pieces, mirror check, style forming",
-            "act3": f"SAME PERSON: confident exit, outfit on point, style achieved",
-            "style": "fashion forward, style confidence, outfit goals",
-            "source": "blog_fashion",
-        }
-    
-    # ----- COFFEE/CAFE -----
-    elif any(w in cat_lower for w in ["coffee", "cafe", "k-cafe"]):
-        title_short = product_name[:35]
-        
-        return {
-            "product_name": product_name[:50],
-            "search": "coffee brewing equipment",
-            "act1": f"SAME PERSON: coffee ritual, inspired by '{title_short[:25]}'",
-            "act2": f"SAME PERSON: brewing process, aroma rising, anticipation",
-            "act3": f"SAME PERSON: first sip, perfect cup achieved, coffee bliss",
-            "style": "coffee ritual, brewing art, morning bliss",
-            "source": "blog_coffee",
-        }
-    
-    # ============================================================
-    # 2. 제품 타입 감지 (카테고리 매칭 안 되면)
-    # ============================================================
-    
-    if any(kw in name_lower for kw in ["keyboard", "키보드"]):
-        story_type = "keyboard"
-    elif any(kw in name_lower for kw in ["mouse", "마우스"]):
-        story_type = "mouse"
-    elif any(kw in name_lower for kw in ["monitor", "모니터", "display"]):
-        story_type = "monitor"
-    elif any(kw in name_lower for kw in ["headphone", "earbuds", "이어폰", "헤드폰", "speaker"]):
-        story_type = "audio"
-    elif any(kw in name_lower for kw in ["laptop", "macbook", "노트북"]):
-        story_type = "laptop"
-    elif any(kw in name_lower for kw in ["phone", "iphone", "galaxy", "폰"]):
-        story_type = "phone"
-    elif any(kw in name_lower for kw in ["camera", "카메라", "lens"]):
-        story_type = "camera"
-    elif any(kw in name_lower for kw in ["watch", "시계", "band"]):
-        story_type = "watch"
-    else:
-        story_type = "generic"
-    
-    templates = {
-        "keyboard": {
-            "act1": f"SAME PERSON: frustrated typing on old keyboard, considering {product_name[:30]}",
-            "act2": f"SAME PERSON: trying {product_name[:30]}, first keypress, satisfying click",
-            "act3": f"SAME PERSON: productivity flow with {product_name[:30]}, satisfied",
-            "style": "typing satisfaction, productivity upgrade",
-        },
-        "mouse": {
-            "act1": f"SAME PERSON: wrist pain from old mouse, looking at {product_name[:30]}",
-            "act2": f"SAME PERSON: {product_name[:30]} in hand, ergonomic fit, smooth glide",
-            "act3": f"SAME PERSON: working comfortably, precision clicks, no pain",
-            "style": "ergonomic comfort, precision control",
-        },
-        "monitor": {
-            "act1": f"SAME PERSON: cramped on small screen, needs more space",
-            "act2": f"SAME PERSON: {product_name[:30]} powering on, massive screen, amazed",
-            "act3": f"SAME PERSON: windows arranged perfectly, productivity paradise",
-            "style": "screen upgrade, workspace transformation",
-        },
-        "audio": {
-            "act1": f"SAME PERSON: noisy environment, can't focus, reaching for {product_name[:30]}",
-            "act2": f"SAME PERSON: putting on {product_name[:30]}, world goes quiet, relief",
-            "act3": f"SAME PERSON: lost in music, personal sanctuary achieved",
-            "style": "audio escape, noise cancellation",
-        },
-        "laptop": {
-            "act1": f"SAME PERSON: slow old laptop, frustration mounting",
-            "act2": f"SAME PERSON: opening {product_name[:30]}, speed impressive",
-            "act3": f"SAME PERSON: working smoothly, portability and power",
-            "style": "performance upgrade, mobility",
-        },
-        "phone": {
-            "act1": f"SAME PERSON: old phone lagging, battery dying",
-            "act2": f"SAME PERSON: unboxing {product_name[:30]}, premium feel",
-            "act3": f"SAME PERSON: capturing perfect photo, sharing moment",
-            "style": "mobile upgrade, camera quality",
-        },
-        "camera": {
-            "act1": f"SAME PERSON: blurry phone photos, needs real camera",
-            "act2": f"SAME PERSON: {product_name[:30]} in hands, first shot, quality visible",
-            "act3": f"SAME PERSON: reviewing stunning photos, camera worth it",
-            "style": "photography upgrade, visual quality",
-        },
-        "watch": {
-            "act1": f"SAME PERSON: checking phone constantly for time/notifications",
-            "act2": f"SAME PERSON: {product_name[:30]} on wrist, glancing at watch instead",
-            "act3": f"SAME PERSON: phone stays in pocket, wrist check, efficient",
-            "style": "wearable convenience, smart lifestyle",
-        },
-        "generic": {
-            "act1": f"SAME PERSON: curious about '{product_name[:30]}', exploring",
-            "act2": f"SAME PERSON: experiencing '{product_name[:30]}', impressed",
-            "act3": f"SAME PERSON: life enhanced by '{product_name[:30]}', satisfied",
-            "style": "discovery journey, life improvement",
-        },
-    }
-    
-    template = templates.get(story_type, templates["generic"])
-    
-    return {
-        "product_name": product_name[:50],
-        "search": search if search else product_name,
-        "act1": template["act1"],
-        "act2": template["act2"],
-        "act3": template["act3"],
-        "style": template["style"],
-        "source": f"blog_product_{story_type}",
-    }
-
+    return fallback
 
 def get_category_cinematic_fallback(category: str) -> dict:
     """카테고리별 시네마틱 폴백 - 영화 스타일!"""
