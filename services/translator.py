@@ -15,6 +15,20 @@ logger = logging.getLogger(__name__)
 _used_engines = []
 
 
+def translate_title(title: str, translators: list) -> str:
+    """제목 번역 - 잘린 제목 방지"""
+    
+    # 🔥 번역 전에 완전한 문장인지 확인
+    # 끝이 이상하게 잘렸으면 정리
+    if title.endswith(("...", "…", "-", "—", ":")):
+        # 마지막 완전한 단어까지만 사용
+        title = title.rstrip(".-:—…").strip()
+    
+    # 번역 실행
+    translated = translate_text(title, translators)
+    
+    return translated
+
 def get_used_engines() -> list:
     """사용된 번역 엔진 목록 반환"""
     return list(set(_used_engines))
