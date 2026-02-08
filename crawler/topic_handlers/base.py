@@ -131,7 +131,7 @@ def fetch_full_article_content(url: str, max_chars: int = 5000) -> str:
 
 
 def expand_article_content(article: dict, topic: str) -> dict:
-    """기사 내용 확장 - 하나의 주제를 깊이 파고들기"""
+    """기사 내용 확장 - 3배 분량으로"""
     text = article.get("text", "") or article.get("description", "")
     title = article.get("title", "")
     url = article.get("url", "")
@@ -140,124 +140,146 @@ def expand_article_content(article: dict, topic: str) -> dict:
     if article.get("_expanded"):
         return article
     
-    # 원문 크롤링으로 더 많은 내용 확보
-    if len(text) < 2000 and url:
-        full_content = fetch_full_article_content(url, max_chars=10000)
+    # 🔥 원문 크롤링 확대 (15000자까지)
+    if len(text) < 3000 and url:
+        full_content = fetch_full_article_content(url, max_chars=15000)
         if len(full_content) > len(text):
             text = full_content
     
-    # 출처 수집 (나중에 맨 밑에 추가)
     sources = []
     if domain and url:
-        sources.append({"name": domain, "url": url, "type": "Primary"})
+        sources.append({"name": domain, "url": url, "type": "Primary", "image": article.get("og_image", "")})
     
     expanded_parts = []
     
     # ===== 제목 =====
     expanded_parts.append(f"# {title}\n\n")
     
-    # ===== 핵심 요약 (서론) =====
+    # ===== 1. 핵심 요약 (Overview) =====
     sentences = [s.strip() for s in text.replace("\n", " ").split(". ") if len(s.strip()) > 20]
     
-    expanded_parts.append("## 📌 Overview\n\n")
+    expanded_parts.append("## 📌 핵심 요약 (Overview)\n\n")
     if sentences:
-        intro = ". ".join(sentences[:3]) + "."
+        # 첫 5문장으로 요약 (기존 3 → 5)
+        intro = ". ".join(sentences[:5]) + "."
         expanded_parts.append(f"{intro}\n\n")
+        
+        # 핵심 포인트 강조
+        expanded_parts.append("**Key Points:**\n\n")
+        for sent in sentences[:5]:
+            if len(sent) > 25:
+                expanded_parts.append(f"- {sent}.\n")
+        expanded_parts.append("\n")
     
-    # ===== 상세 분석 (본론) - 깊이 있게 =====
-    expanded_parts.append("---\n\n## 📰 In-Depth Analysis\n\n")
+    # ===== 2. 상세 분석 (In-Depth Analysis) =====
+    expanded_parts.append("---\n\n## 📰 상세 분석 (In-Depth Analysis)\n\n")
     
-    if len(sentences) > 3:
-        for i, sent in enumerate(sentences[3:15]):
-            if len(sent) > 30:
-                # 중요한 문장은 강조
-                if any(kw in sent.lower() for kw in ['percent', '%', 'million', 'billion', 'increase', 'decrease', 'rise', 'fall']):
+    if len(sentences) > 5:
+        # 나머지 문장들 모두 사용 (기존 15 → 30)
+        for i, sent in enumerate(sentences[5:35]):
+            if len(sent) > 25:
+                # 중요 키워드 강조
+                if any(kw in sent.lower() for kw in ['percent', '%', 'million', 'billion', '$', 'increase', 'decrease', 'growth', 'decline']):
                     expanded_parts.append(f"**{sent}.**\n\n")
                 else:
                     expanded_parts.append(f"{sent}.\n\n")
     
-    # ===== 배경 정보 =====
+    # ===== 3. 배경 정보 (Background) =====
     try:
         proper_nouns = _extract_proper_nouns(title)
-        for noun in proper_nouns[:1]:
+        for noun in proper_nouns[:2]:  # 기존 1 → 2
             wiki = fetch_wikipedia_summary(noun)
             if wiki and len(wiki) > 150:
-                expanded_parts.append(f"### 📚 Background: {noun}\n\n")
+                expanded_parts.append(f"---\n\n## 📚 배경: {noun}\n\n")
                 expanded_parts.append(f"{wiki}\n\n")
-                sources.append({"name": "Wikipedia", "url": f"https://en.wikipedia.org/wiki/{noun}", "type": "Background"})
-                break
+                sources.append({
+                    "name": f"Wikipedia - {noun}",
+                    "url": f"https://en.wikipedia.org/wiki/{noun.replace(' ', '_')}",
+                    "type": "Background",
+                    "image": ""
+                })
     except:
         pass
     
-    # ===== 🔥 반응과 여론 (Reddit/커뮤니티) =====
+    # ===== 4. 반응과 여론 (Public Reaction) =====
     try:
-        reddit_contents = fetch_reddit_content(title, limit=5)
+        reddit_contents = fetch_reddit_content(title, limit=7)  # 기존 5 → 7
         if reddit_contents:
-            expanded_parts.append("---\n\n## 💬 Public Reaction\n\n")
-            expanded_parts.append("What people are saying about this:\n\n")
+            expanded_parts.append("---\n\n## 💬 반응과 여론 (Public Reaction)\n\n")
+            expanded_parts.append("사람들의 의견:\n\n")
             
             for i, content in enumerate(reddit_contents):
-                # 개인정보 블러 처리
-                clean_content = _blur_personal_info(content[:600])
-                expanded_parts.append(f"**Voice {i+1}:**\n> _{clean_content}_\n\n")
+                clean = _blur_personal_info(content[:700])  # 기존 500 → 700
+                expanded_parts.append(f"**의견 {i+1}:**\n> _{clean}_\n\n")
             
-            sources.append({"name": "Reddit Community", "url": "https://reddit.com", "type": "Reactions"})
-            logger.info(f"Reddit: Got {len(reddit_contents)} reactions")
-    except Exception as e:
-        logger.debug(f"Reddit failed: {e}")
+            sources.append({"name": "Reddit Community", "url": "https://reddit.com", "type": "Reactions", "image": ""})
+    except:
+        pass
     
-    # ===== 관련 기사 (같은 주제 깊이 파기) =====
+    # ===== 5. 관련 기사 (Related Coverage) - 확대 =====
     try:
-        main_keywords = extract_keywords_from_text(title + " " + text, top_n=10)
-        title_nouns = [w.lower() for w in title.split() if len(w) > 3]
-        
         existing_titles = {title.lower()}
-        additional = fetch_additional_articles(topic, existing_titles, limit=8)
+        additional = fetch_additional_articles(topic, existing_titles, limit=12)  # 기존 8 → 12
         
         related = []
         for art in additional:
             if is_article_used(art):
                 continue
-            
             if not is_relevant_to_main_article(title, art):
                 continue
-            
             related.append(art)
             mark_article_used(art)
-            
-            if len(related) >= 3:
+            if len(related) >= 5:  # 기존 3 → 5
                 break
         
         if related:
-            expanded_parts.append("---\n\n### 🔍 Related Developments\n\n")
+            expanded_parts.append("---\n\n## 🔍 관련 보도 (Related Coverage)\n\n")
             
             for art in related:
                 art_title = art.get("title", "")
                 art_text = art.get("text", "") or art.get("description", "")
                 art_url = art.get("url", "")
                 art_domain = art.get("domain", "")
+                art_image = art.get("og_image", "")
                 
-                if len(art_text) < 500 and art_url:
-                    full = fetch_full_article_content(art_url, max_chars=2000)
+                # 원문 크롤링 확대
+                if len(art_text) < 800 and art_url:
+                    full = fetch_full_article_content(art_url, max_chars=3000)
                     if len(full) > len(art_text):
                         art_text = full
                 
-                expanded_parts.append(f"**{art_title}**\n\n")
-                expanded_parts.append(f"{art_text[:1200]}\n\n")
+                expanded_parts.append(f"### {art_title}\n\n")
+                expanded_parts.append(f"{art_text[:1500]}\n\n")  # 기존 1200 → 1500
                 
                 if art_domain and art_url:
-                    sources.append({"name": art_domain, "url": art_url, "type": "Related"})
-                    
+                    sources.append({
+                        "name": art_domain,
+                        "url": art_url,
+                        "type": "Related",
+                        "image": art_image
+                    })
     except Exception as e:
         logger.debug(f"Related failed: {e}")
     
-    # ===== 시사점 (결론) =====
-    expanded_parts.append("---\n\n## 💡 Implications\n\n")
+    # ===== 6. 전문가 분석 (Expert Analysis) - 새로 추가 =====
+    expanded_parts.append("---\n\n## 🎓 분석 및 전망 (Analysis & Outlook)\n\n")
+    analysis = _generate_expert_analysis(title, text, topic)
+    expanded_parts.append(f"{analysis}\n\n")
+    
+    # ===== 7. 시사점 (Implications) =====
+    expanded_parts.append("---\n\n## 💡 시사점 (Implications)\n\n")
     implications = _generate_implications_from_content(title, text, topic)
     expanded_parts.append(f"{implications}\n\n")
     
-    # 출처는 article["sources"]에 저장만 (HTML 렌더링에서 맨 밑에 추가)
+    # ===== 8. 핵심 수치/데이터 (Key Data) - 새로 추가 =====
+    key_data = _extract_key_data(text)
+    if key_data:
+        expanded_parts.append("---\n\n## 📊 핵심 수치 (Key Data)\n\n")
+        for data in key_data:
+            expanded_parts.append(f"- **{data}**\n")
+        expanded_parts.append("\n")
     
+    # 최종 정리
     final_text = "".join(expanded_parts)
     final_text = _remove_duplicate_sentences(final_text)
     
@@ -267,6 +289,53 @@ def expand_article_content(article: dict, topic: str) -> dict:
     
     logger.info(f"Expanded: {len(article['text'])} chars, {len(sources)} sources")
     return article
+
+
+def _generate_expert_analysis(title: str, text: str, topic: str) -> str:
+    """전문가 분석 생성"""
+    content = (title + " " + text).lower()
+    analysis = []
+    
+    # 토픽별 분석
+    if topic in ["economy", "blockchain", "business"]:
+        if "growth" in content or "increase" in content:
+            analysis.append("시장 전문가들은 이러한 성장세가 당분간 지속될 것으로 전망하고 있습니다.")
+        if "decline" in content or "fall" in content:
+            analysis.append("일부 분석가들은 이번 하락이 일시적 조정일 수 있다고 보고 있습니다.")
+        if "policy" in content or "regulation" in content:
+            analysis.append("정책 변화가 시장에 미치는 영향을 주시할 필요가 있습니다.")
+    
+    if topic in ["it-tech", "science"]:
+        if "ai" in content or "artificial" in content:
+            analysis.append("AI 기술의 발전이 산업 전반에 미치는 영향이 확대되고 있습니다.")
+        if "launch" in content or "release" in content:
+            analysis.append("신제품 출시가 시장 경쟁 구도에 변화를 가져올 것으로 예상됩니다.")
+    
+    if not analysis:
+        analysis.append("이 분야 전문가들은 향후 전개 상황을 주의 깊게 지켜볼 필요가 있다고 조언합니다.")
+        analysis.append("관련 동향이 업계에 미치는 영향에 대한 추가 분석이 필요합니다.")
+    
+    return " ".join(analysis)
+
+
+def _extract_key_data(text: str) -> List[str]:
+    """텍스트에서 핵심 수치/데이터 추출"""
+    import re
+    key_data = []
+    
+    # 퍼센트
+    percents = re.findall(r'(\d+(?:\.\d+)?%[^.]*)', text)
+    key_data.extend(percents[:3])
+    
+    # 금액
+    amounts = re.findall(r'(\$[\d,]+(?:\.\d+)?(?:\s*(?:million|billion|trillion))?[^.]*)', text, re.IGNORECASE)
+    key_data.extend(amounts[:3])
+    
+    # 숫자 + 단위
+    numbers = re.findall(r'(\d+(?:,\d+)*\s+(?:employees|workers|users|customers|units|people)[^.]*)', text, re.IGNORECASE)
+    key_data.extend(numbers[:2])
+    
+    return key_data[:6]
 
 
 def _highlight_important_terms(text: str, title: str) -> str:
