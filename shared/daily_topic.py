@@ -1528,18 +1528,39 @@ def generate_story_from_blog(shared_data: dict, category: str) -> dict:
     """블로그 크롤링 결과로 영상 스토리 생성"""
     
     product_name = shared_data.get("product_name", "")
-    article_title = shared_data.get("article_title", "")  # 🆕 기사 제목 별도
-    description = shared_data.get("description", "")
-    text_preview = shared_data.get("text_preview", "")
     search = shared_data.get("search", "")
     
-    # search가 리스트면 문자열로
+    # 🆕 product_name이 튜플 문자열이면 파싱
+    if isinstance(product_name, str) and (product_name.startswith("(") or product_name.startswith("[")):
+        import ast
+        try:
+            parsed = ast.literal_eval(product_name)
+            if isinstance(parsed, (list, tuple)) and len(parsed) >= 2:
+                product_name = str(parsed[1])  # 영어
+            elif isinstance(parsed, (list, tuple)) and len(parsed) == 1:
+                product_name = str(parsed[0])
+        except:
+            pass
+    
+    # search도 마찬가지
+    if isinstance(search, str) and (search.startswith("(") or search.startswith("[")):
+        import ast
+        try:
+            parsed = ast.literal_eval(search)
+            if isinstance(parsed, (list, tuple)) and len(parsed) >= 2:
+                search = str(parsed[1])
+            elif isinstance(parsed, (list, tuple)) and len(parsed) == 1:
+                search = str(parsed[0])
+        except:
+            pass
+    
+    # search가 리스트/튜플이면 문자열로
     if isinstance(search, (list, tuple)):
         search = search[1] if len(search) > 1 else (search[0] if search else "")
     
-    if not search:
+    if not search or search in ["", "tech news gadget review"]:
         search = product_name
-    
+        
     # 🆕 ��품명으로 스토리 타입 결정 (기사 제목 X!)
     name_lower = product_name.lower()
     cat_lower = category.lower().replace("_", "-").replace(" ", "-")
