@@ -601,6 +601,55 @@ def save_shared_topic(topic: str, articles: list, products: list):
     logger.info(f"[SHARED] Saved: {shared_data['product_name']}")
 
 
+def format_title(title: str, max_length: int = 200) -> str:
+    """제목 포맷팅 - 자연스럽게 자르기"""
+    if not title:
+        return "Untitled"
+    
+    # 이미 짧으면 그대로
+    if len(title) <= max_length:
+        return title
+    
+    # 🔥 자연스러운 위치에서 자르기
+    # 우선순위: 콜론(:) > 대시(-) > 쉼표(,) > 공백
+    cut_points = []
+    
+    for i, char in enumerate(title[:max_length]):
+        if char in [':', '—', '–']:
+            cut_points.append((i, 1))  # 우선순위 높음
+        elif char == '-':
+            cut_points.append((i, 2))
+        elif char == ',':
+            cut_points.append((i, 3))
+        elif char == ' ' and i > 50:  # 최소 50자 이후의 공백
+            cut_points.append((i, 4))
+    
+    if cut_points:
+        # 우선순위 높은 것 중 가장 뒤에 있는 것 선택
+        cut_points.sort(key=lambda x: (x[1], -x[0]))
+        best_cut = cut_points[0][0]
+        return title[:best_cut].strip()
+    
+    # 자를 곳이 없으면 단어 단위로
+    words = title[:max_length].split()
+    return " ".join(words[:-1]) if len(words) > 1 else title[:max_length]
+
+
+def format_bilingual_title(en_title: str, kr_title: str, max_total: int = 150) -> str:
+    """영문/한글 병기 제목 - 균형있게"""
+    
+    # 각각 최대 길이 계산
+    max_each = (max_total - 3) // 2  # " / " 공간 확보
+    
+    # 영문 제목 처리
+    en_clean = format_title(en_title, max_each)
+    
+    # 한글 제목 처리
+    kr_clean = format_title(kr_title, max_each)
+    
+    return f"{en_clean} / {kr_clean}"
+
+
 def main():
     start_time = time.time()
     load_dotenv()
