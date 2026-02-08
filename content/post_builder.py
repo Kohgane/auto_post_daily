@@ -532,18 +532,24 @@ Year: {year}
         return hero_html
 
     def _get_article_product_link(self, article_index: int, use_amazon: bool = False) -> Tuple[str, str, str, str]:
-        """기사별 제품 링크 생성 - API로 동적 관련 제품"""
+        """기사별 제품 링크 생성 - 소제 기반 동적 키워드"""
         
         if article_index < len(self.articles):
             article = self.articles[article_index]
             title = article.get("title", "")
+            text = article.get("text", "") or article.get("description", "")
             
-            # 1. 크롤러에서 이미 생성한 goods_keywords 먼저 사용
+            keyword_ko = ""
+            keyword_en = ""
+            
+            # 1. 크롤러에서 이미 생성한 goods_keywords 사용
             if "goods_keywords" in article and article["goods_keywords"]:
                 art_keywords = article["goods_keywords"]
                 
                 if isinstance(art_keywords, list) and art_keywords:
-                    kw = art_keywords[0]
+                    # 🔥 기사 인덱스로 다양하게 선택
+                    idx = article_index % len(art_keywords)
+                    kw = art_keywords[idx]
                     if isinstance(kw, tuple) and len(kw) >= 2:
                         keyword_ko, keyword_en = kw[0], kw[1]
                     else:
@@ -552,41 +558,52 @@ Year: {year}
                     keyword_ko, keyword_en = art_keywords[0], art_keywords[1]
                 else:
                     keyword_ko = keyword_en = str(art_keywords)
-                
-                # 관련 제품도 API로 가져와서 랜덤 선택
-                related = self._fetch_related_products_from_api(keyword_en)
-                if related:
-                    # 기사 인덱스 기반으로 다양하게 선택
-                    idx = article_index % len(related)
-                    keyword_ko, keyword_en = related[idx]
-            else:
-                # 2. 제목에서 고유명사 추출
+            
+            # 2. goods_keywords 없거나 빈 경우 → 제목에서 추출
+            if not keyword_en or len(keyword_en) < 3:
                 extracted = self._extract_proper_nouns_from_title(title)
                 
                 if extracted:
                     main_keyword = extracted[0]
+                    keyword_ko = keyword_en = main_keyword
                     
-                    # API로 관련 제품 가져오기
+                    # 🔥 API로 관련 제품 가져오기
                     related = self._fetch_related_products_from_api(main_keyword)
-                    
-                    if related:
-                        # 기사 인덱스 기반으로 다양하게 선택
+                    if related and len(related) > 0:
                         idx = article_index % len(related)
                         keyword_ko, keyword_en = related[idx]
-                    else:
-                        keyword_ko = keyword_en = main_keyword
+            
+            # 3. 여전히 없으면 → 제목에서 핵심 단어 직접 추출
+            if not keyword_en or len(keyword_en) < 3:
+                # 🔥 제목에서 핵심 명사 추출 (소문자 단어 중 긴 것)
+                title_words = title.split()
+                nouns = [w for w in title_words if len(w) >= 4 and w[0].islower()]
+                
+                if nouns:
+                    keyword_en = nouns[0]
+                    keyword_ko = keyword_en
                 else:
-                    # 3. 제목 자체를 키워드로
-                    keyword_ko = keyword_en = title[:30] if title else self.topic.replace("-", " ")
+                    # 대문자 단어 사용
+                    caps = [w for w in title_words if len(w) >= 3 and w[0].isupper()]
+                    if caps:
+                        keyword_en = caps[0]
+                        keyword_ko = keyword_en
+            
+            # 4. 최후의 폴백 → 제목 앞부분
+            if not keyword_en or len(keyword_en) < 3:
+                keyword_en = title[:25] if title else self.topic
+                keyword_ko = keyword_en
             
             # 한글 제거 (아마존용)
             keyword_en_clean = re.sub(r'[가-힣]', '', keyword_en).strip()
             if not keyword_en_clean or len(keyword_en_clean) < 3:
-                keyword_en_clean = self.topic.replace("-", " ").title()
+                keyword_en_clean = title[:25] if title else self.topic.replace("-", " ")
             
-            # 너무 길면 자르기
+            # 길이 제한
             keyword_en_clean = keyword_en_clean[:60]
             keyword_ko = keyword_ko[:40]
+            
+            logger.info(f"Article {article_index}: keyword_en='{keyword_en_clean}', keyword_ko='{keyword_ko}'")
             
             if use_amazon:
                 search_url = f"https://www.amazon.com/s?k={quote_plus(keyword_en_clean)}"
@@ -595,7 +612,6 @@ Year: {year}
                 search_url = f"https://www.coupang.com/np/search?q={quote_plus(keyword_ko)}"
                 return search_url, "쿠팡", keyword_ko, keyword_en_clean
         
-        # 폴백
         return self._get_default_product_link(article_index, use_amazon)
         
 
@@ -960,29 +976,51 @@ Year: {year}
         return unique[:6]
 
     def _fetch_related_products_from_api(self, keyword: str) -> List[Tuple[str, str]]:
-        """외부 API로 관련 제품/검색어 가져오기"""
+        """외부 API로 관련 제품/검색어 가져오기 - 강화 버전"""
         related = []
         
-        # 🔥 방법 1: Google Autocomplete API (무료)
+        if not keyword or len(keyword) < 2:
+            return related
+        
+        # 🔥 방법 1: Google Autocomplete API
         try:
             url = "http://suggestqueries.google.com/complete/search"
             params = {
                 "client": "firefox",
-                "q": keyword,
+                "q": f"{keyword} ",  # 공백 추가로 더 많은 제안
             }
             resp = requests.get(url, params=params, timeout=5)
             if resp.status_code == 200:
                 data = resp.json()
                 suggestions = data[1] if len(data) > 1 else []
                 
-                for suggestion in suggestions[:8]:
-                    if suggestion.lower() != keyword.lower():
+                for suggestion in suggestions[:10]:
+                    if suggestion.lower() != keyword.lower() and len(suggestion) >= 3:
                         related.append((suggestion, suggestion))
-        except Exception:
-            pass
+        except Exception as e:
+            logger.debug(f"Google autocomplete failed: {e}")
         
-        # 🔥 방법 2: DuckDuckGo Autocomplete (폴백)
-        if not related:
+        # 🔥 방법 2: 제품 검색어 추가
+        if len(related) < 3:
+            try:
+                url = "http://suggestqueries.google.com/complete/search"
+                params = {
+                    "client": "firefox",
+                    "q": f"buy {keyword}",  # 구매 의도 키워드
+                }
+                resp = requests.get(url, params=params, timeout=5)
+                if resp.status_code == 200:
+                    data = resp.json()
+                    suggestions = data[1] if len(data) > 1 else []
+                    
+                    for suggestion in suggestions[:5]:
+                        if suggestion.lower() != keyword.lower():
+                            related.append((suggestion, suggestion))
+            except Exception:
+                pass
+        
+        # 🔥 방법 3: DuckDuckGo Autocomplete
+        if len(related) < 3:
             try:
                 url = "https://duckduckgo.com/ac/"
                 params = {"q": keyword}
@@ -996,9 +1034,10 @@ Year: {year}
             except Exception:
                 pass
         
-        # 🔥 방법 3: 쿠팡 자동완성 (한국어 제품)
+        # 🔥 방법 4: 한국어 키워드로 쿠팡 자동완성
         if len(related) < 4:
             try:
+                # 키워드를 한글로도 시도
                 url = "https://www.coupang.com/ac/v1"
                 params = {"q": keyword}
                 headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
@@ -1012,7 +1051,25 @@ Year: {year}
             except Exception:
                 pass
         
-        return related
+        # 🔥 폴백: API 실패 시 키워드 변형으로 직접 생성
+        if not related:
+            related = [
+                (f"{keyword}", keyword),
+                (f"{keyword} 추천", f"best {keyword}"),
+                (f"{keyword} 구매", f"{keyword} buy"),
+            ]
+        
+        # 중복 제거
+        seen = set()
+        unique = []
+        for kr, en in related:
+            key = en.lower()
+            if key not in seen:
+                seen.add(key)
+                unique.append((kr, en))
+        
+        return unique[:10]
+        
 
     def _extract_proper_nouns_from_title(self, title: str) -> List[str]:
         """제목에서 고유명사 추출"""
