@@ -1333,46 +1333,81 @@ def extract_keywords_from_article(article: dict, topic: str) -> List[Tuple[str, 
 # ===== 공통 함수들 =====
 
 def fetch_rss_articles(feed_url: str, max_articles: int = 30) -> List[Dict]:
-    """RSS 피드에서 기사 가져오기 - 4배 강화"""
+    """RSS 피드에서 기사 가져오기 - 강화된 버전"""
     articles = []
     
     user_agents = [
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15",
-        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36",
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15",
+        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        # 🔥 RSS 리더로 위장
+        "Feedfetcher-Google; (+http://www.google.com/feedfetcher.html)",
+        "Mozilla/5.0 (compatible; Feedspot/1.0; +https://www.feedspot.com/)",
     ]
     
     for attempt in range(RETRY_COUNT):
         try:
             ua = user_agents[attempt % len(user_agents)]
             
-            feed = feedparser.parse(feed_url, request_headers={
+            # 🔥 feedparser 대신 requests로 먼저 시도
+            import requests
+            headers = {
                 "User-Agent": ua,
-                "Accept": "application/rss+xml, application/xml, text/xml, */*",
-            })
+                "Accept": "application/rss+xml, application/xml, text/xml, application/atom+xml, */*",
+                "Accept-Language": "en-US,en;q=0.9",
+                "Cache-Control": "no-cache",
+            }
+            
+            try:
+                resp = requests.get(feed_url, headers=headers, timeout=15)
+                resp.raise_for_status()
+                feed_content = resp.text
+                feed = feedparser.parse(feed_content)
+            except:
+                # requests 실패하면 feedparser 직접 사용
+                feed = feedparser.parse(feed_url, request_headers={
+                    "User-Agent": ua,
+                    "Accept": "application/rss+xml, application/xml, text/xml, */*",
+                })
             
             if not feed.entries:
+                logger.debug(f"No entries in feed: {feed_url[:50]}, attempt {attempt+1}")
                 if attempt < RETRY_COUNT - 1:
                     import time
-                    time.sleep(0.5 * (attempt + 1))
+                    time.sleep(1 * (attempt + 1))
                 continue
             
             for entry in feed.entries[:max_articles]:
-                # 🔥 제목 정리 - 완전한 제목 유지
-                title = _clean_title(title)
                 try:
-                    title = entry.get("title", "").strip()
+                    title = entry.get("title", "")
+                    
+                    # 🔥 title이 리스트인 경우 처리
+                    if isinstance(title, list):
+                        title = title[0] if title else ""
+                    
+                    title = str(title).strip()
+                    
                     if len(title) < MIN_TITLE_LENGTH:
                         continue
                     
-                    # 본문 추출 - 더 많은 필드 시도
+                    # 제목 정리
+                    title = _clean_title(title)
+                    
+                    # 본문 추출
                     text = ""
                     for field in ["content", "summary", "description", "subtitle", "body"]:
                         if field in entry:
-                            if field == "content" and entry[field]:
-                                text = entry[field][0].get("value", "")
+                            field_val = entry.get(field, "")
+                            
+                            # 🔥 리스트인 경우 처리
+                            if isinstance(field_val, list):
+                                if field_val and isinstance(field_val[0], dict):
+                                    text = field_val[0].get("value", "")
+                                elif field_val:
+                                    text = str(field_val[0])
                             else:
-                                text = entry.get(field, "")
+                                text = str(field_val)
+                            
                             if text:
                                 break
                     
@@ -1382,26 +1417,29 @@ def fetch_rss_articles(feed_url: str, max_articles: int = 30) -> List[Dict]:
                     if len(text) < MIN_TEXT_LENGTH:
                         text = f"{title}. {text}" if text else title
                     
-                    # 이미지 추출 - 더 많은 소스
+                    # 이미지 추출
                     images = []
                     og_image = ""
                     
-                    if "media_content" in entry:
+                    # media_content
+                    if hasattr(entry, 'media_content') and entry.media_content:
                         for media in entry.media_content:
-                            if "url" in media:
+                            if isinstance(media, dict) and "url" in media:
                                 images.append(media["url"])
                                 if not og_image:
                                     og_image = media["url"]
                     
-                    if "media_thumbnail" in entry:
+                    # media_thumbnail
+                    if hasattr(entry, 'media_thumbnail') and entry.media_thumbnail:
                         for thumb in entry.media_thumbnail:
-                            if "url" in thumb:
+                            if isinstance(thumb, dict) and "url" in thumb:
                                 images.append(thumb["url"])
                     
-                    if "enclosures" in entry:
+                    # enclosures
+                    if hasattr(entry, 'enclosures') and entry.enclosures:
                         for enc in entry.enclosures:
-                            if enc.get("type", "").startswith("image"):
-                                images.append(enc.get("href", ""))
+                            if isinstance(enc, dict) and enc.get("type", "").startswith("image"):
+                                images.append(enc.get("href", "") or enc.get("url", ""))
                     
                     # 본문에서 이미지 추출
                     img_matches = re.findall(r'<img[^>]+src=["\']([^"\']+)["\']', str(entry))
@@ -1413,6 +1451,9 @@ def fetch_rss_articles(feed_url: str, max_articles: int = 30) -> List[Dict]:
                         og_image = images[0]
                     
                     url = entry.get("link", "") or entry.get("id", "")
+                    if isinstance(url, list):
+                        url = url[0] if url else ""
+                    
                     domain = ""
                     if url:
                         try:
@@ -1442,42 +1483,36 @@ def fetch_rss_articles(feed_url: str, max_articles: int = 30) -> List[Dict]:
                 break
                 
         except Exception as e:
-            logger.debug(f"Feed fetch failed: {feed_url} - {e}")
+            logger.debug(f"Feed fetch failed: {feed_url[:50]} - {e}")
             if attempt < RETRY_COUNT - 1:
                 import time
-                time.sleep(1 * (attempt + 1))
+                time.sleep(2 * (attempt + 1))
             continue
     
     logger.info(f"Fetched {len(articles)} articles from {feed_url[:50]}...")
     return articles
 
-def _clean_title(title: str) -> str:
-    """제목 정리 - 잘린 부분 복구 또는 정리"""
+
+def _clean_title(title) -> str:
+    """제목 정리"""
+    # 🔥 리스트인 경우 처리
+    if isinstance(title, list):
+        title = title[0] if title else ""
+    
     if not title:
         return ""
+    
+    title = str(title)
     
     # HTML 엔티티 디코딩
     import html
     title = html.unescape(title)
     
     # 불필요한 접미사 제거
-    suffixes_to_remove = [
-        " - The Guardian", " | The Verge", " - BBC News",
-        " - TechCrunch", " | Reuters", " - Bloomberg",
-    ]
-    for suffix in suffixes_to_remove:
+    suffixes = [" - The Guardian", " | The Verge", " - BBC", " - TechCrunch", " | Reuters"]
+    for suffix in suffixes:
         if title.endswith(suffix):
             title = title[:-len(suffix)]
-    
-    # 끝이 이상하게 잘렸으면 정리
-    if title.endswith(("...", "…")):
-        # 마지막 완전한 문장/절까지
-        for sep in [". ", "! ", "? ", ": ", ", "]:
-            if sep in title:
-                idx = title.rfind(sep)
-                if idx > len(title) // 2:  # 절반 이상이면 자르기
-                    title = title[:idx+1].strip()
-                    break
     
     return title.strip()
 
