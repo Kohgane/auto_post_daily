@@ -799,6 +799,7 @@ def main():
                 product_kr = ""
                 product_en = ""
                 
+                # goods_keywords 처리 부분
                 if goods_kw:
                     if isinstance(goods_kw, (list, tuple)) and len(goods_kw) >= 2:
                         product_kr, product_en = str(goods_kw[0]), str(goods_kw[1])
@@ -806,18 +807,24 @@ def main():
                         product_kr = product_en = str(goods_kw[0])
                     elif isinstance(goods_kw, str):
                         product_kr = product_en = goods_kw
+                    else:
+                        # 🆕 그 외 경우 문자열로 변환
+                        product_kr = product_en = str(goods_kw)
                 
-                # 🆕 product_name = goods_keywords 영어 버전!
-                if product_en and product_en.strip():
-                    final_product_name = product_en.strip()
-                    final_search = product_en.strip()
-                elif product_kr and product_kr.strip():
-                    final_product_name = product_kr.strip()
-                    final_search = product_kr.strip()
-                else:
-                    # goods_keywords 없으면 기사 제목 (폴백)
-                    final_product_name = first_article.get("title", "Daily Essential")[:60]
-                    final_search = final_product_name
+                # 🆕 최종 확인 - 튜플 문자열 제거
+                if final_product_name.startswith("(") or final_product_name.startswith("["):
+                    # 튜플/리스트 문자열이면 파싱
+                    import ast
+                    try:
+                        parsed = ast.literal_eval(final_product_name)
+                        if isinstance(parsed, (list, tuple)) and len(parsed) >= 2:
+                            final_product_name = str(parsed[1])  # 영어 버전
+                            final_search = str(parsed[1])
+                        elif isinstance(parsed, (list, tuple)) and len(parsed) == 1:
+                            final_product_name = str(parsed[0])
+                            final_search = str(parsed[0])
+                    except:
+                        pass
                 
                 shared_topic = {
                     "date": datetime.now().strftime("%Y-%m-%d"),
