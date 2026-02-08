@@ -771,25 +771,42 @@ def main():
             except Exception as e:
                 logger.warning(f"Failed to save crawl data: {e}")
 
-            # 🆕 Shorts와 공유할 주제 정보 저장
+            # 🆕 Shorts와 공유할 주제 정보 저장 (상세 정보 포함!)
             try:
                 first_article = articles[0] if articles else {}
                 goods_kw = first_article.get("goods_keywords", ("", ""))
+                
+                # goods_keywords 처리
+                if isinstance(goods_kw, (list, tuple)) and len(goods_kw) > 1:
+                    search_kr, search_en = goods_kw[0], goods_kw[1]
+                elif isinstance(goods_kw, (list, tuple)) and len(goods_kw) == 1:
+                    search_kr, search_en = goods_kw[0], goods_kw[0]
+                else:
+                    search_kr, search_en = str(goods_kw), str(goods_kw)
                 
                 shared_topic = {
                     "date": datetime.now().strftime("%Y-%m-%d"),
                     "blog_topic": topic,
                     "product_name": first_article.get("title", "Daily Essential")[:60],
-                    "search": goods_kw[1] if isinstance(goods_kw, (list, tuple)) and len(goods_kw) > 1 else "",
+                    "search": search_en,  # 영어 검색어만!
                     "source_url": first_article.get("url", ""),
                     "source_domain": first_article.get("domain", ""),
-                    "description": first_article.get("description", "")[:300] if first_article.get("description") else "",
+                    # 🆕 상세 정보 추가!
+                    "description": first_article.get("description", "")[:500] if first_article.get("description") else "",
+                    "text_preview": first_article.get("text", "")[:1000] if first_article.get("text") else "",
+                    "author": first_article.get("author", ""),
+                    "director": first_article.get("director", ""),  # 영화용
+                    "genre": first_article.get("genre", ""),
+                    "year": first_article.get("year", ""),
+                    "og_image": first_article.get("og_image", ""),
                 }
                 
                 with open("artifacts/shared_topic.json", "w", encoding="utf-8") as f:
                     json.dump(shared_topic, f, ensure_ascii=False, indent=2)
                 
                 logger.info(f"📦 Saved shared_topic: {shared_topic['product_name']}")
+                logger.info(f"📦 - search: {shared_topic['search']}")
+                logger.info(f"📦 - description: {shared_topic['description'][:50]}...")
             except Exception as e:
                 logger.warning(f"Failed to save shared_topic: {e}")
             
