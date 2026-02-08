@@ -531,6 +531,74 @@ Year: {year}
         
         return hero_html
 
+    def _get_article_product_link(self, article_index: int, use_amazon: bool = False) -> Tuple[str, str, str, str]:
+        """기사별 제품 링크 생성 - API로 동적 관련 제품"""
+        
+        if article_index < len(self.articles):
+            article = self.articles[article_index]
+            title = article.get("title", "")
+            
+            # 1. 크롤러에서 이미 생성한 goods_keywords 먼저 사용
+            if "goods_keywords" in article and article["goods_keywords"]:
+                art_keywords = article["goods_keywords"]
+                
+                if isinstance(art_keywords, list) and art_keywords:
+                    kw = art_keywords[0]
+                    if isinstance(kw, tuple) and len(kw) >= 2:
+                        keyword_ko, keyword_en = kw[0], kw[1]
+                    else:
+                        keyword_ko = keyword_en = str(kw)
+                elif isinstance(art_keywords, tuple) and len(art_keywords) >= 2:
+                    keyword_ko, keyword_en = art_keywords[0], art_keywords[1]
+                else:
+                    keyword_ko = keyword_en = str(art_keywords)
+                
+                # 관련 제품도 API로 가져와서 랜덤 선택
+                related = self._fetch_related_products_from_api(keyword_en)
+                if related:
+                    # 기사 인덱스 기반으로 다양하게 선택
+                    idx = article_index % len(related)
+                    keyword_ko, keyword_en = related[idx]
+            else:
+                # 2. 제목에서 고유명사 추출
+                extracted = self._extract_proper_nouns_from_title(title)
+                
+                if extracted:
+                    main_keyword = extracted[0]
+                    
+                    # API로 관련 제품 가져오기
+                    related = self._fetch_related_products_from_api(main_keyword)
+                    
+                    if related:
+                        # 기사 인덱스 기반으로 다양하게 선택
+                        idx = article_index % len(related)
+                        keyword_ko, keyword_en = related[idx]
+                    else:
+                        keyword_ko = keyword_en = main_keyword
+                else:
+                    # 3. 제목 자체를 키워드로
+                    keyword_ko = keyword_en = title[:30] if title else self.topic.replace("-", " ")
+            
+            # 한글 제거 (아마존용)
+            keyword_en_clean = re.sub(r'[가-힣]', '', keyword_en).strip()
+            if not keyword_en_clean or len(keyword_en_clean) < 3:
+                keyword_en_clean = self.topic.replace("-", " ").title()
+            
+            # 너무 길면 자르기
+            keyword_en_clean = keyword_en_clean[:60]
+            keyword_ko = keyword_ko[:40]
+            
+            if use_amazon:
+                search_url = f"https://www.amazon.com/s?k={quote_plus(keyword_en_clean)}"
+                return search_url, "Amazon", keyword_ko, keyword_en_clean
+            else:
+                search_url = f"https://www.coupang.com/np/search?q={quote_plus(keyword_ko)}"
+                return search_url, "쿠팡", keyword_ko, keyword_en_clean
+        
+        # 폴백
+        return self._get_default_product_link(article_index, use_amazon)
+        
+
     def _build_article_sections(self) -> str:
         """기사 섹션들 빌드 - Insight 포함"""
         if not self.articles:
