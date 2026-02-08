@@ -1967,8 +1967,188 @@ def generate_story_from_blog(shared_data: dict, category: str) -> dict:
     }
 
 
+def get_category_cinematic_fallback(category: str) -> dict:
+    """카테고리별 시네마틱 폴백 - 영화 스타일!"""
+    
+    cat = category.lower().replace("_", "-").replace(" ", "-")
+    
+    fallbacks = {
+        # IT-TECH: Ready Player One / Tron / Matrix 스타일
+        "it-tech": {
+            "product_name": "Future Tech Experience",
+            "search": "vr headset gaming setup",
+            "act1": "WIDE SHOT: Neon-lit room, holographic displays floating, person putting on VR headset, Ready Player One vibes",
+            "act2": "POV SHOT: Digital world materializing, data streams flowing, entering the virtual realm, Matrix aesthetic",
+            "act3": "EPIC REVEAL: Person in center of holographic workspace, multiple screens, Tron-style glow, tech mastery achieved",
+            "style": "Ready Player One meets Tron, neon cyberpunk, holographic UI, Denis Villeneuve Blade Runner 2049",
+        },
+        "tech": {
+            "product_name": "Future Tech Experience",
+            "search": "smart home gadget tech",
+            "act1": "TRACKING SHOT: Morning, smart home activating, lights adjusting, AI assistant greeting, Her movie vibes",
+            "act2": "CLOSE-UP: Hands interacting with transparent display, gestures controlling devices, Minority Report style",
+            "act3": "WIDE: Seamless tech ecosystem, everything connected, person living in the future, Ex Machina clean aesthetic",
+            "style": "Her meets Ex Machina, clean futurism, smart home paradise",
+        },
+        
+        # ECONOMY/FINANCE: The Big Short / Wall Street 스타일
+        "economy": {
+            "product_name": "Market Analysis Pro",
+            "search": "trading monitor financial setup",
+            "act1": "DRAMATIC DOLLY: Trading floor aesthetic, multiple monitors lighting up, The Big Short energy",
+            "act2": "CLOSE-UP: Eyes scanning charts, numbers reflecting in glasses, intense focus, Margin Call tension",
+            "act3": "PULL BACK: Confident lean back, green candles rising, Wall Street power move, victory achieved",
+            "style": "The Big Short meets Wall Street, trading floor drama, financial thriller",
+        },
+        "finance": {
+            "product_name": "Investment Dashboard",
+            "search": "financial planning app",
+            "act1": "INTIMATE: Morning coffee, checking portfolio, calm before market opens, Billions sophistication",
+            "act2": "SPLIT SCREEN: Multiple data streams, quick decisions, money moves, Market tension",
+            "act3": "SATISFIED: Portfolio growth visible, smart investor energy, wealth building, quiet confidence",
+            "style": "Billions meets Succession, wealth management, sophisticated finance",
+        },
+        
+        # BLOCKCHAIN/CRYPTO: Mr. Robot / Blade Runner 스타일
+        "blockchain": {
+            "product_name": "Crypto Command Center",
+            "search": "hardware wallet crypto setup",
+            "act1": "HACKER AESTHETIC: Dark room, green terminal glow, crypto wallet connecting, Mr. Robot vibes",
+            "act2": "MACRO: Blockchain transaction confirming, decentralized network visualized, code running",
+            "act3": "WIDE: Multiple screens showing DeFi dashboard, digital asset management, cyberpunk future achieved",
+            "style": "Mr. Robot meets Blade Runner, hacker aesthetic, crypto noir",
+        },
+        "crypto": {
+            "product_name": "DeFi Trading Setup",
+            "search": "mining rig crypto hardware",
+            "act1": "INDUSTRIAL: GPU rigs humming, LED indicators pulsing, mining operation, tech industrial",
+            "act2": "CLOSE-UP: Wallet balance updating, passive income flowing, the machine works",
+            "act3": "PULL BACK: Person monitoring from comfort, decentralized wealth, future of finance",
+            "style": "Silicon Valley meets cyberpunk, tech industrial, crypto empire",
+        },
+        
+        # BOOK: Dead Poets Society / The Bookshop 스타일
+        "book": {
+            "product_name": "Literary Escape",
+            "search": "reading lamp book stand",
+            "act1": "WARM WIDE: Cozy library corner, golden hour light through window, Dead Poets Society warmth",
+            "act2": "INTIMATE: Turning pages, completely absorbed, cup of tea nearby, Paris bookshop vibes",
+            "act3": "DREAMY: Lost in another world, slight smile, books transport us, Cinema Paradiso nostalgia",
+            "style": "Dead Poets Society meets The Bookshop, warm literary, nostalgic reading",
+        },
+        
+        # MOVIE: Cinema Paradiso 스타일
+        "movie": {
+            "product_name": "Home Cinema Experience",
+            "search": "projector home theater",
+            "act1": "NOSTALGIC: Film reel spinning, projector light cutting through dark, Cinema Paradiso love letter",
+            "act2": "REVERSE SHOT: Face illuminated by screen glow, movie magic in eyes, pure cinema love",
+            "act3": "WIDE: Perfect home theater setup, movie beginning, escaping into story, magic of cinema",
+            "style": "Cinema Paradiso, love letter to movies, nostalgic film aesthetic",
+        },
+        
+        # MUSIC: Whiplash / La La Land 스타일
+        "music": {
+            "product_name": "Sound Experience",
+            "search": "headphones vinyl record player",
+            "act1": "DRAMATIC: Vinyl dropping onto turntable, needle touching groove, La La Land anticipation",
+            "act2": "INTIMATE: Eyes closed, music taking over, feeling every note, Whiplash intensity",
+            "act3": "BLISSFUL: Lost in sound, slight movement to rhythm, music is everything, pure audio joy",
+            "style": "Whiplash meets La La Land, music passion, audiophile paradise",
+        },
+        
+        # TRAVEL: Walter Mitty / Into the Wild 스타일
+        "travel": {
+            "product_name": "Adventure Awaits",
+            "search": "travel backpack camera gear",
+            "act1": "EPIC WIDE: Map spread out, pins marking destinations, Walter Mitty wanderlust beginning",
+            "act2": "PACKING MONTAGE: Gear being packed, passport ready, adventure calling, Into the Wild spirit",
+            "act3": "DEPARTURE: Looking at horizon, world awaiting, the journey begins, epic adventure ahead",
+            "style": "Walter Mitty meets Into the Wild, wanderlust, epic travel cinematography",
+        },
+        
+        # FASHION: Devil Wears Prada 스타일
+        "fashion": {
+            "product_name": "Style Statement",
+            "search": "designer accessories fashion",
+            "act1": "RUNWAY ENERGY: Getting ready, outfit laid out, Devil Wears Prada transformation beginning",
+            "act2": "MIRROR CHECK: Adjusting details, confidence building, fashion is armor",
+            "act3": "EXIT SHOT: Confident walk out, owning the look, street style perfection, fashion victory",
+            "style": "Devil Wears Prada, runway confidence, street style editorial",
+        },
+        
+        # K-BEAUTY: Korean drama aesthetic
+        "k-beauty": {
+            "product_name": "Glass Skin Routine",
+            "search": "korean skincare set",
+            "act1": "SOFT MORNING: Bathroom light, K-drama morning routine beginning, self-care ritual",
+            "act2": "CLOSE-UP: Product application, patting motion, glass skin forming, satisfying skincare",
+            "act3": "GLOW: Mirror check, dewy perfect skin, K-beauty achieved, confident and radiant",
+            "style": "K-drama aesthetic, soft glow, glass skin journey",
+        },
+        
+        # COFFEE: Coffee culture aesthetic
+        "coffee": {
+            "product_name": "Perfect Brew",
+            "search": "pour over coffee maker",
+            "act1": "ARTISAN: Beans being ground, aroma rising, coffee ritual beginning, third wave coffee",
+            "act2": "PROCESS: Slow pour, blooming grounds, patience rewarded, barista precision",
+            "act3": "FIRST SIP: Eyes closing, perfect cup achieved, coffee mastery, morning complete",
+            "style": "Artisan coffee culture, slow living, barista aesthetic",
+        },
+        
+        # HEALTH/FITNESS: Rocky / Warrior 스타일
+        "health": {
+            "product_name": "Peak Performance",
+            "search": "fitness tracker smart watch",
+            "act1": "DAWN: Early morning, fitness tracker beeping, the grind begins, Rocky training montage energy",
+            "act2": "INTENSITY: Workout in progress, sweat visible, pushing limits, Warrior determination",
+            "act3": "VICTORY: Finishing strong, checking stats, personal best achieved, champion mindset",
+            "style": "Rocky meets Warrior, training montage, personal victory",
+        },
+        "fitness": {
+            "product_name": "Training Mode",
+            "search": "workout equipment home gym",
+            "act1": "MOTIVATION: Putting on training gear, game face on, about to transform, Creed energy",
+            "act2": "ACTION: Full workout mode, muscles working, no shortcuts, the work is the way",
+            "act3": "TRIUMPH: Post-workout satisfaction, progress visible, stronger today, champion becoming",
+            "style": "Creed meets motivational, training aesthetic, transformation journey",
+        },
+        
+        # INTERNATIONAL/WORLD NEWS: The Newsroom 스타일
+        "international-affairs": {
+            "product_name": "Global Perspective",
+            "search": "news subscription tablet",
+            "act1": "NEWSROOM: Multiple screens showing world events, The Newsroom intensity, staying informed",
+            "act2": "ANALYSIS: Reading in-depth coverage, understanding complexity, global citizen mindset",
+            "act3": "PERSPECTIVE: Closing tablet, informed decision made, knowledge is power, world aware",
+            "style": "The Newsroom, global awareness, informed citizen aesthetic",
+        },
+        "world-news": {
+            "product_name": "World Update",
+            "search": "smart display news",
+            "act1": "MORNING: Coffee and news, world waking up, global pulse check, sophisticated start",
+            "act2": "ENGAGED: Swiping through stories, understanding connections, big picture thinking",
+            "act3": "READY: Informed for the day, global perspective, ready to engage with world",
+            "style": "Sophisticated news consumption, global awareness",
+        },
+        
+        # DEFAULT: Cinematic general
+        "default": {
+            "product_name": "Daily Essential",
+            "search": "lifestyle product",
+            "act1": "CINEMATIC: Beautiful morning light, day beginning, life in motion",
+            "act2": "INTIMATE: Moment of focus, doing what matters, authentic living",
+            "act3": "SATISFIED: Day well spent, simple pleasures, life enhanced",
+            "style": "A24 authenticity, slice of life, beautiful ordinary",
+        },
+    }
+    
+    return fallbacks.get(cat, fallbacks["default"])
+
+
 def load_shared_topic() -> dict:
-    """공유 주제 로드 - 블로그 결과 우선!"""
+    """공유 주제 로드"""
     
     log("[TOPIC] === Starting ===")
     
@@ -1981,102 +2161,39 @@ def load_shared_topic() -> dict:
     
     category = category.replace("_", "-").replace(" ", "-")
     
-    # 🆕 1순위: 블로그 크롤링 결과!
+    # 1순위: 블로그 크롤링 결과
     blog_data = load_blog_shared_topic()
+    
     if blog_data:
-        # 블로그 주제와 현재 주제 일치 확인
-        blog_topic = blog_data.get("blog_topic", "").lower().replace("_", "-")
+        product_name = blog_data.get("product_name", "")
         
-        if blog_topic == category or not category or category == "auto":
+        # 🆕 product_name이 유효한지 확인!
+        if product_name and product_name not in ["", "Product", "Daily Essential", "Unknown"]:
+            log(f"[TOPIC] ✅ Blog data valid: {product_name}")
             story = generate_story_from_blog(blog_data, category)
-            log(f"[TOPIC] ✅ Using blog crawl: {story['product_name']}")
             
-            add_to_history(story["product_name"], blog_topic or category)
+            add_to_history(story["product_name"], category)
             
             return {
-                "blog_topic": blog_topic or category,
+                "blog_topic": category,
                 "product_name": story["product_name"],
                 "shorts_visual": story.get("style", ""),
                 "story_override": story,
                 "search": story.get("search", ""),
             }
         else:
-            log(f"[TOPIC] Blog topic '{blog_topic}' != current '{category}', using fallback")
+            log(f"[TOPIC] ⚠️ Blog product_name invalid: '{product_name}'")
     
-    # 2순위: 기존 로직 (CATEGORY_HANDLERS)
-    log("[TOPIC] No blog data, using fallback...")
+    # 🆕 2순위: 카테고리 기반 시네마틱 폴백!
+    log(f"[TOPIC] Using cinematic fallback for: {category}")
+    fallback = get_category_cinematic_fallback(category)
     
-    category = category.replace("_", "-").replace(" ", "-")
+    add_to_history(fallback["product_name"], category)
     
-    handler = CATEGORY_HANDLERS.get(category)
-    
-    if handler:
-        api_func1, api_func2, products_func, story_builder = handler
-        
-        max_attempts = 5
-        for attempt in range(max_attempts):
-            # API 시도 (50% 확률)
-            if random.random() < 0.5 and api_func1:
-                result = api_func1()
-                if result and story_builder:
-                    story = story_builder(result)
-                    if not is_duplicate(story["product_name"], category):
-                        add_to_history(story["product_name"], category)
-                        log(f"[TOPIC] API: {story['product_name']}")
-                        return {
-                            "blog_topic": category,
-                            "product_name": story["product_name"],
-                            "shorts_visual": story.get("style", ""),
-                            "story_override": story,
-                        }
-            
-            # 2차 API
-            if api_func2:
-                result = api_func2()
-                if result and story_builder:
-                    story = story_builder(result)
-                    if not is_duplicate(story["product_name"], category):
-                        add_to_history(story["product_name"], category)
-                        log(f"[TOPIC] API2: {story['product_name']}")
-                        return {
-                            "blog_topic": category,
-                            "product_name": story["product_name"],
-                            "shorts_visual": story.get("style", ""),
-                            "story_override": story,
-                        }
-            
-            # 제품 목록
-            if products_func:
-                products = products_func()
-                product = get_non_duplicate(products, category)
-                if not is_duplicate(product["product_name"], category):
-                    add_to_history(product["product_name"], category)
-                    log(f"[TOPIC] Product: {product['product_name']}")
-                    return {
-                        "blog_topic": category,
-                        "product_name": product["product_name"],
-                        "shorts_visual": product.get("style", ""),
-                        "story_override": product,
-                    }
-            
-            log(f"[TOPIC] Attempt {attempt + 1}: duplicate, retry...")
-        
-        # 강제 선택
-        if products_func:
-            products = products_func()
-            product = random.choice(products)
-            add_to_history(product["product_name"], category)
-            log(f"[TOPIC] Forced: {product['product_name']}")
-            return {
-                "blog_topic": category,
-                "product_name": product["product_name"],
-                "shorts_visual": product.get("style", ""),
-                "story_override": product,
-            }
-    
-    log(f"[TOPIC] No handler for {category}")
     return {
         "blog_topic": category,
-        "product_name": "Daily Essential",
-        "shorts_visual": "minimal, clean",
+        "product_name": fallback["product_name"],
+        "shorts_visual": fallback.get("style", ""),
+        "story_override": fallback,
+        "search": fallback.get("search", ""),
     }
