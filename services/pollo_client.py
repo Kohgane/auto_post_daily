@@ -8,9 +8,12 @@ Docs: https://docs.pollo.ai/
 
 import os
 import time
+import logging
 import requests
 from typing import Optional, Dict, Any
 from pathlib import Path
+
+logger = logging.getLogger("pollo_client")
 
 
 class PolloAIClient:
@@ -55,8 +58,8 @@ class PolloAIClient:
         Returns: 
             Dict with task_id and status
         """
-        print(f"[POLLO] Generating video with model: {model}")
-        print(f"[POLLO] Prompt: {prompt[: 100]}...")
+        logger.info(f"[POLLO] Generating video with model: {model}")
+        logger.info(f"[POLLO] Prompt: {prompt[: 100]}...")
         
         payload = {
             "prompt": prompt,
@@ -82,11 +85,11 @@ class PolloAIClient:
             response.raise_for_status()
             result = response.json()
             
-            print(f"[POLLO] Task created: {result. get('task_id', 'unknown')}")
+            logger.info(f"[POLLO] Task created: {result. get('task_id', 'unknown')}")
             return result
             
         except requests.exceptions.RequestException as e: 
-            print(f"[POLLO] API error: {e}")
+            logger.error(f"[POLLO] API error: {e}")
             raise
     
     def check_status(self, task_id: str) -> Dict[str, Any]:
@@ -100,7 +103,7 @@ class PolloAIClient:
             response.raise_for_status()
             return response.json()
         except requests. exceptions.RequestException as e:
-            print(f"[POLLO] Status check error: {e}")
+            logger.error(f"[POLLO] Status check error: {e}")
             raise
     
     def wait_for_completion(
@@ -120,21 +123,21 @@ class PolloAIClient:
         Returns:
             Final task result with video URL
         """
-        print(f"[POLLO] Waiting for task {task_id}...")
+        logger.info(f"[POLLO] Waiting for task {task_id}...")
         start_time = time. time()
         
         while time.time() - start_time < max_wait: 
             status = self.check_status(task_id)
             state = status.get("status", "unknown")
             
-            print(f"[POLLO] Status: {state} ({int(time.time() - start_time)}s elapsed)")
+            logger.info(f"[POLLO] Status: {state} ({int(time.time() - start_time)}s elapsed)")
             
             if state == "completed":
-                print(f"[POLLO] Video ready:  {status.get('video_url', 'N/A')}")
+                logger.info(f"[POLLO] Video ready:  {status.get('video_url', 'N/A')}")
                 return status
             elif state in ["failed", "error"]:
                 error_msg = status. get("error", "Unknown error")
-                print(f"[POLLO] Generation failed: {error_msg}")
+                logger.error(f"[POLLO] Generation failed: {error_msg}")
                 raise Exception(f"Video generation failed: {error_msg}")
             
             time.sleep(poll_interval)
@@ -143,7 +146,7 @@ class PolloAIClient:
     
     def download_video(self, video_url: str, output_path:  str) -> str:
         """Download generated video to local file"""
-        print(f"[POLLO] Downloading video to {output_path}...")
+        logger.info(f"[POLLO] Downloading video to {output_path}...")
         
         try:
             response = requests.get(video_url, timeout=120, stream=True)
@@ -155,11 +158,11 @@ class PolloAIClient:
                 for chunk in response.iter_content(chunk_size=8192):
                     f.write(chunk)
             
-            print(f"[POLLO] Video saved:  {output_path}")
+            logger.info(f"[POLLO] Video saved:  {output_path}")
             return output_path
             
         except requests.exceptions. RequestException as e: 
-            print(f"[POLLO] Download error: {e}")
+            logger.error(f"[POLLO] Download error: {e}")
             raise
     
     def generate_and_download(
@@ -218,7 +221,7 @@ class PolloAIClient:
         Returns:
             Path to generated video
         """
-        print(f"[POLLO] Image-to-video:  {image_path}")
+        logger.info(f"[POLLO] Image-to-video:  {image_path}")
         
         # Upload image first
         with open(image_path, 'rb') as f:

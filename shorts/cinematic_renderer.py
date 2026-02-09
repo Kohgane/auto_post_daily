@@ -6,10 +6,12 @@ High-quality video generation with movie/music video style production
 """
 
 import os
+import logging
 import subprocess
 from pathlib import Path
 from typing import List, Tuple
 
+logger = logging.getLogger("cinematic_renderer")
 
 # Video configuration
 W, H, FPS = 720, 1280, 30
@@ -38,7 +40,7 @@ def generate_gradient_background(output: Path, duration: float,
         colors: Tuple of two hex colors for gradient
         animation_type: 'rotating', 'pulsing', or 'flowing'
     """
-    print(f"[CINEMATIC] Generating {animation_type} gradient background...")
+    logger.info(f"[CINEMATIC] Generating {animation_type} gradient background...")
     
     # Create animated gradient using FFmpeg filters
     if animation_type == "rotating":
@@ -77,11 +79,11 @@ def generate_gradient_background(output: Path, duration: float,
             "-an",
             str(output)
         ], check=True, capture_output=True, text=True)
-        print(f"[CINEMATIC] Gradient background created: {output}")
+        logger.info(f"[CINEMATIC] Gradient background created: {output}")
     except subprocess.CalledProcessError as e:
-        print(f"[CINEMATIC] ERROR creating gradient: {e}")
-        print(f"[CINEMATIC] stdout: {e.stdout}")
-        print(f"[CINEMATIC] stderr: {e.stderr}")
+        logger.error(f"[CINEMATIC] Error creating gradient: {e}")
+        logger.error(f"[CINEMATIC] stdout: {e.stdout}")
+        logger.error(f"[CINEMATIC] stderr: {e.stderr}")
         raise
 
 
@@ -97,7 +99,7 @@ def create_cinematic_title_overlay(text: str, subtitle: str, duration: float,
         output: Output ASS subtitle file
         style: 'fade_zoom', 'slide_in', or 'typewriter'
     """
-    print(f"[CINEMATIC] Creating {style} title overlay...")
+    logger.info(f"[CINEMATIC] Creating {style} title overlay...")
     
     # Escape special characters
     text = text.replace("{", "(").replace("}", ")").replace("\\", "\\\\")
@@ -158,7 +160,7 @@ def create_cinematic_title_overlay(text: str, subtitle: str, duration: float,
     
     # Write ASS file
     output.write_text(header + "\n" + "\n".join(lines) + "\n", encoding="utf-8")
-    print(f"[CINEMATIC] Title overlay created: {output}")
+    logger.info(f"[CINEMATIC] Title overlay created: {output}")
 
 
 def create_feature_cards_overlay(features: List[str], duration: float, output: Path):
@@ -166,7 +168,7 @@ def create_feature_cards_overlay(features: List[str], duration: float, output: P
     Create dynamic feature cards with animations
     Each feature appears as a card with entrance animation
     """
-    print(f"[CINEMATIC] Creating feature cards for {len(features)} items...")
+    logger.info(f"[CINEMATIC] Creating feature cards for {len(features)} items...")
     
     per_feature = max(1.8, min(3.5, duration / max(1, len(features))))
     fade_in = 400
@@ -214,14 +216,14 @@ def create_feature_cards_overlay(features: List[str], duration: float, output: P
         current_time += per_feature
     
     output.write_text(header + "\n" + "\n".join(lines) + "\n", encoding="utf-8")
-    print(f"[CINEMATIC] Feature cards created: {output}")
+    logger.info(f"[CINEMATIC] Feature cards created: {output}")
 
 
 def create_cta_overlay(price: str, cta_text: str, duration: float, output: Path):
     """
     Create call-to-action overlay with pulsing animation
     """
-    print(f"[CINEMATIC] Creating CTA overlay...")
+    logger.info(f"[CINEMATIC] Creating CTA overlay...")
     
     price = price.replace("{", "(").replace("}", ")")
     cta_text = cta_text.replace("{", "(").replace("}", ")")
@@ -255,7 +257,7 @@ def create_cta_overlay(price: str, cta_text: str, duration: float, output: Path)
     ]
     
     output.write_text(header + "\n" + "\n".join(lines) + "\n", encoding="utf-8")
-    print(f"[CINEMATIC] CTA overlay created: {output}")
+    logger.info(f"[CINEMATIC] CTA overlay created: {output}")
 
 
 def render_scene_with_overlay(background: Path, overlay_ass: Path, audio: Path,
@@ -263,7 +265,7 @@ def render_scene_with_overlay(background: Path, overlay_ass: Path, audio: Path,
     """
     Render final scene combining background, overlay, and audio
     """
-    print(f"[CINEMATIC] Rendering scene: {output.name}")
+    logger.info(f"[CINEMATIC] Rendering scene: {output.name}")
     
     try:
         cmd = [
@@ -287,12 +289,12 @@ def render_scene_with_overlay(background: Path, overlay_ass: Path, audio: Path,
         ]
         
         subprocess.run(cmd, check=True, capture_output=True, text=True)
-        print(f"[CINEMATIC] Scene rendered: {output}")
+        logger.info(f"[CINEMATIC] Scene rendered: {output}")
         
     except subprocess.CalledProcessError as e:
-        print(f"[CINEMATIC] ERROR rendering scene: {e}")
-        print(f"[CINEMATIC] stdout: {e.stdout}")
-        print(f"[CINEMATIC] stderr: {e.stderr}")
+        logger.error(f"[CINEMATIC] Error rendering scene: {e}")
+        logger.error(f"[CINEMATIC] stdout: {e.stdout}")
+        logger.error(f"[CINEMATIC] stderr: {e.stderr}")
         raise
 
 
@@ -300,7 +302,7 @@ def concat_scenes(clips: List[Path], output: Path):
     """
     Concatenate multiple video clips with smooth transitions
     """
-    print(f"[CINEMATIC] Concatenating {len(clips)} scenes...")
+    logger.info(f"[CINEMATIC] Concatenating {len(clips)} scenes...")
     
     # Verify all clips exist
     for i, clip in enumerate(clips):
@@ -324,9 +326,9 @@ def concat_scenes(clips: List[Path], output: Path):
             str(output)
         ], check=True, capture_output=True, text=True)
         
-        print(f"[CINEMATIC] Final video created: {output}")
+        logger.info(f"[CINEMATIC] Final video created: {output}")
         
     except subprocess.CalledProcessError as e:
-        print(f"[CINEMATIC] ERROR concatenating: {e}")
-        print(f"[CINEMATIC] stderr: {e.stderr}")
+        logger.error(f"[CINEMATIC] Error concatenating: {e}")
+        logger.error(f"[CINEMATIC] stderr: {e.stderr}")
         raise
