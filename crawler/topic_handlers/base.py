@@ -1255,6 +1255,52 @@ GLOBAL_EXCLUDE_KEYWORDS = [
     "casino", "gambling", "lottery", "forex trading", "crypto scam",
 ]
 
+def get_rss_feeds_for_topic(topic: str) -> List[str]:
+    """주제에 맞는 RSS 피드를 동적으로 가져오기 - 하드코딩 없음"""
+    feeds = []
+    topic_lower = topic.lower().replace("-", " ").replace("_", " ")
+    
+    # 🔥 방법 1: Google News RSS (가장 확실)
+    try:
+        from urllib.parse import quote_plus
+        google_news_url = f"https://news.google.com/rss/search?q={quote_plus(topic_lower)}&hl=en-US&gl=US&ceid=US:en"
+        feeds.append(google_news_url)
+    except:
+        pass
+    
+    # 🔥 방법 2: Feedly 검색 API로 관련 피드 찾기
+    try:
+        url = f"https://cloud.feedly.com/v3/search/feeds?query={quote_plus(topic_lower)}&count=10"
+        resp = requests.get(url, timeout=10)
+        if resp.status_code == 200:
+            data = resp.json()
+            for result in data.get("results", [])[:10]:
+                feed_url = result.get("feedId", "").replace("feed/", "")
+                if feed_url and feed_url.startswith("http"):
+                    feeds.append(feed_url)
+    except Exception as e:
+        logger.debug(f"Feedly search failed: {e}")
+    
+    # 🔥 방법 3: RSS.app 검색
+    try:
+        url = f"https://rss.app/feeds/search?q={quote_plus(topic_lower)}"
+        # 이건 API가 아니라서 실패할 수 있음
+    except:
+        pass
+    
+    # 🔥 방법 4: Bing News RSS
+    try:
+        bing_news_url = f"https://www.bing.com/news/search?q={quote_plus(topic_lower)}&format=rss"
+        feeds.append(bing_news_url)
+    except:
+        pass
+    
+    # 중복 제거
+    unique_feeds = list(dict.fromkeys(feeds))
+    
+    logger.info(f"[{topic}] Found {len(unique_feeds)} RSS feeds dynamically")
+    return unique_feeds[:10]
+
 
 def extract_keywords_from_text(text: str, top_n: int = 20) -> List[str]:
     """텍스트에서 키워드 자동 추출 (TF 기반)"""
