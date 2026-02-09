@@ -7,11 +7,14 @@ Supports text-to-video with native audio generation
 
 import os
 import time
+import logging
 import jwt
 import requests
 from typing import Optional, Dict, Any
 from pathlib import Path
 from datetime import datetime, timedelta
+
+logger = logging.getLogger("kling_client")
 
 
 class KlingAIClient: 
@@ -89,8 +92,8 @@ class KlingAIClient:
         Returns:
             Task info with task_id
         """
-        print(f"[KLING] Generating video with {model} ({mode} mode)")
-        print(f"[KLING] Prompt: {prompt[:100]}...")
+        logger.info(f"[KLING] Generating video with {model} ({mode} mode)")
+        logger.info(f"[KLING] Prompt: {prompt[:100]}...")
         
         payload = {
             "model_name": model,
@@ -122,13 +125,13 @@ class KlingAIClient:
             result = response. json()
             
             task_id = result. get("data", {}).get("task_id")
-            print(f"[KLING] Task created: {task_id}")
+            logger.info(f"[KLING] Task created: {task_id}")
             return result
             
         except requests.exceptions.RequestException as e: 
-            print(f"[KLING] API error: {e}")
+            logger.error(f"[KLING] API error: {e}")
             if hasattr(e, 'response') and e.response is not None:
-                print(f"[KLING] Response:  {e.response. text}")
+                logger.error(f"[KLING] Response:  {e.response. text}")
             raise
     
     def check_status(self, task_id:  str) -> Dict[str, Any]: 
@@ -142,7 +145,7 @@ class KlingAIClient:
             response. raise_for_status()
             return response.json()
         except requests.exceptions. RequestException as e: 
-            print(f"[KLING] Status check error:  {e}")
+            logger.error(f"[KLING] Status check error:  {e}")
             raise
     
     def wait_for_completion(
@@ -152,7 +155,7 @@ class KlingAIClient:
         poll_interval: int = 15
     ) -> Dict[str, Any]: 
         """Wait for video generation to complete"""
-        print(f"[KLING] Waiting for task {task_id}...")
+        logger.info(f"[KLING] Waiting for task {task_id}...")
         start_time = time. time()
         
         while time.time() - start_time < max_wait: 
@@ -160,19 +163,19 @@ class KlingAIClient:
             data = result.get("data", {})
             status = data.get("task_status", "unknown")
             
-            print(f"[KLING] Status: {status} ({int(time.time() - start_time)}s elapsed)")
+            logger.info(f"[KLING] Status: {status} ({int(time.time() - start_time)}s elapsed)")
             
             if status == "succeed":
                 videos = data.get("task_result", {}).get("videos", [])
                 if videos:
                     video_url = videos[0].get("url")
-                    print(f"[KLING] Video ready: {video_url[: 50]}...")
+                    logger.info(f"[KLING] Video ready: {video_url[: 50]}...")
                     return {"status": "completed", "video_url": video_url, "data": data}
                 raise Exception("No videos in result")
                 
             elif status == "failed":
                 error = data.get("task_status_msg", "Unknown error")
-                print(f"[KLING] Generation failed: {error}")
+                logger.error(f"[KLING] Generation failed: {error}")
                 raise Exception(f"Video generation failed: {error}")
             
             time.sleep(poll_interval)
@@ -181,7 +184,7 @@ class KlingAIClient:
     
     def download_video(self, video_url: str, output_path:  str) -> str:
         """Download generated video"""
-        print(f"[KLING] Downloading video to {output_path}...")
+        logger.info(f"[KLING] Downloading video to {output_path}...")
         
         try:
             response = requests.get(video_url, timeout=180, stream=True)
@@ -193,11 +196,11 @@ class KlingAIClient:
                 for chunk in response.iter_content(chunk_size=8192):
                     f. write(chunk)
             
-            print(f"[KLING] Video saved:  {output_path}")
+            logger.info(f"[KLING] Video saved:  {output_path}")
             return output_path
             
         except requests.exceptions. RequestException as e: 
-            print(f"[KLING] Download error: {e}")
+            logger.error(f"[KLING] Download error: {e}")
             raise
     
     def generate_and_download(
@@ -231,7 +234,7 @@ class KlingAIClient:
         **kwargs
     ) -> str:
         """Generate video from image"""
-        print(f"[KLING] Image-to-video generation...")
+        logger.info(f"[KLING] Image-to-video generation...")
         
         payload = {
             "model_name": "kling-v2-6",

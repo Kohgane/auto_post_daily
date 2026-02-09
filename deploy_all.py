@@ -44,9 +44,9 @@ def crawl_content(topic: str):
     """크롤링 - 여러 경로 시도"""
     try:
         from crawler.enhanced_crawler import crawl_for_topic
-        logger.info(f"[DEBUG] Calling crawl_for_topic for {topic}")
+        logger.debug(f"Calling crawl_for_topic for {topic}")
         result = crawl_for_topic(topic)
-        logger.info(f"[DEBUG] crawl_for_topic returned: {type(result)}")
+        logger.debug(f"crawl_for_topic returned: {type(result)}")
         if result is not None and isinstance(result, tuple) and len(result) == 2:
             articles, products = result
             if articles:
