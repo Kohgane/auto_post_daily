@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Daily Shorts Pipeline v4.6
+Daily Shorts Pipeline v4.7 - Runway/Stability 수정
 """
 
 import os
@@ -357,15 +357,12 @@ def get_story_template(topic: str, override: dict = None) -> dict:
 def build_act_prompt(act_desc: str, act_focus: str, name: str, visual: str, style: str) -> str:
     """연결된 스토리 + 제품 명확히"""
     
-    # 테크 제품인지 확인
     tech_keywords = ["keyboard", "monitor", "mouse", "usb", "dock", "webcam", "desk", "lamp", "ssd", "hub"]
     is_tech_product = any(kw in name.lower() for kw in tech_keywords) if name else False
     
-    # 오디오 제품인지 확인
     audio_keywords = ["sound", "speaker", "audio", "bass", "subwoofer", "headphone", "earbuds"]
     is_audio_product = any(kw in name.lower() for kw in audio_keywords) if name else False
     
-    # 제품 컨텍스트
     product_context = ""
     if name and name.strip():
         if is_tech_product:
@@ -396,6 +393,7 @@ Modern apartment or office setting.
 4K, 24fps, subtle film grain."""
     
     return prompt[:700]
+
 
 def concat_clips(clips: list, out: str, svc: str) -> bool:
     try:
@@ -582,22 +580,51 @@ class KlingClient(BaseVideoClient):
 
 
 class RunwayClient(BaseVideoClient):
+    """Runway Gen-3 Alpha - 최신 API (2024-11)"""
     name = "RUNWAY"
     
     def __init__(self):
         self.key = Config.RUNWAY_API_KEY
-        self.base_url = "https://api.dev.runwayml.com/v1"
+        # 🆕 여러 URL 시도
+        self.urls = [
+            "https://api.dev.runwayml.com/v1",
+            "https://api.runwayml.com/v1",
+        ]
 
     def generate(self, prompt: str, out: str, product: dict = None) -> bool:
         if not self.key:
             return False
         
         log("[RUNWAY] Starting...")
+        log(f"[RUNWAY] Key: {self.key[:8]}...{self.key[-4:]}")
+        
         headers = {
             "Authorization": f"Bearer {self.key}",
             "Content-Type": "application/json",
             "X-Runway-Version": "2024-11-06"
         }
+        
+        # 어떤 URL이 작동하는지 확인
+        working_url = None
+        for base_url in self.urls:
+            try:
+                test_r = requests.get(
+                    f"{base_url}/tasks",
+                    headers=headers,
+                    timeout=10
+                )
+                log(f"[RUNWAY] Test {base_url}: {test_r.status_code}")
+                if test_r.status_code != 403:
+                    working_url = base_url
+                    break
+            except Exception as e:
+                log(f"[RUNWAY] Test {base_url} error: {e}")
+        
+        if not working_url:
+            log("[RUNWAY] All URLs returned 403 - check API key permissions")
+            return False
+        
+        log(f"[RUNWAY] Using: {working_url}")
         
         clips = []
         for act_name, act_desc, act_focus, name, visual, style in self.get_acts(product):
@@ -608,13 +635,13 @@ class RunwayClient(BaseVideoClient):
             
             try:
                 r = requests.post(
-                    f"{self.base_url}/text_to_video",
+                    f"{working_url}/text_to_video",
                     headers=headers,
                     json={
                         "model": "gen3a_turbo",
                         "promptText": act_prompt,
                         "duration": 5,
-                        "ratio": "9:16",
+                        "ratio": "720:1280",
                         "watermark": False
                     },
                     timeout=60
@@ -624,28 +651,31 @@ class RunwayClient(BaseVideoClient):
                 
                 if r.status_code in [200, 201]:
                     task_id = r.json().get("id")
-                    if task_id and self._wait(task_id, clip_path, headers):
+                    if task_id and self._wait(task_id, clip_path, headers, working_url):
                         clips.append(clip_path)
                         log(f"[RUNWAY] {act_name} ✓")
                 elif r.status_code == 402:
                     log("[RUNWAY] No credits!")
                     break
                 elif r.status_code == 401:
-                    log("[RUNWAY] Auth failed")
+                    log("[RUNWAY] Auth failed - invalid key")
+                    return False
+                elif r.status_code == 403:
+                    log(f"[RUNWAY] Forbidden: {r.text[:100]}")
                     return False
                 else:
-                    log(f"[RUNWAY] Error: {r.status_code}")
+                    log(f"[RUNWAY] Error: {r.status_code} - {r.text[:100]}")
             except Exception as e:
                 log(f"[RUNWAY] {str(e)[:50]}")
         
         return concat_clips(clips, out, "RUNWAY") if clips else False
 
-    def _wait(self, task_id: str, out: str, headers: dict) -> bool:
+    def _wait(self, task_id: str, out: str, headers: dict, base_url: str) -> bool:
         start = time.time()
         while time.time() - start < 600:
             try:
                 r = requests.get(
-                    f"{self.base_url}/tasks/{task_id}",
+                    f"{base_url}/tasks/{task_id}",
                     headers=headers,
                     timeout=30
                 )
@@ -662,6 +692,132 @@ class RunwayClient(BaseVideoClient):
             except:
                 pass
             time.sleep(15)
+        return False
+
+
+class StabilityClient(BaseVideoClient):
+    """Stability AI - Image to Video (1001 크레딧 활용!)"""
+    name = "STABILITY"
+    
+    def __init__(self):
+        self.key = Config.STABILITY_API_KEY
+
+    def generate(self, prompt: str, out: str, product: dict = None) -> bool:
+        if not self.key:
+            log("[STABILITY] No API key")
+            return False
+        
+        log("[STABILITY] Starting (Image-to-Video)...")
+        
+        clips = []
+        for act_name, act_desc, act_focus, name, visual, style in self.get_acts(product):
+            clip_path = f"/tmp/stability_{len(clips)}.mp4"
+            act_prompt = build_act_prompt(act_desc, act_focus, name, visual, style)
+            
+            log(f"[STABILITY] {act_name}...")
+            
+            # Step 1: 이미지 생성
+            log(f"[STABILITY] Generating image...")
+            try:
+                img_r = requests.post(
+                    "https://api.stability.ai/v2beta/stable-image/generate/core",
+                    headers={
+                        "Authorization": f"Bearer {self.key}",
+                        "Accept": "image/*"
+                    },
+                    files={"none": ""},
+                    data={
+                        "prompt": act_prompt[:1000],
+                        "output_format": "png",
+                        "aspect_ratio": "9:16",
+                    },
+                    timeout=60
+                )
+                
+                if img_r.status_code != 200:
+                    log(f"[STABILITY] Image error: {img_r.status_code} - {img_r.text[:100]}")
+                    continue
+                
+                image_data = img_r.content
+                log(f"[STABILITY] Image: {len(image_data) / 1024:.1f} KB")
+                
+            except Exception as e:
+                log(f"[STABILITY] Image error: {e}")
+                continue
+            
+            # Step 2: Image to Video
+            log(f"[STABILITY] Converting to video...")
+            try:
+                vid_r = requests.post(
+                    "https://api.stability.ai/v2beta/image-to-video",
+                    headers={
+                        "Authorization": f"Bearer {self.key}",
+                    },
+                    files={
+                        "image": ("image.png", image_data, "image/png"),
+                    },
+                    data={
+                        "seed": 0,
+                        "cfg_scale": 2.5,
+                        "motion_bucket_id": 40,
+                    },
+                    timeout=30
+                )
+                
+                if vid_r.status_code != 200:
+                    log(f"[STABILITY] Video start error: {vid_r.status_code}")
+                    continue
+                
+                generation_id = vid_r.json().get("id")
+                if not generation_id:
+                    log(f"[STABILITY] No generation ID")
+                    continue
+                
+                log(f"[STABILITY] Generation ID: {generation_id}")
+                
+            except Exception as e:
+                log(f"[STABILITY] Video start error: {e}")
+                continue
+            
+            # Step 3: 폴링
+            if self._wait_video(generation_id, clip_path):
+                clips.append(clip_path)
+                log(f"[STABILITY] {act_name} ✓")
+        
+        return concat_clips(clips, out, "STABILITY") if clips else False
+
+    def _wait_video(self, generation_id: str, out: str) -> bool:
+        start = time.time()
+        while time.time() - start < 300:
+            try:
+                r = requests.get(
+                    f"https://api.stability.ai/v2beta/image-to-video/result/{generation_id}",
+                    headers={
+                        "Authorization": f"Bearer {self.key}",
+                        "Accept": "video/*"
+                    },
+                    timeout=30
+                )
+                
+                if r.status_code == 202:
+                    log(f"[STABILITY] Processing...")
+                    time.sleep(10)
+                    continue
+                elif r.status_code == 200:
+                    with open(out, "wb") as f:
+                        f.write(r.content)
+                    size_mb = len(r.content) / (1024 * 1024)
+                    log(f"[STABILITY] Saved: {size_mb:.2f} MB")
+                    return size_mb > 0.05
+                else:
+                    log(f"[STABILITY] Result error: {r.status_code}")
+                    return False
+            except Exception as e:
+                log(f"[STABILITY] Poll error: {e}")
+            
+            time.sleep(10)
+        
+        log(f"[STABILITY] Timeout")
         return False
 
 
@@ -997,6 +1153,13 @@ class VideoGenerator:
         else:
             log("[INIT] ✗ Runway (no key)")
         
+        # 🆕 Stability (Image-to-Video)
+        if Config.STABILITY_API_KEY:
+            self.services["stability"] = StabilityClient()
+            log(f"[INIT] ✓ Stability (credits: {stab})")
+        else:
+            log("[INIT] ✗ Stability (no key)")
+        
         # Fal
         if Config.FAL_KEY:
             self.services["fal"] = FalClient()
@@ -1030,7 +1193,7 @@ class VideoGenerator:
             self.services["luma"] = LumaClient()
             log(f"[INIT] ✓ Luma (backup) - Credits: {luma}")
         else:
-            log("[INIT] ✗ Luma (no key)")
+            log("[INIT] �� Luma (no key)")
             
         log(f"[INIT] === {len(self.services)} services ready ===")
         log(f"[INIT] Services: {list(self.services.keys())}")
@@ -1040,7 +1203,8 @@ class VideoGenerator:
         
         day = datetime.now().timetuple().tm_yday
         
-        main = ["kling", "runway", "fal", "pollo", "replicate"]
+        # 🆕 Stability 추가 (크레딧 많으니까!)
+        main = ["replicate", "stability", "kling", "runway", "fal", "pollo"]
         available = [s for s in main if s in self.services]
         
         log(f"[ORDER] Main available: {available}")
@@ -1101,7 +1265,7 @@ class VideoGenerator:
 
 
 def main():
-    log(f"{'=' * 40}\n[SHORTS] v4.6 {datetime.now().isoformat()}\n{'=' * 40}")
+    log(f"{'=' * 40}\n[SHORTS] v4.7 {datetime.now().isoformat()}\n{'=' * 40}")
     Config.OUTPUT_DIR.mkdir(exist_ok=True)
     Config.ARTIFACTS_DIR.mkdir(exist_ok=True)
     out = str(Config.OUTPUT_DIR / "video.mp4")
@@ -1179,9 +1343,7 @@ def main():
         log("\n[3] Links...")
         search_query = story.get("search", "") or product.get("search", "") or name
         
-        # search가 리스트/튜플이면 문자열로
         if isinstance(search_query, (list, tuple)):
-            # 영어 버전(인덱스 1) 우선, 없으면 첫 번째
             if len(search_query) > 1:
                 search_query = str(search_query[1])
             elif len(search_query) == 1:
@@ -1189,7 +1351,6 @@ def main():
             else:
                 search_query = name
         
-        # 최종 확인
         search_query = str(search_query) if search_query else name
         
         log(f"[LINKS] Search: {search_query}")
@@ -1219,3 +1380,4 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(0 if main() else 1)
+    
