@@ -316,6 +316,90 @@ class PostBuilder:
   <ol style="margin:0;padding-left:24px;line-height:1.8;">{"".join(items)}</ol>
 </div>'''
 
+    def _expand_content_3x(self, title: str, original: str, domain: str) -> str:
+        """콘텐츠 3배 확장"""
+        topic_name = self.topic.replace("-", " ").title()
+        
+        if not original or len(original) < 50:
+            return self._generate_expanded_content(title, "", domain)
+        
+        sentences = self._split_sentences(original)
+        expanded_parts = []
+        
+        # 🔥 도입부 확장
+        expanded_parts.append(f"This article explores {title} in depth. ")
+        expanded_parts.append(f"The {topic_name} industry continues to evolve with significant developments. ")
+        
+        # 원본 문장 + 확장
+        for i, sent in enumerate(sentences):
+            expanded_parts.append(sent + " ")
+            
+            # 🔥 2문장마다 추가 문맥 삽입
+            if i % 2 == 0 and i < len(sentences) - 1:
+                connectors = [
+                    f"This development highlights the ongoing changes in the {topic_name} sector. ",
+                    f"Industry experts have been closely monitoring these trends. ",
+                    f"The implications of this extend across the broader market. ",
+                    f"This represents a significant shift in how companies approach {topic_name}. ",
+                    f"Many analysts believe this could reshape the industry landscape. ",
+                    f"The timing of this announcement is particularly noteworthy. ",
+                    f"This builds upon previous developments in the field. ",
+                    f"Market observers have noted the strategic importance of this move. ",
+                ]
+                expanded_parts.append(connectors[i % len(connectors)])
+        
+        # 🔥 결론부 추가
+        expanded_parts.append(f"\n\nLooking ahead, the {topic_name} sector is expected to see continued innovation. ")
+        expanded_parts.append(f"For more comprehensive coverage and analysis, visit the original article at {domain}. ")
+        expanded_parts.append(f"This development underscores the dynamic nature of the {topic_name} industry. ")
+        
+        result = "".join(expanded_parts)
+        
+        # 🔥 여전히 짧으면 더 추가
+        if len(result) < 1500:
+            additional = f"""
+            
+The {topic_name} landscape has been experiencing rapid transformation in recent years. Companies across the sector are adapting to new technologies and changing consumer preferences. This particular development reflects broader industry trends that have been building over time.
+
+Experts in the field suggest that these changes could have lasting implications for both businesses and consumers. The competitive dynamics are shifting, with new players entering the market and established companies pivoting their strategies.
+
+As we continue to monitor these developments, it's clear that the {topic_name} sector remains one of the most dynamic and closely watched areas of the global economy. Stay tuned for further updates and in-depth analysis.
+"""
+            result += additional
+        
+        return result
+    
+    def _generate_expanded_content(self, title: str, original: str, domain: str) -> str:
+        """긴 콘텐츠 생성 (원본이 거의 없을 때)"""
+        topic_name = self.topic.replace("-", " ").title()
+        
+        content = f"""
+This article covers: {title}. 
+
+The {topic_name} industry continues to evolve with groundbreaking developments and innovations. This particular story highlights significant changes that are reshaping the landscape.
+
+Industry experts have been closely monitoring these trends, noting their potential impact on businesses and consumers alike. The developments discussed here represent a notable shift in how companies approach the {topic_name} sector.
+
+Key points to consider:
+• The timing and context of this development
+• Its potential implications for the broader market
+• How it compares to previous industry trends
+• What experts and analysts are saying
+
+The competitive dynamics within {topic_name} are constantly shifting. New technologies, changing consumer preferences, and evolving business models are driving unprecedented transformation.
+
+Market observers suggest that these changes could have lasting effects. Companies are adapting their strategies to stay ahead in an increasingly competitive environment.
+
+Looking forward, the {topic_name} sector is expected to see continued innovation and disruption. Staying informed about these developments is crucial for anyone interested in this space.
+
+For complete analysis and the latest updates, visit the original source at {domain}. This story reflects the dynamic and ever-changing nature of the {topic_name} industry.
+"""
+        
+        if original:
+            content = original + "\n\n" + content
+        
+        return content.strip()
+
     def _build_adsense(self) -> str:
         if not (self.adsense_client and self.adsense_slot):
             return ""
@@ -638,8 +722,8 @@ Year: {year}
                 if not text_en or len(text_en) < 100:
                     text_en = f"This article covers {title}. Explore the latest trends and insights in {self.topic.replace('-', ' ')}. For more details, visit the original source."
                 
-                if len(text_en) < 500:
-                    text_en = self._expand_content(title, text_en, domain)
+                if len(text_en) < 1500:
+                    text_en = self._expand_content_3x(title, text_en, domain)
                 
                 # 영문 문단 생성
                 paragraphs = []
