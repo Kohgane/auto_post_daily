@@ -1255,6 +1255,7 @@ GLOBAL_EXCLUDE_KEYWORDS = [
     "casino", "gambling", "lottery", "forex trading", "crypto scam",
 ]
 
+
 def get_rss_feeds_for_topic(topic: str) -> List[str]:
     """주제에 맞는 RSS 피드를 동적으로 가져오기 - 하드코딩 없음"""
     feeds = []
@@ -1270,6 +1271,7 @@ def get_rss_feeds_for_topic(topic: str) -> List[str]:
     
     # 🔥 방법 2: Feedly 검색 API로 관련 피드 찾기
     try:
+        from urllib.parse import quote_plus
         url = f"https://cloud.feedly.com/v3/search/feeds?query={quote_plus(topic_lower)}&count=10"
         resp = requests.get(url, timeout=10)
         if resp.status_code == 200:
@@ -1281,15 +1283,9 @@ def get_rss_feeds_for_topic(topic: str) -> List[str]:
     except Exception as e:
         logger.debug(f"Feedly search failed: {e}")
     
-    # 🔥 방법 3: RSS.app 검색
+    # 🔥 방법 3: Bing News RSS
     try:
-        url = f"https://rss.app/feeds/search?q={quote_plus(topic_lower)}"
-        # 이건 API가 아니라서 실패할 수 있음
-    except:
-        pass
-    
-    # 🔥 방법 4: Bing News RSS
-    try:
+        from urllib.parse import quote_plus
         bing_news_url = f"https://www.bing.com/news/search?q={quote_plus(topic_lower)}&format=rss"
         feeds.append(bing_news_url)
     except:
