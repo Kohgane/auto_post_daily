@@ -1562,170 +1562,75 @@ def extract_keywords_from_article(article: dict, topic: str) -> List[Tuple[str, 
 
 # ===== 공통 함수들 =====
 
-def fetch_rss_articles(feed_url: str, max_articles: int = 30) -> List[Dict]:
-    """RSS 피드에서 기사 가져오기 - 강화된 버전"""
+def fetch_rss_articles(feed_url: str, max_articles: int = 30, topic: str = "") -> List[Dict]:
+    """RSS 피드에서 기사 가져오기 - topic 파라미터 추가"""
     articles = []
     
-    user_agents = [
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15",
-        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-        # 🔥 RSS 리더로 위장
-        "Feedfetcher-Google; (+http://www.google.com/feedfetcher.html)",
-        "Mozilla/5.0 (compatible; Feedspot/1.0; +https://www.feedspot.com/)",
-    ]
-    
-    for attempt in range(RETRY_COUNT):
-        try:
-            ua = user_agents[attempt % len(user_agents)]
-            
-            # 🔥 feedparser 대신 requests로 먼저 시도
-            import requests
-            headers = {
-                "User-Agent": ua,
-                "Accept": "application/rss+xml, application/xml, text/xml, application/atom+xml, */*",
-                "Accept-Language": "en-US,en;q=0.9",
-                "Cache-Control": "no-cache",
-            }
-            
+    try:
+        import feedparser
+        
+        headers = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+        }
+        
+        # feedparser로 피드 파싱
+        feed = feedparser.parse(feed_url, request_headers=headers)
+        
+        if not feed.entries:
+            logger.debug(f"No entries in feed: {feed_url[:50]}")
+            return []
+        
+        for entry in feed.entries[:max_articles]:
             try:
-                resp = requests.get(feed_url, headers=headers, timeout=15)
-                resp.raise_for_status()
-                feed_content = resp.text
-                feed = feedparser.parse(feed_content)
-            except:
-                # requests 실패하면 feedparser 직접 사용
-                feed = feedparser.parse(feed_url, request_headers={
-                    "User-Agent": ua,
-                    "Accept": "application/rss+xml, application/xml, text/xml, */*",
-                })
-            
-            if not feed.entries:
-                logger.debug(f"No entries in feed: {feed_url[:50]}, attempt {attempt+1}")
-                if attempt < RETRY_COUNT - 1:
-                    import time
-                    time.sleep(1 * (attempt + 1))
-                continue
-            
-            for entry in feed.entries[:max_articles]:
-                try:
-                    title = entry.get("title", "")
-                    
-                    # 🔥 title이 리스트인 경우 처리
-                    if isinstance(title, list):
-                        title = title[0] if title else ""
-                    
-                    title = str(title).strip()
-                    
-                    if len(title) < MIN_TITLE_LENGTH:
-                        continue
-                    
-                    # 제목 정리
-                    title = _clean_title(title)
-                    
-                    # 본문 추출
-                    text = ""
-                    for field in ["content", "summary", "description", "subtitle", "body"]:
-                        if field in entry:
-                            field_val = entry.get(field, "")
-                            
-                            # 🔥 리스트인 경우 처리
-                            if isinstance(field_val, list):
-                                if field_val and isinstance(field_val[0], dict):
-                                    text = field_val[0].get("value", "")
-                                elif field_val:
-                                    text = str(field_val[0])
-                            else:
-                                text = str(field_val)
-                            
-                            if text:
-                                break
-                    
-                    text = re.sub(r'<[^>]+>', '', str(text)).strip()
-                    text = re.sub(r'\s+', ' ', text)
-                    
-                    if len(text) < MIN_TEXT_LENGTH:
-                        text = f"{title}. {text}" if text else title
-                    
-                    # 이미지 추출
-                    images = []
-                    og_image = ""
-                    
-                    # media_content
-                    if hasattr(entry, 'media_content') and entry.media_content:
-                        for media in entry.media_content:
-                            if isinstance(media, dict) and "url" in media:
-                                images.append(media["url"])
-                                if not og_image:
-                                    og_image = media["url"]
-                    
-                    # media_thumbnail
-                    if hasattr(entry, 'media_thumbnail') and entry.media_thumbnail:
-                        for thumb in entry.media_thumbnail:
-                            if isinstance(thumb, dict) and "url" in thumb:
-                                images.append(thumb["url"])
-                    
-                    # enclosures
-                    if hasattr(entry, 'enclosures') and entry.enclosures:
-                        for enc in entry.enclosures:
-                            if isinstance(enc, dict) and enc.get("type", "").startswith("image"):
-                                images.append(enc.get("href", "") or enc.get("url", ""))
-                    
-                    # 본문에서 이미지 추출
-                    img_matches = re.findall(r'<img[^>]+src=["\']([^"\']+)["\']', str(entry))
-                    images.extend(img_matches)
-                    
-                    images = list(dict.fromkeys([img for img in images if img and img.startswith("http")]))
-                    
-                    if not og_image and images:
-                        og_image = images[0]
-                    
-                    url = entry.get("link", "") or entry.get("id", "")
-                    if isinstance(url, list):
-                        url = url[0] if url else ""
-                    
-                    domain = ""
-                    if url:
-                        try:
-                            domain = urlparse(url).netloc.replace("www.", "")
-                        except:
-                            domain = "unknown"
-                    
-                    article = {
-                        "url": url,
-                        "title": title,
-                        "text": text,
-                        "description": text[:500] if text else title,
-                        "images": images[:5],
-                        "og_image": og_image,
-                        "domain": domain,
-                        "published": entry.get("published", ""),
-                        "author": entry.get("author", ""),
-                    }
-                    
-                    articles.append(article)
-                    
-                except Exception as e:
-                    logger.debug(f"Entry parse error: {e}")
-                    continue
-            
-            if articles:
-                break
+                title = entry.get("title", "")
+                link = entry.get("link", "")
+                summary = entry.get("summary", "") or entry.get("description", "")
                 
-        except Exception as e:
-            logger.debug(f"Feed fetch failed: {feed_url[:50]} - {e}")
-            if attempt < RETRY_COUNT - 1:
-                import time
-                time.sleep(2 * (attempt + 1))
-            continue
-
-    # 🔥 주제 필터링 적용
-    if topic and articles:
-        articles = filter_articles_by_topic(articles, topic)
+                if not title:
+                    continue
+                
+                # 이미지 추출
+                og_image = ""
+                if hasattr(entry, "media_content") and entry.media_content:
+                    og_image = entry.media_content[0].get("url", "")
+                elif hasattr(entry, "media_thumbnail") and entry.media_thumbnail:
+                    og_image = entry.media_thumbnail[0].get("url", "")
+                
+                # 도메인 추출
+                domain = ""
+                if link:
+                    from urllib.parse import urlparse
+                    domain = urlparse(link).netloc.replace("www.", "")
+                
+                article = {
+                    "title": title,
+                    "url": link,
+                    "text": summary,
+                    "description": summary[:500] if summary else "",
+                    "og_image": og_image,
+                    "domain": domain,
+                    "images": [og_image] if og_image else [],
+                }
+                
+                articles.append(article)
+                
+            except Exception as e:
+                logger.debug(f"Entry parse failed: {e}")
+                continue
+        
+        logger.info(f"Fetched {len(articles)} articles from {feed_url[:50]}")
+        
+    except Exception as e:
+        logger.debug(f"Feed fetch failed: {feed_url[:50]} - {e}")
     
-    logger.info(f"Fetched {len(articles)} articles from {feed_url[:50]}...")
+    # 🔥 주제 필터링 (topic이 있을 때만)
+    if topic and articles:
+        try:
+            articles = filter_articles_by_topic(articles, topic)
+        except Exception as e:
+            logger.debug(f"Topic filter failed: {e}")
+    
     return articles
-
 
 def _clean_title(title) -> str:
     """제목 정리"""
