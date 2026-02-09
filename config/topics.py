@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """
 주제별 크롤링 소스 - 브랜드 자동 감지 + 상세 제품군
+- 향수 소스/키워드 추가 (fashion)
+- 커피 브랜드 소스/키워드 추가 (coffee)
 """
 import os
 import re
@@ -14,7 +16,7 @@ DEFAULT_TOPICS = [
     "blockchain", "economy", "it-tech", "international-affairs",
     "coffee", "photo", "travel", "living", "health", "self-improvement",
     "food", "gaming", "sports", "science", "art", "education","interior",
-    "automotive", "environment", "politics", "business", "pets", "parenting", "fitness","world-news",  # ← 추가!
+    "automotive", "environment", "politics", "business", "pets", "parenting", "fitness","world-news",
 ]
 
 # 패션 브랜드 DB (브랜드명: 한글명)
@@ -148,7 +150,7 @@ FASHION_BRANDS: Dict[str, str] = {
     "bvlgari": "불가리",
     "van cleef": "반클리프",
     "van cleef & arpels": "반클리프 아펠",
-    # 향수
+    # 향수 브랜드 (🔥 추가)
     "jo malone": "조말론",
     "diptyque": "딥티크",
     "le labo": "르라보",
@@ -157,6 +159,45 @@ FASHION_BRANDS: Dict[str, str] = {
     "ysl beauty": "입생로랑 뷰티",
     "chanel beauty": "샤넬 뷰티",
     "memo paris": "메모파리",
+    "creed": "크리드",
+    "maison margiela": "메종 마르지엘라",
+    "replica": "레플리카",
+    "frederic malle": "프레데릭 말",
+    "acqua di parma": "아쿠아 디 파르마",
+    "penhaligon's": "펜할리곤스",
+    "serge lutens": "세르쥬 루텐스",
+    "amouage": "아무아쥬",
+    "xerjoff": "제르조프",
+    "parfums de marly": "파르팡 드 말리",
+    "initio": "이니시오",
+    "mancera": "만세라",
+    "montale": "몬탈",
+    "escentric molecules": "에센트릭 몰레큘스",
+}
+
+# 🔥 커피 브랜드 DB 추가
+COFFEE_BRANDS: Dict[str, str] = {
+    "blue bottle": "블루보틀",
+    "stumptown": "스텀프타운",
+    "intelligentsia": "인텔리젠시아",
+    "counter culture": "카운터컬처",
+    "verve": "버브",
+    "onyx": "오닉스",
+    "la marzocco": "라마르조코",
+    "fellow": "펠로우",
+    "baratza": "바라짜",
+    "hario": "하리오",
+    "chemex": "케멕스",
+    "aeropress": "에어로프레스",
+    "kalita": "칼리타",
+    "origami": "오리가미",
+    "acaia": "아카이아",
+    "comandante": "코만단테",
+    "illy": "일리",
+    "lavazza": "라바짜",
+    "starbucks": "스타벅스",
+    "% arabica": "아라비카",
+    "coffee bean": "커피빈",
 }
 
 # 상세 제품군 (카테고리: [(키워드들), 한글명, 성별])
@@ -176,7 +217,7 @@ DETAILED_PRODUCTS: Dict[str, List[Tuple[List[str], str, str]]] = {
         # 상의
         (["men's t-shirt", "mens tee", "male tee"], "남성 티셔츠", "men"),
         (["women's t-shirt", "womens tee", "female tee"], "여성 티셔츠", "women"),
-        (["men's shirt", "dress shirt", "button-down"], "남성 셔츠", "men"),
+        (["men's shirt", "dress shirt", "button-down"], "남성 셔��", "men"),
         (["women's blouse", "blouse"], "여성 블라우스", "women"),
         (["men's sweater", "mens sweater", "men's knitwear"], "남성 스웨터", "men"),
         (["women's sweater", "womens sweater", "cardigan"], "여성 니트", "women"),
@@ -221,7 +262,25 @@ DETAILED_PRODUCTS: Dict[str, List[Tuple[List[str], str, str]]] = {
         # 향수
         (["men's perfume", "mens cologne", "cologne"], "남성 향수", "men"),
         (["women's perfume", "womens perfume", "women's fragrance"], "여성 향수", "women"),
-        (["unisex perfume", "unisex fragrance"], "유니섹스 향수", "unisex"),
+        (["unisex perfume", "unisex fragrance", "niche perfume"], "유니섹스 향수", "unisex"),
+        # 🔥 향수 상세 추가
+        (["eau de parfum", "edp"], "오드퍼퓸", "unisex"),
+        (["eau de toilette", "edt"], "오드뚜왈렛", "unisex"),
+        (["perfume oil", "attar"], "퍼퓸 오일", "unisex"),
+    ],
+    # 🔥 커피 상세 제품군 추가
+    "coffee": [
+        (["espresso machine", "espresso maker"], "에스프레소 머신", "unisex"),
+        (["coffee grinder", "burr grinder"], "커피 그라인더", "unisex"),
+        (["pour over", "drip coffee", "hand drip"], "핸드드립", "unisex"),
+        (["french press", "press pot"], "프렌치프레스", "unisex"),
+        (["moka pot", "stovetop"], "모카포트", "unisex"),
+        (["cold brew", "cold drip"], "콜드브루", "unisex"),
+        (["coffee beans", "whole bean", "roasted beans"], "원두", "unisex"),
+        (["single origin", "specialty coffee"], "스페셜티 원두", "unisex"),
+        (["coffee scale", "brewing scale"], "커피 저울", "unisex"),
+        (["gooseneck kettle", "pour over kettle"], "드립 주전자", "unisex"),
+        (["coffee cup", "espresso cup", "latte glass"], "커피잔", "unisex"),
     ],
 }
 
@@ -254,12 +313,19 @@ TOPIC_SUBCATEGORIES: Dict[str, Dict[str, List[str]]] = {
     "fashion": {
         "shoes": ["shoe", "sneaker", "boot", "heel", "sandal", "loafer", "footwear"],
         "bags": ["bag", "handbag", "tote", "clutch", "backpack", "purse"],
-        "perfume": ["perfume", "fragrance", "scent", "cologne"],
+        "perfume": ["perfume", "fragrance", "scent", "cologne", "eau de parfum", "eau de toilette"],
         "watches": ["watch", "timepiece"],
         "jewelry": ["jewelry", "necklace", "ring", "earring", "bracelet"],
         "menswear": ["menswear", "men's", "mens", "male"],
         "womenswear": ["womenswear", "women's", "womens", "female"],
         "activewear": ["activewear", "athletic", "yoga", "workout", "gym", "legging"],
+    },
+    # 🔥 커피 서브카테고리 추가
+    "coffee": {
+        "equipment": ["machine", "grinder", "kettle", "scale", "dripper"],
+        "brewing": ["pour over", "espresso", "french press", "cold brew", "aeropress"],
+        "beans": ["beans", "roast", "single origin", "blend", "specialty"],
+        "brands": ["blue bottle", "stumptown", "intelligentsia", "counter culture"],
     },
 }
 
@@ -272,6 +338,11 @@ SUBCATEGORY_KOREAN: Dict[str, str] = {
     "menswear": "남성 패션",
     "womenswear": "여성 패션",
     "activewear": "애슬레저",
+    # 🔥 커피 추가
+    "equipment": "커피 장비",
+    "brewing": "브루잉",
+    "beans": "원두",
+    "brands": "커피 브랜드",
 }
 
 # ===== 주제별 키워드 필터 =====
@@ -287,7 +358,10 @@ TOPIC_KEYWORDS: Dict[str, List[str]] = {
         "fashion", "style", "outfit", "wear", "clothing", "shoes", "sneakers",
         "designer", "runway", "collection", "trend", "luxury", "brand",
         "dress", "jacket", "pants", "bag", "accessory", "perfume", "fragrance",
-        "leggings", "athleisure", "streetwear"
+        "leggings", "athleisure", "streetwear",
+        # 🔥 향수 키워드 추가
+        "scent", "cologne", "eau de parfum", "eau de toilette", "niche perfume",
+        "niche fragrance", "parfum", "oud", "musk", "floral", "woody"
     ],
     "economy": [
         "economy", "market", "stock", "investment", "finance", "bank",
@@ -321,7 +395,12 @@ TOPIC_KEYWORDS: Dict[str, List[str]] = {
     ],
     "coffee": [
         "coffee", "espresso", "latte", "cappuccino", "brew", "roast",
-        "barista", "bean", "grind", "pour over", "cold brew", "cafe"
+        "barista", "bean", "grind", "pour over", "cold brew", "cafe",
+        # 🔥 커피 브랜드/스페셜티 키워드 추가
+        "blue bottle", "counter culture", "intelligentsia", "stumptown",
+        "specialty", "single origin", "third wave", "light roast", "medium roast",
+        "dark roast", "arabica", "robusta", "extraction", "crema",
+        "v60", "chemex", "aeropress", "french press", "moka pot"
     ],
     "book": [
         "book", "novel", "author", "reading", "bestseller", "fiction",
@@ -464,6 +543,13 @@ TOPIC_SOURCES: Dict[str, List[str]] = {
         "https://www.highsnobiety.com/tag/luxury/",
         "https://www.purseblog.com/",
         "https://www.complex.com/style",
+        # 🔥 향수 전문 사이트 추가
+        "https://nstperfume.com/",
+        "https://www.basenotes.net/",
+        "https://www.cafleurebon.com/",
+        "https://www.fragrantica.com/",
+        "https://www.scentbird.com/blog/",
+        "https://www.theperfulleblog.com/",
     ],
     "k-beauty": [
         "https://www.allure.com/topic/k-beauty",
@@ -483,6 +569,16 @@ TOPIC_SOURCES: Dict[str, List[str]] = {
         "https://dailycoffeenews.com/",
         "https://www.baristahustle.com/",
         "https://www.homegrounds.co/",
+        # 🔥 커피 브랜드/로스터리 사이트 추가
+        "https://bluebottlecoffee.com/",
+        "https://counterculturecoffee.com/",
+        "https://www.intelligentsia.com/",
+        "https://www.stumptowncoffee.com/",
+        "https://onyxcoffeelab.com/",
+        "https://www.vervecoffee.com/",
+        "https://www.lacolombe.com/",
+        "https://sightglasscoffee.com/",
+        "https://www.jamesoffee.co/",
     ],
     "book": [
         "https://www.theguardian.com/books",
@@ -658,7 +754,10 @@ TOPIC_SEARCH_KEYWORDS: Dict[str, List[str]] = {
     ],
     "fashion": [
         "명품 가방", "디자이너 신발", "향수", "선글라스",
-        "레깅스", "운동복", "스트릿 패션", "럭셔리 시계"
+        "레깅스", "운동복", "스트릿 패션", "럭셔리 시계",
+        # 🔥 향수 검색어 추가
+        "니치 향수", "남성 향수 추천", "여성 향수 추천", "향수 선물",
+        "조말론", "딥티크", "르라보", "바이레도"
     ],
     "economy": [
         "주식 투자 책", "재테크", "경제 신문", "ETF 투자",
@@ -678,7 +777,11 @@ TOPIC_SEARCH_KEYWORDS: Dict[str, List[str]] = {
     ],
     "coffee": [
         "커피 원두", "에스프레소 머신", "핸드드립", "커피 그라인더",
-        "모카포트", "프렌치프레스", "커피잔"
+        "모카포트", "프렌치프레스", "커피잔",
+        # 🔥 커피 브랜드 검색어 추가
+        "블루보틀 원두", "스페셜티 원두", "싱글 오리진",
+        "하리오 드리퍼", "케멕스", "에어로프레스",
+        "펠로우 주전자", "바라짜 그라인더", "아카이아 저울"
     ],
     "food": [
         "요리책", "주방용품", "조리도구", "에어프라이어",
@@ -792,7 +895,15 @@ def extract_brands_from_text(text: str) -> List[Tuple[str, str, int]]:
     text_lower = text.lower()
     brand_counts = Counter()
     
+    # 패션 브랜드 검색
     for brand_en, brand_ko in FASHION_BRANDS.items():
+        pattern = r'\b' + re.escape(brand_en) + r'\b'
+        matches = re.findall(pattern, text_lower, re.IGNORECASE)
+        if matches:
+            brand_counts[(brand_en, brand_ko)] += len(matches)
+    
+    # 🔥 커피 브랜드도 검색
+    for brand_en, brand_ko in COFFEE_BRANDS.items():
         pattern = r'\b' + re.escape(brand_en) + r'\b'
         matches = re.findall(pattern, text_lower, re.IGNORECASE)
         if matches:
@@ -804,11 +915,12 @@ def extract_brands_from_text(text: str) -> List[Tuple[str, str, int]]:
 
 def extract_detailed_product(topic: str, text: str) -> Tuple[str, str]:
     """상세 제품군 추출 - (한글명, 성별)"""
-    if topic.lower().replace(" ", "-") not in DETAILED_PRODUCTS:
+    topic_key = topic.lower().replace(" ", "-")
+    if topic_key not in DETAILED_PRODUCTS:
         return "", ""
     
     text_lower = text.lower()
-    products = DETAILED_PRODUCTS.get(topic.lower().replace(" ", "-"), [])
+    products = DETAILED_PRODUCTS.get(topic_key, [])
     
     best_match = ("", "")
     best_count = 0
