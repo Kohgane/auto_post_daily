@@ -75,15 +75,20 @@ def _crawl_rss_final_fallback(topic: str) -> Tuple[List[Dict], List[Dict]]:
     if not BASE_AVAILABLE:
         return [], []
     
+    # 🔥 topic 변수 확인
+    if not topic:
+        logger.error("_crawl_rss_final_fallback: topic is empty!")
+        return [], []
+    
     topic_key = topic.lower().replace(" ", "-")
     
-    # 🔥 기존 하드코딩 대신 동적으로 피드 가져오기
+    # 🔥 동적으로 피드 가져오기
+    feeds = []
     try:
         from crawler.topic_handlers.base import get_rss_feeds_for_topic
         feeds = get_rss_feeds_for_topic(topic)
     except Exception as e:
         logger.debug(f"Dynamic feed fetch failed: {e}")
-        feeds = []
     
     # 🔥 동적 피드도 없으면 Google News 직접
     if not feeds:
@@ -100,16 +105,25 @@ def _crawl_rss_final_fallback(topic: str) -> Tuple[List[Dict], List[Dict]]:
             all_articles.extend(articles)
             if len(all_articles) >= 15:
                 break
-        except:
+        except Exception as e:
+            logger.debug(f"Feed failed: {feed_url[:50]} - {e}")
             continue
     
     if all_articles:
         articles = all_articles[:3]
-        for art in articles:
-            art = expand_article_content(art, topic)
-            art["goods_keywords"] = generate_search_keywords(art, topic)
+        for i, art in enumerate(articles):
+            try:
+                art = expand_article_content(art, topic)
+                art["goods_keywords"] = generate_search_keywords(art, topic)
+                articles[i] = art
+            except Exception as e:
+                logger.debug(f"Article expand failed: {e}")
         
-        articles = enrich_with_behind_stories(articles, topic)
+        try:
+            articles = enrich_with_behind_stories(articles, topic)
+        except Exception as e:
+            logger.debug(f"Enrich failed: {e}")
+        
         update_crawl_stats("rss_final_fallback", 30, len(all_articles), len(articles), articles)
         return articles, []
     
@@ -124,7 +138,7 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
     articles = []
     products = []
     
-    # 🔥 새 토픽 시작할 때 기사 캐시 초기화!
+    # 새 토픽 시작할 때 기사 캐시 초기화
     try:
         from crawler.topic_handlers.base import clear_article_cache
         clear_article_cache()
@@ -132,7 +146,6 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
         pass
     
     try:
-        # topic_handlers 모듈에서 적절한 크롤러 가져오기
         from crawler.topic_handlers import get_crawler_for_topic
         
         crawler_func = get_crawler_for_topic(topic)
@@ -160,28 +173,39 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
             logger.info(f"[{topic}] RSS fallback: {len(articles)} articles")
             return articles, products
     
-    # 🔥 그래도 없으면: Google News RSS
+    # 🔥 그래도 없으면: Google News RSS 직접
     if not articles:
         logger.warning(f"[{topic}] All handlers failed, final Google News fallback")
         try:
             from urllib.parse import quote_plus
+            from crawler.topic_handlers.base import expand_article_content, generate_search_keywords, enrich_with_behind_stories
+            
             topic_query = topic.replace("-", " ").replace("_", " ")
             google_news_url = f"https://news.google.com/rss/search?q={quote_plus(topic_query)}&hl=en-US&gl=US&ceid=US:en"
             
             feed_articles = fetch_rss_articles(google_news_url, max_articles=20)
             
             for art in feed_articles[:5]:
-                art = expand_article_content(art, topic)
-                art["goods_keywords"] = generate_search_keywords(art, topic)
-                articles.append(art)
+                try:
+                    art = expand_article_content(art, topic)
+                    art["goods_keywords"] = generate_search_keywords(art, topic)
+                    articles.append(art)
+                except Exception as e:
+                    logger.debug(f"Article process failed: {e}")
+                    articles.append(art)
             
             if articles:
-                articles = enrich_with_behind_stories(articles, topic)
+                try:
+                    articles = enrich_with_behind_stories(articles, topic)
+                except:
+                    pass
                 update_crawl_stats("google_news_fallback", 20, len(feed_articles), len(articles), articles)
                 logger.info(f"[{topic}] Google News fallback: {len(articles)} articles")
                 
         except Exception as e:
             logger.error(f"Google News fallback failed: {e}")
+            import traceback
+            traceback.print_exc()
     
     return articles, products
 
