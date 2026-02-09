@@ -616,85 +616,62 @@ Year: {year}
         return hero_html
 
     def _get_article_product_link(self, article_index: int, use_amazon: bool = False) -> Tuple[str, str, str, str]:
-        """기사별 제품 링크 생성 - 소제 기반 동적 키워드"""
+        """기사별 제품 링크 - 소제에서 직접 키워드 추출"""
         
         if article_index < len(self.articles):
             article = self.articles[article_index]
             title = article.get("title", "")
             text = article.get("text", "") or article.get("description", "")
             
-            keyword_ko = ""
-            keyword_en = ""
+            # 🔥 1. 제목에서 핵심 키워드 추출 (고유명사)
+            extracted = self._extract_proper_nouns_from_title(title)
             
-            # 1. 크롤러에서 이미 생성한 goods_keywords 사용
-            if "goods_keywords" in article and article["goods_keywords"]:
-                art_keywords = article["goods_keywords"]
+            if extracted:
+                # 첫 번째 고유명사를 키워드로
+                keyword_en = extracted[0]
+                keyword_ko = keyword_en
                 
-                if isinstance(art_keywords, list) and art_keywords:
-                    # 🔥 기사 인덱스로 다양하게 선택
-                    idx = article_index % len(art_keywords)
-                    kw = art_keywords[idx]
-                    if isinstance(kw, tuple) and len(kw) >= 2:
-                        keyword_ko, keyword_en = kw[0], kw[1]
-                    else:
-                        keyword_ko = keyword_en = str(kw)
-                elif isinstance(art_keywords, tuple) and len(art_keywords) >= 2:
-                    keyword_ko, keyword_en = art_keywords[0], art_keywords[1]
-                else:
-                    keyword_ko = keyword_en = str(art_keywords)
-            
-            # 2. goods_keywords 없거나 빈 경우 → 제목에서 추출
-            if not keyword_en or len(keyword_en) < 3:
-                extracted = self._extract_proper_nouns_from_title(title)
-                
-                if extracted:
-                    main_keyword = extracted[0]
-                    keyword_ko = keyword_en = main_keyword
-                    
-                    # 🔥 API로 관련 제품 가져오기
-                    related = self._fetch_related_products_from_api(main_keyword)
-                    if related and len(related) > 0:
-                        idx = article_index % len(related)
-                        keyword_ko, keyword_en = related[idx]
-            
-            # 3. 여전히 없으면 → 제목에서 핵심 단어 직접 추출
-            if not keyword_en or len(keyword_en) < 3:
-                # 🔥 제목에서 핵심 명사 추출 (소문자 단어 중 긴 것)
-                title_words = title.split()
-                nouns = [w for w in title_words if len(w) >= 4 and w[0].islower()]
-                
-                if nouns:
-                    keyword_en = nouns[0]
+                # API로 관련 검색어 가져오기
+                related = self._fetch_related_products_from_api(keyword_en)
+                if related:
+                    # 기사 인덱스로 다양하게
+                    idx = article_index % len(related)
+                    keyword_ko, keyword_en = related[idx]
+            else:
+                # 🔥 2. 제목에서 긴 단어 추출
+                words = [w for w in title.split() if len(w) >= 5]
+                if words:
+                    keyword_en = words[0]
                     keyword_ko = keyword_en
                 else:
-                    # 대문자 단어 사용
-                    caps = [w for w in title_words if len(w) >= 3 and w[0].isupper()]
-                    if caps:
-                        keyword_en = caps[0]
-                        keyword_ko = keyword_en
+                    keyword_en = title[:25]
+                    keyword_ko = keyword_en
             
-            # 4. 최후의 폴백 → 제목 앞부분
-            if not keyword_en or len(keyword_en) < 3:
-                keyword_en = title[:25] if title else self.topic
-                keyword_ko = keyword_en
+            # 🔥 3. goods_keywords 있으면 활용
+            if "goods_keywords" in article and article["goods_keywords"]:
+                art_kw = article["goods_keywords"]
+                if isinstance(art_kw, list) and art_kw:
+                    idx = article_index % len(art_kw)
+                    kw = art_kw[idx]
+                    if isinstance(kw, tuple) and len(kw) >= 2:
+                        keyword_ko, keyword_en = kw[0], kw[1]
             
             # 한글 제거 (아마존용)
             keyword_en_clean = re.sub(r'[가-힣]', '', keyword_en).strip()
-            if not keyword_en_clean or len(keyword_en_clean) < 3:
-                keyword_en_clean = title[:25] if title else self.topic.replace("-", " ")
+            if len(keyword_en_clean) < 3:
+                keyword_en_clean = title[:25]
             
-            # 길이 제한
             keyword_en_clean = keyword_en_clean[:60]
             keyword_ko = keyword_ko[:40]
             
-            logger.info(f"Article {article_index}: keyword_en='{keyword_en_clean}', keyword_ko='{keyword_ko}'")
+            logger.info(f"Article {article_index}: keyword='{keyword_en_clean}'")
             
             if use_amazon:
-                search_url = f"https://www.amazon.com/s?k={quote_plus(keyword_en_clean)}"
-                return search_url, "Amazon", keyword_ko, keyword_en_clean
+                url = f"https://www.amazon.com/s?k={quote_plus(keyword_en_clean)}"
+                return url, "Amazon", keyword_ko, keyword_en_clean
             else:
-                search_url = f"https://www.coupang.com/np/search?q={quote_plus(keyword_ko)}"
-                return search_url, "쿠팡", keyword_ko, keyword_en_clean
+                url = f"https://www.coupang.com/np/search?q={quote_plus(keyword_ko)}"
+                return url, "쿠팡", keyword_ko, keyword_en_clean
         
         return self._get_default_product_link(article_index, use_amazon)
         
@@ -717,6 +694,24 @@ Year: {year}
                 category = art.get("category", "trending")
                 
                 logger.info(f"Article {i+1}: '{title[:40]}...', text_len={len(text_en)}")
+
+                # 🔥 크롤 이미지 우선 사용 (AI 이미지 X)
+                img_url = ""
+                
+                # 1. 기사의 og_image
+                if art.get("og_image") and str(art["og_image"]).startswith("http"):
+                    img_url = art["og_image"]
+                
+                # 2. 기사의 images 배열
+                if not img_url and art.get("images"):
+                    for img in art["images"]:
+                        if img and str(img).startswith("http"):
+                            img_url = img
+                            break
+                
+                # 3. 없으면 플레이스홀더 (AI 이미지 사용 안 함)
+                if not img_url:
+                    img_url = f"https://via.placeholder.com/800x400/333/fff?text={quote_plus(title[:30])}"
                 
                 # 본문이 없거나 짧으면 확장
                 if not text_en or len(text_en) < 100:
@@ -944,6 +939,10 @@ Year: {year}
         
         cards = []
         for i in range(6):
+            # 🔥 AI 이미지만 사용
+            img_url = ""
+            if self.ai_images and i < len(self.ai_images):
+                img_url = self.ai_images[i]
             use_amazon = (i % 2 == 1)
             keyword_ko, keyword_en = keywords[i % len(keywords)]
             
