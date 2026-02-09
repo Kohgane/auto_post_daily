@@ -580,51 +580,24 @@ class KlingClient(BaseVideoClient):
 
 
 class RunwayClient(BaseVideoClient):
-    """Runway Gen-3 Alpha - 최신 API (2024-11)"""
+    """Runway Veo3.1 - 최신 API"""
     name = "RUNWAY"
     
     def __init__(self):
         self.key = Config.RUNWAY_API_KEY
-        # 🆕 여러 URL 시도
-        self.urls = [
-            "https://api.dev.runwayml.com/v1",
-            "https://api.runwayml.com/v1",
-        ]
+        self.base_url = "https://api.dev.runwayml.com/v1"
 
     def generate(self, prompt: str, out: str, product: dict = None) -> bool:
         if not self.key:
             return False
         
         log("[RUNWAY] Starting...")
-        log(f"[RUNWAY] Key: {self.key[:8]}...{self.key[-4:]}")
         
         headers = {
             "Authorization": f"Bearer {self.key}",
             "Content-Type": "application/json",
-            "X-Runway-Version": "2024-11-06"
+            "X-Runway-Version": "2024-11-06"  # 필수!
         }
-        
-        # 어떤 URL이 작동하는지 확인
-        working_url = None
-        for base_url in self.urls:
-            try:
-                test_r = requests.get(
-                    f"{base_url}/tasks",
-                    headers=headers,
-                    timeout=10
-                )
-                log(f"[RUNWAY] Test {base_url}: {test_r.status_code}")
-                if test_r.status_code != 403:
-                    working_url = base_url
-                    break
-            except Exception as e:
-                log(f"[RUNWAY] Test {base_url} error: {e}")
-        
-        if not working_url:
-            log("[RUNWAY] All URLs returned 403 - check API key permissions")
-            return False
-        
-        log(f"[RUNWAY] Using: {working_url}")
         
         clips = []
         for act_name, act_desc, act_focus, name, visual, style in self.get_acts(product):
@@ -635,14 +608,13 @@ class RunwayClient(BaseVideoClient):
             
             try:
                 r = requests.post(
-                    f"{working_url}/text_to_video",
+                    f"{self.base_url}/text_to_video",
                     headers=headers,
                     json={
-                        "model": "gen3a_turbo",
+                        "model": "veo3.1_fast",  # 🆕 수정!
                         "promptText": act_prompt,
-                        "duration": 5,
-                        "ratio": "720:1280",
-                        "watermark": False
+                        "duration": 4,  # 🆕 4, 6, 8 중 하나
+                        "ratio": "720:1280",  # 세로 Shorts
                     },
                     timeout=60
                 )
@@ -651,49 +623,56 @@ class RunwayClient(BaseVideoClient):
                 
                 if r.status_code in [200, 201]:
                     task_id = r.json().get("id")
-                    if task_id and self._wait(task_id, clip_path, headers, working_url):
+                    log(f"[RUNWAY] Task ID: {task_id}")
+                    if task_id and self._wait(task_id, clip_path, headers):
                         clips.append(clip_path)
                         log(f"[RUNWAY] {act_name} ✓")
                 elif r.status_code == 402:
                     log("[RUNWAY] No credits!")
                     break
+                elif r.status_code == 429:
+                    log("[RUNWAY] Rate limit!")
+                    time.sleep(60)
                 elif r.status_code == 401:
-                    log("[RUNWAY] Auth failed - invalid key")
+                    log("[RUNWAY] Auth failed")
                     return False
                 elif r.status_code == 403:
-                    log(f"[RUNWAY] Forbidden: {r.text[:100]}")
+                    log(f"[RUNWAY] Forbidden: {r.text[:150]}")
                     return False
                 else:
-                    log(f"[RUNWAY] Error: {r.status_code} - {r.text[:100]}")
+                    log(f"[RUNWAY] Error: {r.status_code} - {r.text[:150]}")
             except Exception as e:
                 log(f"[RUNWAY] {str(e)[:50]}")
         
         return concat_clips(clips, out, "RUNWAY") if clips else False
 
-    def _wait(self, task_id: str, out: str, headers: dict, base_url: str) -> bool:
+    def _wait(self, task_id: str, out: str, headers: dict) -> bool:
         start = time.time()
         while time.time() - start < 600:
             try:
                 r = requests.get(
-                    f"{base_url}/tasks/{task_id}",
+                    f"{self.base_url}/tasks/{task_id}",
                     headers=headers,
                     timeout=30
                 )
                 if r.status_code == 200:
                     data = r.json()
                     status = data.get("status", "")
+                    log(f"[RUNWAY] Status: {status}")
+                    
                     if status == "SUCCEEDED":
                         outputs = data.get("output", [])
                         if outputs:
                             return download_video(outputs[0], out, "RUNWAY")
                     elif status == "FAILED":
-                        log(f"[RUNWAY] Failed: {data.get('failure', '')[:50]}")
+                        log(f"[RUNWAY] Failed: {data.get('failure', '')[:80]}")
                         return False
-            except:
-                pass
+            except Exception as e:
+                log(f"[RUNWAY] Poll error: {e}")
             time.sleep(15)
+        
+        log("[RUNWAY] Timeout")
         return False
-
 
 class StabilityClient(BaseVideoClient):
     """Stability AI - Image to Video (1001 크레딧 활용!)"""
