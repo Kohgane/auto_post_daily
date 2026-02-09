@@ -75,10 +75,17 @@ def _crawl_rss_final_fallback(topic: str) -> Tuple[List[Dict], List[Dict]]:
     if not BASE_AVAILABLE:
         return [], []
     
-    # 🔥 동적으로 RSS 피드 가져오기
-    feeds = get_rss_feeds_for_topic(topic)
+    topic_key = topic.lower().replace(" ", "-")
     
-    # 피드가 없으면 Google News 직접 사용
+    # 🔥 기존 하드코딩 대신 동적으로 피드 가져오기
+    try:
+        from crawler.topic_handlers.base import get_rss_feeds_for_topic
+        feeds = get_rss_feeds_for_topic(topic)
+    except Exception as e:
+        logger.debug(f"Dynamic feed fetch failed: {e}")
+        feeds = []
+    
+    # 🔥 동적 피드도 없으면 Google News 직접
     if not feeds:
         from urllib.parse import quote_plus
         topic_query = topic.replace("-", " ")
@@ -107,10 +114,15 @@ def _crawl_rss_final_fallback(topic: str) -> Tuple[List[Dict], List[Dict]]:
         return articles, []
     
     return [], []
+    
 
 def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
     """주제별 크롤링"""
     logger.info(f"[{topic}] Starting crawl...")
+    
+    # 🔥 변수 초기화
+    articles = []
+    products = []
     
     # 🔥 새 토픽 시작할 때 기사 캐시 초기화!
     try:
@@ -119,22 +131,16 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
     except:
         pass
     
-    """
-    주제별 크롤링 - topic_handlers 모듈 사용
-    
-    이 함수가 메인 엔트리포인트.
-    모든 실제 로직은 crawler/topic_handlers/ 에 있음.
-    """    
     try:
         # topic_handlers 모듈에서 적절한 크롤러 가져오기
         from crawler.topic_handlers import get_crawler_for_topic
         
         crawler_func = get_crawler_for_topic(topic)
-        articles, extra = crawler_func(topic)
+        articles, products = crawler_func(topic)
         
         if articles:
             logger.info(f"[{topic}] Got {len(articles)} articles from topic_handlers")
-            return articles, extra
+            return articles, products
         else:
             logger.warning(f"[{topic}] topic_handlers returned empty, trying RSS fallback")
             
@@ -145,7 +151,16 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
         import traceback
         traceback.print_exc()
     
-    # 🔥 최종 폴백: Google News RSS
+    # 🔥 최종 폴백: RSS final fallback
+    if not articles:
+        logger.info(f"[{topic}] Final RSS fallback...")
+        articles, products = _crawl_rss_final_fallback(topic)
+        
+        if articles:
+            logger.info(f"[{topic}] RSS fallback: {len(articles)} articles")
+            return articles, products
+    
+    # 🔥 그래도 없으면: Google News RSS
     if not articles:
         logger.warning(f"[{topic}] All handlers failed, final Google News fallback")
         try:
@@ -156,6 +171,8 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
             feed_articles = fetch_rss_articles(google_news_url, max_articles=20)
             
             for art in feed_articles[:5]:
+                art = expand_article_content(art, topic)
+                art["goods_keywords"] = generate_search_keywords(art, topic)
                 articles.append(art)
             
             if articles:
