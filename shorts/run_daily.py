@@ -580,7 +580,7 @@ class KlingClient(BaseVideoClient):
 
 
 class RunwayClient(BaseVideoClient):
-    """Runway Veo3.1 - 최신 API"""
+    """Runway Veo3.1 - Moderation 통과용 간단 프롬프트"""
     name = "RUNWAY"
     
     def __init__(self):
@@ -596,25 +596,29 @@ class RunwayClient(BaseVideoClient):
         headers = {
             "Authorization": f"Bearer {self.key}",
             "Content-Type": "application/json",
-            "X-Runway-Version": "2024-11-06"  # 필수!
+            "X-Runway-Version": "2024-11-06"
         }
         
         clips = []
         for act_name, act_desc, act_focus, name, visual, style in self.get_acts(product):
             clip_path = f"/tmp/runway_{len(clips)}.mp4"
-            act_prompt = build_act_prompt(act_desc, act_focus, name, visual, style)
+            
+            # 🆕 Moderation 통과용 간단한 프롬프트!
+            clean_name = (name or "product")[:25]
+            simple_prompt = self._build_simple_prompt(act_desc, clean_name, style)
             
             log(f"[RUNWAY] {act_name}...")
+            log(f"[RUNWAY] Prompt: {simple_prompt[:80]}...")
             
             try:
                 r = requests.post(
                     f"{self.base_url}/text_to_video",
                     headers=headers,
                     json={
-                        "model": "veo3.1_fast",  # 🆕 수정!
-                        "promptText": act_prompt,
-                        "duration": 4,  # 🆕 4, 6, 8 중 하나
-                        "ratio": "720:1280",  # 세로 Shorts
+                        "model": "veo3.1_fast",
+                        "promptText": simple_prompt,
+                        "duration": 4,
+                        "ratio": "720:1280",
                     },
                     timeout=60
                 )
@@ -631,20 +635,33 @@ class RunwayClient(BaseVideoClient):
                     log("[RUNWAY] No credits!")
                     break
                 elif r.status_code == 429:
-                    log("[RUNWAY] Rate limit!")
+                    log("[RUNWAY] Rate limit, waiting...")
                     time.sleep(60)
-                elif r.status_code == 401:
-                    log("[RUNWAY] Auth failed")
-                    return False
-                elif r.status_code == 403:
-                    log(f"[RUNWAY] Forbidden: {r.text[:150]}")
-                    return False
                 else:
-                    log(f"[RUNWAY] Error: {r.status_code} - {r.text[:150]}")
+                    log(f"[RUNWAY] Error: {r.status_code} - {r.text[:100]}")
             except Exception as e:
                 log(f"[RUNWAY] {str(e)[:50]}")
         
         return concat_clips(clips, out, "RUNWAY") if clips else False
+    
+    def _build_simple_prompt(self, act_desc: str, product_name: str, style: str) -> str:
+        """🆕 Moderation 통과용 간단한 프롬프트 생성"""
+        
+        # act_desc에서 핵심만 추출 (처음 100자)
+        core_action = act_desc[:100].split('.')[0] if act_desc else "Person in room"
+        
+        # 위험한 단어들 제거
+        bad_words = ["CRITICAL", "IMPORTANT", "RULES", "GROUNDED", "MUST", "VISIBLE"]
+        for word in bad_words:
+            core_action = core_action.replace(word, "")
+        
+        # 간단하고 안전한 프롬프트
+        prompt = f"""A person casually using {product_name}. 
+{core_action}. 
+Soft natural lighting, modern interior, lifestyle photography style.
+4K cinematic quality, smooth camera movement."""
+        
+        return prompt[:450]  # 안전하게 짧게
 
     def _wait(self, task_id: str, out: str, headers: dict) -> bool:
         start = time.time()
@@ -665,14 +682,16 @@ class RunwayClient(BaseVideoClient):
                         if outputs:
                             return download_video(outputs[0], out, "RUNWAY")
                     elif status == "FAILED":
-                        log(f"[RUNWAY] Failed: {data.get('failure', '')[:80]}")
+                        failure = data.get("failure", "")
+                        log(f"[RUNWAY] Failed: {failure[:80]}")
                         return False
             except Exception as e:
-                log(f"[RUNWAY] Poll error: {e}")
+                log(f"[RUNWAY] Poll: {e}")
             time.sleep(15)
         
         log("[RUNWAY] Timeout")
         return False
+        
 
 class StabilityClient(BaseVideoClient):
     """Stability AI - Image to Video (1001 크레딧 활용!)"""
