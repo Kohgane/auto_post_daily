@@ -71,18 +71,19 @@ def _enrich_with_behind_stories(articles: list, topic: str) -> list:
 
 
 def _crawl_rss_final_fallback(topic: str) -> Tuple[List[Dict], List[Dict]]:
-    """최종 RSS 폴백"""
+    """최종 RSS 폴백 - 동적 피드 사용"""
     if not BASE_AVAILABLE:
         return [], []
     
-    topic_key = topic.lower().replace(" ", "-")
-    feeds = RSS_FEEDS.get(topic_key, [])
+    # 🔥 동적으로 RSS 피드 가져오기
+    feeds = get_rss_feeds_for_topic(topic)
     
+    # 피드가 없으면 Google News 직접 사용
     if not feeds:
+        from urllib.parse import quote_plus
+        topic_query = topic.replace("-", " ")
         feeds = [
-            "https://www.theverge.com/rss/index.xml",
-            "https://techcrunch.com/feed/",
-            "https://feeds.bbci.co.uk/news/world/rss.xml",
+            f"https://news.google.com/rss/search?q={quote_plus(topic_query)}&hl=en-US&gl=US&ceid=US:en",
         ]
     
     all_articles = []
@@ -106,7 +107,6 @@ def _crawl_rss_final_fallback(topic: str) -> Tuple[List[Dict], List[Dict]]:
         return articles, []
     
     return [], []
-
 
 def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
     """주제별 크롤링"""
@@ -145,9 +145,28 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
         import traceback
         traceback.print_exc()
     
-    # 최종 폴백: RSS
-    logger.info(f"[{topic}] Final RSS fallback...")
-    return _crawl_rss_final_fallback(topic)
+    # 🔥 최종 폴백: Google News RSS
+    if not articles:
+        logger.warning(f"[{topic}] All handlers failed, final Google News fallback")
+        try:
+            from urllib.parse import quote_plus
+            topic_query = topic.replace("-", " ").replace("_", " ")
+            google_news_url = f"https://news.google.com/rss/search?q={quote_plus(topic_query)}&hl=en-US&gl=US&ceid=US:en"
+            
+            feed_articles = fetch_rss_articles(google_news_url, max_articles=20)
+            
+            for art in feed_articles[:5]:
+                articles.append(art)
+            
+            if articles:
+                articles = enrich_with_behind_stories(articles, topic)
+                update_crawl_stats("google_news_fallback", 20, len(feed_articles), len(articles), articles)
+                logger.info(f"[{topic}] Google News fallback: {len(articles)} articles")
+                
+        except Exception as e:
+            logger.error(f"Google News fallback failed: {e}")
+    
+    return articles, products
 
 
 # ===== 하위 호환성: 기존에 이 파일에서 import하던 함수들 =====
