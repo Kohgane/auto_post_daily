@@ -1322,34 +1322,102 @@ def build_topic_keywords_from_crawl(articles: List[Dict], topic: str) -> List[st
     return unique
 
 
-def is_relevant_to_topic(article: dict, topic: str, main_article_title: str = "") -> bool:
-    """관련성 체크 - 메인 기사 제목 기준"""
-    
+def is_relevant_to_topic(article: dict, topic: str) -> bool:
+    """기사가 주제와 관련 있는지 확인 - 강화 버전"""
     title = article.get("title", "").lower()
     text = (article.get("text", "") or article.get("description", "")).lower()
-    content = f"{title} {text}"
+    content = title + " " + text
     
-    # 1. 글로벌 제외 키워드
-    for exclude in GLOBAL_EXCLUDE_KEYWORDS:
-        if exclude.lower() in content:
+    topic_lower = topic.lower()
+    
+    # 🔥 주제별 필수 키워드 (하나 이상 포함해야 함)
+    topic_keywords = {
+        "it-tech": [
+            "tech", "technology", "software", "hardware", "computer", "laptop", 
+            "smartphone", "iphone", "android", "app", "device", "gadget",
+            "ai", "artificial intelligence", "machine learning", "robot",
+            "startup", "silicon valley", "microsoft", "google", "apple", "meta",
+            "amazon", "nvidia", "intel", "amd", "chip", "processor", "gpu",
+            "cloud", "server", "data", "cyber", "security", "hack",
+            "internet", "web", "browser", "programming", "code", "developer"
+        ],
+        "economy": [
+            "economy", "economic", "stock", "market", "invest", "finance",
+            "bank", "fed", "interest rate", "inflation", "gdp", "trade",
+            "dollar", "currency", "bond", "treasury", "earnings", "profit",
+            "revenue", "business", "company", "ceo", "corporate", "merger"
+        ],
+        "blockchain": [
+            "bitcoin", "ethereum", "crypto", "blockchain", "nft", "defi",
+            "token", "coin", "mining", "wallet", "exchange", "web3",
+            "decentralized", "smart contract", "binance", "coinbase"
+        ],
+        "music": [
+            "music", "song", "album", "artist", "singer", "band", "concert",
+            "tour", "grammy", "spotify", "vinyl", "record", "lyrics"
+        ],
+        "movie": [
+            "movie", "film", "cinema", "actor", "actress", "director",
+            "oscar", "box office", "premiere", "trailer", "sequel"
+        ],
+        "book": [
+            "book", "author", "novel", "publish", "bestseller", "reading",
+            "writer", "literary", "fiction", "nonfiction"
+        ],
+        "fashion": [
+            "fashion", "style", "clothing", "wear", "designer", "brand",
+            "runway", "collection", "outfit", "dress", "trend"
+        ],
+        "gaming": [
+            "game", "gaming", "playstation", "xbox", "nintendo", "steam",
+            "esports", "console", "pc gaming", "gamer"
+        ],
+    }
+    
+    # 🔥 주제별 제외 키워드 (포함하면 제외)
+    topic_exclude = {
+        "it-tech": [
+            "music streaming", "lyrics", "song", "album release", "concert",
+            "movie premiere", "film review", "fashion week", "runway"
+        ],
+        "economy": [
+            "music", "movie", "game", "fashion", "sports"
+        ],
+    }
+    
+    # 주제 키워드 확인
+    keywords = topic_keywords.get(topic_lower, [])
+    if keywords:
+        has_keyword = any(kw in content for kw in keywords)
+        if not has_keyword:
             return False
     
-    # 2. 메인 기사 제목이 있으면 그것과 비교
-    if main_article_title:
-        main_nouns = [w.lower() for w in main_article_title.split() 
-                      if len(w) > 3 and w[0].isupper()]
-        
-        # 고유명사 1개 이상 매치 필요
-        matches = sum(1 for noun in main_nouns if noun in content)
-        return matches >= 1
+    # 제외 키워드 확인
+    excludes = topic_exclude.get(topic_lower, [])
+    if excludes:
+        has_exclude = any(ex in content for ex in excludes)
+        if has_exclude:
+            # 🔥 예외: 제목에 주제 키워드가 강하게 있으면 허용
+            title_has_topic = any(kw in title for kw in keywords[:10])
+            if not title_has_topic:
+                return False
     
-    # 3. 토픽 키워드 체크 (폴백)
-    topic_words = topic.lower().replace("-", " ").split()
-    for tw in topic_words:
-        if len(tw) >= 3 and tw in content:
-            return True
+    return True
+
+
+def filter_articles_by_topic(articles: List[Dict], topic: str) -> List[Dict]:
+    """주제와 관련 있는 기사만 필터링"""
+    filtered = []
     
-    return False
+    for art in articles:
+        if is_relevant_to_topic(art, topic):
+            filtered.append(art)
+        else:
+            logger.debug(f"Filtered out: {art.get('title', '')[:50]}...")
+    
+    logger.info(f"Topic filter: {len(articles)} → {len(filtered)} articles for '{topic}'")
+    return filtered
+    
 
 def is_relevant_to_main_article(main_title: str, related_article: dict) -> bool:
     """관련 기사가 메인 기사와 실제로 관련 있는지 확인"""
@@ -1608,6 +1676,10 @@ def fetch_rss_articles(feed_url: str, max_articles: int = 30) -> List[Dict]:
                 import time
                 time.sleep(2 * (attempt + 1))
             continue
+
+    # 🔥 주제 필터링 적용
+    if topic and articles:
+        articles = filter_articles_by_topic(articles, topic)
     
     logger.info(f"Fetched {len(articles)} articles from {feed_url[:50]}...")
     return articles
