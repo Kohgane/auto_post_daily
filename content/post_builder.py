@@ -591,7 +591,28 @@ KO: [Korean title]"""
         """스마트 제품 링크: 기사 본문에서 실제 제품명/브랜드 추출"""
         title = article.get("title", "")
         text = article.get("text", "") or article.get("description", "")
+        topic_key = self.topic.lower().replace(" ", "-")
         
+        # === 주제별 일괄 검색어 사용 주제 ===
+        # 리뷰/일반 주제는 주제명 자체를 검색어로 (엉뚱한 제품 방지)
+        topic_keyword_topics = {
+            "self-improvement", "living", "sports", "science", "art",
+            "education", "environment", "politics", "business",
+            "health", "fitness", "parenting", "world-news",
+            "international-affairs",
+        }
+        
+        if topic_key in topic_keyword_topics:
+            keyword_ko = TOPIC_COUPANG_KEYWORDS.get(topic_key, self._get_topic_korean())
+            keyword_en = self.topic.replace("-", " ").title()
+            if use_amazon:
+                url = f"https://www.amazon.com/s?k={quote_plus(keyword_en)}"
+                return url, "Amazon", keyword_ko, keyword_en
+            else:
+                url = f"https://www.coupang.com/np/search?q={quote_plus(keyword_ko)}"
+                return url, "쿠팡", keyword_ko, keyword_en
+        
+        # === 기존 로직: goods_keywords 활용 ===
         # 1. goods_keywords 있으면 사용
         gk = article.get("goods_keywords")
         if gk:
@@ -629,7 +650,6 @@ KO: [Korean title]"""
         else:
             url = f"https://www.coupang.com/np/search?q={quote_plus(keyword_ko)}"
             return url, "쿠팡", keyword_ko, keyword_en_clean
-
     def _build_insight(self, article: dict, index: int) -> str:
         """간결한 인사이트 (API 호출 최소화)"""
         topic_ko = self._get_topic_korean()
