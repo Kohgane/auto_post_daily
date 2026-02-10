@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 """
-번역 모듈 - PHASE 2 개선
+번역 모듈 - PHASE 2 개선 + 말투 커스텀
 - 청크 분할 개선 (문단 단위, 문맥 유지)
 - 번역 결과 검증 강화
-- OpenAI 프롬프트 고도화
+- OpenAI 프롬프트 고도화 + 네이버 블로그 말투 70~80% 반영
 - 순서: DeepL → Papago → Azure → Google Cloud → AWS → MyMemory → Lingva → LibreTranslate → OpenAI
 """
 import os
@@ -113,7 +113,7 @@ def _smart_split_text(text: str, max_chunk_size: int = 450) -> list:
     return merged if merged else [text[:max_chunk_size]]
 
 
-def safe_translate(text: str, max_length: int = 4000, topic: str = "", depth_info: dict = None) -> str:
+def safe_translate(text: str, max_length: int = 5000, topic: str = "", depth_info: dict = None) -> str:
     """안전한 번역 - 청크 분할 + 다중 API + 결과 검증"""
     global _used_engines
     
@@ -173,7 +173,7 @@ def safe_translate(text: str, max_length: int = 4000, topic: str = "", depth_inf
     
     if korean_ratio < 0.1:
         logger.warning("Final translation has too little Korean, using OpenAI for full text")
-        return _translate_with_openai_full(text[:3000], topic, depth_info)
+        return _translate_with_openai_full(text[:4000], topic, depth_info)
     
     return final
 
@@ -229,7 +229,7 @@ def _translate_with_fallback(text: str, translators: list, topic: str = "", dept
 
 
 def _translate_with_openai_full(text: str, topic: str = "", depth_info: dict = None) -> str:
-    """OpenAI로 전체 번역 (최종 폴백)"""
+    """OpenAI로 전체 번역 (최종 폴백) - 네이버 블로그 말투 반영"""
     global _used_engines
     
     api_key = os.getenv("OPENAI_API_KEY", "").strip()
@@ -246,31 +246,33 @@ def _translate_with_openai_full(text: str, topic: str = "", depth_info: dict = N
         # 주제별 번역 스타일 지정
         style_guide = _get_translation_style(topic)
         
-        system_prompt = f"""당신은 전문 한영 번역가입니다. 다음 규칙을 반드시 지켜주세요:
+        system_prompt = f"""당신은 전문 한영 번역가이자 블로그 에디터입니다. 다음 규칙을 반드시 지켜주세요:
 
-1. 영문을 자연스러운 한국어로 완전히 번역하세요. 절대 중간에 끊지 마세요.
-2. 원문의 모든 내용을 빠짐없이 번역하세요.
+1. 영문을 자연스러운 한국어로 완전히 번역하세요. 절대 중간에 끊지 마세요. 원문 끝까지 빠짐없이.
+2. 원문의 모든 내용을 빠짐없이 번역하세요. 요약하지 마세요.
 3. 고유명사(브랜드명, 인명, 지명)는 원문 그대로 유지하거나 한글(영문) 형식으로 표기하세요.
 4. 번역 외 설명, 주석, 메타 코멘트는 절대 추가하지 마세요.
 5. {style_guide}
-6. 마크다운 형식(#, ##, **, - 등)은 그대로 유지하세요."""
+6. 마크다운 형식(#, ##, **, - 등)은 그대로 유지하세요.
+7. 말투 가이드: 전체 톤의 70~80%는 친근하고 편안한 블로그 말투(~거든요, ~인데요, ~더라고요, ~같아요, ~해보세요, ~입니다 혼용), 나머지 20~30%는 전문적이고 객관적인 매거진 톤. 딱딱하지 않되 신뢰감 있게. 후쯔파스럽고 생생한 현장감을 살려주세요.
+8. 절대 번역을 중간에 끊거나 "..."으로 생략하지 마세요."""
 
-        user_prompt = f"""다음 영문을 한국어로 번역해주세요.
+        user_prompt = f"""다음 영문을 한국어로 번역해주세요. 끝까지 완전히 번역하세요.
 주제: {topic_name} ({topic_ko})
 
 ---
-{text[:3500]}
+{text[:4500]}
 ---
 
 한국어 번역:"""
 
-        # 토큰 설정
+        # 토큰 설정 - 넉넉하게
         if depth_info and depth_info.get("requires_deep_review"):
-            max_tokens = 4000
+            max_tokens = 4096
             temperature = 0.6
         else:
-            max_tokens = min(3000, max(len(text), 1000))
-            temperature = 0.5
+            max_tokens = min(4096, max(len(text) * 2, 1500))
+            temperature = 0.55
         
         response = client.chat.completions.create(
             model="gpt-4o-mini",
@@ -300,30 +302,57 @@ def _translate_with_openai_full(text: str, topic: str = "", depth_info: dict = N
 
 
 def _get_translation_style(topic: str) -> str:
-    """주제별 번역 스타일 가이드"""
+    """주제별 번역 스타일 가이드 - 전문적/리뷰형 구분"""
     topic_lower = topic.lower() if topic else ""
     
-    styles = {
-        "movie": "영화 리뷰 톤으로 번역하세요. 미장센, 연출, 연기 등 전문 용어를 자연스럽게 사용하세요.",
-        "music": "음악 리뷰 톤으로 번역하세요. 사운드, 프로덕션, 가사 분석 등 전문적이면서 감성적으로 표현하세요.",
-        "fashion": "패션 매거진 톤으로 번역하세요. 스타일, 트렌드, 소재 관련 전문 용어를 사용하세요.",
-        "economy": "경제 뉴스 톤으로 번역하세요. 금융 용어를 정확하게 사용하고, 수치는 그대로 유지하세요.",
-        "blockchain": "테크/금융 톤으로 번역하세요. 블록체인, 암호화폐 전문 용어를 정확하게 사용하세요.",
-        "it-tech": "IT 전문 매체 톤으로 번역하세요. 기술 용어는 한글(영문) 형식으로 표기하세요.",
-        "book": "서평/북리뷰 톤으로 번역하세요. 문학적 표현과 저자의 의도를 정확히 전달하세요.",
-        "travel": "여행 매거진 톤으로 번역하세요. 생생하고 현장감 있게, 실용적 정보를 강조하세요.",
-        "food": "푸드 매거진 톤으로 번역하세요. 맛, 식감, 조리법을 생생하게 표현하세요.",
-        "health": "건강/의학 정보 톤으로 번역하세요. 정확하고 신뢰할 수 있는 표현을 사용하세요.",
-        "coffee": "카페/커피 전문 매거진 톤으로 번역하세요. 원두, 추출, 로스팅 등 전문 용어를 사용하세요.",
-        "gaming": "게임 매체 톤으로 번역하세요. 게임 용어를 자연스럽게 사용하세요.",
-        "international-affairs": "국제 뉴스 톤으로 번역하세요. 외교, 정치 용어를 정확하게 사용하세요.",
+    # 전문적 주제 (전문성 80~90%)
+    professional_styles = {
+        "economy": "경제 뉴스 톤으로 번역하세요. 금융 용어를 정확하게 사용하고, 수치는 그대로 유지하세요. 전문성 90%.",
+        "blockchain": "테크/금융 톤으로 번역하세요. 블록체인, 암호화폐 전문 용어를 정확하게 사용하세요. 전문성 85%.",
+        "it-tech": "IT 전문 매체 톤으로 번역하세요. 기술 용어는 한글(영문) 형식으로 표기하세요. 전문성 85%.",
+        "international-affairs": "국제 뉴스 톤으로 번역하세요. 외교, 정치 용어를 정확하게 사용하세요. 전문성 90%.",
+        "world-news": "세계 뉴스 톤으로 번역하세요. 국제 이슈를 객관적이고 명확하게 전달하세요. 전문성 85%.",
+        "science": "과학 매거진 톤으로 번역하세요. 연구 결과, 학술 용어를 정확하게 전달하되 일반 독자도 이해할 수 있게. 전문성 85%.",
+        "politics": "정치 뉴스 톤으로 번역하세요. 정책, 입법, 선거 용어를 정확하게 사용하세요. 전문성 85%.",
+        "business": "비즈니스 매거진 톤으로 번역하세요. 경영, 전략, 스타트업 용어를 전문적으로. 전문성 80%.",
+        "education": "교육 전문지 톤으로 번역하세요. 교육 정책, 학습법을 명확하고 신뢰감 있게. 전문성 80%.",
+        "health": "건강/의학 정�� 톤으로 번역하세요. 정확하고 신뢰할 수 있는 표현을 사용하세요. 전문성 85%.",
+        "environment": "환경/기후 전문지 톤으로 번역하세요. 지속가능성, 탄소, 에너지 용어를 정확하게. 전문성 80%.",
     }
     
-    for key, style in styles.items():
+    # 리뷰형 주제 (전문성 60~70%, 감성적+생생함 30~40%)
+    review_styles = {
+        "movie": "영화 리뷰 톤으로 번역하세요. 미장센, 연출, 연기 등 전문 용어를 자연스럽게 사용하되, 실제로 영화를 본 것처럼 생생하게. 전문성 70%, 감성 30%.",
+        "music": "음악 리뷰 톤으로 번역하세요. 사운드, 프로덕션, 가사 분석 등 전문적이면서 감성적으로 표현하세요. 전문성 65%, 감성 35%.",
+        "fashion": "패션 매거진 톤으로 번역하세요. 스타일, 트렌드, 소재 관련 전문 용어를 사용하되 트렌디하고 생생하게. 전문성 65%, 감성 35%.",
+        "book": "서평/북리뷰 톤으로 번역하세요. 문학적 표현과 저자의 의도를 정확히 전달하세요. 전문성 70%, 감성 30%.",
+        "travel": "여행 매거진 톤으로 번역하세요. 생생하고 현장감 있게, 실용적 정보를 강조하세요. 전문성 60%, 생생함 40%.",
+        "food": "푸드 매거진 톤으로 번역하세요. 맛, 식감, 조리법을 생생하게 표현하세요. 전문성 60%, 생생함 40%.",
+        "coffee": "카페/커피 전문 매거진 톤으로 번역하세요. 원두, 추출, 로스팅 등 전문 용어를 사용하되 카페 탐방 느낌으로 생생하게. 전문성 65%, 감성 35%.",
+        "k-cafe": "카페 리뷰 톤으로 번역하세요. 분위기, 인테리어, 메뉴를 생생하고 감각적으���. 전문성 60%, 감성 40%.",
+        "k-beauty": "뷰티 매거진 톤으로 번역하세요. 성분, 텍스처, 효과를 전문적이면서도 친근하게. 전문성 65%, 감성 35%.",
+        "gaming": "게임 매체 톤으로 번역하세요. 게임 용어를 자연스럽게 사용하고 흥미진진하게. 전문성 65%, 재미 35%.",
+        "self-improvement": "자기계발 매거진 톤으로 번역하세요. 동기부여와 실용적 조언을 균형 있게. 친근하되 깊이감 있게. 전문성 65%, 동기부여 35%.",
+        "photo": "사진/카메라 매거진 톤으로 번역하세요. 렌즈, 조리개, 구도 등 전문 용어와 작품 감상을 균형 있게. 전문성 70%, 감성 30%.",
+        "living": "리빙/인테리어 매거진 톤으로 번역하세요. 공간, 소재, 디자인을 감각적이고 실용적으로. 전문성 60%, 감성 40%.",
+        "interior": "인테리어 전문지 톤으로 번역하세요. 공간 디자인, 소재, 트렌드를 전문적이면서 감각적으로. 전문성 65%, 감성 35%.",
+        "automotive": "자동차 매거진 톤으로 번역하세요. 성능, 디자인, 주행감을 생생하고 전문적으로. 전문성 70%, 생생함 30%.",
+        "sports": "스포츠 매거진 톤으로 번역하세요. 경기, 선수, 전술을 흥미진진하고 역동적으로. 전문성 65%, 생동감 35%.",
+        "art": "아트/문화 매거진 톤으로 번역하세요. 작품 분석, 미학을 전문적이면서 감성적으로. 전문성 70%, 감성 30%.",
+        "fitness": "피트니스 매거진 톤으로 번역하세요. 운동법, 루틴을 전문적이면서 동기부여 되게. 전문성 65%, 동기부여 35%.",
+        "pets": "반려동물 매거진 톤으로 번역하세요. 건강, 케어를 전문적이면서 따뜻하게. 전문성 60%, 따뜻함 40%.",
+        "parenting": "육아 매거진 톤으로 ���역하세요. 발달, 교육을 전문적이면서 공감하는 톤으로. 전문성 60%, 공감 40%.",
+    }
+    
+    for key, style in professional_styles.items():
         if key in topic_lower:
             return style
     
-    return "뉴스/매거진 톤으로 자연스럽게 번역하세요."
+    for key, style in review_styles.items():
+        if key in topic_lower:
+            return style
+    
+    return "뉴스/매거진 톤으로 자연스럽게 번역하세요. 친근하되 신뢰감 있게."
 
 
 def _clean_translation_result(text: str) -> str:
