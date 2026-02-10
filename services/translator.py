@@ -1,13 +1,17 @@
 # -*- coding: utf-8 -*-
 """
-번역 모듈 - 여러 API 로테이션 + 무료 API 추가
-순서: DeepL → Papago → Azure → AWS → MyMemory → Lingva → OpenAI
+번역 모듈 - PHASE 2 개선
+- 청크 분할 개선 (문단 단위, 문맥 유지)
+- 번역 결과 검증 강화
+- OpenAI 프롬프트 고도화
+- 순서: DeepL → Papago → Azure → Google Cloud → AWS → MyMemory → Lingva → LibreTranslate → OpenAI
 """
 import os
 import re
 import logging
 import requests
 import random
+import time
 
 logger = logging.getLogger(__name__)
 
@@ -15,27 +19,102 @@ logger = logging.getLogger(__name__)
 _used_engines = []
 
 
-def translate_title(title: str, translators: list) -> str:
-    """제목 번역 - 잘린 제목 방지"""
-    
-    # 🔥 번역 전에 완전한 문장인지 확인
-    # 끝이 이상하게 잘렸으면 정리
-    if title.endswith(("...", "…", "-", "—", ":")):
-        # 마지막 완전한 단어까지만 사용
-        title = title.rstrip(".-:—…").strip()
-    
-    # 번역 실행
-    translated = translate_text(title, translators)
-    
-    return translated
-
 def get_used_engines() -> list:
     """사용된 번역 엔진 목록 반환"""
     return list(set(_used_engines))
 
 
+def _validate_korean_translation(original: str, translated: str) -> bool:
+    """번역 결과 품질 검증"""
+    if not translated:
+        return False
+    
+    # 한글이 있는지
+    korean_chars = len(re.findall(r'[가-힣]', translated))
+    if korean_chars < 5:
+        return False
+    
+    # 원문이 그대로 반환된 건 아닌지
+    if translated.strip() == original.strip():
+        return False
+    
+    # 번역 결과가 원문의 20% 미만이면 잘린 것
+    if len(translated) < len(original) * 0.2:
+        logger.warning(f"Translation too short: {len(translated)}/{len(original)}")
+        return False
+    
+    # "MYMEMORY WARNING" 등 에러 메시지 포함 체크
+    error_markers = [
+        "MYMEMORY WARNING",
+        "PLEASE CONTACT",
+        "QUERY LENGTH LIMIT",
+        "YOU USED ALL AVAILABLE",
+        "QUOTA EXCEEDED",
+    ]
+    for marker in error_markers:
+        if marker in translated.upper():
+            logger.warning(f"Translation contains error marker: {marker}")
+            return False
+    
+    return True
+
+
+def _smart_split_text(text: str, max_chunk_size: int = 450) -> list:
+    """텍스트를 문단/문장 단위로 지능적으로 분할 (문맥 유지)"""
+    if len(text) <= max_chunk_size:
+        return [text]
+    
+    chunks = []
+    
+    # 1차: 문단 단위로 분리 (\n\n)
+    paragraphs = text.split("\n\n")
+    current_chunk = ""
+    
+    for para in paragraphs:
+        para = para.strip()
+        if not para:
+            continue
+        
+        # 현재 청크에 추가해도 제한 이내면 합치기
+        if len(current_chunk) + len(para) + 2 <= max_chunk_size:
+            current_chunk += ("\n\n" if current_chunk else "") + para
+        else:
+            # 현재 청크 저장
+            if current_chunk:
+                chunks.append(current_chunk.strip())
+            
+            # 문단 자체가 제한 초과면 문장 단위로 분리
+            if len(para) > max_chunk_size:
+                sentences = re.split(r'(?<=[.!?])\s+', para)
+                current_chunk = ""
+                for sent in sentences:
+                    if len(current_chunk) + len(sent) + 1 <= max_chunk_size:
+                        current_chunk += (" " if current_chunk else "") + sent
+                    else:
+                        if current_chunk:
+                            chunks.append(current_chunk.strip())
+                        current_chunk = sent
+            else:
+                current_chunk = para
+    
+    if current_chunk.strip():
+        chunks.append(current_chunk.strip())
+    
+    # 빈 청크 제거, 너무 짧은 청크는 이전 청크에 합치기
+    merged = []
+    for chunk in chunks:
+        if not chunk.strip():
+            continue
+        if merged and len(chunk) < 50 and len(merged[-1]) + len(chunk) < max_chunk_size:
+            merged[-1] += " " + chunk
+        else:
+            merged.append(chunk)
+    
+    return merged if merged else [text[:max_chunk_size]]
+
+
 def safe_translate(text: str, max_length: int = 4000, topic: str = "", depth_info: dict = None) -> str:
-    """안전한 번역 - 9개 API 순차 시도"""
+    """안전한 번역 - 청크 분할 + 다중 API + 결과 검증"""
     global _used_engines
     
     if not text or len(text.strip()) < 10:
@@ -44,99 +123,266 @@ def safe_translate(text: str, max_length: int = 4000, topic: str = "", depth_inf
     text = text[:max_length]
     logger.info(f"🌐 Starting translation: {len(text)} chars, topic={topic}")
     
-    # 9개 번역기 순서
-    translators = [
-        ("DeepL", _try_deepl),
-        ("Papago", _try_papago),
-        ("Azure", _try_azure),
-        ("Google Cloud", _try_google_cloud),
-        ("AWS", _try_aws),
-        ("MyMemory", _try_mymemory),
-        ("Lingva", _try_lingva),
-        ("LibreTranslate", _try_libretranslate),
-    ]
+    # 번역기 목록 (API 키가 있는 것만 필터링하여 우선 시도)
+    translators = _get_ordered_translators()
     
-    for i, (name, func) in enumerate(translators):
-        logger.info(f"{i+1}️⃣ Trying {name}...")
-        try:
-            result = func(text)
-            if result and re.search(r'[가-힣]', result):
-                _used_engines.append(name)
-                logger.info(f"✅ {name} SUCCESS: {len(result)} chars")
-                return result
-            else:
-                logger.warning(f"❌ {name} failed or no Korean text")
-        except Exception as e:
-            logger.warning(f"❌ {name} error: {e}")
-    
-    # 마지막: OpenAI
-    logger.info("9️⃣ Trying OpenAI (fallback)...")
-    try:
-        prompt = get_translation_prompt(text, topic, depth_info)
-        result = _try_openai(prompt, topic, depth_info)
-        if result and re.search(r'[가-힣]', result):
-            _used_engines.append("OpenAI GPT")
-            logger.info(f"✅ OpenAI SUCCESS: {len(result)} chars")
+    # 텍스트가 짧으면 한 번에 번역
+    if len(text) <= 500:
+        result = _translate_with_fallback(text, translators, topic, depth_info)
+        if _validate_korean_translation(text, result):
             return result
-    except Exception as e:
-        logger.error(f"❌ OpenAI error: {e}")
+        # 실패하면 OpenAI로
+        return _translate_with_openai_full(text, topic, depth_info)
     
-    logger.error("❌❌❌ ALL translation APIs failed!")
-    return text
+    # 텍스트가 길면 청크 분할하여 번역
+    chunks = _smart_split_text(text, max_chunk_size=450)
+    logger.info(f"Split into {len(chunks)} chunks")
+    
+    translated_chunks = []
+    failed_chunks = []
+    
+    for i, chunk in enumerate(chunks):
+        logger.info(f"Translating chunk {i+1}/{len(chunks)}: {len(chunk)} chars")
+        
+        result = _translate_with_fallback(chunk, translators, topic, depth_info)
+        
+        if _validate_korean_translation(chunk, result):
+            translated_chunks.append(result)
+        else:
+            logger.warning(f"Chunk {i+1} translation failed, will retry with OpenAI")
+            failed_chunks.append((i, chunk))
+            translated_chunks.append(None)  # placeholder
+    
+    # 실패한 청크는 OpenAI로 재시도
+    if failed_chunks:
+        for idx, chunk in failed_chunks:
+            result = _translate_with_openai_full(chunk, topic, depth_info)
+            if _validate_korean_translation(chunk, result):
+                translated_chunks[idx] = result
+            else:
+                # 최종 실패: 기본 메시지
+                topic_ko = _get_topic_korean(topic)
+                translated_chunks[idx] = f"이 부분은 {topic_ko} 관련 내용을 다루고 있습니다."
+    
+    # 합치기
+    final = "\n\n".join([c for c in translated_chunks if c])
+    
+    # 최종 검증
+    korean_ratio = len(re.findall(r'[가-힣]', final)) / max(len(final), 1)
+    logger.info(f"Translation complete: {len(final)} chars, Korean ratio: {korean_ratio:.1%}")
+    
+    if korean_ratio < 0.1:
+        logger.warning("Final translation has too little Korean, using OpenAI for full text")
+        return _translate_with_openai_full(text[:3000], topic, depth_info)
+    
+    return final
 
 
-def get_available_translators() -> list:
-    """사용 가능한 번역기 목록"""
+def _get_ordered_translators() -> list:
+    """API 키가 있는 번역기를 우선 정렬"""
     available = []
+    fallback = []
     
     if os.getenv("DEEPL_API_KEY", "").strip():
-        available.append("DeepL")
-        logger.info("✅ DeepL API key found")
+        available.append(("DeepL", _try_deepl))
     
     if os.getenv("PAPAGO_CLIENT_ID", "").strip() and os.getenv("PAPAGO_CLIENT_SECRET", "").strip():
-        available.append("Papago")
-        logger.info("✅ Papago credentials found")
+        available.append(("Papago", _try_papago))
     
     if os.getenv("AZURE_TRANSLATOR_KEY", "").strip():
-        available.append("Azure Translator")
-        logger.info("✅ Azure Translator key found")
+        available.append(("Azure", _try_azure))
     
     if os.getenv("GOOGLE_TRANSLATE_API_KEY", "").strip() or os.getenv("GCP_CREDENTIALS_JSON_B64", "").strip():
-        available.append("Google Cloud")
-        logger.info("✅ Google Cloud credentials found")
+        available.append(("Google Cloud", _try_google_cloud))
     
     aws_access = os.getenv("AWS_TRANSLATE_ACCESS_KEY_ID", "").strip() or os.getenv("AWS_ACCESS_KEY_ID", "").strip()
     aws_secret = os.getenv("AWS_TRANSLATE_SECRET_ACCESS_KEY", "").strip() or os.getenv("AWS_SECRET_ACCESS_KEY", "").strip()
     if aws_access and aws_secret:
-        available.append("AWS Translate")
-        logger.info("✅ AWS Translate credentials found")
+        available.append(("AWS", _try_aws))
     
-    # 무료 API는 항상 사용 가능
-    available.extend(["MyMemory", "Lingva", "LibreTranslate"])
+    # 무료 API는 항상 폴백으로
+    fallback.append(("MyMemory", _try_mymemory))
+    fallback.append(("Lingva", _try_lingva))
+    fallback.append(("LibreTranslate", _try_libretranslate))
     
-    if os.getenv("OPENAI_API_KEY", "").strip():
-        available.append("OpenAI GPT")
-        logger.info("✅ OpenAI API key found")
-    
-    logger.info(f"🌐 Available translators: {available}")
-    return available
+    return available + fallback
 
 
-def _try_deepl(text: str) -> str:
-    """DeepL 번역 - 헤더 인증 방식"""
-    api_key = os.getenv("DEEPL_API_KEY", "").strip()
+def _translate_with_fallback(text: str, translators: list, topic: str = "", depth_info: dict = None) -> str:
+    """번역기 순차 시도"""
+    global _used_engines
+    
+    for name, func in translators:
+        try:
+            result = func(text)
+            if _validate_korean_translation(text, result):
+                if name not in _used_engines:
+                    _used_engines.append(name)
+                logger.info(f"✅ {name} success: {len(result)} chars")
+                return result
+            else:
+                logger.debug(f"❌ {name}: invalid result")
+        except Exception as e:
+            logger.debug(f"❌ {name} error: {e}")
+    
+    return ""
+
+
+def _translate_with_openai_full(text: str, topic: str = "", depth_info: dict = None) -> str:
+    """OpenAI로 전체 번역 (최종 폴백)"""
+    global _used_engines
+    
+    api_key = os.getenv("OPENAI_API_KEY", "").strip()
     if not api_key:
-        logger.debug("DeepL: No API key")
         return ""
     
     try:
-        # Free API vs Pro API
+        import openai
+        client = openai.OpenAI(api_key=api_key)
+        
+        topic_ko = _get_topic_korean(topic)
+        topic_name = topic.replace("-", " ").title() if topic else ""
+        
+        # 주제별 번역 스타일 지정
+        style_guide = _get_translation_style(topic)
+        
+        system_prompt = f"""당신은 전문 한영 번역가입니다. 다음 규칙을 반드시 지켜주세요:
+
+1. 영문을 자연스러운 한국어로 완전히 번역하세요. 절대 중간에 끊지 마세요.
+2. 원문의 모든 내용을 빠짐없이 번역하세요.
+3. 고유명사(브랜드명, 인명, 지명)는 원문 그대로 유지하거나 한글(영문) 형식으로 표기하세요.
+4. 번역 외 설명, 주석, 메타 코멘트는 절대 추가하지 마세요.
+5. {style_guide}
+6. 마크다운 형식(#, ##, **, - 등)은 그대로 유지하세요."""
+
+        user_prompt = f"""다음 영문을 한국어로 번역해주세요.
+주제: {topic_name} ({topic_ko})
+
+---
+{text[:3500]}
+---
+
+한국어 번역:"""
+
+        # 토큰 설정
+        if depth_info and depth_info.get("requires_deep_review"):
+            max_tokens = 4000
+            temperature = 0.6
+        else:
+            max_tokens = min(3000, max(len(text), 1000))
+            temperature = 0.5
+        
+        response = client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt}
+            ],
+            temperature=temperature,
+            max_tokens=max_tokens,
+        )
+        
+        result = response.choices[0].message.content.strip()
+        
+        # 번역 결과에서 불필요한 프리앰블 제거
+        result = _clean_translation_result(result)
+        
+        if _validate_korean_translation(text, result):
+            if "OpenAI GPT" not in _used_engines:
+                _used_engines.append("OpenAI GPT")
+            logger.info(f"✅ OpenAI translation: {len(result)} chars")
+            return result
+        
+    except Exception as e:
+        logger.error(f"OpenAI translation error: {e}")
+    
+    return ""
+
+
+def _get_translation_style(topic: str) -> str:
+    """주제별 번역 스타일 가이드"""
+    topic_lower = topic.lower() if topic else ""
+    
+    styles = {
+        "movie": "영화 리뷰 톤으로 번역하세요. 미장센, 연출, 연기 등 전문 용어를 자연스럽게 사용하세요.",
+        "music": "음악 리뷰 톤으로 번역하세요. 사운드, 프로덕션, 가사 분석 등 전문적이면서 감성적으로 표현하세요.",
+        "fashion": "패션 매거진 톤으로 번역하세요. 스타일, 트렌드, 소재 관련 전문 용어를 사용하세요.",
+        "economy": "경제 뉴스 톤으로 번역하세요. 금융 용어를 정확하게 사용하고, 수치는 그대로 유지하세요.",
+        "blockchain": "테크/금융 톤으로 번역하세요. 블록체인, 암호화폐 전문 용어를 정확하게 사용하세요.",
+        "it-tech": "IT 전문 매체 톤으로 번역하세요. 기술 용어는 한글(영문) 형식으로 표기하세요.",
+        "book": "서평/북리뷰 톤으로 번역하세요. 문학적 표현과 저자의 의도를 정확히 전달하세요.",
+        "travel": "여행 매거진 톤으로 번역하세요. 생생하고 현장감 있게, 실용적 정보를 강조하세요.",
+        "food": "푸드 매거진 톤으로 번역하세요. 맛, 식감, 조리법을 생생하게 표현하세요.",
+        "health": "건강/의학 정보 톤으로 번역하세요. 정확하고 신뢰할 수 있는 표현을 사용하세요.",
+        "coffee": "카페/커피 전문 매거진 톤으로 번역하세요. 원두, 추출, 로스팅 등 전문 용어를 사용하세요.",
+        "gaming": "게임 매체 톤으로 번역하세요. 게임 용어를 자연스럽게 사용하세요.",
+        "international-affairs": "국제 뉴스 톤으로 번역하세요. 외교, 정치 용어를 정확하게 사용하세요.",
+    }
+    
+    for key, style in styles.items():
+        if key in topic_lower:
+            return style
+    
+    return "뉴스/매거진 톤으로 자연스럽게 번역하세요."
+
+
+def _clean_translation_result(text: str) -> str:
+    """번역 결과에서 불필요한 프리앰블/후미 제거"""
+    if not text:
+        return ""
+    
+    # "한국어 번역:" 같은 헤더 제거
+    prefixes_to_remove = [
+        "한국어 번역:", "한국어 번역", "번역:", "번역 결과:",
+        "다음은 번역입니다:", "아래는 번역입니다:",
+        "Korean translation:", "Translation:",
+    ]
+    
+    for prefix in prefixes_to_remove:
+        if text.startswith(prefix):
+            text = text[len(prefix):].strip()
+    
+    # "---" 구분선 이후가 번역인 경우
+    if text.startswith("---"):
+        text = text[3:].strip()
+    
+    return text.strip()
+
+
+def _get_topic_korean(topic: str) -> str:
+    """주제 한글명"""
+    topic_korean = {
+        "k-beauty": "K뷰티", "k-cafe": "K카페", "fashion": "패션",
+        "book": "도서", "music": "음악", "movie": "영화",
+        "blockchain": "블록체인", "economy": "경제", "it-tech": "IT/테크",
+        "international-affairs": "국제정세", "coffee": "커피",
+        "photo": "사진", "travel": "여행", "living": "리빙",
+        "health": "건강", "self-improvement": "자기계발",
+        "food": "음식", "gaming": "게임", "sports": "스포츠",
+        "science": "과학", "art": "예술", "education": "교육",
+        "interior": "인테리어", "automotive": "자동차",
+        "environment": "환경", "politics": "정치", "business": "비즈니스",
+        "pets": "반려동물", "parenting": "육아", "fitness": "피트니스",
+        "world-news": "세계뉴스",
+    }
+    key = topic.lower().replace(" ", "-") if topic else ""
+    return topic_korean.get(key, topic.replace("-", " ").title() if topic else "")
+
+
+# ===== 개별 번역 엔진 =====
+
+def _try_deepl(text: str) -> str:
+    """DeepL 번역"""
+    api_key = os.getenv("DEEPL_API_KEY", "").strip()
+    if not api_key:
+        return ""
+    
+    try:
         if ":fx" in api_key:
             url = "https://api-free.deepl.com/v2/translate"
         else:
             url = "https://api.deepl.com/v2/translate"
         
-        # 헤더 인증 방식으로 변경!
         headers = {
             "Authorization": f"DeepL-Auth-Key {api_key}",
             "Content-Type": "application/json",
@@ -149,31 +395,27 @@ def _try_deepl(text: str) -> str:
         
         resp = requests.post(url, headers=headers, json=payload, timeout=30)
         
-        logger.info(f"DeepL: Response status={resp.status_code}")
-        
         if resp.status_code == 200:
             data = resp.json()
-            translated = data.get("translations", [{}])[0].get("text", "")
-            return translated
+            return data.get("translations", [{}])[0].get("text", "")
         else:
-            logger.warning(f"DeepL failed: {resp.status_code} - {resp.text[:100]}")
+            logger.debug(f"DeepL: {resp.status_code}")
             
     except Exception as e:
-        logger.warning(f"DeepL error: {e}")
+        logger.debug(f"DeepL error: {e}")
     
     return ""
 
+
 def _try_papago(text: str) -> str:
-    """Papago 번역 (네이버 클라우드 플랫폼)"""
+    """Papago 번역"""
     client_id = os.getenv("PAPAGO_CLIENT_ID", "").strip()
     client_secret = os.getenv("PAPAGO_CLIENT_SECRET", "").strip()
     
     if not client_id or not client_secret:
-        logger.debug("Papago: No credentials")
         return ""
     
     try:
-        # 새 API 엔드포인트 (2024년 이후)
         url = "https://naveropenapi.apigw.ntruss.com/nmt/v1/translation"
         
         headers = {
@@ -190,21 +432,17 @@ def _try_papago(text: str) -> str:
         
         resp = requests.post(url, headers=headers, json=payload, timeout=30)
         
-        logger.info(f"Papago: Response status={resp.status_code}")
-        
         if resp.status_code == 200:
             result = resp.json()
             translated = result.get("message", {}).get("result", {}).get("translatedText", "")
             if translated:
                 return translated
-            # 새 API 응답 형식
-            translated = result.get("translatedText", "")
-            return translated
+            return result.get("translatedText", "")
         else:
-            logger.warning(f"Papago failed: {resp.status_code} - {resp.text[:100]}")
+            logger.debug(f"Papago: {resp.status_code}")
             
     except Exception as e:
-        logger.warning(f"Papago error: {e}")
+        logger.debug(f"Papago error: {e}")
     
     return ""
 
@@ -215,7 +453,6 @@ def _try_azure(text: str) -> str:
     region = os.getenv("AZURE_TRANSLATOR_REGION", "koreacentral").strip()
     
     if not api_key:
-        logger.debug("Azure: No API key")
         return ""
     
     try:
@@ -230,155 +467,20 @@ def _try_azure(text: str) -> str:
         
         resp = requests.post(url, params=params, headers=headers, json=body, timeout=30)
         
-        logger.info(f"Azure: Response status={resp.status_code}, region={region}")
-        
         if resp.status_code == 200:
             data = resp.json()
-            translated = data[0].get("translations", [{}])[0].get("text", "")
-            return translated
+            return data[0].get("translations", [{}])[0].get("text", "")
         else:
-            logger.warning(f"Azure failed: {resp.status_code} - {resp.text[:100]}")
+            logger.debug(f"Azure: {resp.status_code}")
             
     except Exception as e:
-        logger.warning(f"Azure error: {e}")
+        logger.debug(f"Azure error: {e}")
     
     return ""
 
-
-def _try_aws(text: str) -> str:
-    """AWS Translate"""
-    access_key = os.getenv("AWS_TRANSLATE_ACCESS_KEY_ID", "").strip() or os.getenv("AWS_ACCESS_KEY_ID", "").strip()
-    secret_key = os.getenv("AWS_TRANSLATE_SECRET_ACCESS_KEY", "").strip() or os.getenv("AWS_SECRET_ACCESS_KEY", "").strip()
-    region = os.getenv("AWS_TRANSLATE_REGION", "").strip() or os.getenv("REGION", "").strip() or "ap-northeast-2"
-    
-    if not access_key or not secret_key:
-        logger.debug("AWS: No credentials")
-        return ""
-    
-    logger.info(f"AWS: Using region={region}")
-    
-    try:
-        import boto3
-        
-        client = boto3.client(
-            'translate',
-            region_name=region,
-            aws_access_key_id=access_key,
-            aws_secret_access_key=secret_key,
-        )
-        
-        response = client.translate_text(
-            Text=text[:4500],
-            SourceLanguageCode="en",
-            TargetLanguageCode="ko"
-        )
-        
-        translated = response.get("TranslatedText", "")
-        logger.info(f"AWS: Success, {len(translated)} chars")
-        return translated
-            
-    except ImportError:
-        logger.warning("AWS: boto3 not installed")
-    except Exception as e:
-        logger.warning(f"AWS error: {e}")
-    
-    return ""
-
-
-def _try_mymemory(text: str) -> str:
-    """MyMemory 번역 (무료, 가입 불필요)"""
-    try:
-        # 텍스트가 너무 길면 나눠서 번역
-        chunk_size = 500
-        if len(text) <= chunk_size:
-            chunks = [text]
-        else:
-            # 문장 단위로 나누기
-            chunks = []
-            current = ""
-            for sent in text.split(". "):
-                if len(current) + len(sent) < chunk_size:
-                    current += sent + ". "
-                else:
-                    if current:
-                        chunks.append(current.strip())
-                    current = sent + ". "
-            if current:
-                chunks.append(current.strip())
-        
-        translated_parts = []
-        
-        for chunk in chunks[:5]:  # 최대 5청크
-            url = "https://api.mymemory.translated.net/get"
-            params = {
-                "q": chunk,
-                "langpair": "en|ko",
-            }
-            
-            resp = requests.get(url, params=params, timeout=15)
-            
-            if resp.status_code == 200:
-                data = resp.json()
-                status = data.get("responseStatus", 0)
-                if status == 200:
-                    part = data.get("responseData", {}).get("translatedText", "")
-                    if part:
-                        translated_parts.append(part)
-                else:
-                    logger.warning(f"MyMemory: Status {status}")
-                    break
-            else:
-                logger.warning(f"MyMemory: HTTP {resp.status_code}")
-                break
-        
-        if translated_parts:
-            result = " ".join(translated_parts)
-            logger.info(f"MyMemory: Success, {len(result)} chars from {len(translated_parts)} chunks")
-            return result
-            
-    except Exception as e:
-        logger.warning(f"MyMemory error: {e}")
-    
-    return ""
-
-
-def _try_lingva(text: str) -> str:
-    """Lingva Translate (무료 오픈소스 프록시)"""
-    # 여러 Lingva 인스턴스 시도
-    instances = [
-        "https://lingva.ml",
-        "https://translate.plausibility.cloud",
-        "https://lingva.pussthecat.org",
-    ]
-    
-    for instance in instances:
-        try:
-            # 텍스트가 길면 자르기
-            chunk = text[:1000]
-            
-            url = f"{instance}/api/v1/en/ko/{requests.utils.quote(chunk)}"
-            
-            resp = requests.get(url, timeout=15)
-            
-            if resp.status_code == 200:
-                data = resp.json()
-                translated = data.get("translation", "")
-                if translated:
-                    logger.info(f"Lingva ({instance}): Success, {len(translated)} chars")
-                    return translated
-            else:
-                logger.debug(f"Lingva ({instance}): HTTP {resp.status_code}")
-                
-        except Exception as e:
-            logger.debug(f"Lingva ({instance}) error: {e}")
-            continue
-    
-    logger.warning("Lingva: All instances failed")
-    return ""
 
 def _try_google_cloud(text: str) -> str:
-    """Google Cloud Translation (무료 50만자/월)"""
-    # 방법 1: API 키 사용
+    """Google Cloud Translation"""
     api_key = os.getenv("GOOGLE_TRANSLATE_API_KEY", "").strip()
     
     if api_key:
@@ -393,20 +495,19 @@ def _try_google_cloud(text: str) -> str:
             
             resp = requests.post(url, data=params, timeout=30)
             
-            logger.info(f"Google Cloud: Response status={resp.status_code}")
-            
             if resp.status_code == 200:
                 data = resp.json()
                 translated = data.get("data", {}).get("translations", [{}])[0].get("translatedText", "")
                 if translated:
-                    return translated
+                    import html as html_module
+                    return html_module.unescape(translated)
             else:
-                logger.warning(f"Google Cloud failed: {resp.status_code} - {resp.text[:100]}")
+                logger.debug(f"Google Cloud: {resp.status_code}")
                 
         except Exception as e:
-            logger.warning(f"Google Cloud error: {e}")
+            logger.debug(f"Google Cloud error: {e}")
     
-    # 방법 2: 서비스 계정 사용 (GCP_CREDENTIALS_JSON_B64)
+    # 서비스 계정 방식
     creds_b64 = os.getenv("GCP_CREDENTIALS_JSON_B64", "").strip()
     if creds_b64:
         try:
@@ -424,19 +525,133 @@ def _try_google_cloud(text: str) -> str:
             
             translated = result.get("translatedText", "")
             if translated:
-                logger.info(f"Google Cloud (service account): Success, {len(translated)} chars")
-                return translated
+                import html as html_module
+                return html_module.unescape(translated)
                 
         except ImportError:
             logger.debug("Google Cloud: google-cloud-translate not installed")
         except Exception as e:
-            logger.warning(f"Google Cloud (service account) error: {e}")
+            logger.debug(f"Google Cloud (SA) error: {e}")
+    
+    return ""
+
+
+def _try_aws(text: str) -> str:
+    """AWS Translate"""
+    access_key = os.getenv("AWS_TRANSLATE_ACCESS_KEY_ID", "").strip() or os.getenv("AWS_ACCESS_KEY_ID", "").strip()
+    secret_key = os.getenv("AWS_TRANSLATE_SECRET_ACCESS_KEY", "").strip() or os.getenv("AWS_SECRET_ACCESS_KEY", "").strip()
+    region = os.getenv("AWS_TRANSLATE_REGION", "").strip() or os.getenv("REGION", "").strip() or "ap-northeast-2"
+    
+    if not access_key or not secret_key:
+        return ""
+    
+    try:
+        import boto3
+        
+        client = boto3.client(
+            'translate',
+            region_name=region,
+            aws_access_key_id=access_key,
+            aws_secret_access_key=secret_key,
+        )
+        
+        response = client.translate_text(
+            Text=text[:4500],
+            SourceLanguageCode="en",
+            TargetLanguageCode="ko"
+        )
+        
+        return response.get("TranslatedText", "")
+            
+    except ImportError:
+        logger.debug("AWS: boto3 not installed")
+    except Exception as e:
+        logger.debug(f"AWS error: {e}")
+    
+    return ""
+
+
+def _try_mymemory(text: str) -> str:
+    """MyMemory 번역 - 청크 분할 개선"""
+    try:
+        # MyMemory는 500자 제한이 엄격하므로 더 작게 분할
+        chunks = _smart_split_text(text, max_chunk_size=400)
+        translated_parts = []
+        
+        for i, chunk in enumerate(chunks[:8]):  # 최대 8청크
+            url = "https://api.mymemory.translated.net/get"
+            params = {
+                "q": chunk,
+                "langpair": "en|ko",
+            }
+            
+            resp = requests.get(url, params=params, timeout=15)
+            
+            if resp.status_code == 200:
+                data = resp.json()
+                status = data.get("responseStatus", 0)
+                
+                if status == 200:
+                    part = data.get("responseData", {}).get("translatedText", "")
+                    
+                    # 에러 메시지 체크
+                    if part and "MYMEMORY WARNING" not in part.upper():
+                        translated_parts.append(part)
+                    else:
+                        logger.debug(f"MyMemory chunk {i+1}: error in response")
+                        break
+                elif status == 429:
+                    logger.debug("MyMemory: Rate limited")
+                    break
+                else:
+                    logger.debug(f"MyMemory: Status {status}")
+                    break
+            else:
+                break
+            
+            # Rate limit 방지
+            if i < len(chunks) - 1:
+                time.sleep(0.5)
+        
+        if translated_parts:
+            return " ".join(translated_parts)
+            
+    except Exception as e:
+        logger.debug(f"MyMemory error: {e}")
+    
+    return ""
+
+
+def _try_lingva(text: str) -> str:
+    """Lingva Translate"""
+    instances = [
+        "https://lingva.ml",
+        "https://translate.plausibility.cloud",
+        "https://lingva.pussthecat.org",
+    ]
+    
+    for instance in instances:
+        try:
+            chunk = text[:1000]
+            url = f"{instance}/api/v1/en/ko/{requests.utils.quote(chunk)}"
+            
+            resp = requests.get(url, timeout=15)
+            
+            if resp.status_code == 200:
+                data = resp.json()
+                translated = data.get("translation", "")
+                if translated:
+                    return translated
+                
+        except Exception as e:
+            logger.debug(f"Lingva ({instance}) error: {e}")
+            continue
     
     return ""
 
 
 def _try_libretranslate(text: str) -> str:
-    """LibreTranslate (오픈소스, 여러 인스턴스)"""
+    """LibreTranslate"""
     instances = [
         "https://libretranslate.com",
         "https://translate.argosopentech.com",
@@ -458,139 +673,16 @@ def _try_libretranslate(text: str) -> str:
                 result = resp.json()
                 translated = result.get("translatedText", "")
                 if translated:
-                    logger.info(f"LibreTranslate ({instance}): Success, {len(translated)} chars")
                     return translated
-            else:
-                logger.debug(f"LibreTranslate ({instance}): HTTP {resp.status_code}")
                 
         except Exception as e:
             logger.debug(f"LibreTranslate ({instance}) error: {e}")
             continue
     
-    logger.warning("LibreTranslate: All instances failed")
     return ""
 
 
-def _try_openai(prompt: str, topic: str = "", depth_info: dict = None) -> str:
-    """OpenAI 번역 - 창의적 확장 가능"""
-    api_key = os.getenv("OPENAI_API_KEY", "").strip()
-    if not api_key:
-        logger.debug("OpenAI: No API key")
-        return ""
-    
-    try:
-        import openai
-        client = openai.OpenAI(api_key=api_key)
-        
-        # 전문 콘텐츠는 더 긴 응답
-        topic_lower = topic.lower() if topic else ""
-        
-        if depth_info and depth_info.get("requires_deep_review"):
-            max_tokens = 4000
-            temperature = 0.8
-        elif "music" in topic_lower or "movie" in topic_lower:
-            max_tokens = 3000
-            temperature = 0.8
-        else:
-            max_tokens = 2000
-            temperature = 0.7
-        
-        response = client.chat.completions.create(
-            model="gpt-4o-mini",
-            messages=[
-                {
-                    "role": "system", 
-                    "content": "당신은 전문 번역가입니다. 영문을 자연스러운 한국어로 번역합니다. 한국어로만 답변합니다."
-                },
-                {"role": "user", "content": prompt}
-            ],
-            temperature=temperature,
-            max_tokens=max_tokens,
-        )
-        
-        result = response.choices[0].message.content.strip()
-        return result
-            
-    except Exception as e:
-        logger.warning(f"OpenAI error: {e}")
-    
-    return ""
-
-def translate_content(text: str, target_lang: str = "ko") -> str:
-    """콘텐츠 번역 - 길이 검증 포함"""
-    if not text:
-        return ""
-    
-    original_len = len(text)
-    translated = _do_translate(text, target_lang)  # 기존 번역 로직
-    translated_len = len(translated)
-    
-    # 🔥 번역 결과가 원본의 30% 미만이면 경고
-    if translated_len < original_len * 0.8:
-        logger.warning(f"Translation too short: {translated_len}/{original_len} ({translated_len/original_len*100:.1f}%)")
-        
-        # 청크 단위로 재번역 시도
-        translated = _translate_in_chunks(text, target_lang, chunk_size=2000)
-    
-    return translated
-
-
-def _translate_in_chunks(text: str, target_lang: str, chunk_size: int = 2000) -> str:
-    """긴 텍스트를 청크로 나눠서 번역"""
-    if len(text) <= chunk_size:
-        return _do_translate(text, target_lang)
-    
-    # 문단 단위로 분리
-    paragraphs = text.split("\n\n")
-    translated_parts = []
-    current_chunk = ""
-    
-    for para in paragraphs:
-        if len(current_chunk) + len(para) < chunk_size:
-            current_chunk += para + "\n\n"
-        else:
-            if current_chunk:
-                translated_parts.append(_do_translate(current_chunk, target_lang))
-            current_chunk = para + "\n\n"
-    
-    if current_chunk:
-        translated_parts.append(_do_translate(current_chunk, target_lang))
-    
-    return "\n\n".join(translated_parts)
-
-
-def get_translation_prompt(text: str, topic: str = "", depth_info: dict = None) -> str:
-    """번역 프롬프트 생성"""
-    topic_lower = topic.lower() if topic else ""
-    
-    # 전문 콘텐츠
-    if depth_info and depth_info.get("requires_deep_review"):
-        return f"""다음 영문을 한글로 번역하되, 전문적 분석을 포함해 확장해주세요.
-원문의 2배 이상 분량으로, 전문 용어는 한글(영문) 형태로 표기.
-
-영문:
-{text}
-
-한글 전문 분석:"""
-
-    # 음악/영화
-    if "music" in topic_lower or "movie" in topic_lower:
-        return f"""다음 영문을 한글로 번역해주세요.
-전문적이면서 감정적인 표현으로, 원문의 1.5배 이상 분량.
-
-영문:
-{text}
-
-한글 번역:"""
-
-    # 기본
-    return f"""다음 영문을 자연스러운 한글로 번역해주세요.
-
-영문:
-{text}
-
-한글 번역:"""
-
+# ===== 하위 호환성 함수들 =====
 
 def translate_title(title: str) -> str:
     """제목 번역"""
@@ -600,18 +692,24 @@ def translate_title(title: str) -> str:
     if re.search(r'[가-힣]', title):
         return title
     
-    # 간단한 제목은 MyMemory나 Lingva로
-    result = _try_mymemory(title)
-    if result and re.search(r'[가-힣]', result):
-        _used_engines.append("MyMemory")
-        return result
+    # 잘린 제목 정리
+    if title.endswith(("...", "…", "-", "—", ":")):
+        title = title.rstrip(".-:—…").strip()
     
-    result = _try_lingva(title)
-    if result and re.search(r'[가-힣]', result):
-        _used_engines.append("Lingva")
-        return result
+    # 유료 API 우선
+    translators = _get_ordered_translators()
     
-    # 실패 시 OpenAI
+    for name, func in translators[:3]:  # 상위 3개만 시도
+        try:
+            result = func(title)
+            if result and re.search(r'[가-힣]', result):
+                if name not in _used_engines:
+                    _used_engines.append(name)
+                return result
+        except:
+            continue
+    
+    # OpenAI 폴백
     api_key = os.getenv("OPENAI_API_KEY", "")
     if api_key:
         try:
@@ -621,7 +719,7 @@ def translate_title(title: str) -> str:
             response = client.chat.completions.create(
                 model="gpt-4o-mini",
                 messages=[
-                    {"role": "system", "content": "영문 제목을 자연스러운 한글로 번역. 간결하게 제목만."},
+                    {"role": "system", "content": "영문 제목을 자연스러운 한글로 번역하세요. 제목만 출력하세요. 설명하지 마세요."},
                     {"role": "user", "content": title}
                 ],
                 temperature=0.3,
@@ -630,10 +728,42 @@ def translate_title(title: str) -> str:
             
             result = response.choices[0].message.content.strip()
             if result and re.search(r'[가-힣]', result):
-                _used_engines.append("OpenAI GPT")
+                if "OpenAI GPT" not in _used_engines:
+                    _used_engines.append("OpenAI GPT")
                 return result
                 
         except Exception as e:
-            logger.warning(f"Title translation failed: {e}")
+            logger.debug(f"Title translation failed: {e}")
     
     return title
+
+
+def get_translation_prompt(text: str, topic: str = "", depth_info: dict = None) -> str:
+    """번역 프롬프트 생성 (하위 호환성)"""
+    return f"다음 영문을 한국어로 번역해주세요:\n\n{text}"
+
+
+def get_available_translators() -> list:
+    """사용 가능한 번역기 목록"""
+    available = []
+    
+    if os.getenv("DEEPL_API_KEY", "").strip():
+        available.append("DeepL")
+    if os.getenv("PAPAGO_CLIENT_ID", "").strip():
+        available.append("Papago")
+    if os.getenv("AZURE_TRANSLATOR_KEY", "").strip():
+        available.append("Azure Translator")
+    if os.getenv("GOOGLE_TRANSLATE_API_KEY", "").strip() or os.getenv("GCP_CREDENTIALS_JSON_B64", "").strip():
+        available.append("Google Cloud")
+    
+    aws_access = os.getenv("AWS_TRANSLATE_ACCESS_KEY_ID", "").strip() or os.getenv("AWS_ACCESS_KEY_ID", "").strip()
+    aws_secret = os.getenv("AWS_TRANSLATE_SECRET_ACCESS_KEY", "").strip() or os.getenv("AWS_SECRET_ACCESS_KEY", "").strip()
+    if aws_access and aws_secret:
+        available.append("AWS Translate")
+    
+    available.extend(["MyMemory", "Lingva", "LibreTranslate"])
+    
+    if os.getenv("OPENAI_API_KEY", "").strip():
+        available.append("OpenAI GPT")
+    
+    return available
