@@ -1,0 +1,62 @@
+name: Code Simplifier
+
+on:
+  schedule:
+    - cron: "0 3 * * 1"   # 매주 월요일 12:00 KST (03:00 UTC)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  simplify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          token: ${{ secrets.PAT_TOKEN_DEPLOY }}
+          ref: main
+
+      - name: Setup Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.11"
+
+      - name: Install tools
+        run: |
+          pip install autoflake==2.3.1 isort==6.0.1 autopep8==2.3.2
+
+      - name: Remove unused imports and variables
+        run: |
+          autoflake --in-place --recursive \
+            --remove-all-unused-imports \
+            --remove-unused-variables \
+            --ignore-init-module-imports \
+            config content crawler enrich publishers render services shared shorts utils \
+            deploy_all.py
+
+      - name: Sort imports
+        run: |
+          isort --profile black \
+            config content crawler enrich publishers render services shared shorts utils \
+            deploy_all.py
+
+      - name: Auto-format with PEP 8
+        run: |
+          autopep8 --in-place --recursive \
+            config content crawler enrich publishers render services shared shorts utils
+          autopep8 --in-place deploy_all.py
+
+      - name: Commit and push changes
+        run: |
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          git add -A
+          if git diff --staged --quiet; then
+            echo "✅ No changes needed"
+          else
+            git commit -m "style: auto code simplification [skip ci]"
+            git push
+            echo "✅ Code simplified and pushed!"
+          fi
