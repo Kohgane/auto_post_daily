@@ -148,22 +148,105 @@ class PostBuilder:
         return self._topic_ko
 
     def _collect_article_images(self):
-        """크롤 이미지 수집 — 최대한 많이 수집"""
+        """크롤 이미지 수집 — 최대한 많이 수집 + 원문 페이지에서 보충"""
         for i, art in enumerate(self.articles):
             images = []
+            # 1. og:image
             if art.get("og_image") and str(art["og_image"]).startswith("http"):
                 images.append(art["og_image"])
                 if not self.featured_image:
                     self.featured_image = art["og_image"]
+            # 2. 크롤러가 수집한 images
             for img in art.get("images", []):
                 if img and str(img).startswith("http") and img not in images:
                     images.append(img)
+            
+            # 3. 이미지가 부족하면 원문 페이지에서 직접 수집
+            if len(images) < 2 and art.get("url"):
+                try:
+                    scraped = self._scrape_images_from_url(art["url"])
+                    for img in scraped:
+                        if img not in images:
+                            images.append(img)
+                        if len(images) >= 5:
+                            break
+                except Exception as e:
+                    logger.debug(f"Image scrape failed for article {i}: {e}")
+            
             self._article_images[i] = {
                 "images": images, 
                 "source_url": art.get("url", ""), 
                 "domain": art.get("domain", "")
             }
             logger.info(f"Article {i}: collected {len(images)} crawl images")
+            
+    
+    def _scrape_images_from_url(self, url: str) -> list:
+        """원문 URL에서 이미지 URL 수집 (아이콘/로고/광고 필터)"""
+        images = []
+        try:
+            headers = {
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+            }
+            resp = requests.get(url, headers=headers, timeout=10, allow_redirects=True)
+            if resp.status_code != 200:
+                return images
+            
+            html = resp.text
+            
+            # og:image 추출
+            og_match = re.search(r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)["\']', html, re.IGNORECASE)
+            if not og_match:
+                og_match = re.search(r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:image["\']', html, re.IGNORECASE)
+            if og_match:
+                og_url = og_match.group(1)
+                if og_url.startswith("http") and self._is_content_image(og_url):
+                    images.append(og_url)
+            
+            # <img> 태그 수집
+            img_matches = re.findall(r'<img[^>]+src=["\']([^"\']+)["\']', html, re.IGNORECASE)
+            for img_url in img_matches:
+                if not img_url.startswith("http"):
+                    continue
+                if img_url in images:
+                    continue
+                if not self._is_content_image(img_url):
+                    continue
+                images.append(img_url)
+                if len(images) >= 6:
+                    break
+        except Exception as e:
+            logger.debug(f"Scrape images error: {e}")
+        
+        return images
+    
+    def _is_content_image(self, url: str) -> bool:
+        """콘텐츠 이미지인지 판별 (아이콘/로고/광고/추적 필터)"""
+        url_lower = url.lower()
+        # 제외 패턴
+        skip_patterns = [
+            "logo", "icon", "favicon", "avatar", "badge", "button",
+            "banner", "ad-", "ads-", "advert", "pixel", "tracker",
+            "spacer", "blank", "transparent", "placeholder",
+            "1x1", "2x2", "loading", "spinner", "arrow",
+            "social", "facebook", "twitter", "instagram", "linkedin",
+            "share", "comment", "emoji", "smiley",
+            "gravatar", "wp-content/plugins",
+            ".svg", ".gif",  # SVG와 GIF는 대부분 아이콘
+        ]
+        for pattern in skip_patterns:
+            if pattern in url_lower:
+                return False
+        
+        # 너무 작은 이미지 (쿼리스트링에 크기 정보가 있는 경우)
+        size_match = re.search(r'[?&](?:w|width|h|height)=(\d+)', url_lower)
+        if size_match:
+            size = int(size_match.group(1))
+            if size < 100:
+                return False
+        
+        return True
+        
 
     def get_featured_image(self) -> str:
         if self.featured_image:
