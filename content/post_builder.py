@@ -266,21 +266,22 @@ class PostBuilder:
             return {"url": self.ai_images[idx % len(self.ai_images)], "source_url": ""}
         return {"url": "", "source_url": ""}
 
+    
     def _get_all_article_images(self, idx: int) -> List[str]:
-        """기사의 모든 이미지 (크롤 + AI 보조)"""
+        """기사의 모든 이미지 — 크롤 이미지 최우선, AI 이미지는 크롤 0개일 때만"""
         images = []
         if idx in self._article_images:
             images.extend(self._article_images[idx]["images"])
-        # 크롤 이미지가 2개 미만이면 AI 이미지 보충
-        if len(images) < 2 and self.ai_images:
-            for ai_idx in range(len(self.ai_images)):
-                ai_img = self.ai_images[(idx + ai_idx) % len(self.ai_images)]
-                if ai_img not in images:
-                    images.append(ai_img)
-                if len(images) >= 3:
-                    break
+        
+        # 크롤 이미지가 아예 없을 때만 AI 이미지 1개 보충
+        if len(images) == 0 and self.ai_images:
+            # 기사별로 다른 AI 이미지 사용
+            ai_img = self.ai_images[idx % len(self.ai_images)]
+            images.append(ai_img)
+        
         return images
 
+    
     def _split_sentences(self, text: str) -> List[str]:
         if not text:
             return []
@@ -305,24 +306,30 @@ class PostBuilder:
         if not text or len(text) < 30:
             return ""
         
+        # 이미 한글이 충분히 포함되어 있으면 그대로 반환
+        korean_chars = len(re.findall(r'[가-힣]', text))
+        if korean_chars > len(text) * 0.3:
+            return text
+        
         # 1차: translator 모듈 사용
         if TRANSLATOR_AVAILABLE:
-            # 2000자 이하면 한 번에
-            if len(text) <= 2000:
+            if len(text) <= 3000:
                 try:
-                    result = safe_translate(text, max_length=2500, topic=self.topic)
+                    result = safe_translate(text, max_length=8000, topic=self.topic)
                     if result and re.search(r'[가-힣]', result):
-                        return result
+                        # 원문과 번역문이 같으면 실패로 간주
+                        if result.strip() != text.strip():
+                            return result
                 except Exception as e:
                     logger.warning(f"Translation failed: {e}")
             else:
-                # 2000자 초과: 문장 단위로 청크 분리
+                # 3000자 초과: 문장 단위로 청크 분리
                 sentences = self._split_sentences(text)
                 chunks = []
                 current_chunk = ""
                 
                 for sent in sentences:
-                    if len(current_chunk) + len(sent) < 1800:
+                    if len(current_chunk) + len(sent) < 2500:
                         current_chunk += sent + " "
                     else:
                         if current_chunk.strip():
@@ -336,23 +343,30 @@ class PostBuilder:
                 translated_parts = []
                 for i, chunk in enumerate(chunks):
                     try:
-                        result = safe_translate(chunk, max_length=2500, topic=self.topic)
-                        if result and re.search(r'[가-힣]', result):
+                        result = safe_translate(chunk, max_length=8000, topic=self.topic)
+                        if result and re.search(r'[가-힣]', result) and result.strip() != chunk.strip():
                             translated_parts.append(result)
                             logger.info(f"Chunk {i+1}/{len(chunks)}: {len(result)} Korean chars ✅")
                         else:
-                            logger.warning(f"Chunk {i+1}/{len(chunks)}: No Korean text ❌")
+                            # 실패한 청크는 GPT 폴백으로 개별 재시도
+                            gpt_result = self._translate_with_gpt_fallback(chunk)
+                            if gpt_result and re.search(r'[가-힣]', gpt_result):
+                                translated_parts.append(gpt_result)
+                                logger.info(f"Chunk {i+1}/{len(chunks)}: GPT fallback ✅")
+                            else:
+                                logger.warning(f"Chunk {i+1}/{len(chunks)}: All translation failed ❌")
                     except Exception as e:
                         logger.warning(f"Chunk {i+1} translation error: {e}")
                 
                 if translated_parts:
-                    full_translation = " ".join(translated_parts)
+                    full_translation = "\n\n".join(translated_parts)
                     logger.info(f"Full translation: {len(full_translation)} chars from {len(chunks)} chunks")
                     return full_translation
         
-        # 2차: GPT 직접 폴백 (translator 모듈 실패 또는 미사용)
+        # 2차: GPT 직접 폴백
         logger.info("🔄 Translator unavailable or failed, using GPT direct fallback")
         return self._translate_with_gpt_fallback(text)
+        
     
     def _translate_with_gpt_fallback(self, text: str) -> str:
         """OpenAI GPT 직접 호출 번역 폴백"""
@@ -426,6 +440,54 @@ class PostBuilder:
             logger.error(f"GPT translation fallback error: {e}")
         
         return ""
+
+    def _generate_korean_summary(self, title: str, text: str) -> str:
+        """번역 실패 시 GPT로 한글 요약 생성 (빈 칸 방지용)"""
+        api_key = os.getenv("OPENAI_API_KEY", "").strip()
+        if not api_key:
+            return ""
+        
+        try:
+            import openai
+            client = openai.OpenAI(api_key=api_key)
+            
+            topic_ko = self._get_topic_korean()
+            style = self._get_translation_style_guide()
+            
+            response = client.chat.completions.create(
+                model="gpt-4o-mini",
+                messages=[
+                    {"role": "system", "content": f"""당신은 한국의 온라인 매거진 에디터입니다.
+영문 기사를 읽고 한국어로 자연스럽게 재구성해주세요.
+
+규칙:
+1. 번역이 아닌, 한국어 기사를 새로 쓰듯 작성하세요.
+2. 핵심 내용을 빠짐없이 담되, 같은 말을 반복하지 마세요.
+3. {style}
+4. 최소 5문장 이상, 구체적이고 정보가 풍부하게 작성하세요.
+5. "한국어 번역:" 같은 프리앰블 없이 본문만 출력하세요."""},
+                    {"role": "user", "content": f"주제: {topic_ko}\n제목: {title}\n\n본문:\n{text[:3000]}"}
+                ],
+                temperature=0.5,
+                max_tokens=2000,
+            )
+            
+            result = response.choices[0].message.content.strip()
+            
+            # 프리앰블 제거
+            for prefix in ["한국어 번역:", "번역:", "Translation:", "---", "요약:"]:
+                if result.startswith(prefix):
+                    result = result[len(prefix):].strip()
+            
+            if result and re.search(r'[가-힣]', result) and len(result) > 50:
+                logger.info(f"✅ Korean summary generated: {len(result)} chars")
+                return result
+                
+        except Exception as e:
+            logger.error(f"Korean summary generation error: {e}")
+        
+        return ""
+        
     
     def _get_translation_style_guide(self) -> str:
         """주제별 번역 스타일"""
@@ -659,22 +721,22 @@ KO: [Korean title]"""
                 if not main_img:
                     main_img = f"https://via.placeholder.com/800x400/333/fff?text={quote_plus(title[:30])}"
 
-                # ===== 2. 영문 본문: 원문에서 한글 제거 =====
-                # expand에서 한글이 섞여있을 수 있으므로 영문만 추출
-                text_en = re.sub(r'[가-힣]+', '', text_en)  # 한글 제거
-                text_en = re.sub(r'#+\s*📌.*?\n', '', text_en)  # 마크다운 헤더 제거
-                text_en = re.sub(r'#+\s*📰.*?\n', '', text_en)
-                text_en = re.sub(r'#+\s*📚.*?\n', '', text_en)
-                text_en = re.sub(r'#+\s*🔍.*?\n', '', text_en)
-                text_en = re.sub(r'#+\s*📊.*?\n', '', text_en)
-                text_en = re.sub(r'#+\s*💡.*?\n', '', text_en)
-                text_en = re.sub(r'#+\s*📖.*?\n', '', text_en)
-                text_en = re.sub(r'#+\s*📝.*?\n', '', text_en)
-                text_en = re.sub(r'#+\s*🔮.*?\n', '', text_en)
+                # ===== 2. 영문 본문: 한글 및 불필요 요소 완전 제거 =====
+                text_en = re.sub(r'[가-힣ㄱ-ㅎㅏ-ㅣ]+', '', text_en)  # 한글+자모 완전 제거
+                text_en = re.sub(r'#+\s*[📌📰📚🔍📊💡📖📝🔮🎯💬🇰🇷🇺🇸].*?\n', '', text_en)  # 이모지 마크다운 헤더 일괄 제거
                 text_en = re.sub(r'---+', '', text_en)
-                text_en = re.sub(r'\*\*핵심.*?\*\*', '', text_en)
-                text_en = re.sub(r'\*\*[가-힣].*?\*\*', '', text_en)
-                text_en = re.sub(r'\s+', ' ', text_en).strip()
+                text_en = re.sub(r'\*\*[^\*]*\*\*', lambda m: m.group(0) if re.search(r'[a-zA-Z]{3,}', m.group(0)) else '', text_en)  # 한글 볼드만 제거
+                text_en = re.sub(r'\s{2,}', ' ', text_en).strip()
+                
+                # 중복 문장 제거 (같은 문장이 2번 이상 나오면 1번만)
+                seen_sentences = set()
+                deduped_sentences = []
+                for sent in self._split_sentences(text_en):
+                    sent_key = sent.strip().lower()[:80]
+                    if sent_key not in seen_sentences and len(sent.strip()) > 15:
+                        seen_sentences.add(sent_key)
+                        deduped_sentences.append(sent)
+                text_en = " ".join(deduped_sentences)
 
                 if not text_en or len(text_en) < 50:
                     text_en = f"Read the full article for detailed coverage of {title}."
@@ -710,13 +772,28 @@ KO: [Korean title]"""
                 if not para_html_en:
                     para_html_en = f'<p style="font-size:15px;line-height:1.9;color:#333;">{text_en[:500]}</p>'
 
-                # ===== 3. 한글 번역: 영문 원문만 번역 (요약X, 전체 번역) =====
+                # ===== 3. 한글 번역: 영문 원문 전체 번역 =====
                 full_text = " ".join(paragraphs)
                 text_ko = self._translate_full(full_text)
 
+                # 번역 실패 시 GPT로 직접 요약 번역 (빈 칸 방지)
+                if not text_ko or not re.search(r'[가-힣]', text_ko):
+                    logger.warning(f"Article {i+1}: Translation empty, trying GPT summary")
+                    text_ko = self._generate_korean_summary(title, full_text[:2000])
+                
                 if not text_ko or not re.search(r'[가-힣]', text_ko):
                     topic_ko = self._get_topic_korean()
                     text_ko = f"이 기사는 {topic_ko} 관련 최신 소식을 다루고 있습니다. 자세한 내용은 원문을 참조해주세요."
+                
+                # 한글 번역에서도 중복 문장 제거
+                ko_seen = set()
+                ko_deduped = []
+                for sent in self._split_sentences(text_ko):
+                    sent_key = sent.strip()[:50]
+                    if sent_key not in ko_seen and len(sent.strip()) > 10:
+                        ko_seen.add(sent_key)
+                        ko_deduped.append(sent)
+                text_ko = " ".join(ko_deduped)
 
                 # 한글 문단
                 ko_paragraphs = []
@@ -786,6 +863,7 @@ KO: [Korean title]"""
                 continue
 
         return "\n".join(sections) if sections else self._build_no_content_message()
+        
 
     def _get_smart_product_link(self, article: dict, index: int, use_amazon: bool) -> Tuple[str, str, str, str]:
         """스마트 제품 링크: 기사별 고유 키워드 사용"""
@@ -835,14 +913,55 @@ KO: [Korean title]"""
 
     
     def _build_insight(self, article: dict, index: int) -> str:
-        """간결한 인사이트 (API 호출 최소화)"""
+        """기사별 고유 인사이트 — 제목 기반으로 핵심 포인트 생성"""
         topic_ko = self._get_topic_korean()
+        title = article.get("title", "")
+        
+        # GPT로 기사별 인사이트 생성
+        api_key = os.getenv("OPENAI_API_KEY", "").strip()
+        if api_key and title:
+            try:
+                import openai
+                client = openai.OpenAI(api_key=api_key)
+                
+                response = client.chat.completions.create(
+                    model="gpt-4o-mini",
+                    messages=[
+                        {"role": "system", "content": "기사 제목을 보고 핵심 인사이트 1줄(30~60자)과 실행 포인트 1줄(20~40자)을 한국어로 작성하세요. 형식: INSIGHT: [인사이트]\nACTION: [실행 포인트]"},
+                        {"role": "user", "content": f"주제: {topic_ko}\n제목: {title}"}
+                    ],
+                    temperature=0.6,
+                    max_tokens=150,
+                )
+                
+                result = response.choices[0].message.content.strip()
+                insight_text = ""
+                action_text = ""
+                
+                for line in result.split("\n"):
+                    if line.startswith("INSIGHT:"):
+                        insight_text = line.replace("INSIGHT:", "").strip()
+                    elif line.startswith("ACTION:"):
+                        action_text = line.replace("ACTION:", "").strip()
+                
+                if insight_text:
+                    return f'''
+<div style="background:linear-gradient(135deg,#f8f9fa,#e9ecef);padding:20px;border-radius:12px;margin:20px 0;border-left:4px solid #667eea;">
+  <h4 style="margin:0 0 10px 0;font-size:16px;color:#333;">💡 Insight</h4>
+  <p style="margin:0 0 10px 0;font-size:14px;line-height:1.7;color:#444;">{insight_text}</p>
+  <p style="margin:0;font-size:13px;color:#666;"><strong>🎯 Action:</strong> {action_text or "관련 정보를 더 찾아보고 실생활에 적용해보세요."}</p>
+</div>'''
+            except Exception as e:
+                logger.debug(f"Insight generation failed: {e}")
+        
+        # 폴백: 기본 인사이트
         return f'''
 <div style="background:linear-gradient(135deg,#f8f9fa,#e9ecef);padding:20px;border-radius:12px;margin:20px 0;border-left:4px solid #667eea;">
   <h4 style="margin:0 0 10px 0;font-size:16px;color:#333;">💡 Insight</h4>
-  <p style="margin:0 0 10px 0;font-size:14px;line-height:1.7;color:#444;">이 기사의 핵심을 파악하고 {topic_ko} 분야의 흐름을 읽어보세요. 단순한 정보 소비를 넘어 실질적인 통찰을 얻는 것이 중요합니다.</p>
-  <p style="margin:0;font-size:13px;color:#666;"><strong>🎯 Action:</strong> 관련 정보를 더 찾아보고, 실생활에 적용해보세요.</p>
+  <p style="margin:0 0 10px 0;font-size:14px;line-height:1.7;color:#444;">이 기사의 핵심을 파악하고 {topic_ko} 분야의 흐름을 읽어보세요.</p>
+  <p style="margin:0;font-size:13px;color:#666;"><strong>🎯 Action:</strong> 관련 정보를 더 찾아보고 실생활에 적용해보세요.</p>
 </div>'''
+        
 
     def _extract_proper_nouns_from_title(self, title: str) -> List[str]:
         if not title:
@@ -952,8 +1071,11 @@ KO: [Korean title]"""
 </section>'''
 
     def _extract_product_keywords(self) -> List[Tuple[str, str]]:
+        """기사별 고유 제품 키워드 추출 — GPT 활용"""
         keywords = []
+        
         for article in self.articles[:MAX_ARTICLES]:
+            # 1순위: 크롤 시 추출된 goods_keywords
             gk = article.get("goods_keywords")
             if gk:
                 if isinstance(gk, list):
@@ -965,24 +1087,77 @@ KO: [Korean title]"""
                 elif isinstance(gk, tuple) and len(gk) >= 2:
                     keywords.append(gk)
                 continue
+            
+            # 2순위: 제목에서 구체적 고유명사 추출
             title = article.get("title", "")
             extracted = self._extract_proper_nouns_from_title(title)
             for name in extracted[:2]:
                 keywords.append((name, name))
         
+        # 키워드가 부족하면 GPT로 추출
+        if len(keywords) < 3:
+            gpt_keywords = self._extract_keywords_with_gpt()
+            keywords.extend(gpt_keywords)
+        
+        # 중복 제거
         seen = set()
         unique = []
         for kr, en in keywords:
-            key = str(en).lower()
+            key = str(en).lower().strip()
             if key not in seen and len(str(en)) >= 2:
                 seen.add(key)
                 unique.append((kr, en))
         
+        # 주제명 폴백
         if len(unique) < 2:
-            unique.append((self._get_topic_korean(), self.topic.replace("-"," ")))
+            unique.append((self._get_topic_korean(), self.topic.replace("-", " ")))
         
         random.shuffle(unique)
         return unique[:6]
+    
+    def _extract_keywords_with_gpt(self) -> List[Tuple[str, str]]:
+        """GPT로 기사 제목들에서 검색 키워드 추출"""
+        api_key = os.getenv("OPENAI_API_KEY", "").strip()
+        if not api_key or not self.articles:
+            return []
+        
+        try:
+            import openai
+            client = openai.OpenAI(api_key=api_key)
+            
+            topic_ko = self._get_topic_korean()
+            titles = [art.get("title", "")[:60] for art in self.articles[:MAX_ARTICLES] if art.get("title")]
+            titles_text = "\n".join([f"- {t}" for t in titles])
+            
+            response = client.chat.completions.create(
+                model="gpt-4o-mini",
+                messages=[
+                    {"role": "system", "content": "기사 제목들을 보고 쇼핑몰에서 검색할 수 있는 구체적인 제품/키워드 쌍을 추출하세요. 형식: 한글키워드|영문키워드 (줄바꿈으로 구분, 최대 4개)"},
+                    {"role": "user", "content": f"주제: {topic_ko}\n\n기사 제목들:\n{titles_text}"}
+                ],
+                temperature=0.5,
+                max_tokens=200,
+            )
+            
+            result = response.choices[0].message.content.strip()
+            extracted = []
+            for line in result.split("\n"):
+                line = line.strip().lstrip("- •·0123456789.")
+                if "|" in line:
+                    parts = line.split("|")
+                    if len(parts) >= 2:
+                        ko = parts[0].strip()[:30]
+                        en = parts[1].strip()[:30]
+                        if ko and en:
+                            extracted.append((ko, en))
+            
+            logger.info(f"GPT extracted {len(extracted)} product keywords")
+            return extracted[:4]
+            
+        except Exception as e:
+            logger.debug(f"GPT keyword extraction failed: {e}")
+        
+        return []
 
     # ===== 결론 =====
     def _build_conclusion_section(self) -> str:
