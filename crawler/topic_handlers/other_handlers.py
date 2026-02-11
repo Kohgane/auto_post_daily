@@ -233,22 +233,28 @@ def _generate_photo_content(item: dict) -> str:
     
     return content.strip()
 
-# ========== Blockchain ==========
+# ========== Blockchain (Phase 3 강화) ==========
 def crawl_blockchain(topic: str) -> Tuple[List[Dict], List[Dict]]:
-    """Blockchain 크롤링"""
-    logger.info(f"[{topic}] Starting blockchain crawl...")
-    
+    """Blockchain 크롤링 - Phase 3: 실시간 데이터 연동"""
+    logger.info(f"[{topic}] Starting blockchain crawl (Phase 3)...")
+
+    # ✅ Phase 3: 글로벌 시장 데이터 먼저 수집
+    market_overview = _fetch_crypto_market_overview()
+
     if API_CLIENTS_AVAILABLE:
         try:
             client = BlockchainClient()
             trending = client.get_trending_coins(limit=int(25 * CRAWL_MULTIPLIER))
-            
+
             if trending:
                 articles = []
                 for i, coin in enumerate(trending[:3]):
-                    details = client.get_coin_details(coin.get("name", "").lower().replace(" ", "-"))
-                    text = _generate_blockchain_content(coin, details)
-                    
+                    coin_id = coin.get("name", "").lower().replace(" ", "-")
+                    details = client.get_coin_details(coin_id)
+
+                    # ✅ Phase 3: 2파라미터 올바르게 전달
+                    text = _generate_blockchain_content_v3(coin, details, market_overview)
+
                     crypto_goods_list = [
                         ("레저 나노 X", "Ledger Nano X"),
                         ("트레저 모델 T", "Trezor Model T"),
@@ -256,51 +262,180 @@ def crawl_blockchain(topic: str) -> Tuple[List[Dict], List[Dict]]:
                         ("비트코인 티셔츠", "Bitcoin t-shirt"),
                     ]
                     goods_idx = (i + abs(hash(coin.get("name", "")))) % len(crypto_goods_list)
-                    
+
+                    # 이미지 수집
+                    images = []
+                    thumb = coin.get("thumb") or coin.get("large") or ""
+                    if thumb:
+                        images.append(thumb)
+
                     articles.append({
-                        "url": f"https://www.coingecko.com/en/coins/{coin.get('name', '').lower()}",
+                        "url": f"https://www.coingecko.com/en/coins/{coin_id}",
                         "title": f"{coin.get('name', '')} ({coin.get('symbol', '')}) - Crypto Update",
                         "text": text,
                         "description": f"Cryptocurrency update for {coin.get('name')}",
-                        "images": [coin.get("thumb")] if coin.get("thumb") else [],
-                        "og_image": coin.get("thumb", ""),
+                        "images": images,
+                        "og_image": thumb,
                         "domain": "coingecko.com",
                         "goods_keywords": crypto_goods_list[goods_idx],
                     })
-                
+
                 if articles:
                     articles = enrich_with_behind_stories(articles, topic)
                     update_crawl_stats("coingecko", 25, len(trending), len(articles), articles)
                     return articles, []
-                    
+
         except Exception as e:
             logger.warning(f"BlockchainClient failed: {e}")
-    
+
     return _crawl_rss_generic(topic, "blockchain")
 
 
-def _generate_blockchain_content(item: dict) -> str:
-    """블록체인 콘텐츠 - 실제 내용 + 메타"""
-    text = item.get("text", "") or item.get("description", "")
-    
-    content = text
-    
-    # 메타 정보
-    meta = []
-    coin = item.get("coin", "") or item.get("cryptocurrency", "")
-    price = item.get("price", "")
-    change = item.get("change", "") or item.get("price_change", "")
-    
-    if coin:
-        meta.append(f"Coin: {coin}")
-    if price:
-        meta.append(f"Price: {price}")
-    if change:
-        meta.append(f"Change: {change}")
-    
-    if meta:
-        content += "\n\n" + " | ".join(meta)
-    
+def _fetch_crypto_market_overview() -> dict:
+    """CoinGecko 글로벌 시장 데이터 + Fear & Greed Index"""
+    overview = {}
+
+    # 1. CoinGecko Global
+    try:
+        resp = requests.get("https://api.coingecko.com/api/v3/global", timeout=10)
+        if resp.status_code == 200:
+            data = resp.json().get("data", {})
+            overview["total_market_cap_usd"] = data.get("total_market_cap", {}).get("usd", 0)
+            overview["total_volume_24h_usd"] = data.get("total_volume", {}).get("usd", 0)
+            overview["btc_dominance"] = data.get("market_cap_percentage", {}).get("btc", 0)
+            overview["eth_dominance"] = data.get("market_cap_percentage", {}).get("eth", 0)
+            overview["active_cryptocurrencies"] = data.get("active_cryptocurrencies", 0)
+            overview["market_cap_change_24h"] = data.get("market_cap_change_percentage_24h_usd", 0)
+            logger.info(f"Crypto global data: BTC dominance {overview.get('btc_dominance', 0):.1f}%")
+    except Exception as e:
+        logger.debug(f"CoinGecko global failed: {e}")
+
+    # 2. Fear & Greed Index
+    try:
+        resp = requests.get("https://api.alternative.me/fng/?limit=1", timeout=10)
+        if resp.status_code == 200:
+            fng_data = resp.json().get("data", [{}])[0]
+            overview["fear_greed_value"] = int(fng_data.get("value", 0))
+            overview["fear_greed_label"] = fng_data.get("value_classification", "")
+            logger.info(f"Fear & Greed: {overview.get('fear_greed_value')} ({overview.get('fear_greed_label')})")
+    except Exception as e:
+        logger.debug(f"Fear & Greed failed: {e}")
+
+    return overview
+
+
+def _generate_blockchain_content_v3(coin: dict, details: dict, market_overview: dict) -> str:
+    """Phase 3: 깊이 있는 블록체인 콘텐츠"""
+
+    sections = []
+    name = coin.get("name", "Unknown")
+    symbol = coin.get("symbol", "").upper()
+
+    # 1. 코인 기본 정보
+    sections.append(f"📊 {name} ({symbol}) — Crypto Market Update")
+
+    # 2. 실시간 시장 개요
+    if market_overview:
+        market_parts = []
+        total_cap = market_overview.get("total_market_cap_usd", 0)
+        if total_cap:
+            if total_cap >= 1e12:
+                market_parts.append(f"Total Market Cap: ${total_cap / 1e12:.2f}T")
+            else:
+                market_parts.append(f"Total Market Cap: ${total_cap / 1e9:.1f}B")
+
+        btc_dom = market_overview.get("btc_dominance", 0)
+        if btc_dom:
+            market_parts.append(f"BTC Dominance: {btc_dom:.1f}%")
+
+        eth_dom = market_overview.get("eth_dominance", 0)
+        if eth_dom:
+            market_parts.append(f"ETH Dominance: {eth_dom:.1f}%")
+
+        cap_change = market_overview.get("market_cap_change_24h", 0)
+        if cap_change:
+            direction = "📈" if cap_change > 0 else "📉"
+            market_parts.append(f"24h Change: {direction} {cap_change:+.2f}%")
+
+        if market_parts:
+            sections.append("\n--- Global Crypto Market ---")
+            sections.append(" | ".join(market_parts))
+
+        # Fear & Greed
+        fng_value = market_overview.get("fear_greed_value", 0)
+        fng_label = market_overview.get("fear_greed_label", "")
+        if fng_value:
+            emoji = "😱" if fng_value < 25 else "😨" if fng_value < 40 else "😐" if fng_value < 60 else "😀" if fng_value < 75 else "🤑"
+            sections.append(f"Fear & Greed Index: {emoji} {fng_value}/100 ({fng_label})")
+
+    # 3. 코인 상세 정보 (CoinGecko details)
+    if details and isinstance(details, dict):
+        detail_parts = []
+
+        # 가격 정보
+        market_data = details.get("market_data", {})
+        if market_data:
+            current_price = market_data.get("current_price", {}).get("usd", 0)
+            if current_price:
+                detail_parts.append(f"Current Price: ${current_price:,.2f}")
+
+            price_change_24h = market_data.get("price_change_percentage_24h", 0)
+            if price_change_24h:
+                direction = "📈" if price_change_24h > 0 else "📉"
+                detail_parts.append(f"24h: {direction} {price_change_24h:+.2f}%")
+
+            price_change_7d = market_data.get("price_change_percentage_7d", 0)
+            if price_change_7d:
+                detail_parts.append(f"7d: {price_change_7d:+.2f}%")
+
+            price_change_30d = market_data.get("price_change_percentage_30d", 0)
+            if price_change_30d:
+                detail_parts.append(f"30d: {price_change_30d:+.2f}%")
+
+            market_cap = market_data.get("market_cap", {}).get("usd", 0)
+            if market_cap:
+                if market_cap >= 1e9:
+                    detail_parts.append(f"Market Cap: ${market_cap / 1e9:.2f}B")
+                else:
+                    detail_parts.append(f"Market Cap: ${market_cap / 1e6:.1f}M")
+
+            total_volume = market_data.get("total_volume", {}).get("usd", 0)
+            if total_volume:
+                if total_volume >= 1e9:
+                    detail_parts.append(f"24h Volume: ${total_volume / 1e9:.2f}B")
+                else:
+                    detail_parts.append(f"24h Volume: ${total_volume / 1e6:.1f}M")
+
+            ath = market_data.get("ath", {}).get("usd", 0)
+            if ath:
+                detail_parts.append(f"ATH: ${ath:,.2f}")
+
+        if detail_parts:
+            sections.append(f"\n--- {name} ({symbol}) Details ---")
+            sections.append("\n".join(detail_parts))
+
+        # 프로젝트 설명
+        desc = details.get("description", {})
+        if isinstance(desc, dict):
+            desc_en = desc.get("en", "")
+        else:
+            desc_en = str(desc) if desc else ""
+
+        if desc_en:
+            # HTML 태그 제거
+            import re as re_mod
+            clean_desc = re_mod.sub(r'<[^>]+>', '', desc_en)
+            if len(clean_desc) > 100:
+                sections.append(f"\n--- About {name} ---")
+                sections.append(clean_desc[:1000])
+
+    # 4. 코인에 description/text가 직접 있는 경우 (RSS 폴백)
+    text = coin.get("text", "") or coin.get("description", "")
+    if text and len(text) > 50 and "--- About" not in "\n".join(sections):
+        sections.append(f"\n{text}")
+
+    content = "\n".join(sections)
+    logger.info(f"Blockchain content generated: {len(content)} chars for {name}")
     return content.strip()
     
 # ========== World News / International ==========
