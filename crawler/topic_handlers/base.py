@@ -129,298 +129,140 @@ def fetch_full_article_content(url: str, max_chars: int = 5000) -> str:
         logger.warning(f"Failed to fetch article content: {url[:50]} - {e}")
         return ""
 
+def fetch_full_article_content_with_images(url: str, max_chars: int = 20000) -> tuple:
+    """URL에서 기사 본문 + 이미지 URL 함께 크롤링"""
+    if not url:
+        return "", []
+
+    try:
+        headers = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+        }
+        response = requests.get(url, headers=headers, timeout=10)
+        response.raise_for_status()
+
+        soup = BeautifulSoup(response.text, 'html.parser')
+
+        # 불필요한 요소 제거
+        for tag in soup.find_all(['script', 'style', 'nav', 'header', 'footer', 'aside', 'iframe', 'form']):
+            tag.decompose()
+
+        content = ""
+        images = []
+
+        # 본문 컨테이너 찾기
+        selectors = [
+            'article',
+            '[class*="article-body"]',
+            '[class*="story-body"]',
+            '[class*="post-content"]',
+            '[class*="entry-content"]',
+            '[class*="content-body"]',
+            'main',
+        ]
+
+        container = None
+        for selector in selectors:
+            container = soup.select_one(selector)
+            if container:
+                paragraphs = container.find_all('p')
+                text_parts = [p.get_text().strip() for p in paragraphs if len(p.get_text().strip()) > 30]
+                if text_parts:
+                    content = "\n\n".join(text_parts)
+                    break
+
+        if not content:
+            paragraphs = soup.find_all('p')
+            text_parts = [p.get_text().strip() for p in paragraphs if len(p.get_text().strip()) > 50]
+            content = "\n\n".join(text_parts[:20])
+
+        # 이미지 수집 (본문 내 img 태그)
+        search_area = container if container else soup
+        for img_tag in search_area.find_all('img'):
+            src = img_tag.get('src', '') or img_tag.get('data-src', '') or img_tag.get('data-lazy-src', '')
+            if not src:
+                continue
+            # 절대 URL 변환
+            if src.startswith('//'):
+                src = 'https:' + src
+            elif src.startswith('/'):
+                from urllib.parse import urlparse as _urlparse
+                parsed = _urlparse(url)
+                src = f"{parsed.scheme}://{parsed.netloc}{src}"
+
+            # 필터: 아이콘/광고/트래킹 픽셀 제외
+            skip_patterns = ['logo', 'icon', 'avatar', 'badge', 'pixel', 'tracking', 
+                             '1x1', 'spacer', 'button', 'ad-', 'advert', '.svg', 'data:image']
+            if any(p in src.lower() for p in skip_patterns):
+                continue
+            
+            # 크기 체크 (너무 작은 이미지 제외)
+            width = img_tag.get('width', '')
+            height = img_tag.get('height', '')
+            try:
+                if width and int(width) < 100:
+                    continue
+                if height and int(height) < 100:
+                    continue
+            except (ValueError, TypeError):
+                pass
+
+            if src.startswith('http') and src not in images:
+                images.append(src)
+
+        if len(content) > max_chars:
+            content = content[:max_chars] + "..."
+
+        logger.info(f"Fetched {len(content)} chars, {len(images)} images from {url[:50]}")
+        return content, images
+
+    except Exception as e:
+        logger.warning(f"Failed to fetch article content: {url[:50]} - {e}")
+        return "", []
+
 
 def expand_article_content(article: dict, topic: str) -> dict:
-    """기사 내용 확장 - 서론/본론/결론 구조, 3배 분량"""
+    """기사 내용 확장 - 원문 충실, filler 제거"""
     text = article.get("text", "") or article.get("description", "")
     title = article.get("title", "")
     url = article.get("url", "")
     domain = article.get("domain", "")
-    
+
     if article.get("_expanded"):
         return article
-    
-    # 🔥 원문 크롤링 더 많이 (20000자)
+
+    # 원문 크롤링 (최대 20000자)
+    crawled_images = []
     if len(text) < 5000 and url:
-        full_content = fetch_full_article_content(url, max_chars=20000)
+        full_content, images = fetch_full_article_content_with_images(url, max_chars=20000)
         if len(full_content) > len(text):
             text = full_content
             logger.info(f"Fetched full content: {len(text)} chars")
-    
+        if images:
+            crawled_images = images
+            logger.info(f"Fetched {len(images)} images from article")
+
     sources = []
     if domain and url:
         sources.append({"name": domain, "url": url, "type": "Primary", "image": article.get("og_image", "")})
-    
-    # 메인 주제 추출
-    main_subject = _extract_main_subject(title)
-    main_keywords = _extract_main_keywords(title, text)
-    topic_name = topic.replace("-", " ").title()
-    
-    expanded_parts = []
-    
-    # ========================================
-    # 🔥 제목
-    # ========================================
-    expanded_parts.append(f"# {title}\n\n")
-    
-    # ========================================
-    # 🔥 서론 (Introduction) - 확장
-    # ========================================
-    sentences = [s.strip() for s in text.replace("\n", " ").split(". ") if len(s.strip()) > 20]
-    
-    expanded_parts.append("## 📌 서론 (Introduction)\n\n")
-    
-    # 핵심 주제 소개
-    expanded_parts.append(f"**핵심 주제: {main_subject}**\n\n")
-    
-    if sentences:
-        intro_sentences = sentences[:8]
-        
-        # 첫 문장 강조
-        if intro_sentences:
-            expanded_parts.append(f"**핵심:** {intro_sentences[0]}.\n\n")
-        
-        # 나머지 서론 문장
-        for sent in intro_sentences[1:]:
-            if len(sent) > 25:
-                expanded_parts.append(f"{sent}.\n\n")
-    
-    # 🔥 서론 보충 (맥락 설명)
-    expanded_parts.append(f"This article explores **{main_subject}** in the context of {topic_name}. ")
-    expanded_parts.append(f"We examine the key developments, implications, and what this means for the industry and consumers alike.\n\n")
-    expanded_parts.append(f"**'{main_subject}'**는 현재 {topic_name} 분야에서 주목받고 있는 주제입니다. ")
-    expanded_parts.append(f"이 기사에서는 관련 배경, 현재 상황, 그리고 향후 전망을 깊이 있게 살펴봅니다.\n\n")
-    
-    # ========================================
-    # 🔥 본론 1: 현재 상황 - 대폭 확장
-    # ========================================
-    expanded_parts.append("---\n\n## 📰 본론 1: 현재 상황 (Current Situation)\n\n")
-    
-    # 메인 키워드 관련 문장 필터링
-    relevant_sentences = []
-    for sent in sentences[8:]:
-        sent_lower = sent.lower()
-        if any(kw.lower() in sent_lower for kw in main_keywords[:5]):
-            relevant_sentences.append(sent)
-    
-    # 🔥 최소 20문장 확보
-    if len(relevant_sentences) < 20:
-        relevant_sentences = sentences[8:50]
-    
-    # 본론 1 도입
-    expanded_parts.append(f"**{main_subject}**에 관한 최신 동향을 자세히 살펴보겠습니다.\n\n")
-    
-    # 본론 1에 충분한 문장 배치 (15문장)
-    for i, sent in enumerate(relevant_sentences[:15]):
-        if len(sent) > 25:
-            if any(kw.lower() in sent.lower() for kw in main_keywords[:3]):
-                expanded_parts.append(f"**{sent}.**\n\n")
-            elif any(c.isdigit() for c in sent):
-                expanded_parts.append(f"**{sent}.**\n\n")
-            else:
-                expanded_parts.append(f"{sent}.\n\n")
-    
-    # 🔥 본론 1 보충
-    expanded_parts.append(f"\nThe significance of **{main_subject}** in today's {topic_name} landscape cannot be understated. ")
-    expanded_parts.append(f"Industry experts have noted several key factors driving these developments.\n\n")
-    
-    # ========================================
-    # 🔥 본론 2: 배경 및 맥락 - 확장
-    # ========================================
-    expanded_parts.append("---\n\n## 📚 본론 2: 배경 및 맥락 (Background & Context)\n\n")
-    
-    # Wikipedia 배경
-    try:
-        for subject in [main_subject] + main_keywords[:2]:
-            wiki = fetch_wikipedia_summary(subject)
-            if wiki and len(wiki) > 200:
-                expanded_parts.append(f"### {subject} 배경\n\n")
-                expanded_parts.append(f"{wiki}\n\n")
-                sources.append({
-                    "name": f"Wikipedia - {subject}",
-                    "url": f"https://en.wikipedia.org/wiki/{subject.replace(' ', '_')}",
-                    "type": "Background",
-                    "image": ""
-                })
-                break
-    except:
-        pass
-    
-    # 추가 배경 문장 (10문장)
-    for sent in relevant_sentences[15:25]:
-        if len(sent) > 25:
-            expanded_parts.append(f"{sent}.\n\n")
-    
-    # 🔥 배경 보충
-    expanded_parts.append(f"\nUnderstanding the broader context of **{main_subject}** helps us appreciate its current relevance. ")
-    expanded_parts.append(f"The {topic_name} industry has been evolving rapidly, and this development represents a key milestone.\n\n")
-    expanded_parts.append(f"**{main_subject}**의 배경을 이해하면 현재 상황을 더 깊이 파악할 수 있습니다. ")
-    expanded_parts.append(f"{topic_name} 산업은 빠르게 변화하고 있으며, 이 발전은 중요한 이정표입니다.\n\n")
-    
-    # ========================================
-    # 🔥 본론 3: 분석 및 시사점 (기존 반응과 여론 대체)
-    # ========================================
-    expanded_parts.append("---\n\n## 🔍 본론 3: 분석 및 시사점 (Analysis & Implications)\n\n")
-    
-    # 분석 포인트
-    expanded_parts.append(f"### Key Analysis Points\n\n")
-    expanded_parts.append(f"**1. Relevance (관련성):** {main_subject}가 {topic_name} 분야에 미치는 영향\n\n")
-    expanded_parts.append(f"**2. Trends (트렌드):** 현재 시장 방향성에 대한 시사점\n\n")
-    expanded_parts.append(f"**3. Future Outlook (전망):** 주목해야 할 향후 발전 가능성\n\n")
-    
-    # Reddit 반응 (있으면)
-    try:
-        reddit_contents = fetch_reddit_content(f"{main_subject}", limit=3)
-        if reddit_contents:
-            expanded_parts.append(f"### 커뮤니티 반응 (Community Reactions)\n\n")
-            for i, content in enumerate(reddit_contents):
-                clean = _blur_personal_info(content[:400])
-                expanded_parts.append(f"**의견 {i+1}:**\n> _{clean}_\n\n")
-            sources.append({"name": "Reddit", "url": "https://reddit.com", "type": "Reactions", "image": ""})
-    except:
-        pass
-    
-    # 추가 분석 문장 (10문장)
-    for sent in relevant_sentences[25:35]:
-        if len(sent) > 25:
-            expanded_parts.append(f"{sent}.\n\n")
-    
-    # 🔥 분석 보충
-    expanded_parts.append(f"\nAnalyzing **{main_subject}** reveals important insights for both industry professionals and consumers. ")
-    expanded_parts.append(f"The implications extend beyond immediate effects, potentially shaping the future of {topic_name}.\n\n")
-    
-    # ========================================
-    # 🔥 본론 4: 관련 동향 - 확장
-    # ========================================
-    expanded_parts.append("---\n\n## 📊 본론 4: 관련 동향 (Related Developments)\n\n")
-    
-    try:
-        existing_titles = {title.lower()}
-        additional = fetch_additional_articles(topic, existing_titles, limit=10)
-        
-        related = []
-        for art in additional:
-            if is_article_used(art):
-                continue
-            
-            art_content = (art.get("title", "") + " " + art.get("text", "")).lower()
-            match_count = sum(1 for kw in main_keywords[:5] if kw.lower() in art_content)
-            
-            if match_count >= 2:  # 🔥 2개 이상 매치로 완화
-                related.append(art)
-                mark_article_used(art)
-                if len(related) >= 3:
-                    break
-        
-        if related:
-            for art in related:
-                art_title = art.get("title", "")
-                art_text = art.get("text", "") or art.get("description", "")
-                art_url = art.get("url", "")
-                art_domain = art.get("domain", "")
-                
-                if len(art_text) < 800 and art_url:
-                    full = fetch_full_article_content(art_url, max_chars=3000)
-                    if len(full) > len(art_text):
-                        art_text = full
-                
-                expanded_parts.append(f"### {art_title}\n\n")
-                expanded_parts.append(f"{art_text[:1500]}\n\n")
-                
-                if art_domain and art_url:
-                    sources.append({
-                        "name": art_domain,
-                        "url": art_url,
-                        "type": "Related",
-                        "image": art.get("og_image", "")
-                    })
-        else:
-            # 관련 기사 없으면 원본에서 더 추출
-            expanded_parts.append(f"### Additional Insights on {main_subject}\n\n")
-            for sent in relevant_sentences[35:45]:
-                if len(sent) > 25:
-                    expanded_parts.append(f"{sent}.\n\n")
-    except:
-        pass
-    
-    # ========================================
-    # 🔥 결론: 시사점과 전망 - 확장
-    # ========================================
-    expanded_parts.append("---\n\n## 💡 결론 (Conclusion)\n\n")
-    
-    # 시사점 문장 추출
-    try:
-        implications = _generate_focused_implications(main_subject, text, topic)
-        expanded_parts.append(f"{implications}\n\n")
-    except:
-        pass
-    
-    # 핵심 수치
-    key_data = _extract_key_data(text)
-    if key_data:
-        expanded_parts.append("### 📊 핵심 수치 (Key Data)\n\n")
-        for data in key_data[:5]:
-            expanded_parts.append(f"- **{data}**\n")
-        expanded_parts.append("\n")
-    
-    # 🔥 요약 (영문 + 한글)
-    expanded_parts.append(f"### 📝 요약 (Summary)\n\n")
-    expanded_parts.append(f"**English:** This development regarding **{main_subject}** represents a significant moment in the {topic_name} industry. ")
-    expanded_parts.append(f"As the landscape continues to evolve, staying informed about these changes is crucial for making well-informed decisions.\n\n")
-    expanded_parts.append(f"**한글:** **'{main_subject}'** 관련 이번 소식은 {topic_name} 분야에서 주목할 만한 변화입니다. ")
-    expanded_parts.append(f"업계가 계속 발전함에 따라 이러한 변화에 대해 잘 알고 있는 것이 중요합니다.\n\n")
-    
-    # 🔥 전망 추가
-    expanded_parts.append(f"### 🔮 향후 전망 (Future Outlook)\n\n")
-    expanded_parts.append(f"Looking ahead, **{main_subject}** is expected to continue influencing the {topic_name} sector. ")
-    expanded_parts.append(f"Key areas to watch include technological advancements, market dynamics, and consumer preferences.\n\n")
-    expanded_parts.append(f"앞으로 **{main_subject}**는 {topic_name} 분야에 계속 영향을 미칠 것으로 예상됩니다. ")
-    expanded_parts.append(f"기술 발전, 시장 역학, 소비자 선호도 등이 주목할 핵심 영역입니다.\n\n")
-    
-    # ========================================
-    # 🔥 최종 정리
-    # ========================================
-    final_text = "".join(expanded_parts)
-    final_text = _remove_duplicate_sentences(final_text)
-    
-    # 🔥 여전히 짧으면 더 추가 (최소 5000자)
-    if len(final_text) < 5000:
-        additional = f"""
 
-## 📖 추가 정보 (Additional Information)
-
-The {topic_name} industry continues to evolve at a rapid pace. **{main_subject}** is one example of the innovative developments shaping this sector.
-
-{topic_name} 산업은 빠른 속도로 계속 발전하고 있습니다. **{main_subject}**는 이 분야를 형성하는 혁신적인 발전의 한 예입니다.
-
-### Key Trends to Watch
-
-- **Innovation**: Continuous technological advancement
-- **Consumer Focus**: Growing emphasis on user experience
-- **Sustainability**: Increasing importance of environmental considerations
-- **Globalization**: Expanding market reach and influence
-
-### 주목할 주요 트렌드
-
-- **혁신**: 지속적인 기술 발전
-- **소비자 중심**: 사용자 경험에 대한 강조 증가
-- **지속가능성**: 환경 고려의 중요성 증가
-- **세계화**: 시장 범위와 영향력 확대
-
-For more updates on **{main_subject}** and related {topic_name} developments, stay tuned to our coverage.
-
-**{main_subject}** 및 관련 {topic_name} 발전에 대한 더 많은 업데이트를 위해 계속 주목해 주세요.
-"""
-        final_text += additional
-    
-    article["text"] = final_text
+    # 원문 그대로 사용 (filler 없음)
+    article["text"] = text
     article["sources"] = sources
     article["_expanded"] = True
 
-    # 🔥 실제 콘텐츠 기반 goods_keywords 생성
+    # 크롤한 이미지 저장
+    existing_images = article.get("images", [])
+    if crawled_images:
+        for img in crawled_images:
+            if img not in existing_images:
+                existing_images.append(img)
+        article["images"] = existing_images
+
+    # 실제 콘텐츠 기반 goods_keywords 생성
     article["goods_keywords"] = _extract_product_keywords(title, text, topic)
-    
-    logger.info(f"Expanded ('{main_subject}'): {len(article['text'])} chars, {len(sources)} sources")
+
+    logger.info(f"Expanded ('{title[:30]}'): {len(article['text'])} chars, {len(sources)} sources, {len(existing_images)} images")
     return article
     
 
