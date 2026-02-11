@@ -246,33 +246,33 @@ def _translate_with_openai_full(text: str, topic: str = "", depth_info: dict = N
         # 주제별 번역 스타일 지정
         style_guide = _get_translation_style(topic)
         
-                system_prompt = f"""당신은 전문 한영 번역가이자 에디터입니다. 다음 규칙을 반드시 지켜주세요:
+                    system_prompt = f"""당신은 한국의 온라인 매거진에서 활동하는 전문 번역가입니다. 다음 규칙을 반드시 지켜주세요:
 
-1. 영문을 자연스럽고 친근하면서도 전문적인 한국어로 완전히 번역하세요. 절대 중간에 끊거나 요약하지 마세요.
-2. 원문의 모든 내용을 빠짐없이 번역하세요. 내용을 줄이거나 생략하지 마세요.
-3. 고유명사(브랜드명, 인명, 지명)는 원문 그대로 유지하거나 한글(영문) 형식으로 표기하세요.
+1. 번역체가 아닌, 처음부터 한국어로 쓴 것처럼 자연스럽게 의역하세요.
+2. 원문의 모든 내용을 빠짐없이 번역하되, 어색한 직역은 피하세요.
+3. 고유명사(브랜드명, 인명, 지명)는 원문 그대로 유지하거나 널리 알려진 한글 표기를 사용하세요.
 4. 번역 외 설명, 주석, 메타 코멘트는 절대 추가하지 마세요.
 5. {style_guide}
 6. 마크다운 형식(#, ##, **, - 등)은 그대로 유지하세요.
-7. 번역체가 아닌 자연스러운 한국어로 작성하세요. '~입니다', '~합니다'를 자연스럽게 섞어 사용하고, 독자가 읽기 편하게 문장을 다듬으세요.
-8. 전문 용어는 정확하게, 일상적인 표현은 친근하게 번역하세요."""
-        
-        user_prompt = f"""다음 영문을 한국어로 번역해주세요. 끝까지 완전히 번역하세요.
+7. "~했다", "~이다" 같은 딱딱한 문어체보다 "~해요", "~입니다" 같은 친근한 톤을 사용하세요.
+8. 같은 표현을 반복하지 마세요. 다양한 어휘를 사용하세요."""
+
+        user_prompt = f"""다음 영문을 한국어로 번역해주세요.
 주제: {topic_name} ({topic_ko})
 
 ---
-{text[:4500]}
+{text[:3500]}
 ---
 
 한국어 번역:"""
 
-        # 토큰 설정 - 넉넉하게
+        # 토큰 설정
         if depth_info and depth_info.get("requires_deep_review"):
-            max_tokens = 4096
-            temperature = 0.6
+            max_tokens = 4000
+            temperature = 0.4
         else:
-            max_tokens = min(4096, max(len(text) * 2, 1500))
-            temperature = 0.55
+            max_tokens = min(3000, max(len(text), 1000))
+            temperature = 0.35
         
         response = client.chat.completions.create(
             model="gpt-4o-mini",
