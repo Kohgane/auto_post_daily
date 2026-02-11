@@ -452,29 +452,46 @@ KO: [Korean title]"""
     def _build_article_sections(self) -> str:
         if not self.articles:
             return self._build_no_content_message()
-        
+
         sections = []
-        
+
         for i, art in enumerate(self.articles[:MAX_ARTICLES]):
             try:
                 title = str(art.get("title", f"Section {i+1}"))
                 text_en = self._clean_text(art.get("text", "") or art.get("description", ""))
                 source_url = art.get("url", "") or "#"
                 domain = art.get("domain", "Source")
-                
+
                 # ===== 1. 이미지: 크롤 이미지 우선 =====
                 all_imgs = self._get_all_article_images(i)
                 main_img = all_imgs[0] if all_imgs else ""
-                # 본문 중간 삽입용 추가 이미지
-                extra_imgs = all_imgs[1:3] if len(all_imgs) > 1 else []
-                
+                # 본문 중간 삽입용 추가 이미지 (크롤 이미지만)
+                crawl_imgs = self._article_images.get(i, {}).get("images", [])
+                extra_imgs = crawl_imgs[1:4] if len(crawl_imgs) > 1 else []
+
                 if not main_img:
                     main_img = f"https://via.placeholder.com/800x400/333/fff?text={quote_plus(title[:30])}"
-                
-                # ===== 2. 영문 본문: 원문 그대로 (filler 없음) =====
+
+                # ===== 2. 영문 본문: 원문에서 한글 제거 =====
+                # expand에서 한글이 섞여있을 수 있으므로 영문만 추출
+                text_en = re.sub(r'[가-힣]+', '', text_en)  # 한글 제거
+                text_en = re.sub(r'#+\s*📌.*?\n', '', text_en)  # 마크다운 헤더 제거
+                text_en = re.sub(r'#+\s*📰.*?\n', '', text_en)
+                text_en = re.sub(r'#+\s*📚.*?\n', '', text_en)
+                text_en = re.sub(r'#+\s*🔍.*?\n', '', text_en)
+                text_en = re.sub(r'#+\s*📊.*?\n', '', text_en)
+                text_en = re.sub(r'#+\s*💡.*?\n', '', text_en)
+                text_en = re.sub(r'#+\s*📖.*?\n', '', text_en)
+                text_en = re.sub(r'#+\s*📝.*?\n', '', text_en)
+                text_en = re.sub(r'#+\s*🔮.*?\n', '', text_en)
+                text_en = re.sub(r'---+', '', text_en)
+                text_en = re.sub(r'\*\*핵심.*?\*\*', '', text_en)
+                text_en = re.sub(r'\*\*[가-힣].*?\*\*', '', text_en)
+                text_en = re.sub(r'\s+', ' ', text_en).strip()
+
                 if not text_en or len(text_en) < 50:
                     text_en = f"Read the full article for detailed coverage of {title}."
-                
+
                 paragraphs = []
                 current = []
                 for sent in self._split_sentences(text_en):
@@ -486,32 +503,34 @@ KO: [Korean title]"""
                     paragraphs.append(" ".join(current))
                 if not paragraphs:
                     paragraphs = [text_en]
-                
-                # 영문 HTML + 중간 이미지 삽입
+
+                # 영문 HTML + 크롤 이미지 중간 삽입
                 para_html_en_parts = []
+                img_insert_idx = 0
                 for pi, p in enumerate(paragraphs):
                     if len(p) > 15:
                         para_html_en_parts.append(f'<p style="font-size:15px;line-height:1.9;color:#333;margin-bottom:16px;">{p}</p>')
-                    # 2번째 문단 뒤에 추가 이미지 삽입
-                    if pi == 1 and extra_imgs:
-                        img_url = extra_imgs[0]
+                    # 3번째 문단마다 크롤 이미지 삽입
+                    if pi > 0 and pi % 3 == 0 and img_insert_idx < len(extra_imgs):
+                        img_url = extra_imgs[img_insert_idx]
+                        img_insert_idx += 1
                         para_html_en_parts.append(f'''
 <figure style="margin:20px 0;text-align:center;">
   <img src="{img_url}" alt="{title[:40]}" style="max-width:100%;height:auto;border-radius:10px;box-shadow:0 2px 8px rgba(0,0,0,0.1);" onerror="this.style.display='none'" loading="lazy">
 </figure>''')
-                
+
                 para_html_en = "".join(para_html_en_parts)
                 if not para_html_en:
                     para_html_en = f'<p style="font-size:15px;line-height:1.9;color:#333;">{text_en[:500]}</p>'
-                
-                # ===== 3. 한글 번역: 청크 단위 완전 번역 =====
+
+                # ===== 3. 한글 번역: 영문 원문만 번역 (요약X, 전체 번역) =====
                 full_text = " ".join(paragraphs)
                 text_ko = self._translate_full(full_text)
-                
+
                 if not text_ko or not re.search(r'[가-힣]', text_ko):
                     topic_ko = self._get_topic_korean()
                     text_ko = f"이 기사는 {topic_ko} 관련 최신 소식을 다루고 있습니다. 자세한 내용은 원문을 참조해주세요."
-                
+
                 # 한글 문단
                 ko_paragraphs = []
                 ko_current = []
@@ -522,98 +541,72 @@ KO: [Korean title]"""
                         ko_current = []
                 if ko_current:
                     ko_paragraphs.append(" ".join(ko_current))
-                
-                # 한글 HTML + 추가 이미지
+
+                # 한글 HTML
                 para_html_ko_parts = []
                 for pi, p in enumerate(ko_paragraphs):
                     if len(p) > 10:
                         para_html_ko_parts.append(f'<p style="font-size:15px;line-height:1.9;color:#333;margin-bottom:16px;">{p}</p>')
-                    if pi == 1 and len(extra_imgs) > 1:
-                        img_url = extra_imgs[1]
-                        para_html_ko_parts.append(f'''
-<figure style="margin:20px 0;text-align:center;">
-  <img src="{img_url}" alt="{title[:40]}" style="max-width:100%;height:auto;border-radius:10px;" onerror="this.style.display='none'" loading="lazy">
-</figure>''')
-                
+
                 para_html_ko = "".join(para_html_ko_parts)
                 if not para_html_ko:
                     para_html_ko = f'<p style="font-size:15px;line-height:1.9;color:#333;">{text_ko}</p>'
-                
-                # ===== 4. 제품 링크: 본문에서 동적 추출 =====
+
+                # ===== 4. 제품 링크: 기사별 고유 키워드 =====
                 use_amazon = (i % 2 == 1)
                 product_url, store, keyword_ko, keyword_en = self._get_smart_product_link(art, i, use_amazon)
                 btn_color = "#FF9900" if use_amazon else "#E4002B"
-                
+
                 # ===== 5. 인사이트 (간결) =====
                 insight_html = self._build_insight(art, i)
-                
+
                 section_html = f'''
 <section id="section-{i+1}" style="margin-bottom:50px;padding-bottom:40px;border-bottom:2px solid #eee;">
   <h2 style="font-size:22px;color:#222;border-left:5px solid #1976D2;padding-left:16px;margin-bottom:20px;">{title}</h2>
-  
+
   <figure style="margin:24px 0;text-align:center;">
     <a href="{source_url}" target="_blank" rel="noopener noreferrer">
       <img src="{main_img}" alt="{title[:50]}" style="width:100%;max-height:400px;object-fit:cover;border-radius:12px;box-shadow:0 4px 12px rgba(0,0,0,0.1);" onerror="this.style.display='none'">
     </a>
   </figure>
-  
+
   <div style="margin:24px 0;padding:20px;background:#f8f9fa;border-radius:12px;">
     <p style="font-size:12px;color:#1976D2;margin:0 0 12px 0;font-weight:bold;">📖 English</p>
     {para_html_en}
   </div>
-  
+
   <div style="margin:24px 0;padding:20px;background:linear-gradient(135deg,#e8f5e9 0%,#c8e6c9 100%);border-radius:12px;border-left:5px solid #4CAF50;">
     <p style="font-size:12px;color:#2E7D32;margin:0 0 12px 0;font-weight:bold;">💬 한글</p>
     {para_html_ko}
   </div>
-  
+
   {insight_html}
-  
+
   <div style="background:#fff8e1;border-radius:10px;padding:16px;margin:20px 0;text-align:center;">
     <p style="margin:0 0 8px 0;font-size:13px;color:#333;"><strong>{keyword_en}</strong> · {keyword_ko}</p>
     <a href="{product_url}" target="_blank" rel="noopener nofollow" style="display:inline-block;background:{btn_color};color:white;padding:10px 20px;border-radius:6px;text-decoration:none;font-size:13px;font-weight:bold;">🛒 {store}에서 보기</a>
   </div>
-  
+
   <p style="font-size:12px;color:#888;margin-top:20px;">📎 Source: <a href="{source_url}" target="_blank" rel="noopener" style="color:#1976D2;">{domain}</a></p>
 </section>'''
-                
+
                 sections.append(section_html)
-                
+
             except Exception as e:
                 logger.error(f"Failed to build article {i+1}: {e}")
                 import traceback
                 traceback.print_exc()
                 continue
-        
+
         return "\n".join(sections) if sections else self._build_no_content_message()
 
     def _get_smart_product_link(self, article: dict, index: int, use_amazon: bool) -> Tuple[str, str, str, str]:
-        """스마트 제품 링크: 기사 본문에서 실제 제품명/브랜드 추출"""
+        """스마트 제품 링크: 기사별 고유 키워드 사용"""
         title = article.get("title", "")
         text = article.get("text", "") or article.get("description", "")
         topic_key = self.topic.lower().replace(" ", "-")
-        
-        # === 주제별 일괄 검색어 사용 주제 ===
-        # 리뷰/일반 주제는 주제명 자체를 검색어로 (엉뚱한 제품 방지)
-        topic_keyword_topics = {
-            "self-improvement", "living", "sports", "science", "art",
-            "education", "environment", "politics", "business",
-            "health", "fitness", "parenting", "world-news",
-            "international-affairs",
-        }
-        
-        if topic_key in topic_keyword_topics:
-            keyword_ko = TOPIC_COUPANG_KEYWORDS.get(topic_key, self._get_topic_korean())
-            keyword_en = self.topic.replace("-", " ").title()
-            if use_amazon:
-                url = f"https://www.amazon.com/s?k={quote_plus(keyword_en)}"
-                return url, "Amazon", keyword_ko, keyword_en
-            else:
-                url = f"https://www.coupang.com/np/search?q={quote_plus(keyword_ko)}"
-                return url, "쿠팡", keyword_ko, keyword_en
-        
-        # === 기존 로직: goods_keywords 활용 ===
-        # 1. goods_keywords 있으면 사용
+
+        # 1순위: goods_keywords (크롤 시 추출된 기사별 키워드)
         gk = article.get("goods_keywords")
         if gk:
             if isinstance(gk, list) and gk:
@@ -629,27 +622,31 @@ KO: [Korean title]"""
             else:
                 keyword_ko = keyword_en = str(gk)
         else:
-            # 2. 제목에서 고유명사 추출
+            # 2순위: 제목에서 고유명사 추출
             proper = self._extract_proper_nouns_from_title(title)
             if proper:
                 keyword_en = proper[0]
-                keyword_ko = keyword_en
+                keyword_ko = keyword_en  # 고유명사는 그대로
             else:
+                # 3순위: 주제명
                 keyword_en = self.topic.replace("-", " ").title()
                 keyword_ko = self._get_topic_korean()
-        
-        # 한글 제거 (아마존용)
+
+        # 한글 제거 (아마존용 영문 키워드)
         keyword_en_clean = re.sub(r'[가-힣]', '', str(keyword_en)).strip()[:50]
         if len(keyword_en_clean) < 3:
             keyword_en_clean = self.topic.replace("-", " ").title()
         keyword_ko = str(keyword_ko)[:40]
-        
+
+        # 쿠팡은 한글 키워드, 아마존은 영문 키워드
         if use_amazon:
             url = f"https://www.amazon.com/s?k={quote_plus(keyword_en_clean)}"
             return url, "Amazon", keyword_ko, keyword_en_clean
         else:
             url = f"https://www.coupang.com/np/search?q={quote_plus(keyword_ko)}"
             return url, "쿠팡", keyword_ko, keyword_en_clean
+
+    
     def _build_insight(self, article: dict, index: int) -> str:
         """간결한 인사이트 (API 호출 최소화)"""
         topic_ko = self._get_topic_korean()
