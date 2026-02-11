@@ -218,55 +218,159 @@ class PostBuilder:
 
     # ===== 번역 헬퍼: 청크 단위 완전 번역 =====
     def _translate_full(self, text: str) -> str:
-        """텍스트를 청크로 나눠 끝까지 번역 완료"""
-        if not TRANSLATOR_AVAILABLE or not text or len(text) < 30:
+        """텍스트를 청크로 나눠 끝까지 번역 완료 — translator 모듈 실패 시 GPT 직접 폴백"""
+        if not text or len(text) < 30:
             return ""
         
-        # 2000자 이하면 한 번에
-        if len(text) <= 2000:
-            try:
-                result = safe_translate(text, max_length=2500, topic=self.topic)
-                if result and re.search(r'[가-힣]', result):
-                    return result
-            except Exception as e:
-                logger.warning(f"Translation failed: {e}")
-            return ""
-        
-        # 2000자 초과: 문장 단위로 청크 분리
-        sentences = self._split_sentences(text)
-        chunks = []
-        current_chunk = ""
-        
-        for sent in sentences:
-            if len(current_chunk) + len(sent) < 1800:
-                current_chunk += sent + " "
+        # 1차: translator 모듈 사용
+        if TRANSLATOR_AVAILABLE:
+            # 2000자 이하면 한 번에
+            if len(text) <= 2000:
+                try:
+                    result = safe_translate(text, max_length=2500, topic=self.topic)
+                    if result and re.search(r'[가-힣]', result):
+                        return result
+                except Exception as e:
+                    logger.warning(f"Translation failed: {e}")
             else:
+                # 2000자 초과: 문장 단위로 청크 분리
+                sentences = self._split_sentences(text)
+                chunks = []
+                current_chunk = ""
+                
+                for sent in sentences:
+                    if len(current_chunk) + len(sent) < 1800:
+                        current_chunk += sent + " "
+                    else:
+                        if current_chunk.strip():
+                            chunks.append(current_chunk.strip())
+                        current_chunk = sent + " "
                 if current_chunk.strip():
                     chunks.append(current_chunk.strip())
-                current_chunk = sent + " "
-        if current_chunk.strip():
-            chunks.append(current_chunk.strip())
+                
+                logger.info(f"Translating in {len(chunks)} chunks (total {len(text)} chars)")
+                
+                translated_parts = []
+                for i, chunk in enumerate(chunks):
+                    try:
+                        result = safe_translate(chunk, max_length=2500, topic=self.topic)
+                        if result and re.search(r'[가-힣]', result):
+                            translated_parts.append(result)
+                            logger.info(f"Chunk {i+1}/{len(chunks)}: {len(result)} Korean chars ✅")
+                        else:
+                            logger.warning(f"Chunk {i+1}/{len(chunks)}: No Korean text ❌")
+                    except Exception as e:
+                        logger.warning(f"Chunk {i+1} translation error: {e}")
+                
+                if translated_parts:
+                    full_translation = " ".join(translated_parts)
+                    logger.info(f"Full translation: {len(full_translation)} chars from {len(chunks)} chunks")
+                    return full_translation
         
-        logger.info(f"Translating in {len(chunks)} chunks (total {len(text)} chars)")
+        # 2차: GPT 직접 폴백 (translator 모듈 실패 또는 미사용)
+        logger.info("🔄 Translator unavailable or failed, using GPT direct fallback")
+        return self._translate_with_gpt_fallback(text)
+    
+    def _translate_with_gpt_fallback(self, text: str) -> str:
+        """OpenAI GPT 직접 호출 번역 폴백"""
+        api_key = os.getenv("OPENAI_API_KEY", "").strip()
+        if not api_key:
+            logger.warning("No OPENAI_API_KEY for GPT translation fallback")
+            return ""
         
-        translated_parts = []
-        for i, chunk in enumerate(chunks):
-            try:
-                result = safe_translate(chunk, max_length=2500, topic=self.topic)
-                if result and re.search(r'[가-힣]', result):
-                    translated_parts.append(result)
-                    logger.info(f"Chunk {i+1}/{len(chunks)}: {len(result)} Korean chars ✅")
-                else:
-                    logger.warning(f"Chunk {i+1}/{len(chunks)}: No Korean text ❌")
-            except Exception as e:
-                logger.warning(f"Chunk {i+1} translation error: {e}")
-        
-        if translated_parts:
-            full_translation = " ".join(translated_parts)
-            logger.info(f"Full translation: {len(full_translation)} chars from {len(chunks)} chunks")
-            return full_translation
+        try:
+            import openai
+            client = openai.OpenAI(api_key=api_key)
+            
+            topic_ko = self._get_topic_korean()
+            topic_name = self.topic.replace("-", " ").title()
+            style = self._get_translation_style_guide()
+            
+            # 청크 분할 (3000자 단위)
+            if len(text) <= 3000:
+                chunks = [text]
+            else:
+                sentences = self._split_sentences(text)
+                chunks = []
+                current = ""
+                for sent in sentences:
+                    if len(current) + len(sent) < 2800:
+                        current += sent + " "
+                    else:
+                        if current.strip():
+                            chunks.append(current.strip())
+                        current = sent + " "
+                if current.strip():
+                    chunks.append(current.strip())
+            
+            translated_parts = []
+            for i, chunk in enumerate(chunks):
+                try:
+                    response = client.chat.completions.create(
+                        model="gpt-4o-mini",
+                        messages=[
+                            {"role": "system", "content": f"""당신은 한국의 온라인 매거진 전문 번역가입니다.
+
+규칙:
+1. 영문을 자연스럽고 친근한 한국어로 완전히 번역하세요.
+2. 번역체가 아닌, 한국어 원문처럼 자연스럽게 의역하세요.
+3. 고유명사(브랜드, 인명)는 원문 그대로 유지하세요.
+4. {style}
+5. 설명/주석/메타 코멘트 절대 추가 금지.
+6. "한국어 번역:" 같은 프리앰블 없이 번역문만 출력하세요."""},
+                            {"role": "user", "content": f"주제: {topic_name} ({topic_ko})\n\n{chunk}"}
+                        ],
+                        temperature=0.4,
+                        max_tokens=min(4000, max(len(chunk), 1000)),
+                    )
+                    result = response.choices[0].message.content.strip()
+                    
+                    # 프리앰블 제거
+                    for prefix in ["한국어 번역:", "번역:", "Translation:", "---"]:
+                        if result.startswith(prefix):
+                            result = result[len(prefix):].strip()
+                    
+                    if result and re.search(r'[가-힣]', result):
+                        translated_parts.append(result)
+                        logger.info(f"GPT fallback chunk {i+1}/{len(chunks)}: {len(result)} chars ✅")
+                except Exception as e:
+                    logger.warning(f"GPT fallback chunk {i+1} error: {e}")
+            
+            if translated_parts:
+                return " ".join(translated_parts)
+                
+        except Exception as e:
+            logger.error(f"GPT translation fallback error: {e}")
         
         return ""
+    
+    def _get_translation_style_guide(self) -> str:
+        """주제별 번역 스타일"""
+        topic_lower = self.topic.lower()
+        styles = {
+            "fashion": "패션 매거진처럼 세련되고 감각적으로 번역하세요. '~한 느낌', '트렌디한' 등 자연스러운 표현을 쓰세요.",
+            "movie": "영화 리뷰처럼 생동감 있게. 연출, 연기, 스토리 관련 표현을 자연스럽게 쓰세요.",
+            "music": "음악 리뷰처럼 감성적이고 전문적으로. 사운드, 프로덕션 용어를 활용하세요.",
+            "economy": "경제 뉴스처럼 정확하고 간결하게. 금융 용어와 수치는 정확히 유지하세요.",
+            "blockchain": "테크/금융 전문 매체처럼. 블록체인, 암호화폐 용어를 정확하게 쓰세요.",
+            "it-tech": "IT 전문 매체처럼. 기술 용어는 한글(영문) 형식으로 표기하세요.",
+            "book": "서평처럼 문학적이고 깊이 있게. 저자 의도를 정확히 전달하세요.",
+            "travel": "여행 매거진처럼 생생하고 현장감 있게. 실용 정보를 강조하세요.",
+            "food": "푸드 매거진처럼 맛과 식감을 생생하게 표현하세요.",
+            "health": "건강 정보처럼 정확하고 신뢰감 있게 번역하세요.",
+            "coffee": "카페/커피 전문 매거진처럼. 원두, 추출, 로스팅 전문 용어를 쓰세요.",
+            "photo": "사진 전문 매거진처럼. 구도, 노출, 렌즈 등 전문 용어를 자연스럽게 쓰세요.",
+            "k-beauty": "K뷰티 매거진처럼 친근하고 전문적으로. 성분, 텍스처 등 뷰티 용어를 쓰세요.",
+            "k-cafe": "카페 리뷰처럼 분위기와 맛을 생생하게 전달하세요.",
+            "self-improvement": "자기계발서처럼 동기부여가 되는 톤으로 번역하세요.",
+            "gaming": "게임 매체처럼. 게임 용어를 자연스럽게 쓰세요.",
+            "international-affairs": "국제 뉴스처럼. 외교, 정치 용어를 정확하게 쓰세요.",
+        }
+        for key, style in styles.items():
+            if key in topic_lower:
+                return style
+        return "뉴스/매거진 톤으로 친근하고 자연스럽게 번역하세요."
+        
 
     # ===== 결론 생성 (GPT) =====
     def _generate_conclusion(self):
