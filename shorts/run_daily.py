@@ -448,6 +448,7 @@ class BaseVideoClient:
     name = "BASE"
     
     def get_acts(self, product: dict) -> list:
+        """단일 영상 생성 (크레딧 절약)"""
         topic = product.get("blog_topic", "default") if product else "default"
         
         story_override = product.get("story_override") if product else None
@@ -460,10 +461,12 @@ class BaseVideoClient:
         visual = product.get("visual", "") if product else ""
         style = story.get("style", "cinematic")
         
+        # 🆕 단일 영상: Act 2 (핵심 액션)만 생성
+        # Act 1 (셋업), Act 3 (결과) 생략 → 크레딧 1/3으로 절약
+        combined_desc = f"{story.get('act1', '')}. Then {story.get('act2', '')}. Finally {story.get('act3', '')}."
+        
         return [
-            ("Act 1", story.get("act1", "Scene 1"), "setup", prod_name, visual, style),
-            ("Act 2", story.get("act2", "Scene 2"), "action", prod_name, visual, style),
-            ("Act 3", story.get("act3", "Scene 3"), "payoff", prod_name, visual, style),
+            ("Full", combined_desc[:300], "combined", prod_name, visual, style),
         ]
 
 
@@ -1197,29 +1200,21 @@ class VideoGenerator:
         log(f"[INIT] Services: {list(self.services.keys())}")
 
     def _get_order(self) -> list:
-        from datetime import datetime
+        """크레딧 많은 서비스 우선"""
         
-        day = datetime.now().timetuple().tm_yday
+        # 🆕 우선순위: Stability(956) > Kling > Pollo > Replicate > Runway(크레딧 부족)
+        priority = ["stability", "kling", "pollo", "replicate", "fal", "runway"]
+        available = [s for s in priority if s in self.services]
         
-        # 🆕 Stability 추가 (크레딧 많으니까!)
-        main = ["replicate", "stability", "kling", "runway", "fal", "pollo"]
-        available = [s for s in main if s in self.services]
-        
-        log(f"[ORDER] Main available: {available}")
-        
-        if available:
-            rot = day % len(available)
-            available = available[rot:] + available[:rot]
+        log(f"[ORDER] Available: {available}")
         
         order = available.copy()
         
         if "huggingface" in self.services:
             order.append("huggingface")
         
-        # Luma는 5일에 1번만 자동 포함
-        if "luma" in self.services and day % 5 == 0:
+        if "luma" in self.services:
             order.append("luma")
-            log("[ORDER] Luma included (day % 5)")
         
         log(f"[ORDER] Final: {' → '.join(order)}")
         
