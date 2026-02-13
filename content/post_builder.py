@@ -175,7 +175,7 @@ Text to translate:
 Korean translation:"""
             
             response = client.chat.completions.create(
-                model="gpt-3.5-turbo",
+                model="gpt-4o-mini",
                 messages=[
                     {"role": "system", "content": "You are a professional Korean translator."},
                     {"role": "user", "content": prompt}
@@ -228,7 +228,7 @@ Content: {text[:1000]}
 Write a flowing Korean summary without bullet points or repetitions. Make it informative and engaging."""
             
             response = client.chat.completions.create(
-                model="gpt-3.5-turbo",
+                model="gpt-4o-mini",
                 messages=[
                     {"role": "system", "content": "You are a Korean content writer."},
                     {"role": "user", "content": prompt}
@@ -1113,7 +1113,7 @@ Return as JSON:
 {{"english": "...", "korean": "..."}}"""
                 
                 response = client.chat.completions.create(
-                    model="gpt-3.5-turbo",
+                    model="gpt-4o-mini",
                     messages=[
                         {"role": "system", "content": "You are a content summarization specialist."},
                         {"role": "user", "content": prompt}
@@ -1215,7 +1215,7 @@ Return as JSON:
 {{"english": "...", "korean": "..."}}"""
                 
                 response = client.chat.completions.create(
-                    model="gpt-3.5-turbo",
+                    model="gpt-4o-mini",
                     messages=[
                         {"role": "system", "content": "You are a headline specialist."},
                         {"role": "user", "content": prompt}
@@ -1470,7 +1470,7 @@ Return as JSON:
 {{"title": "...", "content": "...", "action": "..."}}"""
             
             response = client.chat.completions.create(
-                model="gpt-3.5-turbo",
+                model="gpt-4o-mini",
                 messages=[
                     {"role": "system", "content": "You are a content insights specialist."},
                     {"role": "user", "content": prompt}
@@ -1558,7 +1558,7 @@ Examples:
 """
             
             response = client.chat.completions.create(
-                model="gpt-3.5-turbo",
+                model="gpt-4o-mini",
                 messages=[
                     {"role": "system", "content": "You are a product keyword specialist."},
                     {"role": "user", "content": prompt}
