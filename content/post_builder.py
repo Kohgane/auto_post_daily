@@ -1420,157 +1420,157 @@ Year: {year}
 </section>'''
 
 
-    import random
+import random
 import requests
 
-def _extract_product_keywords(self) -> List[Tuple[str, str]]:
-    """기사들에서 제품 키워드 추출 - 외부 API로 관련 제품 동적 생성"""
-    keywords = []
+    def _extract_product_keywords(self) -> List[Tuple[str, str]]:
+        """기사들에서 제품 키워드 추출 - 외부 API로 관련 제품 동적 생성"""
+        keywords = []
     
-    for idx, article in enumerate(self.articles[:6]):
-        # 1. 크롤러에서 이미 생성한 goods_keywords 먼저 사용
-        if "goods_keywords" in article and article["goods_keywords"]:
-            art_keywords = article["goods_keywords"]
+        for idx, article in enumerate(self.articles[:6]):
+            # 1. 크롤러에서 이미 생성한 goods_keywords 먼저 사용
+            if "goods_keywords" in article and article["goods_keywords"]:
+                art_keywords = article["goods_keywords"]
             
-            if isinstance(art_keywords, list):
-                for kw in art_keywords:
-                    if isinstance(kw, tuple) and len(kw) >= 2:
-                        keywords.append(kw)
-                    elif isinstance(kw, str):
-                        keywords.append((kw, kw))
-            elif isinstance(art_keywords, tuple) and len(art_keywords) >= 2:
-                keywords.append(art_keywords)
-            continue
+                if isinstance(art_keywords, list):
+                    for kw in art_keywords:
+                        if isinstance(kw, tuple) and len(kw) >= 2:
+                            keywords.append(kw)
+                        elif isinstance(kw, str):
+                            keywords.append((kw, kw))
+                elif isinstance(art_keywords, tuple) and len(art_keywords) >= 2:
+                    keywords.append(art_keywords)
+                continue
         
-        # 2. 제목에서 고유명사 추출
-        title = article.get("title", "")
-        extracted = self._extract_proper_nouns_from_title(title)
+            # 2. 제목에서 고유명사 추출
+            title = article.get("title", "")
+            extracted = self._extract_proper_nouns_from_title(title)
         
-        for name in extracted[:2]:
-            keywords.append((name, name))
+            for name in extracted[:2]:
+                keywords.append((name, name))
             
-            # 🔥 3. 외부 API로 관련 제품 가져오기!
-            related = self._fetch_related_products_from_api(name)
+                # 🔥 3. 외부 API로 관련 제품 가져오기!
+                related = self._fetch_related_products_from_api(name)
+                if related:
+                    keywords.extend(random.sample(related, min(4, len(related))))
+    
+        # 중복 제거
+        seen = set()
+        unique = []
+        for kr, en in keywords:
+            key = en.lower()
+            if key not in seen and len(en) >= 2:
+                seen.add(key)
+                unique.append((kr, en))
+    
+        # 부족하면 토픽 기반 추가
+        if len(unique) < 2:
+            topic_name = self.topic.replace("-", " ")
+            related = self._fetch_related_products_from_api(topic_name)
             if related:
-                keywords.extend(random.sample(related, min(4, len(related))))
+                unique.extend(related[:3])
+            else:
+                unique.append((topic_name, topic_name))
     
-    # 중복 제거
-    seen = set()
-    unique = []
-    for kr, en in keywords:
-        key = en.lower()
-        if key not in seen and len(en) >= 2:
-            seen.add(key)
-            unique.append((kr, en))
-    
-    # 부족하면 토픽 기반 추가
-    if len(unique) < 2:
-        topic_name = self.topic.replace("-", " ")
-        related = self._fetch_related_products_from_api(topic_name)
-        if related:
-            unique.extend(related[:3])
-        else:
-            unique.append((topic_name, topic_name))
-    
-    random.shuffle(unique)
-    return unique[:6]
+        random.shuffle(unique)
+        return unique[:6]
 
 
-def _fetch_related_products_from_api(self, keyword: str) -> List[Tuple[str, str]]:
-    """외부 API로 관련 제품/검색어 가져오기"""
-    related = []
+    def _fetch_related_products_from_api(self, keyword: str) -> List[Tuple[str, str]]:
+        """외부 API로 관련 제품/검색어 가져오기"""
+        related = []
     
-    # 🔥 방법 1: Google Autocomplete API (무료)
-    try:
-        url = f"http://suggestqueries.google.com/complete/search"
-        params = {
-            "client": "firefox",
-            "q": keyword,
-        }
-        resp = requests.get(url, params=params, timeout=5)
-        if resp.status_code == 200:
-            data = resp.json()
-            suggestions = data[1] if len(data) > 1 else []
-            
-            for suggestion in suggestions[:8]:
-                if suggestion.lower() != keyword.lower():
-                    related.append((suggestion, suggestion))
-    except:
-        pass
-    
-    # 🔥 방법 2: DuckDuckGo Autocomplete (폴백)
-    if not related:
+        # 🔥 방법 1: Google Autocomplete API (무료)
         try:
-            url = f"https://duckduckgo.com/ac/"
-            params = {"q": keyword}
+            url = f"http://suggestqueries.google.com/complete/search"
+            params = {
+                "client": "firefox",
+                "q": keyword,
+            }
             resp = requests.get(url, params=params, timeout=5)
             if resp.status_code == 200:
                 data = resp.json()
-                for item in data[:8]:
-                    phrase = item.get("phrase", "")
-                    if phrase and phrase.lower() != keyword.lower():
-                        related.append((phrase, phrase))
+                suggestions = data[1] if len(data) > 1 else []
+            
+                for suggestion in suggestions[:8]:
+                    if suggestion.lower() != keyword.lower():
+                        related.append((suggestion, suggestion))
         except:
             pass
     
-    # 🔥 방법 3: 쿠팡 자동완성 (한국어 제품)
-    if len(related) < 4:
-        try:
-            url = f"https://www.coupang.com/ac/v1"
-            params = {"q": keyword}
-            headers = {"User-Agent": "Mozilla/5.0"}
-            resp = requests.get(url, params=params, headers=headers, timeout=5)
-            if resp.status_code == 200:
-                data = resp.json()
-                for item in data.get("suggestions", [])[:5]:
-                    text = item.get("text", "") or item.get("keyword", "")
-                    if text and text.lower() != keyword.lower():
-                        related.append((text, keyword))  # 한글, 영문
-        except:
-            pass
+        # 🔥 방법 2: DuckDuckGo Autocomplete (폴백)
+        if not related:
+            try:
+                url = f"https://duckduckgo.com/ac/"
+                params = {"q": keyword}
+                resp = requests.get(url, params=params, timeout=5)
+                if resp.status_code == 200:
+                    data = resp.json()
+                    for item in data[:8]:
+                        phrase = item.get("phrase", "")
+                        if phrase and phrase.lower() != keyword.lower():
+                            related.append((phrase, phrase))
+            except:
+                pass
     
-    return related
+        # 🔥 방법 3: 쿠팡 자동완성 (한국어 제품)
+        if len(related) < 4:
+            try:
+                url = f"https://www.coupang.com/ac/v1"
+                params = {"q": keyword}
+                headers = {"User-Agent": "Mozilla/5.0"}
+                resp = requests.get(url, params=params, headers=headers, timeout=5)
+                if resp.status_code == 200:
+                    data = resp.json()
+                    for item in data.get("suggestions", [])[:5]:
+                        text = item.get("text", "") or item.get("keyword", "")
+                        if text and text.lower() != keyword.lower():
+                            related.append((text, keyword))  # 한글, 영문
+            except:
+                pass
+    
+        return related
 
 
-def _extract_proper_nouns_from_title(self, title: str) -> List[str]:
-    """제목에서 고유명사 추출"""
-    if not title:
+    def _extract_proper_nouns_from_title(self, title: str) -> List[str]:
+        """제목에서 고유명사 추출"""
+        if not title:
         return []
     
-    skip_words = {"The", "A", "An", "Is", "Are", "Was", "Were", "Has", "Have", 
-                  "How", "What", "Why", "When", "Where", "Who", "And", "Or", 
-                  "But", "For", "With", "From", "Into", "About", "This", "That",
-                  "New", "Could", "Would", "Should", "Will", "Can", "May", "Just",
-                  "After", "Before", "During", "While", "Says", "Said", "Its"}
+        skip_words = {"The", "A", "An", "Is", "Are", "Was", "Were", "Has", "Have", 
+                      "How", "What", "Why", "When", "Where", "Who", "And", "Or", 
+                      "But", "For", "With", "From", "Into", "About", "This", "That",
+                      "New", "Could", "Would", "Should", "Will", "Can", "May", "Just",
+                      "After", "Before", "During", "While", "Says", "Said", "Its"}
     
-    proper_nouns = []
-    words = title.split()
+        proper_nouns = []
+        words = title.split()
     
-    i = 0
-    while i < len(words):
-        word = words[i]
-        clean = ''.join(c for c in word if c.isalnum())
+        i = 0
+        while i < len(words):
+            word = words[i]
+            clean = ''.join(c for c in word if c.isalnum())
         
-        if len(clean) >= 2 and clean[0].isupper() and clean not in skip_words:
-            combined = clean
-            j = i + 1
-            while j < len(words):
-                next_word = words[j]
-                next_clean = ''.join(c for c in next_word if c.isalnum())
+            if len(clean) >= 2 and clean[0].isupper() and clean not in skip_words:
+                combined = clean
+                j = i + 1
+                while j < len(words):
+                    next_word = words[j]
+                    next_clean = ''.join(c for c in next_word if c.isalnum())
                 
-                if next_clean and (next_clean[0].isupper() or next_clean[0].isdigit()):
-                    combined += " " + next_clean
-                    j += 1
-                else:
-                    break
+                    if next_clean and (next_clean[0].isupper() or next_clean[0].isdigit()):
+                        combined += " " + next_clean
+                        j += 1
+                    else:
+                        break
             
-            if len(combined) >= 3:
-                proper_nouns.append(combined)
-            i = j
-        else:
-            i += 1
+                if len(combined) >= 3:
+                    proper_nouns.append(combined)
+                i = j
+            else:
+                i += 1
     
-    return proper_nouns[:5]
+        return proper_nouns[:5]
     
     def _build_conclusion_section(self) -> str:
         self._generate_conclusion()
