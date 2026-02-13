@@ -7,11 +7,12 @@ import hashlib
 import os
 import re
 import json
-import logging    
-import random
+import logging
+import requests
 from typing import Dict, List, Tuple, Optional
 from urllib.parse import quote_plus
 from datetime import datetime
+from bs4 import BeautifulSoup
 
 logger = logging.getLogger(__name__)
 
@@ -61,7 +62,20 @@ TOPIC_COUPANG_KEYWORDS = {
     "pets": "반려동물 용품",
     "food": "요리 도구",
     "gaming": "게이밍 기어",
+    "international-affairs": "국제정세 서적",
+    "world-news": "세계뉴스",
+    "sports": "스포츠 용품",
+    "science": "과학 도서",
+    "art": "아트 용품",
+    "education": "교육 도서",
+    "interior": "인테리어 소품",
+    "automotive": "자동차 용품",
+    "environment": "친환경 용품",
+    "politics": "정치 서적",
+    "business": "비즈니스 도서",
 }
+
+MAX_ARTICLES = 6
 
 
 class PostBuilder:
@@ -108,6 +122,186 @@ class PostBuilder:
                 self._article_genders[i] = gender if gender else detected_gender
         except Exception as e:
             logger.debug(f"Article analysis: {e}")
+
+    def _get_translation_style_guide(self) -> str:
+        """주제별 번역 스타일 가이드"""
+        topic_lower = self.topic.lower()
+        
+        if "fashion" in topic_lower or "beauty" in topic_lower:
+            return "패션 매거진 톤으로 번역, 트렌디하고 감각적인 표현 사용"
+        elif "movie" in topic_lower or "film" in topic_lower:
+            return "영화 리뷰 톤으로 번역, 영화 전문 용어와 감상 포인트 중심"
+        elif "music" in topic_lower:
+            return "음악 리뷰 톤으로 번역, 음악적 표현과 감성적 묘사 중심"
+        elif "tech" in topic_lower or "it" in topic_lower:
+            return "IT 기술 리뷰 톤으로 번역, 전문 용어는 영문 병기"
+        elif "economy" in topic_lower or "business" in topic_lower:
+            return "경제/비즈니스 뉴스 톤으로 번역, 전문적이고 신뢰감 있는 표현"
+        elif "book" in topic_lower:
+            return "독서 리뷰 톤으로 번역, 지적이고 성찰적인 표현"
+        elif "health" in topic_lower or "fitness" in topic_lower:
+            return "건강/피트니스 정보 톤으로 번역, 실용적이고 동기부여적인 표현"
+        else:
+            return "일반 뉴스 톤으로 번역, 자연스럽고 읽기 쉬운 표현"
+
+    def _translate_with_gpt_fallback(self, text: str) -> str:
+        """OpenAI GPT 직접 호출 번역 폴백"""
+        if not text or len(text) < 10:
+            return ""
+        
+        try:
+            import openai
+            api_key = os.getenv("OPENAI_API_KEY")
+            if not api_key:
+                logger.warning("OpenAI API key not found")
+                return ""
+            
+            client = openai.OpenAI(api_key=api_key)
+            style_guide = self._get_translation_style_guide()
+            
+            prompt = f"""Translate the following English text to Korean naturally. 
+
+Style Guide: {style_guide}
+
+Important Rules:
+- Do NOT repeat the same sentence multiple times
+- Keep it natural and flowing
+- Do NOT translate names, brands, or product names
+- Remove any emojis from the translation
+
+Text to translate:
+{text[:3000]}
+
+Korean translation:"""
+            
+            response = client.chat.completions.create(
+                model="gpt-3.5-turbo",
+                messages=[
+                    {"role": "system", "content": "You are a professional Korean translator."},
+                    {"role": "user", "content": prompt}
+                ],
+                temperature=0.3,
+                max_tokens=2000
+            )
+            
+            translated = response.choices[0].message.content.strip()
+            
+            # 중복 문장 제거
+            sentences = re.split(r'(?<=[.!?])\s+', translated)
+            unique_sentences = []
+            seen = set()
+            for sent in sentences:
+                sent_key = sent.strip()[:50]
+                if sent_key not in seen:
+                    seen.add(sent_key)
+                    unique_sentences.append(sent)
+            
+            translated = " ".join(unique_sentences)
+            
+            if re.search(r'[가-힣]', translated):
+                logger.info(f"GPT fallback translation successful: {len(translated)} chars")
+                return translated
+            else:
+                logger.warning("GPT translation returned no Korean text")
+                return ""
+                
+        except Exception as e:
+            logger.error(f"GPT fallback translation failed: {e}")
+            return ""
+
+    def _generate_korean_summary(self, title: str, text: str) -> str:
+        """번역 실패 시 GPT로 한글 요약 생성 (빈 칸 방지)"""
+        try:
+            import openai
+            api_key = os.getenv("OPENAI_API_KEY")
+            if not api_key:
+                topic_ko = self._get_topic_korean()
+                return f"이 기사는 {topic_ko} 관련 최신 정보를 다루고 있습니다. {title[:50]}에 대한 상세한 내용은 원문을 참조해주세요."
+            
+            client = openai.OpenAI(api_key=api_key)
+            
+            prompt = f"""Based on this English article title and content, write a natural Korean summary (200-400 characters).
+
+Title: {title}
+Content: {text[:1000]}
+
+Write a flowing Korean summary without bullet points or repetitions. Make it informative and engaging."""
+            
+            response = client.chat.completions.create(
+                model="gpt-3.5-turbo",
+                messages=[
+                    {"role": "system", "content": "You are a Korean content writer."},
+                    {"role": "user", "content": prompt}
+                ],
+                temperature=0.5,
+                max_tokens=500
+            )
+            
+            summary = response.choices[0].message.content.strip()
+            
+            if re.search(r'[가-힣]', summary) and len(summary) > 50:
+                return summary
+            else:
+                topic_ko = self._get_topic_korean()
+                return f"이 기사는 {topic_ko} 관련 최신 정보를 다루고 있습니다. {title[:50]}에 대한 상세한 내용은 원문을 참조해주세요."
+                
+        except Exception as e:
+            logger.error(f"Korean summary generation failed: {e}")
+            topic_ko = self._get_topic_korean()
+            return f"이 기사는 {topic_ko} 관련 최신 정보를 다루고 있습니다. {title[:50]}에 대한 상세한 내용은 원문을 참조해주세요."
+
+    def _translate_full(self, text: str) -> str:
+        """텍스트를 청크로 나눠 끝까지 번역 완료. translator 모듈 실패 시 GPT 직접 폴백"""
+        if not text or len(text) < 10:
+            return ""
+        
+        # 먼저 translator 모듈 시도
+        if TRANSLATOR_AVAILABLE:
+            try:
+                # 청크 분할 (800자씩)
+                chunks = []
+                chunk_size = 800
+                for i in range(0, len(text), chunk_size):
+                    chunks.append(text[i:i+chunk_size])
+                
+                translated_chunks = []
+                for chunk in chunks:
+                    try:
+                        translated = safe_translate(chunk, topic=self.topic)
+                        if translated and re.search(r'[가-힣]', translated):
+                            translated_chunks.append(translated)
+                        else:
+                            # 청크 번역 실패 시 GPT 폴백
+                            gpt_translated = self._translate_with_gpt_fallback(chunk)
+                            if gpt_translated:
+                                translated_chunks.append(gpt_translated)
+                    except Exception as e:
+                        logger.warning(f"Chunk translation failed: {e}")
+                        # GPT 폴백
+                        gpt_translated = self._translate_with_gpt_fallback(chunk)
+                        if gpt_translated:
+                            translated_chunks.append(gpt_translated)
+                
+                if translated_chunks:
+                    full_translation = " ".join(translated_chunks)
+                    
+                    # 중복 문장 제거
+                    sentences = re.split(r'(?<=[.!?])\s+', full_translation)
+                    unique_sentences = []
+                    seen = set()
+                    for sent in sentences:
+                        sent_key = sent.strip()[:50]
+                        if sent_key not in seen and len(sent.strip()) > 10:
+                            seen.add(sent_key)
+                            unique_sentences.append(sent)
+                    
+                    return " ".join(unique_sentences)
+            except Exception as e:
+                logger.error(f"Full translation failed: {e}")
+        
+        # translator 모듈 실패 시 GPT 직접 폴백
+        return self._translate_with_gpt_fallback(text)
+
 
     def _get_article_product_link(self, article_index: int, use_amazon: bool = False) -> Tuple[str, str, str, str]:
         """기사별 제품 링크 생성 - 콘텐츠 기반 다양한 검색어"""
@@ -740,7 +934,81 @@ class PostBuilder:
             self._topic_ko = self.topic.replace("-", " ").title()
         return self._topic_ko
 
+    def _is_content_image(self, url: str) -> bool:
+        """콘텐츠 이미지인지 판별 (아이콘/로고/광고 필터)"""
+        if not url:
+            return False
+        
+        url_lower = url.lower()
+        
+        # 필터링할 패턴
+        exclude_patterns = [
+            'icon', 'logo', 'avatar', 'profile', 'thumbnail',
+            'banner', 'ad', 'ads', 'advertisement',
+            'tracking', 'pixel', 'beacon',
+            '1x1', '2x2', '16x16', '32x32', '64x64',
+            'favicon', 'sprite', 'button',
+        ]
+        
+        for pattern in exclude_patterns:
+            if pattern in url_lower:
+                return False
+        
+        # 크기가 명시된 경우 작은 이미지 제외
+        size_match = re.search(r'(\d+)x(\d+)', url_lower)
+        if size_match:
+            width, height = int(size_match.group(1)), int(size_match.group(2))
+            if width < 200 or height < 200:
+                return False
+        
+        return True
+
+    def _scrape_images_from_url(self, url: str) -> List[str]:
+        """원문 URL에서 이미지 URL 수집 (아이콘/로고/광고 필터)"""
+        if not url or not url.startswith("http"):
+            return []
+        
+        try:
+            headers = {
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+            }
+            response = requests.get(url, headers=headers, timeout=10)
+            response.raise_for_status()
+            
+            soup = BeautifulSoup(response.content, 'html.parser')
+            images = []
+            
+            # article, main, content 영역 우선 탐색
+            content_areas = soup.find_all(['article', 'main', 'div'], class_=re.compile(r'(content|article|post|entry)', re.I))
+            if not content_areas:
+                content_areas = [soup]
+            
+            for area in content_areas:
+                for img in area.find_all('img'):
+                    img_url = img.get('src') or img.get('data-src') or img.get('data-lazy-src')
+                    if img_url:
+                        # 상대 경로를 절대 경로로 변환
+                        if img_url.startswith('//'):
+                            img_url = 'https:' + img_url
+                        elif img_url.startswith('/'):
+                            from urllib.parse import urlparse
+                            parsed = urlparse(url)
+                            img_url = f"{parsed.scheme}://{parsed.netloc}{img_url}"
+                        
+                        # 유효한 콘텐츠 이미지만 추가
+                        if img_url.startswith('http') and self._is_content_image(img_url):
+                            if img_url not in images:
+                                images.append(img_url)
+            
+            logger.info(f"Scraped {len(images)} images from {url}")
+            return images[:10]  # 최대 10개
+            
+        except Exception as e:
+            logger.debug(f"Image scraping failed for {url}: {e}")
+            return []
+
     def _collect_article_images(self):
+        """기사 이미지 수집 - 크롤 이미지 우선, 부족하면 URL에서 직접 수집"""
         for i, art in enumerate(self.articles):
             images = []
             if art.get("og_image") and str(art["og_image"]).startswith("http"):
@@ -750,7 +1018,36 @@ class PostBuilder:
             for img in art.get("images", []):
                 if img and str(img).startswith("http") and img not in images:
                     images.append(img)
+            
+            # 이미지가 2개 미만이면 원문 페이지에서 직접 수집
+            if len(images) < 2:
+                article_url = art.get("url", "")
+                if article_url:
+                    scraped_images = self._scrape_images_from_url(article_url)
+                    for scraped_img in scraped_images:
+                        if scraped_img not in images:
+                            images.append(scraped_img)
+                        if len(images) >= 5:  # 최대 5개까지
+                            break
+            
             self._article_images[i] = {"images": images, "source_url": art.get("url", ""), "domain": art.get("domain", "")}
+            logger.info(f"Article {i}: collected {len(images)} images")
+
+    def _get_all_article_images(self, idx: int) -> List[str]:
+        """크롤 이미지 최우선, AI 이미지는 크롤 0개일 때만 1개 보충"""
+        images = []
+        
+        # 1. 크롤 이미지 우선
+        if idx in self._article_images:
+            crawled_images = self._article_images[idx]["images"]
+            images.extend(crawled_images)
+        
+        # 2. 크롤 이미지가 0개일 때만 AI 이미지 1개 보충
+        if len(images) == 0 and self.ai_images:
+            images.append(self.ai_images[idx % len(self.ai_images)])
+        
+        return images
+
 
     def get_featured_image(self) -> str:
         if self.featured_image:
@@ -787,12 +1084,63 @@ class PostBuilder:
         return " ".join(str(text).replace("\n", " ").split()).strip()
 
     def _generate_conclusion(self):
+        """GPT를 사용하여 기사 제목들 기반으로 영/한 요약 생성"""
         if self._conclusion_en:
             return
+        
+        # GPT로 결론 생성 시도
+        try:
+            import openai
+            api_key = os.getenv("OPENAI_API_KEY")
+            if api_key and self.articles:
+                client = openai.OpenAI(api_key=api_key)
+                
+                # 기사 제목들 수집
+                article_titles = [art.get("title", "")[:100] for art in self.articles[:MAX_ARTICLES] if art.get("title")]
+                titles_str = "\n".join([f"- {t}" for t in article_titles[:5]])
+                
+                prompt = f"""Based on these article titles, write a compelling conclusion summary in both English and Korean.
+
+Topic: {self.topic}
+Articles:
+{titles_str}
+
+Write:
+1. English conclusion (100-150 characters, natural and engaging)
+2. Korean conclusion (100-150 characters, natural and engaging)
+
+Return as JSON:
+{{"english": "...", "korean": "..."}}"""
+                
+                response = client.chat.completions.create(
+                    model="gpt-3.5-turbo",
+                    messages=[
+                        {"role": "system", "content": "You are a content summarization specialist."},
+                        {"role": "user", "content": prompt}
+                    ],
+                    temperature=0.7,
+                    max_tokens=300
+                )
+                
+                result = response.choices[0].message.content.strip()
+                
+                if "{" in result and "}" in result:
+                    json_str = result[result.find("{"):result.rfind("}")+1]
+                    conclusion_data = json.loads(json_str)
+                    self._conclusion_en = conclusion_data.get("english", "")
+                    self._conclusion_ko = conclusion_data.get("korean", "")
+                    
+                    if self._conclusion_en and self._conclusion_ko:
+                        logger.info("GPT conclusion generation successful")
+                        return
+        except Exception as e:
+            logger.debug(f"GPT conclusion generation failed: {e}")
+        
+        # 폴백: 기존 로직
         topic_name = self.topic.replace("-", " ").title()
         if self.articles:
             insights = []
-            for art in self.articles[:6]:
+            for art in self.articles[:MAX_ARTICLES]:
                 content = self._clean_text(art.get("description", "") or art.get("text", ""))
                 if content and len(content) > 30:
                     for s in self._split_sentences(content)[:2]:
@@ -808,8 +1156,89 @@ class PostBuilder:
             self._conclusion_ko = f"{self._get_topic_korean()}의 최신 트렌드와 인사이트를 확인해보세요."
 
     def _generate_title(self) -> Tuple[str, str]:
-        """제목 생성 - 음악/영화는 '리뷰' 추가"""
+        """GPT를 사용하여 결론 기반 함축 제목 생성"""
         self._generate_conclusion()
+        
+        # GPT로 제목 생성 시도
+        try:
+            import openai
+            api_key = os.getenv("OPENAI_API_KEY")
+            if api_key and self.articles:
+                client = openai.OpenAI(api_key=api_key)
+                
+                # 첫 번째 기사 정보
+                art = self.articles[0]
+                title = art.get("title", "")
+                
+                topic_key = self.topic.lower().replace(" ", "-")
+                
+                # 음악/영화 특별 처리 유지
+                if "movie" in topic_key or "music" in topic_key:
+                    movie_title = art.get("movie_title", "")
+                    movie_title_en = art.get("movie_title_en", "")
+                    artist = art.get("artist", "")
+                    song_title = art.get("song_title", "")
+                    year = art.get("year", "")
+                    
+                    if movie_title:
+                        year_str = f" ({year})" if year else ""
+                        title_en = f"{movie_title_en or movie_title}{year_str} Review"
+                        title_ko = translate_title(movie_title_en or movie_title)
+                        if title_ko and title_ko != title_en:
+                            title_ko = f"{title_ko}{year_str} 리뷰"
+                        else:
+                            title_ko = f"{movie_title}{year_str} 리뷰"
+                        return title_en, title_ko
+                        
+                    elif artist and song_title:
+                        title_en = f"{artist} - {song_title} Review"
+                        title_ko = f"{artist} - {song_title} 리뷰"
+                        return title_en, title_ko
+                        
+                    elif artist:
+                        title_en = f"{artist} Music Review"
+                        title_ko = f"{artist} 음악 리뷰"
+                        return title_en, title_ko
+                
+                # GPT로 일반 제목 생성
+                prompt = f"""Based on this conclusion and article title, create compelling post titles.
+
+Topic: {self.topic}
+Conclusion: {self._conclusion_en[:200]}
+First Article: {title[:100]}
+
+Create:
+1. English title (40-60 characters, catchy and SEO-friendly)
+2. Korean title (20-40 characters, natural)
+
+Return as JSON:
+{{"english": "...", "korean": "..."}}"""
+                
+                response = client.chat.completions.create(
+                    model="gpt-3.5-turbo",
+                    messages=[
+                        {"role": "system", "content": "You are a headline specialist."},
+                        {"role": "user", "content": prompt}
+                    ],
+                    temperature=0.7,
+                    max_tokens=200
+                )
+                
+                result = response.choices[0].message.content.strip()
+                
+                if "{" in result and "}" in result:
+                    json_str = result[result.find("{"):result.rfind("}")+1]
+                    title_data = json.loads(json_str)
+                    title_en = title_data.get("english", "")
+                    title_ko = title_data.get("korean", "")
+                    
+                    if title_en and title_ko:
+                        logger.info("GPT title generation successful")
+                        return title_en, title_ko
+        except Exception as e:
+            logger.debug(f"GPT title generation failed: {e}")
+        
+        # 폴백: 기존 로직
         topic_key = self.topic.lower().replace(" ", "-")
         
         if self.articles and ("movie" in topic_key or "music" in topic_key):
@@ -847,6 +1276,7 @@ class PostBuilder:
             title_en = f"{self.topic.replace('-', ' ').title()} Daily"
         title_ko = translate_title(title_en)
         return title_en, title_ko
+
         
     def _get_brand_badge(self, article_index: int) -> str:
         brand_info = self._article_brands.get(article_index)
@@ -1015,6 +1445,146 @@ JSON만 출력:"""
         
         return {}
 
+    def _build_insight(self, article: dict, index: int) -> str:
+        """GPT로 기사별 고유 인사이트 생성 (제목 기반 핵심 포인트 + 실행 포인트)"""
+        try:
+            import openai
+            api_key = os.getenv("OPENAI_API_KEY")
+            if not api_key:
+                return ""
+            
+            client = openai.OpenAI(api_key=api_key)
+            title = article.get("title", "")
+            
+            prompt = f"""Based on this article title, create a Korean insight box.
+
+Article Title: {title}
+Topic: {self.topic}
+
+Generate:
+1. A catchy insight title (Korean, 10-20 chars)
+2. Key insight content (Korean, 80-150 chars, natural flowing text)
+3. One actionable point (Korean, 50-100 chars)
+
+Return as JSON:
+{{"title": "...", "content": "...", "action": "..."}}"""
+            
+            response = client.chat.completions.create(
+                model="gpt-3.5-turbo",
+                messages=[
+                    {"role": "system", "content": "You are a content insights specialist."},
+                    {"role": "user", "content": prompt}
+                ],
+                temperature=0.7,
+                max_tokens=300
+            )
+            
+            result = response.choices[0].message.content.strip()
+            
+            # Parse JSON
+            if "{" in result and "}" in result:
+                json_str = result[result.find("{"):result.rfind("}")+1]
+                insight_data = json.loads(json_str)
+                
+                insight_title = insight_data.get("title", "💡 핵심 인사이트")
+                insight_content = insight_data.get("content", "")
+                insight_action = insight_data.get("action", "")
+                
+                if insight_content:
+                    return f'''
+<div style="background:linear-gradient(135deg,#fff5f5,#ffe0e0);padding:25px;border-radius:15px;margin:25px 0;border-left:4px solid #ff6b6b;">
+  <h3 style="margin:0 0 15px 0;font-size:18px;color:#c92a2a;">💡 {insight_title}</h3>
+  <p style="margin:0 0 15px 0;font-size:15px;line-height:1.8;color:#555;">{insight_content}</p>
+  {f'<div style="background:white;padding:15px;border-radius:10px;margin-top:15px;"><p style="margin:0;font-size:14px;color:#666;"><strong>🎯 실행 포인트:</strong> {insight_action}</p></div>' if insight_action else ''}
+</div>'''
+        except Exception as e:
+            logger.debug(f"Insight generation failed: {e}")
+        
+        return ""
+
+    def _get_smart_product_link(self, article_index: int, use_amazon: bool = False) -> Tuple[str, str, str, str]:
+        """기사별 고유 키워드 기반 제품 링크 (GPT 활용)"""
+        if article_index < len(self.articles):
+            article = self.articles[article_index]
+            title = article.get("title", "")
+            
+            # GPT로 제품 키워드 추출
+            keywords = self._extract_keywords_with_gpt(title)
+            
+            if keywords:
+                keyword_ko, keyword_en = keywords[0]
+            else:
+                # 폴백: 기존 방식
+                return self._get_article_product_link(article_index, use_amazon)
+            
+            # 링크 생성
+            if use_amazon:
+                keyword_en_clean = re.sub(r'[가-힣]', '', keyword_en).strip()
+                if not keyword_en_clean or len(keyword_en_clean) < 3:
+                    keyword_en_clean = self.topic.replace("-", " ").title()
+                url = f"https://www.amazon.com/s?k={quote_plus(keyword_en_clean)}"
+                store = "Amazon"
+            else:
+                url = f"https://www.coupang.com/np/search?q={quote_plus(keyword_ko)}"
+                store = "쿠팡"
+            
+            return url, store, keyword_ko, keyword_en
+        
+        # 폴백
+        return self._get_article_product_link(article_index, use_amazon)
+
+    def _extract_keywords_with_gpt(self, title: str) -> List[Tuple[str, str]]:
+        """GPT로 기사별 고유 제품 키워드 추출"""
+        try:
+            import openai
+            api_key = os.getenv("OPENAI_API_KEY")
+            if not api_key:
+                return []
+            
+            client = openai.OpenAI(api_key=api_key)
+            
+            prompt = f"""From this article title, extract 2-3 product keywords that people might want to buy.
+
+Article Title: {title}
+Topic: {self.topic}
+
+Return Korean and English keywords in JSON format:
+{{"keywords": [{{"ko": "...", "en": "..."}}, ...]}}
+
+Examples:
+- Movie article → "영화 포스터", "movie poster"
+- Music article → "LP 앨범", "vinyl record"
+- Fashion article → "트렌디 재킷", "trendy jacket"
+"""
+            
+            response = client.chat.completions.create(
+                model="gpt-3.5-turbo",
+                messages=[
+                    {"role": "system", "content": "You are a product keyword specialist."},
+                    {"role": "user", "content": prompt}
+                ],
+                temperature=0.5,
+                max_tokens=200
+            )
+            
+            result = response.choices[0].message.content.strip()
+            
+            if "{" in result and "}" in result:
+                json_str = result[result.find("{"):result.rfind("}")+1]
+                data = json.loads(json_str)
+                keywords = []
+                for kw in data.get("keywords", []):
+                    ko = kw.get("ko", "")
+                    en = kw.get("en", "")
+                    if ko and en:
+                        keywords.append((ko, en))
+                return keywords
+        except Exception as e:
+            logger.debug(f"GPT keyword extraction failed: {e}")
+        
+        return []
+
+
     def _get_music_movie_context(self, article: dict) -> str:
         """음악/영화 추가 컨텍스트 생성"""
         topic_lower = self.topic.lower()
@@ -1114,15 +1684,15 @@ Year: {year}
         return hero_html
 
     def _build_article_sections(self) -> str:
-        """기사 섹션들 빌드 - Insight 포함"""
+        """기사 섹션들 빌드 - 개선된 버전"""
         if not self.articles:
             logger.warning("_build_article_sections: No articles!")
             return self._build_no_content_message()
         
-        logger.info(f"_build_article_sections: Building {len(self.articles)} articles")
+        logger.info(f"_build_article_sections: Building {len(self.articles[:MAX_ARTICLES])} articles")
         sections = []
         
-        for i, art in enumerate(self.articles[:12]):
+        for i, art in enumerate(self.articles[:MAX_ARTICLES]):
             try:
                 title = str(art.get("title", f"Section {i+1}"))
                 text_en = self._clean_text(art.get("text", "") or art.get("description", ""))
@@ -1139,6 +1709,14 @@ Year: {year}
                 if len(text_en) < 500:
                     text_en = self._expand_content(title, text_en, domain)
                 
+                # ===== 영문 본문 처리 =====
+                # 1. 한글+자모 완전 제거
+                text_en = re.sub(r'[가-힣ㄱ-ㅎㅏ-ㅣ]+', '', text_en)
+                
+                # 2. 이모지 마크다운 헤더 제거 (예: "## 🎵", "### 💡")
+                text_en = re.sub(r'#{1,6}\s*[^\w\s]+\s*', '', text_en)
+                text_en = re.sub(r'[^\w\s.,!?;:\'"()\-]+', '', text_en)
+                
                 # 영문 문단 생성
                 paragraphs = []
                 current = []
@@ -1152,7 +1730,32 @@ Year: {year}
                 if not paragraphs:
                     paragraphs = [text_en]
                 
-                para_html_en = "".join([f'<p style="font-size:15px;line-height:1.9;color:#333;margin-bottom:16px;">{p}</p>' for p in paragraphs if len(p) > 15])
+                # 3. 영문 중복 문장 제거
+                unique_paragraphs = []
+                seen_en = set()
+                for p in paragraphs:
+                    p_key = p.strip()[:50].lower()
+                    if p_key not in seen_en and len(p) > 15:
+                        seen_en.add(p_key)
+                        unique_paragraphs.append(p)
+                paragraphs = unique_paragraphs
+                
+                # 크롤 이미지 가져오기
+                article_images = self._get_all_article_images(i)
+                
+                # 영문 HTML 생성 (이미지 삽입 - 3번째 문단마다)
+                para_html_en_parts = []
+                for p_idx, p in enumerate(paragraphs):
+                    para_html_en_parts.append(f'<p style="font-size:15px;line-height:1.9;color:#333;margin-bottom:16px;">{p}</p>')
+                    
+                    # 3번째 문단마다 이미지 삽입
+                    if (p_idx + 1) % 3 == 0 and article_images:
+                        img_idx = (p_idx // 3) % len(article_images)
+                        if img_idx < len(article_images):
+                            img_url = article_images[img_idx]
+                            para_html_en_parts.append(self._build_article_image(img_url, title, source_url))
+                
+                para_html_en = "".join(para_html_en_parts)
                 if not para_html_en:
                     para_html_en = f'<p style="font-size:15px;line-height:1.9;color:#333;">{text_en[:500]}</p>'
                 
@@ -1162,56 +1765,27 @@ Year: {year}
                 
                 logger.info(f"Article {i+1}: full_text length = {len(full_text)}")
                 
-                # 콘텐츠 깊이 분석
-                depth_info = None
-                try:
-                    from crawler.content_analyzer import analyze_content_depth
-                    depth_info = analyze_content_depth(art, self.topic)
-                    if depth_info and depth_info.get("requires_deep_review"):
-                        logger.info(f"Deep review required: {depth_info.get('depth_level')}, multiplier={depth_info.get('suggested_length_multiplier')}")
-                except Exception as e:
-                    logger.debug(f"Content analysis skipped: {e}")
-                
-                if TRANSLATOR_AVAILABLE and full_text and len(full_text) > 50:
+                # 번역 시도 (개선된 _translate_full 사용)
+                if full_text and len(full_text) > 50:
                     try:
-                        # 번역할 텍스트 준비
-                        topic_lower = self.topic.lower()
-                        if "music" in topic_lower or "movie" in topic_lower:
-                            # 음  /영화는 추가 컨텍스트 포함
-                            extra_context = self._get_music_movie_context(art)
-                            translate_text = full_text + "\n\n" + extra_context
-                        else:
-                            translate_text = full_text
-                        
-                        logger.info(f"Translating article {i+1}, length: {len(translate_text)}, depth={depth_info.get('depth_level') if depth_info else 'standard'}")
-                        
-                        # ===== 번역 호출 (한 번만!) =====
-                        text_ko = safe_translate(
-                            translate_text[:4000], 
-                            topic=self.topic,
-                            depth_info=depth_info
-                        )
+                        logger.info(f"Translating article {i+1} with _translate_full")
+                        text_ko = self._translate_full(full_text)
                         
                         if text_ko and re.search(r'[가-힣]', text_ko):
                             logger.info(f"Translation success: {len(text_ko)} Korean chars")
                         else:
-                            logger.warning(f"Translation returned no Korean text")
+                            logger.warning(f"Translation returned no Korean text, using GPT summary")
                             text_ko = ""
-                            
                     except Exception as e:
                         logger.error(f"Translation failed: {e}")
-                        import traceback
-                        traceback.print_exc()
                         text_ko = ""
-                else:
-                    logger.warning(f"Translation skipped: TRANSLATOR_AVAILABLE={TRANSLATOR_AVAILABLE}, text_len={len(full_text)}")
                 
-                # 한글이 없으면 기본 메시지
+                # 번역 실패 시 GPT 한글 요약 생성
                 if not text_ko or not re.search(r'[가-힣]', text_ko):
-                    topic_ko = self._get_topic_korean()
-                    text_ko = f"이 기사는 {topic_ko} 관련 최신 소식을 다루고 있습니다. {title[:30]}에 대한 자세한 내용은 원문을 참조해주세요. {topic_ko} 분야의 트렌드와 인사이트를 확인해보세요."
+                    logger.info(f"Generating Korean summary with GPT for article {i+1}")
+                    text_ko = self._generate_korean_summary(title, full_text)
                 
-                # 한글 문단
+                # 한글 문단 생성
                 ko_paragraphs = []
                 ko_current = []
                 for sent in self._split_sentences(text_ko):
@@ -1222,7 +1796,17 @@ Year: {year}
                 if ko_current:
                     ko_paragraphs.append(" ".join(ko_current))
                 
-                para_html_ko = "".join([f'<p style="font-size:15px;line-height:1.9;color:#333;margin-bottom:16px;">{p}</p>' for p in ko_paragraphs if len(p) > 10])
+                # 4. 한글 중복 문장 제거
+                unique_ko_paragraphs = []
+                seen_ko = set()
+                for p in ko_paragraphs:
+                    p_key = p.strip()[:30]
+                    if p_key not in seen_ko and len(p) > 10:
+                        seen_ko.add(p_key)
+                        unique_ko_paragraphs.append(p)
+                ko_paragraphs = unique_ko_paragraphs
+                
+                para_html_ko = "".join([f'<p style="font-size:15px;line-height:1.9;color:#333;margin-bottom:16px;">{p}</p>' for p in ko_paragraphs])
                 if not para_html_ko:
                     para_html_ko = f'<p style="font-size:15px;line-height:1.9;color:#333;">{text_ko}</p>'
                 
@@ -1239,26 +1823,30 @@ Year: {year}
                 if not img_url or not img_url.startswith("http"):
                     img_url = f"https://via.placeholder.com/800x400/333/fff?text={quote_plus(self.topic)}"
                 
-                # 제품 링크
+                # 제품 링크 (_get_smart_product_link 사용 또는 기존 방식)
                 use_amazon = (i % 2 == 1)
                 try:
-                    product_url, store, keyword_ko, keyword_en = self._get_article_product_link(i, use_amazon)
-                except Exception as e:
-                    logger.warning(f"Product link failed: {e}")
-                    keyword_ko = self._get_topic_korean()
-                    keyword_en = self.topic.replace("-", " ").title()
-                    if use_amazon:
-                        product_url = f"https://www.amazon.com/s?k={quote_plus(keyword_en)}"
-                        store = "Amazon"
-                    else:
-                        product_url = f"https://www.coupang.com/np/search?q={quote_plus(keyword_ko)}"
-                        store = "쿠팡"
+                    # 기사별 고유 키워드 사용
+                    product_url, store, keyword_ko, keyword_en = self._get_smart_product_link(i, use_amazon)
+                except:
+                    try:
+                        product_url, store, keyword_ko, keyword_en = self._get_article_product_link(i, use_amazon)
+                    except Exception as e:
+                        logger.warning(f"Product link failed: {e}")
+                        keyword_ko = self._get_topic_korean()
+                        keyword_en = self.topic.replace("-", " ").title()
+                        if use_amazon:
+                            product_url = f"https://www.amazon.com/s?k={quote_plus(keyword_en)}"
+                            store = "Amazon"
+                        else:
+                            product_url = f"https://www.coupang.com/np/search?q={quote_plus(keyword_ko)}"
+                            store = "쿠팡"
                 
                 btn_color = "#FF9900" if use_amazon else "#E4002B"
                 
-                # Insight 섹션
+                # Insight 섹션 추가
                 try:
-                    insight_html = self._generate_insight_html(art, i)
+                    insight_html = self._build_insight(art, i)
                 except Exception as e:
                     logger.warning(f"Insight generation failed: {e}")
                     insight_html = ""
@@ -1342,19 +1930,27 @@ Year: {year}
 </section>'''
 
     def _build_product_section(self) -> str:
-        """추천 제품 섹션 - 콘텐츠 기반 구체적 검색어"""
+        """추천 제품 섹션 - 크롤 이미지 우선, GPT 키워드 사용"""
         topic_ko = self._get_topic_korean()
         topic_name = self.topic.replace("-", " ").title()
         topic_lower = self.topic.lower()
         
         logger.info(f"Product section: {len(self.ai_images) if self.ai_images else 0} AI images available")
         
-        # 기사에서 키워드 추출
+        # 기사에서 키워드 추출 (GPT 활용)
         keywords = self._extract_product_keywords()
         
         # 최소 6개 확보
         while len(keywords) < 6:
             keywords.append((topic_ko, topic_name))
+        
+        # 크롤 이미지 수집 (모든 기사에서)
+        crawled_images = []
+        for idx in range(len(self.articles)):
+            article_imgs = self._get_all_article_images(idx)
+            crawled_images.extend(article_imgs)
+        
+        logger.info(f"Product section: {len(crawled_images)} crawled images collected")
         
         cards = []
         for i in range(6):
@@ -1375,9 +1971,12 @@ Year: {year}
                 store, btn_bg = "쿠팡", "#E4002B"
                 display_keyword = keyword_ko
             
-            # AI 이미지 사용
+            # 이미지 우선순위: 1. 크롤 이미지, 2. AI 이미지
             img_url = ""
-            if self.ai_images:
+            if crawled_images:
+                img_idx = i % len(crawled_images)
+                img_url = crawled_images[img_idx] if img_idx < len(crawled_images) else ""
+            elif self.ai_images:
                 img_idx = i % len(self.ai_images)
                 img_url = self.ai_images[img_idx] if img_idx < len(self.ai_images) else ""
             
@@ -1420,14 +2019,11 @@ Year: {year}
 </section>'''
 
 
-import random
-import requests
-
     def _extract_product_keywords(self) -> List[Tuple[str, str]]:
-        """기사들에서 제품 키워드 추출 - 외부 API로 관련 제품 동적 생성"""
+        """기사들에서 제품 키워드 추출 - GPT 활용"""
         keywords = []
     
-        for idx, article in enumerate(self.articles[:6]):
+        for idx, article in enumerate(self.articles[:MAX_ARTICLES]):
             # 1. 크롤러에서 이미 생성한 goods_keywords 먼저 사용
             if "goods_keywords" in article and article["goods_keywords"]:
                 art_keywords = article["goods_keywords"]
@@ -1442,14 +2038,20 @@ import requests
                     keywords.append(art_keywords)
                 continue
         
-            # 2. 제목에서 고유명사 추출
+            # 2. GPT로 제품 키워드 추출
             title = article.get("title", "")
+            gpt_keywords = self._extract_keywords_with_gpt(title)
+            if gpt_keywords:
+                keywords.extend(gpt_keywords[:2])
+                continue
+            
+            # 3. 폴백: 제목에서 고유명사 추출
             extracted = self._extract_proper_nouns_from_title(title)
         
             for name in extracted[:2]:
                 keywords.append((name, name))
             
-                # 🔥 3. 외부 API로 관련 제품 가져오기!
+                # 외부 API로 관련 제품 가져오기
                 related = self._fetch_related_products_from_api(name)
                 if related:
                     keywords.extend(random.sample(related, min(4, len(related))))
@@ -1535,7 +2137,7 @@ import requests
     def _extract_proper_nouns_from_title(self, title: str) -> List[str]:
         """제목에서 고유명사 추출"""
         if not title:
-        return []
+            return []
     
         skip_words = {"The", "A", "An", "Is", "Are", "Was", "Were", "Has", "Have", 
                       "How", "What", "Why", "When", "Where", "Who", "And", "Or", 
