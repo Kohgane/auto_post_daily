@@ -76,6 +76,7 @@ TOPIC_COUPANG_KEYWORDS = {
 }
 
 MAX_ARTICLES = 6
+MAX_TRANSLATION_CHUNK_SIZE = 2500
 
 
 class PostBuilder:
@@ -234,7 +235,7 @@ Write a flowing Korean summary without bullet points or repetitions. Make it inf
                     {"role": "user", "content": prompt}
                 ],
                 temperature=0.5,
-                max_tokens=500
+                max_tokens=1500
             )
             
             summary = response.choices[0].message.content.strip()
@@ -258,17 +259,28 @@ Write a flowing Korean summary without bullet points or repetitions. Make it inf
         # 먼저 translator 모듈 시도
         if TRANSLATOR_AVAILABLE:
             try:
-                # 청크 분할 (800자씩)
+                # 문장 단위로 청크 분할 (MAX_TRANSLATION_CHUNK_SIZE 단위)
+                sentences = self._split_sentences(text)
                 chunks = []
-                chunk_size = 800
-                for i in range(0, len(text), chunk_size):
-                    chunks.append(text[i:i+chunk_size])
+                current_chunk = ""
+                for sent in sentences:
+                    if len(current_chunk) + len(sent) < MAX_TRANSLATION_CHUNK_SIZE:
+                        current_chunk += sent + " "
+                    else:
+                        if current_chunk.strip():
+                            chunks.append(current_chunk.strip())
+                        current_chunk = sent + " "
+                if current_chunk.strip():
+                    chunks.append(current_chunk.strip())
+                if not chunks:
+                    chunks = [text]
                 
                 translated_chunks = []
                 for chunk in chunks:
                     try:
                         translated = safe_translate(chunk, topic=self.topic)
-                        if translated and re.search(r'[가-힣]', translated):
+                        # 번역 결과 검증: 한글이 있고 원문과 다른지 확인
+                        if translated and re.search(r'[가-힣]', translated) and translated.strip() != chunk.strip():
                             translated_chunks.append(translated)
                         else:
                             # 청크 번역 실패 시 GPT 폴백
@@ -1784,6 +1796,12 @@ Year: {year}
                 if not text_ko or not re.search(r'[가-힣]', text_ko):
                     logger.info(f"Generating Korean summary with GPT for article {i+1}")
                     text_ko = self._generate_korean_summary(title, full_text)
+                
+                # 최종 안전장치 - 어떤 경우에도 한글 빈칸 방지
+                if not text_ko or not re.search(r'[가-힣]', text_ko):
+                    topic_ko = self._get_topic_korean()
+                    text_ko = f"이 기사는 {topic_ko} 관련 최신 정보를 다루고 있습니다. '{title[:50]}'에 대한 상세한 내용은 원문을 참조해주세요. {topic_ko} 분야의 최신 트렌드와 인사이트를 확인해보세요."
+                    logger.warning(f"Article {i+1}: All translation methods failed, using default Korean text")
                 
                 # 한글 문단 생성
                 ko_paragraphs = []
