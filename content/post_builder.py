@@ -76,6 +76,7 @@ TOPIC_COUPANG_KEYWORDS = {
 }
 
 MAX_ARTICLES = 6
+MAX_TRANSLATION_CHUNK_SIZE = 2500
 
 
 class PostBuilder:
@@ -258,12 +259,12 @@ Write a flowing Korean summary without bullet points or repetitions. Make it inf
         # 먼저 translator 모듈 시도
         if TRANSLATOR_AVAILABLE:
             try:
-                # 문장 단위로 청크 분할 (2500자 단위)
+                # 문장 단위로 청크 분할 (MAX_TRANSLATION_CHUNK_SIZE 단위)
                 sentences = self._split_sentences(text)
                 chunks = []
                 current_chunk = ""
                 for sent in sentences:
-                    if len(current_chunk) + len(sent) < 2500:
+                    if len(current_chunk) + len(sent) < MAX_TRANSLATION_CHUNK_SIZE:
                         current_chunk += sent + " "
                     else:
                         if current_chunk.strip():
