@@ -4,14 +4,15 @@
 Daily Topic - GPT 동적 생성 + 최소 폴백
 """
 
-import os
-import json
-import random
-import requests
 import base64
-from pathlib import Path
+import json
+import os
+import random
 from datetime import datetime
+from pathlib import Path
 from typing import Optional
+
+import requests
 
 _log_buffer = []
 
@@ -56,7 +57,7 @@ def is_duplicate(product_name: str, category: str) -> bool:
     history = load_history()
     normalized = product_name.lower().strip()
     recent = [h for h in history[-14:] if h.get("category") == category][-5:]
-    
+
     for item in recent:
         old_product = item.get("product", "").lower()
         if old_product == normalized:
@@ -64,7 +65,8 @@ def is_duplicate(product_name: str, category: str) -> bool:
         old_words = set(old_product.split())
         new_words = set(normalized.split())
         if old_words and new_words:
-            overlap = len(old_words & new_words) / max(len(old_words), len(new_words))
+            overlap = len(old_words & new_words) / \
+                max(len(old_words), len(new_words))
             if overlap > 0.5:
                 return True
     return False
@@ -87,12 +89,12 @@ def add_to_history(product_name: str, category: str) -> None:
 
 def generate_story_with_gpt(product_name: str, category: str, description: str = "") -> Optional[dict]:
     """GPT-4o-mini로 동적 시네마틱 스토리 생성 - 제품 중심!"""
-    
+
     api_key = os.getenv("OPENAI_API_KEY")
     if not api_key:
         log("[GPT] No API key")
         return None
-    
+
     prompt = f"""You are creating a 15-second YouTube Shorts PRODUCT video for affiliate marketing.
 
 Category: {category}
@@ -131,10 +133,10 @@ RESPOND ONLY WITH JSON (no markdown, no explanation):
             },
             timeout=30
         )
-        
+
         if r.status_code == 200:
             content = r.json()["choices"][0]["message"]["content"].strip()
-            
+
             # JSON 파싱
             if "```" in content:
                 parts = content.split("```")
@@ -145,26 +147,26 @@ RESPOND ONLY WITH JSON (no markdown, no explanation):
                 if content.startswith("json"):
                     content = content[4:]
                 content = content.strip()
-            
+
             start = content.find("{")
             end = content.rfind("}") + 1
             if start != -1 and end > start:
                 content = content[start:end]
-            
+
             story = json.loads(content)
             story["source"] = "gpt_generated"
-            
+
             log(f"[GPT] ✅ Product: {story.get('product_name', 'Unknown')}")
             log(f"[GPT] Search: {story.get('search', '')[:50]}")
             return story
         else:
             log(f"[GPT] API error: {r.status_code}")
-            
+
     except json.JSONDecodeError as e:
         log(f"[GPT] JSON parse error: {e}")
     except Exception as e:
         log(f"[GPT] Failed: {e}")
-    
+
     return None
 
 
@@ -177,17 +179,18 @@ def get_nyt_bestseller() -> Optional[dict]:
     api_key = os.getenv("NYT_API_KEY")
     if not api_key:
         return None
-    
+
     try:
-        lists = ["hardcover-fiction", "hardcover-nonfiction", "young-adult-hardcover"]
+        lists = ["hardcover-fiction",
+                 "hardcover-nonfiction", "young-adult-hardcover"]
         chosen = random.choice(lists)
-        
+
         r = requests.get(
             f"https://api.nytimes.com/svc/books/v3/lists/current/{chosen}.json",
             params={"api-key": api_key},
             timeout=15
         )
-        
+
         if r.status_code == 200:
             books = r.json().get("results", {}).get("books", [])
             if books:
@@ -208,17 +211,17 @@ def get_tmdb_movie() -> Optional[dict]:
     api_key = os.getenv("TMDB_API_KEY")
     if not api_key:
         return None
-    
+
     try:
         endpoints = ["movie/popular", "movie/now_playing", "movie/top_rated"]
         endpoint = random.choice(endpoints)
-        
+
         r = requests.get(
             f"https://api.themoviedb.org/3/{endpoint}",
             params={"api_key": api_key, "language": "en-US"},
             timeout=15
         )
-        
+
         if r.status_code == 200:
             movies = r.json().get("results", [])
             if movies:
@@ -236,36 +239,37 @@ def get_spotify_track() -> Optional[dict]:
     """Spotify에서 인기 트랙 가져오기"""
     client_id = os.getenv("SPOTIFY_CLIENT_ID")
     client_secret = os.getenv("SPOTIFY_CLIENT_SECRET")
-    
+
     if not client_id or not client_secret:
         return None
-    
+
     try:
-        auth = base64.b64encode(f"{client_id}:{client_secret}".encode()).decode()
+        auth = base64.b64encode(
+            f"{client_id}:{client_secret}".encode()).decode()
         token_r = requests.post(
             "https://accounts.spotify.com/api/token",
             headers={"Authorization": f"Basic {auth}"},
             data={"grant_type": "client_credentials"},
             timeout=10
         )
-        
+
         if token_r.status_code != 200:
             return None
-        
+
         token = token_r.json().get("access_token")
-        
+
         playlists = [
             "37i9dQZF1DXcBWIGoYBM5M",  # Today's Top Hits
             "37i9dQZF1DX4JAvHpjipBk",  # New Music Friday
         ]
-        
+
         r = requests.get(
             f"https://api.spotify.com/v1/playlists/{random.choice(playlists)}/tracks",
             headers={"Authorization": f"Bearer {token}"},
             params={"limit": 20},
             timeout=10
         )
-        
+
         if r.status_code == 200:
             tracks = r.json().get("items", [])
             if tracks:
@@ -286,17 +290,17 @@ def get_spotify_track() -> Optional[dict]:
 
 def load_blog_shared_topic() -> Optional[dict]:
     """블로그에서 저장한 공유 주제 로드"""
-    
+
     shared_file = Path("artifacts/shared_topic.json")
-    
+
     if not shared_file.exists():
         log("[SHARED] No shared_topic.json found")
         return None
-    
+
     try:
         with open(shared_file, "r", encoding="utf-8") as f:
             data = json.load(f)
-        
+
         log(f"[SHARED] Loaded from blog: {data.get('product_name', 'Unknown')}")
         return data
     except Exception as e:
@@ -310,7 +314,7 @@ def parse_tuple_string(value: str) -> str:
         if isinstance(value, (list, tuple)):
             return str(value[1]) if len(value) >= 2 else str(value[0]) if value else ""
         return str(value) if value else ""
-    
+
     if value.startswith("(") or value.startswith("["):
         import ast
         try:
@@ -319,40 +323,40 @@ def parse_tuple_string(value: str) -> str:
                 return str(parsed[1]) if len(parsed) >= 2 else str(parsed[0]) if parsed else ""
         except:
             pass
-    
+
     return value
 
 
 def generate_story_from_blog(shared_data: dict, category: str) -> dict:
     """블로그 크롤링 결과로 영상 스토리 생성"""
-    
+
     product_name = parse_tuple_string(shared_data.get("product_name", ""))
     description = shared_data.get("description", "")
     text_preview = shared_data.get("text_preview", "")
     search = parse_tuple_string(shared_data.get("search", ""))
-    
+
     if not search:
         search = product_name
-    
+
     # GPT 동적 생성!
     gpt_story = generate_story_with_gpt(
         product_name=product_name,
         category=category,
         description=description or text_preview
     )
-    
+
     if gpt_story:
         if not gpt_story.get("search") or gpt_story["search"] == "product keywords":
             gpt_story["search"] = search if search else product_name
         return gpt_story
-    
+
     # 폴백
     log(f"[STORY] GPT failed, using fallback")
     fallback = get_minimal_fallback(category)
     fallback["product_name"] = product_name[:50] if product_name else fallback["product_name"]
     fallback["search"] = search if search else fallback.get("search", "")
     fallback["source"] = "minimal_fallback"
-    
+
     return fallback
 
 
@@ -362,9 +366,9 @@ def generate_story_from_blog(shared_data: dict, category: str) -> dict:
 
 def get_minimal_fallback(category: str) -> dict:
     """최소한의 폴백 - GPT 실패 시에만 사용"""
-    
+
     cat = category.lower().replace("_", "-").replace(" ", "-")
-    
+
     fallbacks = {
         "it-tech": {
             "product_name": "Tech Innovation",
@@ -471,7 +475,7 @@ def get_minimal_fallback(category: str) -> dict:
             "style": "Mr. Robot hacker aesthetic, crypto noir",
         },
     }
-    
+
     return fallbacks.get(cat, {
         "product_name": "Daily Essential",
         "search": "lifestyle product",
@@ -488,10 +492,10 @@ def get_minimal_fallback(category: str) -> dict:
 
 def build_api_story(api_data: dict, category: str) -> Optional[dict]:
     """API 데이터로 GPT 스토리 생성"""
-    
+
     if not api_data:
         return None
-    
+
     # 카테고리별 product_name 추출
     if category == "book":
         product_name = api_data.get("title", "")
@@ -504,11 +508,12 @@ def build_api_story(api_data: dict, category: str) -> Optional[dict]:
         description = f"Hit song by {api_data.get('artist', '')}"
     else:
         product_name = api_data.get("title", "") or api_data.get("name", "")
-        description = api_data.get("description", "") or api_data.get("overview", "")
-    
+        description = api_data.get(
+            "description", "") or api_data.get("overview", "")
+
     if not product_name:
         return None
-    
+
     # GPT로 스토리 생성
     return generate_story_with_gpt(product_name, category, description)
 
@@ -519,32 +524,32 @@ def build_api_story(api_data: dict, category: str) -> Optional[dict]:
 
 def load_shared_topic() -> dict:
     """공유 주제 로드 - GPT 동적 생성 중심!"""
-    
+
     log("[TOPIC] === Starting ===")
-    
+
     category = os.getenv("CATEGORY", "").strip().lower()
     log(f"[TOPIC] CATEGORY = '{category}'")
-    
+
     if not category or category == "auto":
         category = "fashion"
         log(f"[TOPIC] Using default: {category}")
-    
+
     category = category.replace("_", "-").replace(" ", "-")
-    
+
     # ============================================================
     # 1순위: 블로그 크롤링 결과
     # ============================================================
     blog_data = load_blog_shared_topic()
-    
+
     if blog_data:
         product_name = parse_tuple_string(blog_data.get("product_name", ""))
-        
+
         if product_name and product_name not in ["", "Product", "Daily Essential", "Unknown"]:
             log(f"[TOPIC] ✅ Blog data valid: {product_name}")
             story = generate_story_from_blog(blog_data, category)
-            
+
             add_to_history(story["product_name"], category)
-            
+
             return {
                 "blog_topic": category,
                 "product_name": story["product_name"],
@@ -554,12 +559,12 @@ def load_shared_topic() -> dict:
             }
         else:
             log(f"[TOPIC] ⚠️ Blog product_name invalid: '{product_name}'")
-    
+
     # ============================================================
     # 2순위: API 기반 콘텐츠 (GPT로 스토리 생성)
     # ============================================================
     api_data = None
-    
+
     if category == "book":
         api_data = get_nyt_bestseller()
         if api_data:
@@ -572,12 +577,12 @@ def load_shared_topic() -> dict:
         api_data = get_spotify_track()
         if api_data:
             log(f"[TOPIC] Spotify: {api_data.get('title', '')} by {api_data.get('artist', '')}")
-    
+
     if api_data:
         story = build_api_story(api_data, category)
         if story:
             add_to_history(story["product_name"], category)
-            
+
             return {
                 "blog_topic": category,
                 "product_name": story["product_name"],
@@ -585,12 +590,12 @@ def load_shared_topic() -> dict:
                 "story_override": story,
                 "search": story.get("search", ""),
             }
-    
+
     # ============================================================
     # 3순위: 카테고리 기반 GPT 생성
     # ============================================================
     log(f"[TOPIC] Trying GPT for category: {category}")
-    
+
     # 카테고리별 기본 제품명
     category_products = {
         "it-tech": "Latest Tech Gadget",
@@ -609,14 +614,14 @@ def load_shared_topic() -> dict:
         "fitness": "Workout Gear",
         "health": "Wellness Routine",
     }
-    
+
     product_name = category_products.get(category, "Daily Essential")
-    
+
     story = generate_story_with_gpt(product_name, category, "")
-    
+
     if story:
         add_to_history(story["product_name"], category)
-        
+
         return {
             "blog_topic": category,
             "product_name": story["product_name"],
@@ -624,15 +629,15 @@ def load_shared_topic() -> dict:
             "story_override": story,
             "search": story.get("search", ""),
         }
-    
+
     # ============================================================
     # 4순위: 최소 폴백 (GPT 완전 실패 시에만)
     # ============================================================
     log(f"[TOPIC] All failed, using minimal fallback")
     fallback = get_minimal_fallback(category)
-    
+
     add_to_history(fallback["product_name"], category)
-    
+
     return {
         "blog_topic": category,
         "product_name": fallback["product_name"],

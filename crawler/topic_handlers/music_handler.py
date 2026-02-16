@@ -5,16 +5,16 @@ Music Handler - 음악 크롤링 (YouTube) - Phase 3 강화
 - 아티스트 컨텍스트 (Wikipedia) 보충
 - 음악 뉴스 RSS로 관련 기사 연결
 """
-import re
 import logging
-import random
-import requests
-from typing import List, Dict, Tuple
+import re
+from typing import Dict, List, Tuple
 
 from crawler.topic_handlers.base import (
-    CRAWL_MULTIPLIER, LEGEND_ARTISTS,
-    update_crawl_stats, is_classic_artist, enrich_with_behind_stories,
+    CRAWL_MULTIPLIER,
+    enrich_with_behind_stories,
     fetch_wikipedia_summary,
+    is_classic_artist,
+    update_crawl_stats,
 )
 
 logger = logging.getLogger(__name__)
@@ -25,8 +25,15 @@ def crawl_music(topic: str) -> Tuple[List[Dict], List[Dict]]:
     logger.info(f"[{topic}] Starting music crawl (Phase 3)...")
 
     try:
-        from config.my_music import get_random_tracks, get_track_with_details, get_track_count
-        from crawler.used_content_tracker import filter_unused_content, mark_content_used
+        from config.my_music import (
+            get_random_tracks,
+            get_track_count,
+            get_track_with_details,
+        )
+        from crawler.used_content_tracker import (
+            filter_unused_content,
+            mark_content_used,
+        )
 
         total = get_track_count()
         logger.info(f"[{topic}] Total tracks: {total}")
@@ -49,13 +56,16 @@ def crawl_music(topic: str) -> Tuple[List[Dict], List[Dict]]:
             articles = []
 
             for i, track in enumerate(tracks[:3]):
-                details = get_track_with_details(track.get("video_id")) or track
+                details = get_track_with_details(
+                    track.get("video_id")) or track
 
                 title = details.get("title", "") or track.get("title", "")
                 artist = details.get("artist", "") or track.get("artist", "")
-                channel = details.get("channel", "") or track.get("channel", "")
+                channel = details.get(
+                    "channel", "") or track.get("channel", "")
                 song_title = details.get("song_title", "") or title
-                description = details.get("description", "") or track.get("description", "")
+                description = details.get(
+                    "description", "") or track.get("description", "")
                 thumbnail = details.get("thumbnail") or track.get("thumbnail")
 
                 if not artist and channel:
@@ -110,11 +120,13 @@ def crawl_music(topic: str) -> Tuple[List[Dict], List[Dict]]:
                     "goods_keywords": music_goods_list[goods_idx],
                 }
                 articles.append(article_data)
-                logger.info(f"[{topic}] Built article {i+1}: {artist} - {song_title} ({len(text)} chars)")
+                logger.info(
+                    f"[{topic}] Built article {i+1}: {artist} - {song_title} ({len(text)} chars)")
 
             if articles:
                 articles = enrich_with_behind_stories(articles, topic)
-                update_crawl_stats("youtube", request_count, len(tracks), len(articles), articles)
+                update_crawl_stats("youtube", request_count,
+                                   len(tracks), len(articles), articles)
                 return articles, []
 
     except ImportError as e:
@@ -203,7 +215,8 @@ def _generate_music_content_v3(
     if artist and song_title:
         if is_classic:
             sections.append(f"🎵 {artist} — \"{song_title}\"")
-            sections.append(f"{artist} is one of the most influential artists in music history.")
+            sections.append(
+                f"{artist} is one of the most influential artists in music history.")
         else:
             sections.append(f"🎵 {artist} — \"{song_title}\"")
 
@@ -231,5 +244,6 @@ def _generate_music_content_v3(
         sections.append("\n" + " | ".join(meta))
 
     content = "\n".join(sections)
-    logger.info(f"Music content generated: {len(content)} chars for {artist} - {song_title}")
+    logger.info(
+        f"Music content generated: {len(content)} chars for {artist} - {song_title}")
     return content.strip()

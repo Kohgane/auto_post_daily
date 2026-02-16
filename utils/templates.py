@@ -15,9 +15,10 @@ def seed_sources_for(category: str):
         return ["https://www.koreancosmetics.org/en/news/", "https://www.stylekorean.com/blog"]
     if c == "books":
         return ["https://www.nytimes.com/section/books/review", "https://www.theguardian.com/books"]
-    if c in {"music","movie"}:
+    if c in {"music", "movie"}:
         return ["https://pitchfork.com/reviews/albums/", "https://www.rollingstone.com/music/music-album-reviews/"]
     return ["https://news.google.com/"]
+
 
 def product_cards_for(category: str, crawled, limit=6):
     """
@@ -28,9 +29,12 @@ def product_cards_for(category: str, crawled, limit=6):
     # 간단 매칭: 크롤링 URL 그대로 추천 링크로
     for it in (crawled or [])[:limit]:
         href = it.get("url")
-        if not href: continue
-        cards.append({"href": href, "img": None, "title": "Top Pick", "price": None})
+        if not href:
+            continue
+        cards.append({"href": href, "img": None,
+                     "title": "Top Pick", "price": None})
     # 비어 있으면 placeholder
     if not cards:
-        cards = [{"href": "https://www.amazon.com/", "img": "https://placehold.co/640x400?text=Top+Pick", "title": "Top Pick", "price": ""}]
+        cards = [{"href": "https://www.amazon.com/",
+                  "img": "https://placehold.co/640x400?text=Top+Pick", "title": "Top Pick", "price": ""}]
     return cards

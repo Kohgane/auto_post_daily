@@ -1,7 +1,5 @@
-import re
-import random
-from typing import List, Dict, Optional, Any
-from urllib.parse import quote_plus
+from typing import Dict, List, Optional
+
 # ========================================
 # 위치: services/ai_image.py
 # 작업: 파일 전체를 이 코드로 교체
@@ -11,8 +9,9 @@ from urllib.parse import quote_plus
 """
 AI 이미지 생성 모듈 - DALL-E
 """
-import os
 import logging
+import os
+
 import requests
 
 logger = logging.getLogger(__name__)
@@ -25,7 +24,7 @@ def generate_dalle_image(prompt: str) -> Optional[str]:
     if not OPENAI_API_KEY:
         logger.warning("OPENAI_API_KEY not set")
         return None
-    
+
     try:
         resp = requests.post(
             "https://api.openai.com/v1/images/generations",
@@ -42,7 +41,7 @@ def generate_dalle_image(prompt: str) -> Optional[str]:
             },
             timeout=60
         )
-        
+
         if resp.status_code == 200:
             data = resp.json()
             url = data.get("data", [{}])[0].get("url", "")
@@ -50,35 +49,36 @@ def generate_dalle_image(prompt: str) -> Optional[str]:
                 logger.info("DALL-E image generated successfully")
                 return url
         else:
-            logger.warning(f"DALL-E API error: {resp.status_code} - {resp.text[:200]}")
-            
+            logger.warning(
+                f"DALL-E API error: {resp.status_code} - {resp.text[:200]}")
+
     except Exception as e:
         logger.warning(f"DALL-E exception: {e}")
-    
+
     return None
 
 
 def generate_topic_images(topic: str, keywords: List[str] = None, count: int = 6, articles: List[Dict] = None) -> List[str]:
     """주제별 AI 이미지 생성"""
     images = []
-    
+
     if not OPENAI_API_KEY:
         logger.warning("OPENAI_API_KEY not set - skipping AI images")
         return images
-    
+
     # 기본 키워드
     if not keywords:
         keywords = [topic.replace("-", " ")]
-    
+
     while len(keywords) < count:
         keywords.append(topic.replace("-", " "))
-    
+
     logger.info(f"AI Image: generating {count} images for {topic}")
-    
+
     for i in range(count):
         try:
             keyword = keywords[i % len(keywords)]
-            
+
             # 기사에서 컨텍스트 추출
             context = ""
             if articles and i < len(articles):
@@ -89,23 +89,23 @@ def generate_topic_images(topic: str, keywords: List[str] = None, count: int = 6
                     words = [w for w in title.split()[:3] if len(w) > 2]
                     if words:
                         context = f", featuring {' '.join(words)}"
-            
+
             # 프롬프트 생성
             prompt = get_prompt_for_topic(topic, keyword, context)
-            
+
             # 이미지 생성
             image_url = generate_dalle_image(prompt)
-            
+
             if image_url:
                 images.append(image_url)
                 logger.info(f"AI Image: {i+1}/{count} generated")
             else:
                 logger.warning(f"AI Image: {i+1}/{count} failed")
-                
+
         except Exception as e:
             logger.warning(f"AI Image error {i+1}: {e}")
             continue
-    
+
     logger.info(f"AI Image: total {len(images)} images generated")
     return images
 
@@ -113,7 +113,7 @@ def generate_topic_images(topic: str, keywords: List[str] = None, count: int = 6
 def get_prompt_for_topic(topic: str, keyword: str, context: str = "") -> str:
     """주제별 프롬프트 생성"""
     topic_lower = topic.lower()
-    
+
     prompts = {
         "fashion": f"High fashion photography, stylish {keyword}{context}, professional studio lighting, vogue magazine style, elegant modern, 4k quality",
         "movie": f"Cinematic movie scene, dramatic lighting, {keyword}{context}, film poster aesthetic, professional, 4k",
@@ -133,11 +133,11 @@ def get_prompt_for_topic(topic: str, keyword: str, context: str = "") -> str:
         "parenting": f"Warm family moment, nurturing, {keyword}{context}, soft lighting, 4k",
         "economy": f"Financial business concept, professional, {keyword}{context}, modern office, 4k",
     }
-    
+
     for key, prompt in prompts.items():
         if key in topic_lower:
             return prompt
-    
+
     return f"Professional photography of {keyword}{context}, high quality, artistic, 4k"
 
 

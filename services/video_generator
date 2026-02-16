@@ -6,29 +6,29 @@ Tries multiple AI services with fallback support
 """
 
 import os
-from typing import Optional, List, Dict, Any
 from pathlib import Path
+from typing import Any, Dict, List, Optional
 
 
 class VideoGeneratorManager:
     """
     Manages multiple video generation services with priority fallback
-    
+
     Priority order: 
     1. Kling AI 2.6 (highest quality, native audio)
     2. Pollo AI (fast, flexible models)
     3. Runway ML (backup)
     4. FFmpeg local generation (final fallback)
     """
-    
+
     def __init__(self):
         self.services = self._init_services()
         print(f"[VIDEO_GEN] Initialized with {len(self. services)} services")
-    
+
     def _init_services(self) -> List[Dict[str, Any]]:
         """Initialize available services based on API keys"""
         services = []
-        
+
         # 1. Kling AI 2.6 (Priority 1)
         if os.getenv("KLINGAI_ACCESS_KEY") and os.getenv("KLINGAI_SECRET_KEY"):
             services.append({
@@ -38,7 +38,7 @@ class VideoGeneratorManager:
                 "enabled": True
             })
             print("[VIDEO_GEN] ✓ Kling AI 2.6 available")
-        
+
         # 2. Pollo AI (Priority 2)
         if os.getenv("POLLO_API_KEY"):
             services.append({
@@ -48,7 +48,7 @@ class VideoGeneratorManager:
                 "enabled": True
             })
             print("[VIDEO_GEN] ✓ Pollo AI available")
-        
+
         # 3. Runway ML (Priority 3)
         if os.getenv("RUNWAY_API_KEY"):
             services.append({
@@ -58,7 +58,7 @@ class VideoGeneratorManager:
                 "enabled": True
             })
             print("[VIDEO_GEN] ✓ Runway ML available")
-        
+
         # 4. FFmpeg fallback (always available)
         services.append({
             "name": "FFmpeg Local",
@@ -67,11 +67,11 @@ class VideoGeneratorManager:
             "enabled":  True
         })
         print("[VIDEO_GEN] ✓ FFmpeg fallback available")
-        
+
         # Sort by priority
         services.sort(key=lambda x: x["priority"])
         return services
-    
+
     def generate_video(
         self,
         prompt: str,
@@ -85,7 +85,7 @@ class VideoGeneratorManager:
     ) -> Dict[str, Any]:
         """
         Generate video using best available service
-        
+
         Args:
             prompt: Video description
             output_path: Where to save video
@@ -95,60 +95,60 @@ class VideoGeneratorManager:
             language: Content language (ko/en)
             product_info: Optional product data for affiliate videos
             preferred_service: Force specific service
-            
+
         Returns:
             Result dict with path, service used, metadata
         """
         Path(output_path).parent.mkdir(parents=True, exist_ok=True)
-        
+
         # Enhance prompt based on style
         enhanced_prompt = self._enhance_prompt(prompt, style, language)
-        
+
         # Try services in priority order
         for service in self.services:
             if not service["enabled"]:
                 continue
-            
-            if preferred_service and service["type"] != preferred_service: 
+
+            if preferred_service and service["type"] != preferred_service:
                 continue
-            
+
             print(f"[VIDEO_GEN] Trying {service['name']}...")
-            
+
             try:
-                if service["type"] == "kling": 
+                if service["type"] == "kling":
                     result = self._generate_with_kling(
                         enhanced_prompt, output_path, duration, aspect_ratio
                     )
-                elif service["type"] == "pollo": 
+                elif service["type"] == "pollo":
                     result = self._generate_with_pollo(
                         enhanced_prompt, output_path, duration, aspect_ratio
                     )
-                elif service["type"] == "runway": 
+                elif service["type"] == "runway":
                     result = self._generate_with_runway(
                         enhanced_prompt, output_path, duration
                     )
-                elif service["type"] == "ffmpeg": 
+                elif service["type"] == "ffmpeg":
                     result = self._generate_with_ffmpeg(
                         prompt, output_path, duration, product_info
                     )
-                else: 
+                else:
                     continue
-                
+
                 if result. get("success"):
                     result["service"] = service["name"]
                     print(f"[VIDEO_GEN] ✓ Success with {service['name']}")
                     return result
-                    
+
             except Exception as e:
                 print(f"[VIDEO_GEN] ✗ {service['name']} failed: {e}")
                 continue
-        
+
         return {
             "success": False,
             "error": "All video generation services failed",
             "path": None
         }
-    
+
     def _enhance_prompt(self, prompt: str, style:  str, language: str) -> str:
         """Enhance prompt with style-specific additions"""
         style_additions = {
@@ -159,23 +159,23 @@ class VideoGeneratorManager:
             "tech": "Futuristic tech aesthetic, sleek design, modern minimalist, high-tech visuals.",
             "emotional": "Emotional storytelling, soft lighting, intimate mood, heartfelt atmosphere."
         }
-        
+
         addition = style_additions. get(style, style_additions["cinematic"])
-        
+
         # Add language-specific quality keywords
         if language == "ko":
             quality = "4K 고화질, 전문가급 품질"
-        else: 
+        else:
             quality = "4K ultra HD, professional quality"
-        
+
         return f"{prompt}\n\nStyle: {addition}\nQuality: {quality}"
-    
+
     def _generate_with_kling(
         self, prompt: str, output_path: str, duration: int, aspect_ratio: str
     ) -> Dict[str, Any]:
         """Generate with Kling AI 2.6"""
         from services.kling_client import KlingAIClient
-        
+
         client = KlingAIClient()
         video_path = client.generate_and_download(
             prompt=prompt,
@@ -185,20 +185,20 @@ class VideoGeneratorManager:
             mode="pro",
             with_audio=True
         )
-        
+
         return {
             "success": True,
             "path": video_path,
             "has_audio": True,
             "model": "kling-v2-6"
         }
-    
+
     def _generate_with_pollo(
         self, prompt: str, output_path: str, duration: int, aspect_ratio: str
-    ) -> Dict[str, Any]: 
+    ) -> Dict[str, Any]:
         """Generate with Pollo AI"""
         from services.pollo_client import PolloAIClient
-        
+
         client = PolloAIClient()
         video_path = client.generate_and_download(
             prompt=prompt,
@@ -208,22 +208,22 @@ class VideoGeneratorManager:
             aspect_ratio=aspect_ratio,
             audio=True
         )
-        
+
         return {
             "success":  True,
             "path": video_path,
             "has_audio": True,
             "model":  "pollo-kling-2.6"
         }
-    
+
     def _generate_with_runway(
         self, prompt: str, output_path: str, duration: int
     ) -> Dict[str, Any]:
         """Generate with Runway ML"""
         import requests
-        
+
         api_key = os. getenv("RUNWAY_API_KEY")
-        
+
         # Runway Gen-3 API call
         response = requests.post(
             "https://api.runwayml.com/v1/generate",
@@ -237,51 +237,53 @@ class VideoGeneratorManager:
         )
         response.raise_for_status()
         result = response.json()
-        
+
         # Download video
         video_url = result. get("output", {}).get("url")
-        if not video_url: 
+        if not video_url:
             return {"success": False, "error": "No video URL"}
-        
+
         video_response = requests.get(video_url, timeout=120)
         with open(output_path, 'wb') as f:
             f.write(video_response.content)
-        
+
         return {
             "success": True,
             "path": output_path,
             "has_audio": False,
             "model": "runway-gen3"
         }
-    
+
     def _generate_with_ffmpeg(
         self, prompt: str, output_path: str, duration: int, product_info: Optional[Dict]
     ) -> Dict[str, Any]:
         """Fallback:  Generate with FFmpeg (basic animation)"""
         # Import the existing cinematic renderer
-        from shorts.cinematic_renderer import (
-            generate_gradient_background,
-            create_cinematic_title_overlay,
-            render_scene_with_overlay,
-            W, H
-        )
-        from pathlib import Path
         import tempfile
-        
-        with tempfile.TemporaryDirectory() as tmp: 
+        from pathlib import Path
+
+        from shorts.cinematic_renderer import (
+            create_cinematic_title_overlay,
+            generate_gradient_background,
+            render_scene_with_overlay,
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
-            
+
             # Generate background
             bg_path = tmp_path / "bg.mp4"
             generate_gradient_background(bg_path, duration)
-            
+
             # Create title overlay
-            title = product_info.get("product_name", "Featured Product") if product_info else "AI Generated"
-            subtitle = product_info. get("tagline", "") if product_info else prompt[: 50]
-            
+            title = product_info.get(
+                "product_name", "Featured Product") if product_info else "AI Generated"
+            subtitle = product_info. get(
+                "tagline", "") if product_info else prompt[: 50]
+
             ass_path = tmp_path / "title.ass"
             create_cinematic_title_overlay(title, subtitle, duration, ass_path)
-            
+
             # For fallback, we need a silent audio track
             audio_path = tmp_path / "silence.aac"
             import subprocess
@@ -291,10 +293,11 @@ class VideoGeneratorManager:
                 "-t", str(duration),
                 "-c:a", "aac", str(audio_path)
             ], check=True, capture_output=True)
-            
+
             # Render final video
-            render_scene_with_overlay(bg_path, ass_path, audio_path, duration, Path(output_path))
-        
+            render_scene_with_overlay(
+                bg_path, ass_path, audio_path, duration, Path(output_path))
+
         return {
             "success": True,
             "path": output_path,
@@ -312,14 +315,14 @@ def generate_product_video(
     output_path: str,
     language: str = "ko",
     affiliate_link: Optional[str] = None
-) -> Dict[str, Any]: 
+) -> Dict[str, Any]:
     """
     Generate a complete product showcase video
-    
+
     This is the main entry point for affiliate marketing videos
     """
     # Build comprehensive prompt
-    if language == "ko": 
+    if language == "ko":
         prompt = f"""
         제품 소개 영상:  {product_name}
         
@@ -333,7 +336,7 @@ def generate_product_video(
         스타일: 프리미엄 제품 광고, 부드러운 조명, 세련된 배경,
         제품이 중앙에 우아하게 등장하며 회전, 고급스러운 분위기
         """
-    else: 
+    else:
         prompt = f"""
         Product showcase video: {product_name}
         
@@ -347,7 +350,7 @@ def generate_product_video(
         Style: Premium product commercial, soft lighting, elegant background,
         product appearing center frame with graceful rotation, luxurious atmosphere
         """
-    
+
     manager = VideoGeneratorManager()
     return manager.generate_video(
         prompt=prompt,

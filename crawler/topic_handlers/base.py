@@ -3,17 +3,12 @@
 Base - 공통 상수, 유틸리티, 통계 관리 (콘텐츠 4배 확장 버전)
 원본 리스트 전체 복원
 """
-import os
-import re
-import random
 import logging
-import requests
-from typing import List, Dict, Tuple, Optional
-from datetime import datetime
-from urllib.parse import quote_plus, urlparse
-import feedparser
 import re
 from collections import Counter
+from typing import Dict, List, Tuple
+from urllib.parse import quote_plus
+
 import requests
 from bs4 import BeautifulSoup
 
@@ -47,15 +42,15 @@ def is_article_used(article: dict) -> bool:
     """이미 사용한 기사인지 확인"""
     title = article.get("title", "").lower().strip()
     url = article.get("url", "").lower().strip()
-    
+
     # 제목 유사도 체크 (앞 50자)
     title_key = title[:50] if title else ""
-    
+
     if title_key and title_key in _USED_ARTICLE_TITLES:
         return True
     if url and url in _USED_ARTICLE_URLS:
         return True
-    
+
     return False
 
 
@@ -63,7 +58,7 @@ def mark_article_used(article: dict):
     """기사를 사용함으로 표시"""
     title = article.get("title", "").lower().strip()
     url = article.get("url", "").lower().strip()
-    
+
     if title:
         _USED_ARTICLE_TITLES.add(title[:50])
     if url:
@@ -74,26 +69,26 @@ def fetch_full_article_content(url: str, max_chars: int = 5000) -> str:
     """URL에서 실제 기사 본문 크롤링"""
     if not url:
         return ""
-    
+
     try:
         headers = {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
         }
         response = requests.get(url, headers=headers, timeout=10)
         response.raise_for_status()
-        
+
         soup = BeautifulSoup(response.text, 'html.parser')
-        
+
         # 불필요한 요소 제거
         for tag in soup.find_all(['script', 'style', 'nav', 'header', 'footer', 'aside', 'iframe', 'form']):
             tag.decompose()
-        
+
         # 본문 추출 시도 (사이트별 선택자)
         content = ""
-        
+
         # 일반적인 본문 컨테이너
         selectors = [
-            'article', 
+            'article',
             '[class*="article-body"]',
             '[class*="story-body"]',
             '[class*="post-content"]',
@@ -101,33 +96,36 @@ def fetch_full_article_content(url: str, max_chars: int = 5000) -> str:
             '[class*="content-body"]',
             'main',
         ]
-        
+
         for selector in selectors:
             container = soup.select_one(selector)
             if container:
                 # p 태그에서 텍스트 추출
                 paragraphs = container.find_all('p')
-                text_parts = [p.get_text().strip() for p in paragraphs if len(p.get_text().strip()) > 30]
+                text_parts = [p.get_text().strip()
+                              for p in paragraphs if len(p.get_text().strip()) > 30]
                 if text_parts:
                     content = "\n\n".join(text_parts)
                     break
-        
+
         # 선택자 못 찾으면 모든 p 태그
         if not content:
             paragraphs = soup.find_all('p')
-            text_parts = [p.get_text().strip() for p in paragraphs if len(p.get_text().strip()) > 50]
+            text_parts = [p.get_text().strip()
+                          for p in paragraphs if len(p.get_text().strip()) > 50]
             content = "\n\n".join(text_parts[:20])  # 상위 20개 단락
-        
+
         # 최대 길이 제한
         if len(content) > max_chars:
             content = content[:max_chars] + "..."
-        
+
         logger.info(f"Fetched {len(content)} chars from {url[:50]}")
         return content
-        
+
     except Exception as e:
         logger.warning(f"Failed to fetch article content: {url[:50]} - {e}")
         return ""
+
 
 def fetch_full_article_content_with_images(url: str, max_chars: int = 20000) -> tuple:
     """URL에서 기사 본문 + 이미지 URL 함께 크롤링"""
@@ -166,20 +164,23 @@ def fetch_full_article_content_with_images(url: str, max_chars: int = 20000) -> 
             container = soup.select_one(selector)
             if container:
                 paragraphs = container.find_all('p')
-                text_parts = [p.get_text().strip() for p in paragraphs if len(p.get_text().strip()) > 30]
+                text_parts = [p.get_text().strip()
+                              for p in paragraphs if len(p.get_text().strip()) > 30]
                 if text_parts:
                     content = "\n\n".join(text_parts)
                     break
 
         if not content:
             paragraphs = soup.find_all('p')
-            text_parts = [p.get_text().strip() for p in paragraphs if len(p.get_text().strip()) > 50]
+            text_parts = [p.get_text().strip()
+                          for p in paragraphs if len(p.get_text().strip()) > 50]
             content = "\n\n".join(text_parts[:20])
 
         # 이미지 수집 (본문 내 img 태그)
         search_area = container if container else soup
         for img_tag in search_area.find_all('img'):
-            src = img_tag.get('src', '') or img_tag.get('data-src', '') or img_tag.get('data-lazy-src', '')
+            src = img_tag.get('src', '') or img_tag.get(
+                'data-src', '') or img_tag.get('data-lazy-src', '')
             if not src:
                 continue
             # 절대 URL 변환
@@ -191,11 +192,11 @@ def fetch_full_article_content_with_images(url: str, max_chars: int = 20000) -> 
                 src = f"{parsed.scheme}://{parsed.netloc}{src}"
 
             # 필터: 아이콘/광고/트래킹 픽셀 제외
-            skip_patterns = ['logo', 'icon', 'avatar', 'badge', 'pixel', 'tracking', 
+            skip_patterns = ['logo', 'icon', 'avatar', 'badge', 'pixel', 'tracking',
                              '1x1', 'spacer', 'button', 'ad-', 'advert', '.svg', 'data:image']
             if any(p in src.lower() for p in skip_patterns):
                 continue
-            
+
             # 크기 체크 (너무 작은 이미지 제외)
             width = img_tag.get('width', '')
             height = img_tag.get('height', '')
@@ -213,7 +214,8 @@ def fetch_full_article_content_with_images(url: str, max_chars: int = 20000) -> 
         if len(content) > max_chars:
             content = content[:max_chars] + "..."
 
-        logger.info(f"Fetched {len(content)} chars, {len(images)} images from {url[:50]}")
+        logger.info(
+            f"Fetched {len(content)} chars, {len(images)} images from {url[:50]}")
         return content, images
 
     except Exception as e:
@@ -234,7 +236,8 @@ def expand_article_content(article: dict, topic: str) -> dict:
     # 원문 크롤링 (최대 20000자)
     crawled_images = []
     if len(text) < 5000 and url:
-        full_content, images = fetch_full_article_content_with_images(url, max_chars=20000)
+        full_content, images = fetch_full_article_content_with_images(
+            url, max_chars=20000)
         if len(full_content) > len(text):
             text = full_content
             logger.info(f"Fetched full content: {len(text)} chars")
@@ -244,7 +247,8 @@ def expand_article_content(article: dict, topic: str) -> dict:
 
     sources = []
     if domain and url:
-        sources.append({"name": domain, "url": url, "type": "Primary", "image": article.get("og_image", "")})
+        sources.append({"name": domain, "url": url,
+                       "type": "Primary", "image": article.get("og_image", "")})
 
     # 원문 그대로 사용 (filler 없음)
     article["text"] = text
@@ -262,19 +266,20 @@ def expand_article_content(article: dict, topic: str) -> dict:
     # 실제 콘텐츠 기반 goods_keywords 생성
     article["goods_keywords"] = _extract_product_keywords(title, text, topic)
 
-    logger.info(f"Expanded ('{title[:30]}'): {len(article['text'])} chars, {len(sources)} sources, {len(existing_images)} images")
+    logger.info(
+        f"Expanded ('{title[:30]}'): {len(article['text'])} chars, {len(sources)} sources, {len(existing_images)} images")
     return article
-    
+
 
 def _extract_product_keywords(title: str, text: str, topic: str) -> List[Tuple[str, str]]:
     """실제 콘텐츠에서 제품/검색 키워드 추출"""
     keywords = []
     content = (title + " " + text).lower()
-    
+
     # 🔥 1. 제목에서 제품명/브랜드 추출
     title_words = title.split()
     product_names = []
-    
+
     # 대문자로 시작하는 단어 = 브랜드/제품명 가능성
     for i, word in enumerate(title_words):
         clean = ''.join(c for c in word if c.isalnum())
@@ -284,12 +289,12 @@ def _extract_product_keywords(title: str, text: str, topic: str) -> List[Tuple[s
                 product_names[-1] = product_names[-1] + " " + clean
             else:
                 product_names.append(clean)
-    
+
     # 제품명을 키워드로 추가
     for name in product_names[:3]:
         if len(name) >= 3:
             keywords.append((name, name))
-    
+
     # 🔥 2. 콘텐츠에서 제품 카테고리 추출
     product_patterns = {
         # IT/Tech
@@ -312,7 +317,7 @@ def _extract_product_keywords(title: str, text: str, topic: str) -> List[Tuple[s
         "cpu": ("CPU", "processor"),
         "ssd": ("SSD", "SSD storage"),
         "router": ("라우터", "wifi router"),
-        
+
         # Gaming
         "nintendo": ("닌텐도", "Nintendo"),
         "switch": ("닌텐도 스위치", "Nintendo Switch"),
@@ -320,29 +325,29 @@ def _extract_product_keywords(title: str, text: str, topic: str) -> List[Tuple[s
         "xbox": ("엑스박스", "Xbox"),
         "steam deck": ("스팀덱", "Steam Deck"),
         "ps5": ("PS5", "PlayStation 5"),
-        
+
         # Software/Apps
         "app": ("앱", "app"),
         "software": ("소프트웨어", "software"),
-        
+
         # Books
         "book": ("책", "book"),
         "novel": ("소설", "novel"),
         "ebook": ("전자책", "ebook"),
-        
+
         # Economy/Business
         "stock": ("주식", "stock investment"),
         "crypto": ("암호화폐", "cryptocurrency"),
         "bitcoin": ("비트코인", "bitcoin"),
         "etf": ("ETF", "ETF investment"),
     }
-    
+
     for pattern, (kr, en) in product_patterns.items():
         if pattern in content:
             keywords.append((kr, en))
             if len(keywords) >= 5:
                 break
-    
+
     # 🔥 3. 토픽별 기본 키워드 (폴백)
     if len(keywords) < 2:
         topic_defaults = {
@@ -358,8 +363,9 @@ def _extract_product_keywords(title: str, text: str, topic: str) -> List[Tuple[s
             "science": [("과학", "science"), ("교육", "education")],
             "photo": [("카메라", "camera"), ("사진", "photography")],
         }
-        keywords.extend(topic_defaults.get(topic, [("관련 제품", "related product")]))
-    
+        keywords.extend(topic_defaults.get(
+            topic, [("관련 제품", "related product")]))
+
     # 중복 제거
     seen = set()
     unique = []
@@ -367,7 +373,7 @@ def _extract_product_keywords(title: str, text: str, topic: str) -> List[Tuple[s
         if en.lower() not in seen:
             seen.add(en.lower())
             unique.append((kr, en))
-    
+
     return unique[:5]
 
 
@@ -376,7 +382,7 @@ def _extract_main_subject(title: str) -> str:
     # 고유명사 추출 (대문자로 시작하는 단어)
     words = title.split()
     proper_nouns = []
-    
+
     for i, word in enumerate(words):
         clean = ''.join(c for c in word if c.isalnum())
         if len(clean) >= 2 and clean[0].isupper():
@@ -385,11 +391,11 @@ def _extract_main_subject(title: str) -> str:
                 proper_nouns[-1] = proper_nouns[-1] + " " + clean
             else:
                 proper_nouns.append(clean)
-    
+
     # 첫 번째 고유명사가 메인 주제
     if proper_nouns:
         return proper_nouns[0]
-    
+
     # 고유명사가 없으면 제목에서 핵심 단어
     key_words = [w for w in words if len(w) > 4 and w.isalpha()]
     return key_words[0] if key_words else title[:30]
@@ -398,78 +404,78 @@ def _extract_main_subject(title: str) -> str:
 def _extract_main_keywords(title: str, text: str) -> List[str]:
     """메인 키워드 추출 (관련성 필터링용)"""
     keywords = []
-    
+
     # 제목에서 추출
     for word in title.split():
         clean = ''.join(c for c in word if c.isalnum())
         if len(clean) >= 3:
             keywords.append(clean)
-    
+
     # 자주 등장하는 단어 추출
     from collections import Counter
     text_words = text.lower().split()
     word_freq = Counter(w for w in text_words if len(w) >= 4 and w.isalpha())
-    
+
     # 상위 5개 추가
     for word, _ in word_freq.most_common(5):
         if word not in [kw.lower() for kw in keywords]:
             keywords.append(word)
-    
+
     return keywords[:10]
 
 
 def _generate_focused_implications(main_subject: str, text: str, topic: str) -> str:
     """메인 주제 기반 시사점 - 실제 내용에서 추출"""
     sentences = [s.strip() for s in text.split(". ") if len(s.strip()) > 30]
-    
+
     implications = []
-    
+
     # 🔥 텍스트에서 시사점이 될 만한 문장 추출
     implication_keywords = [
         "impact", "affect", "influence", "change", "future", "expect",
         "suggest", "indicate", "mean", "result", "lead", "cause",
         "important", "significant", "concern", "opportunity", "challenge"
     ]
-    
+
     for sent in sentences[-10:]:  # 뒷부분 문장에서 시사점 찾기
         sent_lower = sent.lower()
         if any(kw in sent_lower for kw in implication_keywords):
             implications.append(sent)
             if len(implications) >= 3:
                 break
-    
+
     # 부족하면 마지막 문장들 사용
     if len(implications) < 2:
         implications.extend(sentences[-3:])
-    
+
     return ". ".join(implications[:3]) + "."
 
 
 def _generate_expert_analysis(title: str, text: str, topic: str) -> str:
     """전문가 분석 - 실제 내용 기반"""
     sentences = [s.strip() for s in text.split(". ") if len(s.strip()) > 30]
-    
+
     analysis = []
-    
+
     # 🔥 분석/전망 관련 문장 추출
     analysis_keywords = [
         "analyst", "expert", "according", "report", "study", "research",
         "forecast", "predict", "outlook", "trend", "growth", "decline",
         "believe", "think", "view", "opinion", "perspective"
     ]
-    
+
     for sent in sentences:
         sent_lower = sent.lower()
         if any(kw in sent_lower for kw in analysis_keywords):
             analysis.append(sent)
             if len(analysis) >= 3:
                 break
-    
+
     # 부족하면 중간 부분 문장 사용
     if len(analysis) < 2:
         mid_start = len(sentences) // 3
         analysis.extend(sentences[mid_start:mid_start+3])
-    
+
     return ". ".join(analysis[:3]) + "."
 
 
@@ -477,12 +483,12 @@ def _extract_book_themes(book: Dict) -> List[str]:
     """책의 주제 - 실제 설명에서 추출"""
     description = book.get("description", "")
     categories = book.get("categories", [])
-    
+
     themes = []
-    
+
     # 카테고리 사용
     themes.extend(categories[:3])
-    
+
     # 🔥 설명에서 주제 키워드 추출
     sentences = description.split(". ")
     for sent in sentences[:5]:
@@ -492,7 +498,7 @@ def _extract_book_themes(book: Dict) -> List[str]:
             if len(word) > 4 and word[0].isupper() and word.isalpha():
                 themes.append(word)
                 break
-    
+
     # 중복 제거
     seen = set()
     unique_themes = []
@@ -500,7 +506,7 @@ def _extract_book_themes(book: Dict) -> List[str]:
         if t.lower() not in seen:
             seen.add(t.lower())
             unique_themes.append(t)
-    
+
     return unique_themes[:5] if unique_themes else ["다양한 주제를 다룸"]
 
 
@@ -508,9 +514,9 @@ def _get_target_readers(book: Dict) -> List[str]:
     """대상 독자 - 실제 내용 기반"""
     description = book.get("description", "").lower()
     categories = book.get("categories", [])
-    
+
     readers = []
-    
+
     # 🔥 설명에서 대상 독자 힌트 추출
     if "beginner" in description or "introduction" in description:
         readers.append("이 분야를 처음 접하는 분")
@@ -520,33 +526,33 @@ def _get_target_readers(book: Dict) -> List[str]:
         readers.append("실용적인 정보를 원하는 분")
     if "story" in description or "narrative" in description:
         readers.append("이야기를 즐기는 분")
-    
+
     # 카테고리 기반
     for cat in categories:
         readers.append(f"{cat}에 관심 있는 분")
-    
+
     return readers[:4] if readers else ["이 주제에 관심 있는 모든 분"]
 
 
 def _generate_reading_reasons(book: Dict) -> List[str]:
     """읽어야 하는 이유 - 실제 데이터 기반"""
     reasons = []
-    
+
     rating = book.get("averageRating", 0)
     ratings_count = book.get("ratingsCount", 0)
     page_count = book.get("pageCount", 0)
     description = book.get("description", "")
-    
+
     # 🔥 실제 데이터 기반
     if rating >= 4.0 and ratings_count > 0:
         reasons.append(f"독자 평점 {rating}/5 ({ratings_count}개 리뷰)")
-    
+
     if page_count:
         if page_count < 200:
             reasons.append(f"간결한 분량 ({page_count}페이지)")
         elif page_count > 400:
             reasons.append(f"깊이 있는 내용 ({page_count}페이지)")
-    
+
     # 설명에서 특징 추출
     if "bestseller" in description.lower():
         reasons.append("베스트셀러")
@@ -554,7 +560,7 @@ def _generate_reading_reasons(book: Dict) -> List[str]:
         reasons.append("수상작")
     if "new" in description.lower() or "latest" in description.lower():
         reasons.append("최신 정보 반영")
-    
+
     return reasons[:4] if reasons else ["새로운 관점과 통찰 제공"]
 
 
@@ -562,19 +568,21 @@ def _extract_key_data(text: str) -> List[str]:
     """텍스트에서 핵심 수치/데이터 추출"""
     import re
     key_data = []
-    
+
     # 퍼센트
     percents = re.findall(r'(\d+(?:\.\d+)?%[^.]*)', text)
     key_data.extend(percents[:3])
-    
+
     # 금액
-    amounts = re.findall(r'(\$[\d,]+(?:\.\d+)?(?:\s*(?:million|billion|trillion))?[^.]*)', text, re.IGNORECASE)
+    amounts = re.findall(
+        r'(\$[\d,]+(?:\.\d+)?(?:\s*(?:million|billion|trillion))?[^.]*)', text, re.IGNORECASE)
     key_data.extend(amounts[:3])
-    
+
     # 숫자 + 단위
-    numbers = re.findall(r'(\d+(?:,\d+)*\s+(?:employees|workers|users|customers|units|people)[^.]*)', text, re.IGNORECASE)
+    numbers = re.findall(
+        r'(\d+(?:,\d+)*\s+(?:employees|workers|users|customers|units|people)[^.]*)', text, re.IGNORECASE)
     key_data.extend(numbers[:2])
-    
+
     return key_data[:6]
 
 
@@ -586,61 +594,68 @@ def _highlight_important_terms(text: str, title: str) -> str:
         clean = ''.join(c for c in word if c.isalnum())
         if len(clean) >= 3 and clean[0].isupper():
             important_terms.append(clean)
-    
+
     # 숫자/퍼센��/금액도 강조
     import re
-    
+
     # 퍼센트 강조
     text = re.sub(r'(\d+(?:\.\d+)?%)', r'**\1**', text)
-    
+
     # 금액 강조
-    text = re.sub(r'(\$[\d,]+(?:\.\d+)?(?:\s*(?:million|billion|trillion))?)', r'**\1**', text, flags=re.IGNORECASE)
-    
+    text = re.sub(r'(\$[\d,]+(?:\.\d+)?(?:\s*(?:million|billion|trillion))?)',
+                  r'**\1**', text, flags=re.IGNORECASE)
+
     # 고유명사 강조 (첫 등장만)
     for term in important_terms[:5]:
         # 첫 등장만 강조
         pattern = rf'\b({re.escape(term)})\b'
         text = re.sub(pattern, r'**\1**', text, count=1)
-    
+
     return text
 
 
 def _generate_implications_from_content(title: str, text: str, topic: str) -> str:
     """실제 내용 기반 시사점 생성 (템플릿 아님)"""
     content = (title + " " + text).lower()
-    
+
     implications = []
-    
+
     # 키워드 기반 시사점
     if "tariff" in content or "trade" in content:
-        implications.append("This trade policy shift could affect international commerce and diplomatic relations.")
-    
+        implications.append(
+            "This trade policy shift could affect international commerce and diplomatic relations.")
+
     if "sanction" in content or "iran" in content:
-        implications.append("Sanctions-related developments often trigger responses from affected nations and their trading partners.")
-    
+        implications.append(
+            "Sanctions-related developments often trigger responses from affected nations and their trading partners.")
+
     if "election" in content or "vote" in content:
-        implications.append("Electoral outcomes in this region may influence policy directions for years to come.")
-    
+        implications.append(
+            "Electoral outcomes in this region may influence policy directions for years to come.")
+
     if "military" in content or "defense" in content:
-        implications.append("Military and security developments warrant close monitoring by regional stakeholders.")
-    
+        implications.append(
+            "Military and security developments warrant close monitoring by regional stakeholders.")
+
     if "economy" in content or "market" in content:
-        implications.append("Economic indicators suggest potential ripple effects across connected markets.")
-    
+        implications.append(
+            "Economic indicators suggest potential ripple effects across connected markets.")
+
     # 기본값 (내용 기반)
     if not implications:
         # 텍스트에서 마지막 문장 활용
         sentences = [s.strip() for s in text.split(". ") if len(s) > 30]
         if sentences:
-            implications.append(f"Analysts are watching how this development unfolds in the coming weeks.")
-    
+            implications.append(
+                f"Analysts are watching how this development unfolds in the coming weeks.")
+
     return " ".join(implications[:2])
 
 
 def fetch_community_reactions(title: str, topic: str, limit: int = 5) -> List[str]:
     """커뮤니티 반응 크롤링 (Reddit 등)"""
     reactions = []
-    
+
     try:
         # 기존 fetch_reddit_content 활용
         reddit_contents = fetch_reddit_content(title, limit=limit)
@@ -648,37 +663,37 @@ def fetch_community_reactions(title: str, topic: str, limit: int = 5) -> List[st
             reactions.extend(reddit_contents)
     except:
         pass
-    
+
     return reactions[:limit]
-    
+
 
 def _clean_existing_headers(text: str) -> str:
     """기존 마크다운 헤더 제거 (중복 방지)"""
     if not text:
         return ""
-    
+
     lines = text.split("\n")
     clean_lines = []
-    
+
     skip_patterns = [
-        "# 🚀", "## 📌", "## 📰", "## 📋", "## 🔍", 
+        "# 🚀", "## 📌", "## 📰", "## 📋", "## 🔍",
         "**Community Interest:**", "*Source: Product Hunt",
         "# Key Facts", "# Full Details", "# Full Report",
     ]
-    
+
     for line in lines:
         stripped = line.strip()
-        
+
         # 스킵할 패턴이면 제외
         if any(stripped.startswith(p) for p in skip_patterns):
             continue
-        
+
         # 빈 헤더 제거 (# 만 있는 경우)
         if stripped == "#" or stripped == "##" or stripped == "###":
             continue
-        
+
         clean_lines.append(line)
-    
+
     return "\n".join(clean_lines).strip()
 
 
@@ -686,13 +701,13 @@ def _extract_proper_nouns(text: str) -> List[str]:
     """텍스트에서 고유명사 추출 (대문자 시작)"""
     words = text.split()
     proper_nouns = []
-    
+
     for word in words:
         clean = ''.join(c for c in word if c.isalnum())
         # 대문자로 시작하고 3글자 이상
         if len(clean) >= 3 and clean[0].isupper() and clean[1:].islower():
             proper_nouns.append(clean)
-    
+
     # 중복 제거
     seen = set()
     unique = []
@@ -700,7 +715,7 @@ def _extract_proper_nouns(text: str) -> List[str]:
         if noun.lower() not in seen:
             seen.add(noun.lower())
             unique.append(noun)
-    
+
     return unique
 
 
@@ -708,16 +723,16 @@ def _explain_relevance(main_title: str, related_title: str, keywords: List[str])
     """관련 기사가 왜 포함됐는지 설명 생성"""
     main_lower = main_title.lower()
     related_lower = related_title.lower()
-    
+
     # 공통 키워드 찾기
     common = []
     for kw in keywords:
         if kw in main_lower and kw in related_lower:
             common.append(kw)
-    
+
     if common:
         return f"Both articles discuss: {', '.join(common[:3])}"
-    
+
     # 기본 설명
     return "Related to the main topic"
 
@@ -726,42 +741,45 @@ def _remove_duplicate_sentences(text: str) -> str:
     """중복 문장/단락 제거"""
     if not text:
         return text
-    
+
     lines = text.split("\n")
     seen_content = set()
     unique_lines = []
-    
+
     for line in lines:
         stripped = line.strip()
-        
+
         # 빈 줄, 마크다운 헤더, 구분선은 유지
         if not stripped or stripped.startswith("#") or stripped.startswith("---") or stripped.startswith("*"):
             unique_lines.append(line)
             continue
-        
+
         # 정규화 (공백, 특수문자 제거)
-        normalized = ''.join(c.lower() for c in stripped if c.isalnum() or c.isspace())
+        normalized = ''.join(c.lower()
+                             for c in stripped if c.isalnum() or c.isspace())
         normalized = ' '.join(normalized.split())
-        
+
         # 짧은 줄은 중복 체크 안함
         if len(normalized) < 40:
             unique_lines.append(line)
             continue
-        
+
         # 앞 80자로 중복 체크
         key = normalized[:80]
-        
+
         if key in seen_content:
             logger.debug(f"Removed duplicate: {stripped[:50]}...")
             continue
-        
+
         seen_content.add(key)
         unique_lines.append(line)
-    
+
     return "\n".join(unique_lines)
+
 
 def get_crawl_stats() -> dict:
     return _crawl_stats.copy()
+
 
 def update_crawl_stats(source: str, requested: int, received: int, used: int, articles: list = None):
     """크롤 통계 업데이트"""
@@ -770,17 +788,19 @@ def update_crawl_stats(source: str, requested: int, received: int, used: int, ar
     _crawl_stats["requested"] = requested
     _crawl_stats["received"] = received
     _crawl_stats["count"] = used
-    
+
     if articles:
-        images = sum(len(a.get("images", [])) + (1 if a.get("og_image") else 0) for a in articles)
+        images = sum(len(a.get("images", [])) +
+                     (1 if a.get("og_image") else 0) for a in articles)
         _crawl_stats["images"] = images
-    
-    logger.info(f"📊 Crawl Stats: source={source}, requested={requested}, received={received}, used={used}")
+
+    logger.info(
+        f"📊 Crawl Stats: source={source}, requested={requested}, received={received}, used={used}")
 
 
 # ===== 레전드 감독 리스트 (전체) =====
 LEGEND_DIRECTORS = [
-    "christopher nolan", "quentin tarantino", "martin scorsese", 
+    "christopher nolan", "quentin tarantino", "martin scorsese",
     "steven spielberg", "david fincher", "denis villeneuve",
     "ridley scott", "james cameron", "peter jackson", "tim burton",
     "coen brothers", "wes anderson", "guillermo del toro",
@@ -995,11 +1015,11 @@ RSS_FEEDS = {
         "https://www.instyle.com/feeds/all/ins.rss",
     ],
     "photo": [
-    "https://petapixel.com/feed/",
-    "https://www.dpreview.com/feeds/news.xml",
-    "https://fstoppers.com/rss.xml",
-    "https://www.diyphotography.net/feed/",
-    "https://www.imaging-resource.com/feed",
+        "https://petapixel.com/feed/",
+        "https://www.dpreview.com/feeds/news.xml",
+        "https://fstoppers.com/rss.xml",
+        "https://www.diyphotography.net/feed/",
+        "https://www.imaging-resource.com/feed",
     ],
     "book": [
         "https://www.theguardian.com/books/rss",
@@ -1081,7 +1101,7 @@ RSS_FEEDS = {
         "https://www.houzz.com/rss/articles",
         "https://www.apartmenttherapy.com/main.rss",
     ],
-    
+
     "automotive": [
         "https://www.autoblog.com/rss.xml",
         "https://www.caranddriver.com/rss/all.xml",
@@ -1153,9 +1173,9 @@ TOPIC_KEYWORDS = {
         "book", "author", "novel", "bestseller", "publishing", "literary",
         "fiction", "nonfiction", "reading", "library",
     ],
-    "blockchain": ["bitcoin", "ethereum", "crypto", "blockchain", "nft", "defi", "web3", "token", 
+    "blockchain": ["bitcoin", "ethereum", "crypto", "blockchain", "nft", "defi", "web3", "token",
                    "mining", "wallet", "exchange", "binance", "coinbase"],
-    "k-beauty": ["skincare", "beauty", "cosmetic", "makeup", "serum", "moisturizer", "korean", 
+    "k-beauty": ["skincare", "beauty", "cosmetic", "makeup", "serum", "moisturizer", "korean",
                  "k-beauty", "mask", "cream", "lotion"],
     "fashion": ["fashion", "clothing", "style", "outfit", "designer", "brand", "wear", "trend"],
     "health": ["health", "medical", "wellness", "fitness", "diet", "nutrition", "exercise", "mental"],
@@ -1183,7 +1203,7 @@ def get_rss_feeds_for_topic(topic: str) -> List[str]:
     """주제에 맞는 RSS 피드를 동적으로 가져오기 - 하드코딩 없음"""
     feeds = []
     topic_lower = topic.lower().replace("-", " ").replace("_", " ")
-    
+
     # 🔥 방법 1: Google News RSS (가장 확실)
     try:
         from urllib.parse import quote_plus
@@ -1191,7 +1211,7 @@ def get_rss_feeds_for_topic(topic: str) -> List[str]:
         feeds.append(google_news_url)
     except:
         pass
-    
+
     # 🔥 방법 2: Feedly 검색 API로 관련 피드 찾기
     try:
         from urllib.parse import quote_plus
@@ -1205,7 +1225,7 @@ def get_rss_feeds_for_topic(topic: str) -> List[str]:
                     feeds.append(feed_url)
     except Exception as e:
         logger.debug(f"Feedly search failed: {e}")
-    
+
     # 🔥 방법 3: Bing News RSS
     try:
         from urllib.parse import quote_plus
@@ -1213,10 +1233,10 @@ def get_rss_feeds_for_topic(topic: str) -> List[str]:
         feeds.append(bing_news_url)
     except:
         pass
-    
+
     # 중복 제거
     unique_feeds = list(dict.fromkeys(feeds))
-    
+
     logger.info(f"[{topic}] Found {len(unique_feeds)} RSS feeds dynamically")
     return unique_feeds[:10]
 
@@ -1225,11 +1245,11 @@ def extract_keywords_from_text(text: str, top_n: int = 20) -> List[str]:
     """텍스트에서 키워드 자동 추출 (TF 기반)"""
     if not text:
         return []
-    
+
     # 소문자 변환 + 특수문자 제거
     text_clean = re.sub(r'[^a-zA-Z\s]', ' ', text.lower())
     words = text_clean.split()
-    
+
     # 불용어 제거
     STOPWORDS = {
         'the', 'a', 'an', 'and', 'or', 'but', 'in', 'on', 'at', 'to', 'for',
@@ -1248,13 +1268,13 @@ def extract_keywords_from_text(text: str, top_n: int = 20) -> List[str]:
         'any', 'being', 'get', 'got', 'one', 'two', 'three', 'like', 'many',
         'said', 'says', 'say', 'year', 'years', 'day', 'days', 'time', 'week',
     }
-    
+
     # 3글자 이상, 불용어 아닌 것만
     meaningful = [w for w in words if len(w) >= 3 and w not in STOPWORDS]
-    
+
     # 빈도 계산
     freq = Counter(meaningful)
-    
+
     # 상위 N개 반환
     return [word for word, _ in freq.most_common(top_n)]
 
@@ -1262,19 +1282,19 @@ def extract_keywords_from_text(text: str, top_n: int = 20) -> List[str]:
 def build_topic_keywords_from_crawl(articles: List[Dict], topic: str) -> List[str]:
     """크롤링된 기사들에서 토픽 키워드 자동 생성"""
     all_text = ""
-    
+
     for art in articles:
         title = art.get("title", "")
         text = art.get("text", "") or art.get("description", "")
         all_text += f" {title} {text}"
-    
+
     # 텍스트에서 키워드 추출
     keywords = extract_keywords_from_text(all_text, top_n=30)
-    
+
     # 토픽명도 키워드에 추가
     topic_words = topic.lower().replace("-", " ").split()
     keywords = topic_words + keywords
-    
+
     # 중복 제거
     seen = set()
     unique = []
@@ -1282,8 +1302,9 @@ def build_topic_keywords_from_crawl(articles: List[Dict], topic: str) -> List[st
         if kw not in seen:
             seen.add(kw)
             unique.append(kw)
-    
-    logger.info(f"Built {len(unique)} keywords from crawl for '{topic}': {unique[:10]}...")
+
+    logger.info(
+        f"Built {len(unique)} keywords from crawl for '{topic}': {unique[:10]}...")
     return unique
 
 
@@ -1292,13 +1313,13 @@ def is_relevant_to_topic(article: dict, topic: str) -> bool:
     title = article.get("title", "").lower()
     text = (article.get("text", "") or article.get("description", "")).lower()
     content = title + " " + text
-    
+
     topic_lower = topic.lower()
-    
+
     # 🔥 주제별 필수 키워드 (하나 이상 포함해야 함)
     topic_keywords = {
         "it-tech": [
-            "tech", "technology", "software", "hardware", "computer", "laptop", 
+            "tech", "technology", "software", "hardware", "computer", "laptop",
             "smartphone", "iphone", "android", "app", "device", "gadget",
             "ai", "artificial intelligence", "machine learning", "robot",
             "startup", "silicon valley", "microsoft", "google", "apple", "meta",
@@ -1338,7 +1359,7 @@ def is_relevant_to_topic(article: dict, topic: str) -> bool:
             "esports", "console", "pc gaming", "gamer"
         ],
     }
-    
+
     # 🔥 주제별 제외 키워드 (포함하면 제외)
     topic_exclude = {
         "it-tech": [
@@ -1349,14 +1370,14 @@ def is_relevant_to_topic(article: dict, topic: str) -> bool:
             "music", "movie", "game", "fashion", "sports"
         ],
     }
-    
+
     # 주제 키워드 확인
     keywords = topic_keywords.get(topic_lower, [])
     if keywords:
         has_keyword = any(kw in content for kw in keywords)
         if not has_keyword:
             return False
-    
+
     # 제외 키워드 확인
     excludes = topic_exclude.get(topic_lower, [])
     if excludes:
@@ -1366,120 +1387,126 @@ def is_relevant_to_topic(article: dict, topic: str) -> bool:
             title_has_topic = any(kw in title for kw in keywords[:10])
             if not title_has_topic:
                 return False
-    
+
     return True
 
 
 def filter_articles_by_topic(articles: List[Dict], topic: str) -> List[Dict]:
     """주제와 관련 있는 기사만 필터링"""
     filtered = []
-    
+
     for art in articles:
         if is_relevant_to_topic(art, topic):
             filtered.append(art)
         else:
             logger.debug(f"Filtered out: {art.get('title', '')[:50]}...")
-    
-    logger.info(f"Topic filter: {len(articles)} → {len(filtered)} articles for '{topic}'")
+
+    logger.info(
+        f"Topic filter: {len(articles)} → {len(filtered)} articles for '{topic}'")
     return filtered
-    
+
 
 def is_relevant_to_main_article(main_title: str, related_article: dict) -> bool:
     """관련 기사가 메인 기사와 실제로 관련 있는지 확인"""
-    
+
     # 메인 기사에서 고유명사 추출
     main_nouns = []
     for word in main_title.split():
         clean = ''.join(c for c in word if c.isalnum())
         if len(clean) >= 3:
             main_nouns.append(clean.lower())
-    
+
     # 관련 기사 내용
     related_title = related_article.get("title", "").lower()
-    related_text = (related_article.get("text", "") or related_article.get("description", "")).lower()
+    related_text = (related_article.get("text", "")
+                    or related_article.get("description", "")).lower()
     related_content = f"{related_title} {related_text}"
-    
+
     # 🔥 메인 기사의 핵심 단어가 최소 2개 포함되어야 함
     match_count = sum(1 for noun in main_nouns if noun in related_content)
-    
+
     if match_count >= 2:
         return True
-    
+
     # 🔥 완전히 다른 주제면 제외
     unrelated_topics = [
-        ("japan", ["super bowl", "olympics", "winter games", "nfl", "football"]),
+        ("japan", ["super bowl", "olympics",
+         "winter games", "nfl", "football"]),
         ("iran", ["olympics", "sports", "super bowl", "entertainment"]),
         ("trump", ["olympics", "winter games", "sports score"]),
         ("election", ["sports", "entertainment", "recipe", "cooking"]),
     ]
-    
+
     main_lower = main_title.lower()
     for main_topic, excludes in unrelated_topics:
         if main_topic in main_lower:
             for exclude in excludes:
                 if exclude in related_content:
                     return False
-    
+
     return match_count >= 1
 
 
 def filter_relevant_articles(articles: List[Dict], topic: str, reference_articles: List[Dict] = None) -> List[Dict]:
     """주제와 관련된 기사만 필터링 - 크롤링 기반"""
-    
+
     # 참조 기사에서 키워드 추출 (있으면)
     reference_keywords = []
     if reference_articles:
-        reference_keywords = build_topic_keywords_from_crawl(reference_articles, topic)
+        reference_keywords = build_topic_keywords_from_crawl(
+            reference_articles, topic)
     else:
         # 필터링 대상 자체에서 키워드 추출 (첫 5개 기사 기준)
-        reference_keywords = build_topic_keywords_from_crawl(articles[:5], topic)
-    
+        reference_keywords = build_topic_keywords_from_crawl(
+            articles[:5], topic)
+
     relevant = []
     excluded_count = 0
-    
+
     for article in articles:
         if is_relevant_to_topic(article, topic, reference_keywords):
             relevant.append(article)
         else:
             excluded_count += 1
-    
-    logger.info(f"Topic filter '{topic}': {len(articles)} -> {len(relevant)} (excluded {excluded_count})")
+
+    logger.info(
+        f"Topic filter '{topic}': {len(articles)} -> {len(relevant)} (excluded {excluded_count})")
     return relevant
-    
+
 
 def extract_keywords_from_article(article: dict, topic: str) -> List[Tuple[str, str]]:
     """기사 제목/내용에서 키워드 추출하여 검색어 생성"""
     title = article.get("title", "")
     text = article.get("text", "") or article.get("description", "")
-    
+
     # 제목에서 핵심 단어 추출 (2-3 단어)
     title_words = [w for w in title.split() if len(w) > 3 and w.isalpha()][:3]
     main_keyword = " ".join(title_words) if title_words else title[:30]
-    
+
     # 브랜드/제품명 추출
-    brands = ["Apple", "Google", "Microsoft", "Samsung", "Sony", "Nintendo", "Amazon", 
+    brands = ["Apple", "Google", "Microsoft", "Samsung", "Sony", "Nintendo", "Amazon",
               "Tesla", "Meta", "OpenAI", "iPhone", "iPad", "MacBook", "Galaxy", "Pixel"]
     found_brand = None
     for brand in brands:
         if brand.lower() in title.lower() or brand.lower() in text.lower():
             found_brand = brand
             break
-    
+
     keywords = []
-    
+
     # 브랜드가 있으면 브랜드 기반 키워드
     if found_brand:
         keywords.append((f"{found_brand} 관련 제품", f"{found_brand} products"))
         keywords.append((f"{found_brand} 액세서리", f"{found_brand} accessories"))
-    
+
     # 제목 기반 키워드
     if main_keyword:
         keywords.append((f"{main_keyword} 관련", main_keyword))
-    
+
     # 토픽 기반 기본 키워드도 추가
     topic_keywords = generate_search_keywords(article, topic)
     keywords.extend(topic_keywords[:2])
-    
+
     return keywords[:5]  # 최대 5개
 
 
@@ -1488,43 +1515,44 @@ def extract_keywords_from_article(article: dict, topic: str) -> List[Tuple[str, 
 def fetch_rss_articles(feed_url: str, max_articles: int = 30, topic: str = "") -> List[Dict]:
     """RSS 피드에서 기사 가져오기 - topic 파라미터 추가"""
     articles = []
-    
+
     try:
         import feedparser
-        
+
         headers = {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
         }
-        
+
         # feedparser로 피드 파싱
         feed = feedparser.parse(feed_url, request_headers=headers)
-        
+
         if not feed.entries:
             logger.debug(f"No entries in feed: {feed_url[:50]}")
             return []
-        
+
         for entry in feed.entries[:max_articles]:
             try:
                 title = entry.get("title", "")
                 link = entry.get("link", "")
-                summary = entry.get("summary", "") or entry.get("description", "")
-                
+                summary = entry.get("summary", "") or entry.get(
+                    "description", "")
+
                 if not title:
                     continue
-                
+
                 # 이미지 추출
                 og_image = ""
                 if hasattr(entry, "media_content") and entry.media_content:
                     og_image = entry.media_content[0].get("url", "")
                 elif hasattr(entry, "media_thumbnail") and entry.media_thumbnail:
                     og_image = entry.media_thumbnail[0].get("url", "")
-                
+
                 # 도메인 추출
                 domain = ""
                 if link:
                     from urllib.parse import urlparse
                     domain = urlparse(link).netloc.replace("www.", "")
-                
+
                 article = {
                     "title": title,
                     "url": link,
@@ -1534,55 +1562,57 @@ def fetch_rss_articles(feed_url: str, max_articles: int = 30, topic: str = "") -
                     "domain": domain,
                     "images": [og_image] if og_image else [],
                 }
-                
+
                 articles.append(article)
-                
+
             except Exception as e:
                 logger.debug(f"Entry parse failed: {e}")
                 continue
-        
+
         logger.info(f"Fetched {len(articles)} articles from {feed_url[:50]}")
-        
+
     except Exception as e:
         logger.debug(f"Feed fetch failed: {feed_url[:50]} - {e}")
-    
+
     # 🔥 주제 필터링 (topic이 있을 때만)
     if topic and articles:
         try:
             articles = filter_articles_by_topic(articles, topic)
         except Exception as e:
             logger.debug(f"Topic filter failed: {e}")
-    
+
     return articles
+
 
 def _clean_title(title) -> str:
     """제목 정리"""
     # 🔥 리스트인 경우 처리
     if isinstance(title, list):
         title = title[0] if title else ""
-    
+
     if not title:
         return ""
-    
+
     title = str(title)
-    
+
     # HTML 엔티티 디코딩
     import html
     title = html.unescape(title)
-    
+
     # 불필요한 접미사 제거
-    suffixes = [" - The Guardian", " | The Verge", " - BBC", " - TechCrunch", " | Reuters"]
+    suffixes = [" - The Guardian", " | The Verge",
+                " - BBC", " - TechCrunch", " | Reuters"]
     for suffix in suffixes:
         if title.endswith(suffix):
             title = title[:-len(suffix)]
-    
+
     return title.strip()
 
 
 def fetch_additional_articles(topic: str, existing_titles: set, limit: int = 10) -> List[Dict]:
     """관련 기사 가져오기 - 토픽 RSS만 사용"""
     topic_key = topic.lower().replace(" ", "-")
-    
+
     # 토픽별 전용 피드 (전체!)
     TOPIC_FEEDS = {
         "it-tech": [
@@ -1701,47 +1731,50 @@ def fetch_additional_articles(topic: str, existing_titles: set, limit: int = 10)
             "https://insideevs.com/rss/articles/",
         ],
     }
-    
+
     feeds = TOPIC_FEEDS.get(topic_key, [])
     if not feeds:
         feeds = RSS_FEEDS.get(topic_key, [])
-    
+
     if not feeds:
         logger.warning(f"No feeds for topic: {topic_key}")
         return []
-    
+
     all_articles = []
-    
+
     for feed_url in feeds[:4]:
         try:
             articles = fetch_rss_articles(feed_url, max_articles=8)
-            
+
             for art in articles:
                 title_lower = art.get("title", "").lower()
-                
+
                 # 이미 있는 제목 스킵
                 if title_lower in existing_titles:
                     continue
-                
+
                 # 글로벌 제외 키워드 체크
-                content = title_lower + " " + (art.get("text", "") or "").lower()
+                content = title_lower + " " + \
+                    (art.get("text", "") or "").lower()
                 if any(ex.lower() in content for ex in GLOBAL_EXCLUDE_KEYWORDS):
                     continue
-                
+
                 existing_titles.add(title_lower)
                 all_articles.append(art)
-                
+
                 if len(all_articles) >= limit:
                     break
         except Exception as e:
             logger.debug(f"Feed failed: {feed_url} - {e}")
             continue
-        
+
         if len(all_articles) >= limit:
             break
-    
-    logger.info(f"fetch_additional_articles: {len(all_articles)} for '{topic_key}'")
+
+    logger.info(
+        f"fetch_additional_articles: {len(all_articles)} for '{topic_key}'")
     return all_articles[:limit]
+
 
 def fetch_wikipedia_summary(query: str) -> str:
     """위키피디아에서 관련 정보 크롤링"""
@@ -1764,7 +1797,7 @@ def fetch_reddit_content(query: str, limit: int = 3) -> List[str]:
         url = f"https://www.reddit.com/search.json?q={quote_plus(query)}&sort=relevance&limit={limit * 2}"
         headers = {"User-Agent": "Mozilla/5.0 (compatible; ContentBot/1.0)"}
         resp = requests.get(url, headers=headers, timeout=10)
-        
+
         if resp.status_code == 200:
             data = resp.json()
             for post in data.get("data", {}).get("children", []):
@@ -1782,6 +1815,7 @@ def fetch_reddit_content(query: str, limit: int = 3) -> List[str]:
 def _blur_personal_info(text: str) -> str:
     """개인정보 블러 처리"""
     import re
+
     # 이메일 블러
     text = re.sub(r'[\w\.-]+@[\w\.-]+\.\w+', '[email protected]', text)
     # 전화번호 블러
@@ -1796,7 +1830,7 @@ def generate_search_keywords(article: dict, topic: str = "") -> List[Tuple[str, 
     keywords = []
     topic_key = topic.lower().replace(" ", "-")
     topic_name = topic.replace("-", " ").title()
-    
+
     # 쿠팡용 키워드 (한글, 영문) 쌍
     TOPIC_KW = {
         "music": [("블루투스 헤드폰", "bluetooth headphones"), ("고급 스피커", "premium speaker"), ("LP 플레이어", "vinyl record player")],
@@ -1817,16 +1851,17 @@ def generate_search_keywords(article: dict, topic: str = "") -> List[Tuple[str, 
         "world-news": [("세계사 책", "world history book"), ("국제정세 책", "international affairs book"), ("지도 포스터", "world map poster")],
         "international-affairs": [("지정학 책", "geopolitics book"), ("외교사 책", "diplomacy history"), ("세계지도", "world map")],
     }
-    
+
     for key, kws in TOPIC_KW.items():
         if key in topic_key:
             keywords.extend(kws)
             break
-    
+
     # 기본값
     if not keywords:
-        keywords = [(f"{topic_name} 관련 상품", topic.replace("-", " ")), (f"{topic_name} 베스트셀러", f"{topic} bestseller")]
-    
+        keywords = [(f"{topic_name} 관련 상품", topic.replace("-", " ")),
+                    (f"{topic_name} 베스트셀러", f"{topic} bestseller")]
+
     return keywords
 
 
@@ -1835,11 +1870,12 @@ def enrich_with_behind_stories(articles: List[Dict], topic: str) -> List[Dict]:
     for article in articles:
         # 콘텐츠 확장
         article = expand_article_content(article, topic)
-        
+
         # 키워드가 없으면 생성
         if "goods_keywords" not in article:
-            article["goods_keywords"] = generate_search_keywords(article, topic)
-    
+            article["goods_keywords"] = generate_search_keywords(
+                article, topic)
+
     return articles
 
 
@@ -1847,23 +1883,23 @@ def is_classic_movie(title: str, director: str, year: str) -> bool:
     """클래식/레전드 영화인지 확인"""
     if not title:
         return False
-    
+
     title_lower = title.lower()
     director_lower = director.lower() if director else ""
-    
+
     if any(classic in title_lower for classic in CLASSIC_MOVIES):
         return True
-    
+
     if any(legend in director_lower for legend in LEGEND_DIRECTORS):
         return True
-    
+
     if year:
         try:
             if int(year[:4]) < 2000:
                 return True
         except:
             pass
-    
+
     return False
 
 
@@ -1879,13 +1915,13 @@ def get_director_context(director: str) -> str:
     """감독별 추가 컨텍스트"""
     if not director:
         return ""
-    
+
     director_lower = director.lower()
-    
+
     for known_director, info in DIRECTOR_INFO.items():
         if known_director in director_lower:
             return info
-    
+
     return ""
 
 
@@ -1893,11 +1929,11 @@ def get_artist_context(artist: str, song_title: str = "") -> str:
     """아티스트별 추가 컨텍스트"""
     if not artist:
         return ""
-    
+
     artist_lower = artist.lower()
-    
+
     for known_artist, info in ARTIST_INFO.items():
         if known_artist in artist_lower:
             return f"\n\n🏆 **Artist Legend Note:**\n{info}\n"
-    
+
     return ""

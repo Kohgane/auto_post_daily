@@ -3,17 +3,28 @@
 Topic Handlers - 주제별 크롤러 모듈
 """
 
-from crawler.topic_handlers.movie_handler import crawl_movie
-from crawler.topic_handlers.music_handler import crawl_music
 from crawler.topic_handlers.book_handler import crawl_book
 from crawler.topic_handlers.economy_handler import crawl_economy
+from crawler.topic_handlers.movie_handler import crawl_movie
+from crawler.topic_handlers.music_handler import crawl_music
 from crawler.topic_handlers.other_handlers import (
-    crawl_beauty, crawl_tech, crawl_blockchain,
-    crawl_gaming, crawl_food, crawl_fitness, crawl_photo,
-    crawl_interior, crawl_automotive,
-    crawl_travel, crawl_health, crawl_pets, crawl_world_news,
-    crawl_fashion, crawl_parenting, crawl_coffee,
-    crawl_rss_fallback
+    crawl_automotive,
+    crawl_beauty,
+    crawl_blockchain,
+    crawl_coffee,
+    crawl_fashion,
+    crawl_fitness,
+    crawl_food,
+    crawl_gaming,
+    crawl_health,
+    crawl_interior,
+    crawl_parenting,
+    crawl_pets,
+    crawl_photo,
+    crawl_rss_fallback,
+    crawl_tech,
+    crawl_travel,
+    crawl_world_news,
 )
 
 # 주제별 크롤러 매핑
@@ -74,21 +85,23 @@ TOPIC_CRAWLERS = {
     "k-cafe": crawl_coffee,
 }
 
+
 def get_crawler_for_topic(topic: str):
     """주제에 맞는 크롤러 함수 반환"""
     topic_key = topic.lower().replace(" ", "-")
-    
+
     # 1. 정확한 매칭 우선
     if topic_key in TOPIC_CRAWLERS:
         return TOPIC_CRAWLERS[topic_key]
-    
+
     # 2. 부분 매칭
     for key, crawler_func in TOPIC_CRAWLERS.items():
         if key in topic_key:
             return crawler_func
-    
+
     # 폴백: RSS 크롤링
     return crawl_rss_fallback
+
 
 __all__ = [
     'TOPIC_CRAWLERS',

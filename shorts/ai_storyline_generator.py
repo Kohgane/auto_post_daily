@@ -5,19 +5,18 @@ AI-Powered Storyline Generator for Product Videos
 Uses OpenAI GPT-4 to generate compelling narratives with emotional connections
 """
 
-import os
 import json
+import os
 import random
-from typing import Dict, List, Optional, Tuple
-from datetime import datetime
+from typing import Dict, Optional
 
 
 class AIStorylineGenerator:
     """Generate engaging product storylines using AI"""
-    
+
     def __init__(self, openai_api_key: Optional[str] = None):
         self.openai_api_key = openai_api_key or os.getenv("OPENAI_API_KEY")
-        
+
     def generate_daily_product_topic(self) -> Dict[str, any]:
         """
         Generate a random daily product topic with AI enhancement
@@ -29,7 +28,7 @@ class AIStorylineGenerator:
             "뷰티 디바이스", "반려동물 용품", "학습 도구", "여행 액세서리",
             "환경친화 제품", "수면 개선 제품", "시간 관리 도구", "스트레스 해소 제품"
         ]
-        
+
         # Emotional themes for narrative
         themes = [
             "시간 절약으로 가족과 더 많은 시간을",
@@ -39,18 +38,18 @@ class AIStorylineGenerator:
             "환경을 생각하는 현명한 선택",
             "더 나은 내일을 위한 투자"
         ]
-        
+
         category = random.choice(categories)
         theme = random.choice(themes)
-        
+
         if not self.openai_api_key:
             print("[AI_STORY] No OpenAI API key, using template-based generation")
             return self._generate_template_product(category, theme)
-        
+
         try:
             from openai import OpenAI
             client = OpenAI(api_key=self.openai_api_key)
-            
+
             prompt = f"""당신은 창의적인 마케팅 전문가입니다.
 
 카테고리: {category}
@@ -82,23 +81,23 @@ JSON만 반환하고 추가 설명은 하지 마세요."""
                 max_tokens=800,
                 temperature=0.9  # High creativity
             )
-            
+
             content = response.choices[0].message.content.strip()
             # Extract JSON from response
             if "```json" in content:
                 content = content.split("```json")[1].split("```")[0].strip()
             elif "```" in content:
                 content = content.split("```")[1].split("```")[0].strip()
-                
+
             product_data = json.loads(content)
             print(f"[AI_STORY] Generated: {product_data['product_name']}")
-            
+
             return product_data
-            
+
         except Exception as e:
             print(f"[AI_STORY] AI generation failed: {e}, using template")
             return self._generate_template_product(category, theme)
-    
+
     def _generate_template_product(self, category: str, theme: str) -> Dict[str, any]:
         """Fallback template-based product generation"""
         templates = {
@@ -223,10 +222,10 @@ JSON만 반환하고 추가 설명은 하지 마세요."""
                 "target_audience": "스트레스 관리 필요자, 직장인"
             }
         }
-        
+
         template = templates.get(category, templates["스마트 홈 기기"])
         return template
-    
+
     def generate_narrative_script(self, product_data: Dict[str, any]) -> Dict[str, str]:
         """
         Generate a complete narrative script for video sections
@@ -235,11 +234,11 @@ JSON만 반환하고 추가 설명은 하지 마세요."""
         if not self.openai_api_key:
             print("[AI_STORY] No OpenAI API key, using template script")
             return self._generate_template_script(product_data)
-        
+
         try:
             from openai import OpenAI
             client = OpenAI(api_key=self.openai_api_key)
-            
+
             prompt = f"""다음 제품에 대한 감성적이고 몰입감 있는 쇼츠 영상 스크립트를 작성해주세요:
 
 제품명: {product_data.get('product_name')}
@@ -278,22 +277,22 @@ JSON만 반환하세요."""
                 max_tokens=600,
                 temperature=0.8
             )
-            
+
             content = response.choices[0].message.content.strip()
             if "```json" in content:
                 content = content.split("```json")[1].split("```")[0].strip()
             elif "```" in content:
                 content = content.split("```")[1].split("```")[0].strip()
-                
+
             script = json.loads(content)
             print(f"[AI_STORY] Script generated successfully")
-            
+
             return script
-            
+
         except Exception as e:
             print(f"[AI_STORY] Script generation failed: {e}, using template")
             return self._generate_template_script(product_data)
-    
+
     def _generate_template_script(self, product_data: Dict[str, any]) -> Dict[str, str]:
         """Fallback template-based script generation"""
         return {
@@ -308,11 +307,11 @@ JSON만 반환하세요."""
 def main():
     """Test the storyline generator"""
     generator = AIStorylineGenerator()
-    
+
     print("\n=== Generating Daily Product Topic ===")
     product = generator.generate_daily_product_topic()
     print(json.dumps(product, ensure_ascii=False, indent=2))
-    
+
     print("\n=== Generating Narrative Script ===")
     script = generator.generate_narrative_script(product)
     print(json.dumps(script, ensure_ascii=False, indent=2))

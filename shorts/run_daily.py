@@ -4,17 +4,18 @@
 Daily Shorts Pipeline v4.7 - Runway/Stability 수정
 """
 
+import hashlib
+import hmac
 import os
+import subprocess
 import sys
 import time
-import hmac
-import hashlib
-import requests
-import subprocess
 import urllib.parse
-from pathlib import Path
 from datetime import datetime, timezone
-from typing import Dict, Any, Tuple, Optional
+from pathlib import Path
+from typing import Dict, Optional, Tuple
+
+import requests
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
@@ -30,7 +31,7 @@ class Config:
     KLINGAI_ACCESS_KEY = os.getenv("KLINGAI_ACCESS_KEY")
     KLINGAI_SECRET_KEY = os.getenv("KLINGAI_SECRET_KEY")
     CATEGORY = os.getenv("CATEGORY", "").strip()
-    
+
     YOUTUBE_PRIVACY = os.getenv("YOUTUBE_PRIVACY", "unlisted")
     TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
     TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID")
@@ -198,22 +199,25 @@ def send_telegram(message: str, success: bool = True, credits: dict = None, topi
                 message = f"✅ 주제 일치: {actual}\n\n" + message
             else:
                 message = f"⚠️ 주제 불일치!\n요청: {expected}\n실제: {actual}\n\n" + message
-        
+
         if credits:
             message += f"\n\n💳 크레딧: {' | '.join([f'{k}: {v}' for k, v in credits.items()])}"
-        
-        important = [l for l in _log_buffer if "Poll" not in l and "dreaming" not in l and "waiting" not in l.lower()]
+
+        important = [
+            l for l in _log_buffer if "Poll" not in l and "dreaming" not in l and "waiting" not in l.lower()]
         log_text = chr(10).join(important[-25:])[:2500]
-        log_text = log_text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        log_text = log_text.replace("&", "&amp;").replace(
+            "<", "&lt;").replace(">", "&gt;")
         message += f"\n\n📋 로그:\n<code>{log_text}</code>"
-        
+
         full_msg = f"{'✅' if success else '❌'} [Shorts]\n\n{message}"
         if len(full_msg) > 4096:
             full_msg = full_msg[:4080] + "...</code>"
-        
+
         r = requests.post(
             f"https://api.telegram.org/bot{Config.TELEGRAM_BOT_TOKEN}/sendMessage",
-            json={"chat_id": Config.TELEGRAM_CHAT_ID, "text": full_msg, "parse_mode": "HTML"},
+            json={"chat_id": Config.TELEGRAM_CHAT_ID,
+                  "text": full_msg, "parse_mode": "HTML"},
             timeout=15
         )
         if r.status_code == 200:
@@ -281,11 +285,14 @@ class AffiliateLinkGenerator:
         try:
             m, p = "POST", "/v2/providers/affiliate_open_api/apis/openapi/v1/deeplink"
             dt = datetime.now(timezone.utc).strftime("%y%m%dT%H%M%SZ")
-            sig = hmac.new(Config.COUPANG_SECRET_KEY.encode(), (dt + m + p).encode(), hashlib.sha256).hexdigest()
+            sig = hmac.new(Config.COUPANG_SECRET_KEY.encode(),
+                           (dt + m + p).encode(), hashlib.sha256).hexdigest()
             r = requests.post(
                 f"https://api-gateway.coupang.com{p}",
-                json={"coupangUrls": [f"https://www.coupang.com/np/search?q={enc}"]},
-                headers={"Authorization": f"CEA algorithm=HmacSHA256, access-key={Config.COUPANG_ACCESS_KEY}, signed-date={dt}, signature={sig}"},
+                json={"coupangUrls": [
+                    f"https://www.coupang.com/np/search?q={enc}"]},
+                headers={
+                    "Authorization": f"CEA algorithm=HmacSHA256, access-key={Config.COUPANG_ACCESS_KEY}, signed-date={dt}, signature={sig}"},
                 timeout=10
             )
             if r.status_code == 200 and r.json().get("data"):
@@ -342,27 +349,31 @@ def save_video_direct(data: bytes, path: str, svc: str) -> bool:
 def get_story_template(topic: str, override: dict = None) -> dict:
     if override:
         return override
-    
+
     tk = topic.lower().replace(" ", "-").replace("_", "-")
     if tk in STORY_TEMPLATES:
         return STORY_TEMPLATES[tk]
-    
+
     for key in STORY_TEMPLATES:
         if key in tk or tk in key:
             return STORY_TEMPLATES[key]
-    
+
     return STORY_TEMPLATES["default"]
 
 
 def build_act_prompt(act_desc: str, act_focus: str, name: str, visual: str, style: str) -> str:
     """연결된 스토리 + 제품 명확히"""
-    
-    tech_keywords = ["keyboard", "monitor", "mouse", "usb", "dock", "webcam", "desk", "lamp", "ssd", "hub"]
-    is_tech_product = any(kw in name.lower() for kw in tech_keywords) if name else False
-    
-    audio_keywords = ["sound", "speaker", "audio", "bass", "subwoofer", "headphone", "earbuds"]
-    is_audio_product = any(kw in name.lower() for kw in audio_keywords) if name else False
-    
+
+    tech_keywords = ["keyboard", "monitor", "mouse", "usb",
+                     "dock", "webcam", "desk", "lamp", "ssd", "hub"]
+    is_tech_product = any(kw in name.lower()
+                          for kw in tech_keywords) if name else False
+
+    audio_keywords = ["sound", "speaker", "audio",
+                      "bass", "subwoofer", "headphone", "earbuds"]
+    is_audio_product = any(kw in name.lower()
+                           for kw in audio_keywords) if name else False
+
     product_context = ""
     if name and name.strip():
         if is_tech_product:
@@ -375,7 +386,7 @@ Cinematic but GROUNDED - not abstract, not surreal."""
 Sound subtly visualized through environment reactions."""
         else:
             product_context = f"The {name} is naturally visible and being used."
-    
+
     prompt = f"""{act_desc}
 
 {product_context}
@@ -391,7 +402,7 @@ Style: {style}
 Shallow depth of field, natural lighting with tech glow.
 Modern apartment or office setting.
 4K, 24fps, subtle film grain."""
-    
+
     return prompt[:700]
 
 
@@ -399,13 +410,14 @@ def concat_clips(clips: list, out: str, svc: str) -> bool:
     try:
         if len(clips) == 0:
             return False
-        
+
         extended = []
         for i, clip in enumerate(clips):
             ext_path = f"/tmp/{svc.lower()}_ext_{i}.mp4"
             try:
                 r = subprocess.run(
-                    ["ffmpeg", "-y", "-i", clip, "-filter:v", "setpts=2.0*PTS", "-an", ext_path],
+                    ["ffmpeg", "-y", "-i", clip, "-filter:v",
+                        "setpts=2.0*PTS", "-an", ext_path],
                     capture_output=True,
                     timeout=120
                 )
@@ -416,25 +428,26 @@ def concat_clips(clips: list, out: str, svc: str) -> bool:
                     extended.append(clip)
             except:
                 extended.append(clip)
-        
+
         log(f"[{svc}] Extended {len(extended)} clips")
-        
+
         if len(extended) == 1:
             import shutil
             shutil.copy(extended[0], out)
             return Path(out).stat().st_size > 50000
-        
+
         log(f"[{svc}] Concat {len(extended)} clips...")
         with open("/tmp/concat.txt", "w") as f:
             for c in extended:
                 f.write(f"file '{c}'\n")
-        
+
         r = subprocess.run(
-            ["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", "/tmp/concat.txt", "-c", "copy", out],
+            ["ffmpeg", "-y", "-f", "concat", "-safe", "0",
+                "-i", "/tmp/concat.txt", "-c", "copy", out],
             capture_output=True,
             timeout=120
         )
-        
+
         if r.returncode == 0 and Path(out).exists():
             size = Path(out).stat().st_size
             log(f"[{svc}] Done! {size / 1024 / 1024:.2f} MB")
@@ -446,33 +459,34 @@ def concat_clips(clips: list, out: str, svc: str) -> bool:
 
 class BaseVideoClient:
     name = "BASE"
-    
+
     def get_acts(self, product: dict) -> list:
         """단일 영상 생성 (크레딧 절약)"""
         topic = product.get("blog_topic", "default") if product else "default"
-        
+
         story_override = product.get("story_override") if product else None
         if story_override:
             story = story_override
         else:
             story = get_story_template(topic)
-        
+
         prod_name = product.get("product_name", "") if product else ""
         visual = product.get("visual", "") if product else ""
         style = story.get("style", "cinematic")
-        
+
         # 🆕 단일 영상: Act 2 (핵심 액션)만 생성
         # Act 1 (셋업), Act 3 (결과) 생략 → 크레딧 1/3으로 절약
         combined_desc = f"{story.get('act1', '')}. Then {story.get('act2', '')}. Finally {story.get('act3', '')}."
-        
+
         return [
-            ("Full", combined_desc[:300], "combined", prod_name, visual, style),
+            ("Full", combined_desc[:300],
+             "combined", prod_name, visual, style),
         ]
 
 
 class KlingClient(BaseVideoClient):
     name = "KLING"
-    
+
     def __init__(self):
         self.access_key = Config.KLINGAI_ACCESS_KEY
         self.secret_key = Config.KLINGAI_SECRET_KEY
@@ -484,7 +498,8 @@ class KlingClient(BaseVideoClient):
         try:
             import jwt
             now = int(time.time())
-            payload = {"iss": self.access_key, "exp": now + 1800, "nbf": now - 5}
+            payload = {"iss": self.access_key,
+                       "exp": now + 1800, "nbf": now - 5}
             token = jwt.encode(payload, self.secret_key, algorithm="HS256")
             if isinstance(token, bytes):
                 token = token.decode('utf-8')
@@ -498,20 +513,21 @@ class KlingClient(BaseVideoClient):
         if not token:
             log("[KLING] No valid token")
             return False
-        
+
         log("[KLING] Starting...")
         headers = {
             "Content-Type": "application/json",
             "Authorization": f"Bearer {token}"
         }
-        
+
         clips = []
         for act_name, act_desc, act_focus, name, visual, style in self.get_acts(product):
             clip_path = f"/tmp/kling_{len(clips)}.mp4"
-            act_prompt = build_act_prompt(act_desc, act_focus, name, visual, style)
-            
+            act_prompt = build_act_prompt(
+                act_desc, act_focus, name, visual, style)
+
             log(f"[KLING] {act_name}...")
-            
+
             for attempt in range(3):
                 try:
                     r = requests.post(
@@ -526,7 +542,7 @@ class KlingClient(BaseVideoClient):
                         },
                         timeout=60
                     )
-                    
+
                     if r.status_code == 200:
                         task_id = r.json().get("data", {}).get("task_id")
                         if task_id:
@@ -551,10 +567,10 @@ class KlingClient(BaseVideoClient):
                 except Exception as e:
                     log(f"[KLING] {str(e)[:50]}")
                     break
-            
+
             if clips:
                 time.sleep(10)
-        
+
         return concat_clips(clips, out, "KLING") if clips else False
 
     def _wait(self, task_id: str, out: str, headers: dict) -> bool:
@@ -585,7 +601,7 @@ class KlingClient(BaseVideoClient):
 class RunwayClient(BaseVideoClient):
     """Runway Veo3.1 - Moderation 통과용 간단 프롬프트"""
     name = "RUNWAY"
-    
+
     def __init__(self):
         self.key = Config.RUNWAY_API_KEY
         self.base_url = "https://api.dev.runwayml.com/v1"
@@ -593,26 +609,27 @@ class RunwayClient(BaseVideoClient):
     def generate(self, prompt: str, out: str, product: dict = None) -> bool:
         if not self.key:
             return False
-        
+
         log("[RUNWAY] Starting...")
-        
+
         headers = {
             "Authorization": f"Bearer {self.key}",
             "Content-Type": "application/json",
             "X-Runway-Version": "2024-11-06"
         }
-        
+
         clips = []
         for act_name, act_desc, act_focus, name, visual, style in self.get_acts(product):
             clip_path = f"/tmp/runway_{len(clips)}.mp4"
-            
+
             # 🆕 Moderation 통과용 간단한 프롬프트!
             clean_name = (name or "product")[:25]
-            simple_prompt = self._build_simple_prompt(act_desc, clean_name, style)
-            
+            simple_prompt = self._build_simple_prompt(
+                act_desc, clean_name, style)
+
             log(f"[RUNWAY] {act_name}...")
             log(f"[RUNWAY] Prompt: {simple_prompt[:80]}...")
-            
+
             try:
                 r = requests.post(
                     f"{self.base_url}/text_to_video",
@@ -625,9 +642,9 @@ class RunwayClient(BaseVideoClient):
                     },
                     timeout=60
                 )
-                
+
                 log(f"[RUNWAY] Response: {r.status_code}")
-                
+
                 if r.status_code in [200, 201]:
                     task_id = r.json().get("id")
                     log(f"[RUNWAY] Task ID: {task_id}")
@@ -644,26 +661,28 @@ class RunwayClient(BaseVideoClient):
                     log(f"[RUNWAY] Error: {r.status_code} - {r.text[:100]}")
             except Exception as e:
                 log(f"[RUNWAY] {str(e)[:50]}")
-        
+
         return concat_clips(clips, out, "RUNWAY") if clips else False
-    
+
     def _build_simple_prompt(self, act_desc: str, product_name: str, style: str) -> str:
         """🆕 Moderation 통과용 간단한 프롬프트 생성"""
-        
+
         # act_desc에서 핵심만 추출 (처음 100자)
-        core_action = act_desc[:100].split('.')[0] if act_desc else "Person in room"
-        
+        core_action = act_desc[:100].split(
+            '.')[0] if act_desc else "Person in room"
+
         # 위험한 단어들 제거
-        bad_words = ["CRITICAL", "IMPORTANT", "RULES", "GROUNDED", "MUST", "VISIBLE"]
+        bad_words = ["CRITICAL", "IMPORTANT",
+                     "RULES", "GROUNDED", "MUST", "VISIBLE"]
         for word in bad_words:
             core_action = core_action.replace(word, "")
-        
+
         # 간단하고 안전한 프롬프트
         prompt = f"""A person casually using {product_name}. 
 {core_action}. 
 Soft natural lighting, modern interior, lifestyle photography style.
 4K cinematic quality, smooth camera movement."""
-        
+
         return prompt[:450]  # 안전하게 짧게
 
     def _wait(self, task_id: str, out: str, headers: dict) -> bool:
@@ -679,7 +698,7 @@ Soft natural lighting, modern interior, lifestyle photography style.
                     data = r.json()
                     status = data.get("status", "")
                     log(f"[RUNWAY] Status: {status}")
-                    
+
                     if status == "SUCCEEDED":
                         outputs = data.get("output", [])
                         if outputs:
@@ -691,15 +710,15 @@ Soft natural lighting, modern interior, lifestyle photography style.
             except Exception as e:
                 log(f"[RUNWAY] Poll: {e}")
             time.sleep(15)
-        
+
         log("[RUNWAY] Timeout")
         return False
-        
+
 
 class StabilityClient(BaseVideoClient):
     """Stability AI - Image to Video (1001 크레딧 활용!)"""
     name = "STABILITY"
-    
+
     def __init__(self):
         self.key = Config.STABILITY_API_KEY
 
@@ -707,16 +726,17 @@ class StabilityClient(BaseVideoClient):
         if not self.key:
             log("[STABILITY] No API key")
             return False
-        
+
         log("[STABILITY] Starting (Image-to-Video)...")
-        
+
         clips = []
         for act_name, act_desc, act_focus, name, visual, style in self.get_acts(product):
             clip_path = f"/tmp/stability_{len(clips)}.mp4"
-            act_prompt = build_act_prompt(act_desc, act_focus, name, visual, style)
-            
+            act_prompt = build_act_prompt(
+                act_desc, act_focus, name, visual, style)
+
             log(f"[STABILITY] {act_name}...")
-            
+
             # Step 1: 이미지 생성
             log(f"[STABILITY] Generating image...")
             try:
@@ -734,18 +754,19 @@ class StabilityClient(BaseVideoClient):
                     },
                     timeout=60
                 )
-                
+
                 if img_r.status_code != 200:
-                    log(f"[STABILITY] Image error: {img_r.status_code} - {img_r.text[:100]}")
+                    log(
+                        f"[STABILITY] Image error: {img_r.status_code} - {img_r.text[:100]}")
                     continue
-                
+
                 image_data = img_r.content
                 log(f"[STABILITY] Image: {len(image_data) / 1024:.1f} KB")
-                
+
             except Exception as e:
                 log(f"[STABILITY] Image error: {e}")
                 continue
-            
+
             # Step 2: Image to Video
             log(f"[STABILITY] Converting to video...")
             try:
@@ -764,27 +785,27 @@ class StabilityClient(BaseVideoClient):
                     },
                     timeout=30
                 )
-                
+
                 if vid_r.status_code != 200:
                     log(f"[STABILITY] Video start error: {vid_r.status_code}")
                     continue
-                
+
                 generation_id = vid_r.json().get("id")
                 if not generation_id:
                     log(f"[STABILITY] No generation ID")
                     continue
-                
+
                 log(f"[STABILITY] Generation ID: {generation_id}")
-                
+
             except Exception as e:
                 log(f"[STABILITY] Video start error: {e}")
                 continue
-            
+
             # Step 3: 폴링
             if self._wait_video(generation_id, clip_path):
                 clips.append(clip_path)
                 log(f"[STABILITY] {act_name} ✓")
-        
+
         return concat_clips(clips, out, "STABILITY") if clips else False
 
     def _wait_video(self, generation_id: str, out: str) -> bool:
@@ -799,7 +820,7 @@ class StabilityClient(BaseVideoClient):
                     },
                     timeout=30
                 )
-                
+
                 if r.status_code == 202:
                     log(f"[STABILITY] Processing...")
                     time.sleep(10)
@@ -815,16 +836,16 @@ class StabilityClient(BaseVideoClient):
                     return False
             except Exception as e:
                 log(f"[STABILITY] Poll error: {e}")
-            
+
             time.sleep(10)
-        
+
         log(f"[STABILITY] Timeout")
         return False
 
 
 class FalClient(BaseVideoClient):
     name = "FAL"
-    
+
     def __init__(self):
         self.key = Config.FAL_KEY
 
@@ -832,35 +853,39 @@ class FalClient(BaseVideoClient):
         if not self.key:
             log("[FAL] No API key")
             return False
-        
+
         log("[FAL] Starting...")
-        
+
         try:
             import fal_client
             os.environ["FAL_KEY"] = self.key
-            
+
             clips = []
             for act_name, act_desc, act_focus, name, visual, style in self.get_acts(product):
                 clip_path = f"/tmp/fal_{len(clips)}.mp4"
-                act_prompt = build_act_prompt(act_desc, act_focus, name, visual, style)
-                
+                act_prompt = build_act_prompt(
+                    act_desc, act_focus, name, visual, style)
+
                 log(f"[FAL] {act_name}...")
-                
+
                 models = [
-                    ("fal-ai/kling-video/v1.6/pro/text-to-video", {"prompt": act_prompt, "duration": "10", "aspect_ratio": "9:16"}),
+                    ("fal-ai/kling-video/v1.6/pro/text-to-video",
+                     {"prompt": act_prompt, "duration": "10", "aspect_ratio": "9:16"}),
                     ("fal-ai/minimax-video", {"prompt": act_prompt}),
                 ]
-                
+
                 success = False
                 for model, params in models:
                     try:
                         log(f"[FAL] Trying {model.split('/')[-1]}...")
-                        result = fal_client.subscribe(model, arguments=params, with_logs=False)
-                        
+                        result = fal_client.subscribe(
+                            model, arguments=params, with_logs=False)
+
                         url = None
                         if result and isinstance(result, dict):
-                            url = result.get("video", {}).get("url") or result.get("video_url")
-                        
+                            url = result.get("video", {}).get(
+                                "url") or result.get("video_url")
+
                         if url and download_video(url, clip_path, "FAL"):
                             clips.append(clip_path)
                             log(f"[FAL] {act_name} ✓")
@@ -871,10 +896,10 @@ class FalClient(BaseVideoClient):
                             log("[FAL] No credits!")
                             return concat_clips(clips, out, "FAL") if clips else False
                         log(f"[FAL] {model.split('/')[-1]}: {str(e)[:40]}")
-                
+
                 if not success and clips:
                     break
-            
+
             return concat_clips(clips, out, "FAL")
         except ImportError:
             log("[FAL] SDK not installed!")
@@ -883,7 +908,7 @@ class FalClient(BaseVideoClient):
 
 class PolloClient(BaseVideoClient):
     name = "POLLO"
-    
+
     def __init__(self):
         self.key = Config.POLLO_API_KEY
         self.base_url = "https://pollo.ai/api/platform"
@@ -891,23 +916,26 @@ class PolloClient(BaseVideoClient):
     def generate(self, prompt: str, out: str, product: dict = None) -> bool:
         if not self.key:
             return False
-        
+
         log("[POLLO] Starting...")
-        
+
         clips = []
         for act_name, act_desc, act_focus, name, visual, style in self.get_acts(product):
             clip_path = f"/tmp/pollo_{len(clips)}.mp4"
-            act_prompt = build_act_prompt(act_desc, act_focus, name, visual, style)
-            
+            act_prompt = build_act_prompt(
+                act_desc, act_focus, name, visual, style)
+
             log(f"[POLLO] {act_name}...")
             try:
                 r = requests.post(
                     f"{self.base_url}/generation/pollo/pollo-v2-0",
-                    headers={"x-api-key": self.key, "Content-Type": "application/json"},
-                    json={"input": {"prompt": act_prompt, "length": 10, "resolution": "1080p"}},
+                    headers={"x-api-key": self.key,
+                             "Content-Type": "application/json"},
+                    json={"input": {"prompt": act_prompt,
+                                    "length": 10, "resolution": "1080p"}},
                     timeout=60
                 )
-                
+
                 if r.status_code == 200:
                     task_id = r.json().get("taskId")
                     if task_id and self._wait(task_id, clip_path):
@@ -920,7 +948,7 @@ class PolloClient(BaseVideoClient):
                     log(f"[POLLO] {r.status_code}")
             except Exception as e:
                 log(f"[POLLO] {act_name}: {str(e)[:40]}")
-        
+
         return concat_clips(clips, out, "POLLO")
 
     def _wait(self, task_id: str, out: str) -> bool:
@@ -936,7 +964,8 @@ class PolloClient(BaseVideoClient):
                     data = r.json()
                     status = data.get("status", "").lower()
                     if status in ["completed", "success", "done"]:
-                        url = data.get("output", {}).get("video") or data.get("video_url")
+                        url = data.get("output", {}).get(
+                            "video") or data.get("video_url")
                         if url:
                             return download_video(url, out, "POLLO")
                     elif status in ["failed", "error"]:
@@ -949,37 +978,39 @@ class PolloClient(BaseVideoClient):
 
 class ReplicateClient(BaseVideoClient):
     name = "REPLICATE"
-    
+
     def __init__(self):
         self.token = Config.REPLICATE_API_TOKEN
 
     def generate(self, prompt: str, out: str, product: dict = None) -> bool:
         if not self.token:
             return False
-        
+
         log("[REPLICATE] Starting...")
         try:
             import replicate
             os.environ["REPLICATE_API_TOKEN"] = self.token
-            
+
             clips = []
             for act_name, act_desc, act_focus, name, visual, style in self.get_acts(product):
                 clip_path = f"/tmp/rep_{len(clips)}.mp4"
-                act_prompt = build_act_prompt(act_desc, act_focus, name, visual, style)
-                
+                act_prompt = build_act_prompt(
+                    act_desc, act_focus, name, visual, style)
+
                 log(f"[REPLICATE] {act_name}...")
-                
+
                 models = [
-                    ("minimax/video-01", {"prompt": act_prompt, "prompt_optimizer": True}),
+                    ("minimax/video-01",
+                     {"prompt": act_prompt, "prompt_optimizer": True}),
                     ("luma/ray", {"prompt": act_prompt}),
                 ]
-                
+
                 success = False
                 for model, params in models:
                     try:
                         log(f"[REPLICATE] Trying {model.split('/')[1]}...")
                         output = replicate.run(model, input=params)
-                        
+
                         url = None
                         if hasattr(output, 'read'):
                             if save_video_direct(output.read(), clip_path, "REPLICATE"):
@@ -992,8 +1023,9 @@ class ReplicateClient(BaseVideoClient):
                         elif isinstance(output, dict):
                             url = output.get("video") or output.get("url")
                         elif isinstance(output, list) and output:
-                            url = output[0] if isinstance(output[0], str) else output[0].get("url")
-                        
+                            url = output[0] if isinstance(
+                                output[0], str) else output[0].get("url")
+
                         if url and download_video(url, clip_path, "REPLICATE"):
                             clips.append(clip_path)
                             log(f"[REPLICATE] {act_name} ✓")
@@ -1005,10 +1037,10 @@ class ReplicateClient(BaseVideoClient):
                             log("[REPLICATE] No credits!")
                             return concat_clips(clips, out, "REPLICATE") if clips else False
                         log(f"[REPLICATE] {model.split('/')[1]}: {err[:40]}")
-                
+
                 if not success and clips:
                     break
-            
+
             return concat_clips(clips, out, "REPLICATE")
         except ImportError:
             log("[REPLICATE] SDK not installed!")
@@ -1017,25 +1049,26 @@ class ReplicateClient(BaseVideoClient):
 
 class HuggingFaceClient(BaseVideoClient):
     name = "HF"
-    
+
     def __init__(self):
         self.token = Config.HUGGINGFACE_API_TOKEN
 
     def generate(self, prompt: str, out: str, product: dict = None) -> bool:
         if not self.token:
             return False
-        
+
         log("[HF] Starting...")
-        
+
         topic = product.get("blog_topic", "default") if product else "default"
         story = get_story_template(topic)
         name = product.get("product_name", "product") if product else "product"
-        
+
         full_prompt = f"4K cinematic: {name}. {story['act1'][:30]}. {story['act2'][:30]}. NO TEXT."
-        
-        models = ["ByteDance/AnimateDiff-Lightning", "ali-vilab/text-to-video-ms-1.7b"]
+
+        models = ["ByteDance/AnimateDiff-Lightning",
+                  "ali-vilab/text-to-video-ms-1.7b"]
         headers = {"Authorization": f"Bearer {self.token}"}
-        
+
         for model in models:
             try:
                 log(f"[HF] {model.split('/')[1]}...")
@@ -1045,7 +1078,7 @@ class HuggingFaceClient(BaseVideoClient):
                     json={"inputs": full_prompt[:200]},
                     timeout=300
                 )
-                
+
                 if r.status_code == 200 and len(r.content) > 50000:
                     if save_video_direct(r.content, out, "HF"):
                         log("[HF] ✓")
@@ -1059,7 +1092,7 @@ class HuggingFaceClient(BaseVideoClient):
 
 class LumaClient(BaseVideoClient):
     name = "LUMA"
-    
+
     def __init__(self):
         self.key = Config.LUMA_API_KEY
         self.url = "https://api.lumalabs.ai/dream-machine/v1"
@@ -1067,24 +1100,27 @@ class LumaClient(BaseVideoClient):
     def generate(self, prompt: str, out: str, product: dict = None) -> bool:
         if not self.key:
             return False
-        
+
         log("[LUMA] Starting...")
-        
+
         clips = []
         for act_name, act_desc, act_focus, name, visual, style in self.get_acts(product):
             clip_path = f"/tmp/luma_{len(clips)}.mp4"
-            act_prompt = build_act_prompt(act_desc, act_focus, name, visual, style)
-            
+            act_prompt = build_act_prompt(
+                act_desc, act_focus, name, visual, style)
+
             log(f"[LUMA] {act_name}...")
-            
+
             try:
                 r = requests.post(
                     f"{self.url}/generations",
-                    headers={"Authorization": f"Bearer {self.key}", "Content-Type": "application/json"},
-                    json={"prompt": act_prompt, "model": "ray-2", "aspect_ratio": "9:16"},
+                    headers={"Authorization": f"Bearer {self.key}",
+                             "Content-Type": "application/json"},
+                    json={"prompt": act_prompt, "model": "ray-2",
+                          "aspect_ratio": "9:16"},
                     timeout=60
                 )
-                
+
                 if r.status_code in [200, 201]:
                     gid = r.json().get("id")
                     if gid and self._wait(gid, clip_path):
@@ -1097,10 +1133,10 @@ class LumaClient(BaseVideoClient):
                     log(f"[LUMA] ray-2: {r.status_code}")
             except Exception as e:
                 log(f"[LUMA] {str(e)[:40]}")
-            
+
             if not clips:
                 break
-        
+
         return concat_clips(clips, out, "LUMA")
 
     def _wait(self, gid: str, out: str) -> bool:
@@ -1139,100 +1175,101 @@ class VideoGenerator:
             self.credits["stability"] = stab
 
         log("[INIT] === Checking Video Services ===")
-        
+
         # Kling
         if Config.KLINGAI_ACCESS_KEY and Config.KLINGAI_SECRET_KEY:
             self.services["kling"] = KlingClient()
             log(f"[INIT] ✓ Kling (keys present)")
         else:
             log(f"[INIT] ✗ Kling - ACCESS: {bool(Config.KLINGAI_ACCESS_KEY)}, SECRET: {bool(Config.KLINGAI_SECRET_KEY)}")
-            
+
         # Runway
         if Config.RUNWAY_API_KEY:
             self.services["runway"] = RunwayClient()
             log(f"[INIT] ✓ Runway")
         else:
             log("[INIT] ✗ Runway (no key)")
-        
+
         # 🆕 Stability (Image-to-Video)
         if Config.STABILITY_API_KEY:
             self.services["stability"] = StabilityClient()
             log(f"[INIT] ✓ Stability (credits: {stab})")
         else:
             log("[INIT] ✗ Stability (no key)")
-        
+
         # Fal
         if Config.FAL_KEY:
             self.services["fal"] = FalClient()
             log(f"[INIT] ✓ Fal")
         else:
             log("[INIT] ✗ Fal (no key)")
-            
+
         # Pollo
         if Config.POLLO_API_KEY:
             self.services["pollo"] = PolloClient()
             log(f"[INIT] ✓ Pollo")
         else:
             log("[INIT] ✗ Pollo (no key)")
-            
+
         # Replicate
         if Config.REPLICATE_API_TOKEN:
             self.services["replicate"] = ReplicateClient()
             log(f"[INIT] ✓ Replicate")
         else:
             log("[INIT] ✗ Replicate (no token)")
-        
+
         # HuggingFace
         if Config.HUGGINGFACE_API_TOKEN:
             self.services["huggingface"] = HuggingFaceClient()
             log(f"[INIT] ✓ HuggingFace")
         else:
             log("[INIT] ✗ HuggingFace (no token)")
-        
+
         # Luma (backup)
         if Config.LUMA_API_KEY:
             self.services["luma"] = LumaClient()
             log(f"[INIT] ✓ Luma (backup) - Credits: {luma}")
         else:
             log("[INIT] �� Luma (no key)")
-            
+
         log(f"[INIT] === {len(self.services)} services ready ===")
         log(f"[INIT] Services: {list(self.services.keys())}")
 
     def _get_order(self) -> list:
         """크레딧 많은 서비스 우선"""
-        
+
         # 🆕 우선순위: Stability(956) > Kling > Pollo > Replicate > Runway(크레딧 부족)
-        priority = ["stability", "kling", "pollo", "replicate", "fal", "runway"]
+        priority = ["stability", "kling",
+                    "pollo", "replicate", "fal", "runway"]
         available = [s for s in priority if s in self.services]
-        
+
         log(f"[ORDER] Available: {available}")
-        
+
         order = available.copy()
-        
+
         if "huggingface" in self.services:
             order.append("huggingface")
-        
+
         if "luma" in self.services:
             order.append("luma")
-        
+
         log(f"[ORDER] Final: {' → '.join(order)}")
-        
+
         return order
 
     def generate(self, prompt: str, out: str, product: dict = None) -> Tuple[bool, str]:
         order = self._get_order()
-        
+
         if not order:
             log("[GEN] No services!")
             order = list(self.services.keys())
-        
+
         log(f"[GEN] Trying: {order}")
-        
+
         for name in order:
             if name not in self.services:
                 continue
-                
+
             log(f"\n{'=' * 25}\n[GEN] {name.upper()}\n{'=' * 25}")
             try:
                 result = self.services[name].generate(prompt, out, product)
@@ -1241,7 +1278,7 @@ class VideoGenerator:
                 log(f"[GEN] {name} failed, next...")
             except Exception as e:
                 log(f"[GEN] {name} error: {str(e)[:80]}")
-        
+
         # 모두 실패 시 Luma 강제
         if "luma" in self.services and "luma" not in order:
             log("\n[GEN] All failed, forcing Luma...")
@@ -1250,7 +1287,7 @@ class VideoGenerator:
                     return True, "Luma (forced)"
             except Exception as e:
                 log(f"[GEN] Luma error: {e}")
-        
+
         return False, "None"
 
     def get_credits(self) -> dict:
@@ -1277,40 +1314,43 @@ def main():
             del sys.modules['shared.daily_topic']
 
         try:
-            from shared.daily_topic import load_shared_topic, get_log_buffer
+            from shared.daily_topic import get_log_buffer, load_shared_topic
             shared = load_shared_topic()
             _log_buffer.extend(get_log_buffer())
-            
+
             product = {
                 "product_name": shared.get("product_name", "Product"),
                 "blog_topic": shared.get("blog_topic", "default"),
                 "visual": shared.get("shorts_visual", ""),
                 "story_override": shared.get("story_override"),
             }
-            
+
             actual_topic = product["blog_topic"]
             topic_matched = (
                 not expected_topic or
                 expected_topic.lower() == "auto" or
                 expected_topic.lower() == actual_topic.lower()
             )
-            
+
             topic_info = {
                 "expected": expected_topic if expected_topic and expected_topic.lower() != "auto" else "(auto)",
                 "actual": actual_topic,
                 "matched": topic_matched
             }
-            
+
             if topic_matched:
                 log(f"[TOPIC] ✅ {actual_topic}")
             else:
-                log(f"[TOPIC] ⚠️ Mismatch! Want: {expected_topic}, Got: {actual_topic}")
-            
+                log(
+                    f"[TOPIC] ⚠️ Mismatch! Want: {expected_topic}, Got: {actual_topic}")
+
             log(f"[TOPIC] {product['blog_topic']} → {product['product_name']}")
         except Exception as e:
             log(f"[TOPIC] Error: {e}")
-            product = {"product_name": "Product", "blog_topic": "default", "visual": ""}
-            topic_info = {"expected": expected_topic, "actual": "default", "matched": False}
+            product = {"product_name": "Product",
+                       "blog_topic": "default", "visual": ""}
+            topic_info = {"expected": expected_topic,
+                          "actual": "default", "matched": False}
 
         name = product['product_name']
 
@@ -1322,7 +1362,7 @@ def main():
         else:
             story = get_story_template(product["blog_topic"])
             log(f"[STORY] Template: {product['blog_topic']}")
-        
+
         generator = VideoGenerator()
         credits = generator.get_credits()
         success, svc = generator.generate("", out, product)
@@ -1334,8 +1374,9 @@ def main():
         log(f"\n[SUCCESS] {svc}")
 
         log("\n[3] Links...")
-        search_query = story.get("search", "") or product.get("search", "") or name
-        
+        search_query = story.get(
+            "search", "") or product.get("search", "") or name
+
         if isinstance(search_query, (list, tuple)):
             if len(search_query) > 1:
                 search_query = str(search_query[1])
@@ -1343,9 +1384,9 @@ def main():
                 search_query = str(search_query[0])
             else:
                 search_query = name
-        
+
         search_query = str(search_query) if search_query else name
-        
+
         log(f"[LINKS] Search: {search_query}")
         links = AffiliateLinkGenerator.generate_all(search_query)
 
@@ -1355,13 +1396,16 @@ def main():
 
         try:
             from shorts.youtube_uploader import upload_video
-            vid = upload_video(file_path=out, title=title, description=desc, privacy=Config.YOUTUBE_PRIVACY)
+            vid = upload_video(file_path=out, title=title,
+                               description=desc, privacy=Config.YOUTUBE_PRIVACY)
             url = f"https://youtube.com/shorts/{vid}"
             log(f"\n[DONE] ✅ {url}")
-            send_telegram(f"🎬 완료!\n\n📦 {name}\n🎥 {svc}\n🔗 {url}", True, credits, topic_info)
+            send_telegram(
+                f"🎬 완료!\n\n📦 {name}\n🎥 {svc}\n🔗 {url}", True, credits, topic_info)
         except Exception as e:
             log(f"[UPLOAD] Error: {str(e)[:80]}")
-            send_telegram(f"🎬 영상 완료, 업로드 실패\n\n📦 {name}\n🎥 {svc}", False, credits, topic_info)
+            send_telegram(
+                f"🎬 영상 완료, 업로드 실패\n\n📦 {name}\n🎥 {svc}", False, credits, topic_info)
 
         return True
 
@@ -1373,4 +1417,3 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(0 if main() else 1)
-    

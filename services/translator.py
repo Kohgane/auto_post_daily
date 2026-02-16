@@ -7,12 +7,12 @@
 - OpenAI 번역 프롬프트 개선 (반복 방지, 말투 자연스럽게)
 - 번역 결과 중복 문장 감지/제거
 """
+import logging
 import os
 import re
-import logging
-import requests
-import random
 import time
+
+import requests
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +41,8 @@ def _validate_korean_translation(original: str, translated: str) -> bool:
 
     # 번역 결과가 원문의 15% 미만이면 잘린 것 (20→15 완화)
     if len(translated) < len(original) * 0.15:
-        logger.warning(f"Translation too short: {len(translated)}/{len(original)}")
+        logger.warning(
+            f"Translation too short: {len(translated)}/{len(original)}")
         return False
 
     # "MYMEMORY WARNING" 등 에러 메시지 포함 체크
@@ -177,14 +178,17 @@ def safe_translate(text: str, max_length: int = 8000, topic: str = "", depth_inf
     failed_chunks = []
 
     for i, chunk in enumerate(chunks):
-        logger.info(f"Translating chunk {i+1}/{len(chunks)}: {len(chunk)} chars")
+        logger.info(
+            f"Translating chunk {i+1}/{len(chunks)}: {len(chunk)} chars")
 
-        result = _translate_with_fallback(chunk, translators, topic, depth_info)
+        result = _translate_with_fallback(
+            chunk, translators, topic, depth_info)
 
         if _validate_korean_translation(chunk, result):
             translated_chunks.append(result)
         else:
-            logger.warning(f"Chunk {i+1} translation failed, will retry with OpenAI")
+            logger.warning(
+                f"Chunk {i+1} translation failed, will retry with OpenAI")
             failed_chunks.append((i, chunk))
             translated_chunks.append(None)  # placeholder
 
@@ -207,10 +211,12 @@ def safe_translate(text: str, max_length: int = 8000, topic: str = "", depth_inf
 
     # 최종 검증
     korean_ratio = len(re.findall(r'[가-힣]', final)) / max(len(final), 1)
-    logger.info(f"Translation complete: {len(final)} chars, Korean ratio: {korean_ratio:.1%}")
+    logger.info(
+        f"Translation complete: {len(final)} chars, Korean ratio: {korean_ratio:.1%}")
 
     if korean_ratio < 0.1:
-        logger.warning("Final translation has too little Korean, using OpenAI for full text")
+        logger.warning(
+            "Final translation has too little Korean, using OpenAI for full text")
         result = _translate_with_openai_full(text[:4000], topic, depth_info)
         return _remove_duplicate_sentences(result) if result else final
 
@@ -234,8 +240,10 @@ def _get_ordered_translators() -> list:
     if os.getenv("GOOGLE_TRANSLATE_API_KEY", "").strip() or os.getenv("GCP_CREDENTIALS_JSON_B64", "").strip():
         available.append(("Google Cloud", _try_google_cloud))
 
-    aws_access = os.getenv("AWS_TRANSLATE_ACCESS_KEY_ID", "").strip() or os.getenv("AWS_ACCESS_KEY_ID", "").strip()
-    aws_secret = os.getenv("AWS_TRANSLATE_SECRET_ACCESS_KEY", "").strip() or os.getenv("AWS_SECRET_ACCESS_KEY", "").strip()
+    aws_access = os.getenv("AWS_TRANSLATE_ACCESS_KEY_ID", "").strip(
+    ) or os.getenv("AWS_ACCESS_KEY_ID", "").strip()
+    aws_secret = os.getenv("AWS_TRANSLATE_SECRET_ACCESS_KEY", "").strip(
+    ) or os.getenv("AWS_SECRET_ACCESS_KEY", "").strip()
     if aws_access and aws_secret:
         available.append(("AWS", _try_aws))
 
@@ -499,7 +507,8 @@ def _try_papago(text: str) -> str:
 
         if resp.status_code == 200:
             result = resp.json()
-            translated = result.get("message", {}).get("result", {}).get("translatedText", "")
+            translated = result.get("message", {}).get(
+                "result", {}).get("translatedText", "")
             if translated:
                 return translated
             return result.get("translatedText", "")
@@ -530,7 +539,8 @@ def _try_azure(text: str) -> str:
         }
         body = [{"text": text[:5000]}]
 
-        resp = requests.post(url, params=params, headers=headers, json=body, timeout=30)
+        resp = requests.post(url, params=params,
+                             headers=headers, json=body, timeout=30)
 
         if resp.status_code == 200:
             data = resp.json()
@@ -562,7 +572,8 @@ def _try_google_cloud(text: str) -> str:
 
             if resp.status_code == 200:
                 data = resp.json()
-                translated = data.get("data", {}).get("translations", [{}])[0].get("translatedText", "")
+                translated = data.get("data", {}).get("translations", [{}])[
+                    0].get("translatedText", "")
                 if translated:
                     import html as html_module
                     return html_module.unescape(translated)
@@ -578,15 +589,18 @@ def _try_google_cloud(text: str) -> str:
         try:
             import base64
             import json
+
             from google.cloud import translate_v2 as translate
             from google.oauth2 import service_account
 
             creds_json = base64.b64decode(creds_b64).decode()
             creds_dict = json.loads(creds_json)
-            credentials = service_account.Credentials.from_service_account_info(creds_dict)
+            credentials = service_account.Credentials.from_service_account_info(
+                creds_dict)
 
             client = translate.Client(credentials=credentials)
-            result = client.translate(text[:5000], target_language="ko", source_language="en")
+            result = client.translate(
+                text[:5000], target_language="ko", source_language="en")
 
             translated = result.get("translatedText", "")
             if translated:
@@ -603,9 +617,12 @@ def _try_google_cloud(text: str) -> str:
 
 def _try_aws(text: str) -> str:
     """AWS Translate"""
-    access_key = os.getenv("AWS_TRANSLATE_ACCESS_KEY_ID", "").strip() or os.getenv("AWS_ACCESS_KEY_ID", "").strip()
-    secret_key = os.getenv("AWS_TRANSLATE_SECRET_ACCESS_KEY", "").strip() or os.getenv("AWS_SECRET_ACCESS_KEY", "").strip()
-    region = os.getenv("AWS_TRANSLATE_REGION", "").strip() or os.getenv("REGION", "").strip() or "ap-northeast-2"
+    access_key = os.getenv("AWS_TRANSLATE_ACCESS_KEY_ID", "").strip(
+    ) or os.getenv("AWS_ACCESS_KEY_ID", "").strip()
+    secret_key = os.getenv("AWS_TRANSLATE_SECRET_ACCESS_KEY", "").strip(
+    ) or os.getenv("AWS_SECRET_ACCESS_KEY", "").strip()
+    region = os.getenv("AWS_TRANSLATE_REGION", "").strip(
+    ) or os.getenv("REGION", "").strip() or "ap-northeast-2"
 
     if not access_key or not secret_key:
         return ""
@@ -656,12 +673,14 @@ def _try_mymemory(text: str) -> str:
                 status = data.get("responseStatus", 0)
 
                 if status == 200:
-                    part = data.get("responseData", {}).get("translatedText", "")
+                    part = data.get("responseData", {}).get(
+                        "translatedText", "")
 
                     if part and "MYMEMORY WARNING" not in part.upper():
                         translated_parts.append(part)
                     else:
-                        logger.debug(f"MyMemory chunk {i+1}: error in response")
+                        logger.debug(
+                            f"MyMemory chunk {i+1}: error in response")
                         break
                 elif status == 429:
                     logger.debug("MyMemory: Rate limited")
@@ -781,7 +800,8 @@ def translate_title(title: str) -> str:
             response = client.chat.completions.create(
                 model="gpt-4o-mini",
                 messages=[
-                    {"role": "system", "content": "영문 제목을 자연스러운 한글로 번역하세요. 제목만 출력하세요. 설명하지 마세요."},
+                    {"role": "system",
+                        "content": "영문 제목을 자연스러운 한글로 번역하세요. 제목만 출력하세요. 설명하지 마세요."},
                     {"role": "user", "content": title}
                 ],
                 temperature=0.3,
@@ -818,8 +838,10 @@ def get_available_translators() -> list:
     if os.getenv("GOOGLE_TRANSLATE_API_KEY", "").strip() or os.getenv("GCP_CREDENTIALS_JSON_B64", "").strip():
         available.append("Google Cloud")
 
-    aws_access = os.getenv("AWS_TRANSLATE_ACCESS_KEY_ID", "").strip() or os.getenv("AWS_ACCESS_KEY_ID", "").strip()
-    aws_secret = os.getenv("AWS_TRANSLATE_SECRET_ACCESS_KEY", "").strip() or os.getenv("AWS_SECRET_ACCESS_KEY", "").strip()
+    aws_access = os.getenv("AWS_TRANSLATE_ACCESS_KEY_ID", "").strip(
+    ) or os.getenv("AWS_ACCESS_KEY_ID", "").strip()
+    aws_secret = os.getenv("AWS_TRANSLATE_SECRET_ACCESS_KEY", "").strip(
+    ) or os.getenv("AWS_SECRET_ACCESS_KEY", "").strip()
     if aws_access and aws_secret:
         available.append("AWS Translate")
 

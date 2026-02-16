@@ -24,7 +24,7 @@ MULTILINGUAL_RSS = {
             "https://www.pclady.com.cn/rss/beauty.xml",
         ],
     },
-    
+
     # ===== Coffee / 커피 =====
     "coffee": {
         "ko": [
@@ -50,7 +50,7 @@ MULTILINGUAL_RSS = {
             "https://www.perfectdailygrind.com/feed/",
         ],
     },
-    
+
     # ===== Fashion / 패션 =====
     "fashion": {
         "ko": [
@@ -75,7 +75,7 @@ MULTILINGUAL_RSS = {
             "https://www.vogue.it/feed/rss",
         ],
     },
-    
+
     # ===== IT/Tech =====
     "it-tech": {
         "ko": [
@@ -103,7 +103,7 @@ MULTILINGUAL_RSS = {
             "https://t3n.de/rss.xml",
         ],
     },
-    
+
     # ===== Economy / 경제 =====
     "economy": {
         "ko": [
@@ -127,7 +127,7 @@ MULTILINGUAL_RSS = {
             "https://www.handelsblatt.com/contentexport/feed/",
         ],
     },
-    
+
     # ===== Blockchain / 블록체인 =====
     "blockchain": {
         "ko": [
@@ -148,7 +148,7 @@ MULTILINGUAL_RSS = {
             "https://www.8btc.com/feed",
         ],
     },
-    
+
     # ===== Health / 건강 =====
     "health": {
         "ko": [
@@ -165,7 +165,7 @@ MULTILINGUAL_RSS = {
             "https://www.healthcare.omron.co.jp/feed/",
         ],
     },
-    
+
     # ===== Travel / 여행 =====
     "travel": {
         "ko": [
@@ -184,7 +184,7 @@ MULTILINGUAL_RSS = {
             "https://www.geo.fr/rss",
         ],
     },
-    
+
     # ===== Food / 음식 =====
     "food": {
         "ko": [
@@ -203,7 +203,7 @@ MULTILINGUAL_RSS = {
             "https://www.marmiton.org/rss/",
         ],
     },
-    
+
     # ===== Fitness / 피트니스 =====
     "fitness": {
         "ko": [
@@ -218,7 +218,7 @@ MULTILINGUAL_RSS = {
             "https://www.fitness-japan.com/feed/",
         ],
     },
-    
+
     # ===== Pets / 반려동물 =====
     "pets": {
         "ko": [
@@ -234,7 +234,7 @@ MULTILINGUAL_RSS = {
             "https://petokoto.com/feed",
         ],
     },
-    
+
     # ===== Gaming / 게임 =====
     "gaming": {
         "ko": [
@@ -252,7 +252,7 @@ MULTILINGUAL_RSS = {
             "https://www.famitsu.com/feed/",
         ],
     },
-    
+
     # ===== Parenting / 육아 =====
     "parenting": {
         "ko": [
@@ -268,7 +268,7 @@ MULTILINGUAL_RSS = {
             "https://conobie.jp/feed/",
         ],
     },
-    
+
     # ===== Book / 도서 =====
     "book": {
         "ko": [
@@ -283,7 +283,7 @@ MULTILINGUAL_RSS = {
             "https://hon.jp/news/feed/",
         ],
     },
-    
+
     # ===== Self-Improvement / 자기계발 =====
     "self-improvement": {
         "ko": [
@@ -390,16 +390,16 @@ SEARCH_QUERIES = {
 def get_multilingual_feeds(topic: str) -> dict:
     """주제에 맞는 다국어 피드 반환"""
     topic_key = topic.lower().replace(" ", "-")
-    
+
     # 정확히 매칭
     if topic_key in MULTILINGUAL_RSS:
         return MULTILINGUAL_RSS[topic_key]
-    
+
     # 부분 매칭
     for key in MULTILINGUAL_RSS:
         if key in topic_key or topic_key in key:
             return MULTILINGUAL_RSS[key]
-    
+
     # 기본값
     return {
         "en": [
@@ -412,14 +412,14 @@ def get_multilingual_feeds(topic: str) -> dict:
 def get_search_queries(topic: str) -> dict:
     """주제에 맞는 다국어 검색 쿼리 반환"""
     topic_key = topic.lower().replace(" ", "-")
-    
+
     if topic_key in SEARCH_QUERIES:
         return SEARCH_QUERIES[topic_key]
-    
+
     for key in SEARCH_QUERIES:
         if key in topic_key or topic_key in key:
             return SEARCH_QUERIES[key]
-    
+
     return {
         "en": [topic.replace("-", " ")],
         "ko": [topic.replace("-", " ")],

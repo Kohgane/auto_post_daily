@@ -7,9 +7,8 @@
 """
 콘텐츠 전문성 분석 - 전문적 콘텐츠 감지 및 심층 분석 생성
 """
-import re
 import logging
-from typing import Dict, Tuple
+from typing import Dict
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +31,7 @@ PROFESSIONAL_KEYWORDS = [
 
 # 전문 출판사
 ACADEMIC_PUBLISHERS = [
-    "oxford university press", "cambridge university press", 
+    "oxford university press", "cambridge university press",
     "harvard university press", "princeton university press",
     "yale university press", "mit press", "stanford university press",
     "springer", "wiley", "elsevier", "routledge", "sage",
@@ -46,9 +45,9 @@ def analyze_content_depth(item: Dict, topic: str) -> Dict:
     author = item.get("author", "").lower()
     publisher = item.get("publisher", "").lower()
     description = item.get("description", "").lower()
-    
+
     combined = f"{title} {author} {publisher} {description}"
-    
+
     result = {
         "is_academic": False,
         "is_professional": False,
@@ -58,11 +57,11 @@ def analyze_content_depth(item: Dict, topic: str) -> Dict:
         "analysis_focus": [],
         "citation_required": False,
     }
-    
+
     # 학술 콘텐츠 감지
     academic_score = sum(1 for kw in ACADEMIC_KEYWORDS if kw in combined)
     publisher_academic = any(pub in publisher for pub in ACADEMIC_PUBLISHERS)
-    
+
     if academic_score >= 2 or publisher_academic:
         result["is_academic"] = True
         result["depth_level"] = "academic"
@@ -70,7 +69,7 @@ def analyze_content_depth(item: Dict, topic: str) -> Dict:
         result["suggested_length_multiplier"] = 3.0
         result["citation_required"] = True
         result["analysis_focus"] = get_academic_focus(topic, item)
-    
+
     # 전문 콘텐츠 감지
     elif any(kw in combined for kw in PROFESSIONAL_KEYWORDS):
         result["is_professional"] = True
@@ -78,14 +77,14 @@ def analyze_content_depth(item: Dict, topic: str) -> Dict:
         result["requires_deep_review"] = True
         result["suggested_length_multiplier"] = 2.0
         result["analysis_focus"] = get_professional_focus(topic, item)
-    
+
     return result
 
 
 def get_academic_focus(topic: str, item: Dict) -> list:
     """학술 콘텐츠 분석 포인트"""
     topic_lower = topic.lower()
-    
+
     base_focus = [
         "theoretical_framework",      # 이론적 프레임워크
         "methodology",                # 연구 방법론
@@ -95,7 +94,7 @@ def get_academic_focus(topic: str, item: Dict) -> list:
         "critical_analysis",          # 비판적 분석
         "scholarly_context",          # 학술적 맥락
     ]
-    
+
     if "book" in topic_lower:
         return base_focus + [
             "author_credentials",     # 저자 학력/경력
@@ -121,7 +120,7 @@ def get_academic_focus(topic: str, item: Dict) -> list:
             "artist_discography",     # 아티스트 디스코그래피
             "cultural_impact",        # 문화적 영향
         ]
-    
+
     return base_focus
 
 
@@ -142,10 +141,10 @@ def generate_deep_analysis_prompt(item: Dict, analysis_info: Dict, topic: str) -
     title = item.get("title", "")
     author = item.get("author", "")
     description = item.get("description", "")
-    
-    focus_points = analysis_info.get("analysis_focus", [])
+
+    analysis_info.get("analysis_focus", [])
     depth_level = analysis_info.get("depth_level", "standard")
-    
+
     if depth_level == "academic":
         return f"""다음 학술 서적/콘텐츠에 대한 **전문적이고 심층적인 분석**을 작성해주세요.
 

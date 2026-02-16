@@ -4,15 +4,17 @@ Movie Handler - 영화 크롤링 (TMDB) - Phase 3 강화
 - get_movie_with_details() 사용 (비하인드 스토리, 리뷰, 제작비 포함)
 - 유사 영화 / 감독 필모그래피 / 깊이 있는 분석 콘텐츠
 """
-import os
 import logging
-import random
+import os
+from typing import Dict, List, Tuple
+
 import requests
-from typing import List, Dict, Tuple
 
 from crawler.topic_handlers.base import (
-    CRAWL_MULTIPLIER, LEGEND_DIRECTORS,
-    update_crawl_stats, is_classic_movie, enrich_with_behind_stories
+    CRAWL_MULTIPLIER,
+    enrich_with_behind_stories,
+    is_classic_movie,
+    update_crawl_stats,
 )
 
 logger = logging.getLogger(__name__)
@@ -26,8 +28,11 @@ def crawl_movie(topic: str) -> Tuple[List[Dict], List[Dict]]:
     logger.info(f"[{topic}] Starting movie crawl (Phase 3)...")
 
     try:
-        from config.my_movies import get_random_movies, get_movie_with_details
-        from crawler.used_content_tracker import filter_unused_content, mark_content_used
+        from config.my_movies import get_movie_with_details, get_random_movies
+        from crawler.used_content_tracker import (
+            filter_unused_content,
+            mark_content_used,
+        )
 
         request_count = int(125 * CRAWL_MULTIPLIER)
 
@@ -51,14 +56,18 @@ def crawl_movie(topic: str) -> Tuple[List[Dict], List[Dict]]:
                 details = get_movie_with_details(movie.get("id")) or movie
 
                 title = details.get("title", "") or movie.get("title", "")
-                director = details.get("director", "") or movie.get("director", "")
+                director = details.get(
+                    "director", "") or movie.get("director", "")
                 year = details.get("year", "") or movie.get("year", "")
-                overview = details.get("overview", "") or movie.get("overview", "")
+                overview = details.get(
+                    "overview", "") or movie.get("overview", "")
                 genres = details.get("genres", []) or movie.get("genres", [])
                 cast = details.get("cast", []) or movie.get("cast", [])
-                vote_average = details.get("rating", 0) or details.get("vote_average", 0)
+                vote_average = details.get(
+                    "rating", 0) or details.get("vote_average", 0)
                 poster = details.get("poster", "") or movie.get("poster", "")
-                backdrop = details.get("backdrop", "") or movie.get("backdrop", "")
+                backdrop = details.get(
+                    "backdrop", "") or movie.get("backdrop", "")
 
                 # ✅ Phase 3: 추가 데이터 수집
                 behind_the_scenes = details.get("behind_the_scenes", "")
@@ -71,7 +80,8 @@ def crawl_movie(topic: str) -> Tuple[List[Dict], List[Dict]]:
 
                 # ✅ Phase 3: 유사 영화 + 감독 필모그래피
                 similar_movies = _fetch_similar_movies(movie.get("id"))
-                director_filmography = _fetch_director_filmography(director, movie.get("id"))
+                director_filmography = _fetch_director_filmography(
+                    director, movie.get("id"))
 
                 # ✅ Phase 3: 깊이 있는 콘텐츠 생성
                 text = _generate_movie_content_v3(
@@ -137,11 +147,13 @@ def crawl_movie(topic: str) -> Tuple[List[Dict], List[Dict]]:
                     "goods_keywords": movie_goods_list[goods_idx],
                 }
                 articles.append(article_data)
-                logger.info(f"[{topic}] Built article {i+1}: {title} ({year}) - {len(text)} chars")
+                logger.info(
+                    f"[{topic}] Built article {i+1}: {title} ({year}) - {len(text)} chars")
 
             if articles:
                 articles = enrich_with_behind_stories(articles, topic)
-                update_crawl_stats("tmdb", request_count, len(movies), len(articles), articles)
+                update_crawl_stats("tmdb", request_count, len(
+                    movies), len(articles), articles)
                 return articles, []
 
     except ImportError as e:
@@ -187,7 +199,8 @@ def _fetch_director_filmography(director: str, exclude_movie_id: int = None) -> 
     try:
         # 감독 검색
         search_url = f"{TMDB_BASE_URL}/search/person"
-        params = {"api_key": TMDB_API_KEY, "query": director, "language": "en-US"}
+        params = {"api_key": TMDB_API_KEY,
+                  "query": director, "language": "en-US"}
         resp = requests.get(search_url, params=params, timeout=10)
         if resp.status_code != 200:
             return []
@@ -252,12 +265,14 @@ def _generate_movie_content_v3(
     if year:
         meta_parts.append(f"Released in {year}")
     if genres:
-        genre_str = ", ".join(genres[:4]) if isinstance(genres, list) else str(genres)
+        genre_str = ", ".join(genres[:4]) if isinstance(
+            genres, list) else str(genres)
         meta_parts.append(f"Genre: {genre_str}")
     if runtime and runtime > 0:
         hours = runtime // 60
         mins = runtime % 60
-        meta_parts.append(f"Runtime: {hours}h {mins}m" if hours else f"Runtime: {mins} min")
+        meta_parts.append(
+            f"Runtime: {hours}h {mins}m" if hours else f"Runtime: {mins} min")
     if vote_average and vote_average > 0:
         meta_parts.append(f"Rating: ⭐ {vote_average:.1f}/10")
     if meta_parts:

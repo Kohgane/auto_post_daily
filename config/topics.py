@@ -6,17 +6,16 @@
 """
 import os
 import re
-import hashlib
-from datetime import datetime
-from typing import List, Dict, Tuple
 from collections import Counter
+from datetime import datetime
+from typing import Dict, List, Tuple
 
 DEFAULT_TOPICS = [
     "k-beauty", "k-cafe", "fashion", "book", "music", "movie",
     "blockchain", "economy", "it-tech", "international-affairs",
     "coffee", "photo", "travel", "living", "health", "self-improvement",
-    "food", "gaming", "sports", "science", "art", "education","interior",
-    "automotive", "environment", "politics", "business", "pets", "parenting", "fitness","world-news",
+    "food", "gaming", "sports", "science", "art", "education", "interior",
+    "automotive", "environment", "politics", "business", "pets", "parenting", "fitness", "world-news",
 ]
 
 # 패션 브랜드 DB (브랜드명: 한글명)
@@ -205,7 +204,8 @@ DETAILED_PRODUCTS: Dict[str, List[Tuple[List[str], str, str]]] = {
     "fashion": [
         # 신발 - 성별/스타일별
         (["men's sneakers", "mens sneakers", "male sneakers"], "남성 스니커즈", "men"),
-        (["women's sneakers", "womens sneakers", "female sneakers"], "여성 스니커즈", "women"),
+        (["women's sneakers", "womens sneakers",
+         "female sneakers"], "여성 스니커즈", "women"),
         (["running shoes", "running sneakers"], "러닝화", "unisex"),
         (["basketball shoes"], "농구화", "unisex"),
         (["men's boots", "mens boots"], "남성 부츠", "men"),
@@ -229,7 +229,8 @@ DETAILED_PRODUCTS: Dict[str, List[Tuple[List[str], str, str]]] = {
         (["puffer jacket", "down jacket", "padded jacket"], "패딩/다운", "unisex"),
         # 하의
         (["men's jeans", "mens jeans", "selvedge denim"], "남성 청바지", "men"),
-        (["women's jeans", "womens jeans", "mom jeans", "skinny jeans"], "여성 청바지", "women"),
+        (["women's jeans", "womens jeans", "mom jeans",
+         "skinny jeans"], "여성 청바지", "women"),
         (["men's pants", "mens trousers", "chinos"], "남성 팬츠", "men"),
         (["women's pants", "womens trousers", "wide leg pants"], "여성 팬츠", "women"),
         (["leggings", "yoga pants", "workout leggings"], "레깅스", "women"),
@@ -285,26 +286,28 @@ DETAILED_PRODUCTS: Dict[str, List[Tuple[List[str], str, str]]] = {
 }
 
 # 쿠팡/아마존 검색어 조합 규칙
+
+
 def get_search_keyword(brand: str = "", product: str = "", gender: str = "") -> Tuple[str, str]:
     """검색어 생성 (한글, 영어)"""
     brand_ko = FASHION_BRANDS.get(brand.lower(), brand)
     brand_en = brand.title() if brand else ""
-    
+
     parts_ko = []
     parts_en = []
-    
+
     if brand_ko:
         parts_ko.append(brand_ko)
     if brand_en:
         parts_en.append(brand_en)
-    
+
     if product:
         parts_ko.append(product)
         parts_en.append(product)
-    
+
     keyword_ko = " ".join(parts_ko) if parts_ko else "패션"
     keyword_en = " ".join(parts_en) if parts_en else "fashion"
-    
+
     return keyword_ko, keyword_en
 
 
@@ -506,6 +509,8 @@ TOPIC_EXCLUDE_KEYWORDS: Dict[str, List[str]] = {
 }
 
 # 환경변수에서 화이트리스트 소스 추가
+
+
 def _get_whitelist_sources() -> List[str]:
     """환경변수 CRAWL_WHITELIST에서 추가 소스 가져오기"""
     whitelist = os.getenv("CRAWL_WHITELIST", "")
@@ -519,6 +524,7 @@ def _get_whitelist_sources() -> List[str]:
                 sources.append(domain)
         return sources
     return []
+
 
 # ===== 모든 주제별 크롤링 소스 =====
 TOPIC_SOURCES: Dict[str, List[str]] = {
@@ -834,14 +840,14 @@ def get_today_topic() -> str:
 def get_topic_sources(topic: str) -> List[str]:
     topic_key = topic.lower().replace(" ", "-").replace("_", "-")
     sources = TOPIC_SOURCES.get(topic_key, []).copy()
-    
+
     # 환경변수 화이트리스트 추가
     whitelist = _get_whitelist_sources()
     sources.extend(whitelist)
-    
+
     if not sources:
         return ["https://www.bbc.com/news"]
-    
+
     return sources
 
 
@@ -876,17 +882,17 @@ def detect_subcategory(topic: str, text: str) -> str:
     subcats = get_subcategories(topic)
     if not subcats:
         return ""
-    
+
     text_lower = text.lower()
     best_match = ""
     best_count = 0
-    
+
     for subcat, keywords in subcats.items():
         count = sum(1 for kw in keywords if kw.lower() in text_lower)
         if count > best_count:
             best_count = count
             best_match = subcat
-    
+
     return best_match
 
 
@@ -894,22 +900,23 @@ def extract_brands_from_text(text: str) -> List[Tuple[str, str, int]]:
     """텍스트에서 브랜드 추출 - [(브랜드영문, 브랜드한글, 빈도)]"""
     text_lower = text.lower()
     brand_counts = Counter()
-    
+
     # 패션 브랜드 검색
     for brand_en, brand_ko in FASHION_BRANDS.items():
         pattern = r'\b' + re.escape(brand_en) + r'\b'
         matches = re.findall(pattern, text_lower, re.IGNORECASE)
         if matches:
             brand_counts[(brand_en, brand_ko)] += len(matches)
-    
+
     # 🔥 커피 브랜드도 검색
     for brand_en, brand_ko in COFFEE_BRANDS.items():
         pattern = r'\b' + re.escape(brand_en) + r'\b'
         matches = re.findall(pattern, text_lower, re.IGNORECASE)
         if matches:
             brand_counts[(brand_en, brand_ko)] += len(matches)
-    
-    sorted_brands = [(brand[0], brand[1], count) for brand, count in brand_counts.most_common(10)]
+
+    sorted_brands = [(brand[0], brand[1], count)
+                     for brand, count in brand_counts.most_common(10)]
     return sorted_brands
 
 
@@ -918,32 +925,34 @@ def extract_detailed_product(topic: str, text: str) -> Tuple[str, str]:
     topic_key = topic.lower().replace(" ", "-")
     if topic_key not in DETAILED_PRODUCTS:
         return "", ""
-    
+
     text_lower = text.lower()
     products = DETAILED_PRODUCTS.get(topic_key, [])
-    
+
     best_match = ("", "")
     best_count = 0
-    
+
     for keywords, product_ko, gender in products:
         count = sum(1 for kw in keywords if kw.lower() in text_lower)
         if count > best_count:
             best_count = count
             best_match = (product_ko, gender)
-    
+
     return best_match
 
 
 def detect_gender_from_text(text: str) -> str:
     """텍스트에서 성별 감지"""
     text_lower = text.lower()
-    
-    men_keywords = ["men's", "mens", "male", "him", "his", "man", "men", "boy", "boyfriend", "husband", "남성", "남자"]
-    women_keywords = ["women's", "womens", "female", "her", "she", "woman", "women", "girl", "girlfriend", "wife", "여성", "여자"]
-    
+
+    men_keywords = ["men's", "mens", "male", "him", "his",
+                    "man", "men", "boy", "boyfriend", "husband", "남성", "남자"]
+    women_keywords = ["women's", "womens", "female", "her", "she",
+                      "woman", "women", "girl", "girlfriend", "wife", "여성", "여자"]
+
     men_count = sum(1 for kw in men_keywords if kw in text_lower)
     women_count = sum(1 for kw in women_keywords if kw in text_lower)
-    
+
     if men_count > women_count:
         return "men"
     elif women_count > men_count:

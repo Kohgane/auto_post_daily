@@ -1,8 +1,10 @@
 import os
+
+from google.auth.transport.requests import Request
+from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
-from google.oauth2.credentials import Credentials
-from google.auth.transport.requests import Request
+
 
 def _require_env(name: str) -> str:
     v = os.getenv(name)
@@ -10,6 +12,7 @@ def _require_env(name: str) -> str:
         print(f"[YOUTUBE] ERROR: Missing environment variable: {name}")
         raise RuntimeError(f"Missing environment variable: {name}")
     return v
+
 
 def _youtube_upload_client():
     print("[YOUTUBE] Initializing YouTube client...")
@@ -30,8 +33,10 @@ def _youtube_upload_client():
         print("[YOUTUBE] Credentials refreshed successfully")
         return build("youtube", "v3", credentials=creds, cache_discovery=False)
     except Exception as e:
-        print(f"[YOUTUBE] ERROR: Failed to initialize client: {type(e).__name__}: {e}")
+        print(
+            f"[YOUTUBE] ERROR: Failed to initialize client: {type(e).__name__}: {e}")
         raise
+
 
 def upload_video(file_path: str, title: str, description: str, privacy: str = "unlisted") -> str:
     if not os.path.isfile(file_path):
@@ -49,12 +54,14 @@ def upload_video(file_path: str, title: str, description: str, privacy: str = "u
             "status": {"privacyStatus": privacy},
         }
         media = MediaFileUpload(file_path, chunksize=-1, resumable=True)
-        request = youtube.videos().insert(part="snippet,status", body=body, media_body=media)
+        request = youtube.videos().insert(
+            part="snippet,status", body=body, media_body=media)
         print("[YOUTUBE] Starting upload...")
         response = request.execute()
         video_id = response.get("id")
         if not video_id:
-            print(f"[YOUTUBE] ERROR: Upload response did not contain video ID. Response: {response}")
+            print(
+                f"[YOUTUBE] ERROR: Upload response did not contain video ID. Response: {response}")
             raise RuntimeError("YouTube upload did not return a video ID")
         print(f"[YOUTUBE] Upload successful, video_id: {video_id}")
         return video_id
@@ -62,17 +69,20 @@ def upload_video(file_path: str, title: str, description: str, privacy: str = "u
         error_type = type(e).__name__
         error_msg = str(e)
         print(f"[YOUTUBE] ERROR: Upload failed: {error_type}: {e}")
-        
+
         # Log additional details for common errors
         if "uploadLimitExceeded" in error_msg:
             print("[YOUTUBE] ERROR DETAIL: Daily upload quota exceeded.")
-            print("[YOUTUBE] SOLUTION: Video will be saved as artifact for manual download.")
+            print(
+                "[YOUTUBE] SOLUTION: Video will be saved as artifact for manual download.")
         elif "quotaExceeded" in error_msg:
             print("[YOUTUBE] ERROR DETAIL: API quota exceeded.")
-            print("[YOUTUBE] SOLUTION: Video will be saved as artifact for manual download.")
+            print(
+                "[YOUTUBE] SOLUTION: Video will be saved as artifact for manual download.")
         elif "forbidden" in error_msg.lower():
             print("[YOUTUBE] ERROR DETAIL: Access forbidden - check credentials.")
         elif "invalid" in error_msg.lower():
-            print("[YOUTUBE] ERROR DETAIL: Invalid request - check video format or metadata.")
-        
+            print(
+                "[YOUTUBE] ERROR DETAIL: Invalid request - check video format or metadata.")
+
         raise

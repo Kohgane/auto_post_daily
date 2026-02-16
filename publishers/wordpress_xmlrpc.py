@@ -1,5 +1,6 @@
 import xmlrpc.client
 
+
 def publish(xmlrpc_url, username, password, title, html):
     """
     워드프레스 XML-RPC API로 포스트 게시

@@ -2,30 +2,30 @@
 """
 RSS/웹 기사에서 주제별 정보 추출
 """
-import re
 import logging
-from typing import Dict, List, Tuple, Optional
+import re
+from typing import Dict, List
 
 logger = logging.getLogger(__name__)
 
 
 class ContentExtractor:
     """기사 본문에서 주제별 정보 추출"""
-    
+
     def __init__(self, topic: str):
         self.topic = topic.lower().replace(" ", "-")
-    
+
     def extract(self, article: Dict) -> Dict:
         """기사에서 정보 추출 후 enriched_data 반환"""
         text = f"{article.get('title', '')} {article.get('text', '')} {article.get('description', '')}"
-        
+
         enriched = {
             "entities": self._extract_entities(text),
             "numbers": self._extract_numbers(text),
             "quotes": self._extract_quotes(text),
             "key_points": self._extract_key_points(text),
         }
-        
+
         # 주제별 특화 추출
         if "beauty" in self.topic or "k-beauty" in self.topic:
             enriched.update(self._extract_beauty_info(text))
@@ -55,31 +55,32 @@ class ContentExtractor:
             enriched.update(self._extract_food_info(text))
         elif "parenting" in self.topic or "baby" in self.topic:
             enriched.update(self._extract_parenting_info(text))
-        
+
         return enriched
-    
+
     def _extract_entities(self, text: str) -> Dict:
         """엔티티 추출 (사람, 회사, 장소 등)"""
-        entities = {"people": [], "companies": [], "places": [], "products": []}
-        
+        entities = {"people": [], "companies": [],
+                    "places": [], "products": []}
+
         # 대문자로 시작하는 연속 단어 (이름/회사명 패턴)
         name_pattern = r'\b([A-Z][a-z]+(?:\s+[A-Z][a-z]+)+)\b'
         matches = re.findall(name_pattern, text)
         for match in matches[:10]:
             if len(match) > 5:
                 entities["people"].append(match)
-        
+
         # 회사 패턴 (Inc., Corp., Ltd., Co. 등)
         company_pattern = r'\b([A-Z][A-Za-z\s]+(?:Inc\.|Corp\.|Ltd\.|Co\.|LLC|Company))\b'
         companies = re.findall(company_pattern, text)
         entities["companies"] = list(set(companies))[:5]
-        
+
         return entities
-    
+
     def _extract_numbers(self, text: str) -> Dict:
         """숫자/통계 추출"""
         numbers = {"prices": [], "percentages": [], "counts": [], "dates": []}
-        
+
         # 가격
         price_patterns = [
             r'\$[\d,]+(?:\.\d{2})?',
@@ -91,11 +92,11 @@ class ContentExtractor:
         for pattern in price_patterns:
             matches = re.findall(pattern, text)
             numbers["prices"].extend(matches[:3])
-        
+
         # 퍼센트
         percent_matches = re.findall(r'(\d+(?:\.\d+)?)\s*%', text)
         numbers["percentages"] = [f"{p}%" for p in percent_matches[:5]]
-        
+
         # 날짜
         date_patterns = [
             r'\b(20\d{2})\b',
@@ -104,47 +105,48 @@ class ContentExtractor:
         for pattern in date_patterns:
             matches = re.findall(pattern, text)
             numbers["dates"].extend(matches[:3])
-        
+
         return numbers
-    
+
     def _extract_quotes(self, text: str) -> List[str]:
         """인용문 추출"""
         quotes = []
-        
+
         # 큰따옴표 인용
         quote_pattern = r'"([^"]{20,200})"'
         matches = re.findall(quote_pattern, text)
         quotes.extend(matches[:3])
-        
+
         # 작은따옴표 인용
         single_quote_pattern = r"'([^']{20,200})'"
         matches = re.findall(single_quote_pattern, text)
         quotes.extend(matches[:2])
-        
+
         return quotes[:5]
-    
+
     def _extract_key_points(self, text: str) -> List[str]:
         """핵심 포인트 추출"""
         points = []
-        
+
         # 리스트 패턴 (1. 2. 3. 또는 - 또는 •)
         list_pattern = r'(?:^|\n)\s*(?:\d+[.\)]\s*|[-•]\s*)([A-Z][^.\n]{10,100}\.?)'
         matches = re.findall(list_pattern, text)
         points.extend(matches[:5])
-        
+
         # "Key", "Important", "Note" 등으로 시작하는 문장
         key_pattern = r'(?:Key|Important|Note|Remember|Tip)[:\s]+([^.]{10,150}\.)'
         matches = re.findall(key_pattern, text, re.I)
         points.extend(matches[:3])
-        
+
         return points[:6]
-    
+
     # ===== 주제별 특화 추출 =====
-    
+
     def _extract_beauty_info(self, text: str) -> Dict:
         """뷰티/스킨케어 정보 추출"""
-        info = {"ingredients": [], "skin_types": [], "benefits": [], "brands": [], "product_types": []}
-        
+        info = {"ingredients": [], "skin_types": [],
+                "benefits": [], "brands": [], "product_types": []}
+
         # 성분
         ingredients = [
             ("hyaluronic acid", "히알루론산", "보습"),
@@ -166,14 +168,16 @@ class ContentExtractor:
         text_lower = text.lower()
         for eng, ko, benefit in ingredients:
             if eng in text_lower:
-                info["ingredients"].append({"en": eng, "ko": ko, "benefit": benefit})
-        
+                info["ingredients"].append(
+                    {"en": eng, "ko": ko, "benefit": benefit})
+
         # 피부 타입
-        skin_types = ["oily", "dry", "combination", "sensitive", "normal", "acne-prone", "mature"]
+        skin_types = ["oily", "dry", "combination",
+                      "sensitive", "normal", "acne-prone", "mature"]
         for st in skin_types:
             if st in text_lower:
                 info["skin_types"].append(st)
-        
+
         # 제품 유형
         product_types = [
             "serum", "toner", "moisturizer", "cleanser", "mask", "essence",
@@ -182,7 +186,7 @@ class ContentExtractor:
         for pt in product_types:
             if pt in text_lower:
                 info["product_types"].append(pt)
-        
+
         # 브랜드
         brands = [
             "COSRX", "Innisfree", "Laneige", "Sulwhasoo", "Dr. Jart", "Missha",
@@ -192,15 +196,16 @@ class ContentExtractor:
         for brand in brands:
             if brand.lower() in text_lower:
                 info["brands"].append(brand)
-        
+
         return info
-    
+
     def _extract_fashion_info(self, text: str) -> Dict:
         """패션 정보 추출"""
-        info = {"brands": [], "items": [], "colors": [], "materials": [], "styles": [], "seasons": []}
-        
+        info = {"brands": [], "items": [], "colors": [],
+                "materials": [], "styles": [], "seasons": []}
+
         text_lower = text.lower()
-        
+
         # 브랜드
         brands = [
             "Gucci", "Louis Vuitton", "Chanel", "Prada", "Dior", "Hermès", "Balenciaga",
@@ -210,7 +215,7 @@ class ContentExtractor:
         for brand in brands:
             if brand.lower() in text_lower:
                 info["brands"].append(brand)
-        
+
         # 아이템
         items = [
             ("dress", "드레스"), ("jacket", "재킷"), ("coat", "코트"), ("pants", "팬츠"),
@@ -222,7 +227,7 @@ class ContentExtractor:
         for en, ko in items:
             if en in text_lower:
                 info["items"].append({"en": en, "ko": ko})
-        
+
         # 색상
         colors = [
             ("black", "블랙"), ("white", "화이트"), ("red", "레드"), ("blue", "블루"),
@@ -232,7 +237,7 @@ class ContentExtractor:
         for en, ko in colors:
             if en in text_lower:
                 info["colors"].append({"en": en, "ko": ko})
-        
+
         # 소재
         materials = [
             ("leather", "가죽"), ("cotton", "코튼"), ("silk", "실크"), ("wool", "울"),
@@ -241,48 +246,53 @@ class ContentExtractor:
         for en, ko in materials:
             if en in text_lower:
                 info["materials"].append({"en": en, "ko": ko})
-        
+
         # 스타일
-        styles = ["casual", "formal", "streetwear", "minimalist", "vintage", "bohemian", "preppy", "athleisure"]
+        styles = ["casual", "formal", "streetwear", "minimalist",
+                  "vintage", "bohemian", "preppy", "athleisure"]
         for style in styles:
             if style in text_lower:
                 info["styles"].append(style)
-        
+
         # 시즌
-        seasons = [("spring", "봄"), ("summer", "여름"), ("fall", "가을"), ("winter", "겨울")]
+        seasons = [("spring", "봄"), ("summer", "여름"),
+                   ("fall", "가을"), ("winter", "겨울")]
         for en, ko in seasons:
             if en in text_lower:
                 info["seasons"].append({"en": en, "ko": ko})
-        
+
         return info
-    
+
     def _extract_tech_info(self, text: str) -> Dict:
         """IT/테크 정보 추출"""
-        info = {"specs": {}, "brands": [], "products": [], "features": [], "prices": []}
-        
+        info = {"specs": {}, "brands": [],
+                "products": [], "features": [], "prices": []}
+
         text_lower = text.lower()
-        
+
         # 스펙 추출
         # RAM
         ram_match = re.search(r'(\d+)\s*GB\s*(?:RAM|memory|메모리)', text, re.I)
         if ram_match:
             info["specs"]["ram"] = f"{ram_match.group(1)}GB"
-        
+
         # 저장용량
-        storage_match = re.search(r'(\d+)\s*(GB|TB)\s*(?:storage|SSD|HDD|저장)', text, re.I)
+        storage_match = re.search(
+            r'(\d+)\s*(GB|TB)\s*(?:storage|SSD|HDD|저장)', text, re.I)
         if storage_match:
             info["specs"]["storage"] = f"{storage_match.group(1)}{storage_match.group(2)}"
-        
+
         # 화면
-        screen_match = re.search(r'(\d+\.?\d*)\s*(?:inch|인치|")\s*(?:display|screen|화면)?', text, re.I)
+        screen_match = re.search(
+            r'(\d+\.?\d*)\s*(?:inch|인치|")\s*(?:display|screen|화면)?', text, re.I)
         if screen_match:
             info["specs"]["screen"] = f"{screen_match.group(1)}인치"
-        
+
         # 배터리
         battery_match = re.search(r'(\d+)\s*mAh', text, re.I)
         if battery_match:
             info["specs"]["battery"] = f"{battery_match.group(1)}mAh"
-        
+
         # 프로세서
         processor_patterns = [
             r'(M[1-4](?:\s*Pro|\s*Max|\s*Ultra)?)',
@@ -296,7 +306,7 @@ class ContentExtractor:
             if match:
                 info["specs"]["processor"] = match.group(1)
                 break
-        
+
         # 브랜드
         brands = [
             "Apple", "Samsung", "Google", "Microsoft", "Sony", "LG", "Huawei",
@@ -305,7 +315,7 @@ class ContentExtractor:
         for brand in brands:
             if brand.lower() in text_lower:
                 info["brands"].append(brand)
-        
+
         # 제품 유형
         products = [
             ("smartphone", "스마트폰"), ("laptop", "노트북"), ("tablet", "태블릿"),
@@ -315,20 +325,21 @@ class ContentExtractor:
         for en, ko in products:
             if en in text_lower:
                 info["products"].append({"en": en, "ko": ko})
-        
+
         # 가격
         price_match = re.search(r'\$[\d,]+(?:\.\d{2})?', text)
         if price_match:
             info["prices"].append(price_match.group())
-        
+
         return info
-    
+
     def _extract_crypto_info(self, text: str) -> Dict:
         """블록체인/암호화폐 정보 추출"""
-        info = {"coins": [], "prices": [], "changes": [], "technologies": [], "exchanges": []}
-        
+        info = {"coins": [], "prices": [], "changes": [],
+                "technologies": [], "exchanges": []}
+
         text_lower = text.lower()
-        
+
         # 코인
         coins = [
             ("bitcoin", "BTC", "비트코인"), ("ethereum", "ETH", "이더리움"),
@@ -338,18 +349,19 @@ class ContentExtractor:
         ]
         for name, symbol, ko in coins:
             if name in text_lower or symbol.lower() in text_lower:
-                info["coins"].append({"name": name, "symbol": symbol, "ko": ko})
-        
+                info["coins"].append(
+                    {"name": name, "symbol": symbol, "ko": ko})
+
         # 가격
         price_patterns = [r'\$[\d,]+(?:\.\d+)?', r'[\d,]+\s*(?:USD|달러)']
         for pattern in price_patterns:
             matches = re.findall(pattern, text)
             info["prices"].extend(matches[:3])
-        
+
         # 변동률
         change_match = re.findall(r'([+-]?\d+(?:\.\d+)?)\s*%', text)
         info["changes"] = [f"{c}%" for c in change_match[:3]]
-        
+
         # 기술
         technologies = [
             "blockchain", "smart contract", "DeFi", "NFT", "Web3", "DAO",
@@ -358,21 +370,22 @@ class ContentExtractor:
         for tech in technologies:
             if tech.lower() in text_lower:
                 info["technologies"].append(tech)
-        
+
         # 거래소
-        exchanges = ["Binance", "Coinbase", "Kraken", "Upbit", "Bithumb", "FTX", "Bybit"]
+        exchanges = ["Binance", "Coinbase", "Kraken",
+                     "Upbit", "Bithumb", "FTX", "Bybit"]
         for exchange in exchanges:
             if exchange.lower() in text_lower:
                 info["exchanges"].append(exchange)
-        
+
         return info
-    
+
     def _extract_finance_info(self, text: str) -> Dict:
         """경제/금융 정보 추출"""
         info = {"indices": [], "companies": [], "metrics": {}, "trends": []}
-        
+
         text_lower = text.lower()
-        
+
         # 지수
         indices = [
             ("S&P 500", "S&P 500"), ("Dow Jones", "다우존스"), ("NASDAQ", "나스닥"),
@@ -381,34 +394,38 @@ class ContentExtractor:
         for en, ko in indices:
             if en.lower() in text_lower:
                 info["indices"].append({"en": en, "ko": ko})
-        
+
         # 지표
         gdp_match = re.search(r'GDP[:\s]+([+-]?\d+(?:\.\d+)?)\s*%', text, re.I)
         if gdp_match:
             info["metrics"]["gdp"] = f"{gdp_match.group(1)}%"
-        
-        inflation_match = re.search(r'inflation[:\s]+([+-]?\d+(?:\.\d+)?)\s*%', text, re.I)
+
+        inflation_match = re.search(
+            r'inflation[:\s]+([+-]?\d+(?:\.\d+)?)\s*%', text, re.I)
         if inflation_match:
             info["metrics"]["inflation"] = f"{inflation_match.group(1)}%"
-        
-        interest_match = re.search(r'interest\s*rate[:\s]+([+-]?\d+(?:\.\d+)?)\s*%', text, re.I)
+
+        interest_match = re.search(
+            r'interest\s*rate[:\s]+([+-]?\d+(?:\.\d+)?)\s*%', text, re.I)
         if interest_match:
             info["metrics"]["interest_rate"] = f"{interest_match.group(1)}%"
-        
+
         # 트렌드 키워드
-        trends = ["bull market", "bear market", "recession", "inflation", "deflation", "rally", "correction"]
+        trends = ["bull market", "bear market", "recession",
+                  "inflation", "deflation", "rally", "correction"]
         for trend in trends:
             if trend in text_lower:
                 info["trends"].append(trend)
-        
+
         return info
-    
+
     def _extract_coffee_info(self, text: str) -> Dict:
         """커피 정보 추출"""
-        info = {"origins": [], "roasts": [], "methods": [], "flavors": [], "beans": []}
-        
+        info = {"origins": [], "roasts": [],
+                "methods": [], "flavors": [], "beans": []}
+
         text_lower = text.lower()
-        
+
         # 원산지
         origins = [
             ("Ethiopia", "에티오피아"), ("Colombia", "콜롬비아"), ("Brazil", "브라질"),
@@ -418,7 +435,7 @@ class ContentExtractor:
         for en, ko in origins:
             if en.lower() in text_lower:
                 info["origins"].append({"en": en, "ko": ko})
-        
+
         # 로스팅
         roasts = [
             ("light roast", "라이트 로스트"), ("medium roast", "미디엄 로스트"),
@@ -427,7 +444,7 @@ class ContentExtractor:
         for en, ko in roasts:
             if en in text_lower:
                 info["roasts"].append({"en": en, "ko": ko})
-        
+
         # 추출법
         methods = [
             ("pour over", "푸어오버"), ("french press", "프렌치프레스"),
@@ -437,7 +454,7 @@ class ContentExtractor:
         for en, ko in methods:
             if en in text_lower:
                 info["methods"].append({"en": en, "ko": ko})
-        
+
         # 풍미
         flavors = [
             ("fruity", "과일향"), ("floral", "꽃향"), ("chocolate", "초콜릿"),
@@ -447,15 +464,16 @@ class ContentExtractor:
         for en, ko in flavors:
             if en in text_lower:
                 info["flavors"].append({"en": en, "ko": ko})
-        
+
         return info
-    
+
     def _extract_fitness_info(self, text: str) -> Dict:
         """피트니스 정보 추출"""
-        info = {"exercises": [], "body_parts": [], "equipment": [], "metrics": {}, "nutrition": []}
-        
+        info = {"exercises": [], "body_parts": [],
+                "equipment": [], "metrics": {}, "nutrition": []}
+
         text_lower = text.lower()
-        
+
         # 운동
         exercises = [
             ("squat", "스쿼트"), ("deadlift", "데드리프트"), ("bench press", "벤치프레스"),
@@ -465,7 +483,7 @@ class ContentExtractor:
         for en, ko in exercises:
             if en in text_lower:
                 info["exercises"].append({"en": en, "ko": ko})
-        
+
         # 부위
         body_parts = [
             ("chest", "가슴"), ("back", "등"), ("shoulders", "어깨"), ("arms", "팔"),
@@ -474,36 +492,39 @@ class ContentExtractor:
         for en, ko in body_parts:
             if en in text_lower:
                 info["body_parts"].append({"en": en, "ko": ko})
-        
+
         # 장비
-        equipment = ["dumbbell", "barbell", "kettlebell", "resistance band", "treadmill", "yoga mat"]
+        equipment = ["dumbbell", "barbell", "kettlebell",
+                     "resistance band", "treadmill", "yoga mat"]
         for eq in equipment:
             if eq in text_lower:
                 info["equipment"].append(eq)
-        
+
         # 수치
         reps_match = re.search(r'(\d+)\s*(?:reps|회)', text, re.I)
         if reps_match:
             info["metrics"]["reps"] = reps_match.group(1)
-        
+
         sets_match = re.search(r'(\d+)\s*(?:sets|세트)', text, re.I)
         if sets_match:
             info["metrics"]["sets"] = sets_match.group(1)
-        
+
         # 영양
-        nutrition = ["protein", "carbs", "calories", "creatine", "BCAA", "pre-workout"]
+        nutrition = ["protein", "carbs", "calories",
+                     "creatine", "BCAA", "pre-workout"]
         for n in nutrition:
             if n.lower() in text_lower:
                 info["nutrition"].append(n)
-        
+
         return info
-    
+
     def _extract_travel_info(self, text: str) -> Dict:
         """여행 정보 추출"""
-        info = {"destinations": [], "activities": [], "accommodations": [], "transport": [], "budget": {}}
-        
+        info = {"destinations": [], "activities": [],
+                "accommodations": [], "transport": [], "budget": {}}
+
         text_lower = text.lower()
-        
+
         # 활동
         activities = [
             ("hiking", "하이킹"), ("swimming", "수영"), ("diving", "다이빙"),
@@ -513,36 +534,38 @@ class ContentExtractor:
         for en, ko in activities:
             if en in text_lower:
                 info["activities"].append({"en": en, "ko": ko})
-        
+
         # 숙소
-        accommodations = ["hotel", "hostel", "airbnb", "resort", "guesthouse", "villa"]
+        accommodations = ["hotel", "hostel",
+                          "airbnb", "resort", "guesthouse", "villa"]
         for acc in accommodations:
             if acc in text_lower:
                 info["accommodations"].append(acc)
-        
+
         # 교통
         transport = ["flight", "train", "bus", "car rental", "taxi", "subway"]
         for tr in transport:
             if tr in text_lower:
                 info["transport"].append(tr)
-        
+
         # 예산
         price_match = re.search(r'\$[\d,]+', text)
         if price_match:
             info["budget"]["mentioned"] = price_match.group()
-        
+
         duration_match = re.search(r'(\d+)\s*(?:day|night|일|박)', text, re.I)
         if duration_match:
             info["budget"]["duration"] = duration_match.group()
-        
+
         return info
-    
+
     def _extract_health_info(self, text: str) -> Dict:
         """건강 정보 추출"""
-        info = {"conditions": [], "treatments": [], "symptoms": [], "prevention": [], "nutrients": []}
-        
+        info = {"conditions": [], "treatments": [],
+                "symptoms": [], "prevention": [], "nutrients": []}
+
         text_lower = text.lower()
-        
+
         # 증상
         symptoms = [
             "headache", "fatigue", "fever", "pain", "inflammation", "insomnia",
@@ -551,7 +574,7 @@ class ContentExtractor:
         for symptom in symptoms:
             if symptom in text_lower:
                 info["symptoms"].append(symptom)
-        
+
         # 영양소
         nutrients = [
             ("vitamin d", "비타민D"), ("vitamin c", "비타민C"), ("omega-3", "오메가3"),
@@ -561,21 +584,23 @@ class ContentExtractor:
         for en, ko in nutrients:
             if en in text_lower:
                 info["nutrients"].append({"en": en, "ko": ko})
-        
+
         # 예방
-        prevention = ["exercise", "sleep", "hydration", "diet", "meditation", "vaccination"]
+        prevention = ["exercise", "sleep", "hydration",
+                      "diet", "meditation", "vaccination"]
         for p in prevention:
             if p in text_lower:
                 info["prevention"].append(p)
-        
+
         return info
-    
+
     def _extract_book_info(self, text: str) -> Dict:
         """도서 정보 추출"""
-        info = {"authors": [], "genres": [], "themes": [], "awards": [], "ratings": {}}
-        
+        info = {"authors": [], "genres": [],
+                "themes": [], "awards": [], "ratings": {}}
+
         text_lower = text.lower()
-        
+
         # 장르
         genres = [
             ("fiction", "소설"), ("non-fiction", "논픽션"), ("mystery", "미스터리"),
@@ -585,26 +610,30 @@ class ContentExtractor:
         for en, ko in genres:
             if en in text_lower:
                 info["genres"].append({"en": en, "ko": ko})
-        
+
         # 수상
-        awards = ["Pulitzer", "Booker", "Nobel", "National Book Award", "Hugo", "Nebula"]
+        awards = ["Pulitzer", "Booker", "Nobel",
+                  "National Book Award", "Hugo", "Nebula"]
         for award in awards:
             if award.lower() in text_lower:
                 info["awards"].append(award)
-        
+
         # 평점
-        rating_match = re.search(r'(\d(?:\.\d)?)\s*/\s*5|(\d(?:\.\d)?)\s*(?:stars?|점)', text, re.I)
+        rating_match = re.search(
+            r'(\d(?:\.\d)?)\s*/\s*5|(\d(?:\.\d)?)\s*(?:stars?|점)', text, re.I)
         if rating_match:
-            info["ratings"]["score"] = rating_match.group(1) or rating_match.group(2)
-        
+            info["ratings"]["score"] = rating_match.group(
+                1) or rating_match.group(2)
+
         return info
-    
+
     def _extract_gaming_info(self, text: str) -> Dict:
         """게임 정보 추출"""
-        info = {"platforms": [], "genres": [], "developers": [], "ratings": {}, "features": []}
-        
+        info = {"platforms": [], "genres": [],
+                "developers": [], "ratings": {}, "features": []}
+
         text_lower = text.lower()
-        
+
         # 플랫폼
         platforms = [
             ("PlayStation", "플레이스테이션"), ("Xbox", "엑스박스"), ("Nintendo", "닌텐도"),
@@ -613,7 +642,7 @@ class ContentExtractor:
         for en, ko in platforms:
             if en.lower() in text_lower:
                 info["platforms"].append({"en": en, "ko": ko})
-        
+
         # 장르
         genres = [
             ("RPG", "RPG"), ("FPS", "FPS"), ("action", "액션"), ("adventure", "어드벤처"),
@@ -622,52 +651,58 @@ class ContentExtractor:
         for en, ko in genres:
             if en.lower() in text_lower:
                 info["genres"].append({"en": en, "ko": ko})
-        
+
         # 기능
-        features = ["multiplayer", "online", "co-op", "single player", "open world", "VR"]
+        features = ["multiplayer", "online", "co-op",
+                    "single player", "open world", "VR"]
         for feature in features:
             if feature.lower() in text_lower:
                 info["features"].append(feature)
-        
+
         # 평점
         metacritic_match = re.search(r'metacritic[:\s]+(\d+)', text, re.I)
         if metacritic_match:
             info["ratings"]["metacritic"] = metacritic_match.group(1)
-        
+
         return info
-    
+
     def _extract_pet_info(self, text: str) -> Dict:
         """반려동물 정보 추출"""
-        info = {"animals": [], "breeds": [], "care": [], "health": [], "products": []}
-        
+        info = {"animals": [], "breeds": [],
+                "care": [], "health": [], "products": []}
+
         text_lower = text.lower()
-        
+
         # 동물
-        animals = [("dog", "강아지"), ("cat", "고양이"), ("bird", "새"), ("fish", "물고기"), ("rabbit", "토끼")]
+        animals = [("dog", "강아지"), ("cat", "고양이"), ("bird", "새"),
+                   ("fish", "물고기"), ("rabbit", "토끼")]
         for en, ko in animals:
             if en in text_lower:
                 info["animals"].append({"en": en, "ko": ko})
-        
+
         # 케어
-        care = ["grooming", "training", "feeding", "walking", "vaccination", "neutering"]
+        care = ["grooming", "training", "feeding",
+                "walking", "vaccination", "neutering"]
         for c in care:
             if c in text_lower:
                 info["care"].append(c)
-        
+
         # 건강
-        health = ["diet", "exercise", "vet", "checkup", "medication", "supplements"]
+        health = ["diet", "exercise", "vet",
+                  "checkup", "medication", "supplements"]
         for h in health:
             if h in text_lower:
                 info["health"].append(h)
-        
+
         return info
-    
+
     def _extract_food_info(self, text: str) -> Dict:
         """음식/레시피 정보 추출"""
-        info = {"ingredients": [], "techniques": [], "cuisines": [], "nutrition": {}, "time": {}}
-        
+        info = {"ingredients": [], "techniques": [],
+                "cuisines": [], "nutrition": {}, "time": {}}
+
         text_lower = text.lower()
-        
+
         # 조리법
         techniques = [
             ("baking", "베이킹"), ("grilling", "그릴"), ("frying", "튀김"),
@@ -676,7 +711,7 @@ class ContentExtractor:
         for en, ko in techniques:
             if en in text_lower:
                 info["techniques"].append({"en": en, "ko": ko})
-        
+
         # 요리 종류
         cuisines = [
             ("Korean", "한식"), ("Japanese", "일식"), ("Chinese", "중식"),
@@ -685,25 +720,26 @@ class ContentExtractor:
         for en, ko in cuisines:
             if en.lower() in text_lower:
                 info["cuisines"].append({"en": en, "ko": ko})
-        
+
         # 시간
         time_match = re.search(r'(\d+)\s*(?:minutes?|mins?|분)', text, re.I)
         if time_match:
             info["time"]["cooking"] = f"{time_match.group(1)}분"
-        
+
         # 칼로리
         cal_match = re.search(r'(\d+)\s*(?:calories?|kcal|칼로리)', text, re.I)
         if cal_match:
             info["nutrition"]["calories"] = cal_match.group(1)
-        
+
         return info
-    
+
     def _extract_parenting_info(self, text: str) -> Dict:
         """육아 정보 추출"""
-        info = {"ages": [], "milestones": [], "products": [], "activities": [], "health": []}
-        
+        info = {"ages": [], "milestones": [],
+                "products": [], "activities": [], "health": []}
+
         text_lower = text.lower()
-        
+
         # 연령
         age_patterns = [
             (r'newborn|신생아', "신생아"),
@@ -716,7 +752,7 @@ class ContentExtractor:
             match = re.search(pattern, text, re.I)
             if match:
                 info["ages"].append({"match": match.group(), "label": label})
-        
+
         # 발달 단계
         milestones = [
             ("crawling", "기어다니기"), ("walking", "걷기"), ("talking", "말하기"),
@@ -725,13 +761,14 @@ class ContentExtractor:
         for en, ko in milestones:
             if en in text_lower:
                 info["milestones"].append({"en": en, "ko": ko})
-        
+
         # 제품
-        products = ["stroller", "car seat", "crib", "diaper", "formula", "bottle", "pacifier"]
+        products = ["stroller", "car seat", "crib",
+                    "diaper", "formula", "bottle", "pacifier"]
         for p in products:
             if p in text_lower:
                 info["products"].append(p)
-        
+
         return info
 
 

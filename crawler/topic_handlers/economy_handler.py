@@ -5,14 +5,15 @@ Economy Handler - 경제 뉴스 크롤링 - Phase 3 강화
 - 기사 + 시장 데이터 결합 콘텐츠
 """
 import logging
-import random
+from typing import Dict, List, Tuple
+
 import requests
-from typing import List, Dict, Tuple
 
 from crawler.topic_handlers.base import (
-    RSS_FEEDS, CRAWL_MULTIPLIER,
-    fetch_rss_articles, update_crawl_stats,
-    expand_article_content, enrich_with_behind_stories, generate_search_keywords
+    RSS_FEEDS,
+    enrich_with_behind_stories,
+    fetch_rss_articles,
+    update_crawl_stats,
 )
 
 logger = logging.getLogger(__name__)
@@ -37,7 +38,8 @@ def crawl_economy(topic: str) -> Tuple[List[Dict], List[Dict]]:
         try:
             articles = fetch_rss_articles(feed_url, max_articles=20)
             all_articles.extend(articles)
-            logger.info(f"[{topic}] Got {len(articles)} from {feed_url[:40]}...")
+            logger.info(
+                f"[{topic}] Got {len(articles)} from {feed_url[:40]}...")
             if len(all_articles) >= 30:
                 break
         except Exception as e:
@@ -53,7 +55,8 @@ def crawl_economy(topic: str) -> Tuple[List[Dict], List[Dict]]:
             original_text = art.get("text", "") or art.get("description", "")
 
             # ✅ Phase 3: 시장 데이터 결합 콘텐츠
-            expanded_text = _generate_economy_content_v3(art, original_text, market_data, i)
+            expanded_text = _generate_economy_content_v3(
+                art, original_text, market_data, i)
             art["text"] = expanded_text
 
             # goods_keywords 다양화
@@ -69,13 +72,15 @@ def crawl_economy(topic: str) -> Tuple[List[Dict], List[Dict]]:
                 ("주식 차트 책", "technical analysis book"),
                 ("ETF 투자 책", "ETF investing book"),
             ]
-            goods_idx = (i + abs(hash(art.get("title", "")))) % len(economy_goods_list)
+            goods_idx = (i + abs(hash(art.get("title", "")))
+                         ) % len(economy_goods_list)
             art["goods_keywords"] = economy_goods_list[goods_idx]
 
             articles.append(art)
 
         articles = enrich_with_behind_stories(articles, topic)
-        update_crawl_stats("economy_rss", 60, len(all_articles), len(articles), articles)
+        update_crawl_stats("economy_rss", 60, len(
+            all_articles), len(articles), articles)
         return articles, []
 
     logger.warning(f"[{topic}] No economy articles found")
@@ -102,13 +107,15 @@ def _fetch_market_data() -> dict:
             crypto = resp.json()
             data["crypto"] = crypto
             btc = crypto.get("bitcoin", {})
-            logger.info(f"BTC: ${btc.get('usd', 0):,.0f} ({btc.get('usd_24h_change', 0):+.2f}%)")
+            logger.info(
+                f"BTC: ${btc.get('usd', 0):,.0f} ({btc.get('usd_24h_change', 0):+.2f}%)")
     except Exception as e:
         logger.debug(f"CoinGecko price failed: {e}")
 
     # 2. CoinGecko Global (시장 총 시총, BTC 도미넌스)
     try:
-        resp = requests.get("https://api.coingecko.com/api/v3/global", timeout=10)
+        resp = requests.get(
+            "https://api.coingecko.com/api/v3/global", timeout=10)
         if resp.status_code == 200:
             global_data = resp.json().get("data", {})
             data["global_crypto"] = {
@@ -140,7 +147,8 @@ def _fetch_market_data() -> dict:
 
     # 4. Fear & Greed Index
     try:
-        resp = requests.get("https://api.alternative.me/fng/?limit=1", timeout=10)
+        resp = requests.get(
+            "https://api.alternative.me/fng/?limit=1", timeout=10)
         if resp.status_code == 200:
             fng = resp.json().get("data", [{}])[0]
             data["fear_greed"] = {
@@ -189,12 +197,14 @@ def _generate_economy_content_v3(article: dict, original_text: str, market_data:
             if btc.get("usd"):
                 change = btc.get("usd_24h_change", 0)
                 direction = "📈" if change > 0 else "📉"
-                crypto_parts.append(f"BTC: ${btc['usd']:,.0f} ({direction}{change:+.1f}%)")
+                crypto_parts.append(
+                    f"BTC: ${btc['usd']:,.0f} ({direction}{change:+.1f}%)")
             eth = crypto.get("ethereum", {})
             if eth.get("usd"):
                 change = eth.get("usd_24h_change", 0)
                 direction = "📈" if change > 0 else "📉"
-                crypto_parts.append(f"ETH: ${eth['usd']:,.0f} ({direction}{change:+.1f}%)")
+                crypto_parts.append(
+                    f"ETH: ${eth['usd']:,.0f} ({direction}{change:+.1f}%)")
             if crypto_parts:
                 sections.append("Crypto: " + " | ".join(crypto_parts))
 
@@ -204,14 +214,16 @@ def _generate_economy_content_v3(article: dict, original_text: str, market_data:
             total_cap = global_crypto.get("total_market_cap_usd", 0)
             btc_dom = global_crypto.get("btc_dominance", 0)
             if total_cap:
-                sections.append(f"Crypto Total Market Cap: ${total_cap / 1e12:.2f}T | BTC Dominance: {btc_dom:.1f}%")
+                sections.append(
+                    f"Crypto Total Market Cap: ${total_cap / 1e12:.2f}T | BTC Dominance: {btc_dom:.1f}%")
 
         # Fear & Greed
         fng = market_data.get("fear_greed", {})
         if fng.get("value"):
             val = fng["value"]
             emoji = "😱" if val < 25 else "😨" if val < 40 else "😐" if val < 60 else "😀" if val < 75 else "🤑"
-            sections.append(f"Crypto Fear & Greed: {emoji} {val}/100 ({fng.get('label', '')})")
+            sections.append(
+                f"Crypto Fear & Greed: {emoji} {val}/100 ({fng.get('label', '')})")
 
     elif market_data and article_index > 0:
         # 2번째 이후 기사에는 간략 시장 데이터만

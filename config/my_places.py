@@ -2,16 +2,15 @@
 """
 내 저장 카페 목록 - 네이버 지도 URL에서 자동 추출 + 캐싱
 """
-import os
-import re
 import json
-import random
 import logging
-import requests
-import hashlib
-from typing import List, Dict, Optional
-from pathlib import Path
+import random
+import re
 from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Dict, List, Optional
+
+import requests
 
 logger = logging.getLogger("my_places")
 
@@ -112,13 +111,14 @@ class NaverPlaceCrawler:
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
             "Accept-Language": "ko-KR,ko;q=0.9",
         })
-    
+
     def extract_place_info(self, short_url: str) -> Optional[Dict]:
         try:
-            resp = self.session.get(short_url, allow_redirects=True, timeout=10)
+            resp = self.session.get(
+                short_url, allow_redirects=True, timeout=10)
             final_url = resp.url
             html = resp.text
-            
+
             place_info = {
                 "short_url": short_url,
                 "full_url": final_url,
@@ -128,55 +128,59 @@ class NaverPlaceCrawler:
                 "image":  None,
                 "tags": [],
             }
-            
-            title_match = re.search(r'<meta property="og:title" content="([^"]+)"', html)
-            if title_match: 
+
+            title_match = re.search(
+                r'<meta property="og:title" content="([^"]+)"', html)
+            if title_match:
                 title = title_match.group(1)
-                if " :  " in title: 
+                if " :  " in title:
                     place_info["name"] = title.split(" : ")[0].strip()
-                elif " - " in title: 
+                elif " - " in title:
                     place_info["name"] = title.split(" - ")[0].strip()
-                else: 
+                else:
                     place_info["name"] = title.strip()
-            
-            desc_match = re.search(r'<meta property="og: description" content="([^"]+)"', html)
-            if desc_match: 
+
+            desc_match = re.search(
+                r'<meta property="og: description" content="([^"]+)"', html)
+            if desc_match:
                 desc = desc_match.group(1)
                 place_info["description"] = desc
                 for pattern in [r'(서울[^\s,]+)', r'(부산[^\s,]+)', r'(제주[^\s,]+)', r'(경기[^\s,]+)']:
                     addr_match = re.search(pattern, desc)
-                    if addr_match: 
+                    if addr_match:
                         place_info["address"] = addr_match.group(1)
                         break
-            
-            img_match = re.search(r'<meta property="og:image" content="([^"]+)"', html)
+
+            img_match = re.search(
+                r'<meta property="og:image" content="([^"]+)"', html)
             if img_match:
                 place_info["image"] = img_match.group(1)
-            
+
             place_info["area"] = self._classify_area(
                 place_info.get("name", ""),
                 place_info.get("address", ""),
                 place_info.get("description", "")
             )
             place_info["tags"] = self._generate_tags(place_info)
-            
+
             return place_info if place_info.get("name") else None
-        except Exception as e: 
+        except Exception as e:
             logger.warning(f"Failed:  {short_url}:  {e}")
             return None
-    
+
     def _classify_area(self, name: str, address:  str, description: str) -> str:
         combined = f"{name} {address} {description}".lower()
         for area, keywords in AREA_KEYWORDS.items():
-            for kw in keywords: 
+            for kw in keywords:
                 if kw.lower() in combined:
                     return area
         return "기타"
-    
+
     def _generate_tags(self, place_info: Dict) -> List[str]:
         tags = []
-        combined = f"{place_info.get('name', '')} {place_info.get('description', '')}".lower()
-        
+        combined = f"{place_info.get('name', '')} {place_info.get('description', '')}".lower(
+        )
+
         if any(kw in combined for kw in ["스페셜티", "specialty"]):
             tags.append("스페셜티")
         if any(kw in combined for kw in ["로스터리", "roastery"]):
@@ -187,14 +191,14 @@ class NaverPlaceCrawler:
             tags.append("디저트")
         if any(kw in combined for kw in ["뷰", "view", "루프탑"]):
             tags.append("뷰맛집")
-        
+
         area = place_info.get("area", "")
-        if area and area != "기타": 
+        if area and area != "기타":
             tags.append(area.split("/")[0])
-        
+
         if not tags:
             tags.append("카페")
-        
+
         return tags[: 4]
 
 
@@ -203,41 +207,42 @@ class CafeManager:
         self.cafes = []
         self.cafes_by_area = {}
         self._load_cache()
-    
+
     def _load_cache(self):
         if CACHE_FILE. exists():
             try:
                 with open(CACHE_FILE, "r", encoding="utf-8") as f:
                     data = json.load(f)
-                cache_time = datetime.fromisoformat(data.get("cached_at", "2000-01-01"))
+                cache_time = datetime.fromisoformat(
+                    data.get("cached_at", "2000-01-01"))
                 if datetime. now() - cache_time < timedelta(days=CACHE_EXPIRY_DAYS):
                     self.cafes = data.get("cafes", [])
                     self._organize_by_area()
                     logger.info(f"Loaded {len(self.cafes)} cafes from cache")
                     return
-            except: 
+            except:
                 pass
         self._crawl_all_places()
-    
+
     def _crawl_all_places(self):
         logger.info(f"Crawling {len(NAVER_MAP_URLS)} URLs...")
         crawler = NaverPlaceCrawler()
         self.cafes = []
-        
+
         for i, url in enumerate(NAVER_MAP_URLS):
             try:
                 place = crawler.extract_place_info(url)
-                if place: 
+                if place:
                     self. cafes.append(place)
                 if (i + 1) % 30 == 0:
                     logger.info(f"Progress: {i + 1}/{len(NAVER_MAP_URLS)}")
-            except: 
+            except:
                 pass
-        
+
         self._organize_by_area()
         self._save_cache()
         logger.info(f"Crawled {len(self.cafes)} cafes")
-    
+
     def _organize_by_area(self):
         self.cafes_by_area = {}
         for cafe in self.cafes:
@@ -245,57 +250,65 @@ class CafeManager:
             if area not in self.cafes_by_area:
                 self.cafes_by_area[area] = []
             self.cafes_by_area[area].append(cafe)
-    
+
     def _save_cache(self):
         try:
-            data = {"cached_at": datetime. now().isoformat(), "cafes": self.cafes}
+            data = {"cached_at": datetime. now().isoformat(),
+                    "cafes": self.cafes}
             with open(CACHE_FILE, "w", encoding="utf-8") as f:
                 json.dump(data, f, ensure_ascii=False, indent=2)
         except:
             pass
-    
+
     def get_all_cafes(self) -> List[Dict]:
         return self.cafes.copy()
-    
+
     def get_cafes_by_area(self, area: str) -> List[Dict]:
         return self.cafes_by_area.get(area, []).copy()
-    
+
     def get_random_cafes(self, count: int = 6) -> List[Dict]:
         if not self.cafes:
             return []
         cafes = self.cafes.copy()
         random.shuffle(cafes)
         return cafes[:min(count, len(cafes))]
-    
+
     def get_areas(self) -> List[str]:
         return list(self.cafes_by_area.keys())
-    
+
     def get_cafe_count(self) -> int:
         return len(self.cafes)
 
 
 _manager:  Optional[CafeManager] = None
 
+
 def _get_manager() -> CafeManager:
     global _manager
-    if _manager is None: 
+    if _manager is None:
         _manager = CafeManager()
     return _manager
 
-def get_all_cafes() -> List[Dict]: 
+
+def get_all_cafes() -> List[Dict]:
     return _get_manager().get_all_cafes()
 
-def get_cafes_by_area(area: str) -> List[Dict]: 
+
+def get_cafes_by_area(area: str) -> List[Dict]:
     return _get_manager().get_cafes_by_area(area)
 
-def get_random_cafes(count: int = 6) -> List[Dict]: 
+
+def get_random_cafes(count: int = 6) -> List[Dict]:
     return _get_manager().get_random_cafes(count)
+
 
 def get_areas() -> List[str]:
     return _get_manager().get_areas()
 
+
 def get_cafe_count() -> int:
     return _get_manager().get_cafe_count()
 
-def get_cafe_urls() -> List[str]: 
+
+def get_cafe_urls() -> List[str]:
     return NAVER_MAP_URLS.copy()
