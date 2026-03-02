@@ -654,6 +654,18 @@ class RunwayClient(BaseVideoClient):
                 elif r.status_code == 402:
                     log("[RUNWAY] No credits!")
                     break
+                elif r.status_code == 400:
+                    try:
+                        err = r.json()
+                        err_msg = str(err).lower()
+                    except Exception:
+                        err_msg = r.text.lower()
+                        err = r.text
+                    if "credit" in err_msg or "insufficient" in err_msg:
+                        log(f"[RUNWAY] No credits (400): {err}")
+                        break
+                    else:
+                        log(f"[RUNWAY] Error 400: {r.text[:100]}")
                 elif r.status_code == 429:
                     log("[RUNWAY] Rate limit, waiting...")
                     time.sleep(60)
@@ -716,7 +728,7 @@ Soft natural lighting, modern interior, lifestyle photography style.
 
 
 class StabilityClient(BaseVideoClient):
-    """Stability AI - Image to Video (1001 크레딧 활용!)"""
+    """Stability AI - Image generation + ffmpeg slideshow (Ken Burns effect)"""
     name = "STABILITY"
 
     def __init__(self):
@@ -727,11 +739,12 @@ class StabilityClient(BaseVideoClient):
             log("[STABILITY] No API key")
             return False
 
-        log("[STABILITY] Starting (Image-to-Video)...")
+        log("[STABILITY] Starting (Image + Slideshow)...")
 
         clips = []
         for act_name, act_desc, act_focus, name, visual, style in self.get_acts(product):
             clip_path = f"/tmp/stability_{len(clips)}.mp4"
+            img_path = f"/tmp/stability_{len(clips)}.png"
             act_prompt = build_act_prompt(
                 act_desc, act_focus, name, visual, style)
 
@@ -760,87 +773,55 @@ class StabilityClient(BaseVideoClient):
                         f"[STABILITY] Image error: {img_r.status_code} - {img_r.text[:100]}")
                     continue
 
-                image_data = img_r.content
-                log(f"[STABILITY] Image: {len(image_data) / 1024:.1f} KB")
+                with open(img_path, "wb") as f:
+                    f.write(img_r.content)
+                log(f"[STABILITY] Image: {len(img_r.content) / 1024:.1f} KB")
 
             except Exception as e:
                 log(f"[STABILITY] Image error: {e}")
                 continue
 
-            # Step 2: Image to Video
-            log(f"[STABILITY] Converting to video...")
-            try:
-                vid_r = requests.post(
-                    "https://api.stability.ai/v2beta/image-to-video",
-                    headers={
-                        "Authorization": f"Bearer {self.key}",
-                    },
-                    files={
-                        "image": ("image.png", image_data, "image/png"),
-                    },
-                    data={
-                        "seed": 0,
-                        "cfg_scale": 2.5,
-                        "motion_bucket_id": 40,
-                    },
-                    timeout=30
-                )
-
-                if vid_r.status_code != 200:
-                    log(f"[STABILITY] Video start error: {vid_r.status_code}")
-                    continue
-
-                generation_id = vid_r.json().get("id")
-                if not generation_id:
-                    log(f"[STABILITY] No generation ID")
-                    continue
-
-                log(f"[STABILITY] Generation ID: {generation_id}")
-
-            except Exception as e:
-                log(f"[STABILITY] Video start error: {e}")
-                continue
-
-            # Step 3: 폴링
-            if self._wait_video(generation_id, clip_path):
+            # Step 2: Image → slideshow with Ken Burns zoom/pan effect
+            if self._image_to_slideshow(img_path, clip_path):
                 clips.append(clip_path)
                 log(f"[STABILITY] {act_name} ✓")
 
         return concat_clips(clips, out, "STABILITY") if clips else False
 
-    def _wait_video(self, generation_id: str, out: str) -> bool:
-        start = time.time()
-        while time.time() - start < 300:
-            try:
-                r = requests.get(
-                    f"https://api.stability.ai/v2beta/image-to-video/result/{generation_id}",
-                    headers={
-                        "Authorization": f"Bearer {self.key}",
-                        "Accept": "video/*"
-                    },
-                    timeout=30
-                )
-
-                if r.status_code == 202:
-                    log(f"[STABILITY] Processing...")
-                    time.sleep(10)
-                    continue
-                elif r.status_code == 200:
-                    with open(out, "wb") as f:
-                        f.write(r.content)
-                    size_mb = len(r.content) / (1024 * 1024)
-                    log(f"[STABILITY] Saved: {size_mb:.2f} MB")
-                    return size_mb > 0.05
-                else:
-                    log(f"[STABILITY] Result error: {r.status_code}")
-                    return False
-            except Exception as e:
-                log(f"[STABILITY] Poll error: {e}")
-
-            time.sleep(10)
-
-        log(f"[STABILITY] Timeout")
-        return False
+    def _image_to_slideshow(self, img_path: str, out: str, duration: int = 5) -> bool:
+        """Convert a still image to a video clip with Ken Burns zoom/pan effect"""
+        import subprocess
+        try:
+            fps = 25
+            total_frames = duration * fps
+            cmd = [
+                "ffmpeg", "-y",
+                "-loop", "1",
+                "-i", img_path,
+                "-vf", (
+                    f"scale=1080:1920:force_original_aspect_ratio=increase,"
+                    f"crop=1080:1920,"
+                    f"zoompan=z='min(zoom+0.002,1.3)'"
+                    f":x='iw/2-(iw/zoom/2)'"
+                    f":y='ih/2-(ih/zoom/2)'"
+                    f":d={total_frames}:s=1080x1920:fps={fps}"
+                ),
+                "-t", str(duration),
+                "-c:v", "libx264",
+                "-pix_fmt", "yuv420p",
+                out,
+            ]
+            result = subprocess.run(
+                cmd, capture_output=True, text=True, timeout=60)
+            if result.returncode == 0:
+                log(f"[STABILITY] Slideshow created: {out}")
+                return True
+            else:
+                log(f"[STABILITY] ffmpeg error: {result.stderr[:200]}")
+                return False
+        except Exception as e:
+            log(f"[STABILITY] Slideshow error: {e}")
+            return False
 
 
 class FalClient(BaseVideoClient):
@@ -1238,9 +1219,8 @@ class VideoGenerator:
     def _get_order(self) -> list:
         """크레딧 많은 서비스 우선"""
 
-        # 🆕 우선순위: Stability(956) > Kling > Pollo > Replicate > Runway(크레딧 부족)
-        priority = ["stability", "kling",
-                    "pollo", "replicate", "fal", "runway"]
+        # Stability image-to-video API is deprecated; now a last-resort slideshow fallback
+        priority = ["kling", "pollo", "replicate", "fal", "runway", "stability"]
         available = [s for s in priority if s in self.services]
 
         log(f"[ORDER] Available: {available}")
