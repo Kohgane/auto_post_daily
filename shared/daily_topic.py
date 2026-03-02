@@ -14,6 +14,8 @@ from typing import Optional
 
 import requests
 
+from shared.percenty_products import find_percenty_product
+
 _log_buffer = []
 
 
@@ -87,7 +89,7 @@ def add_to_history(product_name: str, category: str) -> None:
 # GPT 동적 스토리 생성 (핵심!)
 # ============================================================
 
-def generate_story_with_gpt(product_name: str, category: str, description: str = "") -> Optional[dict]:
+def generate_story_with_gpt(product_name: str, category: str, description: str = "", source: str = "") -> Optional[dict]:
     """GPT-4o-mini로 동적 시네마틱 스토리 생성 - 제품 중심!"""
 
     api_key = os.getenv("OPENAI_API_KEY")
@@ -95,7 +97,27 @@ def generate_story_with_gpt(product_name: str, category: str, description: str =
         log("[GPT] No API key")
         return None
 
-    prompt = f"""You are creating a 15-second YouTube Shorts PRODUCT video for affiliate marketing.
+    if source == "percenty":
+        safe_name = product_name.replace('"', "'").replace('{', '(').replace('}', ')')
+        prompt = f"""You are creating a 15-second YouTube Shorts PRODUCT REVIEW video for an affiliate product.
+
+Category: {category}
+Product: {safe_name}
+Product Description: {description[:300] if description else 'N/A'}
+
+YOUR TASK:
+Create a 3-act product review mini-story that feels authentic and trustworthy:
+- Act 1: Reviewer unboxes or picks up the product for the first time (show excitement)
+- Act 2: Reviewer demonstrates the key features of this SPECIFIC product (use exact product details)
+- Act 3: Reviewer gives verdict - satisfied customer, recommends to viewers
+
+Use cinematic film terminology (CLOSE-UP, TRACKING, MACRO, POV, etc.)
+The PRODUCT must be clearly VISIBLE in every act.
+
+RESPOND ONLY WITH JSON (no markdown, no explanation):
+{{"product_name": "{safe_name}", "act1": "SHOT TYPE: Unboxing/first look scene...", "act2": "SHOT TYPE: Demonstrating feature of {safe_name}...", "act3": "SHOT TYPE: Happy reviewer with {safe_name}, recommending...", "style": "Film/director reference", "search": "exact product search terms for shopping"}}"""
+    else:
+        prompt = f"""You are creating a 15-second YouTube Shorts PRODUCT video for affiliate marketing.
 
 Category: {category}
 Topic/Context: {product_name}
@@ -561,7 +583,37 @@ def load_shared_topic() -> dict:
             log(f"[TOPIC] ⚠️ Blog product_name invalid: '{product_name}'")
 
     # ============================================================
-    # 2순위: API 기반 콘텐츠 (GPT로 스토리 생성)
+    # 2순위: Percenty 제품 카탈로그 (실제 판매 제품 리뷰 영상)
+    # ============================================================
+    percenty_product = find_percenty_product(category)
+    if percenty_product:
+        p_name = percenty_product.get("name", "")
+        p_desc = percenty_product.get("description", "")
+        p_cat = percenty_product.get("category", "")
+        log(f"[PERCENTY] Using product: {p_name} ({p_cat})")
+
+        story = generate_story_with_gpt(
+            product_name=p_name,
+            category=category,
+            description=p_desc,
+            source="percenty",
+        )
+
+        if story:
+            if not story.get("search"):
+                story["search"] = percenty_product.get("purchase_url", p_name)
+            add_to_history(story["product_name"], category)
+
+            return {
+                "blog_topic": category,
+                "product_name": story["product_name"],
+                "shorts_visual": story.get("style", ""),
+                "story_override": story,
+                "search": story.get("search", ""),
+            }
+
+    # ============================================================
+    # 3순위: API 기반 콘텐츠 (GPT로 스토리 생성)
     # ============================================================
     api_data = None
 
@@ -592,7 +644,7 @@ def load_shared_topic() -> dict:
             }
 
     # ============================================================
-    # 3순위: 카테고리 기반 GPT 생성
+    # 4순위: 카테고리 기반 GPT 생성
     # ============================================================
     log(f"[TOPIC] Trying GPT for category: {category}")
 
@@ -631,7 +683,7 @@ def load_shared_topic() -> dict:
         }
 
     # ============================================================
-    # 4순위: 최소 폴백 (GPT 완전 실패 시에만)
+    # 5순위: 최소 폴백 (GPT 완전 실패 시에만)
     # ============================================================
     log(f"[TOPIC] All failed, using minimal fallback")
     fallback = get_minimal_fallback(category)
