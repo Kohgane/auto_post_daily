@@ -601,13 +601,25 @@ def save_shared_topic(topic: str, articles: list, products: list):
     # 첫 번째 기사에서 제품 정보 추출
     article = articles[0]
 
+    goods_kw = article.get("goods_keywords")
+    if isinstance(goods_kw, (list, tuple)) and len(goods_kw) >= 2:
+        product_name = str(goods_kw[1])[:50]
+    elif isinstance(goods_kw, (list, tuple)) and len(goods_kw) == 1:
+        product_name = str(goods_kw[0])[:50]
+    elif isinstance(goods_kw, str):
+        product_name = goods_kw[:50]
+    else:
+        product_name = ""
+
     shared_data = {
         "blog_topic": topic,
-        "product_name": article.get("title", "")[:50],
+        "product_name": product_name,
         "search": article.get("goods_keywords", ("", ""))[1] if article.get("goods_keywords") else "",
         "source_url": article.get("url", ""),
         "source_domain": article.get("domain", ""),
         "crawled_at": datetime.now().isoformat(),
+        "description": article.get("description", "")[:300] if article.get("description") else "",
+        "text_preview": article.get("text_preview", "")[:300] if article.get("text_preview") else "",
         # 영상용 스토리 힌트
         "story_hint": {
             "title": article.get("title", ""),

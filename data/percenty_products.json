@@ -1,0 +1,65 @@
+{
+  "products": [
+    {
+      "name": "Leather Crossbody Bag",
+      "name_kr": "가죽 크로스바디 백",
+      "category": "fashion",
+      "description": "Premium genuine leather crossbody bag with adjustable strap and multiple compartments. Perfect for everyday use.",
+      "image_url": "https://example.com/images/leather-crossbody-bag.jpg",
+      "purchase_url": "https://coupang.com/vp/products/example-leather-bag",
+      "tags": ["bag", "leather", "crossbody", "fashion", "accessories"],
+      "active": true
+    },
+    {
+      "name": "Korean Glass Skin Serum Set",
+      "name_kr": "유리 피부 세럼 세트",
+      "category": "k-beauty",
+      "description": "3-step Korean skincare serum set featuring hyaluronic acid, niacinamide and vitamin C for glass skin effect.",
+      "image_url": "https://example.com/images/glass-skin-serum.jpg",
+      "purchase_url": "https://coupang.com/vp/products/example-serum-set",
+      "tags": ["serum", "skincare", "k-beauty", "glass skin", "korean cosmetics"],
+      "active": true
+    },
+    {
+      "name": "Wireless Noise-Cancelling Headphones",
+      "name_kr": "무선 노이즈캔슬링 헤드폰",
+      "category": "electronics",
+      "description": "Over-ear wireless headphones with active noise cancellation, 30-hour battery life and premium sound quality.",
+      "image_url": "https://example.com/images/wireless-headphones.jpg",
+      "purchase_url": "https://coupang.com/vp/products/example-headphones",
+      "tags": ["headphones", "wireless", "noise-cancelling", "audio", "music", "tech"],
+      "active": true
+    },
+    {
+      "name": "Portable Espresso Maker",
+      "name_kr": "휴대용 에스프레소 메이커",
+      "category": "coffee",
+      "description": "Compact hand-powered espresso maker compatible with ground coffee and pods. Perfect for travel and outdoor use.",
+      "image_url": "https://example.com/images/portable-espresso.jpg",
+      "purchase_url": "https://coupang.com/vp/products/example-espresso-maker",
+      "tags": ["coffee", "espresso", "portable", "kitchen", "travel"],
+      "active": true
+    },
+    {
+      "name": "Smart Fitness Tracker Band",
+      "name_kr": "스마트 피트니스 트래커",
+      "category": "fitness",
+      "description": "Advanced fitness tracker with heart rate monitor, sleep tracking, GPS and 7-day battery. Waterproof IP68.",
+      "image_url": "https://example.com/images/fitness-tracker.jpg",
+      "purchase_url": "https://coupang.com/vp/products/example-fitness-tracker",
+      "tags": ["fitness", "tracker", "health", "smartband", "sports", "wellness"],
+      "active": true
+    },
+    {
+      "name": "Minimalist Travel Backpack 25L",
+      "name_kr": "미니멀 여행 백팩 25L",
+      "category": "travel",
+      "description": "Lightweight 25L travel backpack with laptop compartment, TSA-friendly design and hidden anti-theft pocket.",
+      "image_url": "https://example.com/images/travel-backpack.jpg",
+      "purchase_url": "https://coupang.com/vp/products/example-travel-backpack",
+      "tags": ["backpack", "travel", "luggage", "outdoor", "fashion"],
+      "active": true
+    }
+  ],
+  "last_updated": "2026-03-01"
+}
