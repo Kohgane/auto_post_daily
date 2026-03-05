@@ -82,6 +82,25 @@ TOPIC_COUPANG_KEYWORDS = {
 MAX_ARTICLES = 6
 MAX_TRANSLATION_CHUNK_SIZE = 2500
 
+# Shared onerror handler for <img> tags: hides broken image and shows a gradient fallback div
+_IMG_ONERROR_SMALL = (
+    "this.onerror=null;this.style.display='none';"
+    "var fb=document.createElement('div');"
+    "fb.style.cssText='background:linear-gradient(135deg,#667eea,#764ba2);"
+    "height:200px;border-radius:10px;display:flex;align-items:center;justify-content:center;';"
+    "fb.innerHTML='<span style=\\'font-size:48px;\\'>☕</span>';"
+    "this.parentNode.appendChild(fb);"
+)
+_IMG_ONERROR_LARGE = (
+    "this.onerror=null;this.style.display='none';"
+    "var fb=document.createElement('div');"
+    "fb.style.cssText='background:linear-gradient(135deg,#667eea,#764ba2);"
+    "height:300px;border-radius:12px;display:flex;align-items:center;"
+    "justify-content:center;color:white;font-size:48px;';"
+    "fb.innerHTML='☕';"
+    "this.parentNode.appendChild(fb);"
+)
+
 
 class PostBuilder:
     def __init__(self, topic: str, articles: List[Dict], products: List[Dict], ai_images: List[str] = None):
@@ -107,6 +126,7 @@ class PostBuilder:
         self._article_brands = {}
         self._article_products = {}
         self._article_genders = {}
+        self._used_keywords: set = set()
 
         self._collect_article_images()
         self._analyze_articles()
@@ -1544,20 +1564,137 @@ Return as JSON:
 
         return ""
 
+    def _extract_smart_keywords(self, article: dict, idx: int) -> List[Tuple[str, str]]:
+        """기사 본문에서 스마트 키워드 추출 - 크롤링 내용 기반 (다양성 보장)"""
+        title = article.get("title", "")
+        text = article.get("text", "") or article.get("description", "")
+        combined = f"{title} {text}"
+
+        # 불용어 제거 대상
+        stopwords = {
+            'The', 'This', 'That', 'These', 'Those', 'What', 'How', 'Why',
+            'When', 'Where', 'Who', 'Which', 'With', 'From', 'Into', 'About',
+            'After', 'Before', 'Between', 'During', 'While', 'Also', 'Just',
+            'More', 'Most', 'Some', 'Such', 'New', 'For', 'And', 'But', 'Not',
+            'Best', 'Top', 'Most', 'First', 'Last', 'One', 'Two', 'Three',
+        }
+
+        # 최대 2단어 고유명사 추출: 일반 고유명사 + 전체 대문자 약어(NASA, IBM)
+        # 패턴1: 첫 글자 대문자로 시작하는 단어 (2글자 이상 소문자 포함)
+        # 패턴2: 전체 대문자 약어 (2-6자)
+        proper_nouns_mixed = re.findall(
+            r'\b([A-Z][a-z]{2,}(?:\s+[A-Z][a-z]{2,})?)\b', combined
+        )
+        proper_nouns_acronym = re.findall(r'\b([A-Z]{2,6})\b', combined)
+        proper_nouns = proper_nouns_mixed + proper_nouns_acronym
+
+        # 불용어 포함 구문 제거 (단어 단위로); 최소 길이: 일반 단어 >3자, 약어 >=2자
+        filtered: List[str] = []
+        for noun in proper_nouns:
+            words_in_noun = noun.split()
+            if any(w in stopwords for w in words_in_noun):
+                continue
+            # 약어(전부 대문자)는 2자 이상, 일반 고유명사는 4자 이상
+            if noun.isupper():
+                if len(noun) >= 2:
+                    filtered.append(noun)
+            elif len(noun) > 3:
+                filtered.append(noun)
+        proper_nouns = filtered
+
+        # 중복 제거 + 최대 5개
+        seen: set = set()
+        unique_nouns: List[str] = []
+        for noun in proper_nouns:
+            key = noun.lower()
+            if key not in seen:
+                seen.add(key)
+                unique_nouns.append(noun)
+            if len(unique_nouns) >= 5:
+                break
+
+        topic_lower = self.topic.lower()
+
+        # 주제별 접미어 매핑
+        suffix_map: dict = {
+            "coffee": ("원두", "coffee beans"),
+            "cafe": ("카페 용품", "cafe supplies"),
+            "k-cafe": ("스페셜티 커피", "specialty coffee"),
+            "parenting": ("육아 용품", "parenting supplies"),
+            "k-beauty": ("스킨케어", "skincare"),
+            "beauty": ("화장품", "cosmetics"),
+            "fashion": ("패션 아이템", "fashion item"),
+            "health": ("건강 용품", "health product"),
+            "fitness": ("운동 용품", "fitness gear"),
+            "it-tech": ("테크 가젯", "tech gadget"),
+            "gaming": ("게이밍 기어", "gaming gear"),
+            "book": ("도서", "book"),
+            "movie": ("굿즈", "merchandise"),
+            "music": ("음악 앨범", "album"),
+            "travel": ("여행 용품", "travel gear"),
+            "food": ("요리 도구", "cooking tool"),
+            "interior": ("인테리어 소품", "home decor"),
+        }
+
+        ko_suffix = "관련 상품"
+        en_suffix = "product"
+        for key, (ko, en) in suffix_map.items():
+            if key in topic_lower:
+                ko_suffix = ko
+                en_suffix = en
+                break
+
+        result: List[Tuple[str, str]] = []
+        for noun in unique_nouns:
+            ko_kw = f"{noun} {ko_suffix}"
+            en_kw = f"{noun} {en_suffix}"
+            result.append((ko_kw, en_kw))
+
+        # 고유명사가 없으면 제목의 핵심 단어 사용 (구두점 처리 포함)
+        if not result and title:
+            words = re.findall(r'\b([A-Z][A-Za-z]{3,})\b', title)
+            words = [w for w in words if w not in stopwords]
+            for w in words[:3]:
+                result.append((f"{w} {ko_suffix}", f"{w} {en_suffix}"))
+
+        return result
+
     def _get_smart_product_link(self, article_index: int, use_amazon: bool = False) -> Tuple[str, str, str, str]:
-        """기사별 고유 키워드 기반 제품 링크 (GPT 활용)"""
+        """기사별 고유 키워드 기반 제품 링크 (스마트 추출 + GPT 활용 + 중복 방지)"""
         if article_index < len(self.articles):
             article = self.articles[article_index]
             title = article.get("title", "")
 
-            # GPT로 제품 키워드 추출
-            keywords = self._extract_keywords_with_gpt(title)
+            # 1. 스마트 키워드 추출 (기사 본문 기반) — 이미 사용한 키워드 제외
+            smart_keywords = self._extract_smart_keywords(article, article_index)
+            chosen_ko: str = ""
+            chosen_en: str = ""
+            for ko_kw, en_kw in smart_keywords:
+                key = en_kw.lower()
+                if key not in self._used_keywords:
+                    chosen_ko = ko_kw
+                    chosen_en = en_kw
+                    self._used_keywords.add(key)
+                    break
 
-            if keywords:
-                keyword_ko, keyword_en = keywords[0]
+            if chosen_ko and chosen_en:
+                keyword_ko = chosen_ko
+                keyword_en = chosen_en
             else:
-                # 폴백: 기존 방식
-                return self._get_article_product_link(article_index, use_amazon)
+                # 2. GPT로 제품 키워드 추출
+                gpt_keywords = self._extract_keywords_with_gpt(title)
+                keyword_ko = ""
+                keyword_en = ""
+                for ko_kw, en_kw in gpt_keywords:
+                    key = en_kw.lower()
+                    if key not in self._used_keywords:
+                        keyword_ko = ko_kw
+                        keyword_en = en_kw
+                        self._used_keywords.add(key)
+                        break
+                if not keyword_ko:
+                    # 3. 폴백: 기존 방식
+                    return self._get_article_product_link(article_index, use_amazon)
 
             # 링크 생성
             if use_amazon:
@@ -1566,11 +1703,11 @@ Return as JSON:
                     keyword_en_clean = self.topic.replace("-", " ").title()
                 url = f"https://www.amazon.com/s?k={quote_plus(keyword_en_clean)}"
                 store = "Amazon"
+                return url, store, keyword_ko, keyword_en_clean
             else:
                 url = f"https://www.coupang.com/np/search?q={quote_plus(keyword_ko)}"
                 store = "쿠팡"
-
-            return url, store, keyword_ko, keyword_en
+                return url, store, keyword_ko, keyword_en
 
         # 폴백
         return self._get_article_product_link(article_index, use_amazon)
@@ -1684,6 +1821,7 @@ Year: {year}
                      style="max-width: 100%; height: auto; border-radius: 10px; cursor: pointer; transition: transform 0.3s ease;"
                      onmouseover="this.style.transform='scale(1.03)';"
                      onmouseout="this.style.transform='scale(1)';"
+                     onerror="{_IMG_ONERROR_SMALL}"
                      loading="lazy" />
             </a>
         </div>
@@ -1747,7 +1885,18 @@ Year: {year}
                 logger.info(
                     f"Article {i+1}: '{title[:40]}...', text_len={len(text_en)}")
 
-                # 본문이 없거나 짧으면 확장
+                # 본문이 없거나 짧으면 description/summary 조합으로 보강
+                if not text_en or len(text_en) < 200:
+                    parts = [title]
+                    for field in ("description", "summary"):
+                        val = self._clean_text(art.get(field, "") or "")
+                        if val and val != title and val not in parts:
+                            parts.append(val)
+                    combined = " ".join(parts)
+                    if len(combined) > len(text_en):
+                        text_en = combined
+
+                # 여전히 짧으면 기본 filler 생성
                 if not text_en or len(text_en) < 100:
                     text_en = f"This article covers {title}. Explore the latest trends and insights in {self.topic.replace('-', ' ')}. For more details, visit the original source."
 
@@ -1919,7 +2068,7 @@ Year: {year}
   
   <figure style="margin:24px 0;text-align:center;">
     <a href="{source_url}" target="_blank" rel="noopener noreferrer">
-      <img src="{img_url}" alt="{title[:50]}" style="width:100%;max-height:400px;object-fit:cover;border-radius:12px;box-shadow:0 4px 12px rgba(0,0,0,0.1);" onerror="this.style.display='none'">
+      <img src="{img_url}" alt="{title[:50]}" style="width:100%;max-height:400px;object-fit:cover;border-radius:12px;box-shadow:0 4px 12px rgba(0,0,0,0.1);" onerror="{_IMG_ONERROR_LARGE}">
     </a>
   </figure>
   

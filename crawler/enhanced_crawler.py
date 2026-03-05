@@ -111,6 +111,16 @@ def _crawl_rss_final_fallback(topic: str) -> Tuple[List[Dict], List[Dict]]:
             try:
                 art = expand_article_content(art, topic)
                 art["goods_keywords"] = generate_search_keywords(art, topic)
+                # 본문이 여전히 짧으면 title + description + summary 조합으로 보강
+                if not art.get("text") or len(art.get("text", "")) < 200:
+                    parts = []
+                    for field in ("title", "description", "summary"):
+                        val = art.get(field, "")
+                        if val and val not in parts:
+                            parts.append(val)
+                    combined = " ".join(filter(None, parts))
+                    if combined:
+                        art["text"] = combined
                 articles[i] = art
             except Exception as e:
                 logger.debug(f"Article expand failed: {e}")
@@ -196,6 +206,16 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                     art = expand_article_content(art, topic)
                     art["goods_keywords"] = generate_search_keywords(
                         art, topic)
+                    # 본문이 여전히 짧으면 title + description + summary 조합으로 보강
+                    if not art.get("text") or len(art.get("text", "")) < 200:
+                        parts = []
+                        for field in ("title", "description", "summary"):
+                            val = art.get(field, "")
+                            if val and val not in parts:
+                                parts.append(val)
+                        combined = " ".join(filter(None, parts))
+                        if combined:
+                            art["text"] = combined
                     articles.append(art)
                 except Exception as e:
                     logger.debug(f"Article process failed: {e}")
