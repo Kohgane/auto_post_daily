@@ -734,6 +734,22 @@ class StabilityClient(BaseVideoClient):
     def __init__(self):
         self.key = Config.STABILITY_API_KEY
 
+    def get_acts(self, product: dict) -> list:
+        """Stability needs 3 separate images for visual variety"""
+        topic = product.get("blog_topic", "default") if product else "default"
+        story_override = product.get("story_override") if product else None
+        story = story_override if story_override else get_story_template(topic)
+
+        prod_name = product.get("product_name", "") if product else ""
+        visual = product.get("visual", "") if product else ""
+        style = story.get("style", "cinematic")
+
+        return [
+            ("Act 1", story.get("act1", ""), "setup", prod_name, visual, style),
+            ("Act 2", story.get("act2", ""), "action", prod_name, visual, style),
+            ("Act 3", story.get("act3", ""), "payoff", prod_name, visual, style),
+        ]
+
     def generate(self, prompt: str, out: str, product: dict = None) -> bool:
         if not self.key:
             log("[STABILITY] No API key")
@@ -742,9 +758,9 @@ class StabilityClient(BaseVideoClient):
         log("[STABILITY] Starting (Image + Slideshow)...")
 
         clips = []
-        for act_name, act_desc, act_focus, name, visual, style in self.get_acts(product):
-            clip_path = f"/tmp/stability_{len(clips)}.mp4"
-            img_path = f"/tmp/stability_{len(clips)}.png"
+        for act_index, (act_name, act_desc, act_focus, name, visual, style) in enumerate(self.get_acts(product)):
+            clip_path = f"/tmp/stability_{act_index}.mp4"
+            img_path = f"/tmp/stability_{act_index}.png"
             act_prompt = build_act_prompt(
                 act_desc, act_focus, name, visual, style)
 
@@ -781,38 +797,51 @@ class StabilityClient(BaseVideoClient):
                 log(f"[STABILITY] Image error: {e}")
                 continue
 
-            # Step 2: Image → slideshow with Ken Burns zoom/pan effect
-            if self._image_to_slideshow(img_path, clip_path):
+            # Step 2: Image → slideshow with varied Ken Burns effect per act
+            if self._image_to_slideshow(img_path, clip_path, act_index=act_index):
                 clips.append(clip_path)
                 log(f"[STABILITY] {act_name} ✓")
 
-        return concat_clips(clips, out, "STABILITY") if clips else False
+        if not clips:
+            return False
 
-    def _image_to_slideshow(self, img_path: str, out: str, duration: int = 5) -> bool:
-        """Convert a still image to a video clip with Ken Burns zoom/pan effect"""
-        import subprocess
+        if len(clips) == 1:
+            import shutil
+            shutil.copy(clips[0], out)
+            return Path(out).stat().st_size > 50000
+
+        return self._concat_with_transitions(clips, out)
+
+    def _image_to_slideshow(self, img_path: str, out: str, duration: int = 7, act_index: int = 0) -> bool:
+        """Convert a still image to a video clip with varied Ken Burns effects per act"""
         try:
-            fps = 25
+            fps = 30
             total_frames = duration * fps
+
+            # Different motion per act for visual variety
+            if act_index == 0:
+                # Act 1: Zoom in slowly (wide to tight, establishing → focus)
+                zoom_expr = "zoompan=z='1+0.002*in':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
+            elif act_index == 1:
+                # Act 2: Pan left to right (tracking motion, action feel)
+                zoom_expr = "zoompan=z='1.2':x='if(eq(on,0),0,x+2)':y='ih/4'"
+            else:
+                # Act 3: Zoom out slowly (tight to wide, conclusion/reveal)
+                zoom_expr = "zoompan=z='max(1.5-0.002*in,1)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
+
+            zoom_expr += f":d={total_frames}:s=1080x1920:fps={fps}"
+
             cmd = [
                 "ffmpeg", "-y",
-                "-loop", "1",
-                "-i", img_path,
-                "-vf", (
-                    f"scale=1080:1920:force_original_aspect_ratio=increase,"
-                    f"crop=1080:1920,"
-                    f"zoompan=z='min(zoom+0.002,1.3)'"
-                    f":x='iw/2-(iw/zoom/2)'"
-                    f":y='ih/2-(ih/zoom/2)'"
-                    f":d={total_frames}:s=1080x1920:fps={fps}"
-                ),
+                "-loop", "1", "-i", img_path,
+                "-vf", f"scale=2160:3840:force_original_aspect_ratio=increase,crop=2160:3840,{zoom_expr},scale=1080:1920",
                 "-t", str(duration),
-                "-c:v", "libx264",
+                "-c:v", "libx264", "-preset", "medium", "-crf", "23",
                 "-pix_fmt", "yuv420p",
                 out,
             ]
             result = subprocess.run(
-                cmd, capture_output=True, text=True, timeout=60)
+                cmd, capture_output=True, text=True, timeout=120)
             if result.returncode == 0:
                 log(f"[STABILITY] Slideshow created: {out}")
                 return True
@@ -821,6 +850,74 @@ class StabilityClient(BaseVideoClient):
                 return False
         except Exception as e:
             log(f"[STABILITY] Slideshow error: {e}")
+            return False
+
+    def _concat_with_transitions(self, clips: list, out: str) -> bool:
+        """Concat clips with crossfade transitions using ffmpeg xfade filter"""
+        try:
+            fade_duration = 0.5
+            clip_duration = 7.0
+            offset = clip_duration - fade_duration  # 6.5s
+
+            if len(clips) == 2:
+                cmd = [
+                    "ffmpeg", "-y",
+                    "-i", clips[0], "-i", clips[1],
+                    "-filter_complex",
+                    f"xfade=transition=fade:duration={fade_duration}:offset={offset}",
+                    "-c:v", "libx264", "-preset", "medium", "-crf", "23",
+                    "-pix_fmt", "yuv420p",
+                    out,
+                ]
+                result = subprocess.run(
+                    cmd, capture_output=True, text=True, timeout=180)
+                if result.returncode == 0 and Path(out).exists():
+                    size = Path(out).stat().st_size
+                    log(f"[STABILITY] Concat done: {size / 1024 / 1024:.2f} MB")
+                    return size > 50000
+                log(f"[STABILITY] xfade error: {result.stderr[:200]}")
+                return False
+
+            # 3 clips: merge first two, then merge result with third
+            temp1 = "/tmp/stability_merged_01.mp4"
+            # merged clip duration = clip_duration * 2 - fade_duration (13.5s)
+            # second xfade offset = merged duration - fade_duration (13.0s)
+            offset2 = clip_duration * 2 - fade_duration * 2
+
+            cmd1 = [
+                "ffmpeg", "-y",
+                "-i", clips[0], "-i", clips[1],
+                "-filter_complex",
+                f"xfade=transition=fade:duration={fade_duration}:offset={offset}",
+                "-c:v", "libx264", "-preset", "medium", "-crf", "23",
+                "-pix_fmt", "yuv420p",
+                temp1,
+            ]
+            r1 = subprocess.run(
+                cmd1, capture_output=True, text=True, timeout=180)
+            if r1.returncode != 0 or not Path(temp1).exists():
+                log(f"[STABILITY] xfade step1 error: {r1.stderr[:200]}")
+                return False
+
+            cmd2 = [
+                "ffmpeg", "-y",
+                "-i", temp1, "-i", clips[2],
+                "-filter_complex",
+                f"xfade=transition=fade:duration={fade_duration}:offset={offset2}",
+                "-c:v", "libx264", "-preset", "medium", "-crf", "23",
+                "-pix_fmt", "yuv420p",
+                out,
+            ]
+            r2 = subprocess.run(
+                cmd2, capture_output=True, text=True, timeout=180)
+            if r2.returncode == 0 and Path(out).exists():
+                size = Path(out).stat().st_size
+                log(f"[STABILITY] Concat done: {size / 1024 / 1024:.2f} MB")
+                return size > 50000
+            log(f"[STABILITY] xfade step2 error: {r2.stderr[:200]}")
+            return False
+        except Exception as e:
+            log(f"[STABILITY] Concat error: {e}")
             return False
 
 
