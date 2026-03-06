@@ -225,3 +225,151 @@ def get_naver_content_for_topic(topic: str, max_articles: int = 9) -> List[Dict]
 
     logger.info(f"Naver cafe: no articles found for '{topic}'")
     return []
+
+
+# ============================================================
+# Phase 3 Prep: NaverCafeManager stub
+# TODO: Full implementation pending TMDB and YouTube API integration
+# ============================================================
+
+class NaverCafeManager:
+    """네이버 카페 목록 관리 및 포스팅 관리자 (Phase 3 스텁)
+
+    TODO: TMDB API 연동으로 영화/드라마 관련 카페 자동 감지
+    TODO: YouTube API 연동으로 인기 동영상 관련 카페 포스팅
+    TODO: 네이버 카페 가입/탈퇴 자동화 (네이버 OpenAPI 확장)
+    """
+
+    def __init__(self, client_id: str = "", client_secret: str = ""):
+        """
+        Args:
+            client_id: 네이버 Open API 클라이언트 ID
+                       (환경 변수 NAVER_CLIENT_ID 우선)
+            client_secret: 네이버 Open API 클라이언트 시크릿
+                           (환경 변수 NAVER_CLIENT_SECRET 우선)
+        """
+        self.client_id = client_id or os.getenv("NAVER_CLIENT_ID", "")
+        self.client_secret = client_secret or os.getenv("NAVER_CLIENT_SECRET", "")
+        self._cafe_list: List[Dict] = []
+
+    # ----------------------------------------------------------
+    # TODO: TMDB integration point
+    #   from services.tmdb import get_trending_movies
+    #   movies = get_trending_movies()
+    #   → search naver cafes related to these movies
+    # ----------------------------------------------------------
+
+    # ----------------------------------------------------------
+    # TODO: YouTube API integration point
+    #   from services.youtube_client import get_trending_videos
+    #   videos = get_trending_videos(topic)
+    #   → cross-post summaries to relevant naver cafes
+    # ----------------------------------------------------------
+
+    def list_cafes(self, query: str = "", max_results: int = 20) -> List[Dict]:
+        """카페 목록 조회
+
+        현재는 네이버 카페 검색 API를 통해 관련 카페 글을 검색합니다.
+        Phase 3에서는 가입된 카페 목록 직접 관리 기능으로 확장 예정.
+
+        Args:
+            query: 검색할 카페 키워드
+            max_results: 최대 결과 수
+
+        Returns:
+            List of dicts with cafe info (name, url, description)
+
+        TODO: 네이버 카페 API가 가입 카페 목록을 제공할 때 구현
+        TODO: 카페별 활동 지표(조회수, 댓글수) 포함 예정
+        """
+        if not query:
+            logger.info("NaverCafeManager.list_cafes: no query provided, returning cached list")
+            return self._cafe_list
+
+        results = search_cafe_articles(query, display=max_results, sort="sim")
+        # 카페 이름 기준으로 중복 제거
+        seen_cafes: set = set()
+        cafes = []
+        for r in results:
+            cafe_name = r.get("cafe_name", "")
+            cafe_url = r.get("cafe_url", "")
+            if cafe_name and cafe_name not in seen_cafes:
+                seen_cafes.add(cafe_name)
+                cafes.append({
+                    "name": cafe_name,
+                    "url": cafe_url,
+                    "description": r.get("description", ""),
+                })
+        self._cafe_list = cafes
+        logger.info(f"NaverCafeManager.list_cafes: found {len(cafes)} cafes for '{query}'")
+        return cafes
+
+    def post_to_cafe(
+        self,
+        cafe_id: str,
+        title: str,
+        content: str,
+        category_id: str = "",
+    ) -> Dict:
+        """카페에 글 포스팅
+
+        Args:
+            cafe_id: 네이버 카페 ID 또는 URL
+            title: 포스팅 제목
+            content: 포스팅 내용 (HTML 또는 텍스트)
+            category_id: 카테고리 ID (카페별 상이)
+
+        Returns:
+            Dict with keys: success (bool), message (str), post_url (str)
+
+        TODO: 네이버 카페 글쓰기 API 또는 자동화 구현 필요
+        TODO: 이미지 첨부 기능 추가 예정
+        TODO: 카페별 글쓰기 권한 확인 로직 필요
+        """
+        # TODO: 실제 포스팅 구현
+        # 현재는 스텁 - 네이버 카페 자동 포스팅 API 미제공
+        cafe_id_repr = repr(cafe_id)
+        title_short = repr(title[:40])
+        logger.warning(
+            f"NaverCafeManager.post_to_cafe: stub not yet implemented "
+            f"(cafe_id={cafe_id_repr}, title={title_short})"
+        )
+        return {
+            "success": False,
+            "message": "NaverCafeManager.post_to_cafe is not yet implemented (Phase 3)",
+            "post_url": "",
+        }
+
+    def manage_cafe_list(
+        self,
+        action: str,
+        cafe_info: Optional[Dict] = None,
+    ) -> List[Dict]:
+        """카페 목록 관리 (추가/삭제/조회)
+
+        Args:
+            action: 'add', 'remove', 'list' 중 하나
+            cafe_info: action이 'add'/'remove'일 때 카페 정보
+                       {'name': str, 'url': str, 'topics': List[str]}
+
+        Returns:
+            현재 카페 목록
+
+        TODO: 영구 저장소(DB 또는 config 파일) 연동 예정
+        TODO: 카페별 활성화/비활성화 토글 기능 예정
+        """
+        if action == "add" and cafe_info:
+            name = cafe_info.get("name", "")
+            if name and not any(c["name"] == name for c in self._cafe_list):
+                self._cafe_list.append(cafe_info)
+                logger.info(f"NaverCafeManager: added cafe '{name}'")
+        elif action == "remove" and cafe_info:
+            name = cafe_info.get("name", "")
+            self._cafe_list = [c for c in self._cafe_list if c.get("name") != name]
+            logger.info(f"NaverCafeManager: removed cafe '{name}'")
+        elif action == "list":
+            logger.info(f"NaverCafeManager: {len(self._cafe_list)} cafes in list")
+        else:
+            logger.warning(f"NaverCafeManager.manage_cafe_list: unknown action '{action}'")
+
+        return self._cafe_list

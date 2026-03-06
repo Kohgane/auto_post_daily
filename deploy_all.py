@@ -218,34 +218,42 @@ def _optimize_html_payload(html: str) -> str:
     1. onerror 핸들러의 반복 JavaScript를 짧은 버전으로 교체
     2. 인라인 CSS의 연속 공백 제거
     3. 기사 수가 9개 초과면 6개로 줄이기
-    4. 이미지가 너무 많으면 기사당 최대 2개로 제한
+    4. 이미지가 너무 많으면 기사당 최대 1개로 제한
+    5. 중복 속성 및 불필요한 공백 공격적 제거
     """
+    # 짧은 onerror(30자 미만)는 이미 최소화된 것으로 간주 — 그보다 긴 것만 교체
+    # 30자는 'this.onerror=null;...' 최소 패턴보다 조금 크게 설정하여
+    # 이미 단순화된 핸들러를 중복 처리하지 않도록 보호하는 임계값
+    _MIN_ONERROR_LEN = 30
     # 1. 긴 onerror 핸들러를 최소 버전으로 교체 (이미지 숨김만)
     html = re.sub(
-        r'onerror="[^"]{50,}"',
-        'onerror="this.onerror=null;this.style.opacity=\'0.1\';"',
+        rf'onerror="[^"]{{' + str(_MIN_ONERROR_LEN) + r',}"',
+        'onerror="this.onerror=null;this.style.display=\'none\';"',
         html,
     )
 
-    # 2. 인라인 style 속성에서 연속 공백 제거
+    # 2. 인라인 style 속성에서 연속 공백/개행/탭 제거
     def _compress_style(m):
-        return m.group(0).replace("  ", " ").replace("\n", "").replace("\t", "")
+        s = m.group(0)
+        s = re.sub(r'\s{2,}', ' ', s)
+        s = s.replace("\n", "").replace("\t", "")
+        return s
 
     html = re.sub(r'style="[^"]*"', _compress_style, html)
 
-    # 3. HTML 내 불필요한 빈 줄/탭 제거
+    # 3. HTML 내 불필요한 빈 줄/탭/연속 공백 제거
     html = re.sub(r'\n\s*\n', '\n', html)
     html = re.sub(r'\t', ' ', html)
+    html = re.sub(r'  +', ' ', html)
 
-    # 4. article_images 제한 - 기사당 img 태그 2개 초과분 삭제
-    # <section id="section-N"> 블록을 찾아서 img 태그를 2개로 제한
+    # 4. article_images 제한 - 기사당 img 태그 1개 초과분 삭제 (2→1)
     def _limit_images_in_section(m):
         block = m.group(0)
         imgs = list(re.finditer(r'<img\b[^>]*>', block, re.IGNORECASE))
-        if len(imgs) <= 2:
+        if len(imgs) <= 1:
             return block
-        # 3번째 이후 img 태그를 빈 문자열로 교체 (역순으로 처리)
-        for img_match in reversed(imgs[2:]):
+        # 2번째 이후 img 태그를 빈 문자열로 교체 (역순으로 처리)
+        for img_match in reversed(imgs[1:]):
             start, end = img_match.span()
             block = block[:start] + block[end:]
         return block
@@ -262,6 +270,38 @@ def _optimize_html_payload(html: str) -> str:
         r'<section id="section-\d+"', html, re.IGNORECASE)]
     if len(section_starts) > 9:
         html = html[:section_starts[6]]
+
+    # 6. onmouseover/onmouseout 핸들러 제거 (HTML 크기 절약)
+    html = re.sub(r'\s*onmouseover="[^"]*"', '', html)
+    html = re.sub(r'\s*onmouseout="[^"]*"', '', html)
+
+    return html
+
+
+def _rebuild_minimal_html(title: str, html: str) -> str:
+    """400KB 초과 시 6개 기사 기반 단순 버전으로 재구성"""
+    # section을 최대 6개로 제한
+    section_starts = [m.start() for m in re.finditer(
+        r'<section id="section-\d+"', html, re.IGNORECASE)]
+    if len(section_starts) > 6:
+        html = html[:section_starts[6]]
+        logger.info(
+            f"WordPress: Truncated to 6 articles, new size={len(html.encode('utf-8')):,} bytes")
+
+    # 남은 이미지도 모두 제거 (section 내)
+    def _remove_all_section_images(m):
+        block = m.group(0)
+        block = re.sub(r'<img\b[^>]*>', '', block, flags=re.IGNORECASE)
+        block = re.sub(
+            r'<figure[^>]*>.*?</figure>', '', block, flags=re.DOTALL | re.IGNORECASE)
+        return block
+
+    html = re.sub(
+        r'<section id="section-\d+".*?</section>',
+        _remove_all_section_images,
+        html,
+        flags=re.DOTALL | re.IGNORECASE,
+    )
 
     return html
 
@@ -291,7 +331,7 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
     # HTML 크기 로깅 및 사전 최적화
     html_bytes = len(html.encode("utf-8"))
     logger.info(f"WordPress: HTML size={html_bytes:,} bytes ({html_bytes/1024:.1f} KB)")
-    MAX_HTML_BYTES = 500 * 1024  # 500 KB
+    MAX_HTML_BYTES = 300 * 1024  # 300 KB - 더 일찍 최적화 시작
     if html_bytes > MAX_HTML_BYTES:
         logger.warning(
             f"WordPress: HTML too large ({html_bytes/1024:.1f} KB > {MAX_HTML_BYTES//1024} KB), optimizing...")
@@ -300,6 +340,16 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
         logger.info(
             f"WordPress: HTML after optimization={new_bytes:,} bytes ({new_bytes/1024:.1f} KB), "
             f"saved {(html_bytes - new_bytes)/1024:.1f} KB")
+
+        # 2차 확인: 최적화 후에도 400KB 초과면 기사 수 줄이기
+        HARD_LIMIT_BYTES = 400 * 1024  # 400 KB
+        if new_bytes > HARD_LIMIT_BYTES:
+            logger.warning(
+                f"WordPress: Still too large ({new_bytes/1024:.1f} KB > {HARD_LIMIT_BYTES//1024} KB), rebuilding with 6 articles...")
+            html = _rebuild_minimal_html(title, html)
+            final_bytes = len(html.encode("utf-8"))
+            logger.info(
+                f"WordPress: After rebuild={final_bytes:,} bytes ({final_bytes/1024:.1f} KB)")
 
     # 재시도 설정
     max_retries = 3

@@ -19,8 +19,106 @@ logger = logging.getLogger(__name__)
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
 
 
+def _upload_image_bytes_to_wordpress(image_bytes: bytes, filename: str, content_type: str = "image/jpeg") -> Optional[str]:
+    """이미지 바이트를 WordPress 미디어 라이브러리에 업로드 → 영구 URL 반환"""
+    site_url = os.getenv("WP_SITE_URL", "").strip()
+    username = os.getenv("WP_USERNAME", "").strip()
+    app_password = os.getenv("WP_APP_PASSWORD", "").strip()
+
+    if not all([site_url, username, app_password, image_bytes]):
+        return None
+
+    try:
+        media_url = f"{site_url.rstrip('/')}/wp-json/wp/v2/media"
+        response = requests.post(
+            media_url,
+            auth=(username, app_password),
+            headers={
+                "Content-Disposition": f'attachment; filename="{filename}"',
+                "Content-Type": content_type,
+            },
+            data=image_bytes,
+            timeout=60,
+        )
+        if response.status_code in (200, 201):
+            permanent_url = response.json().get("source_url", "")
+            if permanent_url:
+                logger.info(f"✅ WP media upload OK: {permanent_url[:60]}")
+                return permanent_url
+        else:
+            logger.warning(f"WP media upload failed: {response.status_code}")
+    except Exception as e:
+        logger.warning(f"WP media upload exception: {e}")
+    return None
+
+
+def _upload_image_bytes_to_imgur(image_bytes: bytes) -> Optional[str]:
+    """이미지 바이트를 Imgur에 익명 업로드 → 영구 URL 반환"""
+    # Imgur 익명 업로드용 Client-ID (환경 변수로 재정의 가능)
+    client_id = os.getenv("IMGUR_CLIENT_ID", "546c25a59c58ad7")
+    try:
+        import base64
+        b64 = base64.b64encode(image_bytes).decode("utf-8")
+        resp = requests.post(
+            "https://api.imgur.com/3/image",
+            headers={"Authorization": f"Client-ID {client_id}"},
+            data={"image": b64, "type": "base64"},
+            timeout=30,
+        )
+        if resp.status_code == 200:
+            link = resp.json().get("data", {}).get("link", "")
+            if link:
+                logger.info(f"✅ Imgur upload OK: {link}")
+                return link
+        else:
+            logger.warning(f"Imgur upload failed: {resp.status_code}")
+    except Exception as e:
+        logger.warning(f"Imgur upload exception: {e}")
+    return None
+
+
+def persist_image(temp_url: str) -> str:
+    """임시 DALL-E URL을 영구 URL로 변환
+
+    1. temp_url에서 이미지 다운로드
+    2. WordPress 미디어 라이브러리에 업로드 → 영구 WP URL 반환
+    3. WP 실패 시 Imgur 익명 업로드 → Imgur URL 반환
+    4. 둘 다 실패 시 원본 temp_url 반환 (최후 수단)
+    """
+    if not temp_url or not temp_url.startswith("http"):
+        return temp_url
+
+    try:
+        resp = requests.get(temp_url, timeout=30)
+        if resp.status_code != 200:
+            logger.warning(f"persist_image: download failed ({resp.status_code})")
+            return temp_url
+        image_bytes = resp.content
+        content_type = resp.headers.get("Content-Type", "image/jpeg").split(";")[0].strip()
+        ext = "png" if "png" in content_type else "webp" if "webp" in content_type else "jpg"
+        from datetime import datetime
+        filename = f"dalle_{datetime.now().strftime('%Y%m%d%H%M%S')}.{ext}"
+    except Exception as e:
+        logger.warning(f"persist_image: download exception: {e}")
+        return temp_url
+
+    # 1. WordPress
+    wp_url = _upload_image_bytes_to_wordpress(image_bytes, filename, content_type)
+    if wp_url:
+        return wp_url
+
+    # 2. Imgur fallback
+    imgur_url = _upload_image_bytes_to_imgur(image_bytes)
+    if imgur_url:
+        return imgur_url
+
+    # 3. 원본 URL (만료될 수 있음)
+    logger.warning("persist_image: both WP and Imgur failed, returning temp URL")
+    return temp_url
+
+
 def generate_dalle_image(prompt: str) -> Optional[str]:
-    """DALL-E로 단일 이미지 생성"""
+    """DALL-E로 단일 이미지 생성 후 영구 URL로 변환"""
     if not OPENAI_API_KEY:
         logger.warning("OPENAI_API_KEY not set")
         return None
@@ -44,10 +142,12 @@ def generate_dalle_image(prompt: str) -> Optional[str]:
 
         if resp.status_code == 200:
             data = resp.json()
-            url = data.get("data", [{}])[0].get("url", "")
-            if url:
-                logger.info("DALL-E image generated successfully")
-                return url
+            temp_url = data.get("data", [{}])[0].get("url", "")
+            if temp_url:
+                logger.info("DALL-E image generated, persisting to permanent URL...")
+                permanent_url = persist_image(temp_url)
+                logger.info(f"DALL-E image URL: {permanent_url[:60]}...")
+                return permanent_url
         else:
             logger.warning(
                 f"DALL-E API error: {resp.status_code} - {resp.text[:200]}")

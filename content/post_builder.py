@@ -82,24 +82,69 @@ TOPIC_COUPANG_KEYWORDS = {
 MAX_ARTICLES = 9
 MAX_TRANSLATION_CHUNK_SIZE = 2500
 
-# Shared onerror handler for <img> tags: hides broken image and shows a gradient fallback div
-_IMG_ONERROR_SMALL = (
-    "this.onerror=null;this.style.display='none';"
-    "var fb=document.createElement('div');"
-    "fb.style.cssText='background:linear-gradient(135deg,#667eea,#764ba2);"
-    "height:200px;border-radius:10px;display:flex;align-items:center;justify-content:center;';"
-    "fb.innerHTML='<span style=\\'font-size:48px;\\'>☕</span>';"
-    "this.parentNode.appendChild(fb);"
-)
-_IMG_ONERROR_LARGE = (
-    "this.onerror=null;this.style.display='none';"
-    "var fb=document.createElement('div');"
-    "fb.style.cssText='background:linear-gradient(135deg,#667eea,#764ba2);"
-    "height:300px;border-radius:12px;display:flex;align-items:center;"
-    "justify-content:center;color:white;font-size:48px;';"
-    "fb.innerHTML='☕';"
-    "this.parentNode.appendChild(fb);"
-)
+# Topic-specific emoji mapping for image fallback placeholders
+_TOPIC_EMOJI_MAP = {
+    "fashion": "👗", "k-beauty": "💄", "beauty": "💄", "cosmetic": "💋",
+    "k-cafe": "☕", "coffee": "☕", "cafe": "☕",
+    "book": "📚", "music": "🎵", "movie": "🎬", "film": "🎬",
+    "blockchain": "₿", "crypto": "₿", "economy": "📈", "finance": "💹",
+    "it-tech": "💻", "tech": "🔧", "gaming": "🎮", "game": "🎮",
+    "travel": "✈️", "food": "🍽️", "health": "💪", "fitness": "🏋️",
+    "parenting": "👶", "pets": "🐾", "living": "🏠", "interior": "🛋️",
+    "photo": "📷", "science": "🔬", "education": "🎓",
+    "international-affairs": "🌍", "sports": "⚽",
+}
+
+
+def _get_topic_emoji(topic: str) -> str:
+    """주제에 맞는 이모지 반환"""
+    topic_lower = topic.lower()
+    for key, emoji in _TOPIC_EMOJI_MAP.items():
+        if key in topic_lower:
+            return emoji
+    return "📰"
+
+
+def _safe_emoji(emoji: str) -> str:
+    """이모지 문자만 허용 - onerror 핸들러 XSS 방지용 sanitizer.
+
+    유니코드 이모지/특수문자 외 ASCII 특수문자(따옴표, 꺽쇠 등)를 제거합니다.
+    """
+    # 허용: 이모지(비 ASCII), 알파숫자, 공백. 그 외 ASCII 특수문자 제거.
+    return re.sub(r"[\"'<>&;`\\]", "", emoji)
+
+
+def _make_onerror_small(emoji: str = "☕") -> str:
+    """작은 이미지 onerror 핸들러 생성 (이모지 포함 그라디언트 플레이스홀더)"""
+    safe = _safe_emoji(emoji)
+    return (
+        "this.onerror=null;this.style.display='none';"
+        "var fb=document.createElement('div');"
+        "fb.style.cssText='background:linear-gradient(135deg,#667eea,#764ba2);"
+        "height:200px;border-radius:10px;display:flex;align-items:center;justify-content:center;';"
+        f"fb.innerHTML='<span style=\\'font-size:48px;\\'>{safe}</span>';"
+        "this.parentNode.insertBefore(fb,this.nextSibling);"
+    )
+
+
+def _make_onerror_large(emoji: str = "☕") -> str:
+    """큰 이미지 onerror 핸들러 생성 (이모지 포함 그라디언트 플레이스홀더)"""
+    safe = _safe_emoji(emoji)
+    return (
+        "this.onerror=null;this.style.display='none';"
+        "var fb=document.createElement('div');"
+        "fb.style.cssText='background:linear-gradient(135deg,#667eea,#764ba2);"
+        "height:300px;border-radius:12px;display:flex;align-items:center;"
+        "justify-content:center;color:white;font-size:48px;';"
+        f"fb.innerHTML='{safe}';"
+        "this.parentNode.insertBefore(fb,this.nextSibling);"
+    )
+
+
+# Default fallback constants (coffee emoji, kept for backward compatibility)
+_IMG_ONERROR_SMALL = _make_onerror_small("☕")
+_IMG_ONERROR_LARGE = _make_onerror_large("☕")
+
 
 
 class PostBuilder:
@@ -353,6 +398,27 @@ Write a flowing Korean summary without bullet points or repetitions. Make it inf
 
         if article_index < len(self.articles):
             article = self.articles[article_index]
+
+            # ===== 우선순위 1: 기사 본문에서 스마트 키워드 추출 =====
+            # _extract_smart_keywords()는 고유명사/브랜드/제품명을 실제 본문에서 추출
+            try:
+                smart_kws = self._extract_smart_keywords(article, article_index)
+                if smart_kws:
+                    # 아직 사용되지 않은 키워드 중 첫 번째 선택
+                    for ko_kw, en_kw in smart_kws:
+                        key = en_kw.lower()
+                        if key not in self._used_keywords:
+                            self._used_keywords.add(key)
+                            ko_kw = ko_kw[:40]
+                            en_clean = re.sub(r'[가-힣]', '', en_kw).strip()[:60]
+                            if not en_clean or len(en_clean) < 3:
+                                en_clean = self.topic.replace("-", " ").title()
+                            if use_amazon:
+                                return f"https://www.amazon.com/s?k={quote_plus(en_clean)}", "Amazon", ko_kw, en_clean
+                            else:
+                                return f"https://www.coupang.com/np/search?q={quote_plus(ko_kw)}", "쿠팡", ko_kw, en_clean
+            except Exception as e:
+                logger.debug(f"Smart keyword extraction failed in _get_article_product_link: {e}")
 
             # 기사에서 정보 추출
             title = article.get("title", "")
@@ -1849,15 +1915,17 @@ Year: {year}
         # 링크 URL 결정 (원본 기사 URL이 있으면 사용, 없으면 이미지 자체로)
         link_url = article_url if article_url else image_url
 
+        # 주제별 이모지로 더 의미 있는 fallback 표시
+        topic_emoji = _get_topic_emoji(self.topic)
+        onerror_handler = _make_onerror_small(topic_emoji)
+
         image_html = f'''
         <div class="article-image" style="margin: 20px 0; text-align: center;">
             <a href="{link_url}" target="_blank" rel="noopener noreferrer" style="display: inline-block;">
                 <img src="{image_url}" 
                      alt="{title}" 
-                     style="max-width: 100%; height: auto; border-radius: 10px; cursor: pointer; transition: transform 0.3s ease;"
-                     onmouseover="this.style.transform='scale(1.03)';"
-                     onmouseout="this.style.transform='scale(1)';"
-                     onerror="{_IMG_ONERROR_SMALL}"
+                     style="max-width: 100%; height: auto; border-radius: 10px; cursor: pointer;"
+                     onerror="{onerror_handler}"
                      loading="lazy" />
             </a>
         </div>
@@ -2098,13 +2166,17 @@ Year: {year}
                     logger.warning(f"Insight generation failed: {e}")
                     insight_html = ""
 
+                # 주제별 이모지로 큰 이미지 fallback 생성
+                topic_emoji = _get_topic_emoji(self.topic)
+                onerror_large = _make_onerror_large(topic_emoji)
+
                 section_html = f'''
 <section id="section-{i+1}" style="margin-bottom:50px;padding-bottom:40px;border-bottom:2px solid #eee;">
   <h2 style="font-size:22px;color:#222;border-left:5px solid #1976D2;padding-left:16px;margin-bottom:20px;">{title}</h2>
   
   <figure style="margin:24px 0;text-align:center;">
     <a href="{source_url}" target="_blank" rel="noopener noreferrer">
-      <img src="{img_url}" alt="{title[:50]}" style="width:100%;max-height:400px;object-fit:cover;border-radius:12px;box-shadow:0 4px 12px rgba(0,0,0,0.1);" onerror="{_IMG_ONERROR_LARGE}">
+      <img src="{img_url}" alt="{title[:50]}" style="width:100%;max-height:400px;object-fit:cover;border-radius:12px;box-shadow:0 4px 12px rgba(0,0,0,0.1);" onerror="{onerror_large}">
     </a>
   </figure>
   
@@ -2144,7 +2216,7 @@ Year: {year}
         return result if result else self._build_no_content_message()
 
     def _expand_content(self, title: str, original: str, domain: str) -> str:
-        """본문 5배 확장 - GPT 활용"""
+        """본문 확장 - GPT로 1500-2000자 전문가 분석/해설 생성"""
         # 먼저 GPT로 풍부한 내용 생성 시도
         try:
             import openai
@@ -2153,27 +2225,29 @@ Year: {year}
                 client = openai.OpenAI(api_key=api_key)
                 topic_name = self.topic.replace("-", " ").title()
 
-                prompt = f"""Write a comprehensive, detailed article section in English based on this title and snippet.
+                prompt = f"""Write a comprehensive expert analysis article in English based on this title and snippet.
 
 Title: {title}
-Original content: {original[:500]}
+Original content: {original[:500] if original else "(no content)"}
 Topic: {topic_name}
 
 Requirements:
-- Write 800-1200 words of informative, well-structured content
-- Include specific details, examples, and expert perspectives
+- Write 1500-2000 characters of expert commentary, context, and analysis
+- Analyze the topic and explain why it matters to readers
+- Include relevant statistics, facts, or data points where appropriate
+- Provide historical context or industry background
+- Add expert perspectives and actionable insights
 - Use natural paragraph transitions
-- DO NOT use bullet points or headers
-- Write as flowing prose paragraphs
-- Be factual and informative, not generic filler
-- Include relevant statistics or data points where appropriate
+- DO NOT use bullet points or markdown headers
+- Write as flowing, engaging prose paragraphs
+- Be specific and informative, avoid generic filler phrases
 
-Write the article:"""
+Write the expert analysis:"""
 
                 response = client.chat.completions.create(
                     model="gpt-4o-mini",
                     messages=[
-                        {"role": "system", "content": "You are an expert journalist writing detailed articles."},
+                        {"role": "system", "content": "You are an expert analyst and journalist writing in-depth, SEO-friendly articles. Provide specific facts, statistics, and insights."},
                         {"role": "user", "content": prompt}
                     ],
                     temperature=0.7,
@@ -2182,11 +2256,12 @@ Write the article:"""
 
                 expanded = response.choices[0].message.content.strip()
                 if len(expanded) > 500:
+                    logger.info(f"GPT expand succeeded: {len(expanded)} chars for '{title[:40]}'")
                     return expanded
         except Exception as e:
             logger.debug(f"GPT expand failed: {e}")
 
-        # 폴백: 기존 로직
+        # 폴백: 더 풍부한 내용으로 기존 로직 개선
         topic_name = self.topic.replace("-", " ").title()
         if original and len(original) > 50:
             sentences = self._split_sentences(original)
@@ -2195,15 +2270,27 @@ Write the article:"""
                 expanded_parts.append(sent)
                 if i > 0 and i % 2 == 0 and i < len(sentences) - 1:
                     connectors = [
-                        f"This development is significant for the {topic_name} industry.",
-                        "Industry observers note the importance of these changes.",
-                        "The implications extend across the broader market.",
+                        f"This development reflects the evolving landscape of the {topic_name} industry.",
+                        f"Analysts and enthusiasts in the {topic_name} space are closely monitoring these trends.",
+                        "The broader implications of this news extend well beyond the immediate context.",
+                        f"For those following the {topic_name} sector, this represents a significant milestone.",
+                        "Market observers note that such developments often signal deeper structural shifts.",
                     ]
                     expanded_parts.append(connectors[i % len(connectors)])
             expanded = " ".join(expanded_parts)
-            expanded += f" For complete analysis, visit the original article at {domain}."
+            expanded += (
+                f" This topic continues to attract significant attention from {topic_name} professionals and enthusiasts alike."
+                f" For comprehensive coverage and the latest updates, visit the original source at {domain}."
+            )
             return expanded
-        return f"This article from {domain} covers: {title}. The {topic_name} sector continues to evolve with new developments. For comprehensive coverage, visit the original source at {domain}."
+        return (
+            f"This article from {domain} provides an in-depth look at: {title}. "
+            f"The {topic_name} sector continues to evolve rapidly, driven by innovation, consumer demand, and global trends. "
+            f"Understanding these developments is crucial for anyone engaged with or interested in {topic_name}. "
+            f"Staying informed about the latest news and analysis helps readers make better decisions "
+            f"and appreciate the full context of ongoing changes. "
+            f"For comprehensive details and expert perspectives, visit the original source at {domain}."
+        )
 
     def _build_no_content_message(self) -> str:
         topic_name = self.topic.replace("-", " ").title()
@@ -2315,7 +2402,7 @@ Write the article:"""
 </section>'''
 
     def _extract_product_keywords(self) -> List[Tuple[str, str]]:
-        """기사들에서 제품 키워드 추출 - GPT 활용"""
+        """기사들에서 제품 키워드 추출 - 스마트 키워드 우선, GPT 활용"""
         keywords = []
 
         for idx, article in enumerate(self.articles[:MAX_ARTICLES]):
@@ -2333,14 +2420,20 @@ Write the article:"""
                     keywords.append(art_keywords)
                 continue
 
-            # 2. GPT로 제품 키워드 추출
+            # 2. 스마트 키워드 추출 (기사 본문 기반 고유명사/브랜드 추출) - PRIMARY
+            smart_kws = self._extract_smart_keywords(article, idx)
+            if smart_kws:
+                keywords.extend(smart_kws[:2])
+                continue
+
+            # 3. GPT로 제품 키워드 추출
             title = article.get("title", "")
             gpt_keywords = self._extract_keywords_with_gpt(title)
             if gpt_keywords:
                 keywords.extend(gpt_keywords[:2])
                 continue
 
-            # 3. 폴백: 제목에서 고유명사 추출
+            # 4. 폴백: 제목에서 고유명사 추출
             extracted = self._extract_proper_nouns_from_title(title)
 
             for name in extracted[:2]:
