@@ -820,8 +820,8 @@ class StabilityClient(BaseVideoClient):
 
             # Different motion per act for visual variety
             if act_index == 0:
-                # Act 1: Zoom in (1.0 → 1.5) — "discover" feeling
-                zoom_expr = "zoompan=z='min(zoom+0.004,1.5)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
+                # Act 1: Zoom in (1.0 → 1.5) + slight top→bottom tilt — "intro" close-up feeling
+                zoom_expr = "zoompan=z='min(zoom+0.004,1.5)':x='iw/2-(iw/zoom/2)':y='on/d*(ih-ih/zoom)*0.4'"
             elif act_index == 1:
                 # Act 2: Pan left to right — "action" feeling
                 zoom_expr = "zoompan=z='1.3':x='if(eq(on,0),0,min(x+2,iw-iw/zoom))':y='ih/2-(ih/zoom/2)'"
