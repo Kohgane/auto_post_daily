@@ -989,7 +989,7 @@ def _crawl_rss_generic(topic: str, feed_key: str) -> Tuple[List[Dict], List[Dict
             filtered = all_articles[:6]
             logger.warning(f"[{topic}] No relevant articles, using first 6")
 
-        articles = filtered[:6]
+        articles = filtered[:9]
 
         for i, art in enumerate(articles):
             original_text = art.get("text", "") or art.get("description", "")

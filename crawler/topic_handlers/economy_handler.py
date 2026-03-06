@@ -50,7 +50,7 @@ def crawl_economy(topic: str) -> Tuple[List[Dict], List[Dict]]:
 
     if all_articles:
         articles = []
-        for i, art in enumerate(all_articles[:3]):
+        for i, art in enumerate(all_articles[:9]):
             # 원본 텍스트 보존
             original_text = art.get("text", "") or art.get("description", "")
 

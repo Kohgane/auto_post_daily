@@ -95,18 +95,18 @@ def _crawl_rss_final_fallback(topic: str) -> Tuple[List[Dict], List[Dict]]:
         ]
 
     all_articles = []
-    for feed_url in feeds[:5]:
+    for feed_url in feeds[:8]:
         try:
-            articles = fetch_rss_articles(feed_url, max_articles=15)
+            articles = fetch_rss_articles(feed_url, max_articles=40)
             all_articles.extend(articles)
-            if len(all_articles) >= 15:
+            if len(all_articles) >= 50:
                 break
         except Exception as e:
             logger.debug(f"Feed failed: {feed_url[:50]} - {e}")
             continue
 
     if all_articles:
-        articles = all_articles[:3]
+        articles = all_articles[:9]
         for i, art in enumerate(articles):
             try:
                 art = expand_article_content(art, topic)
@@ -199,9 +199,9 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
             google_news_url = f"https://news.google.com/rss/search?q={quote_plus(topic_query)}&hl=en-US&gl=US&ceid=US:en"
 
             feed_articles = fetch_rss_articles(
-                google_news_url, max_articles=20)
+                google_news_url, max_articles=50)
 
-            for art in feed_articles[:5]:
+            for art in feed_articles[:9]:
                 try:
                     art = expand_article_content(art, topic)
                     art["goods_keywords"] = generate_search_keywords(

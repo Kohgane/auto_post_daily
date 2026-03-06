@@ -233,11 +233,11 @@ def expand_article_content(article: dict, topic: str) -> dict:
     if article.get("_expanded"):
         return article
 
-    # 원문 크롤링 (최대 20000자)
+    # 원문 크롤링 (최대 50000자)
     crawled_images = []
-    if len(text) < 5000 and url:
+    if len(text) < 15000 and url:
         full_content, images = fetch_full_article_content_with_images(
-            url, max_chars=20000)
+            url, max_chars=50000)
         if len(full_content) > len(text):
             text = full_content
             logger.info(f"Fetched full content: {len(text)} chars")
@@ -1012,6 +1012,8 @@ RSS_FEEDS = {
         "https://www.gq.com/feed/rss",
         "https://fashionista.com/.rss/full/",
         "https://www.whowhatwear.com/rss",
+        "https://www.refinery29.com/en-us/fashion/rss.xml",
+        "https://wwd.com/feed/",
         "https://www.instyle.com/feeds/all/ins.rss",
     ],
     "photo": [
