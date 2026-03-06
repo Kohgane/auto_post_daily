@@ -447,16 +447,16 @@ def _crawl_book_rss(topic: str) -> Tuple[List[Dict], List[Dict]]:
     for feed_url in feeds:
         try:
             feed_articles = fetch_rss_articles(feed_url, max_articles=10)
-            articles.extend(feed_articles[:3])
+            articles.extend(feed_articles[:9])
 
-            if len(articles) >= 5:
+            if len(articles) >= 9:
                 break
         except:
             continue
 
     if articles:
-        articles = enrich_with_behind_stories(articles[:3], topic)
+        articles = enrich_with_behind_stories(articles[:9], topic)
         update_crawl_stats("book_rss", 30, len(
             articles), len(articles), articles)
 
-    return articles[:3], []
+    return articles[:9], []

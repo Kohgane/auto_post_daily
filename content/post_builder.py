@@ -79,7 +79,7 @@ TOPIC_COUPANG_KEYWORDS = {
     "business": "비즈니스 도서",
 }
 
-MAX_ARTICLES = 6
+MAX_ARTICLES = 9
 MAX_TRANSLATION_CHUNK_SIZE = 2500
 
 # Shared onerror handler for <img> tags: hides broken image and shows a gradient fallback div
@@ -1900,7 +1900,7 @@ Year: {year}
                 if not text_en or len(text_en) < 100:
                     text_en = f"This article covers {title}. Explore the latest trends and insights in {self.topic.replace('-', ' ')}. For more details, visit the original source."
 
-                if len(text_en) < 500:
+                if len(text_en) < 2000:
                     text_en = self._expand_content(title, text_en, domain)
 
                 # ===== 영문 본문 처리 =====
@@ -2108,6 +2108,49 @@ Year: {year}
         return result if result else self._build_no_content_message()
 
     def _expand_content(self, title: str, original: str, domain: str) -> str:
+        """본문 5배 확장 - GPT 활용"""
+        # 먼저 GPT로 풍부한 내용 생성 시도
+        try:
+            import openai
+            api_key = os.getenv("OPENAI_API_KEY")
+            if api_key:
+                client = openai.OpenAI(api_key=api_key)
+                topic_name = self.topic.replace("-", " ").title()
+
+                prompt = f"""Write a comprehensive, detailed article section in English based on this title and snippet.
+
+Title: {title}
+Original content: {original[:500]}
+Topic: {topic_name}
+
+Requirements:
+- Write 800-1200 words of informative, well-structured content
+- Include specific details, examples, and expert perspectives
+- Use natural paragraph transitions
+- DO NOT use bullet points or headers
+- Write as flowing prose paragraphs
+- Be factual and informative, not generic filler
+- Include relevant statistics or data points where appropriate
+
+Write the article:"""
+
+                response = client.chat.completions.create(
+                    model="gpt-4o-mini",
+                    messages=[
+                        {"role": "system", "content": "You are an expert journalist writing detailed articles."},
+                        {"role": "user", "content": prompt}
+                    ],
+                    temperature=0.7,
+                    max_tokens=3000
+                )
+
+                expanded = response.choices[0].message.content.strip()
+                if len(expanded) > 500:
+                    return expanded
+        except Exception as e:
+            logger.debug(f"GPT expand failed: {e}")
+
+        # 폴백: 기존 로직
         topic_name = self.topic.replace("-", " ").title()
         if original and len(original) > 50:
             sentences = self._split_sentences(original)
