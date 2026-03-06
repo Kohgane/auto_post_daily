@@ -820,14 +820,14 @@ class StabilityClient(BaseVideoClient):
 
             # Different motion per act for visual variety
             if act_index == 0:
-                # Act 1: Zoom in slowly (wide to tight, establishing → focus)
-                zoom_expr = "zoompan=z='1+0.002*in':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
+                # Act 1: Zoom in (1.0 → 1.5) — "discover" feeling
+                zoom_expr = "zoompan=z='min(zoom+0.004,1.5)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
             elif act_index == 1:
-                # Act 2: Pan left to right (tracking motion, action feel)
-                zoom_expr = "zoompan=z='1.2':x='if(eq(on,0),0,x+2)':y='ih/4'"
+                # Act 2: Pan left to right — "action" feeling
+                zoom_expr = "zoompan=z='1.3':x='if(eq(on,0),0,min(x+2,iw-iw/zoom))':y='ih/2-(ih/zoom/2)'"
             else:
-                # Act 3: Zoom out slowly (tight to wide, conclusion/reveal)
-                zoom_expr = "zoompan=z='max(1.5-0.002*in,1)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
+                # Act 3: Zoom out (1.5 → 1.0) — "reveal" feeling
+                zoom_expr = "zoompan=z='if(eq(on,0),1.5,max(zoom-0.004,1.0))':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
 
             zoom_expr += f":d={total_frames}:s=1080x1920:fps={fps}"
 
