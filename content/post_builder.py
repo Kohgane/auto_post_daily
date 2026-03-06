@@ -1060,17 +1060,52 @@ Write a flowing Korean summary without bullet points or repetitions. Make it inf
             logger.debug(f"Image scraping failed for {url}: {e}")
             return []
 
+    def _validate_image_url_head(self, url: str, timeout: int = 4) -> bool:
+        """HEAD 요청으로 이미지 URL 접근 가능 여부 확인"""
+        if not url or not url.startswith("http"):
+            return False
+        # data URI나 placeholder는 검증 불필요
+        if url.startswith("data:") or "placeholder" in url.lower():
+            return True
+        try:
+            resp = requests.head(
+                url, timeout=timeout, allow_redirects=True,
+                headers={
+                    "User-Agent": (
+                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                        "AppleWebKit/537.36 (KHTML, like Gecko) "
+                        "Chrome/91.0.4472.124 Safari/537.36"
+                    )
+                },
+            )
+            ct = resp.headers.get("Content-Type", "")
+            return resp.status_code == 200 and ("image" in ct or ct == "")
+        except Exception:
+            return False
+
     def _collect_article_images(self):
-        """기사 이미지 수집 - 크롤 이미지 우선, 부족하면 URL에서 직접 수집"""
+        """기사 이미지 수집 - 크롤 이미지 우선, 부족하면 URL에서 직접 수집.
+        HEAD 요청으로 이미지 접근 가능 여부를 확인한 뒤 사용."""
         for i, art in enumerate(self.articles):
             images = []
+            candidates = []
+
             if art.get("og_image") and str(art["og_image"]).startswith("http"):
-                images.append(art["og_image"])
-                if not self.featured_image:
-                    self.featured_image = art["og_image"]
+                candidates.append(art["og_image"])
             for img in art.get("images", []):
-                if img and str(img).startswith("http") and img not in images:
-                    images.append(img)
+                if img and str(img).startswith("http") and img not in candidates:
+                    candidates.append(img)
+
+            # HEAD 요청으로 유효한 이미지만 수집
+            for img_url in candidates:
+                if self._validate_image_url_head(img_url):
+                    images.append(img_url)
+                    if not self.featured_image:
+                        self.featured_image = img_url
+                else:
+                    logger.debug(f"Article {i}: skipping inaccessible image {img_url[:60]}")
+                if len(images) >= 5:
+                    break
 
             # 이미지가 2개 미만이면 원문 페이지에서 직접 수집
             if len(images) < 2:
@@ -1079,7 +1114,8 @@ Write a flowing Korean summary without bullet points or repetitions. Make it inf
                     scraped_images = self._scrape_images_from_url(article_url)
                     for scraped_img in scraped_images:
                         if scraped_img not in images:
-                            images.append(scraped_img)
+                            if self._validate_image_url_head(scraped_img):
+                                images.append(scraped_img)
                         if len(images) >= 5:  # 최대 5개까지
                             break
 
@@ -1088,15 +1124,23 @@ Write a flowing Korean summary without bullet points or repetitions. Make it inf
             logger.info(f"Article {i}: collected {len(images)} images")
 
     def _get_all_article_images(self, idx: int) -> List[str]:
-        """크롤 이미지 최우선, AI 이미지는 크롤 0개일 때만 1개 보충"""
+        """AI 이미지 우선, 크롤 이미지 보조 - AI 이미지가 없을 때만 크롤 이미지 사용"""
         images = []
 
-        # 1. 크롤 이미지 우선
+        # 1. AI 이미지 우선 (신뢰할 수 있는 소스)
+        if self.ai_images:
+            ai_img = self.ai_images[idx % len(self.ai_images)]
+            if ai_img and str(ai_img).startswith("http"):
+                images.append(ai_img)
+
+        # 2. 크롤 이미지 보조
         if idx in self._article_images:
             crawled_images = self._article_images[idx]["images"]
-            images.extend(crawled_images)
+            for img in crawled_images:
+                if img not in images:
+                    images.append(img)
 
-        # 2. 크롤 이미지가 0개일 때만 AI 이미지 1개 보충
+        # 3. AI 이미지도 크롤 이미지도 없으면 다른 AI 이미지로 보충
         if len(images) == 0 and self.ai_images:
             images.append(self.ai_images[idx % len(self.ai_images)])
 
@@ -1660,16 +1704,23 @@ Return as JSON:
         return result
 
     def _get_smart_product_link(self, article_index: int, use_amazon: bool = False) -> Tuple[str, str, str, str]:
-        """기사별 고유 키워드 기반 제품 링크 (스마트 추출 + GPT 활용 + 중복 방지)"""
+        """기사별 고유 키워드 기반 제품 링크 (GPT + 스마트 추출 병행, 중복 방지)"""
         if article_index < len(self.articles):
             article = self.articles[article_index]
             title = article.get("title", "")
 
-            # 1. 스마트 키워드 추출 (기사 본문 기반) — 이미 사용한 키워드 제외
+            # 1. GPT 키워드 추출 (모든 기사에 대해 항상 실행)
+            gpt_keywords = self._extract_keywords_with_gpt(title)
+
+            # 2. 스마트 키워드 추출 (기사 본문 기반)
             smart_keywords = self._extract_smart_keywords(article, article_index)
+
+            # 3. GPT + 스마트 키워드 병합 (GPT 우선)
+            all_keywords = gpt_keywords + smart_keywords
+
             chosen_ko: str = ""
             chosen_en: str = ""
-            for ko_kw, en_kw in smart_keywords:
+            for ko_kw, en_kw in all_keywords:
                 key = en_kw.lower()
                 if key not in self._used_keywords:
                     chosen_ko = ko_kw
@@ -1677,37 +1728,22 @@ Return as JSON:
                     self._used_keywords.add(key)
                     break
 
-            if chosen_ko and chosen_en:
-                keyword_ko = chosen_ko
-                keyword_en = chosen_en
-            else:
-                # 2. GPT로 제품 키워드 추출
-                gpt_keywords = self._extract_keywords_with_gpt(title)
-                keyword_ko = ""
-                keyword_en = ""
-                for ko_kw, en_kw in gpt_keywords:
-                    key = en_kw.lower()
-                    if key not in self._used_keywords:
-                        keyword_ko = ko_kw
-                        keyword_en = en_kw
-                        self._used_keywords.add(key)
-                        break
-                if not keyword_ko:
-                    # 3. 폴백: 기존 방식
-                    return self._get_article_product_link(article_index, use_amazon)
+            if not chosen_ko:
+                # 4. 폴백: 기존 방식
+                return self._get_article_product_link(article_index, use_amazon)
 
             # 링크 생성
             if use_amazon:
-                keyword_en_clean = re.sub(r'[가-힣]', '', keyword_en).strip()
+                keyword_en_clean = re.sub(r'[가-힣]', '', chosen_en).strip()
                 if not keyword_en_clean or len(keyword_en_clean) < 3:
                     keyword_en_clean = self.topic.replace("-", " ").title()
                 url = f"https://www.amazon.com/s?k={quote_plus(keyword_en_clean)}"
                 store = "Amazon"
-                return url, store, keyword_ko, keyword_en_clean
+                return url, store, chosen_ko, keyword_en_clean
             else:
-                url = f"https://www.coupang.com/np/search?q={quote_plus(keyword_ko)}"
+                url = f"https://www.coupang.com/np/search?q={quote_plus(chosen_ko)}"
                 store = "쿠팡"
-                return url, store, keyword_ko, keyword_en
+                return url, store, chosen_ko, chosen_en
 
         # 폴백
         return self._get_article_product_link(article_index, use_amazon)
@@ -2229,16 +2265,16 @@ Write the article:"""
                 store, btn_bg = "쿠팡", "#E4002B"
                 display_keyword = keyword_ko
 
-            # 이미지 우선순위: 1. 크롤 이미지, 2. AI 이미지
+            # 이미지 우선순위: 1. AI 이미지 (안정적), 2. 크롤 이미지 (보조)
             img_url = ""
-            if crawled_images:
-                img_idx = i % len(crawled_images)
-                img_url = crawled_images[img_idx] if img_idx < len(
-                    crawled_images) else ""
-            elif self.ai_images:
+            if self.ai_images:
                 img_idx = i % len(self.ai_images)
                 img_url = self.ai_images[img_idx] if img_idx < len(
                     self.ai_images) else ""
+            if not img_url and crawled_images:
+                img_idx = i % len(crawled_images)
+                img_url = crawled_images[img_idx] if img_idx < len(
+                    crawled_images) else ""
 
             if img_url and str(img_url).startswith("http") and "placeholder" not in img_url.lower():
                 img_html = f'''<div style="width:100%;height:120px;overflow:hidden;border-radius:12px 12px 0 0;background:#f5f5f5;">

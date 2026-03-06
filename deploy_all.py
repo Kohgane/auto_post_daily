@@ -212,8 +212,62 @@ def upload_image_to_wordpress(image_url: str) -> int:
         return None
 
 
+def _optimize_html_payload(html: str) -> str:
+    """HTML 페이로드 최적화 - 크기 초과 시 자동 압축
+
+    1. onerror 핸들러의 반복 JavaScript를 짧은 버전으로 교체
+    2. 인라인 CSS의 연속 공백 제거
+    3. 기사 수가 9개 초과면 6개로 줄이기
+    4. 이미지가 너무 많으면 기사당 최대 2개로 제한
+    """
+    # 1. 긴 onerror 핸들러를 최소 버전으로 교체 (이미지 숨김만)
+    html = re.sub(
+        r'onerror="[^"]{50,}"',
+        'onerror="this.onerror=null;this.style.opacity=\'0.1\';"',
+        html,
+    )
+
+    # 2. 인라인 style 속성에서 연속 공백 제거
+    def _compress_style(m):
+        return m.group(0).replace("  ", " ").replace("\n", "").replace("\t", "")
+
+    html = re.sub(r'style="[^"]*"', _compress_style, html)
+
+    # 3. HTML 내 불필요한 빈 줄/탭 제거
+    html = re.sub(r'\n\s*\n', '\n', html)
+    html = re.sub(r'\t', ' ', html)
+
+    # 4. article_images 제한 - 기사당 img 태그 2개 초과분 삭제
+    # <section id="section-N"> 블록을 찾아서 img 태그를 2개로 제한
+    def _limit_images_in_section(m):
+        block = m.group(0)
+        imgs = list(re.finditer(r'<img\b[^>]*>', block, re.IGNORECASE))
+        if len(imgs) <= 2:
+            return block
+        # 3번째 이후 img 태그를 빈 문자열로 교체 (역순으로 처리)
+        for img_match in reversed(imgs[2:]):
+            start, end = img_match.span()
+            block = block[:start] + block[end:]
+        return block
+
+    html = re.sub(
+        r'<section id="section-\d+".*?</section>',
+        _limit_images_in_section,
+        html,
+        flags=re.DOTALL | re.IGNORECASE,
+    )
+
+    # 5. 기사 수가 9개 초과면 6개로 줄이기 (7번째 이후 section 제거)
+    section_starts = [m.start() for m in re.finditer(
+        r'<section id="section-\d+"', html, re.IGNORECASE)]
+    if len(section_starts) > 9:
+        html = html[:section_starts[6]]
+
+    return html
+
+
 def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
-    """WordPress에 포스트 - 재시도 로직 추가"""
+    """WordPress에 포스트 - 재시도 로직 추가 (413 자동 압축 포함)"""
     site_url = os.getenv("WP_SITE_URL", "").strip()
     username = os.getenv("WP_USERNAME", "").strip()
     app_password = os.getenv("WP_APP_PASSWORD", "").strip()
@@ -233,6 +287,19 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
             missing.append("WP_APP_PASSWORD")
         logger.warning(f"WordPress: Missing {missing}")
         return False, f"Missing: {missing}", None
+
+    # HTML 크기 로깅 및 사전 최적화
+    html_bytes = len(html.encode("utf-8"))
+    logger.info(f"WordPress: HTML size={html_bytes:,} bytes ({html_bytes/1024:.1f} KB)")
+    MAX_HTML_BYTES = 500 * 1024  # 500 KB
+    if html_bytes > MAX_HTML_BYTES:
+        logger.warning(
+            f"WordPress: HTML too large ({html_bytes/1024:.1f} KB > {MAX_HTML_BYTES//1024} KB), optimizing...")
+        html = _optimize_html_payload(html)
+        new_bytes = len(html.encode("utf-8"))
+        logger.info(
+            f"WordPress: HTML after optimization={new_bytes:,} bytes ({new_bytes/1024:.1f} KB), "
+            f"saved {(html_bytes - new_bytes)/1024:.1f} KB")
 
     # 재시도 설정
     max_retries = 3
@@ -291,9 +358,22 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
                 logger.info(f"WordPress: ✅ Success - {post_url}")
                 return True, "Success", post_url
             else:
-                error_text = resp.text[:300] if resp.text else "No error text"
+                error_text = resp.text[:500] if resp.text else "No error text"
                 logger.error(
                     f"WordPress: ❌ HTTP {resp.status_code} - {error_text}")
+
+                # 413 Request Entity Too Large → 즉시 압축 후 재시도
+                if resp.status_code == 413 and attempt < max_retries - 1:
+                    logger.warning(
+                        "WordPress: 413 Payload Too Large – compressing HTML and retrying...")
+                    html = _optimize_html_payload(html)
+                    compressed_bytes = len(html.encode("utf-8"))
+                    logger.info(
+                        f"WordPress: Compressed to {compressed_bytes:,} bytes ({compressed_bytes/1024:.1f} KB)")
+                    payload["content"] = html
+                    import time
+                    time.sleep(retry_delay)
+                    continue
 
                 # 5xx 에러면 재시도
                 if resp.status_code >= 500 and attempt < max_retries - 1:
