@@ -64,3 +64,23 @@ telegram:
   enabled: true
   bot_token: "YOUR_BOT_TOKEN"
   chat_id: "YOUR_CHAT_ID"
+
+# === Phase 3: Naver Cafe Management ===
+# TODO: TMDB API 연동으로 영화/드라마 관련 카페 자동 감지
+# TODO: YouTube API 연동으로 인기 동영상 기반 카페 포스팅
+naver_cafe:
+  enabled: false
+  client_id: ""        # 환경 변수 NAVER_CLIENT_ID 우선
+  client_secret: ""    # 환경 변수 NAVER_CLIENT_SECRET 우선
+  post_to_cafes: false
+  max_cafes_per_post: 3
+  # 주제별 대상 카페 목록 (Phase 3에서 자동 관리 예정)
+  target_cafes:
+    fashion: []
+    book: []
+    k-cafe: []
+    parenting: []
+  # TODO: TMDB API 설정 (Phase 3)
+  # tmdb_api_key: ""
+  # TODO: YouTube API 설정 (Phase 3)
+  # youtube_api_key: ""
