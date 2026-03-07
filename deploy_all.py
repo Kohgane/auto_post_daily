@@ -317,8 +317,120 @@ def _rebuild_minimal_html(title: str, html: str) -> str:
 
 _WP_REQUEST_TIMEOUT = 180  # seconds — tunable via WP_TIMEOUT env var
 
+
+def _build_ultra_minimal_html(title: str, html: str) -> str:
+    """최후의 수단 - 텍스트와 기본 구조만 남기고 모든 이미지/스타일/스크립트 제거.
+
+    결과 HTML이 50 KB 이하가 되도록 보장하며 기사는 최대 3개로 제한합니다.
+    """
+    # 1. 모든 <img> 태그 제거
+    html = re.sub(r'<img\b[^>]*/?>', '', html, flags=re.IGNORECASE)
+
+    # 2. <figure>...</figure> 블록 완전 제거
+    html = re.sub(r'<figure[^>]*>.*?</figure>', '', html, flags=re.DOTALL | re.IGNORECASE)
+
+    # 3. <style>...</style> 블록 완전 제거
+    html = re.sub(r'<style[^>]*>.*?</style>', '', html, flags=re.DOTALL | re.IGNORECASE)
+
+    # 4. <script>...</script> 블록 완전 제거
+    html = re.sub(r'<script\b[^>]*>.*?</\s*script[^>]*>', '', html, flags=re.DOTALL | re.IGNORECASE)
+
+    # 5. 모든 inline style 속성 제거
+    html = re.sub(r'\s+style="[^"]*"', '', html, flags=re.IGNORECASE)
+
+    # 6. 이벤트 핸들러 제거 (onerror, onload, onmouseover, onclick, …)
+    html = re.sub(r'\s+on\w+="[^"]*"', '', html, flags=re.IGNORECASE)
+
+    # 7. 기사 수를 최대 3개로 제한
+    section_starts = [m.start() for m in re.finditer(
+        r'<section\b', html, re.IGNORECASE)]
+    if len(section_starts) > 3:
+        html = html[:section_starts[3]]
+
+    # 8. 연속 공백/빈 줄 정리
+    html = re.sub(r'\n\s*\n', '\n', html)
+    html = re.sub(r'  +', ' ', html)
+
+    # 9. 50 KB 초과 시 강제 절단
+    ULTRA_LIMIT = 50 * 1024
+    encoded = html.encode("utf-8")
+    if len(encoded) > ULTRA_LIMIT:
+        html = encoded[:ULTRA_LIMIT].decode("utf-8", errors="ignore")
+        logger.warning(
+            f"WordPress ultra-minimal: truncated to {ULTRA_LIMIT // 1024} KB")
+
+    logger.info(
+        f"WordPress ultra-minimal: {len(html.encode('utf-8')):,} bytes ({len(html.encode('utf-8'))/1024:.1f} KB)")
+    return html
+
+
+def _wp_check_reachability(site_url: str, username: str, app_password: str,
+                            timeout: int = 30) -> tuple:
+    """WordPress 사이트 도달 가능 여부를 3단계로 확인.
+
+    Returns (ok: bool, message: str)
+    """
+    from urllib.parse import urlparse
+    import socket
+
+    parsed = urlparse(site_url)
+    hostname = parsed.netloc.split(":")[0]
+
+    # 1단계: 시스템 DNS로 해석 시도
+    resolved = False
+    try:
+        socket.gethostbyname(hostname)
+        logger.info(f"WordPress: DNS resolved (system) for {hostname}")
+        resolved = True
+    except socket.gaierror as dns_err:
+        logger.warning(f"WordPress: System DNS failed for {hostname}: {dns_err}")
+
+    # 2단계: Google Public DNS (8.8.8.8) 폴백
+    # TCP 포트 53으로 연결 가능한지 확인하여 네트워크 자체가 살아있는지 점검
+    # (실제 DNS 해석은 수행하지 않지만, 네트워크 장애 vs DNS 설정 문제를 구분하는 데 도움)
+    if not resolved:
+        try:
+            sock = socket.create_connection(("8.8.8.8", 53), timeout=3)
+            sock.close()
+            logger.info(f"WordPress: Network reachable (Google DNS 8.8.8.8 responded), proceeding despite local DNS failure")
+            resolved = True
+        except Exception as e2:
+            logger.warning(f"WordPress: Network connectivity check to 8.8.8.8:53 also failed: {e2}")
+
+    if not resolved:
+        return False, f"DNS resolution failed for {hostname}"
+
+    # 3단계: /wp-json/ GET으로 사이트 응답 확인
+    health_url = f"{site_url.rstrip('/')}/wp-json/"
+    try:
+        r = requests.get(health_url, timeout=timeout,
+                         headers={"User-Agent": "AutoPostBot/1.0"})
+        logger.info(f"WordPress: site health check → HTTP {r.status_code}")
+        if r.status_code >= 500:
+            return False, f"Site returned HTTP {r.status_code} on health check"
+    except requests.exceptions.Timeout:
+        logger.warning("WordPress: site health check timed out — proceeding anyway")
+    except requests.exceptions.ConnectionError as ce:
+        return False, f"Cannot reach {health_url}: {ce}"
+
+    # 4단계: 인증 테스트 (wp-json/wp/v2/users/me)
+    auth_url = f"{site_url.rstrip('/')}/wp-json/wp/v2/users/me"
+    try:
+        r = requests.get(auth_url, auth=(username, app_password), timeout=timeout,
+                         headers={"User-Agent": "AutoPostBot/1.0"})
+        logger.info(f"WordPress: auth check → HTTP {r.status_code}")
+        if r.status_code in (401, 403):
+            return False, f"Auth failed (HTTP {r.status_code}): {r.text[:200]}"
+    except Exception as auth_err:
+        logger.warning(f"WordPress: auth check failed: {auth_err} — proceeding anyway")
+
+    return True, "OK"
+
+
 def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
     """WordPress에 포스트 - REST API + XML-RPC 폴백, 재시도 로직 (413 자동 압축 포함)"""
+    import random
+
     site_url = os.getenv("WP_SITE_URL", "").strip()
     username = os.getenv("WP_USERNAME", "").strip()
     app_password = os.getenv("WP_APP_PASSWORD", "").strip()
@@ -359,59 +471,71 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
         logger.info(
             f"WordPress: After rebuild={final_bytes:,} bytes ({final_bytes/1024:.1f} KB)")
 
-    # 재시도 설정 (3→5)
+    # 사이트 도달 가능 여부 사전 확인
+    wp_timeout = int(os.getenv("WP_TIMEOUT", _WP_REQUEST_TIMEOUT))
+    reachable, reach_msg = _wp_check_reachability(site_url, username, app_password,
+                                                   timeout=min(wp_timeout, 30))
+    if not reachable:
+        logger.error(f"WordPress: pre-flight reachability check FAILED: {reach_msg}")
+        return False, f"Reachability check failed: {reach_msg}", None
+
+    # 재시도 설정 (5회, exponential backoff with jitter)
     max_retries = 5
-    retry_delay = 5  # 초
+    base_delay = 5  # 초
 
     rest_api_error = None
+    session = requests.Session()
+    session.headers.update({
+        "Content-Type": "application/json",
+        "User-Agent": "Mozilla/5.0 (compatible; AutoPostBot/1.0; +https://github.com/Kohgane/auto_post_daily)",
+    })
+
+    featured_media_id = None
+    if featured_image_url:
+        featured_media_id = upload_image_to_wordpress(featured_image_url)
+
+    api_url = f"{site_url.rstrip('/')}/wp-json/wp/v2/posts"
+    payload = {
+        "title": title,
+        "content": html,
+        "status": os.getenv("WP_POST_STATUS", "publish"),
+    }
+    if featured_media_id:
+        payload["featured_media"] = featured_media_id
+
     for attempt in range(max_retries):
         try:
-            # DNS 해석 테스트
-            from urllib.parse import urlparse
-            parsed = urlparse(site_url)
-            hostname = parsed.netloc
+            # exponential backoff with jitter (첫 번째 시도는 대기 없음)
+            if attempt > 0:
+                delay = base_delay * (2 ** (attempt - 1)) + random.uniform(0, 2)
+                logger.info(f"WordPress: waiting {delay:.1f}s before attempt {attempt+1}...")
+                time.sleep(delay)
 
+            # DNS 해석 확인 (각 재시도마다)
+            from urllib.parse import urlparse
             import socket
+            parsed = urlparse(site_url)
+            hostname = parsed.netloc.split(":")[0]
             try:
                 socket.gethostbyname(hostname)
                 logger.info(f"WordPress: DNS resolved for {hostname}")
-            except socket.gaierror as e:
+            except socket.gaierror as dns_err:
                 logger.warning(
-                    f"WordPress: DNS resolution failed (attempt {attempt+1}): {e}")
+                    f"WordPress: DNS resolution failed (attempt {attempt+1}): {dns_err}")
                 if attempt < max_retries - 1:
-                    import time
-                    time.sleep(retry_delay * (attempt + 1))
                     continue
-                else:
-                    rest_api_error = f"DNS resolution failed: {hostname}"
-                    break
+                rest_api_error = f"DNS resolution failed: {hostname}"
+                break
 
-            featured_media_id = None
-            if featured_image_url:
-                featured_media_id = upload_image_to_wordpress(
-                    featured_image_url)
+            logger.info(
+                f"WordPress: POST attempt {attempt+1}/{max_retries}, "
+                f"payload size={len(str(payload['content']).encode('utf-8')):,} bytes")
 
-            api_url = f"{site_url.rstrip('/')}/wp-json/wp/v2/posts"
-            payload = {
-                "title": title,
-                "content": html,
-                "status": os.getenv("WP_POST_STATUS", "publish"),
-            }
-
-            if featured_media_id:
-                payload["featured_media"] = featured_media_id
-
-            # 타임아웃 증가 (120→180초, WP_TIMEOUT 환경변수로 재정의 가능)
-            wp_timeout = int(os.getenv("WP_TIMEOUT", _WP_REQUEST_TIMEOUT))
-            resp = requests.post(
+            resp = session.post(
                 api_url,
                 json=payload,
                 auth=(username, app_password),
-                headers={
-                    "Content-Type": "application/json",
-                    "User-Agent": "Mozilla/5.0 (compatible; AutoPostBot/1.0; +https://github.com/Kohgane/auto_post_daily)",
-                },
-                timeout=wp_timeout
+                timeout=wp_timeout,
             )
 
             logger.info(f"WordPress: Response status={resp.status_code}")
@@ -421,59 +545,65 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
                 post_url = post_data.get("link", "")
                 logger.info(f"WordPress: ✅ Success - {post_url}")
                 return True, "Success", post_url
-            else:
-                error_text = resp.text[:1000] if resp.text else "No error text"
+
+            # 상세 에러 로깅 (전체 응답 본문 포함)
+            error_text = resp.text[:2000] if resp.text else "No error text"
+            logger.error(
+                f"WordPress: ❌ HTTP {resp.status_code} (attempt {attempt+1}/{max_retries})\n"
+                f"  URL: {api_url}\n"
+                f"  Response headers: {dict(resp.headers)}\n"
+                f"  Response body: {error_text}")
+
+            # 401/403 → 인증 문제, 즉시 중단
+            if resp.status_code in (401, 403):
                 logger.error(
-                    f"WordPress: ❌ HTTP {resp.status_code} (attempt {attempt+1}/{max_retries}) - {error_text}")
-
-                # 413 Request Entity Too Large → 즉시 압축 후 재시도
-                if resp.status_code == 413 and attempt < max_retries - 1:
-                    logger.warning(
-                        "WordPress: 413 Payload Too Large – compressing HTML and retrying...")
-                    html = _optimize_html_payload(html)
-                    compressed_bytes = len(html.encode("utf-8"))
-                    logger.info(
-                        f"WordPress: Compressed to {compressed_bytes:,} bytes ({compressed_bytes/1024:.1f} KB)")
-                    payload["content"] = html
-                    import time
-                    time.sleep(retry_delay)
-                    continue
-
-                # 5xx 에러면 재시도
-                if resp.status_code >= 500 and attempt < max_retries - 1:
-                    import time
-                    time.sleep(retry_delay * (attempt + 1))
-                    continue
-
-                rest_api_error = f"HTTP {resp.status_code}"
+                    f"WordPress: Authentication/authorization failure (HTTP {resp.status_code}). "
+                    "Check WP_USERNAME and WP_APP_PASSWORD. Aborting retries.")
+                rest_api_error = f"Auth failed: HTTP {resp.status_code}"
                 break
 
+            # 413 → 즉시 압축 후 재시도
+            if resp.status_code == 413 and attempt < max_retries - 1:
+                logger.warning(
+                    "WordPress: 413 Payload Too Large – compressing HTML and retrying...")
+                html = _optimize_html_payload(html)
+                compressed_bytes = len(html.encode("utf-8"))
+                logger.info(
+                    f"WordPress: Compressed to {compressed_bytes:,} bytes ({compressed_bytes/1024:.1f} KB)")
+                payload["content"] = html
+                continue
+
+            # 5xx → 재시도
+            if resp.status_code >= 500 and attempt < max_retries - 1:
+                continue
+
+            rest_api_error = f"HTTP {resp.status_code}"
+            break
+
         except requests.exceptions.Timeout:
-            logger.error(f"WordPress: Request timeout (attempt {attempt+1})")
+            logger.error(
+                f"WordPress: Request timeout (attempt {attempt+1}/{max_retries}), "
+                f"timeout={wp_timeout}s")
             if attempt < max_retries - 1:
-                import time
-                time.sleep(retry_delay * (attempt + 1))
                 continue
             rest_api_error = "Timeout"
             break
 
         except requests.exceptions.ConnectionError as e:
             logger.error(
-                f"WordPress: Connection error (attempt {attempt+1}) - {e}")
+                f"WordPress: Connection error (attempt {attempt+1}/{max_retries})\n"
+                f"  Detail: {e}")
             if attempt < max_retries - 1:
-                import time
-                time.sleep(retry_delay * (attempt + 1))
                 continue
-            rest_api_error = f"Connection error: {str(e)[:100]}"
+            rest_api_error = f"Connection error: {str(e)[:200]}"
             break
 
         except Exception as e:
-            logger.error(f"WordPress: Exception (attempt {attempt+1}) - {e}")
+            logger.error(
+                f"WordPress: Unexpected exception (attempt {attempt+1}/{max_retries}): {e}")
             import traceback
             traceback.print_exc()
             if attempt < max_retries - 1:
-                import time
-                time.sleep(retry_delay * (attempt + 1))
                 continue
             rest_api_error = str(e)
             break
@@ -500,6 +630,34 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
                 logger.error("WordPress XML-RPC: returned empty response")
         except Exception as xmlrpc_err:
             logger.error(f"WordPress XML-RPC fallback failed: {xmlrpc_err}")
+
+        # 최후의 수단: ultra-minimal HTML로 REST API 1회 재시도
+        logger.warning(
+            "WordPress: XML-RPC also failed. Last resort — ultra-minimal HTML via REST API...")
+        try:
+            ultra_html = _build_ultra_minimal_html(title, html)
+            ultra_payload = {
+                "title": title,
+                "content": ultra_html,
+                "status": os.getenv("WP_POST_STATUS", "publish"),
+            }
+            resp = session.post(
+                api_url,
+                json=ultra_payload,
+                auth=(username, app_password),
+                timeout=wp_timeout,
+            )
+            logger.info(f"WordPress ultra-minimal: Response status={resp.status_code}")
+            if resp.status_code in (200, 201):
+                post_data = resp.json()
+                post_url = post_data.get("link", "")
+                logger.info(f"WordPress ultra-minimal: ✅ Success - {post_url}")
+                return True, "Success (ultra-minimal)", post_url
+            else:
+                logger.error(
+                    f"WordPress ultra-minimal: ❌ HTTP {resp.status_code} - {resp.text[:500]}")
+        except Exception as ultra_err:
+            logger.error(f"WordPress ultra-minimal last resort failed: {ultra_err}")
 
         return False, rest_api_error, None
 
