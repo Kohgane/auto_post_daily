@@ -46,131 +46,131 @@ class Config:
 
 STORY_TEMPLATES = {
     "movie": {
-        "act1": "Person coming home tired after work, dropping keys, kicking off shoes in dark hallway",
-        "act2": "Flopping onto couch, grabbing remote, TV casting warm glow on relaxed face, blanket nearby",
-        "act3": "Completely absorbed in movie, occasional laugh or reaction, cozy evening unfolding naturally",
+        "act1": "A sleek streaming device emerging from darkness on a dark marble surface, a single dramatic spotlight cuts through shadow revealing it slowly, volumetric light rays, dust particles floating, mysterious cinematic atmosphere",
+        "act2": "Slow orbital shot around the streaming device, golden rim lighting catching premium edges and surfaces, shallow depth of field with creamy bokeh, every design detail visible",
+        "act3": "Wide shot of the streaming device connected to a large screen glowing in a dark room, warm cinematic light, lens flare, luxurious home theater atmosphere, aspirational mood",
         "emotion": "comfort, unwinding",
-        "style": "intimate evening, warm TV glow, lived-in apartment",
+        "style": "luxury cinematic, dramatic lighting, atmospheric",
         "search": "4k streaming device smart tv stick hdr"
     },
     "fashion": {
-        "act1": "Person getting ready in messy bedroom, clothes on bed, morning rush energy",
-        "act2": "Grabbing bag from chair while checking phone, multitasking morning routine",
-        "act3": "Walking out door confidently, bag swinging naturally, heading into the day",
+        "act1": "Elegant fashion accessory resting on dark velvet, a single warm spotlight illuminating it from above, volumetric light, dramatic shadows, mysterious luxurious reveal",
+        "act2": "Slow orbit around the fashion item, golden rim lighting catching premium textures and materials, shallow depth of field, every stitch and detail visible, luxury close-up",
+        "act3": "Wide shot of the fashion piece displayed against large windows with golden hour sunlight streaming in, long warm shadows, lens flare, aspirational magazine-quality composition",
         "emotion": "everyday confidence",
-        "style": "morning light, lived-in bedroom, candid getting ready",
+        "style": "luxury fashion editorial, cinematic lighting, atmospheric",
         "search": "leather crossbody bag genuine leather shoulder bag"
     },
     "k-beauty": {
-        "act1": "Person in bathroom, messy bun, tired morning face, reaching for skincare",
-        "act2": "Applying product absentmindedly while scrolling phone, routine autopilot",
-        "act3": "Checking face in mirror briefly, satisfied nod, moving on with day",
+        "act1": "Skincare bottles emerging from soft morning mist on a marble surface, warm backlight creating a halo effect, volumetric light through frosted glass, elegant and mysterious",
+        "act2": "Slow orbital close-up of skincare packaging, golden rim lighting revealing premium textures and translucent liquid, bokeh background, luxurious product detail",
+        "act3": "Wide shot of skincare collection arranged on a marble vanity, golden hour light streaming through sheer curtains, long soft shadows, aspirational beauty setting",
         "emotion": "effortless routine",
-        "style": "bathroom morning light, casual self-care, not a ritual",
+        "style": "luxury beauty editorial, soft cinematic light, atmospheric",
         "search": "korean skincare serum hyaluronic acid vitamin c"
     },
     "music": {
-        "act1": "Person on crowded train, tired expression, noise and strangers everywhere",
-        "act2": "Putting on headphones, eyes closing, slight relief washing over face",
-        "act3": "Lost in music, subtle head movement, private moment in public space",
+        "act1": "Premium wireless headphones sitting on a dark surface, a single dramatic beam of light illuminating them from above, dust particles floating in the light, mysterious cinematic atmosphere",
+        "act2": "Slow orbiting camera around the headphones, golden rim lighting catching every curve of the ear cups, shallow depth of field with bokeh, premium materials revealed",
+        "act3": "Wide shot of headphones resting beside a turntable, golden hour sunlight streaming through a window, long warm shadows on a clean desk, lens flare, aspirational audio lifestyle",
         "emotion": "personal escape",
-        "style": "commute reality, public solitude, stolen peaceful moment",
+        "style": "luxury audio editorial, cinematic lighting, atmospheric",
         "search": "wireless noise cancelling headphones bluetooth over ear"
     },
     "coffee": {
-        "act1": "Groggy person shuffling to kitchen, half asleep, reaching for coffee setup",
-        "act2": "Pouring water on autopilot, steam rising, waiting impatiently",
-        "act3": "First sip leaning against counter, eyes closing briefly, life returning",
+        "act1": "A sleek pour-over coffee setup emerging from morning shadow, warm golden light cutting through steam rising from the kettle, volumetric atmosphere, mysterious and inviting",
+        "act2": "Slow orbiting close-up of coffee dripping through the filter, golden rim lighting catching each drop, steam particles in soft focus, rich textural detail",
+        "act3": "Wide shot of a complete coffee setup on a wooden counter, golden hour morning light streaming through kitchen window, long warm shadows, lens flare, beautiful lifestyle moment",
         "emotion": "morning necessity",
-        "style": "early light, sleepy kitchen, essential ritual",
+        "style": "luxury lifestyle editorial, warm cinematic light, atmospheric",
         "search": "pour over coffee maker dripper gooseneck kettle"
     },
     "k-cafe": {
-        "act1": "Person at home on lazy weekend, deciding to make good coffee for once",
-        "act2": "Setting up pour-over, watching drip patiently, enjoying the process",
-        "act3": "Sipping by window, staring outside thoughtfully, slow moment",
+        "act1": "An artisan coffee dripper on a wooden surface, soft diffused light from a nearby window, steam curling upward in slow motion, calm and meditative atmosphere",
+        "act2": "Slow push-in on the pour-over as water flows through grounds, golden light catching the stream, shallow depth of field, beautiful slow-motion detail",
+        "act3": "Wide serene shot of the coffee setup by a rain-streaked window, soft natural light, warm mug steaming gently, contemplative and beautiful weekend atmosphere",
         "emotion": "weekend slowness",
-        "style": "lazy afternoon, home comfort, simple pleasure",
+        "style": "tranquil lifestyle, warm natural light, cinematic calm",
         "search": "artisan coffee dripper hand drip pour over set"
     },
     "fitness": {
-        "act1": "Person checking fitness tracker while walking, glancing at step count",
-        "act2": "Quick workout at home, checking heart rate mid-exercise, real sweat",
-        "act3": "Post-workout stretch, satisfied glance at tracker stats, small win",
+        "act1": "A fitness tracker on a dark surface, its display glowing with vivid neon light, dramatic shadows around it, slow push-in camera movement, dynamic and energetic atmosphere",
+        "act2": "Slow orbital shot around the fitness tracker, LED display revealing glowing stats, rim lighting catching premium materials, bokeh background, sleek premium design",
+        "act3": "Wide shot of the fitness tracker on a gym mat beside minimalist weights, warm morning light streaming through large windows, long dramatic shadows, motivational and aspirational",
         "emotion": "personal progress",
-        "style": "home workout, real effort, private achievement",
+        "style": "athletic premium editorial, dramatic lighting, cinematic",
         "search": "fitness tracker smart band heart rate monitor waterproof"
     },
     "health": {
-        "act1": "Person waking up, checking sleep score on band, slight groan or smile",
-        "act2": "Morning stretch in bed, looking at tracker data, planning the day",
-        "act3": "Getting up with purpose, tracker on wrist, starting healthy day",
+        "act1": "A health tracker on a white bedside table, soft dawn light illuminating it gently, bokeh of morning light in background, calm and peaceful awakening atmosphere",
+        "act2": "Slow close-up push-in on the health tracker's display, soft golden light catching the screen metrics, shallow depth of field, premium and trustworthy feel",
+        "act3": "Wide shot of the health tracker on a sunlit windowsill beside a glass of water, warm golden morning light, lens flare, aspirational wellness lifestyle",
         "emotion": "mindful morning",
-        "style": "bedroom morning, health awareness, gentle start",
+        "style": "wellness lifestyle, soft cinematic light, serene atmosphere",
         "search": "health fitness tracker sleep monitor step counter"
     },
     "travel": {
-        "act1": "Person packing last items into carry-on, passport check, travel anticipation",
-        "act2": "Walking through airport, luggage rolling, scanning for gate",
-        "act3": "Settling into seat, luggage stored, looking out window, adventure beginning",
+        "act1": "A premium travel bag sitting on dark polished floor, dramatic airport terminal light creating long shadows, slow push-in camera, mysterious and exciting travel anticipation",
+        "act2": "Slow orbit around the travel bag, golden rim lighting catching quality zippers and stitching, bokeh of airport lights behind, premium craftsmanship detail",
+        "act3": "Wide shot of the travel bag by large airport windows, golden afternoon light streaming through, silhouette of planes outside, lens flare, aspirational adventure lifestyle",
         "emotion": "travel excitement",
-        "style": "airport energy, journey start, anticipation",
+        "style": "luxury travel editorial, cinematic airport lighting, atmospheric",
         "search": "carry on luggage spinner suitcase lightweight"
     },
     "book": {
-        "act1": "Person picking up book from nightstand, settling into reading position",
-        "act2": "Deep in reading, page turning, occasional expression change",
-        "act3": "Reluctantly putting book down, sleepy but satisfied, good read",
+        "act1": "A hardcover book resting on a dark wooden table, a single warm lamp beam illuminating it from the side, long dramatic shadows, dust motes floating in light, mysterious and inviting",
+        "act2": "Slow close-up push-in on the book's cover and spine, warm rim lighting catching texture of pages, shallow depth of field with soft bokeh, premium tactile detail",
+        "act3": "Wide shot of the book on a cozy reading chair beside a lamp, golden evening light, warm shadows, a cup of tea steaming nearby, aspirational intellectual atmosphere",
         "emotion": "reading escape",
-        "style": "cozy reading spot, lamp light, book lover moment",
+        "style": "cozy literary editorial, warm lamp light, cinematic atmosphere",
         "search": "bestseller novel hardcover fiction book"
     },
     "blockchain": {
-        "act1": "Developer at desk with multiple monitors, crypto charts visible, focused coding",
-        "act2": "Checking hardware wallet, confirming transaction on small screen, security conscious",
-        "act3": "Leaning back satisfied, green candles on screen, successful trade or deployment",
+        "act1": "A hardware wallet emerging from darkness on a desk, blue neon monitor glow illuminating it dramatically, cyberpunk atmosphere, slow push-in camera, mysterious and powerful",
+        "act2": "Slow orbital close-up of the hardware wallet, cool blue rim lighting revealing every button and detail, bokeh of screen glow behind, premium tech design",
+        "act3": "Wide shot of hardware wallet and laptop setup, monitors displaying green glowing charts, dramatic blue ambient lighting, lens flare, aspirational tech success atmosphere",
         "emotion": "crypto confidence",
-        "style": "tech noir, blue monitor glow, cyberpunk subtle",
+        "style": "cyberpunk tech editorial, neon cinematic lighting, atmospheric",
         "search": "hardware wallet crypto ledger trezor"
     },
     "it-tech": {
-        "act1": "Tech enthusiast at clean desk setup, RGB glowing, ready to upgrade",
-        "act2": "Unboxing or using new tech gear, satisfying moments, quality visible",
-        "act3": "Complete setup achieved, tech life goals, productivity or gaming ready",
+        "act1": "A premium tech device emerging from darkness on a clean desk, RGB light creating colorful dramatic atmosphere, slow push-in camera, mysterious and exciting reveal",
+        "act2": "Slow orbital shot around the tech device, golden rim lighting and RGB reflections catching premium surfaces, bokeh background, every detail revealed in luxury close-up",
+        "act3": "Wide shot of complete premium desk setup, warm and cool lighting in harmony, long dramatic shadows, lens flare, aspirational battlestation lifestyle composition",
         "emotion": "tech satisfaction",
-        "style": "battlestation aesthetic, RGB ambient, clean tech",
+        "style": "premium tech editorial, RGB cinematic lighting, atmospheric",
         "search": "mechanical keyboard rgb gaming setup"
     },
     "tech": {
-        "act1": "Tech enthusiast at clean desk setup, RGB glowing, ready to upgrade",
-        "act2": "Unboxing or using new tech gear, satisfying moments, quality visible",
-        "act3": "Complete setup achieved, tech life goals, productivity or gaming ready",
+        "act1": "A premium tech device emerging from darkness on a clean desk, RGB light creating colorful dramatic atmosphere, slow push-in camera, mysterious and exciting reveal",
+        "act2": "Slow orbital shot around the tech device, golden rim lighting and RGB reflections catching premium surfaces, bokeh background, every detail revealed in luxury close-up",
+        "act3": "Wide shot of complete premium desk setup, warm and cool lighting in harmony, long dramatic shadows, lens flare, aspirational battlestation lifestyle composition",
         "emotion": "tech satisfaction",
-        "style": "battlestation aesthetic, RGB ambient, clean tech",
+        "style": "premium tech editorial, RGB cinematic lighting, atmospheric",
         "search": "mechanical keyboard rgb gaming setup"
     },
     "economy": {
-        "act1": "Person at desk with financial documents, focused on numbers and planning",
-        "act2": "Writing in budget planner, calculating, taking control of finances",
-        "act3": "Closing planner satisfied, financial clarity achieved, future secured",
+        "act1": "A premium financial planner notebook on a dark desk, warm spotlight illuminating it from above, volumetric light, elegant and purposeful atmosphere, slow push-in",
+        "act2": "Slow close-up of the notebook's pages and premium pen, golden rim lighting catching quality materials, shallow depth of field, purposeful and accomplished detail",
+        "act3": "Wide shot of an organized desk with notebook, laptop, and morning coffee, golden hour light through office window, long warm shadows, aspirational professional lifestyle",
         "emotion": "financial control",
-        "style": "organized desk, financial planning, adult responsibility",
+        "style": "professional lifestyle editorial, warm cinematic light, atmospheric",
         "search": "budget planner financial notebook organizer"
     },
     "finance": {
-        "act1": "Person at desk with financial documents, focused on numbers and planning",
-        "act2": "Writing in budget planner, calculating, taking control of finances",
-        "act3": "Closing planner satisfied, financial clarity achieved, future secured",
+        "act1": "A premium financial planner notebook on a dark desk, warm spotlight illuminating it from above, volumetric light, elegant and purposeful atmosphere, slow push-in",
+        "act2": "Slow close-up of the notebook's pages and premium pen, golden rim lighting catching quality materials, shallow depth of field, purposeful and accomplished detail",
+        "act3": "Wide shot of an organized desk with notebook, laptop, and morning coffee, golden hour light through office window, long warm shadows, aspirational professional lifestyle",
         "emotion": "financial control",
-        "style": "organized desk, financial planning, adult responsibility",
+        "style": "professional lifestyle editorial, warm cinematic light, atmospheric",
         "search": "budget planner financial notebook organizer"
     },
     "default": {
-        "act1": "Person in everyday setting, going about normal routine",
-        "act2": "Using product naturally as part of activity, not focusing on it",
-        "act3": "Continuing with day, product integrated into life seamlessly",
+        "act1": "A product sitting on a dark surface, a single dramatic beam of warm light cuts through shadow revealing it slowly, volumetric dust particles float in light, mysterious cinematic atmosphere",
+        "act2": "Slow orbital shot around the product, golden rim lighting highlights every curve and texture, shallow depth of field with creamy bokeh, premium materials catch and reflect light beautifully",
+        "act3": "Wide shot of the product in a stunning minimalist setting, golden hour sunlight streams through large windows creating long warm shadows, lens flare, aspirational magazine-quality composition",
         "emotion": "everyday life",
-        "style": "candid, natural, documentary feel",
+        "style": "luxury commercial, cinematic lighting, atmospheric",
         "search": ""
     }
 }
@@ -363,16 +363,28 @@ def get_story_template(topic: str, override: dict = None) -> dict:
 
 
 def build_act_prompt(act_desc: str, act_focus: str, name: str, visual: str, style: str) -> str:
-    """Product-only prompts — no people, no hands, no faces"""
+    """Cinematic product-only prompts — dramatic, visually rich, NO people"""
 
     # Strip shot-type prefixes like "MACRO: ", "TRACKING: ", "CLOSE-UP: ", etc.
     # Require at least 2 uppercase letters to avoid matching single-letter abbreviations.
     clean_desc = re.sub(r'^[A-Z]{2,}[A-Z\s\-]*:\s*', '', act_desc.strip())
 
-    prompt = f"""{clean_desc}. NO people, NO hands, NO faces. Product: {name}. {style}. Product photography, 4K."""
+    # Different cinematic enhancement per act focus
+    if act_focus == "setup":
+        cinematic = "Dramatic lighting, volumetric light rays, shallow depth of field, slow camera push-in, mysterious atmosphere"
+    elif act_focus == "action":
+        cinematic = "Slow orbiting camera, golden rim lighting, bokeh background, detailed textures revealed, premium feel"
+    elif act_focus == "payoff":
+        cinematic = "Wide beautiful establishing shot, warm golden hour lighting, lens flare, satisfying reveal, aspirational mood"
+    else:
+        cinematic = "Cinematic lighting, shallow depth of field, slow smooth camera movement, atmospheric"
 
-    # Keep under 500 chars for video model compatibility
-    return prompt[:500]
+    prompt = f"""{clean_desc}. {cinematic}. Product: {name}. NO people, NO hands, NO faces. {style}. Commercial quality, 4K cinematic."""
+
+    # Truncate to 600 chars — AI video generators (e.g. Runway, Kling) typically cap
+    # prompt length around 512–1024 tokens; 600 chars keeps us comfortably within limits
+    # while allowing richer cinematic descriptions than the previous 500-char cap.
+    return prompt[:600]
 
 
 def concat_clips(clips: list, out: str, svc: str) -> bool:

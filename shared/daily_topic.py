@@ -99,28 +99,33 @@ def generate_story_with_gpt(product_name: str, category: str, description: str =
 
     if source == "percenty":
         safe_name = product_name.replace('"', "'").replace('{', '(').replace('}', ')')
-        prompt = f"""You are creating a YouTube Shorts PRODUCT SHOWCASE video for an affiliate product.
+        prompt = f"""You are creating a YouTube Shorts CINEMATIC PRODUCT SHOWCASE video for an affiliate product.
 
 Category: {category}
 Product: {safe_name}
 Product Description: {description[:300] if description else 'N/A'}
 
 YOUR TASK:
-Create a 3-act product showcase with NO people, NO hands, NO faces:
-- Act 1: The product appears in an appealing setting (e.g., on a clean desk, shelf, or beautiful background)
-- Act 2: Close-up details of the product - textures, features, design elements
-- Act 3: The product in its ideal environment, showing lifestyle context WITHOUT any people
+Create a 3-act CINEMATIC product showcase (NO people, NO hands, NO faces):
 
-IMPORTANT RULES:
+- Act 1 (INTRIGUE): The product emerges from darkness or shadow. Dramatic lighting reveals it slowly. Think luxury commercial - mysterious, elegant. Describe the setting, lighting mood, and atmosphere.
+
+- Act 2 (REVEAL): Orbital or slow-motion view showing the product's beautiful details. Golden rim lighting, bokeh, reflections on surfaces. Premium textures visible. Think Apple commercial quality.
+
+- Act 3 (ASPIRATION): The product in a beautiful, aspirational lifestyle setting. Warm golden hour lighting, lens flare, wide shot that makes viewer want to own it. Emotional, beautiful composition.
+
+STYLE RULES:
 - NO people, NO hands, NO faces, NO human figures
-- Focus purely on the PRODUCT itself
-- Show the product from different angles and in different settings
-- Use simple, concrete descriptions (not cinematic jargon)
+- Describe LIGHTING specifically (golden, neon, volumetric, rim, etc.)
+- Describe ATMOSPHERE (steam, particles, reflections, bokeh, etc.)
+- Describe CAMERA MOVEMENT (slow orbit, push-in, dolly, reveal)
+- Each act must feel DIFFERENT — build visual tension
+- Think luxury brand commercial, not product catalog photo
 
 RESPOND ONLY WITH JSON (no markdown, no explanation):
-{{"product_name": "{safe_name}", "act1": "The {safe_name} resting on a clean marble surface, soft warm lighting, shallow depth of field", "act2": "Close-up of {safe_name} details and textures, premium materials visible, rotating slowly", "act3": "The {safe_name} in a cozy room setting, ambient lighting, lifestyle context", "style": "product photography aesthetic", "search": "exact product search terms for shopping"}}"""
+{{"product_name": "{safe_name}", "act1": "A sleek {safe_name} sits on a dark marble surface. A single beam of warm light cuts through darkness, illuminating it from the side. Volumetric dust particles float in the light beam. Slow push-in camera movement.", "act2": "Slow orbital shot around the {safe_name}. Golden rim lighting highlights every curve and texture. Shallow depth of field with creamy bokeh. Premium materials catch and reflect light beautifully.", "act3": "Wide shot: the {safe_name} in a stunning minimalist room. Golden hour sunlight streams through large windows, creating long warm shadows. Lens flare. Aspirational, magazine-quality composition.", "style": "luxury commercial, cinematic lighting, atmospheric", "search": "exact product search terms for shopping"}}"""
     else:
-        prompt = f"""You are creating a YouTube Shorts PRODUCT SHOWCASE video for affiliate marketing.
+        prompt = f"""You are creating a YouTube Shorts CINEMATIC PRODUCT SHOWCASE video for affiliate marketing.
 
 Category: {category}
 Topic/Context: {product_name}
@@ -130,20 +135,25 @@ YOUR TASK:
 1. Think of a SPECIFIC, PURCHASABLE product that fits this category
    - NOT abstract concepts like "Style Essentials" or "Tech Experience"
    - REAL products like "Wireless Noise-Cancelling Headphones" or "Leather Tote Bag"
-   
-2. Create a 3-act product showcase:
-   - Act 1: The product appears in an appealing setting (e.g., on a clean desk, shelf, or beautiful background)
-   - Act 2: Close-up details of the product - textures, features, design elements
-   - Act 3: The product in its ideal environment, showing lifestyle context WITHOUT any people
 
-IMPORTANT RULES:
+2. Create a 3-act CINEMATIC product showcase (NO people, NO hands, NO faces):
+
+- Act 1 (INTRIGUE): The product emerges from darkness or shadow. Dramatic lighting reveals it slowly. Think luxury commercial - mysterious, elegant. Describe the setting, lighting mood, and atmosphere.
+
+- Act 2 (REVEAL): Orbital or slow-motion view showing the product's beautiful details. Golden rim lighting, bokeh, reflections on surfaces. Premium textures visible. Think Apple commercial quality.
+
+- Act 3 (ASPIRATION): The product in a beautiful, aspirational lifestyle setting. Warm golden hour lighting, lens flare, wide shot that makes viewer want to own it. Emotional, beautiful composition.
+
+STYLE RULES:
 - NO people, NO hands, NO faces, NO human figures
-- Focus purely on the PRODUCT itself
-- Show the product from different angles and in different settings
-- Use simple, concrete descriptions (not cinematic jargon)
+- Describe LIGHTING specifically (golden, neon, volumetric, rim, etc.)
+- Describe ATMOSPHERE (steam, particles, reflections, bokeh, etc.)
+- Describe CAMERA MOVEMENT (slow orbit, push-in, dolly, reveal)
+- Each act must feel DIFFERENT — build visual tension
+- Think luxury brand commercial, not product catalog photo
 
 RESPOND ONLY WITH JSON (no markdown, no explanation):
-{{"product_name": "Exact Purchasable Product Name", "act1": "The [product] resting on a clean surface, soft warm lighting, shallow depth of field", "act2": "Close-up of [product] details and textures, premium materials visible, rotating slowly", "act3": "The [product] in a cozy room setting, ambient lighting, lifestyle context", "style": "product photography aesthetic", "search": "exact product search terms for Amazon/shopping"}}"""
+{{"product_name": "Exact Purchasable Product Name", "act1": "A sleek [product] sits on a dark marble surface. A single beam of warm light cuts through darkness, illuminating it from the side. Volumetric dust particles float in the light beam. Slow push-in camera movement.", "act2": "Slow orbital shot around the [product]. Golden rim lighting highlights every curve and texture. Shallow depth of field with creamy bokeh. Premium materials catch and reflect light beautifully.", "act3": "Wide shot: the [product] in a stunning minimalist room. Golden hour sunlight streams through large windows, creating long warm shadows. Lens flare. Aspirational, magazine-quality composition.", "style": "luxury commercial, cinematic lighting, atmospheric", "search": "exact product search terms for Amazon/shopping"}}"""
 
     try:
         r = requests.post(
@@ -400,116 +410,116 @@ def get_minimal_fallback(category: str) -> dict:
         "it-tech": {
             "product_name": "Tech Innovation",
             "search": "tech gadget innovation",
-            "act1": "A tech device with LED lights glowing on a clean desk, soft ambient light",
-            "act2": "Close-up of the gadget's display and buttons, premium materials visible",
-            "act3": "A full desk setup with tech devices, organized and complete, warm lighting",
-            "style": "clean modern desk, soft ambient light",
+            "act1": "A premium tech device emerging from darkness, RGB light creating a colorful dramatic halo, slow push-in camera movement, mysterious and exciting atmosphere",
+            "act2": "Slow orbital shot around the device, golden rim lighting and RGB reflections catching premium surfaces and textures, shallow depth of field, bokeh background",
+            "act3": "Wide shot of a complete premium desk setup, warm and cool lighting in harmony, long dramatic shadows, lens flare, aspirational battlestation composition",
+            "style": "premium tech editorial, RGB cinematic lighting, atmospheric",
         },
         "tech": {
             "product_name": "Smart Device",
             "search": "smart home gadget",
-            "act1": "A smart home device sitting on a shelf, LED indicators glowing softly",
-            "act2": "Close-up of the smart device's interface and design details, modern styling",
-            "act3": "The smart device in a tidy living room, ambient lighting, lifestyle setting",
-            "style": "modern home interior, soft lighting",
+            "act1": "A smart device emerging from darkness on a clean shelf, a single warm spotlight illuminating it from above, volumetric light, mysterious and elegant reveal",
+            "act2": "Slow orbital close-up of the smart device, golden rim lighting catching its interface and premium edges, bokeh background, sleek modern design detail",
+            "act3": "Wide shot of the smart device in a beautifully lit minimalist living room, golden hour light streaming through large windows, lens flare, aspirational lifestyle",
+            "style": "modern premium editorial, warm cinematic light, atmospheric",
         },
         "economy": {
             "product_name": "Financial Insight",
             "search": "financial news analysis",
-            "act1": "A laptop on a desk showing financial charts, clean workspace, soft light",
-            "act2": "Close-up of the laptop screen with charts and graphs, shallow depth of field",
-            "act3": "A notebook and pen beside a laptop on a tidy desk, organized setting",
-            "style": "organized desk, neutral tones",
+            "act1": "A premium notebook and pen on a dark desk, warm spotlight illuminating them from above, volumetric light, elegant and purposeful atmosphere, slow push-in",
+            "act2": "Slow close-up of the notebook's pages and premium pen, golden rim lighting catching quality materials, shallow depth of field, purposeful and accomplished detail",
+            "act3": "Wide shot of an organized desk with notebook, laptop, and morning coffee, golden hour light through office window, long warm shadows, aspirational professional lifestyle",
+            "style": "professional lifestyle editorial, warm cinematic light, atmospheric",
         },
         "book": {
             "product_name": "Reading Moment",
             "search": "book reading lamp",
-            "act1": "A book resting on an armchair, warm lamp light, cozy room atmosphere",
-            "act2": "Close-up of open book pages, texture of paper, warm lighting",
-            "act3": "A closed book on a side table beside a lamp, cozy interior",
-            "style": "cozy room, warm lamp light",
+            "act1": "A hardcover book resting on a dark wooden table, a single warm lamp beam illuminating it from the side, long dramatic shadows, dust motes floating in light, mysterious and inviting",
+            "act2": "Slow close-up push-in on the book's cover and spine, warm rim lighting catching texture of pages, shallow depth of field with soft bokeh, premium tactile detail",
+            "act3": "Wide shot of the book on a cozy reading chair beside a lamp, golden evening light, warm shadows, a cup of tea steaming nearby, aspirational intellectual atmosphere",
+            "style": "cozy literary editorial, warm lamp light, cinematic atmosphere",
         },
         "movie": {
             "product_name": "Cinema Experience",
             "search": "home theater projector",
-            "act1": "A projector beam lighting up a wall screen in a dark room, cinematic glow",
-            "act2": "Close-up of the projector lens and controls, premium build quality",
-            "act3": "A home theater setup with screen glowing, comfortable seating visible",
-            "style": "dim home theater, screen glow",
+            "act1": "A projector emerging from darkness, a dramatic beam of light cutting through the room, volumetric light rays visible, cinematic and mysterious atmosphere",
+            "act2": "Slow orbital close-up of the projector lens and premium controls, golden rim lighting catching every detail, bokeh of screen glow behind, premium build quality",
+            "act3": "Wide shot of a complete home theater setup, screen glowing warmly in a dark room, atmospheric light beams, aspirational luxury cinema lifestyle",
+            "style": "luxury home theater editorial, dramatic cinematic light, atmospheric",
         },
         "music": {
             "product_name": "Audio Escape",
             "search": "headphones wireless premium",
-            "act1": "Premium wireless headphones resting on a wooden surface, soft studio light",
-            "act2": "Close-up of the headphone ear cups and controls, premium materials",
-            "act3": "Headphones on a stand beside a turntable, warm ambient lighting",
-            "style": "studio aesthetic, warm soft light",
+            "act1": "Premium wireless headphones emerging from shadow on a dark surface, a single dramatic warm spotlight illuminating them from above, volumetric light, dust particles floating, mysterious reveal",
+            "act2": "Slow orbit around the headphones, golden rim lighting catching every curve of the premium ear cups, shallow depth of field, every texture visible, luxurious close-up",
+            "act3": "Wide shot of headphones resting beside a turntable, golden hour sunlight streaming through a window, long warm shadows on a clean desk, lens flare, aspirational audio lifestyle",
+            "style": "luxury audio editorial, cinematic lighting, atmospheric",
         },
         "coffee": {
             "product_name": "Coffee Ritual",
             "search": "pour over coffee maker",
-            "act1": "A pour-over coffee maker on a kitchen counter, morning light streaming in",
-            "act2": "Hot water being poured over coffee grounds in the dripper, steam rising",
-            "act3": "A warm mug of coffee beside the coffee maker, soft morning light",
-            "style": "morning kitchen, soft daylight",
+            "act1": "A sleek pour-over coffee setup emerging from morning shadow, warm golden light cutting through steam rising from the kettle, volumetric atmosphere, mysterious and inviting",
+            "act2": "Slow orbiting close-up of coffee dripping through the filter, golden rim lighting catching each drop, steam particles in soft focus, rich textural detail",
+            "act3": "Wide shot of a complete coffee setup on a wooden counter, golden hour morning light streaming through kitchen window, long warm shadows, lens flare, beautiful lifestyle moment",
+            "style": "luxury lifestyle editorial, warm cinematic light, atmospheric",
         },
         "k-beauty": {
             "product_name": "Skincare Routine",
             "search": "korean skincare set",
-            "act1": "Skincare products arranged on a clean bathroom counter, soft light",
-            "act2": "Close-up of skincare bottle textures and labels, premium packaging",
-            "act3": "A skincare collection displayed elegantly on a marble surface",
-            "style": "bathroom morning light, clean counter",
+            "act1": "Skincare bottles emerging from soft morning mist on a marble surface, warm backlight creating a halo effect, volumetric light through frosted glass, elegant and mysterious",
+            "act2": "Slow orbital close-up of skincare packaging, golden rim lighting revealing premium textures and translucent liquid, bokeh background, luxurious product detail",
+            "act3": "Wide shot of skincare collection arranged on a marble vanity, golden hour light streaming through sheer curtains, long soft shadows, aspirational beauty setting",
+            "style": "luxury beauty editorial, soft cinematic light, atmospheric",
         },
         "fashion": {
             "product_name": "Style Moment",
             "search": "fashion accessories",
-            "act1": "Fashion accessories arranged on a clean surface, soft natural light",
-            "act2": "Close-up of accessory details and textures, premium materials visible",
-            "act3": "A curated fashion item displayed against a minimal background",
-            "style": "natural indoor light, simple background",
+            "act1": "An elegant fashion accessory resting on dark velvet, a single warm spotlight illuminating it from above, volumetric light, dramatic shadows, mysterious luxurious reveal",
+            "act2": "Slow orbit around the fashion item, golden rim lighting catching premium textures and materials, shallow depth of field, every stitch and detail visible, luxury close-up",
+            "act3": "Wide shot of the fashion piece displayed against large windows with golden hour sunlight streaming in, long warm shadows, lens flare, aspirational magazine-quality composition",
+            "style": "luxury fashion editorial, cinematic lighting, atmospheric",
         },
         "travel": {
             "product_name": "Adventure Calling",
             "search": "travel backpack gear",
-            "act1": "A travel backpack on a bed with passport and travel items arranged neatly",
-            "act2": "Close-up of the backpack's pockets, zippers, and durable materials",
-            "act3": "The travel bag by an airport window, sunlight streaming through",
-            "style": "bright indoor and airport setting",
+            "act1": "A premium travel bag sitting on dark polished floor, dramatic terminal light creating long shadows, slow push-in camera, mysterious and exciting travel anticipation",
+            "act2": "Slow orbit around the travel bag, golden rim lighting catching quality zippers and stitching, bokeh of airport lights behind, premium craftsmanship detail",
+            "act3": "Wide shot of the travel bag by large airport windows, golden afternoon light streaming through, silhouette of planes outside, lens flare, aspirational adventure lifestyle",
+            "style": "luxury travel editorial, cinematic airport lighting, atmospheric",
         },
         "fitness": {
             "product_name": "Training Mode",
             "search": "fitness tracker gym",
-            "act1": "A fitness tracker on a clean surface, LED display glowing, modern design",
-            "act2": "Close-up of the fitness tracker screen showing stats and metrics",
-            "act3": "The fitness tracker beside gym equipment, motivational setting",
-            "style": "home gym or living room, natural light",
+            "act1": "A fitness tracker on a dark surface, its display glowing with vivid neon light, dramatic shadows around it, slow push-in camera movement, dynamic and energetic atmosphere",
+            "act2": "Slow orbital shot around the fitness tracker, LED display revealing glowing stats, rim lighting catching premium materials, bokeh background, sleek premium design",
+            "act3": "Wide shot of the fitness tracker on a gym mat beside minimalist weights, warm morning light streaming through large windows, long dramatic shadows, motivational and aspirational",
+            "style": "athletic premium editorial, dramatic lighting, cinematic",
         },
         "health": {
             "product_name": "Wellness Journey",
             "search": "health wellness tracker",
-            "act1": "A health tracker on a nightstand, display glowing softly in morning light",
-            "act2": "Close-up of the health tracker's display showing wellness metrics",
-            "act3": "The health tracker beside a glass of water and healthy food, bright setting",
-            "style": "bright morning bedroom, warm tones",
+            "act1": "A health tracker on a white bedside table, soft dawn light illuminating it gently, bokeh of morning light in background, calm and peaceful awakening atmosphere",
+            "act2": "Slow close-up push-in on the health tracker's display, soft golden light catching the screen metrics, shallow depth of field, premium and trustworthy feel",
+            "act3": "Wide shot of the health tracker on a sunlit windowsill beside a glass of water, warm golden morning light, lens flare, aspirational wellness lifestyle",
+            "style": "wellness lifestyle, soft cinematic light, serene atmosphere",
         },
         "blockchain": {
             "product_name": "Crypto Setup",
             "search": "hardware wallet crypto",
-            "act1": "A hardware wallet on a desk beside a laptop showing crypto charts",
-            "act2": "Close-up of the hardware wallet device, screen and buttons visible",
-            "act3": "The hardware wallet and laptop setup, monitors showing green graphs",
-            "style": "home office, monitor glow",
+            "act1": "A hardware wallet emerging from darkness on a desk, blue neon monitor glow illuminating it dramatically, cyberpunk atmosphere, slow push-in camera, mysterious and powerful",
+            "act2": "Slow orbital close-up of the hardware wallet, cool blue rim lighting revealing every button and detail, bokeh of screen glow behind, premium tech design",
+            "act3": "Wide shot of hardware wallet and laptop setup, monitors displaying green glowing charts, dramatic blue ambient lighting, lens flare, aspirational tech success atmosphere",
+            "style": "cyberpunk tech editorial, neon cinematic lighting, atmospheric",
         },
     }
 
     return fallbacks.get(cat, {
         "product_name": "Daily Essential",
         "search": "lifestyle product",
-        "act1": "A product placed on a clean surface, soft warm lighting, shallow depth of field",
-        "act2": "Close-up of the product's details and design, premium materials visible",
-        "act3": "The product displayed in a cozy lifestyle setting, ambient lighting",
-        "style": "product photography aesthetic, soft natural light",
+        "act1": "A product sitting on a dark surface, a single dramatic beam of warm light cuts through shadow revealing it slowly, volumetric dust particles float in light, mysterious cinematic atmosphere",
+        "act2": "Slow orbital shot around the product, golden rim lighting highlights every curve and texture, shallow depth of field with creamy bokeh, premium materials catch and reflect light beautifully",
+        "act3": "Wide shot of the product in a stunning minimalist setting, golden hour sunlight streams through large windows creating long warm shadows, lens flare, aspirational magazine-quality composition",
+        "style": "luxury commercial, cinematic lighting, atmospheric",
     })
 
 
