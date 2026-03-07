@@ -363,20 +363,16 @@ def get_story_template(topic: str, override: dict = None) -> dict:
 
 
 def build_act_prompt(act_desc: str, act_focus: str, name: str, visual: str, style: str) -> str:
-    """Simple, AI-video-friendly prompts — short and concrete, no cinematic jargon"""
+    """Product-only prompts — no people, no hands, no faces"""
 
     # Strip shot-type prefixes like "MACRO: ", "TRACKING: ", "CLOSE-UP: ", etc.
     # Require at least 2 uppercase letters to avoid matching single-letter abbreviations.
     clean_desc = re.sub(r'^[A-Z]{2,}[A-Z\s\-]*:\s*', '', act_desc.strip())
 
-    parts = [clean_desc]
-    if name and name.strip():
-        parts.append(f"{name} clearly visible")
+    prompt = f"""{clean_desc}. NO people, NO hands, NO faces. Product: {name}. {style}. Product photography, 4K."""
 
-    prompt = ", ".join(p for p in parts if p)
-
-    # Keep under 200 chars for video model compatibility
-    return prompt[:200]
+    # Keep under 500 chars for video model compatibility
+    return prompt[:500]
 
 
 def concat_clips(clips: list, out: str, svc: str) -> bool:
@@ -434,7 +430,7 @@ class BaseVideoClient:
     name = "BASE"
 
     def get_acts(self, product: dict) -> list:
-        """단일 영상 생성 (크레딧 절약)"""
+        """3개 영상 생성 (각 액트별 클립 → 합산 30-48초)"""
         topic = product.get("blog_topic", "default") if product else "default"
 
         story_override = product.get("story_override") if product else None
@@ -447,13 +443,10 @@ class BaseVideoClient:
         visual = product.get("visual", "") if product else ""
         style = story.get("style", "cinematic")
 
-        # 🆕 단일 영상: Act 2 (핵심 액션)만 생성
-        # Act 1 (셋업), Act 3 (결과) 생략 → 크레딧 1/3으로 절약
-        combined_desc = f"{story.get('act1', '')}. Then {story.get('act2', '')}. Finally {story.get('act3', '')}."
-
         return [
-            ("Full", combined_desc[:300],
-             "combined", prod_name, visual, style),
+            ("Act 1", story.get("act1", ""), "setup", prod_name, visual, style),
+            ("Act 2", story.get("act2", ""), "action", prod_name, visual, style),
+            ("Act 3", story.get("act3", ""), "payoff", prod_name, visual, style),
         ]
 
 

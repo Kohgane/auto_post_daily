@@ -99,27 +99,28 @@ def generate_story_with_gpt(product_name: str, category: str, description: str =
 
     if source == "percenty":
         safe_name = product_name.replace('"', "'").replace('{', '(').replace('}', ')')
-        prompt = f"""You are creating a 15-second YouTube Shorts PRODUCT REVIEW video for an affiliate product.
+        prompt = f"""You are creating a YouTube Shorts PRODUCT SHOWCASE video for an affiliate product.
 
 Category: {category}
 Product: {safe_name}
 Product Description: {description[:300] if description else 'N/A'}
 
 YOUR TASK:
-Create a 3-act product review mini-story that feels authentic and trustworthy:
-- Act 1: Reviewer unboxes or picks up the product for the first time (show excitement)
-- Act 2: Reviewer demonstrates the key features of this SPECIFIC product (use exact product details)
-- Act 3: Reviewer gives verdict - satisfied customer, recommends to viewers
+Create a 3-act product showcase with NO people, NO hands, NO faces:
+- Act 1: The product appears in an appealing setting (e.g., on a clean desk, shelf, or beautiful background)
+- Act 2: Close-up details of the product - textures, features, design elements
+- Act 3: The product in its ideal environment, showing lifestyle context WITHOUT any people
 
-Write simple, concrete scene descriptions (e.g. "A person sitting at a desk opening a box").
-Avoid cinematic jargon. Prefer wide or medium shots. Single subject, simple background.
-Avoid close-ups of hands or faces.
-The PRODUCT must be clearly VISIBLE in every act.
+IMPORTANT RULES:
+- NO people, NO hands, NO faces, NO human figures
+- Focus purely on the PRODUCT itself
+- Show the product from different angles and in different settings
+- Use simple, concrete descriptions (not cinematic jargon)
 
 RESPOND ONLY WITH JSON (no markdown, no explanation):
-{{"product_name": "{safe_name}", "act1": "A person opening the box and picking up {safe_name} with a smile", "act2": "A person using {safe_name} on a desk, showing its features", "act3": "A person holding {safe_name} and giving a thumbs up, satisfied", "style": "natural indoor light, simple background", "search": "exact product search terms for shopping"}}"""
+{{"product_name": "{safe_name}", "act1": "The {safe_name} resting on a clean marble surface, soft warm lighting, shallow depth of field", "act2": "Close-up of {safe_name} details and textures, premium materials visible, rotating slowly", "act3": "The {safe_name} in a cozy room setting, ambient lighting, lifestyle context", "style": "product photography aesthetic", "search": "exact product search terms for shopping"}}"""
     else:
-        prompt = f"""You are creating a 15-second YouTube Shorts PRODUCT video for affiliate marketing.
+        prompt = f"""You are creating a YouTube Shorts PRODUCT SHOWCASE video for affiliate marketing.
 
 Category: {category}
 Topic/Context: {product_name}
@@ -130,19 +131,19 @@ YOUR TASK:
    - NOT abstract concepts like "Style Essentials" or "Tech Experience"
    - REAL products like "Wireless Noise-Cancelling Headphones" or "Leather Tote Bag"
    
-2. Create a 3-act mini-story:
-   - Act 1: Person has a PROBLEM that this product solves
-   - Act 2: Person USES the product (show product details)
-   - Act 3: Problem SOLVED, satisfaction visible
+2. Create a 3-act product showcase:
+   - Act 1: The product appears in an appealing setting (e.g., on a clean desk, shelf, or beautiful background)
+   - Act 2: Close-up details of the product - textures, features, design elements
+   - Act 3: The product in its ideal environment, showing lifestyle context WITHOUT any people
 
-3. Write simple, concrete scene descriptions (e.g. "A person sitting at a desk typing on a keyboard").
-   Avoid cinematic jargon. Prefer wide or medium shots. Single subject, simple background.
-   Avoid close-ups of hands or faces.
-
-4. The PRODUCT must be clearly VISIBLE in every act
+IMPORTANT RULES:
+- NO people, NO hands, NO faces, NO human figures
+- Focus purely on the PRODUCT itself
+- Show the product from different angles and in different settings
+- Use simple, concrete descriptions (not cinematic jargon)
 
 RESPOND ONLY WITH JSON (no markdown, no explanation):
-{{"product_name": "Exact Purchasable Product Name", "act1": "A person looking frustrated at their desk, the problem visible", "act2": "A person using [product] on a table, showing it clearly", "act3": "A person smiling at their desk, [product] nearby, problem solved", "style": "natural indoor light, simple background", "search": "exact product search terms for Amazon/shopping"}}"""
+{{"product_name": "Exact Purchasable Product Name", "act1": "The [product] resting on a clean surface, soft warm lighting, shallow depth of field", "act2": "Close-up of [product] details and textures, premium materials visible, rotating slowly", "act3": "The [product] in a cozy room setting, ambient lighting, lifestyle context", "style": "product photography aesthetic", "search": "exact product search terms for Amazon/shopping"}}"""
 
     try:
         r = requests.post(
@@ -399,105 +400,105 @@ def get_minimal_fallback(category: str) -> dict:
         "it-tech": {
             "product_name": "Tech Innovation",
             "search": "tech gadget innovation",
-            "act1": "A tech device with LED lights glowing on a clean desk",
-            "act2": "A person using a gadget at their desk, looking satisfied",
-            "act3": "A full desk setup with tech devices, organized and complete",
+            "act1": "A tech device with LED lights glowing on a clean desk, soft ambient light",
+            "act2": "Close-up of the gadget's display and buttons, premium materials visible",
+            "act3": "A full desk setup with tech devices, organized and complete, warm lighting",
             "style": "clean modern desk, soft ambient light",
         },
         "tech": {
             "product_name": "Smart Device",
             "search": "smart home gadget",
-            "act1": "A smart home device sitting on a shelf, lights on",
-            "act2": "A person speaking to a smart speaker, it responding with lights",
-            "act3": "A tidy living room with smart devices, relaxed person nearby",
+            "act1": "A smart home device sitting on a shelf, LED indicators glowing softly",
+            "act2": "Close-up of the smart device's interface and design details, modern styling",
+            "act3": "The smart device in a tidy living room, ambient lighting, lifestyle setting",
             "style": "modern home interior, soft lighting",
         },
         "economy": {
             "product_name": "Financial Insight",
             "search": "financial news analysis",
-            "act1": "A person at a desk with a laptop showing financial charts",
-            "act2": "A person writing in a notebook, spreadsheet visible on screen",
-            "act3": "A person leaning back in chair, looking at a screen with a calm expression",
+            "act1": "A laptop on a desk showing financial charts, clean workspace, soft light",
+            "act2": "Close-up of the laptop screen with charts and graphs, shallow depth of field",
+            "act3": "A notebook and pen beside a laptop on a tidy desk, organized setting",
             "style": "organized desk, neutral tones",
         },
         "book": {
             "product_name": "Reading Moment",
             "search": "book reading lamp",
-            "act1": "A person sitting in an armchair, picking up a book",
-            "act2": "A person reading a book under a lamp, turning pages",
-            "act3": "A person closing a book and setting it on a side table, relaxed",
+            "act1": "A book resting on an armchair, warm lamp light, cozy room atmosphere",
+            "act2": "Close-up of open book pages, texture of paper, warm lighting",
+            "act3": "A closed book on a side table beside a lamp, cozy interior",
             "style": "cozy room, warm lamp light",
         },
         "movie": {
             "product_name": "Cinema Experience",
             "search": "home theater projector",
-            "act1": "A dark room with a projector beam lighting up a wall screen",
-            "act2": "A person sitting on a couch watching a movie, screen reflected in eyes",
-            "act3": "A person sitting still as credits roll, looking satisfied",
+            "act1": "A projector beam lighting up a wall screen in a dark room, cinematic glow",
+            "act2": "Close-up of the projector lens and controls, premium build quality",
+            "act3": "A home theater setup with screen glowing, comfortable seating visible",
             "style": "dim home theater, screen glow",
         },
         "music": {
             "product_name": "Audio Escape",
             "search": "headphones wireless premium",
-            "act1": "A person on a busy street looking tired, reaching for headphones",
-            "act2": "A person wearing headphones with eyes closed, sitting on a bench",
-            "act3": "A person walking with headphones on, relaxed expression",
-            "style": "outdoor urban setting, natural light",
+            "act1": "Premium wireless headphones resting on a wooden surface, soft studio light",
+            "act2": "Close-up of the headphone ear cups and controls, premium materials",
+            "act3": "Headphones on a stand beside a turntable, warm ambient lighting",
+            "style": "studio aesthetic, warm soft light",
         },
         "coffee": {
             "product_name": "Coffee Ritual",
             "search": "pour over coffee maker",
-            "act1": "A person in a kitchen setting up a pour-over coffee maker",
-            "act2": "Hot water being poured over coffee grounds in a dripper",
-            "act3": "A person holding a warm mug, standing by a window",
+            "act1": "A pour-over coffee maker on a kitchen counter, morning light streaming in",
+            "act2": "Hot water being poured over coffee grounds in the dripper, steam rising",
+            "act3": "A warm mug of coffee beside the coffee maker, soft morning light",
             "style": "morning kitchen, soft daylight",
         },
         "k-beauty": {
             "product_name": "Skincare Routine",
             "search": "korean skincare set",
-            "act1": "A person standing at a bathroom mirror, skincare products on the counter",
-            "act2": "A person applying lotion to their face in front of a mirror",
-            "act3": "A person looking at their reflection and nodding, skincare products nearby",
+            "act1": "Skincare products arranged on a clean bathroom counter, soft light",
+            "act2": "Close-up of skincare bottle textures and labels, premium packaging",
+            "act3": "A skincare collection displayed elegantly on a marble surface",
             "style": "bathroom morning light, clean counter",
         },
         "fashion": {
             "product_name": "Style Moment",
             "search": "fashion accessories",
-            "act1": "A person in a bedroom looking at clothes laid out on a bed",
-            "act2": "A person standing in front of a mirror adjusting an outfit",
-            "act3": "A person walking out a door with a bag, confident stride",
+            "act1": "Fashion accessories arranged on a clean surface, soft natural light",
+            "act2": "Close-up of accessory details and textures, premium materials visible",
+            "act3": "A curated fashion item displayed against a minimal background",
             "style": "natural indoor light, simple background",
         },
         "travel": {
             "product_name": "Adventure Calling",
             "search": "travel backpack gear",
-            "act1": "A person packing a bag on their bed, passport and items around",
-            "act2": "A person walking through an airport pulling a suitcase",
-            "act3": "A person sitting by an airplane window, looking out",
+            "act1": "A travel backpack on a bed with passport and travel items arranged neatly",
+            "act2": "Close-up of the backpack's pockets, zippers, and durable materials",
+            "act3": "The travel bag by an airport window, sunlight streaming through",
             "style": "bright indoor and airport setting",
         },
         "fitness": {
             "product_name": "Training Mode",
             "search": "fitness tracker gym",
-            "act1": "A person in workout clothes checking a fitness tracker on their wrist",
-            "act2": "A person doing exercises at home, fitness tracker visible",
-            "act3": "A person sitting on the floor after a workout, looking at tracker stats",
+            "act1": "A fitness tracker on a clean surface, LED display glowing, modern design",
+            "act2": "Close-up of the fitness tracker screen showing stats and metrics",
+            "act3": "The fitness tracker beside gym equipment, motivational setting",
             "style": "home gym or living room, natural light",
         },
         "health": {
             "product_name": "Wellness Journey",
             "search": "health wellness tracker",
-            "act1": "A person waking up and looking at a health tracker on their wrist",
-            "act2": "A person stretching in a bright room, tracker on wrist",
-            "act3": "A person eating a healthy breakfast, tracker visible on wrist",
+            "act1": "A health tracker on a nightstand, display glowing softly in morning light",
+            "act2": "Close-up of the health tracker's display showing wellness metrics",
+            "act3": "The health tracker beside a glass of water and healthy food, bright setting",
             "style": "bright morning bedroom, warm tones",
         },
         "blockchain": {
             "product_name": "Crypto Setup",
             "search": "hardware wallet crypto",
-            "act1": "A person at a desk with monitors showing crypto charts",
-            "act2": "A person plugging in a hardware wallet to a laptop",
-            "act3": "A person leaning back at their desk, monitors showing green graphs",
+            "act1": "A hardware wallet on a desk beside a laptop showing crypto charts",
+            "act2": "Close-up of the hardware wallet device, screen and buttons visible",
+            "act3": "The hardware wallet and laptop setup, monitors showing green graphs",
             "style": "home office, monitor glow",
         },
     }
@@ -505,10 +506,10 @@ def get_minimal_fallback(category: str) -> dict:
     return fallbacks.get(cat, {
         "product_name": "Daily Essential",
         "search": "lifestyle product",
-        "act1": "A person starting their morning routine in a bright room",
-        "act2": "A person using a product at a table, looking focused",
-        "act3": "A person sitting back relaxed, satisfied with their day",
-        "style": "natural indoor light, simple background",
+        "act1": "A product placed on a clean surface, soft warm lighting, shallow depth of field",
+        "act2": "Close-up of the product's details and design, premium materials visible",
+        "act3": "The product displayed in a cozy lifestyle setting, ambient lighting",
+        "style": "product photography aesthetic, soft natural light",
     })
 
 
