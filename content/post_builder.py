@@ -2000,7 +2000,13 @@ Year: {year}
                     if len(combined) > len(text_en):
                         text_en = combined
 
-                # 여전히 짧으면 기본 filler 생성
+                # 여전히 50자 미만이면 GPT로 기사 제목 기반 본문 생성
+                if not text_en or len(text_en) < 50:
+                    logger.info(
+                        f"Article {i+1}: text_en too short ({len(text_en)} chars), generating with GPT...")
+                    text_en = self._expand_content(title, text_en, domain)
+
+                # 그래도 100자 미만이면 기본 filler 생성
                 if not text_en or len(text_en) < 100:
                     text_en = f"This article covers {title}. Explore the latest trends and insights in {self.topic.replace('-', ' ')}. For more details, visit the original source."
 

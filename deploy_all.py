@@ -306,8 +306,10 @@ def _rebuild_minimal_html(title: str, html: str) -> str:
     return html
 
 
+_WP_REQUEST_TIMEOUT = 180  # seconds — tunable via WP_TIMEOUT env var
+
 def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
-    """WordPress에 포스트 - 재시도 로직 추가 (413 자동 압축 포함)"""
+    """WordPress에 포스트 - REST API + XML-RPC 폴백, 재시도 로직 (413 자동 압축 포함)"""
     site_url = os.getenv("WP_SITE_URL", "").strip()
     username = os.getenv("WP_USERNAME", "").strip()
     app_password = os.getenv("WP_APP_PASSWORD", "").strip()
@@ -328,33 +330,31 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
         logger.warning(f"WordPress: Missing {missing}")
         return False, f"Missing: {missing}", None
 
-    # HTML 크기 로깅 및 사전 최적화
+    # HTML 크기 로깅 및 사전 최적화 (항상 실행 — 크기 무관)
     html_bytes = len(html.encode("utf-8"))
     logger.info(f"WordPress: HTML size={html_bytes:,} bytes ({html_bytes/1024:.1f} KB)")
-    MAX_HTML_BYTES = 300 * 1024  # 300 KB - 더 일찍 최적화 시작
-    if html_bytes > MAX_HTML_BYTES:
+    logger.info("WordPress: Always optimizing HTML payload before posting...")
+    html = _optimize_html_payload(html)
+    new_bytes = len(html.encode("utf-8"))
+    logger.info(
+        f"WordPress: HTML after optimization={new_bytes:,} bytes ({new_bytes/1024:.1f} KB), "
+        f"saved {(html_bytes - new_bytes)/1024:.1f} KB")
+
+    # 2차 확인: 최적화 후에도 300KB 초과면 기사 수 줄이기
+    HARD_LIMIT_BYTES = 300 * 1024  # 300 KB
+    if new_bytes > HARD_LIMIT_BYTES:
         logger.warning(
-            f"WordPress: HTML too large ({html_bytes/1024:.1f} KB > {MAX_HTML_BYTES//1024} KB), optimizing...")
-        html = _optimize_html_payload(html)
-        new_bytes = len(html.encode("utf-8"))
+            f"WordPress: Still too large ({new_bytes/1024:.1f} KB > {HARD_LIMIT_BYTES//1024} KB), rebuilding with 6 articles...")
+        html = _rebuild_minimal_html(title, html)
+        final_bytes = len(html.encode("utf-8"))
         logger.info(
-            f"WordPress: HTML after optimization={new_bytes:,} bytes ({new_bytes/1024:.1f} KB), "
-            f"saved {(html_bytes - new_bytes)/1024:.1f} KB")
+            f"WordPress: After rebuild={final_bytes:,} bytes ({final_bytes/1024:.1f} KB)")
 
-        # 2차 확인: 최적화 후에도 400KB 초과면 기사 수 줄이기
-        HARD_LIMIT_BYTES = 400 * 1024  # 400 KB
-        if new_bytes > HARD_LIMIT_BYTES:
-            logger.warning(
-                f"WordPress: Still too large ({new_bytes/1024:.1f} KB > {HARD_LIMIT_BYTES//1024} KB), rebuilding with 6 articles...")
-            html = _rebuild_minimal_html(title, html)
-            final_bytes = len(html.encode("utf-8"))
-            logger.info(
-                f"WordPress: After rebuild={final_bytes:,} bytes ({final_bytes/1024:.1f} KB)")
-
-    # 재시도 설정
-    max_retries = 3
+    # 재시도 설정 (3→5)
+    max_retries = 5
     retry_delay = 5  # 초
 
+    rest_api_error = None
     for attempt in range(max_retries):
         try:
             # DNS 해석 테스트
@@ -374,7 +374,8 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
                     time.sleep(retry_delay * (attempt + 1))
                     continue
                 else:
-                    return False, f"DNS resolution failed: {hostname}", None
+                    rest_api_error = f"DNS resolution failed: {hostname}"
+                    break
 
             featured_media_id = None
             if featured_image_url:
@@ -391,13 +392,14 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
             if featured_media_id:
                 payload["featured_media"] = featured_media_id
 
-            # 타임아웃 증가 + 재시도
+            # 타임아웃 증가 (120→180초, WP_TIMEOUT 환경변수로 재정의 가능)
+            wp_timeout = int(os.getenv("WP_TIMEOUT", _WP_REQUEST_TIMEOUT))
             resp = requests.post(
                 api_url,
                 json=payload,
                 auth=(username, app_password),
                 headers={"Content-Type": "application/json"},
-                timeout=120  # 60 → 120초로 증가
+                timeout=wp_timeout
             )
 
             logger.info(f"WordPress: Response status={resp.status_code}")
@@ -431,7 +433,8 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
                     time.sleep(retry_delay * (attempt + 1))
                     continue
 
-                return False, f"HTTP {resp.status_code}", None
+                rest_api_error = f"HTTP {resp.status_code}"
+                break
 
         except requests.exceptions.Timeout:
             logger.error(f"WordPress: Request timeout (attempt {attempt+1})")
@@ -439,7 +442,8 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
                 import time
                 time.sleep(retry_delay * (attempt + 1))
                 continue
-            return False, "Timeout", None
+            rest_api_error = "Timeout"
+            break
 
         except requests.exceptions.ConnectionError as e:
             logger.error(
@@ -448,7 +452,8 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
                 import time
                 time.sleep(retry_delay * (attempt + 1))
                 continue
-            return False, f"Connection error: {str(e)[:100]}", None
+            rest_api_error = f"Connection error: {str(e)[:100]}"
+            break
 
         except Exception as e:
             logger.error(f"WordPress: Exception (attempt {attempt+1}) - {e}")
@@ -458,7 +463,27 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
                 import time
                 time.sleep(retry_delay * (attempt + 1))
                 continue
-            return False, str(e), None
+            rest_api_error = str(e)
+            break
+
+    # ===== XML-RPC 폴백: REST API 실패 시 자동 재시도 =====
+    if rest_api_error:
+        logger.warning(
+            f"WordPress: REST API failed ({rest_api_error}), trying XML-RPC fallback...")
+        try:
+            from publishers.wordpress_xmlrpc import publish as xmlrpc_publish
+            xmlrpc_url = f"{site_url.rstrip('/')}/xmlrpc.php"
+            post_data = xmlrpc_publish(xmlrpc_url, username, app_password, title, html)
+            if post_data:
+                post_url = post_data.get("permaLink", post_data.get("link", ""))
+                logger.info(f"WordPress XML-RPC: ✅ Success - {post_url}")
+                return True, "Success (XML-RPC)", post_url
+            else:
+                logger.error("WordPress XML-RPC: returned empty response")
+        except Exception as xmlrpc_err:
+            logger.error(f"WordPress XML-RPC fallback failed: {xmlrpc_err}")
+
+        return False, rest_api_error, None
 
     return False, "Max retries exceeded", None
 
@@ -913,6 +938,17 @@ def main():
             traceback.print_exc()
             articles, products = [], []
 
+        # 3-1. Phase 3: 주제별 데이터 보강 (API enrichment)
+        if articles:
+            try:
+                from crawler.api_enrichment import enrich_articles
+                articles = enrich_articles(topic, articles)
+                logger.info(f"🔬 Phase 3 enrichment done: {len(articles)} articles")
+            except ImportError:
+                logger.debug("api_enrichment module not available, skipping")
+            except Exception as e:
+                logger.warning(f"Phase 3 enrichment failed (non-fatal): {e}")
+
         # ===== articles가 없으면 플래그 설정 (바로 return 하지 않음!) =====
         if not articles or len(articles) == 0:
             logger.error("❌ No articles crawled!")
@@ -983,6 +1019,10 @@ def main():
                     else:
                         # 🆕 그 외 경우 문자열로 변환
                         product_kr = product_en = str(goods_kw)
+
+                # final_product_name / final_search 초기화 (goods_keywords 결과 기반)
+                final_product_name = product_en or product_kr
+                final_search = product_en or product_kr
 
                 # 🆕 최종 확인 - 튜플 문자열 제거
                 if final_product_name.startswith("(") or final_product_name.startswith("["):
@@ -1095,7 +1135,20 @@ def main():
             key_logs.append(f"Blogger: {'✅' if bl_success else '❌'} {bl_msg}")
             logger.info(f"Blogger: {'✅' if bl_success else '❌'} {bl_msg}")
 
-            if wp_success or bl_success:
+            # 9. 네이버 카페 게시 (선택적 — 환경변수 설정 시에만)
+            nc_success, nc_msg, nc_url = False, "Not attempted", None
+            try:
+                from publishers.naver_cafe import post_to_naver_cafe
+                nc_success, nc_msg, nc_url = post_to_naver_cafe(title, html)
+                results["naver_cafe"] = {"success": nc_success, "message": nc_msg, "url": nc_url}
+                key_logs.append(f"NaverCafe: {'✅' if nc_success else '❌'} {nc_msg}")
+                logger.info(f"NaverCafe: {'✅' if nc_success else '❌'} {nc_msg}")
+            except ImportError:
+                logger.debug("publishers.naver_cafe not available, skipping")
+            except Exception as e:
+                logger.warning(f"NaverCafe post failed (non-fatal): {e}")
+
+            if wp_success or bl_success or nc_success:
                 final_status = "success"
 
     except Exception as e:
