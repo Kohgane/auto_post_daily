@@ -130,7 +130,7 @@ def _crawl_rss_final_fallback(topic: str) -> Tuple[List[Dict], List[Dict]]:
         except Exception as e:
             logger.debug(f"Enrich failed: {e}")
 
-        update_crawl_stats("rss_final_fallback", 30, len(
+        update_crawl_stats("rss_final_fallback", 50, len(
             all_articles), len(articles), articles)
         return articles, []
 
@@ -226,7 +226,7 @@ def crawl_for_topic(topic: str) -> Tuple[List[Dict], List[Dict]]:
                     articles = enrich_with_behind_stories(articles, topic)
                 except:
                     pass
-                update_crawl_stats("google_news_fallback", 20, len(
+                update_crawl_stats("google_news_fallback", 50, len(
                     feed_articles), len(articles), articles)
                 logger.info(
                     f"[{topic}] Google News fallback: {len(articles)} articles")
