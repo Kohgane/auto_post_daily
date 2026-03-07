@@ -1675,47 +1675,82 @@ Return as JSON:
         return ""
 
     def _extract_smart_keywords(self, article: dict, idx: int) -> List[Tuple[str, str]]:
-        """기사 본문에서 스마트 키워드 추출 - 크롤링 내용 기반 (다양성 보장)"""
+        """기사 본문에서 스마트 키워드 추출 - 크롤링 내용 기반 (다양성 보장)
+
+        개선사항:
+        - 제목 + 본문 전체에서 핵심 키워드 추출 (고유명사 + TF 기반 주제어)
+        - 브랜드명·인물명·제품명·장소명 등 다양한 엔티티 인식
+        - 불용어 강화 및 중복 제거 강화
+        """
         title = article.get("title", "")
-        text = article.get("text", "") or article.get("description", "")
+        text = article.get("text", "") or article.get("description", "") or article.get("summary", "")
         combined = f"{title} {text}"
 
-        # 불용어 제거 대상
+        # 불용어 (확장)
         stopwords = {
             'The', 'This', 'That', 'These', 'Those', 'What', 'How', 'Why',
             'When', 'Where', 'Who', 'Which', 'With', 'From', 'Into', 'About',
             'After', 'Before', 'Between', 'During', 'While', 'Also', 'Just',
             'More', 'Most', 'Some', 'Such', 'New', 'For', 'And', 'But', 'Not',
-            'Best', 'Top', 'Most', 'First', 'Last', 'One', 'Two', 'Three',
+            'Best', 'Top', 'First', 'Last', 'One', 'Two', 'Three', 'Four', 'Five',
+            'All', 'Many', 'Each', 'Every', 'Both', 'Few', 'Other', 'Another',
+            'Has', 'Have', 'Had', 'Will', 'Would', 'Could', 'Should', 'May', 'Might',
+            'Are', 'Was', 'Were', 'Been', 'Being', 'Get', 'Gets', 'Got', 'Make',
+            'Makes', 'Made', 'Say', 'Says', 'Said', 'See', 'Sees', 'Seen',
+            'Use', 'Uses', 'Used', 'Look', 'Looks', 'Take', 'Takes', 'Took',
+            'Come', 'Goes', 'Give', 'Year', 'Years', 'Week', 'Weeks', 'Month',
+            'Day', 'Days', 'Time', 'Times', 'World', 'Global', 'Local', 'National',
+            'International', 'American', 'According', 'Through', 'Against',
+            'Over', 'Under', 'Since', 'Then', 'Than', 'Very', 'Much',
         }
 
-        # 최대 2단어 고유명사 추출: 일반 고유명사 + 전체 대문자 약어(NASA, IBM)
-        # 패턴1: 첫 글자 대문자로 시작하는 단어 (2글자 이상 소문자 포함)
-        # 패턴2: 전체 대문자 약어 (2-6자)
+        # ── 1. 고유명사 추출 (최대 2단어 연속 고유명사 / 약어) ──────────────────
+        # 패턴1: 첫 글자 대문자 단어 1~2개 연속 (예: "Apple Music", "Paris Fashion")
         proper_nouns_mixed = re.findall(
             r'\b([A-Z][a-z]{2,}(?:\s+[A-Z][a-z]{2,})?)\b', combined
         )
+        # 패턴2: 전체 대문자 약어 (2-6자, 예: NASA, IBM, AI)
         proper_nouns_acronym = re.findall(r'\b([A-Z]{2,6})\b', combined)
         proper_nouns = proper_nouns_mixed + proper_nouns_acronym
 
-        # 불용어 포함 구문 제거 (단어 단위로); 최소 길이: 일반 단어 >3자, 약어 >=2자
         filtered: List[str] = []
         for noun in proper_nouns:
             words_in_noun = noun.split()
             if any(w in stopwords for w in words_in_noun):
                 continue
-            # 약어(전부 대문자)는 2자 이상, 일반 고유명사는 4자 이상
             if noun.isupper():
                 if len(noun) >= 2:
                     filtered.append(noun)
             elif len(noun) > 3:
                 filtered.append(noun)
-        proper_nouns = filtered
+
+        # ── 2. TF 기반 주제어 추출 (소문자 포함 일반 단어에서 자주 나오는 단어) ─
+        # 불용어 소문자 집합을 한 번만 계산
+        stopwords_lower = {s.lower() for s in stopwords}
+
+        # 제목에서 핵심 2-3단어 조합 우선 추출
+        title_words = re.findall(r'\b([A-Za-z]{4,})\b', title)
+        title_words = [w for w in title_words if w.capitalize() not in stopwords and w.lower() not in stopwords_lower]
+
+        # 본문에서 단어 빈도 계산 (TF)
+        body_words = re.findall(r'\b([A-Za-z]{4,})\b', text[:3000])  # 앞 3000자만 사용
+        word_freq: dict = {}
+        for w in body_words:
+            wl = w.lower()
+            if w.capitalize() not in stopwords and wl not in stopwords_lower:
+                word_freq[wl] = word_freq.get(wl, 0) + 1
+
+        # 빈도 상위 5개 단어 추출
+        top_words = sorted(word_freq.items(), key=lambda x: x[1], reverse=True)[:5]
+        tf_keywords = [w.capitalize() for w, _ in top_words if len(w) > 3]
+
+        # 제목 단어 앞에 붙이기
+        all_candidates = list(dict.fromkeys(filtered + title_words[:3] + tf_keywords))
 
         # 중복 제거 + 최대 5개
         seen: set = set()
         unique_nouns: List[str] = []
-        for noun in proper_nouns:
+        for noun in all_candidates:
             key = noun.lower()
             if key not in seen:
                 seen.add(key)
@@ -1774,9 +1809,11 @@ Return as JSON:
         if article_index < len(self.articles):
             article = self.articles[article_index]
             title = article.get("title", "")
+            # 기사 본문 snippet 추출 (GPT에 추가 컨텍스트 제공)
+            snippet = (article.get("text", "") or article.get("description", "") or "")[:400]
 
-            # 1. GPT 키워드 추출 (모든 기사에 대해 항상 실행)
-            gpt_keywords = self._extract_keywords_with_gpt(title)
+            # 1. GPT 키워드 추출 (기사 제목 + 본문 snippet 활용)
+            gpt_keywords = self._extract_keywords_with_gpt(title, snippet=snippet)
 
             # 2. 스마트 키워드 추출 (기사 본문 기반)
             smart_keywords = self._extract_smart_keywords(article, article_index)
@@ -1814,8 +1851,12 @@ Return as JSON:
         # 폴백
         return self._get_article_product_link(article_index, use_amazon)
 
-    def _extract_keywords_with_gpt(self, title: str) -> List[Tuple[str, str]]:
-        """GPT로 기사별 고유 제품 키워드 추출"""
+    def _extract_keywords_with_gpt(self, title: str, snippet: str = "") -> List[Tuple[str, str]]:
+        """GPT로 기사별 고유 제품 키워드 추출
+
+        개선사항:
+        - snippet(기사 본문 일부)을 함께 전달해 더 기사 특화된 키워드 생성
+        """
         try:
             import openai
             api_key = os.getenv("OPENAI_API_KEY")
@@ -1824,24 +1865,29 @@ Return as JSON:
 
             client = openai.OpenAI(api_key=api_key)
 
-            prompt = f"""From this article title, extract 2-3 product keywords that people might want to buy.
+            snippet_section = ""
+            if snippet:
+                snippet_section = f"\nArticle Snippet: {snippet[:300]}"
 
-Article Title: {title}
+            prompt = f"""From this article, extract 2-3 specific product keywords that people might want to buy.
+Focus on concrete items (brand names, album titles, book names, product types) rather than generic terms.
+
+Article Title: {title}{snippet_section}
 Topic: {self.topic}
 
 Return Korean and English keywords in JSON format:
 {{"keywords": [{{"ko": "...", "en": "..."}}, ...]}}
 
 Examples:
-- Movie article → "영화 포스터", "movie poster"
-- Music article → "LP 앨범", "vinyl record"
-- Fashion article → "트렌디 재킷", "trendy jacket"
+- "Young Designers Shine at Paris Fashion Week" → {{"ko": "파리 패션위크 디자이너 의류", "en": "Paris Fashion Week designer clothing"}}
+- "Ezra Collective Drops New Jazz Album" → {{"ko": "Ezra Collective 재즈 앨범", "en": "Ezra Collective jazz album"}}
+- "iPhone 16 Review" → {{"ko": "iPhone 16 케이스", "en": "iPhone 16 case"}}
 """
 
             response = client.chat.completions.create(
                 model="gpt-4o-mini",
                 messages=[
-                    {"role": "system", "content": "You are a product keyword specialist."},
+                    {"role": "system", "content": "You are a product keyword specialist. Extract specific, article-unique keywords."},
                     {"role": "user", "content": prompt}
                 ],
                 temperature=0.5,
@@ -2315,10 +2361,14 @@ Write the expert analysis:"""
 </section>'''
 
     def _build_product_section(self) -> str:
-        """추천 제품 섹션 - 크롤 이미지 우선, GPT 키워드 사용"""
+        """추천 제품 섹션 - 크롤 이미지 우선, GPT 키워드 사용
+
+        개선사항:
+        - 6개 카드가 모두 다른 검색어를 사용하도록 보장
+        - 각 카드마다 다른 기사에서 추출한 키워드 사용
+        """
         topic_ko = self._get_topic_korean()
         topic_name = self.topic.replace("-", " ").title()
-        self.topic.lower()
 
         logger.info(
             f"Product section: {len(self.ai_images) if self.ai_images else 0} AI images available")
@@ -2326,9 +2376,26 @@ Write the expert analysis:"""
         # 기사에서 키워드 추출 (GPT 활용)
         keywords = self._extract_product_keywords()
 
-        # 최소 6개 확보
+        # 최소 6개 확보: 부족 시 토픽별 다양한 fallback 키워드 추가
+        fallback_pairs = [
+            (topic_ko, topic_name),
+            (f"{topic_ko} 추천", f"best {topic_name.lower()}"),
+            (f"인기 {topic_ko}", f"popular {topic_name.lower()}"),
+            (f"최신 {topic_ko}", f"new {topic_name.lower()}"),
+            (f"{topic_ko} 선물", f"{topic_name.lower()} gift"),
+            (f"프리미엄 {topic_ko}", f"premium {topic_name.lower()}"),
+        ]
+        fb_idx = 0
+        seen_fallback: set = {kw[1].lower() for kw in keywords}
         while len(keywords) < 6:
-            keywords.append((topic_ko, topic_name))
+            fb_ko, fb_en = fallback_pairs[fb_idx % len(fallback_pairs)]
+            if fb_en.lower() not in seen_fallback:
+                seen_fallback.add(fb_en.lower())
+                keywords.append((fb_ko, fb_en))
+            fb_idx += 1
+            if fb_idx > 20:  # 무한 루프 방지
+                keywords.append((topic_ko, topic_name))
+                break
 
         # 크롤 이미지 수집 (모든 기사에서)
         crawled_images = []
@@ -2408,8 +2475,15 @@ Write the expert analysis:"""
 </section>'''
 
     def _extract_product_keywords(self) -> List[Tuple[str, str]]:
-        """기사들에서 제품 키워드 추출 - 스마트 키워드 우선, GPT 활용"""
+        """기사들에서 제품 키워드 추출 - 기사별 고유 키워드 보장, 스마트 키워드 우선, GPT 활용
+
+        개선사항:
+        - 각 기사별로 고유한 키워드 쌍 추출 (topic 기본값에 의존하지 않음)
+        - 기사 제목+본문 내용에서 직접 검색어 추출
+        - 중복 키워드 방지를 위한 전역 seen 집합 사용
+        """
         keywords = []
+        seen_en: set = set()  # 기사 간 중복 방지
 
         for idx, article in enumerate(self.articles[:MAX_ARTICLES]):
             # 1. 크롤러에서 이미 생성한 goods_keywords 먼저 사용
@@ -2419,45 +2493,73 @@ Write the expert analysis:"""
                 if isinstance(art_keywords, list):
                     for kw in art_keywords:
                         if isinstance(kw, tuple) and len(kw) >= 2:
-                            keywords.append(kw)
+                            en_key = kw[1].lower()
+                            if en_key not in seen_en:
+                                seen_en.add(en_key)
+                                keywords.append(kw)
                         elif isinstance(kw, str):
-                            keywords.append((kw, kw))
+                            kl = kw.lower()
+                            if kl not in seen_en:
+                                seen_en.add(kl)
+                                keywords.append((kw, kw))
                 elif isinstance(art_keywords, tuple) and len(art_keywords) >= 2:
-                    keywords.append(art_keywords)
+                    en_key = art_keywords[1].lower()
+                    if en_key not in seen_en:
+                        seen_en.add(en_key)
+                        keywords.append(art_keywords)
                 continue
 
             # 2. 스마트 키워드 추출 (기사 본문 기반 고유명사/브랜드 추출) - PRIMARY
             smart_kws = self._extract_smart_keywords(article, idx)
-            if smart_kws:
-                keywords.extend(smart_kws[:2])
+            added = 0
+            for kw in smart_kws:
+                en_key = kw[1].lower()
+                if en_key not in seen_en and added < 2:
+                    seen_en.add(en_key)
+                    keywords.append(kw)
+                    added += 1
+            if added > 0:
                 continue
 
-            # 3. GPT로 제품 키워드 추출
+            # 3. GPT로 제품 키워드 추출 (기사 제목 + 본문 snippet 활용)
             title = article.get("title", "")
-            gpt_keywords = self._extract_keywords_with_gpt(title)
-            if gpt_keywords:
-                keywords.extend(gpt_keywords[:2])
+            snippet = (article.get("text", "") or article.get("description", "") or "")[:300]
+            gpt_keywords = self._extract_keywords_with_gpt(title, snippet=snippet)
+            added = 0
+            for kw in gpt_keywords:
+                en_key = kw[1].lower()
+                if en_key not in seen_en and added < 2:
+                    seen_en.add(en_key)
+                    keywords.append(kw)
+                    added += 1
+            if added > 0:
                 continue
 
             # 4. 폴백: 제목에서 고유명사 추출
             extracted = self._extract_proper_nouns_from_title(title)
 
             for name in extracted[:2]:
-                keywords.append((name, name))
+                name_lower = name.lower()
+                if name_lower not in seen_en:
+                    seen_en.add(name_lower)
+                    keywords.append((name, name))
 
-                # 외부 API로 관련 제품 가져오기
-                related = self._fetch_related_products_from_api(name)
-                if related:
-                    keywords.extend(random.sample(
-                        related, min(4, len(related))))
+                    # 외부 API로 관련 제품 가져오기
+                    related = self._fetch_related_products_from_api(name)
+                    if related:
+                        for rk in random.sample(related, min(4, len(related))):
+                            rk_en = rk[1].lower() if isinstance(rk, tuple) and len(rk) >= 2 else rk.lower()
+                            if rk_en not in seen_en:
+                                seen_en.add(rk_en)
+                                keywords.append(rk)
 
-        # 중복 제거
-        seen = set()
+        # 최종 중복 제거 (영문 키 기준)
+        final_seen = set()
         unique = []
         for kr, en in keywords:
             key = en.lower()
-            if key not in seen and len(en) >= 2:
-                seen.add(key)
+            if key not in final_seen and len(en) >= 2:
+                final_seen.add(key)
                 unique.append((kr, en))
 
         # 부족하면 토픽 기반 추가
@@ -2465,9 +2567,14 @@ Write the expert analysis:"""
             topic_name = self.topic.replace("-", " ")
             related = self._fetch_related_products_from_api(topic_name)
             if related:
-                unique.extend(related[:3])
+                for rk in related[:3]:
+                    rk_en = rk[1].lower() if isinstance(rk, tuple) and len(rk) >= 2 else rk.lower()
+                    if rk_en not in final_seen:
+                        final_seen.add(rk_en)
+                        unique.append(rk)
             else:
-                unique.append((topic_name, topic_name))
+                if topic_name.lower() not in final_seen:
+                    unique.append((topic_name, topic_name))
 
         random.shuffle(unique)
         return unique[:6]

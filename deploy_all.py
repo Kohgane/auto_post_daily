@@ -215,24 +215,37 @@ def upload_image_to_wordpress(image_url: str) -> int:
 def _optimize_html_payload(html: str) -> str:
     """HTML 페이로드 최적화 - 크기 초과 시 자동 압축
 
-    1. onerror 핸들러의 반복 JavaScript를 짧은 버전으로 교체
-    2. 인라인 CSS의 연속 공백 제거
-    3. 기사 수가 9개 초과면 6개로 줄이기
-    4. 이미지가 너무 많으면 기사당 최대 1개로 제한
-    5. 중복 속성 및 불필요한 공백 공격적 제거
+    1. base64 인라인 이미지 완전 제거 (매우 큰 크기 절약)
+    2. onerror / 이벤트 핸들러 완전 제거
+    3. 인라인 CSS의 연속 공백 제거
+    4. 기사 수가 9개 초과면 6개로 줄이기
+    5. 이미지가 너무 많으면 기사당 최대 1개로 제한
+    6. 불필요한 공백 제거
     """
-    # 짧은 onerror(30자 미만)는 이미 최소화된 것으로 간주 — 그보다 긴 것만 교체
-    # 30자는 'this.onerror=null;...' 최소 패턴보다 조금 크게 설정하여
-    # 이미 단순화된 핸들러를 중복 처리하지 않도록 보호하는 임계값
-    _MIN_ONERROR_LEN = 30
-    # 1. 긴 onerror 핸들러를 최소 버전으로 교체 (이미지 숨김만)
+    # 1. base64 인라인 이미지 제거 — src="data:image/...;base64,..." 완전 제거
+    # 이 패턴은 수십~수백 KB를 차지할 수 있어 가장 먼저 처리
     html = re.sub(
-        rf'onerror="[^"]{{' + str(_MIN_ONERROR_LEN) + r',}"',
-        'onerror="this.onerror=null;this.style.display=\'none\';"',
+        r'<img\b[^>]*\bsrc="data:image/[^"]*"[^>]*>',
+        '',
         html,
+        flags=re.IGNORECASE,
+    )
+    # srcset에 base64가 포함된 경우도 제거
+    html = re.sub(
+        r'\bsrcset="data:[^"]*"',
+        '',
+        html,
+        flags=re.IGNORECASE,
     )
 
-    # 2. 인라인 style 속성에서 연속 공백/개행/탭 제거
+    # 2. onerror/onload/이벤트 핸들러 완전 제거 (크기 절약 + 보안)
+    html = re.sub(r'\s*onerror="[^"]*"', '', html)
+    html = re.sub(r'\s*onload="[^"]*"', '', html)
+    html = re.sub(r'\s*onmouseover="[^"]*"', '', html)
+    html = re.sub(r'\s*onmouseout="[^"]*"', '', html)
+    html = re.sub(r'\s*onclick="[^"]*"', '', html)
+
+    # 3. 인라인 style 속성에서 연속 공백/개행/탭 제거
     def _compress_style(m):
         s = m.group(0)
         s = re.sub(r'\s{2,}', ' ', s)
@@ -241,12 +254,12 @@ def _optimize_html_payload(html: str) -> str:
 
     html = re.sub(r'style="[^"]*"', _compress_style, html)
 
-    # 3. HTML 내 불필요한 빈 줄/탭/연속 공백 제거
+    # 4. HTML 내 불필요한 빈 줄/탭/연속 공백 제거
     html = re.sub(r'\n\s*\n', '\n', html)
     html = re.sub(r'\t', ' ', html)
     html = re.sub(r'  +', ' ', html)
 
-    # 4. article_images 제한 - 기사당 img 태그 1개 초과분 삭제 (2→1)
+    # 5. article_images 제한 - 기사당 img 태그 1개 초과분 삭제 (2→1)
     def _limit_images_in_section(m):
         block = m.group(0)
         imgs = list(re.finditer(r'<img\b[^>]*>', block, re.IGNORECASE))
@@ -265,15 +278,11 @@ def _optimize_html_payload(html: str) -> str:
         flags=re.DOTALL | re.IGNORECASE,
     )
 
-    # 5. 기사 수가 9개 초과면 6개로 줄이기 (7번째 이후 section 제거)
+    # 6. 기사 수가 9개 초과면 6개로 줄이기 (7번째 이후 section 제거)
     section_starts = [m.start() for m in re.finditer(
         r'<section id="section-\d+"', html, re.IGNORECASE)]
     if len(section_starts) > 9:
         html = html[:section_starts[6]]
-
-    # 6. onmouseover/onmouseout 핸들러 제거 (HTML 크기 절약)
-    html = re.sub(r'\s*onmouseover="[^"]*"', '', html)
-    html = re.sub(r'\s*onmouseout="[^"]*"', '', html)
 
     return html
 
@@ -398,7 +407,10 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
                 api_url,
                 json=payload,
                 auth=(username, app_password),
-                headers={"Content-Type": "application/json"},
+                headers={
+                    "Content-Type": "application/json",
+                    "User-Agent": "Mozilla/5.0 (compatible; AutoPostBot/1.0; +https://github.com/Kohgane/auto_post_daily)",
+                },
                 timeout=wp_timeout
             )
 
@@ -410,9 +422,9 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
                 logger.info(f"WordPress: ✅ Success - {post_url}")
                 return True, "Success", post_url
             else:
-                error_text = resp.text[:500] if resp.text else "No error text"
+                error_text = resp.text[:1000] if resp.text else "No error text"
                 logger.error(
-                    f"WordPress: ❌ HTTP {resp.status_code} - {error_text}")
+                    f"WordPress: ❌ HTTP {resp.status_code} (attempt {attempt+1}/{max_retries}) - {error_text}")
 
                 # 413 Request Entity Too Large → 즉시 압축 후 재시도
                 if resp.status_code == 413 and attempt < max_retries - 1:
@@ -473,7 +485,13 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
         try:
             from publishers.wordpress_xmlrpc import publish as xmlrpc_publish
             xmlrpc_url = f"{site_url.rstrip('/')}/xmlrpc.php"
-            post_data = xmlrpc_publish(xmlrpc_url, username, app_password, title, html)
+            # XML-RPC 폴백에는 더 축소된 HTML 사용 (크기 문제 완화)
+            xmlrpc_html = _rebuild_minimal_html(title, html)
+            xmlrpc_timeout = int(os.getenv("WP_TIMEOUT", _WP_REQUEST_TIMEOUT))
+            post_data = xmlrpc_publish(
+                xmlrpc_url, username, app_password, title, xmlrpc_html,
+                timeout=xmlrpc_timeout,
+            )
             if post_data:
                 post_url = post_data.get("permaLink", post_data.get("link", ""))
                 logger.info(f"WordPress XML-RPC: ✅ Success - {post_url}")
