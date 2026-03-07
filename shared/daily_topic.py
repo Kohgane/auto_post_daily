@@ -111,11 +111,13 @@ Create a 3-act product review mini-story that feels authentic and trustworthy:
 - Act 2: Reviewer demonstrates the key features of this SPECIFIC product (use exact product details)
 - Act 3: Reviewer gives verdict - satisfied customer, recommends to viewers
 
-Use cinematic film terminology (CLOSE-UP, TRACKING, MACRO, POV, etc.)
+Write simple, concrete scene descriptions (e.g. "A person sitting at a desk opening a box").
+Avoid cinematic jargon. Prefer wide or medium shots. Single subject, simple background.
+Avoid close-ups of hands or faces.
 The PRODUCT must be clearly VISIBLE in every act.
 
 RESPOND ONLY WITH JSON (no markdown, no explanation):
-{{"product_name": "{safe_name}", "act1": "SHOT TYPE: Unboxing/first look scene...", "act2": "SHOT TYPE: Demonstrating feature of {safe_name}...", "act3": "SHOT TYPE: Happy reviewer with {safe_name}, recommending...", "style": "Film/director reference", "search": "exact product search terms for shopping"}}"""
+{{"product_name": "{safe_name}", "act1": "A person opening the box and picking up {safe_name} with a smile", "act2": "A person using {safe_name} on a desk, showing its features", "act3": "A person holding {safe_name} and giving a thumbs up, satisfied", "style": "natural indoor light, simple background", "search": "exact product search terms for shopping"}}"""
     else:
         prompt = f"""You are creating a 15-second YouTube Shorts PRODUCT video for affiliate marketing.
 
@@ -133,12 +135,14 @@ YOUR TASK:
    - Act 2: Person USES the product (show product details)
    - Act 3: Problem SOLVED, satisfaction visible
 
-3. Use cinematic film terminology (CLOSE-UP, TRACKING, MACRO, POV, etc.)
+3. Write simple, concrete scene descriptions (e.g. "A person sitting at a desk typing on a keyboard").
+   Avoid cinematic jargon. Prefer wide or medium shots. Single subject, simple background.
+   Avoid close-ups of hands or faces.
 
 4. The PRODUCT must be clearly VISIBLE in every act
 
 RESPOND ONLY WITH JSON (no markdown, no explanation):
-{{"product_name": "Exact Purchasable Product Name", "act1": "SHOT TYPE: Problem scene, reaching for [product]...", "act2": "SHOT TYPE: Using [product], showing features...", "act3": "SHOT TYPE: Life improved with [product]...", "style": "Film/director reference", "search": "exact product search terms for Amazon/shopping"}}"""
+{{"product_name": "Exact Purchasable Product Name", "act1": "A person looking frustrated at their desk, the problem visible", "act2": "A person using [product] on a table, showing it clearly", "act3": "A person smiling at their desk, [product] nearby, problem solved", "style": "natural indoor light, simple background", "search": "exact product search terms for Amazon/shopping"}}"""
 
     try:
         r = requests.post(
@@ -395,116 +399,116 @@ def get_minimal_fallback(category: str) -> dict:
         "it-tech": {
             "product_name": "Tech Innovation",
             "search": "tech gadget innovation",
-            "act1": "MACRO: Tech device powering on, LED indicators awakening, futuristic glow",
-            "act2": "TRACKING: Hands interacting with technology, seamless experience, impressed expression",
-            "act3": "WIDE: Full setup revealed, tech ecosystem complete, future living achieved",
-            "style": "Blade Runner meets Apple aesthetic, neon and clean",
+            "act1": "A tech device with LED lights glowing on a clean desk",
+            "act2": "A person using a gadget at their desk, looking satisfied",
+            "act3": "A full desk setup with tech devices, organized and complete",
+            "style": "clean modern desk, soft ambient light",
         },
         "tech": {
             "product_name": "Smart Device",
             "search": "smart home gadget",
-            "act1": "MORNING: Smart home activating, lights adjusting, AI greeting",
-            "act2": "INTERACTION: Voice command, devices responding, seamless control",
-            "act3": "SATISFIED: Technology serving human, effortless living",
-            "style": "Her movie aesthetic, clean futurism",
+            "act1": "A smart home device sitting on a shelf, lights on",
+            "act2": "A person speaking to a smart speaker, it responding with lights",
+            "act3": "A tidy living room with smart devices, relaxed person nearby",
+            "style": "modern home interior, soft lighting",
         },
         "economy": {
             "product_name": "Financial Insight",
             "search": "financial news analysis",
-            "act1": "SCREENS: Multiple monitors, charts loading, market opening",
-            "act2": "FOCUS: Analyzing data, spotting opportunity, decision forming",
-            "act3": "CONFIDENT: Trade executed, informed decision, knowledge power",
-            "style": "The Big Short, trading floor intensity",
+            "act1": "A person at a desk with a laptop showing financial charts",
+            "act2": "A person writing in a notebook, spreadsheet visible on screen",
+            "act3": "A person leaning back in chair, looking at a screen with a calm expression",
+            "style": "organized desk, neutral tones",
         },
         "book": {
             "product_name": "Reading Moment",
             "search": "book reading lamp",
-            "act1": "COZY: Settling into reading spot, book in hand, world fading",
-            "act2": "ABSORBED: Pages turning, lost in story, time stopping",
-            "act3": "SATISFIED: Closing book, story complete, enriched feeling",
-            "style": "Cinema Paradiso warmth, library aesthetic",
+            "act1": "A person sitting in an armchair, picking up a book",
+            "act2": "A person reading a book under a lamp, turning pages",
+            "act3": "A person closing a book and setting it on a side table, relaxed",
+            "style": "cozy room, warm lamp light",
         },
         "movie": {
             "product_name": "Cinema Experience",
             "search": "home theater projector",
-            "act1": "DARK ROOM: Projector light cutting through, movie beginning",
-            "act2": "IMMERSED: Face lit by screen, emotions visible, lost in film",
-            "act3": "CREDITS: Sitting in silence, moved by story, cinema magic",
-            "style": "Cinema Paradiso, film lover aesthetic",
+            "act1": "A dark room with a projector beam lighting up a wall screen",
+            "act2": "A person sitting on a couch watching a movie, screen reflected in eyes",
+            "act3": "A person sitting still as credits roll, looking satisfied",
+            "style": "dim home theater, screen glow",
         },
         "music": {
             "product_name": "Audio Escape",
             "search": "headphones wireless premium",
-            "act1": "NOISE: Chaotic world, reaching for headphones, escape needed",
-            "act2": "SILENCE: Music starting, world fading, peace arriving",
-            "act3": "BLISS: Eyes closed, lost in sound, sanctuary found",
-            "style": "Whiplash passion, audiophile quality",
+            "act1": "A person on a busy street looking tired, reaching for headphones",
+            "act2": "A person wearing headphones with eyes closed, sitting on a bench",
+            "act3": "A person walking with headphones on, relaxed expression",
+            "style": "outdoor urban setting, natural light",
         },
         "coffee": {
             "product_name": "Coffee Ritual",
             "search": "pour over coffee maker",
-            "act1": "MORNING: Kettle heating, beans ready, ritual beginning",
-            "act2": "POUR: Slow spiral, coffee blooming, patience rewarded",
-            "act3": "SIP: First taste, eyes closing, perfect cup achieved",
-            "style": "Artisan slow living, cafe aesthetic",
+            "act1": "A person in a kitchen setting up a pour-over coffee maker",
+            "act2": "Hot water being poured over coffee grounds in a dripper",
+            "act3": "A person holding a warm mug, standing by a window",
+            "style": "morning kitchen, soft daylight",
         },
         "k-beauty": {
             "product_name": "Skincare Routine",
             "search": "korean skincare set",
-            "act1": "MIRROR: Beginning routine, products lined up, self-care time",
-            "act2": "APPLICATION: Patting essence, layers building, ritual",
-            "act3": "GLOW: Final check, glass skin achieved, confident smile",
-            "style": "K-drama soft glow, dewy aesthetic",
+            "act1": "A person standing at a bathroom mirror, skincare products on the counter",
+            "act2": "A person applying lotion to their face in front of a mirror",
+            "act3": "A person looking at their reflection and nodding, skincare products nearby",
+            "style": "bathroom morning light, clean counter",
         },
         "fashion": {
             "product_name": "Style Moment",
             "search": "fashion accessories",
-            "act1": "CLOSET: Choosing outfit, pieces coming together",
-            "act2": "MIRROR: Final adjustments, confidence building",
-            "act3": "EXIT: Stepping out, owning the look, style achieved",
-            "style": "Devil Wears Prada, street style editorial",
+            "act1": "A person in a bedroom looking at clothes laid out on a bed",
+            "act2": "A person standing in front of a mirror adjusting an outfit",
+            "act3": "A person walking out a door with a bag, confident stride",
+            "style": "natural indoor light, simple background",
         },
         "travel": {
             "product_name": "Adventure Calling",
             "search": "travel backpack gear",
-            "act1": "MAP: Planning destination, wanderlust growing",
-            "act2": "PACKING: Essentials ready, adventure awaiting",
-            "act3": "DEPARTURE: Looking at horizon, journey beginning",
-            "style": "Walter Mitty wanderlust, epic travel",
+            "act1": "A person packing a bag on their bed, passport and items around",
+            "act2": "A person walking through an airport pulling a suitcase",
+            "act3": "A person sitting by an airplane window, looking out",
+            "style": "bright indoor and airport setting",
         },
         "fitness": {
             "product_name": "Training Mode",
             "search": "fitness tracker gym",
-            "act1": "PREP: Gear on, game face ready, workout beginning",
-            "act2": "PUSH: Full effort, muscles working, limits testing",
-            "act3": "VICTORY: Workout complete, progress made, stronger",
-            "style": "Rocky/Creed training montage",
+            "act1": "A person in workout clothes checking a fitness tracker on their wrist",
+            "act2": "A person doing exercises at home, fitness tracker visible",
+            "act3": "A person sitting on the floor after a workout, looking at tracker stats",
+            "style": "home gym or living room, natural light",
         },
         "health": {
             "product_name": "Wellness Journey",
             "search": "health wellness tracker",
-            "act1": "MORNING: Starting day with intention, health priority",
-            "act2": "ACTION: Taking care of body, mindful choices",
-            "act3": "BALANCE: Feeling good, wellness working, life improved",
-            "style": "Wellness aesthetic, balance and glow",
+            "act1": "A person waking up and looking at a health tracker on their wrist",
+            "act2": "A person stretching in a bright room, tracker on wrist",
+            "act3": "A person eating a healthy breakfast, tracker visible on wrist",
+            "style": "bright morning bedroom, warm tones",
         },
         "blockchain": {
             "product_name": "Crypto Setup",
             "search": "hardware wallet crypto",
-            "act1": "DARK: Terminal glow, wallet connecting, secure feeling",
-            "act2": "TRANSACTION: Confirming on device, decentralized power",
-            "act3": "COMPLETE: Assets secured, future of finance, satisfied",
-            "style": "Mr. Robot hacker aesthetic, crypto noir",
+            "act1": "A person at a desk with monitors showing crypto charts",
+            "act2": "A person plugging in a hardware wallet to a laptop",
+            "act3": "A person leaning back at their desk, monitors showing green graphs",
+            "style": "home office, monitor glow",
         },
     }
 
     return fallbacks.get(cat, {
         "product_name": "Daily Essential",
         "search": "lifestyle product",
-        "act1": "MORNING: Beautiful light, day beginning, life in motion",
-        "act2": "MOMENT: Focus on what matters, authentic living",
-        "act3": "SATISFIED: Simple pleasures, life enhanced",
-        "style": "A24 slice of life, beautiful ordinary",
+        "act1": "A person starting their morning routine in a bright room",
+        "act2": "A person using a product at a table, looking focused",
+        "act3": "A person sitting back relaxed, satisfied with their day",
+        "style": "natural indoor light, simple background",
     })
 
 
