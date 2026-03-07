@@ -7,6 +7,7 @@ Daily Shorts Pipeline v4.8 - Fal 최우선, Stability 최후순, Ken Burns 강�
 import hashlib
 import hmac
 import os
+import re
 import subprocess
 import sys
 import time
@@ -362,48 +363,20 @@ def get_story_template(topic: str, override: dict = None) -> dict:
 
 
 def build_act_prompt(act_desc: str, act_focus: str, name: str, visual: str, style: str) -> str:
-    """연결된 스토리 + 제품 명확히"""
+    """Simple, AI-video-friendly prompts — short and concrete, no cinematic jargon"""
 
-    tech_keywords = ["keyboard", "monitor", "mouse", "usb",
-                     "dock", "webcam", "desk", "lamp", "ssd", "hub"]
-    is_tech_product = any(kw in name.lower()
-                          for kw in tech_keywords) if name else False
+    # Strip shot-type prefixes like "MACRO: ", "TRACKING: ", "CLOSE-UP: ", etc.
+    # Require at least 2 uppercase letters to avoid matching single-letter abbreviations.
+    clean_desc = re.sub(r'^[A-Z]{2,}[A-Z\s\-]*:\s*', '', act_desc.strip())
 
-    audio_keywords = ["sound", "speaker", "audio",
-                      "bass", "subwoofer", "headphone", "earbuds"]
-    is_audio_product = any(kw in name.lower()
-                           for kw in audio_keywords) if name else False
-
-    product_context = ""
+    parts = [clean_desc]
     if name and name.strip():
-        if is_tech_product:
-            product_context = f"""IMPORTANT: The {name} must be CLEARLY VISIBLE and recognizable.
-Show the actual product being used by a real person.
-This is part of a CONTINUOUS STORY - same person, same room, same lighting throughout.
-Cinematic but GROUNDED - not abstract, not surreal."""
-        elif is_audio_product:
-            product_context = f"""The {name} is visible and IN USE.
-Sound subtly visualized through environment reactions."""
-        else:
-            product_context = f"The {name} is naturally visible and being used."
+        parts.append(f"{name} clearly visible")
 
-    prompt = f"""{act_desc}
+    prompt = ", ".join(p for p in parts if p)
 
-{product_context}
-
-CRITICAL RULES:
-1. SAME PERSON in all acts - consistent appearance
-2. SAME ROOM/SETTING - continuous environment  
-3. PRODUCT CLEARLY VISIBLE - not abstract
-4. REALISTIC - real person using real tech product
-5. CINEMATIC LIGHTING - but grounded in reality
-
-Style: {style}
-Shallow depth of field, natural lighting with tech glow.
-Modern apartment or office setting.
-4K, 24fps, subtle film grain."""
-
-    return prompt[:700]
+    # Keep under 200 chars for video model compatibility
+    return prompt[:200]
 
 
 def concat_clips(clips: list, out: str, svc: str) -> bool:
