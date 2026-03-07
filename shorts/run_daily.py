@@ -7,6 +7,7 @@ Daily Shorts Pipeline v4.7 - Runway/Stability 수정
 import hashlib
 import hmac
 import os
+import random
 import subprocess
 import sys
 import time
@@ -797,8 +798,8 @@ class StabilityClient(BaseVideoClient):
                 log(f"[STABILITY] Image error: {e}")
                 continue
 
-            # Step 2: Image → slideshow with varied Ken Burns effect per clip
-            if self._image_to_slideshow(img_path, clip_path, duration=6, clip_index=act_index):
+            # Step 2: Image → motion clip with varied camera effects per act
+            if self._image_to_motion_clip(img_path, clip_path, duration=5, clip_index=act_index):
                 clips.append(clip_path)
                 log(f"[STABILITY] {act_name} ✓")
 
@@ -812,25 +813,50 @@ class StabilityClient(BaseVideoClient):
 
         return self._concat_with_transitions(clips, out)
 
-    def _image_to_slideshow(self, img_path: str, out: str, duration: int = 6, clip_index: int = 0) -> bool:
-        """Convert a still image to a video clip with varied Ken Burns effects per clip"""
+    def _image_to_motion_clip(self, img_path: str, out: str, duration: int = 5, clip_index: int = 0) -> bool:
+        """Convert a still image to a video clip with dynamic camera motion per act.
+
+        clip_index=0 (Act 1): Zoom IN (1.0x → 1.5x) + pan left to right  — "intro" reveal
+        clip_index=1 (Act 2): Pan right to left (or top to bottom) + slight zoom — "action" sweep
+        clip_index=2 (Act 3): Zoom OUT (1.5x → 1.0x) + slight diagonal movement  — "payoff" resolution
+        """
         try:
             fps = 30
             total_frames = duration * fps
 
-            # Different motion per clip for visual variety
             if clip_index == 0:
-                # Clip 1: Zoom OUT from detail to wide + pan right — "intro" reveal
-                # Starts at 1.4×, decrements by 0.004/frame (180 frames×0.004=0.72), clamped to 1.0
-                zoom_expr = f"zoompan=z='if(eq(on,1),1.4,max(zoom-0.004,1.0))':x='iw/2-(iw/zoom/2)+on*0.5':y='ih/2-(ih/zoom/2)'"
+                # Act 1: Zoom IN from 1.0x to 1.5x + pan left to right
+                # Rate: +0.005/frame → reaches 1.5x in 100 frames, then holds
+                zoom_expr = (
+                    f"zoompan=z='min(zoom+0.005,1.5)'"
+                    f":x='(iw-iw/zoom)*on/{total_frames}'"
+                    f":y='ih/2-(ih/zoom/2)'"
+                )
             elif clip_index == 1:
-                # Clip 2: No zoom, slow horizontal pan left to right — "action" sweep
-                # y='ih/4' intentionally frames upper subject area for pan composition
-                zoom_expr = f"zoompan=z='1.3':x='(iw-iw/zoom)*on/{total_frames}':y='ih/4'"
+                # Act 2: Pan right to left OR top to bottom + slight zoom
+                # Randomly vary for visual diversity across runs
+                if random.random() < 0.5:
+                    # Horizontal sweep: right → left
+                    zoom_expr = (
+                        f"zoompan=z='min(zoom+0.003,1.3)'"
+                        f":x='(iw-iw/zoom)*(1-on/{total_frames})'"
+                        f":y='ih/2-(ih/zoom/2)'"
+                    )
+                else:
+                    # Vertical sweep: top → bottom + slight zoom
+                    zoom_expr = (
+                        f"zoompan=z='min(zoom+0.003,1.3)'"
+                        f":x='iw/2-(iw/zoom/2)'"
+                        f":y='(ih-ih/zoom)*on/{total_frames}'"
+                    )
             else:
-                # Clip 3: Zoom IN from wide to detail + slight upward pan — "payoff" close-up
-                # Slightly faster rate (0.005) than clip 0 for a more dramatic payoff feel
-                zoom_expr = f"zoompan=z='min(zoom+0.005,1.5)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)-on*0.3'"
+                # Act 3: Zoom OUT from 1.5x to 1.0x + diagonal drift
+                # Rate: -0.005/frame → reaches 1.0x in 100 frames, then holds
+                zoom_expr = (
+                    f"zoompan=z='if(eq(on,1),1.5,max(zoom-0.005,1.0))'"
+                    f":x='(iw-iw/zoom)*(1-on/{total_frames})'"
+                    f":y='(ih-ih/zoom)*(1-on/{total_frames})'"
+                )
 
             zoom_expr += f":d={total_frames}:s=1080x1920:fps={fps}"
 
@@ -846,21 +872,21 @@ class StabilityClient(BaseVideoClient):
             result = subprocess.run(
                 cmd, capture_output=True, text=True, timeout=120)
             if result.returncode == 0:
-                log(f"[STABILITY] Slideshow created: {out}")
+                log(f"[STABILITY] Motion clip created: {out}")
                 return True
             else:
                 log(f"[STABILITY] ffmpeg error: {result.stderr[:200]}")
                 return False
         except Exception as e:
-            log(f"[STABILITY] Slideshow error: {e}")
+            log(f"[STABILITY] Motion clip error: {e}")
             return False
 
     def _concat_with_transitions(self, clips: list, out: str) -> bool:
         """Concat clips with crossfade transitions using ffmpeg xfade filter"""
         try:
             fade_duration = 0.5
-            clip_duration = 6.0
-            offset = clip_duration - fade_duration  # 5.5s
+            clip_duration = 5.0
+            offset = clip_duration - fade_duration  # 4.5s
 
             if len(clips) == 2:
                 cmd = [
@@ -882,7 +908,7 @@ class StabilityClient(BaseVideoClient):
                 return False
 
             # 3 clips: single filter_complex with chained xfade (avoids double re-encode)
-            offset2 = clip_duration * 2 - fade_duration * 2  # 11.0s
+            offset2 = clip_duration * 2 - fade_duration * 2  # 9.0s
             cmd = [
                 "ffmpeg", "-y",
                 "-i", clips[0], "-i", clips[1], "-i", clips[2],
