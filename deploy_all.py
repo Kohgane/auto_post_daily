@@ -400,11 +400,17 @@ def _wp_check_reachability(site_url: str, username: str, app_password: str,
     if not resolved:
         return False, f"DNS resolution failed for {hostname}"
 
+    _browser_headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "Accept": "application/json, text/plain, */*",
+        "Accept-Language": "en-US,en;q=0.9,ko;q=0.8",
+        "Accept-Encoding": "gzip, deflate",
+    }
+
     # 3단계: /wp-json/ GET으로 사이트 응답 확인
     health_url = f"{site_url.rstrip('/')}/wp-json/"
     try:
-        r = requests.get(health_url, timeout=timeout,
-                         headers={"User-Agent": "AutoPostBot/1.0"})
+        r = requests.get(health_url, timeout=timeout, headers=_browser_headers)
         logger.info(f"WordPress: site health check → HTTP {r.status_code}")
         if r.status_code >= 500:
             return False, f"Site returned HTTP {r.status_code} on health check"
@@ -417,10 +423,22 @@ def _wp_check_reachability(site_url: str, username: str, app_password: str,
     auth_url = f"{site_url.rstrip('/')}/wp-json/wp/v2/users/me"
     try:
         r = requests.get(auth_url, auth=(username, app_password), timeout=timeout,
-                         headers={"User-Agent": "AutoPostBot/1.0"})
+                         headers=_browser_headers)
         logger.info(f"WordPress: auth check → HTTP {r.status_code}")
         if r.status_code in (401, 403):
-            return False, f"Auth failed (HTTP {r.status_code}): {r.text[:200]}"
+            body_lower = r.text[:500].lower()
+            is_cloudflare = any(kw in body_lower for kw in [
+                "just a moment", "cloudflare", "cf-ray", "cf-chl",
+                "__cf_chl", "challenge-platform"
+            ])
+            if is_cloudflare:
+                logger.warning(
+                    f"WordPress: Cloudflare challenge detected (HTTP {r.status_code}) "
+                    "— will proceed and try posting directly"
+                )
+                return True, f"Cloudflare detected (HTTP {r.status_code}) — proceeding"
+            else:
+                return False, f"Auth failed (HTTP {r.status_code}): {r.text[:200]}"
     except Exception as auth_err:
         logger.warning(f"WordPress: auth check failed: {auth_err} — proceeding anyway")
 
@@ -487,7 +505,10 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
     session = requests.Session()
     session.headers.update({
         "Content-Type": "application/json",
-        "User-Agent": "Mozilla/5.0 (compatible; AutoPostBot/1.0; +https://github.com/Kohgane/auto_post_daily)",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "Accept": "application/json, text/plain, */*",
+        "Accept-Language": "en-US,en;q=0.9,ko;q=0.8",
+        "Accept-Encoding": "gzip, deflate",
     })
 
     featured_media_id = None
@@ -554,8 +575,20 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
                 f"  Response headers: {dict(resp.headers)}\n"
                 f"  Response body: {error_text}")
 
-            # 401/403 → 인증 문제, 즉시 중단
+            # 401/403 → 인증 문제이거나 Cloudflare 챌린지
             if resp.status_code in (401, 403):
+                body_lower = resp.text[:500].lower()
+                is_cloudflare = any(kw in body_lower for kw in [
+                    "just a moment", "cloudflare", "cf-ray", "cf-chl",
+                    "__cf_chl", "challenge-platform"
+                ])
+                if is_cloudflare:
+                    logger.warning(
+                        f"WordPress: Cloudflare challenge detected (HTTP {resp.status_code}) "
+                        "— falling back to XML-RPC"
+                    )
+                    rest_api_error = f"Cloudflare blocked REST API (HTTP {resp.status_code})"
+                    break
                 logger.error(
                     f"WordPress: Authentication/authorization failure (HTTP {resp.status_code}). "
                     "Check WP_USERNAME and WP_APP_PASSWORD. Aborting retries.")
@@ -866,6 +899,16 @@ def send_telegram_notification(results: dict, topic: str):
     status = "✅" if results.get("success", False) else "❌"
     status_text = "SUCCESS" if results.get("success", False) else "FAILED"
 
+    wp_status = wp_result.get('status', '❓')
+    wp_url_str = wp_result.get('url', 'N/A')
+    wp_msg = wp_result.get('message', '')
+    wp_detail = f"\n  ⚠️ 원인: {wp_msg[:200]}" if '❌' in str(wp_status) and wp_msg else ""
+
+    bl_status = blogger_result.get('status', '❓')
+    bl_url_str = blogger_result.get('url', 'N/A')
+    bl_msg = blogger_result.get('message', '')
+    bl_detail = f"\n  ⚠️ 원인: {bl_msg[:200]}" if '❌' in str(bl_status) and bl_msg else ""
+
     # 메시지 구성
     message = f"""{status} Auto Post Daily - {status_text}
 📅 {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
@@ -888,10 +931,10 @@ def send_telegram_notification(results: dict, topic: str):
    ├ HuggingFace: {ai_stats.get('hf', 0)}개
    └ Placeholder: {ai_stats.get('placeholder', 0)}개
 
-• WordPress: {wp_result.get('status', '❓')}
-  → {wp_result.get('url', 'N/A')}
-• Blogger: {blogger_result.get('status', '❓')}
-  → {blogger_result.get('url', 'N/A')}
+• WordPress: {wp_status}
+  → {wp_url_str}{wp_detail}
+• Blogger: {bl_status}
+  → {bl_url_str}{bl_detail}
 
 📋 실행 로그:
   • Topic: {topic}
@@ -901,8 +944,8 @@ def send_telegram_notification(results: dict, topic: str):
   • Title: {results.get('title', 'Unknown')[:50]}...
   • Translation: {translation.get('chars', 0)} Korean chars
   • Saved: {results.get('saved_file', 'N/A')}
-  • WP: {wp_result.get('status', '❓')}
-  • Blogger: {blogger_result.get('status', '❓')}
+  • WP: {wp_status}{f" ({wp_msg[:100]})" if wp_msg else ""}
+  • Blogger: {bl_status}{f" ({bl_msg[:100]})" if bl_msg else ""}
   • Duration: {duration:.1f}s
 
 ⏱ Duration: {duration:.1f}s
@@ -1389,10 +1432,12 @@ def main():
                 "wordpress": {
                     "status": "✅ Success" if wp_success else "❌ Failed",
                     "url": wp_url,
+                    "message": wp_msg,
                 },
                 "blogger": {
                     "status": "✅ Success" if bl_success else "❌ Failed",
                     "url": bl_url,
+                    "message": bl_msg,
                 },
                 "duration": duration,
                 "error": results.get("error"),
