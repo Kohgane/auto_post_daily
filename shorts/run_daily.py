@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Daily Shorts Pipeline v4.7 - Runway/Stability 수정
+Daily Shorts Pipeline v4.8 - Fal 최우선, Stability 최후순, Ken Burns 강화
 """
 
 import hashlib
@@ -797,8 +797,8 @@ class StabilityClient(BaseVideoClient):
                 log(f"[STABILITY] Image error: {e}")
                 continue
 
-            # Step 2: Image → slideshow with varied Ken Burns effect per clip
-            if self._image_to_slideshow(img_path, clip_path, duration=6, clip_index=act_index):
+            # Step 2: Image → slideshow with dramatic Ken Burns effect per clip
+            if self._image_to_slideshow(img_path, clip_path, duration=7, clip_index=act_index):
                 clips.append(clip_path)
                 log(f"[STABILITY] {act_name} ✓")
 
@@ -812,25 +812,35 @@ class StabilityClient(BaseVideoClient):
 
         return self._concat_with_transitions(clips, out)
 
-    def _image_to_slideshow(self, img_path: str, out: str, duration: int = 6, clip_index: int = 0) -> bool:
-        """Convert a still image to a video clip with varied Ken Burns effects per clip"""
+    def _image_to_slideshow(self, img_path: str, out: str, duration: int = 7, clip_index: int = 0) -> bool:
+        """Convert a still image to a video clip with dramatic Ken Burns effects per clip"""
         try:
             fps = 30
             total_frames = duration * fps
 
-            # Different motion per clip for visual variety
+            # Different, more dramatic motion per clip for visual variety
             if clip_index == 0:
-                # Clip 1: Zoom OUT from detail to wide + pan right — "intro" reveal
-                # Starts at 1.4×, decrements by 0.004/frame (180 frames×0.004=0.72), clamped to 1.0
-                zoom_expr = f"zoompan=z='if(eq(on,1),1.4,max(zoom-0.004,1.0))':x='iw/2-(iw/zoom/2)+on*0.5':y='ih/2-(ih/zoom/2)'"
+                # Clip 1: Fast zoom OUT from tight detail to wide + strong pan right — "intro" reveal
+                # Starts at 1.6×, decrements by 0.008/frame → reaches 1.0 at frame 75 (2.5s in)
+                zoom_expr = (
+                    f"zoompan=z='if(eq(on,1),1.6,max(zoom-0.008,1.0))'"
+                    f":x='iw/2-(iw/zoom/2)+on*1.2'"
+                    f":y='ih/2-(ih/zoom/2)'"
+                )
             elif clip_index == 1:
-                # Clip 2: No zoom, slow horizontal pan left to right — "action" sweep
-                # y='ih/4' intentionally frames upper subject area for pan composition
-                zoom_expr = f"zoompan=z='1.3':x='(iw-iw/zoom)*on/{total_frames}':y='ih/4'"
+                # Clip 2: Slow zoom IN + diagonal sweep (pan left-to-right and top-to-bottom)
+                zoom_expr = (
+                    f"zoompan=z='min(1.0+on*0.003,1.6)'"
+                    f":x='(iw-iw/zoom)*on/{total_frames}'"
+                    f":y='(ih-ih/zoom)*on/{total_frames}'"
+                )
             else:
-                # Clip 3: Zoom IN from wide to detail + slight upward pan — "payoff" close-up
-                # Slightly faster rate (0.005) than clip 0 for a more dramatic payoff feel
-                zoom_expr = f"zoompan=z='min(zoom+0.005,1.5)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)-on*0.3'"
+                # Clip 3: Very fast zoom IN from wide to extreme close-up + upward pan — "payoff" drama
+                zoom_expr = (
+                    f"zoompan=z='min(zoom+0.009,1.8)'"
+                    f":x='iw/2-(iw/zoom/2)'"
+                    f":y='max(ih/2-(ih/zoom/2)-on*0.8,0)'"
+                )
 
             zoom_expr += f":d={total_frames}:s=1080x1920:fps={fps}"
 
@@ -859,8 +869,8 @@ class StabilityClient(BaseVideoClient):
         """Concat clips with crossfade transitions using ffmpeg xfade filter"""
         try:
             fade_duration = 0.5
-            clip_duration = 6.0
-            offset = clip_duration - fade_duration  # 5.5s
+            clip_duration = 7.0
+            offset = clip_duration - fade_duration  # 6.5s
 
             if len(clips) == 2:
                 cmd = [
@@ -882,7 +892,7 @@ class StabilityClient(BaseVideoClient):
                 return False
 
             # 3 clips: single filter_complex with chained xfade (avoids double re-encode)
-            offset2 = clip_duration * 2 - fade_duration * 2  # 11.0s
+            offset2 = clip_duration * 2 - fade_duration * 2  # 13.0s
             cmd = [
                 "ffmpeg", "-y",
                 "-i", clips[0], "-i", clips[1], "-i", clips[2],
@@ -935,33 +945,43 @@ class FalClient(BaseVideoClient):
                 log(f"[FAL] {act_name}...")
 
                 models = [
+                    ("fal-ai/hunyuan-video",
+                     {"prompt": act_prompt, "aspect_ratio": "9:16"}),
+                    ("fal-ai/minimax-video",
+                     {"prompt": act_prompt, "aspect_ratio": "9:16"}),
                     ("fal-ai/kling-video/v1.6/pro/text-to-video",
                      {"prompt": act_prompt, "duration": "10", "aspect_ratio": "9:16"}),
-                    ("fal-ai/minimax-video", {"prompt": act_prompt}),
                 ]
 
                 success = False
                 for model, params in models:
+                    model_name = model.split("/")[-1]
                     try:
-                        log(f"[FAL] Trying {model.split('/')[-1]}...")
+                        log(f"[FAL] Trying {model_name}...")
                         result = fal_client.subscribe(
                             model, arguments=params, with_logs=False)
 
                         url = None
                         if result and isinstance(result, dict):
-                            url = result.get("video", {}).get(
-                                "url") or result.get("video_url")
+                            # hunyuan-video returns {"video": {"url": ...}}
+                            # minimax-video returns {"video": {"url": ...}} or {"video_url": ...}
+                            video_field = result.get("video")
+                            if isinstance(video_field, dict):
+                                url = video_field.get("url")
+                            elif isinstance(video_field, str):
+                                url = video_field
+                            url = url or result.get("video_url")
 
                         if url and download_video(url, clip_path, "FAL"):
                             clips.append(clip_path)
-                            log(f"[FAL] {act_name} ✓")
+                            log(f"[FAL] {act_name} ✓ ({model_name})")
                             success = True
                             break
                     except Exception as e:
                         if "credit" in str(e).lower() or "402" in str(e):
                             log("[FAL] No credits!")
                             return concat_clips(clips, out, "FAL") if clips else False
-                        log(f"[FAL] {model.split('/')[-1]}: {str(e)[:40]}")
+                        log(f"[FAL] {model_name}: {str(e)[:80]}")
 
                 if not success and clips:
                     break
@@ -1302,10 +1322,10 @@ class VideoGenerator:
         log(f"[INIT] Services: {list(self.services.keys())}")
 
     def _get_order(self) -> list:
-        """크레딧 많은 서비스 우선"""
+        """크레딧 많은 서비스 우선 — Fal 최우선, Stability 최후순"""
 
-        # Stability image-to-video API is deprecated; now a last-resort slideshow fallback
-        priority = ["kling", "pollo", "replicate", "fal", "runway", "stability"]
+        # Real video generators in priority order; stability is slideshow-only fallback
+        priority = ["fal", "kling", "replicate", "pollo", "runway"]
         available = [s for s in priority if s in self.services]
 
         log(f"[ORDER] Available: {available}")
@@ -1317,6 +1337,10 @@ class VideoGenerator:
 
         if "luma" in self.services:
             order.append("luma")
+
+        # Stability (image+Ken Burns slideshow) is an absolute last resort
+        if "stability" in self.services:
+            order.append("stability")
 
         log(f"[ORDER] Final: {' → '.join(order)}")
 
