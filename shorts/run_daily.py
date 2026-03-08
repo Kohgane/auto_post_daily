@@ -46,131 +46,163 @@ class Config:
 
 STORY_TEMPLATES = {
     "movie": {
-        "act1": "A sleek streaming device emerging from darkness on a dark marble surface, a single dramatic spotlight cuts through shadow revealing it slowly, volumetric light rays, dust particles floating, mysterious cinematic atmosphere",
-        "act2": "Slow orbital shot around the streaming device, golden rim lighting catching premium edges and surfaces, shallow depth of field with creamy bokeh, every design detail visible",
-        "act3": "Wide shot of the streaming device connected to a large screen glowing in a dark room, warm cinematic light, lens flare, luxurious home theater atmosphere, aspirational mood",
+        "act1": "Wes Anderson symmetrical frame: streaming device perfectly centered on a dark marble surface, pastel accent lighting, geometric precision, whimsical elegant reveal, slow deliberate push-in",
+        "act2": "Spielberg god-ray spectacle: dramatic volumetric light beams illuminate the streaming device from above, golden rim lighting on every surface, slow orbital camera sweep revealing premium detail",
+        "act3": "Del Toro baroque artistry: streaming device as precious artifact on dark velvet, rich jewel-tone background, mystical fog particles, extreme shallow depth of field, anamorphic lens flare",
+        "act4": "Tarantino low-angle drama: streaming device shot from below against glowing screen background, bold saturated colors, intense sharp shadows, dynamic energy frozen in a frame",
+        "act5": "Miyazaki dreamscape finale: streaming device in a magical golden home theater, ethereal light particles floating, warm nostalgic glow streaming through windows, breathtaking wide composition",
         "emotion": "comfort, unwinding",
-        "style": "luxury cinematic, dramatic lighting, atmospheric",
+        "style": "legendary director cinematic masterpiece",
         "search": "4k streaming device smart tv stick hdr"
     },
     "fashion": {
-        "act1": "Elegant fashion accessory resting on dark velvet, a single warm spotlight illuminating it from above, volumetric light, dramatic shadows, mysterious luxurious reveal",
-        "act2": "Slow orbit around the fashion item, golden rim lighting catching premium textures and materials, shallow depth of field, every stitch and detail visible, luxury close-up",
-        "act3": "Wide shot of the fashion piece displayed against large windows with golden hour sunlight streaming in, long warm shadows, lens flare, aspirational magazine-quality composition",
+        "act1": "Wes Anderson symmetrical frame: fashion accessory perfectly centered on dark velvet, pastel color palette, geometric props, whimsical elegant atmosphere, slow deliberate push-in",
+        "act2": "James Cameron epic scale: slow-motion orbital sweep around the fashion item, golden rim lighting on every texture and stitch, hyper-detailed materials catching spectacular light",
+        "act3": "Tarsem Singh painterly artistry: fashion piece as precious artifact, rich jewel-tone background, baroque luxury composition, mystical fog, every frame a masterpiece painting",
+        "act4": "Tarantino low-angle drama: fashion item shot from below against dramatic window light, bold saturated colors, sharp contrasts, intense dynamic energy",
+        "act5": "James Gunn cosmic finale: fashion accessory in an impossibly beautiful aspirational setting, vibrant neon and warm tones, Spielberg emotional golden hour backlighting, magazine-cover perfection",
         "emotion": "everyday confidence",
-        "style": "luxury fashion editorial, cinematic lighting, atmospheric",
+        "style": "legendary director cinematic masterpiece",
         "search": "leather crossbody bag genuine leather shoulder bag"
     },
     "k-beauty": {
-        "act1": "Skincare bottles emerging from soft morning mist on a marble surface, warm backlight creating a halo effect, volumetric light through frosted glass, elegant and mysterious",
-        "act2": "Slow orbital close-up of skincare packaging, golden rim lighting revealing premium textures and translucent liquid, bokeh background, luxurious product detail",
-        "act3": "Wide shot of skincare collection arranged on a marble vanity, golden hour light streaming through sheer curtains, long soft shadows, aspirational beauty setting",
+        "act1": "Wes Anderson symmetrical frame: skincare bottles perfectly centered on marble, pastel morning mist, warm backlight halo, geometric arrangement, slow elegant push-in",
+        "act2": "Spielberg wonder-lighting: dramatic god rays illuminate skincare packaging from above, golden rim lighting on translucent liquids, slow orbital sweep showing every premium texture",
+        "act3": "Del Toro baroque luxury: skincare as precious jewels on dark velvet, rich jewel-tone color grading, mystical atmospheric particles, extreme shallow depth of field",
+        "act4": "Tarantino low-angle drama: skincare bottles from below against bright window, bold color contrasts, sharp dynamic shadows, saturated vibrant tones",
+        "act5": "Miyazaki dreamscape finale: skincare collection in a magical golden vanity setting, ethereal particles floating, warm nostalgic light through sheer curtains, breathtaking wide composition",
         "emotion": "effortless routine",
-        "style": "luxury beauty editorial, soft cinematic light, atmospheric",
+        "style": "legendary director cinematic masterpiece",
         "search": "korean skincare serum hyaluronic acid vitamin c"
     },
     "music": {
-        "act1": "Premium wireless headphones sitting on a dark surface, a single dramatic beam of light illuminating them from above, dust particles floating in the light, mysterious cinematic atmosphere",
-        "act2": "Slow orbiting camera around the headphones, golden rim lighting catching every curve of the ear cups, shallow depth of field with bokeh, premium materials revealed",
-        "act3": "Wide shot of headphones resting beside a turntable, golden hour sunlight streaming through a window, long warm shadows on a clean desk, lens flare, aspirational audio lifestyle",
+        "act1": "Wes Anderson symmetrical frame: premium headphones perfectly centered on a pastel-toned shelf, geometric props on each side, soft diffused light, whimsical elegance, slow push-in",
+        "act2": "Spielberg god-ray moment: single dramatic beam of warm light illuminating the headphones from above, volumetric dust particles, slow orbital camera, every texture gleaming",
+        "act3": "Del Toro baroque luxury: headphones resting on dark velvet, rich jewel-tone background, ornate frame visible, mystical fog, golden candlelight reflections on premium surfaces",
+        "act4": "Tarantino low-angle drama: headphones shot from below against dramatic ceiling, bold color contrast, saturated warm tones, sharp shadows, intense dramatic energy",
+        "act5": "Miyazaki dreamscape finale: headphones floating in a magical golden sunset scene, ethereal particles, warm nostalgic light streaming through clouds, breathtaking wide composition",
         "emotion": "personal escape",
-        "style": "luxury audio editorial, cinematic lighting, atmospheric",
+        "style": "legendary director cinematic masterpiece",
         "search": "wireless noise cancelling headphones bluetooth over ear"
     },
     "coffee": {
-        "act1": "A sleek pour-over coffee setup emerging from morning shadow, warm golden light cutting through steam rising from the kettle, volumetric atmosphere, mysterious and inviting",
-        "act2": "Slow orbiting close-up of coffee dripping through the filter, golden rim lighting catching each drop, steam particles in soft focus, rich textural detail",
-        "act3": "Wide shot of a complete coffee setup on a wooden counter, golden hour morning light streaming through kitchen window, long warm shadows, lens flare, beautiful lifestyle moment",
+        "act1": "Wes Anderson symmetrical frame: pour-over coffee setup perfectly centered on wooden counter, pastel morning light, geometric symmetry, whimsical meditative atmosphere, slow push-in",
+        "act2": "Spielberg wonder-lighting: god rays through kitchen window illuminate coffee stream in slow motion, golden particles in steam, orbital camera sweep, breathtaking detail",
+        "act3": "Del Toro baroque artistry: coffee setup as precious still life, rich amber jewel tones, mystical steam fog swirling, every surface gleaming, painterly masterpiece composition",
+        "act4": "Tarantino low-angle drama: coffee dripper from below against bright window, bold saturated warm tones, sharp dramatic shadows, dynamic energy in a single frame",
+        "act5": "Miyazaki golden finale: complete coffee setup in magical morning light, ethereal steam particles floating like spirits, warm nostalgic golden rays, aspirational lifestyle perfection",
         "emotion": "morning necessity",
-        "style": "luxury lifestyle editorial, warm cinematic light, atmospheric",
+        "style": "legendary director cinematic masterpiece",
         "search": "pour over coffee maker dripper gooseneck kettle"
     },
     "k-cafe": {
-        "act1": "An artisan coffee dripper on a wooden surface, soft diffused light from a nearby window, steam curling upward in slow motion, calm and meditative atmosphere",
-        "act2": "Slow push-in on the pour-over as water flows through grounds, golden light catching the stream, shallow depth of field, beautiful slow-motion detail",
-        "act3": "Wide serene shot of the coffee setup by a rain-streaked window, soft natural light, warm mug steaming gently, contemplative and beautiful weekend atmosphere",
+        "act1": "Wes Anderson symmetrical frame: artisan coffee dripper perfectly centered, pastel wooden surface, soft window light, geometric calm, slow meditative push-in",
+        "act2": "Spielberg wonder-lighting: golden light catching coffee stream through dripper, volumetric steam particles, slow push-in revealing each gleaming drop, Apple commercial quality",
+        "act3": "Del Toro painterly artistry: coffee setup as precious artifact by rain-streaked window, rich warm jewel tones, mystical steam fog, every surface beautifully lit",
+        "act4": "Tarantino low-angle drama: dripper shot from below against gray sky window, bold color contrast, saturated warm and cool tones, intense contemplative energy",
+        "act5": "Miyazaki dreamscape finale: coffee scene in magical misty morning, ethereal steam like living spirits, warm nostalgic golden light, breathtakingly beautiful wide composition",
         "emotion": "weekend slowness",
-        "style": "tranquil lifestyle, warm natural light, cinematic calm",
+        "style": "legendary director cinematic masterpiece",
         "search": "artisan coffee dripper hand drip pour over set"
     },
     "fitness": {
-        "act1": "A fitness tracker on a dark surface, its display glowing with vivid neon light, dramatic shadows around it, slow push-in camera movement, dynamic and energetic atmosphere",
-        "act2": "Slow orbital shot around the fitness tracker, LED display revealing glowing stats, rim lighting catching premium materials, bokeh background, sleek premium design",
-        "act3": "Wide shot of the fitness tracker on a gym mat beside minimalist weights, warm morning light streaming through large windows, long dramatic shadows, motivational and aspirational",
+        "act1": "Wes Anderson symmetrical frame: fitness tracker perfectly centered on dark gym surface, neon accent lighting in geometric pattern, bold whimsical precision, slow push-in",
+        "act2": "James Cameron epic scale: slow-motion orbital sweep around fitness tracker, glowing LED stats, golden rim lighting on premium materials, hyper-detailed textures, spectacular light",
+        "act3": "Tarsem Singh painterly drama: fitness tracker as powerful artifact, rich vivid jewel tones, dramatic atmospheric particles, every frame a masterpiece of athletic ambition",
+        "act4": "Tarantino low-angle intensity: fitness tracker from below against dramatic gym windows, bold saturated neon colors, sharp contrasts, dynamic powerful energy",
+        "act5": "Miyazaki motivational finale: fitness tracker in golden morning gym light, ethereal dust particles, warm aspirational rays through large windows, breathtaking motivational composition",
         "emotion": "personal progress",
-        "style": "athletic premium editorial, dramatic lighting, cinematic",
+        "style": "legendary director cinematic masterpiece",
         "search": "fitness tracker smart band heart rate monitor waterproof"
     },
     "health": {
-        "act1": "A health tracker on a white bedside table, soft dawn light illuminating it gently, bokeh of morning light in background, calm and peaceful awakening atmosphere",
-        "act2": "Slow close-up push-in on the health tracker's display, soft golden light catching the screen metrics, shallow depth of field, premium and trustworthy feel",
-        "act3": "Wide shot of the health tracker on a sunlit windowsill beside a glass of water, warm golden morning light, lens flare, aspirational wellness lifestyle",
+        "act1": "Wes Anderson symmetrical frame: health tracker perfectly centered on white bedside table, soft pastel dawn light, geometric calm, slow gentle push-in",
+        "act2": "Spielberg wonder-lighting: soft golden dawn rays illuminate health tracker screen metrics, volumetric morning light, slow push-in revealing every premium detail",
+        "act3": "Del Toro serene artistry: health tracker as precious wellness artifact, rich warm jewel tones, soft mystical morning fog, every surface beautifully lit, painterly composition",
+        "act4": "Paul Thomas Anderson fluid drama: health tracker on sunlit windowsill, warm golden tracking shot, shallow depth of field, calm purposeful energy",
+        "act5": "Miyazaki wellness finale: health tracker in golden morning setting, ethereal light particles, warm nostalgic rays through sheer curtains, aspirational wellness lifestyle perfection",
         "emotion": "mindful morning",
-        "style": "wellness lifestyle, soft cinematic light, serene atmosphere",
+        "style": "legendary director cinematic masterpiece",
         "search": "health fitness tracker sleep monitor step counter"
     },
     "travel": {
-        "act1": "A premium travel bag sitting on dark polished floor, dramatic airport terminal light creating long shadows, slow push-in camera, mysterious and exciting travel anticipation",
-        "act2": "Slow orbit around the travel bag, golden rim lighting catching quality zippers and stitching, bokeh of airport lights behind, premium craftsmanship detail",
-        "act3": "Wide shot of the travel bag by large airport windows, golden afternoon light streaming through, silhouette of planes outside, lens flare, aspirational adventure lifestyle",
+        "act1": "Wes Anderson symmetrical frame: premium travel bag perfectly centered on dark terminal floor, geometric light patterns, pastel accent hues, whimsical adventure anticipation, slow push-in",
+        "act2": "James Cameron epic scale: slow orbital sweep around travel bag, golden rim lighting on premium zippers and stitching, hyper-detailed craftsmanship catching spectacular light",
+        "act3": "Tarsem Singh painterly grandeur: travel bag as precious artifact before massive airport windows, rich jewel-tone light, planes silhouetted outside, every frame a masterpiece",
+        "act4": "Tarantino low-angle drama: travel bag from below against terminal ceiling lights, bold color contrast, saturated warm and cool tones, intense adventure energy",
+        "act5": "Spielberg emotional finale: travel bag by window in golden afternoon light, emotional lens flare, depth layers of airport life, breathtaking aspirational adventure composition",
         "emotion": "travel excitement",
-        "style": "luxury travel editorial, cinematic airport lighting, atmospheric",
+        "style": "legendary director cinematic masterpiece",
         "search": "carry on luggage spinner suitcase lightweight"
     },
     "book": {
-        "act1": "A hardcover book resting on a dark wooden table, a single warm lamp beam illuminating it from the side, long dramatic shadows, dust motes floating in light, mysterious and inviting",
-        "act2": "Slow close-up push-in on the book's cover and spine, warm rim lighting catching texture of pages, shallow depth of field with soft bokeh, premium tactile detail",
-        "act3": "Wide shot of the book on a cozy reading chair beside a lamp, golden evening light, warm shadows, a cup of tea steaming nearby, aspirational intellectual atmosphere",
+        "act1": "Wes Anderson symmetrical frame: hardcover book perfectly centered on dark wooden table, warm lamp light, geometric shadows, whimsical literary atmosphere, slow deliberate push-in",
+        "act2": "Spielberg wonder-lighting: golden lamp beam illuminates book pages in slow push-in, volumetric dust motes floating in light, every texture of paper and binding revealed",
+        "act3": "Del Toro baroque artistry: book as precious literary artifact, rich warm jewel tones, mystical atmospheric dust particles, candle-like golden light, painterly masterpiece",
+        "act4": "Paul Thomas Anderson fluid drama: book on reading chair, warm tracking camera movement, golden evening light, shallow depth of field, intimate intellectual energy",
+        "act5": "Miyazaki cozy finale: book in a magical reading nook, ethereal dust particles like memories, warm nostalgic lamp light, steaming tea nearby, breathtakingly beautiful composition",
         "emotion": "reading escape",
-        "style": "cozy literary editorial, warm lamp light, cinematic atmosphere",
+        "style": "legendary director cinematic masterpiece",
         "search": "bestseller novel hardcover fiction book"
     },
     "blockchain": {
-        "act1": "A hardware wallet emerging from darkness on a desk, blue neon monitor glow illuminating it dramatically, cyberpunk atmosphere, slow push-in camera, mysterious and powerful",
-        "act2": "Slow orbital close-up of the hardware wallet, cool blue rim lighting revealing every button and detail, bokeh of screen glow behind, premium tech design",
-        "act3": "Wide shot of hardware wallet and laptop setup, monitors displaying green glowing charts, dramatic blue ambient lighting, lens flare, aspirational tech success atmosphere",
+        "act1": "Wes Anderson symmetrical frame: hardware wallet perfectly centered on dark desk, cool blue neon accent, geometric precision, cyberpunk whimsy, slow dramatic push-in",
+        "act2": "James Cameron epic scale: slow orbital sweep around hardware wallet, cool blue rim lighting revealing every premium button and surface, hyper-detailed crypto tech detail",
+        "act3": "Guillermo del Toro dark artistry: hardware wallet as powerful arcane artifact, rich cool jewel tones, mystical blue atmospheric particles, every frame a cyberpunk masterpiece",
+        "act4": "Tarantino low-angle power: hardware wallet from below against glowing monitor screens, bold saturated cool tones, sharp contrasts, intense financial power energy",
+        "act5": "James Gunn cosmic finale: hardware wallet in spectacular multi-monitor setup, glowing charts, vibrant neon and deep blue tones, Spielberg dramatic backlighting, aspirational crypto success",
         "emotion": "crypto confidence",
-        "style": "cyberpunk tech editorial, neon cinematic lighting, atmospheric",
+        "style": "legendary director cinematic masterpiece",
         "search": "hardware wallet crypto ledger trezor"
     },
     "it-tech": {
-        "act1": "A premium tech device emerging from darkness on a clean desk, RGB light creating colorful dramatic atmosphere, slow push-in camera, mysterious and exciting reveal",
-        "act2": "Slow orbital shot around the tech device, golden rim lighting and RGB reflections catching premium surfaces, bokeh background, every detail revealed in luxury close-up",
-        "act3": "Wide shot of complete premium desk setup, warm and cool lighting in harmony, long dramatic shadows, lens flare, aspirational battlestation lifestyle composition",
+        "act1": "Wes Anderson symmetrical frame: premium tech device perfectly centered on clean desk, RGB accent lighting in geometric pattern, bold whimsical precision, slow revealing push-in",
+        "act2": "James Cameron epic scale: slow orbital sweep around tech device, golden rim lighting and RGB reflections on premium surfaces, hyper-detailed textures catching spectacular light",
+        "act3": "Tarsem Singh painterly drama: tech device as precious high-tech artifact, rich RGB jewel tones, dramatic atmospheric particles, every frame a masterpiece of innovation",
+        "act4": "Tarantino low-angle intensity: tech device from below against RGB-lit ceiling, bold saturated colors, sharp contrasts, dynamic powerful energy",
+        "act5": "James Gunn cosmic finale: complete premium battlestation in spectacular RGB light, vibrant neon tones, Spielberg depth and wonder, breathtaking aspirational setup composition",
         "emotion": "tech satisfaction",
-        "style": "premium tech editorial, RGB cinematic lighting, atmospheric",
+        "style": "legendary director cinematic masterpiece",
         "search": "mechanical keyboard rgb gaming setup"
     },
     "tech": {
-        "act1": "A premium tech device emerging from darkness on a clean desk, RGB light creating colorful dramatic atmosphere, slow push-in camera, mysterious and exciting reveal",
-        "act2": "Slow orbital shot around the tech device, golden rim lighting and RGB reflections catching premium surfaces, bokeh background, every detail revealed in luxury close-up",
-        "act3": "Wide shot of complete premium desk setup, warm and cool lighting in harmony, long dramatic shadows, lens flare, aspirational battlestation lifestyle composition",
+        "act1": "Wes Anderson symmetrical frame: premium tech device perfectly centered on clean desk, RGB accent lighting in geometric pattern, bold whimsical precision, slow revealing push-in",
+        "act2": "James Cameron epic scale: slow orbital sweep around tech device, golden rim lighting and RGB reflections on premium surfaces, hyper-detailed textures catching spectacular light",
+        "act3": "Tarsem Singh painterly drama: tech device as precious high-tech artifact, rich RGB jewel tones, dramatic atmospheric particles, every frame a masterpiece of innovation",
+        "act4": "Tarantino low-angle intensity: tech device from below against RGB-lit ceiling, bold saturated colors, sharp contrasts, dynamic powerful energy",
+        "act5": "James Gunn cosmic finale: complete premium battlestation in spectacular RGB light, vibrant neon tones, Spielberg depth and wonder, breathtaking aspirational setup composition",
         "emotion": "tech satisfaction",
-        "style": "premium tech editorial, RGB cinematic lighting, atmospheric",
+        "style": "legendary director cinematic masterpiece",
         "search": "mechanical keyboard rgb gaming setup"
     },
     "economy": {
-        "act1": "A premium financial planner notebook on a dark desk, warm spotlight illuminating it from above, volumetric light, elegant and purposeful atmosphere, slow push-in",
-        "act2": "Slow close-up of the notebook's pages and premium pen, golden rim lighting catching quality materials, shallow depth of field, purposeful and accomplished detail",
-        "act3": "Wide shot of an organized desk with notebook, laptop, and morning coffee, golden hour light through office window, long warm shadows, aspirational professional lifestyle",
+        "act1": "Wes Anderson symmetrical frame: premium notebook and pen perfectly centered on dark desk, warm spotlight, geometric precision, whimsical purposeful atmosphere, slow push-in",
+        "act2": "Spielberg wonder-lighting: dramatic warm god rays illuminate notebook pages from above, golden rim lighting on premium pen, slow orbital sweep showing purposeful detail",
+        "act3": "Del Toro baroque artistry: notebook as precious professional artifact, rich warm jewel tones, mystical atmospheric particles, candle-like golden light, painterly masterpiece",
+        "act4": "Tarantino low-angle power: notebook from below against office window light, bold saturated warm tones, sharp dramatic shadows, intense professional energy",
+        "act5": "Paul Thomas Anderson epic finale: complete desk setup in golden morning office light, fluid camera movement, warm depth layers, breathtakingly aspirational professional composition",
         "emotion": "financial control",
-        "style": "professional lifestyle editorial, warm cinematic light, atmospheric",
+        "style": "legendary director cinematic masterpiece",
         "search": "budget planner financial notebook organizer"
     },
     "finance": {
-        "act1": "A premium financial planner notebook on a dark desk, warm spotlight illuminating it from above, volumetric light, elegant and purposeful atmosphere, slow push-in",
-        "act2": "Slow close-up of the notebook's pages and premium pen, golden rim lighting catching quality materials, shallow depth of field, purposeful and accomplished detail",
-        "act3": "Wide shot of an organized desk with notebook, laptop, and morning coffee, golden hour light through office window, long warm shadows, aspirational professional lifestyle",
+        "act1": "Wes Anderson symmetrical frame: premium notebook and pen perfectly centered on dark desk, warm spotlight, geometric precision, whimsical purposeful atmosphere, slow push-in",
+        "act2": "Spielberg wonder-lighting: dramatic warm god rays illuminate notebook pages from above, golden rim lighting on premium pen, slow orbital sweep showing purposeful detail",
+        "act3": "Del Toro baroque artistry: notebook as precious professional artifact, rich warm jewel tones, mystical atmospheric particles, candle-like golden light, painterly masterpiece",
+        "act4": "Tarantino low-angle power: notebook from below against office window light, bold saturated warm tones, sharp dramatic shadows, intense professional energy",
+        "act5": "Paul Thomas Anderson epic finale: complete desk setup in golden morning office light, fluid camera movement, warm depth layers, breathtakingly aspirational professional composition",
         "emotion": "financial control",
-        "style": "professional lifestyle editorial, warm cinematic light, atmospheric",
+        "style": "legendary director cinematic masterpiece",
         "search": "budget planner financial notebook organizer"
     },
     "default": {
-        "act1": "A product sitting on a dark surface, a single dramatic beam of warm light cuts through shadow revealing it slowly, volumetric dust particles float in light, mysterious cinematic atmosphere",
-        "act2": "Slow orbital shot around the product, golden rim lighting highlights every curve and texture, shallow depth of field with creamy bokeh, premium materials catch and reflect light beautifully",
-        "act3": "Wide shot of the product in a stunning minimalist setting, golden hour sunlight streams through large windows creating long warm shadows, lens flare, aspirational magazine-quality composition",
+        "act1": "Wes Anderson symmetrical frame: product perfectly centered on dark surface, single warm spotlight, geometric precision, pastel accent hues, whimsical elegant reveal, slow push-in",
+        "act2": "Spielberg god-ray spectacle: dramatic volumetric light beams illuminate the product, golden rim lighting on every surface, slow orbital camera sweep, hyper-detailed textures gleaming",
+        "act3": "Del Toro baroque artistry: product as precious artifact on dark velvet, rich jewel-tone color grading, mystical atmospheric fog and particles, anamorphic lens flare, painterly masterpiece",
+        "act4": "Tarantino low-angle drama: product from below against dramatic light, bold saturated colors, sharp contrasts, dynamic energy frozen in a spectacular frame",
+        "act5": "Miyazaki dreamscape finale: product in an impossibly beautiful aspirational setting, ethereal golden particles, warm nostalgic light, breathtaking wide composition, magazine-cover perfection",
         "emotion": "everyday life",
-        "style": "luxury commercial, cinematic lighting, atmospheric",
+        "style": "legendary director cinematic masterpiece",
         "search": ""
     }
 }
@@ -363,28 +395,54 @@ def get_story_template(topic: str, override: dict = None) -> dict:
 
 
 def build_act_prompt(act_desc: str, act_focus: str, name: str, visual: str, style: str) -> str:
-    """Cinematic product-only prompts — dramatic, visually rich, NO people"""
+    """Ultra-cinematic product prompts inspired by legendary directors"""
 
     # Strip shot-type prefixes like "MACRO: ", "TRACKING: ", "CLOSE-UP: ", etc.
     # Require at least 2 uppercase letters to avoid matching single-letter abbreviations.
     clean_desc = re.sub(r'^[A-Z]{2,}[A-Z\s\-]*:\s*', '', act_desc.strip())
 
-    # Different cinematic enhancement per act focus
-    if act_focus == "setup":
-        cinematic = "Dramatic lighting, volumetric light rays, shallow depth of field, slow camera push-in, mysterious atmosphere"
-    elif act_focus == "action":
-        cinematic = "Slow orbiting camera, golden rim lighting, bokeh background, detailed textures revealed, premium feel"
-    elif act_focus == "payoff":
-        cinematic = "Wide beautiful establishing shot, warm golden hour lighting, lens flare, satisfying reveal, aspirational mood"
-    else:
-        cinematic = "Cinematic lighting, shallow depth of field, slow smooth camera movement, atmospheric"
+    # Legendary director styles applied per act focus
+    director_styles = {
+        "setup": (
+            "Wes Anderson symmetrical framing, pastel color palette with bold accents, "
+            "perfectly centered composition, whimsical yet elegant atmosphere, "
+            "dramatic volumetric light cutting through shadow, "
+            "slow deliberate camera push-in revealing the subject"
+        ),
+        "action": (
+            "James Cameron epic scale, Spielberg wonder-lighting with god rays, "
+            "slow-motion orbital camera sweep, golden rim lighting on every surface, "
+            "Guy Ritchie dynamic angles with dramatic speed ramping feel, "
+            "hyper-detailed textures catching spectacular light"
+        ),
+        "reveal": (
+            "Tarsem Singh painterly composition, every frame a masterpiece, "
+            "Guillermo del Toro rich jewel-tone color grading, baroque luxury, "
+            "mystical atmospheric fog and particles, extreme shallow depth of field, "
+            "slow cinematic reveal with anamorphic lens flare"
+        ),
+        "dramatic": (
+            "Tarantino low-angle dramatic shot, bold saturated colors, "
+            "Paul Thomas Anderson long fluid tracking movement, "
+            "Miyazaki dreamlike magical atmosphere with floating particles, "
+            "warm nostalgic golden light, extraordinary attention to detail"
+        ),
+        "payoff": (
+            "James Gunn cosmic spectacular wide shot, vibrant neon and warm tones, "
+            "Joaquim Dos Santos dynamic composition with depth layers, "
+            "Spielberg emotional golden hour backlighting, lens flare, "
+            "breathtaking aspirational finale, magazine-cover perfection"
+        ),
+    }
 
-    prompt = f"""{clean_desc}. {cinematic}. Product: {name}. NO people, NO hands, NO faces. {style}. Commercial quality, 4K cinematic."""
+    director_style = director_styles.get(act_focus, director_styles["setup"])
 
-    # Truncate to 600 chars — AI video generators (e.g. Runway, Kling) typically cap
-    # prompt length around 512–1024 tokens; 600 chars keeps us comfortably within limits
-    # while allowing richer cinematic descriptions than the previous 500-char cap.
-    return prompt[:600]
+    prompt = f"""{clean_desc}. {director_style}. Product: {name}. NO people, NO hands, NO faces. Ultra-premium commercial, 4K cinematic masterpiece."""
+
+    # Truncate to 700 chars — AI video generators typically cap prompt length around
+    # 512–1024 tokens; 700 chars accommodates richer director-style descriptions while
+    # staying safely within model limits.
+    return prompt[:700]
 
 
 def concat_clips(clips: list, out: str, svc: str) -> bool:
@@ -442,7 +500,7 @@ class BaseVideoClient:
     name = "BASE"
 
     def get_acts(self, product: dict) -> list:
-        """3개 영상 생성 (각 액트별 클립 → 합산 30-48초)"""
+        """5개 영상 생성 (각 액트별 클립 → 합산 50초)"""
         topic = product.get("blog_topic", "default") if product else "default"
 
         story_override = product.get("story_override") if product else None
@@ -458,7 +516,9 @@ class BaseVideoClient:
         return [
             ("Act 1", story.get("act1", ""), "setup", prod_name, visual, style),
             ("Act 2", story.get("act2", ""), "action", prod_name, visual, style),
-            ("Act 3", story.get("act3", ""), "payoff", prod_name, visual, style),
+            ("Act 3", story.get("act3", ""), "reveal", prod_name, visual, style),
+            ("Act 4", story.get("act4", story.get("act1", "")), "dramatic", prod_name, visual, style),
+            ("Act 5", story.get("act5", story.get("act2", "")), "payoff", prod_name, visual, style),
         ]
 
 
@@ -713,7 +773,7 @@ class StabilityClient(BaseVideoClient):
         self.key = Config.STABILITY_API_KEY
 
     def get_acts(self, product: dict) -> list:
-        """Stability needs 3 separate images for visual variety"""
+        """Stability needs 5 separate images for visual variety"""
         topic = product.get("blog_topic", "default") if product else "default"
         story_override = product.get("story_override") if product else None
         story = story_override if story_override else get_story_template(topic)
@@ -725,7 +785,9 @@ class StabilityClient(BaseVideoClient):
         return [
             ("Act 1", story.get("act1", ""), "setup", prod_name, visual, style),
             ("Act 2", story.get("act2", ""), "action", prod_name, visual, style),
-            ("Act 3", story.get("act3", ""), "payoff", prod_name, visual, style),
+            ("Act 3", story.get("act3", ""), "reveal", prod_name, visual, style),
+            ("Act 4", story.get("act4", story.get("act1", "")), "dramatic", prod_name, visual, style),
+            ("Act 5", story.get("act5", story.get("act2", "")), "payoff", prod_name, visual, style),
         ]
 
     def generate(self, prompt: str, out: str, product: dict = None) -> bool:
