@@ -82,6 +82,14 @@ TOPIC_COUPANG_KEYWORDS = {
 MAX_ARTICLES = 9
 MAX_TRANSLATION_CHUNK_SIZE = 2500
 
+# Stopwords filtered out when extracting title keywords for product search fallback
+_TITLE_STOPWORDS_EN = frozenset({
+    'the', 'and', 'for', 'with', 'this', 'that', 'are', 'was', 'has', 'have',
+    'will', 'from', 'into', 'its', 'but', 'not', 'new', 'one', 'all',
+    'about', 'also', 'over', 'more', 'after', 'than', 'then', 'they',
+    'been', 'being', 'their', 'what', 'when', 'where', 'who', 'how',
+})
+
 # Topic-specific emoji mapping for image fallback placeholders
 _TOPIC_EMOJI_MAP = {
     "fashion": "👗", "k-beauty": "💄", "beauty": "💄", "cosmetic": "💋",
@@ -969,12 +977,19 @@ Write a flowing Korean summary without bullet points or repetitions. Make it inf
                     f"{topic_ko} 용품",
                 ])
 
-            # 후보가 없으면 기본값
+            # 후보가 없으면 기사 제목에서 핵심 명사/고유명사 추출하여 키워드로 사용
             if not keyword_candidates_en:
                 topic_en = self.topic.replace("-", " ").title()
                 topic_ko = self._get_topic_korean()
-                keyword_candidates_en = [topic_en]
-                keyword_candidates_ko = [topic_ko]
+                # 제목에서 의미 있는 단어(3글자 이상 영문 단어 또는 2자 이상 한글 명사) 추출
+                title_words_en = [w for w in re.findall(r'[A-Za-z]{3,}', title) if w.lower() not in _TITLE_STOPWORDS_EN]
+                title_words_ko = re.findall(r'[가-힣]{2,}', title)
+                if title_words_en:
+                    keyword_candidates_en = [" ".join(title_words_en[:3])]
+                    keyword_candidates_ko = [" ".join(title_words_ko[:2])] if title_words_ko else [topic_ko]
+                else:
+                    keyword_candidates_en = [topic_en]
+                    keyword_candidates_ko = [topic_ko]
 
             # ===== 인덱스 + 해시 기반으로 다양한 키워드 선택 =====
             title_hash = hash(title) if title else hash(str(article_index))

@@ -264,8 +264,10 @@ def _optimize_html_payload(html: str) -> str:
         flags=re.IGNORECASE,
     )
 
-    # 2. onerror/onload/이벤트 핸들러 완전 제거 (크기 절약 + 보안)
-    html = re.sub(r'\s*onerror="[^"]*"', '', html)
+    # 2. onerror: replace with a minimal hide-only handler (preserves graceful fallback
+    #    without the large gradient/emoji JS that inflates payload size).
+    #    onload and other event handlers are stripped entirely for size + security.
+    html = re.sub(r'\s*onerror="[^"]*"', ' onerror="this.onerror=null;this.style.display=\'none\';"', html)
     html = re.sub(r'\s*onload="[^"]*"', '', html)
     html = re.sub(r'\s*onmouseover="[^"]*"', '', html)
     html = re.sub(r'\s*onmouseout="[^"]*"', '', html)
@@ -707,16 +709,32 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
                 waf_sig = next((sig for sig in FIREWALL_SIGNATURES if sig in body_lower), None)
                 wf_sig = next(
                     (sig for sig in _WORDFENCE_SIGNATURES if sig in body_lower), None)
-                if waf_sig:
-                    waf_name = "Wordfence" if wf_sig else "Cloudflare"
-                    logger.warning(
-                        f"WordPress: {waf_name} WAF block detected (HTTP {resp.status_code}, "
-                        f"signature='{waf_sig}') — falling back to alternative methods")
+
+                # Cloudflare also blocks with a plain 403 (no HTML body) — detect via response headers
+                cf_header_sig = any(
+                    k.lower().startswith(("cf-", "x-cf")) for k in resp_headers_dict
+                )
+
+                if waf_sig or cf_header_sig:
                     if wf_sig:
+                        waf_name = "Wordfence"
+                        logger.warning(
+                            f"WordPress: {waf_name} WAF block detected (HTTP {resp.status_code}, "
+                            f"signature='{waf_sig}') — falling back to alternative methods")
                         logger.warning(
                             "WordPress: ⚠️  Wordfence is blocking REST API POST requests. "
                             "Action required: go to Wordfence → Firewall → Whitelisted IPs "
                             "and add the GitHub Actions runner IP to allow automated posting."
+                        )
+                    else:
+                        waf_name = "Cloudflare"
+                        logger.warning(
+                            f"WordPress: {waf_name} WAF block detected (HTTP {resp.status_code}"
+                            + (f", signature='{waf_sig}'" if waf_sig else ", CF headers present")
+                            + ") — aborting retries immediately. "
+                            "⚠️ 원인: Cloudflare blocked REST API. "
+                            "Ensure CLOUDFLARE_API_TOKEN and CLOUDFLARE_ZONE_ID secrets are set "
+                            "so the workflow can whitelist the runner IP before posting."
                         )
                     rest_api_error = f"{waf_name} blocked REST API (HTTP {resp.status_code})"
                     break
