@@ -534,6 +534,12 @@ def _wp_check_reachability(site_url: str, username: str, app_password: str,
                         "Action required: go to Wordfence → Firewall → Whitelisted IPs "
                         "and add the GitHub Actions runner IP to allow automated posting."
                     )
+                else:
+                    logger.warning(
+                        "WordPress: ⚠️  Cloudflare WAF is blocking REST API auth check. "
+                        "Ensure CLOUDFLARE_API_TOKEN and CLOUDFLARE_ZONE_ID GitHub secrets "
+                        "are set so the workflow can whitelist the runner IP before posting."
+                    )
                 return True, f"{waf_name} detected (HTTP {r.status_code}) — proceeding"
             else:
                 return False, f"Auth failed (HTTP {r.status_code}): {r.text[:200]}"
