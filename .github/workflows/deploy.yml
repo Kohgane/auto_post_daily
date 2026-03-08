@@ -92,58 +92,36 @@ jobs:
           test -n "$WP_SITE_URL" && echo "WP_SITE_URL: SET" || echo "WP_SITE_URL: MISSING"
           test -n "$BLOGGER_BLOG_ID" && echo "BLOGGER_BLOG_ID: SET" || echo "BLOGGER_BLOG_ID: MISSING"
 
-      # ======= 수정됨: if: 조건 제거, 셸 내부에서 체크 =======
+      # ✅ 수정: secrets는 if에서 직접 참조 불가 → env로 받아서 쉘에서 체크
       - name: Whitelist runner IP in Cloudflare
         id: cf_whitelist
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
         run: |
-          # 시크릿 미설정 시 스킵
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ZONE_ID" ]; then
             echo "⚠️ Cloudflare secrets not configured, skipping WAF bypass"
             echo "rule_id=" >> $GITHUB_OUTPUT
+            echo "skipped=true" >> $GITHUB_OUTPUT
             exit 0
           fi
-
-          # 러너 퍼블릭 IP 확인 (폴백 포함)
-          RUNNER_IP=$(curl -sf --max-time 10 https://api.ipify.org || curl -sf --max-time 10 https://ifconfig.me || echo "")
-          if [ -z "$RUNNER_IP" ]; then
-            echo "❌ Failed to detect runner IP, skipping Cloudflare whitelist"
-            echo "rule_id=" >> $GITHUB_OUTPUT
-            exit 0
-          fi
+          RUNNER_IP=$(curl -s https://api.ipify.org)
           echo "🌐 Runner IP: $RUNNER_IP"
-
-          # Cloudflare WAF에 IP 화이트리스트 추가
-          RESPONSE=$(curl -sf -X POST \
+          RESPONSE=$(curl -s -X POST \
             "https://api.cloudflare.com/client/v4/zones/${CLOUDFLARE_ZONE_ID}/firewall/access_rules/rules" \
             -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
             -H "Content-Type: application/json" \
-            --data "{\"mode\":\"whitelist\",\"configuration\":{\"target\":\"ip\",\"value\":\"${RUNNER_IP}\"},\"notes\":\"GitHub Actions auto_post_daily $(date -u +%Y%m%d-%H%M%S)\"}" 2>&1) || true
-
+            --data "{\"mode\":\"whitelist\",\"configuration\":{\"target\":\"ip\",\"value\":\"${RUNNER_IP}\"},\"notes\":\"GitHub Actions runner - auto_post_daily $(date +%Y%m%d-%H%M%S)\"}")
           echo "Cloudflare response: $RESPONSE"
-
-          # Rule ID 파싱
-          RULE_ID=$(echo "$RESPONSE" | python3 -c "
-          import sys, json
-          try:
-              data = json.load(sys.stdin)
-              rid = data.get('result', {}).get('id', '')
-              print(rid)
-          except:
-              print('')
-          " 2>/dev/null)
-
+          RULE_ID=$(echo "$RESPONSE" | python3 -c "import sys,json; print(json.load(sys.stdin).get('result',{}).get('id',''))" 2>/dev/null || echo "")
+          echo "rule_id=$RULE_ID" >> "$GITHUB_OUTPUT"
+          echo "skipped=false" >> $GITHUB_OUTPUT
           if [ -n "$RULE_ID" ]; then
-            echo "✅ Cloudflare rule created: $RULE_ID"
-            echo "rule_id=$RULE_ID" >> $GITHUB_OUTPUT
-            # 규칙 전파 대기 (30초 — Cloudflare edge propagation)
-            echo "⏳ Waiting 30s for Cloudflare rule propagation..."
-            sleep 30
+            echo "✅ Cloudflare whitelist rule created: $RULE_ID"
+            echo "⏳ Waiting 20s for Cloudflare rule propagation..."
+            sleep 20
           else
-            echo "⚠️ Cloudflare rule creation failed or returned no ID"
-            echo "rule_id=" >> $GITHUB_OUTPUT
+            echo "❌ Failed to create Cloudflare rule"
           fi
 
       - name: Deploy & Publish
@@ -227,7 +205,7 @@ jobs:
           echo "=== Starting Deploy ==="
           python deploy_all.py
 
-      # ======= 수정됨: always()로 항상 정리, 셸 내부에서 조건 체크 =======
+      # ✅ 수정: cleanup 조건도 env 기반으로 변경
       - name: Remove Cloudflare whitelist rule
         if: always()
         env:
@@ -235,13 +213,12 @@ jobs:
           CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
         run: |
           RULE_ID="${{ steps.cf_whitelist.outputs.rule_id }}"
-          if [ -n "$RULE_ID" ] && [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ZONE_ID" ]; then
-            DEL_RESP=$(curl -sf -X DELETE \
+          if [ -n "$RULE_ID" ] && [ -n "${CLOUDFLARE_API_TOKEN}" ] && [ -n "${CLOUDFLARE_ZONE_ID}" ]; then
+            curl -s -X DELETE \
               "https://api.cloudflare.com/client/v4/zones/${CLOUDFLARE_ZONE_ID}/firewall/access_rules/rules/${RULE_ID}" \
               -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
-              -H "Content-Type: application/json" 2>&1) || true
-            echo "🗑️ Cloudflare rule $RULE_ID deleted"
-            echo "$DEL_RESP"
+              -H "Content-Type: application/json"
+            echo "✅ Cloudflare whitelist rule removed: $RULE_ID"
           else
             echo "ℹ️ No Cloudflare rule to clean up (rule_id='$RULE_ID')"
           fi
