@@ -94,12 +94,16 @@ jobs:
           test -n "$BLOGGER_BLOG_ID" && echo "BLOGGER_BLOG_ID: SET" || echo "BLOGGER_BLOG_ID: MISSING"
 
       - name: Whitelist runner IP in Cloudflare
-        if: secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ZONE_ID != ''
         id: cf_whitelist
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
         run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ZONE_ID" ]; then
+            echo "Cloudflare secrets not configured, skipping WAF bypass"
+            echo "rule_id=" >> $GITHUB_OUTPUT
+            exit 0
+          fi
           RUNNER_IP=$(curl -s https://api.ipify.org)
           echo "Runner IP: $RUNNER_IP"
           RESPONSE=$(curl -s -X POST \
@@ -107,6 +111,7 @@ jobs:
             -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
             -H "Content-Type: application/json" \
             --data "{\"mode\":\"whitelist\",\"configuration\":{\"target\":\"ip\",\"value\":\"${RUNNER_IP}\"},\"notes\":\"GitHub Actions runner - auto_post_daily $(date +%Y%m%d-%H%M%S)\"}")
+          echo "Cloudflare response: $RESPONSE"
           RULE_ID=$(echo "$RESPONSE" | python3 -c "import sys,json; print(json.load(sys.stdin).get('result',{}).get('id',''))" 2>/dev/null || echo "")
           echo "rule_id=$RULE_ID" >> "$GITHUB_OUTPUT"
           echo "Cloudflare whitelist rule created: $RULE_ID"
@@ -200,17 +205,21 @@ jobs:
           python deploy_all.py
 
       - name: Remove Cloudflare whitelist rule
-        if: always() && steps.cf_whitelist.conclusion == 'success' && steps.cf_whitelist.outputs.rule_id != ''
+        if: always()
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
         run: |
           RULE_ID="${{ steps.cf_whitelist.outputs.rule_id }}"
-          curl -s -X DELETE \
-            "https://api.cloudflare.com/client/v4/zones/${CLOUDFLARE_ZONE_ID}/firewall/access_rules/rules/${RULE_ID}" \
-            -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
-            -H "Content-Type: application/json"
-          echo "Cloudflare whitelist rule removed: $RULE_ID"
+          if [ -n "${RULE_ID}" ] && [ -n "${CLOUDFLARE_API_TOKEN}" ] && [ -n "${CLOUDFLARE_ZONE_ID}" ]; then
+            curl -s -X DELETE \
+              "https://api.cloudflare.com/client/v4/zones/${CLOUDFLARE_ZONE_ID}/firewall/access_rules/rules/${RULE_ID}" \
+              -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+              -H "Content-Type: application/json"
+            echo "Cloudflare rule ${RULE_ID} deleted"
+          else
+            echo "No Cloudflare rule to clean up (rule_id='${RULE_ID}')"
+          fi
 
       # ===== 추적 파일 커밋 (중복 방지) =====
       - name: Commit used content tracker
