@@ -26,9 +26,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          token: ${{ secrets.PAT_TOKEN_DEPLOY }}  # ← 이 이름과 Secrets 이름 일치해야 함
+          token: ${{ secrets.PAT_TOKEN_DEPLOY }}
           fetch-depth: 0
-          ref: main  # ← 명시적으로 main 브랜치 지정
+          ref: main
 
       - name: Pull latest changes
         run: |
@@ -77,7 +77,6 @@ jobs:
           echo "category=$FINAL_CAT" >> $GITHUB_OUTPUT
           echo "✅ Final CATEGORY = $FINAL_CAT"
 
-      # 카테고리 파일로 저장 (artifact용)
       - name: Save category file
         run: |
           mkdir -p artifacts
@@ -93,37 +92,65 @@ jobs:
           test -n "$WP_SITE_URL" && echo "WP_SITE_URL: SET" || echo "WP_SITE_URL: MISSING"
           test -n "$BLOGGER_BLOG_ID" && echo "BLOGGER_BLOG_ID: SET" || echo "BLOGGER_BLOG_ID: MISSING"
 
+      # ======= 수정됨: if: 조건 제거, 셸 내부에서 체크 =======
       - name: Whitelist runner IP in Cloudflare
         id: cf_whitelist
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
         run: |
+          # 시크릿 미설정 시 스킵
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ZONE_ID" ]; then
-            echo "Cloudflare secrets not configured, skipping WAF bypass"
+            echo "⚠️ Cloudflare secrets not configured, skipping WAF bypass"
             echo "rule_id=" >> $GITHUB_OUTPUT
             exit 0
           fi
-          RUNNER_IP=$(curl -s https://api.ipify.org)
-          echo "Runner IP: $RUNNER_IP"
-          RESPONSE=$(curl -s -X POST \
+
+          # 러너 퍼블릭 IP 확인 (폴백 포함)
+          RUNNER_IP=$(curl -sf --max-time 10 https://api.ipify.org || curl -sf --max-time 10 https://ifconfig.me || echo "")
+          if [ -z "$RUNNER_IP" ]; then
+            echo "❌ Failed to detect runner IP, skipping Cloudflare whitelist"
+            echo "rule_id=" >> $GITHUB_OUTPUT
+            exit 0
+          fi
+          echo "🌐 Runner IP: $RUNNER_IP"
+
+          # Cloudflare WAF에 IP 화이트리스트 추가
+          RESPONSE=$(curl -sf -X POST \
             "https://api.cloudflare.com/client/v4/zones/${CLOUDFLARE_ZONE_ID}/firewall/access_rules/rules" \
             -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
             -H "Content-Type: application/json" \
-            --data "{\"mode\":\"whitelist\",\"configuration\":{\"target\":\"ip\",\"value\":\"${RUNNER_IP}\"},\"notes\":\"GitHub Actions runner - auto_post_daily $(date +%Y%m%d-%H%M%S)\"}")
+            --data "{\"mode\":\"whitelist\",\"configuration\":{\"target\":\"ip\",\"value\":\"${RUNNER_IP}\"},\"notes\":\"GitHub Actions auto_post_daily $(date -u +%Y%m%d-%H%M%S)\"}" 2>&1) || true
+
           echo "Cloudflare response: $RESPONSE"
-          RULE_ID=$(echo "$RESPONSE" | python3 -c "import sys,json; print(json.load(sys.stdin).get('result',{}).get('id',''))" 2>/dev/null || echo "")
-          echo "rule_id=$RULE_ID" >> "$GITHUB_OUTPUT"
-          echo "Cloudflare whitelist rule created: $RULE_ID"
-          echo "Waiting 15s for Cloudflare rule propagation..."
-          sleep 15
+
+          # Rule ID 파싱
+          RULE_ID=$(echo "$RESPONSE" | python3 -c "
+          import sys, json
+          try:
+              data = json.load(sys.stdin)
+              rid = data.get('result', {}).get('id', '')
+              print(rid)
+          except:
+              print('')
+          " 2>/dev/null)
+
+          if [ -n "$RULE_ID" ]; then
+            echo "✅ Cloudflare rule created: $RULE_ID"
+            echo "rule_id=$RULE_ID" >> $GITHUB_OUTPUT
+            # 규칙 전파 대기 (30초 — Cloudflare edge propagation)
+            echo "⏳ Waiting 30s for Cloudflare rule propagation..."
+            sleep 30
+          else
+            echo "⚠️ Cloudflare rule creation failed or returned no ID"
+            echo "rule_id=" >> $GITHUB_OUTPUT
+          fi
 
       - name: Deploy & Publish
         env:
           PYTHONPATH: ${{ github.workspace }}
           APPLY: ${{ github.event_name == 'schedule' && 'true' || github.event.inputs.apply }}
           CATEGORY: ${{ steps.category.outputs.category }}
-          #wordPress
           WP_SITE_URL: ${{ secrets.WP_SITE_URL }}
           WP_USERNAME: ${{ secrets.WP_USERNAME }}
           WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
@@ -132,17 +159,14 @@ jobs:
           WP_CATEGORY_ID: ${{ vars.WP_CATEGORY_ID || '1' }}
           WP_POST_STATUS: ${{ vars.WP_POST_STATUS || 'publish' }}
           WP_HERO_CLICK: ${{ vars.WP_HERO_CLICK || 'true' }}
-          #Blogger
           BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
           BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
           BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
           BLOGGER_REFRESH_TOKEN: ${{ secrets.BLOGGER_REFRESH_TOKEN }}
           BLOGGER_DRAFT: ${{ vars.BLOGGER_DRAFT || 'false' }}
-          #Telegram
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
-          #Translation API
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           DEEPL_API_KEY: ${{ secrets.DEEPL_API_KEY }}
           AWS_TRANSLATE_ACCESS_KEY_ID: ${{ secrets.AWS_TRANSLATE_ACCESS_KEY_ID }}
@@ -152,7 +176,6 @@ jobs:
           AZURE_TRANSLATOR_REGION: ${{ secrets.AZURE_TRANSLATOR_REGION }}
           PAPAGO_CLIENT_ID: ${{ secrets.PAPAGO_CLIENT_ID }}
           PAPAGO_CLIENT_SECRET: ${{ secrets.PAPAGO_CLIENT_SECRET }}
-          #AI Image
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           HUGGINGFACE_API_TOKEN: ${{ secrets.HUGGINGFACE_API_TOKEN }}
           HUGGINGFACE_MODEL: ${{ vars.HUGGINGFACE_MODEL || 'stabilityai/stable-diffusion-xl-base-1.0' }}
@@ -204,6 +227,7 @@ jobs:
           echo "=== Starting Deploy ==="
           python deploy_all.py
 
+      # ======= 수정됨: always()로 항상 정리, 셸 내부에서 조건 체크 =======
       - name: Remove Cloudflare whitelist rule
         if: always()
         env:
@@ -211,17 +235,17 @@ jobs:
           CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
         run: |
           RULE_ID="${{ steps.cf_whitelist.outputs.rule_id }}"
-          if [ -n "${RULE_ID}" ] && [ -n "${CLOUDFLARE_API_TOKEN}" ] && [ -n "${CLOUDFLARE_ZONE_ID}" ]; then
-            curl -s -X DELETE \
+          if [ -n "$RULE_ID" ] && [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ZONE_ID" ]; then
+            DEL_RESP=$(curl -sf -X DELETE \
               "https://api.cloudflare.com/client/v4/zones/${CLOUDFLARE_ZONE_ID}/firewall/access_rules/rules/${RULE_ID}" \
               -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
-              -H "Content-Type: application/json"
-            echo "Cloudflare rule ${RULE_ID} deleted"
+              -H "Content-Type: application/json" 2>&1) || true
+            echo "🗑️ Cloudflare rule $RULE_ID deleted"
+            echo "$DEL_RESP"
           else
-            echo "No Cloudflare rule to clean up (rule_id='${RULE_ID}')"
+            echo "ℹ️ No Cloudflare rule to clean up (rule_id='$RULE_ID')"
           fi
 
-      # ===== 추적 파일 커밋 (중복 방지) =====
       - name: Commit used content tracker
         run: |
           echo "=== Committing tracker file ==="
@@ -229,7 +253,6 @@ jobs:
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
           
-          # 추적 파일 확인
           if [ -f "data/used_content.json" ]; then
             echo "📄 Tracker file exists"
             cat data/used_content.json | head -20
@@ -249,7 +272,6 @@ jobs:
           fi
         continue-on-error: true
 
-      # 🆕 shared_topic.json 포함해서 업로드
       - name: Upload artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 
         with:
@@ -260,7 +282,6 @@ jobs:
             data/used_content.json
         if: always()
 
-      # 🆕 shared_topic.json 별도 업로드 (Shorts에서 사용)
       - name: Upload shared topic for Shorts
         if: success()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -286,7 +307,6 @@ jobs:
           path: out/*.html
           if-no-files-found: ignore
 
-  # 블로그 성공 후 Shorts 자동 실행
   trigger-shorts:
     needs: deploy
     if: success()
@@ -305,7 +325,6 @@ jobs:
       - name: Read category and shared topic
         id: read-data
         run: |
-          # Category 읽기
           if [ -f "artifacts/artifacts/category.txt" ]; then
             CATEGORY=$(cat artifacts/artifacts/category.txt)
           elif [ -f "artifacts/category.txt" ]; then
@@ -316,7 +335,6 @@ jobs:
           echo "category=$CATEGORY" >> $GITHUB_OUTPUT
           echo "📋 Category: $CATEGORY"
           
-          # shared_topic.json 읽기
           SHARED_TOPIC="{}"
           if [ -f "artifacts/artifacts/shared_topic.json" ]; then
             SHARED_TOPIC=$(cat artifacts/artifacts/shared_topic.json)
@@ -328,7 +346,6 @@ jobs:
             echo "⚠️ shared_topic.json not found"
           fi
           
-          # JSON을 base64로 인코딩 (특수문자 문제 방지)
           SHARED_B64=$(echo "$SHARED_TOPIC" | base64 -w 0)
           echo "shared_topic_b64=$SHARED_B64" >> $GITHUB_OUTPUT
       
@@ -352,7 +369,6 @@ jobs:
             }
             
             try {
-              // repository_dispatch로 데이터 전달!
               await github.rest.repos.createDispatchEvent({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
