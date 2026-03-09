@@ -97,20 +97,16 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
-          WP_SITE_URL: ${{ secrets.WP_SITE_URL }}
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ZONE_ID" ]; then
-            echo "Cloudflare secrets not configured, skipping WAF bypass"
+            echo "Cloudflare secrets not configured, skipping IP whitelist"
             echo "rule_id=" >> "$GITHUB_OUTPUT"
-            echo "fw_rule_id=" >> "$GITHUB_OUTPUT"
-            echo "filter_id=" >> "$GITHUB_OUTPUT"
-            echo "whitelist_ok=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           RUNNER_IP=$(curl -s https://api.ipify.org)
           echo "Runner IP: $RUNNER_IP"
 
-          # === Part 1: IP Access Rule (whitelist) - basic firewall bypass ===
+          # Create IP Access Rule (whitelist) — works with hosting-level Cloudflare
           RESPONSE=$(curl -s -X POST \
             "https://api.cloudflare.com/client/v4/zones/${CLOUDFLARE_ZONE_ID}/firewall/access_rules/rules" \
             -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
@@ -124,63 +120,6 @@ jobs:
             echo "✅ Cloudflare IP Access Rule created: $RULE_ID"
           else
             echo "⚠️ Failed to create Cloudflare IP Access Rule (success=$CF_SUCCESS)"
-          fi
-
-          # === Part 2: Firewall Rule with bypass action - bypasses WAF, Rate Limiting, Bot Fight Mode ===
-          # Step 2a: Create a filter
-          FILTER_RESP=$(curl -s -X POST \
-            "https://api.cloudflare.com/client/v4/zones/${CLOUDFLARE_ZONE_ID}/filters" \
-            -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
-            -H "Content-Type: application/json" \
-            --data "[{\"expression\":\"ip.src eq ${RUNNER_IP}\",\"description\":\"GitHub Actions runner filter - auto_post_daily $(date +%Y%m%d-%H%M%S)\"}]")
-          echo "Cloudflare Filter response: $FILTER_RESP"
-          FILTER_ID=$(echo "$FILTER_RESP" | python3 -c "import sys,json; r=json.load(sys.stdin).get('result',[]); print(r[0].get('id','') if r else '')" 2>/dev/null || echo "")
-          echo "filter_id=$FILTER_ID" >> "$GITHUB_OUTPUT"
-          if [ -n "$FILTER_ID" ]; then
-            echo "✅ Cloudflare Filter created: $FILTER_ID"
-          else
-            echo "⚠️ Failed to create Cloudflare Filter"
-          fi
-
-          # Step 2b: Create a firewall rule using the filter (bypass WAF + rate limit + zone lockdown + UA block)
-          if [ -n "$FILTER_ID" ]; then
-            FW_RESP=$(curl -s -X POST \
-              "https://api.cloudflare.com/client/v4/zones/${CLOUDFLARE_ZONE_ID}/firewall/rules" \
-              -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
-              -H "Content-Type: application/json" \
-              --data "[{\"filter\":{\"id\":\"${FILTER_ID}\"},\"action\":\"bypass\",\"products\":[\"waf\",\"rateLimit\",\"zoneLockdown\",\"uaBlock\"],\"description\":\"GitHub Actions WAF bypass - auto_post_daily $(date +%Y%m%d-%H%M%S)\"}]")
-            echo "Cloudflare Firewall Rule response: $FW_RESP"
-            FW_SUCCESS=$(echo "$FW_RESP" | python3 -c "import sys,json; d=json.load(sys.stdin); print('true' if d.get('success') else 'false')" 2>/dev/null || echo "false")
-            FW_RULE_ID=$(echo "$FW_RESP" | python3 -c "import sys,json; r=json.load(sys.stdin).get('result',[]); print(r[0].get('id','') if r else '')" 2>/dev/null || echo "")
-            echo "fw_rule_id=$FW_RULE_ID" >> "$GITHUB_OUTPUT"
-            if [ "$FW_SUCCESS" = "true" ] && [ -n "$FW_RULE_ID" ]; then
-              echo "✅ Cloudflare Firewall Rule (bypass) created: $FW_RULE_ID"
-            else
-              echo "⚠️ Failed to create Cloudflare Firewall Rule (success=$FW_SUCCESS)"
-            fi
-          else
-            echo "fw_rule_id=" >> "$GITHUB_OUTPUT"
-            echo "⚠️ Skipping Firewall Rule creation (no filter)"
-          fi
-
-          # Wait for rules to propagate
-          echo "Waiting 30s for Cloudflare rule propagation..."
-          sleep 30
-
-          # Verify WordPress site is now reachable
-          if [ -n "$WP_SITE_URL" ] && echo "$WP_SITE_URL" | grep -qE '^https?://[^[:space:]]+'; then
-            echo "Verifying WordPress site accessibility..."
-            WP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 "$WP_SITE_URL" || echo "000")
-            echo "WordPress site HTTP status: $WP_STATUS"
-            if [ "$WP_STATUS" = "200" ] || [ "$WP_STATUS" = "301" ] || [ "$WP_STATUS" = "302" ]; then
-              echo "✅ WordPress site is accessible (HTTP $WP_STATUS)"
-              echo "whitelist_ok=true" >> "$GITHUB_OUTPUT"
-            else
-              echo "⚠️ WordPress site returned HTTP $WP_STATUS after whitelisting — Cloudflare may still be blocking"
-              echo "whitelist_ok=false" >> "$GITHUB_OUTPUT"
-            fi
-          else
-            echo "whitelist_ok=true" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Deploy & Publish
@@ -285,40 +224,6 @@ jobs:
             fi
           else
             echo "No IP Access Rule to clean up (rule_id='$RULE_ID')"
-          fi
-
-          # Clean up Firewall Rule
-          FW_RULE_ID="${{ steps.cf_whitelist.outputs.fw_rule_id }}"
-          if [ -n "$FW_RULE_ID" ] && [ -n "${CLOUDFLARE_API_TOKEN}" ] && [ -n "${CLOUDFLARE_ZONE_ID}" ]; then
-            FW_DEL=$(curl -s -X DELETE \
-              "https://api.cloudflare.com/client/v4/zones/${CLOUDFLARE_ZONE_ID}/firewall/rules/${FW_RULE_ID}" \
-              -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
-              -H "Content-Type: application/json")
-            FW_DEL_OK=$(echo "$FW_DEL" | python3 -c "import sys,json; d=json.load(sys.stdin); print('true' if d.get('success') else 'false')" 2>/dev/null || echo "false")
-            if [ "$FW_DEL_OK" = "true" ]; then
-              echo "✅ Cloudflare Firewall Rule removed: $FW_RULE_ID"
-            else
-              echo "⚠️ Failed to remove Firewall Rule $FW_RULE_ID. Response: $FW_DEL"
-            fi
-          else
-            echo "No Firewall Rule to clean up (fw_rule_id='$FW_RULE_ID')"
-          fi
-
-          # Clean up Filter
-          FILTER_ID="${{ steps.cf_whitelist.outputs.filter_id }}"
-          if [ -n "$FILTER_ID" ] && [ -n "${CLOUDFLARE_API_TOKEN}" ] && [ -n "${CLOUDFLARE_ZONE_ID}" ]; then
-            FILT_DEL=$(curl -s -X DELETE \
-              "https://api.cloudflare.com/client/v4/zones/${CLOUDFLARE_ZONE_ID}/filters/${FILTER_ID}" \
-              -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
-              -H "Content-Type: application/json")
-            FILT_DEL_OK=$(echo "$FILT_DEL" | python3 -c "import sys,json; d=json.load(sys.stdin); print('true' if d.get('success') else 'false')" 2>/dev/null || echo "false")
-            if [ "$FILT_DEL_OK" = "true" ]; then
-              echo "✅ Cloudflare Filter removed: $FILTER_ID"
-            else
-              echo "⚠️ Failed to remove Filter $FILTER_ID. Response: $FILT_DEL"
-            fi
-          else
-            echo "No Filter to clean up (filter_id='$FILTER_ID')"
           fi
 
       # ===== 추적 파일 커밋 (중복 방지) =====

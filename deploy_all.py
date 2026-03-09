@@ -547,11 +547,11 @@ def _wp_check_reachability(site_url: str, username: str, app_password: str,
                     return True, f"{waf_name} detected (HTTP {r.status_code}) — proceeding"
                 else:
                     logger.warning(
-                        "WordPress: ⚠️  Cloudflare WAF is blocking all requests. "
-                        "Ensure CLOUDFLARE_API_TOKEN and CLOUDFLARE_ZONE_ID GitHub secrets "
-                        "are set so the workflow can whitelist the runner IP before posting."
+                        "WordPress: ⚠️  Cloudflare WAF detected on health-check. "
+                        "Proceeding with posting attempts — hosting-level Cloudflare may "
+                        "still allow XML-RPC and other fallbacks through."
                     )
-                    return False, "Cloudflare WAF blocking all requests"
+                    return True, "Cloudflare detected — proceeding with posting attempts"
             else:
                 return False, f"Auth failed (HTTP {r.status_code}): {r.text[:200]}"
     except Exception as auth_err:
@@ -816,15 +816,6 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
 
     # ===== Additional REST API attempts before XML-RPC =====
     if rest_api_error:
-        # Cloudflare blocks at the IP level — no fallback strategy can succeed.
-        if "Cloudflare" in rest_api_error:
-            logger.warning(
-                f"WordPress: Cloudflare WAF is blocking all requests ({rest_api_error}). "
-                "Skipping all fallbacks — ensure CLOUDFLARE_API_TOKEN and "
-                "CLOUDFLARE_ZONE_ID secrets are configured to whitelist the runner IP."
-            )
-            return False, rest_api_error, None
-
         # Attempt A: POST with data= (form-encoded) instead of json=
         # Some WAFs block large JSON bodies but pass form-encoded payloads.
         logger.warning(
