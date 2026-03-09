@@ -11,7 +11,6 @@ import logging
 import os
 import re
 from typing import Dict, List, Optional
-from urllib.parse import quote
 
 import requests
 
@@ -109,7 +108,8 @@ def search_cafe_articles(
             timeout=10,
         )
         if resp.status_code != 200:
-            logger.warning(f"Naver cafe search HTTP {resp.status_code}: {resp.text[:200]}")
+            logger.warning(
+                f"Naver cafe search HTTP {resp.status_code}: {resp.text[:200]}")
             return []
 
         data = resp.json()
@@ -149,10 +149,12 @@ def get_topic_cafe_articles(topic: str, max_articles: int = 9) -> List[Dict]:
         List of article dicts
     """
     query = TOPIC_NAVER_QUERIES.get(topic.lower(), topic.replace("-", " "))
-    articles = search_cafe_articles(query, display=max_articles * 2, sort="date")
+    articles = search_cafe_articles(
+        query, display=max_articles * 2, sort="date")
 
     # 본문이 있는 기사만 필터링
-    filtered = [a for a in articles if a.get("description") and len(a["description"]) > 20]
+    filtered = [a for a in articles if a.get(
+        "description") and len(a["description"]) > 20]
     if not filtered:
         filtered = articles
 
@@ -184,7 +186,8 @@ def crawl_naver_cafe_rss(topic: str, max_articles: int = 9) -> List[Dict]:
                 for entry in feed.entries[:max_articles]:
                     title = entry.get("title", "")
                     link = entry.get("link", "")
-                    summary = entry.get("summary", "") or entry.get("description", "")
+                    summary = entry.get("summary", "") or entry.get(
+                        "description", "")
                     if title:
                         articles.append({
                             "title": title,
@@ -214,13 +217,15 @@ def get_naver_content_for_topic(topic: str, max_articles: int = 9) -> List[Dict]
     # 1. 네이버 API 시도
     articles = get_topic_cafe_articles(topic, max_articles)
     if articles:
-        logger.info(f"Naver cafe: got {len(articles)} articles via API for '{topic}'")
+        logger.info(
+            f"Naver cafe: got {len(articles)} articles via API for '{topic}'")
         return articles
 
     # 2. RSS 폴백
     articles = crawl_naver_cafe_rss(topic, max_articles)
     if articles:
-        logger.info(f"Naver cafe: got {len(articles)} articles via RSS for '{topic}'")
+        logger.info(
+            f"Naver cafe: got {len(articles)} articles via RSS for '{topic}'")
         return articles
 
     logger.info(f"Naver cafe: no articles found for '{topic}'")
@@ -249,7 +254,8 @@ class NaverCafeManager:
                            (환경 변수 NAVER_CLIENT_SECRET 우선)
         """
         self.client_id = client_id or os.getenv("NAVER_CLIENT_ID", "")
-        self.client_secret = client_secret or os.getenv("NAVER_CLIENT_SECRET", "")
+        self.client_secret = client_secret or os.getenv(
+            "NAVER_CLIENT_SECRET", "")
         self._cafe_list: List[Dict] = []
 
     # ----------------------------------------------------------
@@ -283,7 +289,8 @@ class NaverCafeManager:
         TODO: 카페별 활동 지표(조회수, 댓글수) 포함 예정
         """
         if not query:
-            logger.info("NaverCafeManager.list_cafes: no query provided, returning cached list")
+            logger.info(
+                "NaverCafeManager.list_cafes: no query provided, returning cached list")
             return self._cafe_list
 
         results = search_cafe_articles(query, display=max_results, sort="sim")
@@ -301,7 +308,8 @@ class NaverCafeManager:
                     "description": r.get("description", ""),
                 })
         self._cafe_list = cafes
-        logger.info(f"NaverCafeManager.list_cafes: found {len(cafes)} cafes for '{query}'")
+        logger.info(
+            f"NaverCafeManager.list_cafes: found {len(cafes)} cafes for '{query}'")
         return cafes
 
     def post_to_cafe(
@@ -365,11 +373,14 @@ class NaverCafeManager:
                 logger.info(f"NaverCafeManager: added cafe '{name}'")
         elif action == "remove" and cafe_info:
             name = cafe_info.get("name", "")
-            self._cafe_list = [c for c in self._cafe_list if c.get("name") != name]
+            self._cafe_list = [
+                c for c in self._cafe_list if c.get("name") != name]
             logger.info(f"NaverCafeManager: removed cafe '{name}'")
         elif action == "list":
-            logger.info(f"NaverCafeManager: {len(self._cafe_list)} cafes in list")
+            logger.info(
+                f"NaverCafeManager: {len(self._cafe_list)} cafes in list")
         else:
-            logger.warning(f"NaverCafeManager.manage_cafe_list: unknown action '{action}'")
+            logger.warning(
+                f"NaverCafeManager.manage_cafe_list: unknown action '{action}'")
 
         return self._cafe_list

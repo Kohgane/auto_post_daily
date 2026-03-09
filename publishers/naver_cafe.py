@@ -103,7 +103,8 @@ def post_to_naver_cafe(
                 or data.get("articleUrl", "")
                 or ""
             )
-            logger.info(f"NaverCafe: ✅ Posted successfully → {post_url or '(no URL)'}")
+            logger.info(
+                f"NaverCafe: ✅ Posted successfully → {post_url or '(no URL)'}")
             return True, "Success", post_url or None
 
         error_text = resp.text[:300] if resp.text else "No error body"

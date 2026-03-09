@@ -42,7 +42,8 @@ class _WafAwareTransport(xmlrpc.client.SafeTransport):
         """Buffer the full response, check for WAF signatures, then parse."""
         raw = response.read()
         snippet = raw[:1000].decode("utf-8", errors="ignore").lower()
-        waf_sig = next((sig for sig in _WAF_SIGNATURES if sig in snippet), None)
+        waf_sig = next(
+            (sig for sig in _WAF_SIGNATURES if sig in snippet), None)
         if waf_sig:
             is_wordfence = any(
                 sig in snippet for sig in
@@ -90,7 +91,8 @@ def publish(xmlrpc_url, username, password, title, html, timeout=180):
     socket.setdefaulttimeout(timeout)
     try:
         transport = _WafAwareTransport()
-        server = xmlrpc.client.ServerProxy(xmlrpc_url, transport=transport, allow_none=True)
+        server = xmlrpc.client.ServerProxy(
+            xmlrpc_url, transport=transport, allow_none=True)
         post_id = None
 
         # 1차 시도: wp.newPost (WordPress 3.4+ native API)
@@ -128,8 +130,10 @@ def publish(xmlrpc_url, username, password, title, html, timeout=180):
                 'post_type': 'post',
                 'post_status': 'publish',
             }
-            post_id = server.metaWeblog.newPost('', username, password, meta_post, True)
-            logger.info(f"WordPress XML-RPC (metaWeblog.newPost): ✅ post_id={post_id}")
+            post_id = server.metaWeblog.newPost(
+                '', username, password, meta_post, True)
+            logger.info(
+                f"WordPress XML-RPC (metaWeblog.newPost): ✅ post_id={post_id}")
 
         # getPost로 URL 확보 (실패해도 post_id 기반 결과 반환)
         try:

@@ -98,7 +98,8 @@ def generate_story_with_gpt(product_name: str, category: str, description: str =
         return None
 
     if source == "percenty":
-        safe_name = product_name.replace('"', "'").replace('{', '(').replace('}', ')')
+        safe_name = product_name.replace(
+            '"', "'").replace('{', '(').replace('}', ')')
         prompt = f"""You are creating a YouTube Shorts CINEMATIC PRODUCT SHOWCASE video for an affiliate product.
 
 Category: {category}

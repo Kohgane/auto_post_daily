@@ -10,7 +10,6 @@ import random
 from pathlib import Path
 from typing import Optional
 
-
 # Topic category → product category mapping
 CATEGORY_MAP = {
     "fashion": ["fashion", "bags", "accessories", "clothing"],

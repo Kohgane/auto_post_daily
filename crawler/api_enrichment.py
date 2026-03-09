@@ -14,7 +14,7 @@ Phase 3: 주제별 특화 데이터 소스 연동 (API Enrichment)
 """
 import logging
 import os
-from typing import Dict, List, Optional
+from typing import Dict, List
 
 import requests
 
@@ -26,6 +26,7 @@ _SESSION.headers.update({"User-Agent": "AutoPostDaily/1.0"})
 # ──────────────────────────────────────────────
 # TMDB
 # ──────────────────────────────────────────────
+
 
 def _enrich_with_tmdb(articles: List[Dict]) -> List[Dict]:
     """TMDB API로 영화 정보(포스터, 줄거리, 평점, 출연진) 보강"""
@@ -45,7 +46,8 @@ def _enrich_with_tmdb(articles: List[Dict]) -> List[Dict]:
             # 영화 검색
             resp = _SESSION.get(
                 f"{base_url}/search/movie",
-                params={"api_key": api_key, "query": title, "language": "ko-KR"},
+                params={"api_key": api_key,
+                        "query": title, "language": "ko-KR"},
                 timeout=10,
             )
             if resp.status_code != 200:
@@ -145,7 +147,8 @@ _COINGECKO_COIN_MAP = {
     "doge": "dogecoin",
 }
 
-_REALTIME_PRICE_LABEL = "[실시간 시세]"  # inline label for live coin prices (Korean)
+# inline label for live coin prices (Korean)
+_REALTIME_PRICE_LABEL = "[실시간 시세]"
 
 
 def _get_coingecko_prices() -> Dict[str, float]:
@@ -188,11 +191,13 @@ def _enrich_with_coingecko(articles: List[Dict]) -> List[Dict]:
                 found[coin_id] = prices[coin_id]
 
         if found:
-            price_lines = [f"{cid.capitalize()}: ${price:,.2f} USD" for cid, price in found.items()]
+            price_lines = [
+                f"{cid.capitalize()}: ${price:,.2f} USD" for cid, price in found.items()]
             price_note = "  |  ".join(price_lines)
             existing = art.get("text", "")
             if price_note not in existing:
-                art["text"] = (existing + f"\n\n{_REALTIME_PRICE_LABEL} {price_note}").strip()
+                art["text"] = (
+                    existing + f"\n\n{_REALTIME_PRICE_LABEL} {price_note}").strip()
             art.setdefault("coin_prices", found)
             logger.debug(f"CoinGecko enriched: {list(found.keys())}")
 
@@ -247,12 +252,15 @@ def _enrich_with_github_trending(articles: List[Dict]) -> List[Dict]:
                 repo_lines.append(f"⭐ {name} ({stars} stars) — {desc}")
 
         if repo_lines:
-            trending_note = "GitHub Trending this week:\n" + "\n".join(repo_lines)
+            trending_note = "GitHub Trending this week:\n" + \
+                "\n".join(repo_lines)
             existing = articles[0].get("text", "")
             if trending_note not in existing:
-                articles[0]["text"] = (existing + f"\n\n{trending_note}").strip()
+                articles[0]["text"] = (
+                    existing + f"\n\n{trending_note}").strip()
             articles[0].setdefault("github_trending", repos)
-            logger.info(f"GitHub Trending: enriched first article with {len(repos)} repos")
+            logger.info(
+                f"GitHub Trending: enriched first article with {len(repos)} repos")
 
     return articles
 
@@ -290,6 +298,7 @@ def enrich_articles(topic: str, articles: List[Dict]) -> List[Dict]:
             articles = _enrich_with_github_trending(articles)
 
     except Exception as e:
-        logger.warning(f"enrich_articles: unexpected error for topic='{topic}': {e}")
+        logger.warning(
+            f"enrich_articles: unexpected error for topic='{topic}': {e}")
 
     return articles

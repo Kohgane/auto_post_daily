@@ -267,7 +267,8 @@ def _optimize_html_payload(html: str) -> str:
     # 2. onerror: replace with a minimal hide-only handler (preserves graceful fallback
     #    without the large gradient/emoji JS that inflates payload size).
     #    onload and other event handlers are stripped entirely for size + security.
-    html = re.sub(r'\s*onerror="[^"]*"', ' onerror="this.onerror=null;this.style.display=\'none\';"', html)
+    html = re.sub(
+        r'\s*onerror="[^"]*"', ' onerror="this.onerror=null;this.style.display=\'none\';"', html)
     html = re.sub(r'\s*onload="[^"]*"', '', html)
     html = re.sub(r'\s*onmouseover="[^"]*"', '', html)
     html = re.sub(r'\s*onmouseout="[^"]*"', '', html)
@@ -355,13 +356,16 @@ def _build_ultra_minimal_html(title: str, html: str) -> str:
     html = re.sub(r'<img\b[^>]*/?>', '', html, flags=re.IGNORECASE)
 
     # 2. <figure>...</figure> 블록 완전 제거
-    html = re.sub(r'<figure[^>]*>.*?</figure>', '', html, flags=re.DOTALL | re.IGNORECASE)
+    html = re.sub(r'<figure[^>]*>.*?</figure>', '',
+                  html, flags=re.DOTALL | re.IGNORECASE)
 
     # 3. <style>...</style> 블록 완전 제거
-    html = re.sub(r'<style[^>]*>.*?</style>', '', html, flags=re.DOTALL | re.IGNORECASE)
+    html = re.sub(r'<style[^>]*>.*?</style>', '', html,
+                  flags=re.DOTALL | re.IGNORECASE)
 
     # 4. <script>...</script> 블록 완전 제거
-    html = re.sub(r'<script\b[^>]*>.*?</\s*script[^>]*>', '', html, flags=re.DOTALL | re.IGNORECASE)
+    html = re.sub(r'<script\b[^>]*>.*?</\s*script[^>]*>',
+                  '', html, flags=re.DOTALL | re.IGNORECASE)
 
     # 5. 모든 inline style 속성 제거
     html = re.sub(r'\s+style="[^"]*"', '', html, flags=re.IGNORECASE)
@@ -444,7 +448,8 @@ def _strip_html_to_minimal(title: str, html: str) -> str:
     encoded = result.encode("utf-8")
     if len(encoded) > LIMIT:
         result = encoded[:LIMIT].decode("utf-8", errors="ignore")
-        logger.warning(f"WordPress strip_to_minimal: truncated to {LIMIT // 1024} KB")
+        logger.warning(
+            f"WordPress strip_to_minimal: truncated to {LIMIT // 1024} KB")
 
     logger.info(
         f"WordPress strip_to_minimal: {len(result.encode('utf-8')):,} bytes "
@@ -453,13 +458,13 @@ def _strip_html_to_minimal(title: str, html: str) -> str:
 
 
 def _wp_check_reachability(site_url: str, username: str, app_password: str,
-                            timeout: int = 30) -> tuple:
+                           timeout: int = 30) -> tuple:
     """WordPress 사이트 도달 가능 여부를 3단계로 확인.
 
     Returns (ok: bool, message: str)
     """
-    from urllib.parse import urlparse
     import socket
+    from urllib.parse import urlparse
 
     parsed = urlparse(site_url)
     hostname = parsed.netloc.split(":")[0]
@@ -471,7 +476,8 @@ def _wp_check_reachability(site_url: str, username: str, app_password: str,
         logger.info(f"WordPress: DNS resolved (system) for {hostname}")
         resolved = True
     except socket.gaierror as dns_err:
-        logger.warning(f"WordPress: System DNS failed for {hostname}: {dns_err}")
+        logger.warning(
+            f"WordPress: System DNS failed for {hostname}: {dns_err}")
 
     # 2단계: Google Public DNS (8.8.8.8) 폴백
     # TCP 포트 53으로 연결 가능한지 확인하여 네트워크 자체가 살아있는지 점검
@@ -480,10 +486,12 @@ def _wp_check_reachability(site_url: str, username: str, app_password: str,
         try:
             sock = socket.create_connection(("8.8.8.8", 53), timeout=3)
             sock.close()
-            logger.info(f"WordPress: Network reachable (Google DNS 8.8.8.8 responded), proceeding despite local DNS failure")
+            logger.info(
+                f"WordPress: Network reachable (Google DNS 8.8.8.8 responded), proceeding despite local DNS failure")
             resolved = True
         except Exception as e2:
-            logger.warning(f"WordPress: Network connectivity check to 8.8.8.8:53 also failed: {e2}")
+            logger.warning(
+                f"WordPress: Network connectivity check to 8.8.8.8:53 also failed: {e2}")
 
     if not resolved:
         return False, f"DNS resolution failed for {hostname}"
@@ -503,7 +511,8 @@ def _wp_check_reachability(site_url: str, username: str, app_password: str,
         if r.status_code >= 500:
             return False, f"Site returned HTTP {r.status_code} on health check"
     except requests.exceptions.Timeout:
-        logger.warning("WordPress: site health check timed out — proceeding anyway")
+        logger.warning(
+            "WordPress: site health check timed out — proceeding anyway")
     except requests.exceptions.ConnectionError as ce:
         return False, f"Cannot reach {health_url}: {ce}"
 
@@ -518,7 +527,8 @@ def _wp_check_reachability(site_url: str, username: str, app_password: str,
             f"  body preview: {r.text[:500]}")
         if r.status_code in (401, 403):
             body_lower = r.text[:1000].lower()
-            waf_sig = next((sig for sig in FIREWALL_SIGNATURES if sig in body_lower), None)
+            waf_sig = next(
+                (sig for sig in FIREWALL_SIGNATURES if sig in body_lower), None)
             wf_sig = next((sig for sig in _WORDFENCE_SIGNATURES
                            if sig in body_lower), None)
             if waf_sig:
@@ -544,7 +554,8 @@ def _wp_check_reachability(site_url: str, username: str, app_password: str,
             else:
                 return False, f"Auth failed (HTTP {r.status_code}): {r.text[:200]}"
     except Exception as auth_err:
-        logger.warning(f"WordPress: auth check failed: {auth_err} — proceeding anyway")
+        logger.warning(
+            f"WordPress: auth check failed: {auth_err} — proceeding anyway")
 
     return True, "OK"
 
@@ -575,7 +586,8 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
 
     # HTML 크기 로깅 및 사전 최적화 (항상 실행 — 크기 무관)
     html_bytes = len(html.encode("utf-8"))
-    logger.info(f"WordPress: HTML size={html_bytes:,} bytes ({html_bytes/1024:.1f} KB)")
+    logger.info(
+        f"WordPress: HTML size={html_bytes:,} bytes ({html_bytes/1024:.1f} KB)")
     logger.info("WordPress: Always optimizing HTML payload before posting...")
     html = _optimize_html_payload(html)
     new_bytes = len(html.encode("utf-8"))
@@ -596,9 +608,10 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
     # 사이트 도달 가능 여부 사전 확인
     wp_timeout = int(os.getenv("WP_TIMEOUT", _WP_REQUEST_TIMEOUT))
     reachable, reach_msg = _wp_check_reachability(site_url, username, app_password,
-                                                   timeout=min(wp_timeout, 30))
+                                                  timeout=min(wp_timeout, 30))
     if not reachable:
-        logger.error(f"WordPress: pre-flight reachability check FAILED: {reach_msg}")
+        logger.error(
+            f"WordPress: pre-flight reachability check FAILED: {reach_msg}")
         return False, f"Reachability check failed: {reach_msg}", None
 
     # 재시도 설정 (5회, exponential backoff with jitter)
@@ -637,8 +650,10 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
         try:
             # exponential backoff with jitter (첫 번째 시도는 대기 없음)
             if attempt > 0:
-                delay = base_delay * (2 ** (attempt - 1)) + random.uniform(0, 2)
-                logger.info(f"WordPress: waiting {delay:.1f}s before attempt {attempt+1}...")
+                delay = base_delay * (2 ** (attempt - 1)) + \
+                    random.uniform(0, 2)
+                logger.info(
+                    f"WordPress: waiting {delay:.1f}s before attempt {attempt+1}...")
                 time.sleep(delay)
 
             # Rotate User-Agent: cycle through _USER_AGENTS list per attempt
@@ -649,8 +664,8 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
                 f"payload size={len(str(payload['content']).encode('utf-8')):,} bytes")
 
             # DNS 해석 확인 (각 재시도마다)
-            from urllib.parse import urlparse
             import socket
+            from urllib.parse import urlparse
             parsed = urlparse(site_url)
             hostname = parsed.netloc.split(":")[0]
             try:
@@ -694,7 +709,8 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
             resp_headers_dict = dict(resp.headers)
             error_text = resp.text[:2000] if resp.text else "No error text"
             is_html_response = (
-                "text/html" in resp_headers_dict.get("Content-Type", "").lower()
+                "text/html" in resp_headers_dict.get(
+                    "Content-Type", "").lower()
                 or error_text.lstrip().startswith("<")
             )
             # Log WAF-specific headers prominently
@@ -712,7 +728,8 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
             # 401/403 → 인증 문제이거나 WAF 차단 (Cloudflare 또는 Wordfence)
             if resp.status_code in (401, 403):
                 body_lower = resp.text[:1000].lower()
-                waf_sig = next((sig for sig in FIREWALL_SIGNATURES if sig in body_lower), None)
+                waf_sig = next(
+                    (sig for sig in FIREWALL_SIGNATURES if sig in body_lower), None)
                 wf_sig = next(
                     (sig for sig in _WORDFENCE_SIGNATURES if sig in body_lower), None)
 
@@ -819,11 +836,13 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
                 headers={"Authorization": _auth_header},
                 timeout=wp_timeout,
             )
-            logger.info(f"WordPress data= attempt: HTTP {resp_form.status_code}")
+            logger.info(
+                f"WordPress data= attempt: HTTP {resp_form.status_code}")
             if resp_form.status_code in (200, 201):
                 post_data = resp_form.json()
                 post_url = post_data.get("link", "")
-                logger.info(f"WordPress data= fallback: ✅ Success - {post_url}")
+                logger.info(
+                    f"WordPress data= fallback: ✅ Success - {post_url}")
                 return True, "Success (form-encoded)", post_url
             logger.warning(
                 f"WordPress data= fallback: HTTP {resp_form.status_code} — "
@@ -851,7 +870,8 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
                 headers={"Authorization": _auth_header},
                 timeout=wp_timeout,
             )
-            logger.info(f"WordPress minimal-HTML attempt: HTTP {resp_min.status_code}")
+            logger.info(
+                f"WordPress minimal-HTML attempt: HTTP {resp_min.status_code}")
             if resp_min.status_code in (200, 201):
                 post_data = resp_min.json()
                 post_url = post_data.get("link", "")
@@ -878,7 +898,8 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
                 timeout=xmlrpc_timeout,
             )
             if post_data:
-                post_url = post_data.get("permaLink", post_data.get("link", ""))
+                post_url = post_data.get(
+                    "permaLink", post_data.get("link", ""))
                 logger.info(f"WordPress XML-RPC: ✅ Success - {post_url}")
                 return True, "Success (XML-RPC)", post_url
             else:
@@ -936,7 +957,8 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
                 headers={"Authorization": _auth_header},
                 timeout=wp_timeout,
             )
-            logger.info(f"WordPress ultra-minimal: Response status={resp.status_code}")
+            logger.info(
+                f"WordPress ultra-minimal: Response status={resp.status_code}")
             if resp.status_code in (200, 201):
                 post_data = resp.json()
                 post_url = post_data.get("link", "")
@@ -946,7 +968,8 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
                 logger.error(
                     f"WordPress ultra-minimal: ❌ HTTP {resp.status_code} - {resp.text[:500]}")
         except Exception as ultra_err:
-            logger.error(f"WordPress ultra-minimal last resort failed: {ultra_err}")
+            logger.error(
+                f"WordPress ultra-minimal last resort failed: {ultra_err}")
 
         return False, rest_api_error, None
 
@@ -1158,12 +1181,14 @@ def send_telegram_notification(results: dict, topic: str):
     wp_status = wp_result.get('status', '❓')
     wp_url_str = wp_result.get('url', 'N/A')
     wp_msg = wp_result.get('message', '')
-    wp_detail = f"\n  ⚠️ 원인: {wp_msg[:200]}" if '❌' in str(wp_status) and wp_msg else ""
+    wp_detail = f"\n  ⚠️ 원인: {wp_msg[:200]}" if '❌' in str(
+        wp_status) and wp_msg else ""
 
     bl_status = blogger_result.get('status', '❓')
     bl_url_str = blogger_result.get('url', 'N/A')
     bl_msg = blogger_result.get('message', '')
-    bl_detail = f"\n  ⚠️ 원인: {bl_msg[:200]}" if '❌' in str(bl_status) and bl_msg else ""
+    bl_detail = f"\n  ⚠️ 원인: {bl_msg[:200]}" if '❌' in str(
+        bl_status) and bl_msg else ""
 
     # 메시지 구성
     message = f"""{status} Auto Post Daily - {status_text}
@@ -1418,7 +1443,8 @@ def main():
             try:
                 from crawler.api_enrichment import enrich_articles
                 articles = enrich_articles(topic, articles)
-                logger.info(f"🔬 Phase 3 enrichment done: {len(articles)} articles")
+                logger.info(
+                    f"🔬 Phase 3 enrichment done: {len(articles)} articles")
             except ImportError:
                 logger.debug("api_enrichment module not available, skipping")
             except Exception as e:
@@ -1615,9 +1641,12 @@ def main():
             try:
                 from publishers.naver_cafe import post_to_naver_cafe
                 nc_success, nc_msg, nc_url = post_to_naver_cafe(title, html)
-                results["naver_cafe"] = {"success": nc_success, "message": nc_msg, "url": nc_url}
-                key_logs.append(f"NaverCafe: {'✅' if nc_success else '❌'} {nc_msg}")
-                logger.info(f"NaverCafe: {'✅' if nc_success else '❌'} {nc_msg}")
+                results["naver_cafe"] = {
+                    "success": nc_success, "message": nc_msg, "url": nc_url}
+                key_logs.append(
+                    f"NaverCafe: {'✅' if nc_success else '❌'} {nc_msg}")
+                logger.info(
+                    f"NaverCafe: {'✅' if nc_success else '❌'} {nc_msg}")
             except ImportError:
                 logger.debug("publishers.naver_cafe not available, skipping")
             except Exception as e:

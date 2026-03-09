@@ -154,7 +154,6 @@ _IMG_ONERROR_SMALL = _make_onerror_small("☕")
 _IMG_ONERROR_LARGE = _make_onerror_large("☕")
 
 
-
 class PostBuilder:
     def __init__(self, topic: str, articles: List[Dict], products: List[Dict], ai_images: List[str] = None):
         self.topic = topic
@@ -410,7 +409,8 @@ Write a flowing Korean summary without bullet points or repetitions. Make it inf
             # ===== 우선순위 1: 기사 본문에서 스마트 키워드 추출 =====
             # _extract_smart_keywords()는 고유명사/브랜드/제품명을 실제 본문에서 추출
             try:
-                smart_kws = self._extract_smart_keywords(article, article_index)
+                smart_kws = self._extract_smart_keywords(
+                    article, article_index)
                 if smart_kws:
                     # 아직 사용되지 않은 키워드 중 첫 번째 선택
                     for ko_kw, en_kw in smart_kws:
@@ -426,7 +426,8 @@ Write a flowing Korean summary without bullet points or repetitions. Make it inf
                             else:
                                 return f"https://www.coupang.com/np/search?q={quote_plus(ko_kw)}", "쿠팡", ko_kw, en_clean
             except Exception as e:
-                logger.debug(f"Smart keyword extraction failed in _get_article_product_link: {e}")
+                logger.debug(
+                    f"Smart keyword extraction failed in _get_article_product_link: {e}")
 
             # 기사에서 정보 추출
             title = article.get("title", "")
@@ -982,11 +983,13 @@ Write a flowing Korean summary without bullet points or repetitions. Make it inf
                 topic_en = self.topic.replace("-", " ").title()
                 topic_ko = self._get_topic_korean()
                 # 제목에서 의미 있는 단어(3글자 이상 영문 단어 또는 2자 이상 한글 명사) 추출
-                title_words_en = [w for w in re.findall(r'[A-Za-z]{3,}', title) if w.lower() not in _TITLE_STOPWORDS_EN]
+                title_words_en = [w for w in re.findall(
+                    r'[A-Za-z]{3,}', title) if w.lower() not in _TITLE_STOPWORDS_EN]
                 title_words_ko = re.findall(r'[가-힣]{2,}', title)
                 if title_words_en:
                     keyword_candidates_en = [" ".join(title_words_en[:3])]
-                    keyword_candidates_ko = [" ".join(title_words_ko[:2])] if title_words_ko else [topic_ko]
+                    keyword_candidates_ko = [" ".join(title_words_ko[:2])] if title_words_ko else [
+                        topic_ko]
                 else:
                     keyword_candidates_en = [topic_en]
                     keyword_candidates_ko = [topic_ko]
@@ -1184,7 +1187,8 @@ Write a flowing Korean summary without bullet points or repetitions. Make it inf
                     if not self.featured_image:
                         self.featured_image = img_url
                 else:
-                    logger.debug(f"Article {i}: skipping inaccessible image {img_url[:60]}")
+                    logger.debug(
+                        f"Article {i}: skipping inaccessible image {img_url[:60]}")
                 if len(images) >= 5:
                     break
 
@@ -1698,7 +1702,8 @@ Return as JSON:
         - 불용어 강화 및 중복 제거 강화
         """
         title = article.get("title", "")
-        text = article.get("text", "") or article.get("description", "") or article.get("summary", "")
+        text = article.get("text", "") or article.get(
+            "description", "") or article.get("summary", "")
         combined = f"{title} {text}"
 
         # 불용어 (확장)
@@ -1745,10 +1750,12 @@ Return as JSON:
 
         # 제목에서 핵심 2-3단어 조합 우선 추출
         title_words = re.findall(r'\b([A-Za-z]{4,})\b', title)
-        title_words = [w for w in title_words if w.capitalize() not in stopwords and w.lower() not in stopwords_lower]
+        title_words = [w for w in title_words if w.capitalize(
+        ) not in stopwords and w.lower() not in stopwords_lower]
 
         # 본문에서 단어 빈도 계산 (TF)
-        body_words = re.findall(r'\b([A-Za-z]{4,})\b', text[:3000])  # 앞 3000자만 사용
+        body_words = re.findall(
+            r'\b([A-Za-z]{4,})\b', text[:3000])  # 앞 3000자만 사용
         word_freq: dict = {}
         for w in body_words:
             wl = w.lower()
@@ -1756,11 +1763,13 @@ Return as JSON:
                 word_freq[wl] = word_freq.get(wl, 0) + 1
 
         # 빈도 상위 5개 단어 추출
-        top_words = sorted(word_freq.items(), key=lambda x: x[1], reverse=True)[:5]
+        top_words = sorted(word_freq.items(),
+                           key=lambda x: x[1], reverse=True)[:5]
         tf_keywords = [w.capitalize() for w, _ in top_words if len(w) > 3]
 
         # 제목 단어 앞에 붙이기
-        all_candidates = list(dict.fromkeys(filtered + title_words[:3] + tf_keywords))
+        all_candidates = list(dict.fromkeys(
+            filtered + title_words[:3] + tf_keywords))
 
         # 중복 제거 + 최대 5개
         seen: set = set()
@@ -1825,13 +1834,16 @@ Return as JSON:
             article = self.articles[article_index]
             title = article.get("title", "")
             # 기사 본문 snippet 추출 (GPT에 추가 컨텍스트 제공)
-            snippet = (article.get("text", "") or article.get("description", "") or "")[:400]
+            snippet = (article.get("text", "") or article.get(
+                "description", "") or "")[:400]
 
             # 1. GPT 키워드 추출 (기사 제목 + 본문 snippet 활용)
-            gpt_keywords = self._extract_keywords_with_gpt(title, snippet=snippet)
+            gpt_keywords = self._extract_keywords_with_gpt(
+                title, snippet=snippet)
 
             # 2. 스마트 키워드 추출 (기사 본문 기반)
-            smart_keywords = self._extract_smart_keywords(article, article_index)
+            smart_keywords = self._extract_smart_keywords(
+                article, article_index)
 
             # 3. GPT + 스마트 키워드 병합 (GPT 우선)
             all_keywords = gpt_keywords + smart_keywords
@@ -2323,7 +2335,8 @@ Write the expert analysis:"""
 
                 expanded = response.choices[0].message.content.strip()
                 if len(expanded) > 500:
-                    logger.info(f"GPT expand succeeded: {len(expanded)} chars for '{title[:40]}'")
+                    logger.info(
+                        f"GPT expand succeeded: {len(expanded)} chars for '{title[:40]}'")
                     return expanded
         except Exception as e:
             logger.debug(f"GPT expand failed: {e}")
@@ -2538,8 +2551,10 @@ Write the expert analysis:"""
 
             # 3. GPT로 제품 키워드 추출 (기사 제목 + 본문 snippet 활용)
             title = article.get("title", "")
-            snippet = (article.get("text", "") or article.get("description", "") or "")[:300]
-            gpt_keywords = self._extract_keywords_with_gpt(title, snippet=snippet)
+            snippet = (article.get("text", "") or article.get(
+                "description", "") or "")[:300]
+            gpt_keywords = self._extract_keywords_with_gpt(
+                title, snippet=snippet)
             added = 0
             for kw in gpt_keywords:
                 en_key = kw[1].lower()
@@ -2563,7 +2578,8 @@ Write the expert analysis:"""
                     related = self._fetch_related_products_from_api(name)
                     if related:
                         for rk in random.sample(related, min(4, len(related))):
-                            rk_en = rk[1].lower() if isinstance(rk, tuple) and len(rk) >= 2 else rk.lower()
+                            rk_en = rk[1].lower() if isinstance(
+                                rk, tuple) and len(rk) >= 2 else rk.lower()
                             if rk_en not in seen_en:
                                 seen_en.add(rk_en)
                                 keywords.append(rk)
@@ -2583,7 +2599,8 @@ Write the expert analysis:"""
             related = self._fetch_related_products_from_api(topic_name)
             if related:
                 for rk in related[:3]:
-                    rk_en = rk[1].lower() if isinstance(rk, tuple) and len(rk) >= 2 else rk.lower()
+                    rk_en = rk[1].lower() if isinstance(
+                        rk, tuple) and len(rk) >= 2 else rk.lower()
                     if rk_en not in final_seen:
                         final_seen.add(rk_en)
                         unique.append(rk)

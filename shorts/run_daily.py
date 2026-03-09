@@ -517,8 +517,10 @@ class BaseVideoClient:
             ("Act 1", story.get("act1", ""), "setup", prod_name, visual, style),
             ("Act 2", story.get("act2", ""), "action", prod_name, visual, style),
             ("Act 3", story.get("act3", ""), "reveal", prod_name, visual, style),
-            ("Act 4", story.get("act4", story.get("act1", "")), "dramatic", prod_name, visual, style),
-            ("Act 5", story.get("act5", story.get("act2", "")), "payoff", prod_name, visual, style),
+            ("Act 4", story.get("act4", story.get("act1", "")),
+             "dramatic", prod_name, visual, style),
+            ("Act 5", story.get("act5", story.get("act2", "")),
+             "payoff", prod_name, visual, style),
         ]
 
 
@@ -786,8 +788,10 @@ class StabilityClient(BaseVideoClient):
             ("Act 1", story.get("act1", ""), "setup", prod_name, visual, style),
             ("Act 2", story.get("act2", ""), "action", prod_name, visual, style),
             ("Act 3", story.get("act3", ""), "reveal", prod_name, visual, style),
-            ("Act 4", story.get("act4", story.get("act1", "")), "dramatic", prod_name, visual, style),
-            ("Act 5", story.get("act5", story.get("act2", "")), "payoff", prod_name, visual, style),
+            ("Act 4", story.get("act4", story.get("act1", "")),
+             "dramatic", prod_name, visual, style),
+            ("Act 5", story.get("act5", story.get("act2", "")),
+             "payoff", prod_name, visual, style),
         ]
 
     def generate(self, prompt: str, out: str, product: dict = None) -> bool:

@@ -91,10 +91,12 @@ def persist_image(temp_url: str) -> str:
     try:
         resp = requests.get(temp_url, timeout=30)
         if resp.status_code != 200:
-            logger.warning(f"persist_image: download failed ({resp.status_code})")
+            logger.warning(
+                f"persist_image: download failed ({resp.status_code})")
             return temp_url
         image_bytes = resp.content
-        content_type = resp.headers.get("Content-Type", "image/jpeg").split(";")[0].strip()
+        content_type = resp.headers.get(
+            "Content-Type", "image/jpeg").split(";")[0].strip()
         ext = "png" if "png" in content_type else "webp" if "webp" in content_type else "jpg"
         from datetime import datetime
         filename = f"dalle_{datetime.now().strftime('%Y%m%d%H%M%S')}.{ext}"
@@ -103,7 +105,8 @@ def persist_image(temp_url: str) -> str:
         return temp_url
 
     # 1. WordPress
-    wp_url = _upload_image_bytes_to_wordpress(image_bytes, filename, content_type)
+    wp_url = _upload_image_bytes_to_wordpress(
+        image_bytes, filename, content_type)
     if wp_url:
         return wp_url
 
@@ -113,7 +116,8 @@ def persist_image(temp_url: str) -> str:
         return imgur_url
 
     # 3. 원본 URL (만료될 수 있음)
-    logger.warning("persist_image: both WP and Imgur failed, returning temp URL")
+    logger.warning(
+        "persist_image: both WP and Imgur failed, returning temp URL")
     return temp_url
 
 
@@ -144,7 +148,8 @@ def generate_dalle_image(prompt: str) -> Optional[str]:
             data = resp.json()
             temp_url = data.get("data", [{}])[0].get("url", "")
             if temp_url:
-                logger.info("DALL-E image generated, persisting to permanent URL...")
+                logger.info(
+                    "DALL-E image generated, persisting to permanent URL...")
                 permanent_url = persist_image(temp_url)
                 logger.info(f"DALL-E image URL: {permanent_url[:60]}...")
                 return permanent_url
