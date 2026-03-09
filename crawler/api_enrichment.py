@@ -150,6 +150,8 @@ _COINGECKO_COIN_MAP = {
 # inline label for live coin prices (Korean)
 _REALTIME_PRICE_LABEL = "[실시간 시세]"
 
+_COINGECKO_CACHE = None
+
 
 def _get_coingecko_prices() -> Dict[str, float]:
     """CoinGecko API로 주요 코인 가격 (USD) 조회 — 1회 캐시"""
