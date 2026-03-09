@@ -301,13 +301,13 @@ jobs:
               -H "Content-Type: application/json")
             echo "$GET_RULESET" > /tmp/cf_ruleset_cleanup.json
             if python3 -c "
-import json
-with open('/tmp/cf_ruleset_cleanup.json') as f:
-    existing = json.load(f).get('result', {}).get('rules', [])
-remaining = [r for r in existing if r.get('id') != '${FW_RULE_ID}']
-print(json.dumps({'rules': remaining}))
-" > /tmp/cf_cleanup_payload.json; then
-              WAF_CLEANUP=$(curl -s -X PUT \
+            import json
+            with open('/tmp/cf_ruleset_cleanup.json') as f:
+                existing = json.load(f).get('result', {}).get('rules', [])
+            remaining = [r for r in existing if r.get('id') != '${FW_RULE_ID}']
+            print(json.dumps({'rules': remaining}))
+            " > /tmp/cf_cleanup_payload.json; then
+                          WAF_CLEANUP=$(curl -s -X PUT \
                 "https://api.cloudflare.com/client/v4/zones/${CLOUDFLARE_ZONE_ID}/rulesets/phases/http_request_firewall_custom/entrypoint" \
                 -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
                 -H "Content-Type: application/json" \
