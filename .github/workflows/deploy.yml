@@ -102,42 +102,91 @@ jobs:
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ZONE_ID" ]; then
             echo "Cloudflare secrets not configured, skipping WAF bypass"
             echo "rule_id=" >> "$GITHUB_OUTPUT"
+            echo "fw_rule_id=" >> "$GITHUB_OUTPUT"
             echo "whitelist_ok=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           RUNNER_IP=$(curl -s https://api.ipify.org)
           echo "Runner IP: $RUNNER_IP"
+
+          # === Part 1: IP Access Rule (whitelist) ===
           RESPONSE=$(curl -s -X POST \
             "https://api.cloudflare.com/client/v4/zones/${CLOUDFLARE_ZONE_ID}/firewall/access_rules/rules" \
             -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
             -H "Content-Type: application/json" \
             --data "{\"mode\":\"whitelist\",\"configuration\":{\"target\":\"ip\",\"value\":\"${RUNNER_IP}\"},\"notes\":\"GitHub Actions runner - auto_post_daily $(date +%Y%m%d-%H%M%S)\"}")
-          echo "Cloudflare response: $RESPONSE"
+          echo "Cloudflare IP Access Rule response: $RESPONSE"
           CF_SUCCESS=$(echo "$RESPONSE" | python3 -c "import sys,json; d=json.load(sys.stdin); print('true' if d.get('success') else 'false')" 2>/dev/null || echo "false")
           RULE_ID=$(echo "$RESPONSE" | python3 -c "import sys,json; print(json.load(sys.stdin).get('result',{}).get('id',''))" 2>/dev/null || echo "")
           echo "rule_id=$RULE_ID" >> "$GITHUB_OUTPUT"
           if [ "$CF_SUCCESS" = "true" ] && [ -n "$RULE_ID" ]; then
-            echo "✅ Cloudflare whitelist rule created: $RULE_ID"
-            echo "Waiting 30s for Cloudflare rule propagation..."
-            sleep 30
-            # Verify WordPress site is now reachable through Cloudflare
-            if [ -n "$WP_SITE_URL" ] && echo "$WP_SITE_URL" | grep -qE '^https?://[^[:space:]]+'; then
-              echo "Verifying WordPress site accessibility..."
-              WP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 "$WP_SITE_URL" || echo "000")
-              echo "WordPress site HTTP status: $WP_STATUS"
-              if [ "$WP_STATUS" = "200" ] || [ "$WP_STATUS" = "301" ] || [ "$WP_STATUS" = "302" ]; then
-                echo "✅ WordPress site is accessible (HTTP $WP_STATUS)"
-                echo "whitelist_ok=true" >> "$GITHUB_OUTPUT"
-              else
-                echo "⚠️ WordPress site returned HTTP $WP_STATUS after whitelisting — Cloudflare may still be blocking"
-                echo "whitelist_ok=false" >> "$GITHUB_OUTPUT"
-              fi
-            else
+            echo "✅ Cloudflare IP Access Rule created: $RULE_ID"
+          else
+            echo "⚠️ Failed to create Cloudflare IP Access Rule (success=$CF_SUCCESS)"
+          fi
+
+          # === Part 2: WAF Custom Rule (skip) - bypasses WAF Managed Rules and Bot Fight Mode ===
+          GET_RULESET=$(curl -s -X GET \
+            "https://api.cloudflare.com/client/v4/zones/${CLOUDFLARE_ZONE_ID}/rulesets/phases/http_request_firewall_custom/entrypoint" \
+            -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+            -H "Content-Type: application/json")
+          echo "$GET_RULESET" > /tmp/cf_get_ruleset.json
+          python3 -c "
+import json
+try:
+    with open('/tmp/cf_get_ruleset.json') as f:
+        existing = json.load(f).get('result', {}).get('rules', [])
+except Exception:
+    existing = []
+new_rule = {
+    'action': 'skip',
+    'expression': 'ip.src eq ${RUNNER_IP}',
+    'description': 'GitHub Actions runner WAF bypass - auto_post_daily $(date +%Y%m%d-%H%M%S)',
+    'action_parameters': {'ruleset': 'current'},
+    'enabled': True,
+}
+print(json.dumps({'rules': [new_rule] + existing}))
+" > /tmp/cf_waf_payload.json 2>/dev/null || echo '{"rules":[]}' > /tmp/cf_waf_payload.json
+          WAF_RESPONSE=$(curl -s -X PUT \
+            "https://api.cloudflare.com/client/v4/zones/${CLOUDFLARE_ZONE_ID}/rulesets/phases/http_request_firewall_custom/entrypoint" \
+            -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+            -H "Content-Type: application/json" \
+            --data @/tmp/cf_waf_payload.json)
+          echo "Cloudflare WAF Custom Rule response: $WAF_RESPONSE"
+          WAF_SUCCESS=$(echo "$WAF_RESPONSE" | python3 -c "import sys,json; d=json.load(sys.stdin); print('true' if d.get('success') else 'false')" 2>/dev/null || echo "false")
+          FW_RULE_ID=$(echo "$WAF_RESPONSE" | python3 -c "
+import sys,json
+d=json.load(sys.stdin)
+for r in d.get('result',{}).get('rules',[]):
+    if r.get('action')=='skip' and '${RUNNER_IP}' in r.get('expression',''):
+        print(r.get('id',''))
+        break
+" 2>/dev/null || echo "")
+          echo "fw_rule_id=$FW_RULE_ID" >> "$GITHUB_OUTPUT"
+          if [ "$WAF_SUCCESS" = "true" ] && [ -n "$FW_RULE_ID" ]; then
+            echo "✅ Cloudflare WAF skip rule created: $FW_RULE_ID"
+          else
+            echo "⚠️ Failed to create Cloudflare WAF skip rule (success=$WAF_SUCCESS)"
+          fi
+
+          # Wait for both rules to propagate
+          echo "Waiting 30s for Cloudflare rule propagation..."
+          sleep 30
+
+          # Verify WordPress site is now reachable through Cloudflare
+          if [ -n "$WP_SITE_URL" ] && echo "$WP_SITE_URL" | grep -qE '^https?://[^[:space:]]+'; then
+            echo "Verifying WordPress site accessibility..."
+            WP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 "$WP_SITE_URL" || echo "000")
+            echo "WordPress site HTTP status: $WP_STATUS"
+            if [ "$WP_STATUS" = "200" ] || [ "$WP_STATUS" = "301" ] || [ "$WP_STATUS" = "302" ]; then
+              echo "✅ WordPress site is accessible (HTTP $WP_STATUS)"
               echo "whitelist_ok=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "⚠️ WordPress site returned HTTP $WP_STATUS after whitelisting — Cloudflare may still be blocking"
+              echo "whitelist_ok=false" >> "$GITHUB_OUTPUT"
             fi
           else
-            echo "⚠️ Failed to create Cloudflare whitelist rule (success=$CF_SUCCESS). Response: $RESPONSE"
-            echo "whitelist_ok=false" >> "$GITHUB_OUTPUT"
+            echo "whitelist_ok=true" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Deploy & Publish
@@ -235,12 +284,45 @@ jobs:
               -H "Content-Type: application/json")
             DELETE_SUCCESS=$(echo "$DELETE_RESPONSE" | python3 -c "import sys,json; d=json.load(sys.stdin); print('true' if d.get('success') else 'false')" 2>/dev/null || echo "false")
             if [ "$DELETE_SUCCESS" = "true" ]; then
-              echo "✅ Cloudflare whitelist rule removed: $RULE_ID"
+              echo "✅ Cloudflare IP Access Rule removed: $RULE_ID"
             else
-              echo "⚠️ Failed to remove Cloudflare whitelist rule $RULE_ID. Response: $DELETE_RESPONSE"
+              echo "⚠️ Failed to remove Cloudflare IP Access Rule $RULE_ID. Response: $DELETE_RESPONSE"
             fi
           else
-            echo "No Cloudflare rule to clean up (rule_id='$RULE_ID')"
+            echo "No Cloudflare IP Access Rule to clean up (rule_id='$RULE_ID')"
+          fi
+
+          FW_RULE_ID="${{ steps.cf_whitelist.outputs.fw_rule_id }}"
+          if [ -n "$FW_RULE_ID" ] && [ -n "${CLOUDFLARE_API_TOKEN}" ] && [ -n "${CLOUDFLARE_ZONE_ID}" ]; then
+            echo "Removing Cloudflare WAF skip rule: $FW_RULE_ID"
+            GET_RULESET=$(curl -s -X GET \
+              "https://api.cloudflare.com/client/v4/zones/${CLOUDFLARE_ZONE_ID}/rulesets/phases/http_request_firewall_custom/entrypoint" \
+              -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+              -H "Content-Type: application/json")
+            echo "$GET_RULESET" > /tmp/cf_ruleset_cleanup.json
+            if python3 -c "
+import json
+with open('/tmp/cf_ruleset_cleanup.json') as f:
+    existing = json.load(f).get('result', {}).get('rules', [])
+remaining = [r for r in existing if r.get('id') != '${FW_RULE_ID}']
+print(json.dumps({'rules': remaining}))
+" > /tmp/cf_cleanup_payload.json; then
+              WAF_CLEANUP=$(curl -s -X PUT \
+                "https://api.cloudflare.com/client/v4/zones/${CLOUDFLARE_ZONE_ID}/rulesets/phases/http_request_firewall_custom/entrypoint" \
+                -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+                -H "Content-Type: application/json" \
+                --data @/tmp/cf_cleanup_payload.json)
+              WAF_CLEANUP_OK=$(echo "$WAF_CLEANUP" | python3 -c "import sys,json; d=json.load(sys.stdin); print('true' if d.get('success') else 'false')" 2>/dev/null || echo "false")
+              if [ "$WAF_CLEANUP_OK" = "true" ]; then
+                echo "✅ Cloudflare WAF skip rule removed: $FW_RULE_ID"
+              else
+                echo "⚠️ Failed to remove WAF skip rule $FW_RULE_ID. Response: $WAF_CLEANUP"
+              fi
+            else
+              echo "⚠️ Could not build WAF cleanup payload, skipping WAF rule cleanup"
+            fi
+          else
+            echo "No WAF skip rule to clean up (fw_rule_id='$FW_RULE_ID')"
           fi
 
       # ===== 추적 파일 커밋 (중복 방지) =====
