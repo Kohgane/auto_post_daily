@@ -8,6 +8,7 @@ import hashlib
 import hmac
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -25,7 +26,7 @@ class Config:
     LUMA_API_KEY = os.getenv("LUMA_API_KEY")
     REPLICATE_API_TOKEN = os.getenv("REPLICATE_API_TOKEN")
     STABILITY_API_KEY = os.getenv("STABILITY_API_KEY")
-    FAL_KEY = os.getenv("FAL_KEY") or os.getenv("FAL_API_KEY")
+    FAL_KEY = os.getenv("FAL_KEY") or os.getenv("FAL_API_KEY") or os.getenv("FALAI_API_KEY")
     POLLO_API_KEY = os.getenv("POLLO_API_KEY")
     HUGGINGFACE_API_TOKEN = os.getenv("HUGGINGFACE_API_TOKEN")
     RUNWAY_API_KEY = os.getenv("RUNWAY_API_KEY")
@@ -1536,9 +1537,25 @@ def main():
             send_telegram(
                 f"🎬 완료!\n\n📦 {name}\n🎥 {svc}\n🔗 {url}", True, credits, topic_info)
         except Exception as e:
-            log(f"[UPLOAD] Error: {str(e)[:80]}")
-            send_telegram(
-                f"🎬 영상 완료, 업로드 실패\n\n📦 {name}\n🎥 {svc}", False, credits, topic_info)
+            err = str(e)
+            if "exceeded the number" in err or "quota" in err.lower() or "uploadLimitExceeded" in err:
+                log("[UPLOAD] ⚠️ YouTube daily quota exceeded! Video saved for retry.")
+                retry_path = Config.ARTIFACTS_DIR / f"retry_{datetime.now().strftime('%Y%m%d_%H%M')}.mp4"
+                try:
+                    shutil.copy(out, retry_path)
+                    log(f"[UPLOAD] Saved to {retry_path}")
+                    send_telegram(
+                        f"⚠️ YouTube 업로드 쿼터 초과\n\n📦 {name}\n🎥 {svc}\n💾 영상 저장됨: {retry_path.name}\n\n내일 재업로드 필요",
+                        False, credits, topic_info)
+                except Exception as copy_err:
+                    log(f"[UPLOAD] Failed to save retry file: {copy_err}")
+                    send_telegram(
+                        f"⚠️ YouTube 업로드 쿼터 초과\n\n📦 {name}\n🎥 {svc}\n\n내일 재업로드 필요",
+                        False, credits, topic_info)
+            else:
+                log(f"[UPLOAD] Error: {err[:80]}")
+                send_telegram(
+                    f"🎬 영상 완료, 업로드 실패\n\n📦 {name}\n🎥 {svc}", False, credits, topic_info)
 
         return True
 

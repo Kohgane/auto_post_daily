@@ -143,13 +143,14 @@ RESPOND ONLY WITH JSON (no markdown, no explanation):
         prompt = f"""You are creating a YouTube Shorts CINEMATIC PRODUCT SHOWCASE video for affiliate marketing.
 
 Category: {category}
-Topic/Context: {product_name}
+Product: {product_name}
 Additional Info: {description[:200] if description else 'N/A'}
 
+IMPORTANT: The product name is "{product_name}". You MUST use this exact product. Do NOT change or replace it with a different product.
+
 YOUR TASK:
-1. Think of a SPECIFIC, PURCHASABLE product that fits this category
-   - NOT abstract concepts like "Style Essentials" or "Tech Experience"
-   - REAL products like "Wireless Noise-Cancelling Headphones" or "Leather Tote Bag"
+1. Use EXACTLY the product provided above — do NOT invent a different product name
+   - The product_name field in your response MUST be "{product_name}"
 
 2. Create a 5-act CINEMATIC MASTERPIECE product showcase (NO people, NO hands, NO faces).
    Think of this as directing a luxury commercial with the visual styles of legendary filmmakers.
@@ -174,14 +175,14 @@ RULES:
 
 RESPOND ONLY WITH JSON (no markdown, no explanation):
 {json.dumps({
-    "product_name": "Exact Purchasable Product Name",
-    "act1": "Wes Anderson symmetrical frame: [product] perfectly centered, pastel accent light, geometric precision, slow push-in, volumetric light cutting through shadow",
-    "act2": "Spielberg god-ray spectacle: dramatic light beams illuminate [product] from above, slow orbital camera sweep, golden rim lighting on every surface, hyper-detailed textures",
-    "act3": "Del Toro baroque artistry: [product] as precious artifact on dark velvet, rich jewel-tone color grading, mystical atmospheric fog, anamorphic lens flare, painterly masterpiece",
-    "act4": "Tarantino low-angle drama: [product] from below, bold saturated colors, sharp contrasts, Paul Thomas Anderson fluid tracking movement, dynamic energy",
-    "act5": "Miyazaki dreamscape finale: [product] in impossibly beautiful aspirational setting, ethereal golden particles, Spielberg emotional backlighting, breathtaking wide composition",
+    "product_name": product_name,
+    "act1": f"Wes Anderson symmetrical frame: {product_name} perfectly centered, pastel accent light, geometric precision, slow push-in, volumetric light cutting through shadow",
+    "act2": f"Spielberg god-ray spectacle: dramatic light beams illuminate {product_name} from above, slow orbital camera sweep, golden rim lighting on every surface, hyper-detailed textures",
+    "act3": f"Del Toro baroque artistry: {product_name} as precious artifact on dark velvet, rich jewel-tone color grading, mystical atmospheric fog, anamorphic lens flare, painterly masterpiece",
+    "act4": f"Tarantino low-angle drama: {product_name} from below, bold saturated colors, sharp contrasts, Paul Thomas Anderson fluid tracking movement, dynamic energy",
+    "act5": f"Miyazaki dreamscape finale: {product_name} in impossibly beautiful aspirational setting, ethereal golden particles, Spielberg emotional backlighting, breathtaking wide composition",
     "style": "legendary director cinematic masterpiece",
-    "search": "exact product search terms for Amazon/shopping",
+    "search": product_name,
 })}"""
 
     try:
@@ -412,8 +413,13 @@ def generate_story_from_blog(shared_data: dict, category: str) -> dict:
     )
 
     if gpt_story:
-        if not gpt_story.get("search") or gpt_story["search"] == "product keywords":
-            gpt_story["search"] = search if search else product_name
+        # ALWAYS use the blog's actual search keyword and product name, not GPT's invention
+        original_search = search if search else product_name
+        original_name = product_name if product_name else gpt_story.get("product_name", "")
+
+        gpt_story["search"] = original_search
+        if original_name:
+            gpt_story["product_name"] = original_name
         return gpt_story
 
     # 폴백
