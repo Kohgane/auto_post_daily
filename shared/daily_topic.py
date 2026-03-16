@@ -415,7 +415,8 @@ def generate_story_from_blog(shared_data: dict, category: str) -> dict:
     if gpt_story:
         # ALWAYS use the blog's actual search keyword and product name, not GPT's invention
         original_search = search if search else product_name
-        original_name = product_name if product_name else gpt_story.get("product_name", "")
+        original_name = product_name if product_name else gpt_story.get(
+            "product_name", "")
 
         gpt_story["search"] = original_search
         if original_name:

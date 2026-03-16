@@ -26,7 +26,8 @@ class Config:
     LUMA_API_KEY = os.getenv("LUMA_API_KEY")
     REPLICATE_API_TOKEN = os.getenv("REPLICATE_API_TOKEN")
     STABILITY_API_KEY = os.getenv("STABILITY_API_KEY")
-    FAL_KEY = os.getenv("FAL_KEY") or os.getenv("FAL_API_KEY") or os.getenv("FALAI_API_KEY")
+    FAL_KEY = os.getenv("FAL_KEY") or os.getenv(
+        "FAL_API_KEY") or os.getenv("FALAI_API_KEY")
     POLLO_API_KEY = os.getenv("POLLO_API_KEY")
     HUGGINGFACE_API_TOKEN = os.getenv("HUGGINGFACE_API_TOKEN")
     RUNWAY_API_KEY = os.getenv("RUNWAY_API_KEY")
@@ -1540,7 +1541,8 @@ def main():
             err = str(e)
             if "exceeded the number" in err or "quota" in err.lower() or "uploadLimitExceeded" in err:
                 log("[UPLOAD] ⚠️ YouTube daily quota exceeded! Video saved for retry.")
-                retry_path = Config.ARTIFACTS_DIR / f"retry_{datetime.now().strftime('%Y%m%d_%H%M')}.mp4"
+                retry_path = Config.ARTIFACTS_DIR / \
+                    f"retry_{datetime.now().strftime('%Y%m%d_%H%M')}.mp4"
                 try:
                     shutil.copy(out, retry_path)
                     log(f"[UPLOAD] Saved to {retry_path}")
