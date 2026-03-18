@@ -122,7 +122,8 @@ Think of this as directing a luxury commercial with the visual styles of legenda
 
 RULES:
 - NO people, NO hands, NO faces, NO human figures in ANY act
-- The product's physical form, packaging, label, or brand logo MUST be clearly visible in EVERY act — naturally integrated, not overwhelming, but leaving an unmistakable impression
+- The product MUST be LARGE and PROMINENT in every frame — occupying at least 30-50% of the frame so it is unmistakably visible
+- The product's physical form, packaging, label, or brand logo MUST be clearly visible in EVERY act — naturally integrated but leaving an unmistakable impression
 - Each act must describe SPECIFIC lighting (volumetric, rim, neon, golden hour, etc.)
 - Each act must describe SPECIFIC atmosphere (fog, particles, reflections, bokeh, etc.)
 - Each act must describe SPECIFIC camera angle/movement
@@ -132,11 +133,11 @@ RULES:
 RESPOND ONLY WITH JSON (no markdown, no explanation):
 {json.dumps({
     "product_name": safe_name,
-    "act1": f"Wes Anderson symmetrical frame: {safe_name} perfectly centered, brand logo softly spotlit and clearly visible, pastel accent light, geometric precision, slow push-in, volumetric light cutting through shadow",
-    "act2": f"Spielberg god-ray spectacle: dramatic light beams illuminate {safe_name} from above, product label and brand name sharply revealed, slow orbital camera sweep, golden rim lighting on every surface",
-    "act3": f"Del Toro baroque artistry: {safe_name} packaging and brand logo as precious artifact on dark velvet, product name clearly legible, rich jewel-tone color grading, mystical atmospheric fog, painterly masterpiece",
-    "act4": f"Tarantino low-angle drama: {safe_name} from below with brand/logo prominently facing camera, bold saturated colors, sharp contrasts, product identity unmistakably present, dynamic energy",
-    "act5": f"Miyazaki dreamscape finale: {safe_name} naturally placed in impossibly beautiful aspirational setting, brand/logo gently highlighted, product leaving lasting impression, ethereal golden particles, breathtaking wide composition",
+    "act1": f"Wes Anderson symmetrical frame: {safe_name} occupying at least 30% of frame, perfectly centered, brand logo softly spotlit and clearly visible, pastel accent light, geometric precision, slow push-in, volumetric light cutting through shadow",
+    "act2": f"Spielberg god-ray spectacle: {safe_name} LARGE and PROMINENT filling center of frame, product label and brand name sharply revealed, slow orbital camera sweep, golden rim lighting on every surface",
+    "act3": f"Del Toro baroque artistry: EXTREME CLOSE-UP of {safe_name} filling at least 50% of frame, packaging and brand logo as precious artifact on dark velvet, product name clearly legible, rich jewel-tone color grading, mystical atmospheric fog, painterly masterpiece",
+    "act4": f"Tarantino low-angle drama: {safe_name} dominating the frame from below LARGE and imposing, brand/logo prominently facing camera, bold saturated colors, sharp contrasts, product identity unmistakably present, dynamic energy",
+    "act5": f"Miyazaki dreamscape finale: {safe_name} clearly visible at least 25% of frame naturally placed in impossibly beautiful aspirational setting, brand/logo gently highlighted, product leaving lasting impression, ethereal golden particles, breathtaking wide composition",
     "style": "legendary director cinematic masterpiece",
     "search": "exact product search terms for shopping",
 })}"""
@@ -168,7 +169,8 @@ YOUR TASK:
 
 RULES:
 - NO people, NO hands, NO faces, NO human figures in ANY act
-- The product's physical form, packaging, label, or brand logo MUST be clearly visible in EVERY act — naturally integrated, not overwhelming, but leaving an unmistakable impression
+- The product MUST be LARGE and PROMINENT in every frame — occupying at least 30-50% of the frame so it is unmistakably visible
+- The product's physical form, packaging, label, or brand logo MUST be clearly visible in EVERY act — naturally integrated but leaving an unmistakable impression
 - Each act must describe SPECIFIC lighting (volumetric, rim, neon, golden hour, etc.)
 - Each act must describe SPECIFIC atmosphere (fog, particles, reflections, bokeh, etc.)
 - Each act must describe SPECIFIC camera angle/movement
@@ -178,11 +180,11 @@ RULES:
 RESPOND ONLY WITH JSON (no markdown, no explanation):
 {json.dumps({
     "product_name": product_name,
-    "act1": f"Wes Anderson symmetrical frame: {product_name} perfectly centered, brand logo softly spotlit and clearly visible, pastel accent light, geometric precision, slow push-in, volumetric light cutting through shadow",
-    "act2": f"Spielberg god-ray spectacle: dramatic light beams illuminate {product_name} from above, product label and brand name sharply revealed, slow orbital camera sweep, golden rim lighting on every surface",
-    "act3": f"Del Toro baroque artistry: {product_name} packaging and brand logo as precious artifact on dark velvet, product name clearly legible, rich jewel-tone color grading, mystical atmospheric fog, painterly masterpiece",
-    "act4": f"Tarantino low-angle drama: {product_name} from below with brand/logo prominently facing camera, bold saturated colors, sharp contrasts, product identity unmistakably present, dynamic energy",
-    "act5": f"Miyazaki dreamscape finale: {product_name} naturally placed in impossibly beautiful aspirational setting, brand/logo gently highlighted, product leaving lasting impression, ethereal golden particles, breathtaking wide composition",
+    "act1": f"Wes Anderson symmetrical frame: {product_name} occupying at least 30% of frame, perfectly centered, brand logo softly spotlit and clearly visible, pastel accent light, geometric precision, slow push-in, volumetric light cutting through shadow",
+    "act2": f"Spielberg god-ray spectacle: {product_name} LARGE and PROMINENT filling center of frame, product label and brand name sharply revealed, slow orbital camera sweep, golden rim lighting on every surface",
+    "act3": f"Del Toro baroque artistry: EXTREME CLOSE-UP of {product_name} filling at least 50% of frame, packaging and brand logo as precious artifact on dark velvet, product name clearly legible, rich jewel-tone color grading, mystical atmospheric fog, painterly masterpiece",
+    "act4": f"Tarantino low-angle drama: {product_name} dominating the frame from below LARGE and imposing, brand/logo prominently facing camera, bold saturated colors, sharp contrasts, product identity unmistakably present, dynamic energy",
+    "act5": f"Miyazaki dreamscape finale: {product_name} clearly visible at least 25% of frame naturally placed in impossibly beautiful aspirational setting, brand/logo gently highlighted, product leaving lasting impression, ethereal golden particles, breathtaking wide composition",
     "style": "legendary director cinematic masterpiece",
     "search": product_name,
 })}"""
