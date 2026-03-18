@@ -48,171 +48,171 @@ class Config:
 
 STORY_TEMPLATES = {
     "movie": {
-        "act1": "Wes Anderson symmetrical frame: streaming device perfectly centered on a dark marble surface, brand logo softly spotlit and clearly visible on front face, pastel accent lighting, geometric precision, whimsical elegant reveal, slow deliberate push-in",
-        "act2": "Spielberg god-ray spectacle: dramatic volumetric light beams illuminate the streaming device from above, product label and brand name sharply illuminated by golden rim lighting, slow orbital camera sweep revealing every premium detail",
-        "act3": "Del Toro baroque artistry: streaming device packaging and brand logo as precious artifact on dark velvet, product name clearly legible in rich jewel-tone light, mystical fog particles, extreme shallow depth of field, anamorphic lens flare",
-        "act4": "Tarantino low-angle drama: streaming device shot from below with brand/logo prominently facing camera, bold saturated colors, intense sharp shadows, product identity unmistakably present in dramatic frame",
-        "act5": "Miyazaki dreamscape finale: streaming device naturally placed in magical golden home theater, brand/logo gently highlighted by ethereal light, product unmistakably present leaving lasting impression, breathtaking wide composition",
+        "act1": "Wes Anderson symmetrical frame: {product_name} perfectly centered on dark marble surface in a home theater room, brand logo softly spotlit and clearly visible on front face, pastel accent lighting, neon ambient glow from TV screen behind, geometric precision, whimsical elegant reveal, slow deliberate push-in",
+        "act2": "Spielberg god-ray spectacle: dramatic volumetric light beams illuminate {product_name} from above in a dimly lit cinematic room, product label and brand name sharply illuminated by golden rim lighting, neon light reflections, slow orbital camera sweep revealing every premium detail",
+        "act3": "Del Toro baroque artistry: {product_name} packaging and brand logo as precious artifact on dark velvet in moody home theater setting, product name clearly legible in rich jewel-tone light, mystical fog particles, extreme shallow depth of field, anamorphic lens flare",
+        "act4": "Tarantino low-angle drama: {product_name} shot from below with brand/logo prominently facing camera, dark cinematic room with neon accent glow, bold saturated colors, intense sharp shadows, product identity unmistakably present in dramatic frame",
+        "act5": "Miyazaki dreamscape finale: {product_name} naturally placed in magical golden home theater with soft screen glow, brand/logo gently highlighted by ethereal light, product unmistakably present leaving lasting impression, breathtaking wide composition",
         "emotion": "comfort, unwinding",
         "style": "legendary director cinematic masterpiece",
         "search": "4k streaming device smart tv stick hdr"
     },
     "fashion": {
-        "act1": "Wes Anderson symmetrical frame: fashion accessory perfectly centered on dark velvet with brand tag/label clearly visible, pastel color palette, geometric props, whimsical elegant atmosphere, slow deliberate push-in",
-        "act2": "James Cameron epic scale: slow-motion orbital sweep around the fashion item, golden rim lighting revealing brand label and design details on every texture and stitch, product identity clearly present",
-        "act3": "Tarsem Singh painterly artistry: fashion piece as precious artifact with brand logo/tag naturally visible, rich jewel-tone background, baroque luxury composition, mystical fog, every frame a masterpiece painting",
-        "act4": "Tarantino low-angle drama: fashion item shot from below with brand/logo facing camera, bold saturated colors, sharp contrasts, product design unmistakably present in intense dynamic frame",
-        "act5": "James Gunn cosmic finale: fashion accessory naturally placed in impossibly beautiful aspirational setting, brand identity gently highlighted, vibrant neon and warm tones, Spielberg emotional golden hour backlighting",
+        "act1": "Wes Anderson symmetrical frame: {product_name} perfectly centered on dark velvet display platform in a luxury boutique, brand tag/label clearly visible, pastel color palette, geometric props, designer store ambient light, whimsical elegant atmosphere, slow deliberate push-in",
+        "act2": "James Cameron epic scale: slow-motion orbital sweep around {product_name} on a fashion runway surface, golden rim lighting revealing brand label and design details on every texture and stitch, dramatic studio lighting, product identity clearly present",
+        "act3": "Tarsem Singh painterly artistry: {product_name} as precious artifact with brand logo/tag naturally visible on mirrored vanity table, rich jewel-tone background, baroque luxury composition, mystical fog, every frame a masterpiece painting",
+        "act4": "Tarantino low-angle drama: {product_name} shot from below with brand/logo facing camera against a chic fashion studio backdrop, bold saturated colors, sharp contrasts, product design unmistakably present in intense dynamic frame",
+        "act5": "James Gunn cosmic finale: {product_name} naturally placed in impossibly beautiful fashion atelier with golden hour light through tall windows, brand identity gently highlighted, vibrant neon and warm tones, Spielberg emotional golden hour backlighting",
         "emotion": "everyday confidence",
         "style": "legendary director cinematic masterpiece",
         "search": "leather crossbody bag genuine leather shoulder bag"
     },
     "k-beauty": {
-        "act1": "Wes Anderson symmetrical frame: skincare bottles perfectly centered on marble with brand labels and product names clearly visible, pastel morning mist, warm backlight halo, geometric arrangement, slow elegant push-in",
-        "act2": "Spielberg wonder-lighting: dramatic god rays illuminate skincare packaging from above, brand names and product labels sharply in focus, golden rim lighting on translucent bottles, slow orbital sweep",
-        "act3": "Del Toro baroque luxury: skincare packaging and brand logos as precious jewels on dark velvet, product names clearly legible, rich jewel-tone color grading, mystical atmospheric particles, extreme shallow depth of field",
-        "act4": "Tarantino low-angle drama: skincare bottles from below with brand labels prominently facing camera, bold color contrasts, sharp dynamic shadows, product identity unmistakably present",
-        "act5": "Miyazaki dreamscape finale: skincare collection naturally placed in magical golden vanity setting, brand/logos gently highlighted, product clearly visible leaving lasting impression, warm nostalgic light through sheer curtains",
+        "act1": "Wes Anderson symmetrical frame: {product_name} perfectly centered on white marble bathroom counter with brand labels and product names clearly visible, pastel morning mist, warm backlight halo, geometric arrangement, clean vanity mirror reflection, slow elegant push-in",
+        "act2": "Spielberg wonder-lighting: dramatic god rays through frosted bathroom window illuminate {product_name}, brand names and product labels sharply in focus, golden rim lighting on translucent packaging, slow orbital sweep",
+        "act3": "Del Toro baroque luxury: {product_name} as precious jewel on dark velvet beside Korean beauty vanity mirror, product names clearly legible, rich jewel-tone color grading, mystical atmospheric particles, extreme shallow depth of field",
+        "act4": "Tarantino low-angle drama: {product_name} from below with brand labels prominently facing camera against bathroom mirror, bold color contrasts, sharp dynamic shadows, product identity unmistakably present",
+        "act5": "Miyazaki dreamscape finale: {product_name} naturally placed in magical golden skincare shelf setting, brand/logos gently highlighted, product clearly visible leaving lasting impression, warm nostalgic light through sheer curtains",
         "emotion": "effortless routine",
         "style": "legendary director cinematic masterpiece",
         "search": "korean skincare serum hyaluronic acid vitamin c"
     },
     "music": {
-        "act1": "Wes Anderson symmetrical frame: premium headphones perfectly centered on a pastel-toned shelf with brand logo clearly visible, geometric props on each side, soft diffused spotlight on product identity, slow push-in",
-        "act2": "Spielberg god-ray moment: single dramatic beam of warm light illuminating the headphones from above, brand logo and product details sharply revealed, volumetric dust particles, slow orbital camera",
-        "act3": "Del Toro baroque luxury: headphones as precious artifact on dark velvet with brand/logo clearly present, rich jewel-tone background, ornate frame visible, mystical fog, golden candlelight on premium surfaces",
-        "act4": "Tarantino low-angle drama: headphones shot from below with brand logo prominently facing camera, bold color contrast, saturated warm tones, product identity unmistakably present in dramatic frame",
-        "act5": "Miyazaki dreamscape finale: headphones naturally placed in magical golden sunset scene with brand gently highlighted, ethereal particles, product leaving lasting impression, warm nostalgic light through clouds",
+        "act1": "Wes Anderson symmetrical frame: {product_name} perfectly centered on a pastel-toned music studio shelf with brand logo clearly visible, geometric props on each side, vinyl records and instruments in soft background blur, soft diffused spotlight on product identity, slow push-in",
+        "act2": "Spielberg god-ray moment: single dramatic beam of warm light illuminating {product_name} from above in a music studio setting, brand logo and product details sharply revealed, volumetric dust particles, slow orbital camera",
+        "act3": "Del Toro baroque luxury: {product_name} as precious artifact on dark velvet beside a vintage turntable with brand/logo clearly present, rich jewel-tone background, mystical fog, golden candlelight on premium surfaces",
+        "act4": "Tarantino low-angle drama: {product_name} shot from below with brand logo prominently facing camera in dramatic studio light, bold color contrast, saturated warm tones, product identity unmistakably present in dramatic frame",
+        "act5": "Miyazaki dreamscape finale: {product_name} naturally placed in magical golden sunset music room with brand gently highlighted, ethereal particles, product leaving lasting impression, warm nostalgic light through clouds",
         "emotion": "personal escape",
         "style": "legendary director cinematic masterpiece",
         "search": "wireless noise cancelling headphones bluetooth over ear"
     },
     "coffee": {
-        "act1": "Wes Anderson symmetrical frame: pour-over coffee setup perfectly centered on wooden counter with brand label clearly visible on packaging, pastel morning light, geometric symmetry, slow push-in",
-        "act2": "Spielberg wonder-lighting: god rays through kitchen window illuminate coffee product packaging, brand name and label sharply illuminated in golden light, orbital camera sweep, breathtaking detail",
-        "act3": "Del Toro baroque artistry: coffee packaging and brand logo as precious still life artifact, product name clearly legible, rich amber jewel tones, mystical steam fog swirling, painterly masterpiece",
-        "act4": "Tarantino low-angle drama: coffee product shot from below with brand/logo prominently facing camera, bold saturated warm tones, sharp dramatic shadows, product identity unmistakably present",
-        "act5": "Miyazaki golden finale: complete coffee setup in magical morning light with brand naturally highlighted, product clearly visible leaving lasting impression, ethereal steam, warm nostalgic golden rays",
+        "act1": "Wes Anderson symmetrical frame: {product_name} perfectly centered on a rustic wooden café counter with brand label clearly visible on packaging, pastel morning light, geometric symmetry, coffee shop ambient warmth, slow push-in",
+        "act2": "Spielberg wonder-lighting: god rays through café window illuminate {product_name}, brand name and label sharply illuminated in golden light, orbital camera sweep, ethereal steam rising, breathtaking detail",
+        "act3": "Del Toro baroque artistry: {product_name} as precious still life artifact on weathered café table with brand logo clearly legible, rich amber jewel tones, mystical steam fog swirling, rain on window in background, painterly masterpiece",
+        "act4": "Tarantino low-angle drama: {product_name} shot from below with brand/logo prominently facing camera on café counter, bold saturated warm tones, sharp dramatic shadows, product identity unmistakably present",
+        "act5": "Miyazaki golden finale: {product_name} naturally placed in magical morning café setting with brand highlighted, product clearly visible leaving lasting impression, ethereal steam, warm nostalgic golden rays through café window",
         "emotion": "morning necessity",
         "style": "legendary director cinematic masterpiece",
         "search": "pour over coffee maker dripper gooseneck kettle"
     },
     "k-cafe": {
-        "act1": "Wes Anderson symmetrical frame: artisan coffee dripper perfectly centered with brand logo clearly visible, pastel wooden surface, soft spotlight on product identity, slow meditative push-in",
-        "act2": "Spielberg wonder-lighting: golden light catching coffee product with brand label sharply illuminated, volumetric steam particles, slow push-in revealing product design and details, Apple commercial quality",
-        "act3": "Del Toro painterly artistry: coffee product packaging as precious artifact by rain-streaked window with brand/logo clearly present, rich warm jewel tones, mystical steam fog, beautifully lit",
-        "act4": "Tarantino low-angle drama: coffee product shot from below with brand/logo prominently facing camera, bold color contrast, saturated warm and cool tones, product unmistakably present",
-        "act5": "Miyazaki dreamscape finale: coffee product naturally placed in magical misty morning with brand gently highlighted, product leaving lasting visual impression, ethereal steam, warm nostalgic golden light",
+        "act1": "Wes Anderson symmetrical frame: {product_name} perfectly centered on a Korean café wooden table with brand logo clearly visible, pastel wooden surface, soft spotlight on product identity, latte art and ceramic cups softly blurred behind, slow meditative push-in",
+        "act2": "Spielberg wonder-lighting: golden light through café window catching {product_name} with brand label sharply illuminated, volumetric steam particles, slow push-in revealing product design and details, Apple commercial quality",
+        "act3": "Del Toro painterly artistry: {product_name} as precious artifact by rain-streaked Korean café window with brand/logo clearly present, rich warm jewel tones, mystical steam fog, beautifully lit with ambient café glow",
+        "act4": "Tarantino low-angle drama: {product_name} shot from below with brand/logo prominently facing camera on café counter, bold color contrast, saturated warm and cool tones, product unmistakably present",
+        "act5": "Miyazaki dreamscape finale: {product_name} naturally placed in magical misty Korean café morning with brand gently highlighted, product leaving lasting visual impression, ethereal steam, warm nostalgic golden light",
         "emotion": "weekend slowness",
         "style": "legendary director cinematic masterpiece",
         "search": "artisan coffee dripper hand drip pour over set"
     },
     "fitness": {
-        "act1": "Wes Anderson symmetrical frame: fitness tracker perfectly centered on dark gym surface with brand logo and product display clearly visible, neon accent lighting in geometric pattern, bold whimsical precision, slow push-in",
-        "act2": "James Cameron epic scale: slow-motion orbital sweep around fitness tracker, brand logo and product display sharply in focus, golden rim lighting on premium materials, hyper-detailed textures",
-        "act3": "Tarsem Singh painterly drama: fitness tracker as powerful artifact with brand/logo clearly present, rich vivid jewel tones, dramatic atmospheric particles, product identity unmistakably in every frame",
-        "act4": "Tarantino low-angle intensity: fitness tracker from below with brand logo prominently facing camera, bold saturated neon colors, sharp contrasts, product design dynamic and powerful",
-        "act5": "Miyazaki motivational finale: fitness tracker naturally placed in golden morning gym light with brand gently highlighted, product leaving lasting impression, ethereal dust particles, warm aspirational rays",
+        "act1": "Wes Anderson symmetrical frame: {product_name} perfectly centered on dark gym rubber floor with brand logo and product display clearly visible, neon accent lighting in geometric pattern, exercise equipment softly blurred in background, bold whimsical precision, slow push-in",
+        "act2": "James Cameron epic scale: slow-motion orbital sweep around {product_name} on a gym weight bench, brand logo and product display sharply in focus, golden rim lighting on premium materials, hyper-detailed textures, pre-dawn gym atmosphere",
+        "act3": "Tarsem Singh painterly drama: {product_name} as powerful artifact with brand/logo clearly present on an exercise mat, rich vivid jewel tones, dramatic atmospheric particles, sweat-misted gym mirror in background, product identity unmistakably in every frame",
+        "act4": "Tarantino low-angle intensity: {product_name} from below with brand logo prominently facing camera on outdoor dawn training ground, bold saturated neon colors, sharp contrasts, product design dynamic and powerful",
+        "act5": "Miyazaki motivational finale: {product_name} naturally placed in golden morning gym light with brand gently highlighted, product leaving lasting impression, ethereal dust particles, warm aspirational rays through gym windows",
         "emotion": "personal progress",
         "style": "legendary director cinematic masterpiece",
         "search": "fitness tracker smart band heart rate monitor waterproof"
     },
     "health": {
-        "act1": "Wes Anderson symmetrical frame: health tracker perfectly centered on white bedside table with brand logo clearly visible, soft pastel dawn light, geometric calm, product identity present, slow gentle push-in",
-        "act2": "Spielberg wonder-lighting: soft golden dawn rays illuminate health tracker with brand name and screen metrics clearly in focus, volumetric morning light, slow push-in revealing every premium detail",
-        "act3": "Del Toro serene artistry: health tracker packaging as precious wellness artifact with brand/logo clearly present, rich warm jewel tones, soft mystical morning fog, painterly composition",
-        "act4": "Paul Thomas Anderson fluid drama: health tracker on sunlit windowsill with brand label naturally visible, warm golden tracking shot, shallow depth of field, product unmistakably present",
-        "act5": "Miyazaki wellness finale: health tracker naturally placed in golden morning setting with brand gently highlighted, product leaving lasting impression, ethereal light particles, warm nostalgic rays",
+        "act1": "Wes Anderson symmetrical frame: {product_name} perfectly centered on a clean white bathroom counter with brand logo clearly visible, soft pastel dawn light through frosted window, geometric calm, natural light bedroom setting in background blur, product identity present, slow gentle push-in",
+        "act2": "Spielberg wonder-lighting: soft golden dawn rays illuminate {product_name} on a natural light windowsill with brand name clearly in focus, volumetric morning light, pharmacy shelf props softly blurred behind, slow push-in revealing every premium detail",
+        "act3": "Del Toro serene artistry: {product_name} as precious wellness artifact with brand/logo clearly present on a wooden nature-inspired surface, rich warm jewel tones, soft mystical morning fog, botanical elements in background, painterly composition",
+        "act4": "Paul Thomas Anderson fluid drama: {product_name} on sunlit natural wood table with brand label naturally visible, warm golden tracking shot, lush green nature background softly blurred, shallow depth of field, product unmistakably present",
+        "act5": "Miyazaki wellness finale: {product_name} naturally placed in golden morning setting with soft nature backdrop, brand gently highlighted, product leaving lasting impression, ethereal light particles, warm nostalgic rays through bedroom window",
         "emotion": "mindful morning",
         "style": "legendary director cinematic masterpiece",
         "search": "health fitness tracker sleep monitor step counter"
     },
     "travel": {
-        "act1": "Wes Anderson symmetrical frame: premium travel bag perfectly centered on dark terminal floor with brand logo and label clearly visible, geometric light patterns, pastel accent hues, slow push-in",
-        "act2": "James Cameron epic scale: slow orbital sweep around travel bag with brand logo sharply illuminated, golden rim lighting on premium zippers and stitching, product identity clearly revealed",
-        "act3": "Tarsem Singh painterly grandeur: travel bag as precious artifact with brand/logo clearly present before massive airport windows, rich jewel-tone light, product name unmistakably visible",
-        "act4": "Tarantino low-angle drama: travel bag from below with brand logo prominently facing camera, bold color contrast, saturated warm and cool tones, product identity powerfully present",
-        "act5": "Spielberg emotional finale: travel bag naturally placed by window in golden afternoon light with brand gently highlighted, product leaving lasting impression, emotional lens flare, aspirational composition",
+        "act1": "Wes Anderson symmetrical frame: {product_name} perfectly centered on dark terminal floor with brand logo and label clearly visible, geometric light patterns from airport windows, pastel accent hues, distant gates softly blurred, slow push-in",
+        "act2": "James Cameron epic scale: slow orbital sweep around {product_name} with brand logo sharply illuminated, golden rim lighting on premium surfaces, massive airport terminal windows behind, product identity clearly revealed",
+        "act3": "Tarsem Singh painterly grandeur: {product_name} as precious artifact with brand/logo clearly present before massive airport panoramic windows, rich jewel-tone light, departures board softly glowing in background, product name unmistakably visible",
+        "act4": "Tarantino low-angle drama: {product_name} from below with brand logo prominently facing camera in dramatic terminal corridor light, bold color contrast, saturated warm and cool tones, product identity powerfully present",
+        "act5": "Spielberg emotional finale: {product_name} naturally placed by gate window in golden afternoon light with brand gently highlighted, aircraft and runway in golden blur behind, product leaving lasting impression, emotional lens flare, aspirational composition",
         "emotion": "travel excitement",
         "style": "legendary director cinematic masterpiece",
         "search": "carry on luggage spinner suitcase lightweight"
     },
     "book": {
-        "act1": "Wes Anderson symmetrical frame: hardcover book perfectly centered on dark wooden table with cover title and author name clearly visible, warm lamp light, geometric shadows, slow deliberate push-in",
-        "act2": "Spielberg wonder-lighting: golden lamp beam illuminates book cover with title and design sharply in focus, volumetric dust motes, every texture of cover art and binding revealed",
-        "act3": "Del Toro baroque artistry: book as precious literary artifact with cover design and title clearly legible, rich warm jewel tones, mystical atmospheric dust particles, candle-like golden light",
-        "act4": "Paul Thomas Anderson fluid drama: book on reading chair with cover facing camera, title and design prominently visible, warm tracking camera movement, golden evening light, intimate energy",
-        "act5": "Miyazaki cozy finale: book naturally placed in magical reading nook with cover gently highlighted, title/brand leaving lasting impression, ethereal dust particles, warm nostalgic lamp light",
+        "act1": "Wes Anderson symmetrical frame: {product_name} perfectly centered on a dark wooden library desk with cover title and author name clearly visible, warm lamp light, geometric shadows, floor-to-ceiling bookshelves softly blurred behind, slow deliberate push-in",
+        "act2": "Spielberg wonder-lighting: golden reading lamp beam illuminates {product_name} on a café table with title and design sharply in focus, volumetric dust motes, steaming coffee cup softly blurred beside it, every texture of cover art and binding revealed",
+        "act3": "Del Toro baroque artistry: {product_name} as precious literary artifact with cover design and title clearly legible on a reading lamp-lit study desk, rich warm jewel tones, mystical atmospheric dust particles, candle-like golden light, vintage bookshelf backdrop",
+        "act4": "Paul Thomas Anderson fluid drama: {product_name} on cozy reading chair with cover facing camera, title and design prominently visible, warm tracking camera movement, golden evening light through study window, intimate energy",
+        "act5": "Miyazaki cozy finale: {product_name} naturally placed in magical reading nook under warm lamp with cover gently highlighted, title/brand leaving lasting impression, ethereal dust particles, warm nostalgic lamp light, soft bookshelf ambiance",
         "emotion": "reading escape",
         "style": "legendary director cinematic masterpiece",
         "search": "bestseller novel hardcover fiction book"
     },
     "blockchain": {
-        "act1": "Wes Anderson symmetrical frame: hardware wallet perfectly centered on dark desk with brand logo and model name clearly visible, cool blue neon accent, geometric precision, cyberpunk whimsy, slow dramatic push-in",
-        "act2": "James Cameron epic scale: slow orbital sweep around hardware wallet, brand logo and product name sharply illuminated by cool blue rim lighting, every premium button and surface revealed",
-        "act3": "Guillermo del Toro dark artistry: hardware wallet as powerful arcane artifact with brand/logo clearly present, rich cool jewel tones, mystical blue atmospheric particles, product identity unmistakably present",
-        "act4": "Tarantino low-angle power: hardware wallet from below with brand logo prominently facing camera, bold saturated cool tones, sharp contrasts, product identity powerfully present",
-        "act5": "James Gunn cosmic finale: hardware wallet naturally placed in spectacular multi-monitor setup with brand gently highlighted, product leaving lasting impression, glowing charts, vibrant neon and deep blue tones",
+        "act1": "Wes Anderson symmetrical frame: {product_name} perfectly centered on dark desk with brand logo and model name clearly visible, cool blue neon accent, geometric precision, glowing crypto charts on monitor softly blurred behind, cyberpunk whimsy, slow dramatic push-in",
+        "act2": "James Cameron epic scale: slow orbital sweep around {product_name}, brand logo and product name sharply illuminated by cool blue rim lighting, multi-monitor trading setup glowing in background, every premium button and surface revealed",
+        "act3": "Guillermo del Toro dark artistry: {product_name} as powerful arcane artifact with brand/logo clearly present, rich cool jewel tones, mystical blue atmospheric particles, holographic blockchain visualization in background, product identity unmistakably present",
+        "act4": "Tarantino low-angle power: {product_name} from below with brand logo prominently facing camera against neon-lit multi-monitor background, bold saturated cool tones, sharp contrasts, product identity powerfully present",
+        "act5": "James Gunn cosmic finale: {product_name} naturally placed in spectacular multi-monitor setup with brand gently highlighted, product leaving lasting impression, glowing charts and crypto data, vibrant neon and deep blue tones",
         "emotion": "crypto confidence",
         "style": "legendary director cinematic masterpiece",
         "search": "hardware wallet crypto ledger trezor"
     },
     "it-tech": {
-        "act1": "Wes Anderson symmetrical frame: premium tech device perfectly centered on clean desk with brand logo and model clearly visible, RGB accent lighting in geometric pattern, bold whimsical precision, slow revealing push-in",
-        "act2": "James Cameron epic scale: slow orbital sweep around tech device, brand logo and product design sharply illuminated by golden rim lighting and RGB reflections, hyper-detailed textures catching spectacular light",
-        "act3": "Tarsem Singh painterly drama: tech device as precious high-tech artifact with brand/logo clearly present, rich RGB jewel tones, dramatic atmospheric particles, product identity unmistakably in every frame",
-        "act4": "Tarantino low-angle intensity: tech device from below with brand logo prominently facing camera against RGB-lit ceiling, bold saturated colors, sharp contrasts, product powerfully present",
-        "act5": "James Gunn cosmic finale: complete premium battlestation with brand/logo naturally highlighted, product leaving lasting impression, spectacular RGB light, vibrant neon tones, Spielberg depth and wonder",
+        "act1": "Wes Anderson symmetrical frame: {product_name} perfectly centered on a clean premium desk setup with brand logo and model clearly visible, RGB accent lighting in geometric pattern, mechanical keyboard and monitor softly blurred behind, bold whimsical precision, slow revealing push-in",
+        "act2": "James Cameron epic scale: slow orbital sweep around {product_name} on a premium battlestation desk, brand logo and product design sharply illuminated by golden rim lighting and RGB reflections, hyper-detailed textures catching spectacular light",
+        "act3": "Tarsem Singh painterly drama: {product_name} as precious high-tech artifact with brand/logo clearly present on clean white desk with dramatic RGB backdrop, rich RGB jewel tones, dramatic atmospheric particles, product identity unmistakably in every frame",
+        "act4": "Tarantino low-angle intensity: {product_name} from below with brand logo prominently facing camera against RGB-lit setup, bold saturated colors, sharp contrasts, product powerfully present",
+        "act5": "James Gunn cosmic finale: {product_name} naturally placed in complete premium battlestation with brand/logo naturally highlighted, product leaving lasting impression, spectacular RGB light, vibrant neon tones, Spielberg depth and wonder",
         "emotion": "tech satisfaction",
         "style": "legendary director cinematic masterpiece",
         "search": "mechanical keyboard rgb gaming setup"
     },
     "tech": {
-        "act1": "Wes Anderson symmetrical frame: premium tech device perfectly centered on clean desk with brand logo and model clearly visible, RGB accent lighting in geometric pattern, bold whimsical precision, slow revealing push-in",
-        "act2": "James Cameron epic scale: slow orbital sweep around tech device, brand logo and product design sharply illuminated by golden rim lighting and RGB reflections, hyper-detailed textures catching spectacular light",
-        "act3": "Tarsem Singh painterly drama: tech device as precious high-tech artifact with brand/logo clearly present, rich RGB jewel tones, dramatic atmospheric particles, product identity unmistakably in every frame",
-        "act4": "Tarantino low-angle intensity: tech device from below with brand logo prominently facing camera against RGB-lit ceiling, bold saturated colors, sharp contrasts, product powerfully present",
-        "act5": "James Gunn cosmic finale: complete premium battlestation with brand/logo naturally highlighted, product leaving lasting impression, spectacular RGB light, vibrant neon tones, Spielberg depth and wonder",
+        "act1": "Wes Anderson symmetrical frame: {product_name} perfectly centered on a clean premium desk setup with brand logo and model clearly visible, RGB accent lighting in geometric pattern, monitor and accessories softly blurred behind, bold whimsical precision, slow revealing push-in",
+        "act2": "James Cameron epic scale: slow orbital sweep around {product_name} on a premium tech desk, brand logo and product design sharply illuminated by golden rim lighting and RGB reflections, hyper-detailed textures catching spectacular light",
+        "act3": "Tarsem Singh painterly drama: {product_name} as precious high-tech artifact with brand/logo clearly present, rich RGB jewel tones, dramatic atmospheric particles, product identity unmistakably in every frame",
+        "act4": "Tarantino low-angle intensity: {product_name} from below with brand logo prominently facing camera against RGB-lit ceiling, bold saturated colors, sharp contrasts, product powerfully present",
+        "act5": "James Gunn cosmic finale: {product_name} naturally placed in complete premium battlestation with brand/logo naturally highlighted, product leaving lasting impression, spectacular RGB light, vibrant neon tones, Spielberg depth and wonder",
         "emotion": "tech satisfaction",
         "style": "legendary director cinematic masterpiece",
         "search": "mechanical keyboard rgb gaming setup"
     },
     "economy": {
-        "act1": "Wes Anderson symmetrical frame: premium notebook and pen perfectly centered on dark desk with brand name/logo clearly visible on cover, warm spotlight, geometric precision, slow push-in",
-        "act2": "Spielberg wonder-lighting: dramatic warm god rays illuminate notebook with brand name and cover design sharply in focus, golden rim lighting on premium pen, slow orbital sweep",
-        "act3": "Del Toro baroque artistry: notebook as precious professional artifact with brand/logo clearly present, rich warm jewel tones, mystical atmospheric particles, candle-like golden light, painterly masterpiece",
-        "act4": "Tarantino low-angle power: notebook from below with brand logo prominently facing camera against office window light, bold saturated warm tones, product identity powerfully present",
-        "act5": "Paul Thomas Anderson epic finale: complete desk setup with brand/product naturally highlighted, product leaving lasting impression, golden morning office light, fluid camera movement, aspirational composition",
+        "act1": "Wes Anderson symmetrical frame: {product_name} perfectly centered on a clean office desk with brand name/logo clearly visible, warm spotlight, geometric precision, financial documents and planner softly blurred behind, slow push-in",
+        "act2": "Spielberg wonder-lighting: dramatic warm god rays through office window illuminate {product_name} with brand name and design sharply in focus, golden rim lighting on premium surfaces, slow orbital sweep",
+        "act3": "Del Toro baroque artistry: {product_name} as precious professional artifact with brand/logo clearly present on a mahogany desk, rich warm jewel tones, mystical atmospheric particles, candle-like golden office light, painterly masterpiece",
+        "act4": "Tarantino low-angle power: {product_name} from below with brand logo prominently facing camera against morning office window light, bold saturated warm tones, product identity powerfully present",
+        "act5": "Paul Thomas Anderson epic finale: {product_name} naturally placed in complete premium office desk setup with brand/product naturally highlighted, product leaving lasting impression, golden morning office light, fluid camera movement, aspirational composition",
         "emotion": "financial control",
         "style": "legendary director cinematic masterpiece",
         "search": "budget planner financial notebook organizer"
     },
     "finance": {
-        "act1": "Wes Anderson symmetrical frame: premium notebook and pen perfectly centered on dark desk with brand name/logo clearly visible on cover, warm spotlight, geometric precision, slow push-in",
-        "act2": "Spielberg wonder-lighting: dramatic warm god rays illuminate notebook with brand name and cover design sharply in focus, golden rim lighting on premium pen, slow orbital sweep",
-        "act3": "Del Toro baroque artistry: notebook as precious professional artifact with brand/logo clearly present, rich warm jewel tones, mystical atmospheric particles, candle-like golden light, painterly masterpiece",
-        "act4": "Tarantino low-angle power: notebook from below with brand logo prominently facing camera against office window light, bold saturated warm tones, product identity powerfully present",
-        "act5": "Paul Thomas Anderson epic finale: complete desk setup with brand/product naturally highlighted, product leaving lasting impression, golden morning office light, fluid camera movement, aspirational composition",
+        "act1": "Wes Anderson symmetrical frame: {product_name} perfectly centered on a clean office desk with brand name/logo clearly visible, warm spotlight, geometric precision, financial charts and documents softly blurred behind, slow push-in",
+        "act2": "Spielberg wonder-lighting: dramatic warm god rays through office window illuminate {product_name} with brand name and design sharply in focus, golden rim lighting on premium surfaces, slow orbital sweep",
+        "act3": "Del Toro baroque artistry: {product_name} as precious professional artifact with brand/logo clearly present on a mahogany desk, rich warm jewel tones, mystical atmospheric particles, candle-like golden office light, painterly masterpiece",
+        "act4": "Tarantino low-angle power: {product_name} from below with brand logo prominently facing camera against morning office window light, bold saturated warm tones, product identity powerfully present",
+        "act5": "Paul Thomas Anderson epic finale: {product_name} naturally placed in complete premium office desk setup with brand/product naturally highlighted, product leaving lasting impression, golden morning office light, fluid camera movement, aspirational composition",
         "emotion": "financial control",
         "style": "legendary director cinematic masterpiece",
         "search": "budget planner financial notebook organizer"
     },
     "living": {
-        "act1": "Wes Anderson symmetrical frame: living space product perfectly centered on premium surface with brand/package clearly visible, soft spotlight highlights brand logo, pastel accent hues, geometric precision, slow push-in",
-        "act2": "Spielberg wonder-lighting: dramatic god rays illuminate product packaging from above, brand name and label sharply in focus, golden rim lighting, slow orbital sweep revealing premium details",
-        "act3": "Del Toro baroque artistry: product package as precious artifact with brand/logo clearly present, rich jewel-tone color grading, mystical atmospheric particles, product name legible, painterly masterpiece",
-        "act4": "Tarantino low-angle drama: product from below with brand logo prominently facing camera, bold saturated colors, sharp contrasts, product identity powerfully and unmistakably present",
-        "act5": "Miyazaki dreamscape finale: product naturally placed on shelf or table in golden living space, brand/logo gently highlighted, product leaving lasting impression, ethereal particles, breathtaking composition",
+        "act1": "Wes Anderson symmetrical frame: {product_name} perfectly centered on a premium living room shelf with brand/package clearly visible, soft spotlight highlights brand logo, pastel accent hues, cozy home interior softly blurred behind, geometric precision, slow push-in",
+        "act2": "Spielberg wonder-lighting: dramatic god rays through living room window illuminate {product_name}, brand name and label sharply in focus, golden rim lighting, slow orbital sweep revealing premium details",
+        "act3": "Del Toro baroque artistry: {product_name} as precious artifact with brand/logo clearly present on a styled home shelf, rich jewel-tone color grading, mystical atmospheric particles, product name legible, warm home interior backdrop, painterly masterpiece",
+        "act4": "Tarantino low-angle drama: {product_name} from below with brand logo prominently facing camera, cozy living room golden light behind, bold saturated colors, sharp contrasts, product identity powerfully and unmistakably present",
+        "act5": "Miyazaki dreamscape finale: {product_name} naturally placed on a beautifully styled shelf in golden living space with warm interior light, brand/logo gently highlighted, product leaving lasting impression, ethereal particles, breathtaking composition",
         "emotion": "home comfort",
         "style": "legendary director cinematic masterpiece",
         "search": "living home decor lifestyle product"
     },
     "default": {
-        "act1": "Wes Anderson symmetrical frame: product perfectly centered on dark surface with brand logo softly spotlit and clearly visible, single warm spotlight, geometric precision, pastel accent hues, slow push-in",
-        "act2": "Spielberg god-ray spectacle: dramatic volumetric light beams illuminate the product with brand name and packaging details sharply in focus, golden rim lighting on every surface, slow orbital camera sweep",
-        "act3": "Del Toro baroque artistry: product packaging and brand logo as precious artifact on dark velvet, product name clearly legible, rich jewel-tone color grading, mystical atmospheric fog and particles",
-        "act4": "Tarantino low-angle drama: product from below with brand/logo prominently facing camera against dramatic light, bold saturated colors, sharp contrasts, product identity unmistakably present",
-        "act5": "Miyazaki dreamscape finale: product naturally placed in impossibly beautiful aspirational setting, brand/logo gently highlighted leaving lasting impression, ethereal golden particles, breathtaking wide composition",
+        "act1": "Wes Anderson symmetrical frame: {product_name} perfectly centered on dark surface with brand logo softly spotlit and clearly visible, single warm spotlight, geometric precision, pastel accent hues, slow push-in",
+        "act2": "Spielberg god-ray spectacle: dramatic volumetric light beams illuminate {product_name} with brand name and packaging details sharply in focus, golden rim lighting on every surface, slow orbital camera sweep",
+        "act3": "Del Toro baroque artistry: {product_name} packaging and brand logo as precious artifact on dark velvet, product name clearly legible, rich jewel-tone color grading, mystical atmospheric fog and particles",
+        "act4": "Tarantino low-angle drama: {product_name} from below with brand/logo prominently facing camera against dramatic light, bold saturated colors, sharp contrasts, product identity unmistakably present",
+        "act5": "Miyazaki dreamscape finale: {product_name} naturally placed in impossibly beautiful aspirational setting, brand/logo gently highlighted leaving lasting impression, ethereal golden particles, breathtaking wide composition",
         "emotion": "everyday life",
         "style": "legendary director cinematic masterpiece",
         "search": ""
@@ -391,19 +391,34 @@ def save_video_direct(data: bytes, path: str, svc: str) -> bool:
         return False
 
 
-def get_story_template(topic: str, override: dict = None) -> dict:
+def get_story_template(topic: str, override: dict = None, product_name: str = "") -> dict:
     if override:
         return override
 
     tk = topic.lower().replace(" ", "-").replace("_", "-")
     if tk in STORY_TEMPLATES:
-        return STORY_TEMPLATES[tk]
+        template = STORY_TEMPLATES[tk]
+    else:
+        template = None
+        for key in STORY_TEMPLATES:
+            if key in tk or tk in key:
+                template = STORY_TEMPLATES[key]
+                break
+        if template is None:
+            template = STORY_TEMPLATES["default"]
 
-    for key in STORY_TEMPLATES:
-        if key in tk or tk in key:
-            return STORY_TEMPLATES[key]
+    if not product_name:
+        return template
 
-    return STORY_TEMPLATES["default"]
+    # Substitute {product_name} placeholders with the actual product name
+    safe_pname = product_name.replace("{", "(").replace("}", ")")
+    result = {}
+    for k, v in template.items():
+        if isinstance(v, str):
+            result[k] = v.replace("{product_name}", safe_pname)
+        else:
+            result[k] = v
+    return result
 
 
 def build_act_prompt(act_desc: str, act_focus: str, name: str, visual: str, style: str) -> str:
@@ -452,21 +467,23 @@ def build_act_prompt(act_desc: str, act_focus: str, name: str, visual: str, styl
     # Truncate name to avoid oversized prompts; strip trailing punctuation for clean joins
     safe_name = name[:60].strip().rstrip(". ") if name else "product"
 
-    # Per-act instructions ensuring product/brand/logo is visually present without overwhelming
+    # Per-act instructions ensuring product/brand/logo is visually LARGE and prominent
+    # Placed FIRST so the AI image generator prioritizes product size and visibility
     product_visibility = {
-        "setup": f"{safe_name} package/label clearly visible, brand logo softly spotlit at center of frame",
-        "action": f"{safe_name} product label and brand name sharply revealed by sweeping golden rim light",
-        "reveal": f"{safe_name} packaging and brand logo as the precious centerpiece, product name clearly legible in close-up",
-        "dramatic": f"{safe_name} brand/logo prominently facing camera, product form and packaging unmistakably present",
-        "payoff": f"{safe_name} naturally placed in scene with brand/logo gently highlighted, leaving lasting brand impression",
+        "setup": f"{safe_name} occupying at least 30% of the frame, package/label clearly visible, brand logo softly spotlit at center of frame, product clearly recognizable",
+        "action": f"{safe_name} LARGE and PROMINENT filling center of frame, product label and brand name sharply revealed by sweeping golden rim light",
+        "reveal": f"EXTREME CLOSE-UP of {safe_name} filling at least 50% of frame, packaging and brand logo as the precious centerpiece, every detail sharp and clearly legible",
+        "dramatic": f"{safe_name} dominating the frame from below, LARGE and imposing, brand/logo prominently facing camera, product form and packaging unmistakably present",
+        "payoff": f"{safe_name} clearly visible and recognizable, at least 25% of frame, naturally placed in scene with brand/logo gently highlighted, leaving lasting brand impression",
     }
-    visibility = product_visibility.get(act_focus, f"{safe_name} brand/logo clearly visible in scene")
+    visibility = product_visibility.get(act_focus, f"{safe_name} LARGE and clearly visible, brand/logo prominent in scene")
 
-    # Normalize trailing punctuation so components join cleanly with ". " separators
+    # Product visibility goes FIRST so AI image generators weight it highest,
+    # followed by scene description, then director style
     parts = [
+        visibility.rstrip(". "),
         clean_desc.rstrip(". "),
         director_style.rstrip(". "),
-        visibility.rstrip(". "),
         "NO people, NO hands, NO faces",
         "Ultra-premium commercial, 4K cinematic masterpiece",
     ]
@@ -537,12 +554,12 @@ class BaseVideoClient:
         topic = product.get("blog_topic", "default") if product else "default"
 
         story_override = product.get("story_override") if product else None
+        prod_name = product.get("product_name", "") if product else ""
         if story_override:
             story = story_override
         else:
-            story = get_story_template(topic)
+            story = get_story_template(topic, product_name=prod_name)
 
-        prod_name = product.get("product_name", "") if product else ""
         visual = product.get("visual", "") if product else ""
         style = story.get("style", "cinematic")
 
@@ -811,9 +828,9 @@ class StabilityClient(BaseVideoClient):
         """Stability needs 5 separate images for visual variety"""
         topic = product.get("blog_topic", "default") if product else "default"
         story_override = product.get("story_override") if product else None
-        story = story_override if story_override else get_story_template(topic)
-
         prod_name = product.get("product_name", "") if product else ""
+        story = story_override if story_override else get_story_template(topic, product_name=prod_name)
+
         visual = product.get("visual", "") if product else ""
         style = story.get("style", "cinematic")
 
