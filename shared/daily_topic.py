@@ -108,36 +108,37 @@ Product Description: {description[:300] if description else 'N/A'}
 
 YOUR TASK:
 Create a 5-act CINEMATIC MASTERPIECE product showcase (NO people, NO hands, NO faces).
-Think of this as directing a luxury commercial with the visual styles of legendary filmmakers.
+Think of this as directing a luxury magazine editorial or premium product shoot — the product is the elegant hero, naturally present in each beautifully composed scene.
 
-- Act 1 (WES ANDERSON INTRO): Perfectly symmetrical, pastel-toned setting. The product centered with geometric precision. Whimsical elegance. Slow push-in. Volumetric light cutting through shadow. BRAND LOGO/LABEL softly spotlit and clearly visible.
+- Act 1 (WES ANDERSON INTRO): Clean minimal bright room. Perfectly symmetrical, pastel-toned setting. Product naturally centered as the quiet focal point with geometric precision. Subtle warm accent light drawing the eye to it. Whimsical elegance. Slow push-in.
 
-- Act 2 (SPIELBERG/CAMERON SPECTACLE): Epic, awe-inspiring view of the product. God rays, volumetric light. Slow-motion orbital sweep showing every detail. Golden rim lighting on every surface. PRODUCT LABEL AND BRAND NAME sharply revealed by light. Scale and wonder.
+- Act 2 (SPIELBERG/CAMERON SPECTACLE): Outdoor golden-hour setting. Epic warm god rays illuminating the product from behind. Product featured mid-frame with a soft golden spotlight. Slow-motion orbital sweep. Product label catching reflected light.
 
-- Act 3 (DEL TORO/TARSEM SINGH ARTISTRY): Painterly, baroque composition. Rich jewel tones. The PRODUCT PACKAGING AND BRAND LOGO as a precious artifact — clearly legible name and logo. Mystical fog, particles in light. Extreme shallow depth of field. Every frame a painting.
+- Act 3 (DEL TORO/TARSEM SINGH ARTISTRY): Dark moody still-life studio. Painterly, baroque composition. Rich jewel tones. Single focused spotlight on the product as a precious artifact — details and label naturally visible. Mystical fog. Extreme shallow depth of field. Every frame a painting.
 
-- Act 4 (TARANTINO/GUY RITCHIE DRAMA): Bold, dramatic angle. Low perspective looking up at the product. BRAND/LOGO PROMINENTLY FACING CAMERA. Saturated colors, sharp contrasts. Paul Thomas Anderson fluid tracking movement. Dynamic energy. Product identity unmistakably present.
+- Act 4 (TARANTINO/GUY RITCHIE DRAMA): Low-angle urban or industrial environment. Cool blue ambient with strong orange rim backlight silhouetting the product. Product silhouette and brand elegantly backlit. Bold saturated colors. Dynamic camera at ground level.
 
-- Act 5 (MIYAZAKI/JAMES GUNN FINALE): Dreamlike, magical, breathtaking wide shot. The product NATURALLY PLACED with brand/logo gently highlighted — unmistakably present but not overwhelming. Golden hour, floating particles, Spielberg emotional backlighting. The aspirational finale that leaves the brand engraved in viewer's mind.
+- Act 5 (MIYAZAKI/JAMES GUNN FINALE): Dreamy open-sky sunset landscape. Product settled naturally in the scene with soft warm highlight. Ethereal golden particles. Spielberg emotional backlighting. Brand identity leaving a lasting but understated impression. Breathtaking wide composition.
 
 RULES:
 - NO people, NO hands, NO faces, NO human figures in ANY act
-- The product MUST be LARGE and PROMINENT in every frame — occupying at least 30-50% of the frame so it is unmistakably visible
-- The product's physical form, packaging, label, or brand logo MUST be clearly visible in EVERY act — naturally integrated but leaving an unmistakable impression
+- The product should be naturally visible as a focal point — the viewer's eye should be drawn to it through lighting and composition, not by making it unnaturally large
+- Think luxury magazine editorial or premium brand photography: the product is clearly there, elegantly placed, but the overall scene and atmosphere matter too
+- The product's physical form should be recognizable and its label or brand identity clear, but integrated naturally into a beautiful environment
 - Each act must describe SPECIFIC lighting (volumetric, rim, neon, golden hour, etc.)
 - Each act must describe SPECIFIC atmosphere (fog, particles, reflections, bokeh, etc.)
 - Each act must describe SPECIFIC camera angle/movement
 - Every frame should feel like a MASTERPIECE painting
-- Think luxury brand + art film + blockbuster combined — the brand identity is "engraved" in the viewer's mind
+- Each act should take place in a DIFFERENT setting/environment for visual variety
 
 RESPOND ONLY WITH JSON (no markdown, no explanation):
 {json.dumps({
     "product_name": safe_name,
-    "act1": f"Wes Anderson symmetrical frame: {safe_name} occupying at least 30% of frame, perfectly centered, brand logo softly spotlit and clearly visible, pastel accent light, geometric precision, slow push-in, volumetric light cutting through shadow",
-    "act2": f"Spielberg god-ray spectacle: {safe_name} LARGE and PROMINENT filling center of frame, product label and brand name sharply revealed, slow orbital camera sweep, golden rim lighting on every surface",
-    "act3": f"Del Toro baroque artistry: EXTREME CLOSE-UP of {safe_name} filling at least 50% of frame, packaging and brand logo as precious artifact on dark velvet, product name clearly legible, rich jewel-tone color grading, mystical atmospheric fog, painterly masterpiece",
-    "act4": f"Tarantino low-angle drama: {safe_name} dominating the frame from below LARGE and imposing, brand/logo prominently facing camera, bold saturated colors, sharp contrasts, product identity unmistakably present, dynamic energy",
-    "act5": f"Miyazaki dreamscape finale: {safe_name} clearly visible at least 25% of frame naturally placed in impossibly beautiful aspirational setting, brand/logo gently highlighted, product leaving lasting impression, ethereal golden particles, breathtaking wide composition",
+    "act1": f"Wes Anderson symmetrical frame: {safe_name} naturally centered as the quiet focal point on a clean white surface, subtle warm accent light drawing the eye, pastel accent light, product details gently visible, geometric precision, slow push-in",
+    "act2": f"Spielberg god-ray spectacle: {safe_name} featured mid-frame in an outdoor golden-hour setting, soft golden spotlight creating a gentle glow, product label catching reflected light, slow orbital camera sweep",
+    "act3": f"Del Toro baroque artistry: intimate close shot of {safe_name} with fine textures and label naturally visible in a dark moody studio, product as the quiet centerpiece, rich jewel-tone color grading, mystical atmospheric fog, painterly masterpiece",
+    "act4": f"Tarantino low-angle drama: {safe_name} placed at a low camera angle with cool blue ambient and strong orange rim backlight, product silhouette elegantly backlit, bold saturated colors, dynamic energy",
+    "act5": f"Miyazaki dreamscape finale: {safe_name} settled naturally in a dreamy sunset landscape with soft warm highlight, brand identity leaving a lasting but understated impression, ethereal golden particles, breathtaking wide composition",
     "style": "legendary director cinematic masterpiece",
     "search": "exact product search terms for shopping",
 })}"""
@@ -155,36 +156,37 @@ YOUR TASK:
    - The product_name field in your response MUST be "{product_name}"
 
 2. Create a 5-act CINEMATIC MASTERPIECE product showcase (NO people, NO hands, NO faces).
-   Think of this as directing a luxury commercial with the visual styles of legendary filmmakers.
+   Think of this as directing a luxury magazine editorial or premium product shoot — the product is the elegant hero, naturally present in each beautifully composed scene.
 
-- Act 1 (WES ANDERSON INTRO): Perfectly symmetrical, pastel-toned setting. The product centered with geometric precision. Whimsical elegance. Slow push-in. Volumetric light cutting through shadow. BRAND LOGO/LABEL softly spotlit and clearly visible.
+- Act 1 (WES ANDERSON INTRO): Clean minimal bright room. Perfectly symmetrical, pastel-toned setting. Product naturally centered as the quiet focal point. Subtle warm accent light drawing the eye to it. Whimsical elegance. Slow push-in.
 
-- Act 2 (SPIELBERG/CAMERON SPECTACLE): Epic, awe-inspiring view of the product. God rays, volumetric light. Slow-motion orbital sweep showing every detail. Golden rim lighting on every surface. PRODUCT LABEL AND BRAND NAME sharply revealed by light. Scale and wonder.
+- Act 2 (SPIELBERG/CAMERON SPECTACLE): Outdoor golden-hour setting. Epic warm god rays illuminating the product from behind. Product featured mid-frame with a soft golden spotlight. Slow-motion orbital sweep. Product label catching reflected light.
 
-- Act 3 (DEL TORO/TARSEM SINGH ARTISTRY): Painterly, baroque composition. Rich jewel tones. The PRODUCT PACKAGING AND BRAND LOGO as a precious artifact — clearly legible name and logo. Mystical fog, particles in light. Extreme shallow depth of field. Every frame a painting.
+- Act 3 (DEL TORO/TARSEM SINGH ARTISTRY): Dark moody still-life studio. Painterly, baroque composition. Rich jewel tones. Single focused spotlight on the product as a precious artifact — details naturally visible. Mystical fog. Extreme shallow depth of field. Every frame a painting.
 
-- Act 4 (TARANTINO/GUY RITCHIE DRAMA): Bold, dramatic angle. Low perspective looking up at the product. BRAND/LOGO PROMINENTLY FACING CAMERA. Saturated colors, sharp contrasts. Paul Thomas Anderson fluid tracking movement. Dynamic energy. Product identity unmistakably present.
+- Act 4 (TARANTINO/GUY RITCHIE DRAMA): Low-angle urban or industrial environment. Cool blue ambient with strong orange rim backlight silhouetting the product. Product silhouette and brand elegantly backlit. Bold saturated colors. Dynamic camera at ground level.
 
-- Act 5 (MIYAZAKI/JAMES GUNN FINALE): Dreamlike, magical, breathtaking wide shot. The product NATURALLY PLACED with brand/logo gently highlighted — unmistakably present but not overwhelming. Golden hour, floating particles, Spielberg emotional backlighting. The aspirational finale that leaves the brand engraved in viewer's mind.
+- Act 5 (MIYAZAKI/JAMES GUNN FINALE): Dreamy open-sky sunset landscape. Product settled naturally in the scene with soft warm highlight. Ethereal golden particles. Spielberg emotional backlighting. Brand identity leaving a lasting but understated impression. Breathtaking wide composition.
 
 RULES:
 - NO people, NO hands, NO faces, NO human figures in ANY act
-- The product MUST be LARGE and PROMINENT in every frame — occupying at least 30-50% of the frame so it is unmistakably visible
-- The product's physical form, packaging, label, or brand logo MUST be clearly visible in EVERY act — naturally integrated but leaving an unmistakable impression
+- The product should be naturally visible as a focal point — the viewer's eye should be drawn to it through lighting and composition, not by making it unnaturally large
+- Think luxury magazine editorial or premium brand photography: the product is clearly there, elegantly placed, but the overall scene and atmosphere matter too
+- The product's physical form should be recognizable and its label or brand identity clear, but integrated naturally into a beautiful environment
 - Each act must describe SPECIFIC lighting (volumetric, rim, neon, golden hour, etc.)
 - Each act must describe SPECIFIC atmosphere (fog, particles, reflections, bokeh, etc.)
 - Each act must describe SPECIFIC camera angle/movement
 - Every frame should feel like a MASTERPIECE painting
-- Think luxury brand + art film + blockbuster combined — the brand identity is "engraved" in the viewer's mind
+- Each act should take place in a DIFFERENT setting/environment for visual variety
 
 RESPOND ONLY WITH JSON (no markdown, no explanation):
 {json.dumps({
     "product_name": product_name,
-    "act1": f"Wes Anderson symmetrical frame: {product_name} occupying at least 30% of frame, perfectly centered, brand logo softly spotlit and clearly visible, pastel accent light, geometric precision, slow push-in, volumetric light cutting through shadow",
-    "act2": f"Spielberg god-ray spectacle: {product_name} LARGE and PROMINENT filling center of frame, product label and brand name sharply revealed, slow orbital camera sweep, golden rim lighting on every surface",
-    "act3": f"Del Toro baroque artistry: EXTREME CLOSE-UP of {product_name} filling at least 50% of frame, packaging and brand logo as precious artifact on dark velvet, product name clearly legible, rich jewel-tone color grading, mystical atmospheric fog, painterly masterpiece",
-    "act4": f"Tarantino low-angle drama: {product_name} dominating the frame from below LARGE and imposing, brand/logo prominently facing camera, bold saturated colors, sharp contrasts, product identity unmistakably present, dynamic energy",
-    "act5": f"Miyazaki dreamscape finale: {product_name} clearly visible at least 25% of frame naturally placed in impossibly beautiful aspirational setting, brand/logo gently highlighted, product leaving lasting impression, ethereal golden particles, breathtaking wide composition",
+    "act1": f"Wes Anderson symmetrical frame: {product_name} naturally centered as the quiet focal point on a clean white surface, subtle warm accent light drawing the eye, pastel accent light, product details gently visible, geometric precision, slow push-in",
+    "act2": f"Spielberg god-ray spectacle: {product_name} featured mid-frame in an outdoor golden-hour setting, soft golden spotlight creating a gentle glow, product label catching reflected light, slow orbital camera sweep",
+    "act3": f"Del Toro baroque artistry: intimate close shot of {product_name} with fine textures and label naturally visible in a dark moody studio, product as the quiet centerpiece, rich jewel-tone color grading, mystical atmospheric fog, painterly masterpiece",
+    "act4": f"Tarantino low-angle drama: {product_name} placed at a low camera angle with cool blue ambient and strong orange rim backlight, product silhouette elegantly backlit, bold saturated colors, dynamic energy",
+    "act5": f"Miyazaki dreamscape finale: {product_name} settled naturally in a dreamy sunset landscape with soft warm highlight, brand identity leaving a lasting but understated impression, ethereal golden particles, breathtaking wide composition",
     "style": "legendary director cinematic masterpiece",
     "search": product_name,
 })}"""

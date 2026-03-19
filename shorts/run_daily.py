@@ -421,6 +421,36 @@ def get_story_template(topic: str, override: dict = None, product_name: str = ""
     return result
 
 
+# Category-to-physical-form mapping so AI image generators understand what to draw
+PRODUCT_FORM_HINTS = {
+    "book": "a hardcover book with visible cover art",
+    "health": "a wellness product bottle or package on display",
+    "fitness": "a sleek fitness device or tracker",
+    "coffee": "a coffee bag or brewing equipment",
+    "k-beauty": "skincare bottles with Korean text labels",
+    "k-cafe": "a premium coffee cup or cafe product",
+    "tech": "a modern electronic device with subtle LED indicators",
+    "fashion": "a premium fashion accessory with visible brand tag",
+    "travel": "a quality travel bag or luggage",
+    "music": "premium headphones or audio equipment",
+    "movie": "a home theater device or media player",
+    "blockchain": "a hardware wallet device with a small screen",
+    "economy": "a premium planner or financial notebook",
+    "finance": "a premium planner or financial notebook",
+    "living": "a stylish home decor item or organizer",
+    "default": "the featured product with visible packaging",
+}
+
+
+def _get_form_hint(name: str) -> str:
+    """Return a physical-form hint for the product based on keywords in its name."""
+    name_lower = name.lower()
+    for keyword, hint in PRODUCT_FORM_HINTS.items():
+        if keyword != "default" and keyword in name_lower:
+            return hint
+    return PRODUCT_FORM_HINTS["default"]
+
+
 def build_act_prompt(act_desc: str, act_focus: str, name: str, visual: str, style: str) -> str:
     """Ultra-cinematic product prompts inspired by legendary directors"""
 
@@ -428,37 +458,36 @@ def build_act_prompt(act_desc: str, act_focus: str, name: str, visual: str, styl
     # Require at least 2 uppercase letters to avoid matching single-letter abbreviations.
     clean_desc = re.sub(r'^[A-Z]{2,}[A-Z\s\-]*:\s*', '', act_desc.strip())
 
-    # Legendary director styles applied per act focus
+    # Each act uses a clearly distinct setting/location to maximise visual variety
     director_styles = {
         "setup": (
-            "Wes Anderson symmetrical framing, pastel color palette with bold accents, "
-            "perfectly centered composition, whimsical yet elegant atmosphere, "
-            "dramatic volumetric light cutting through shadow, "
-            "slow deliberate camera push-in revealing the subject"
+            "clean minimal bright room, Wes Anderson symmetrical framing, "
+            "pastel color palette, perfectly centered product on white surface, "
+            "soft diffused window light, warm accent highlight from the side, "
+            "slow deliberate camera push-in"
         ),
         "action": (
-            "James Cameron epic scale, Spielberg wonder-lighting with god rays, "
-            "slow-motion orbital camera sweep, golden rim lighting on every surface, "
-            "Guy Ritchie dynamic angles with dramatic speed ramping feel, "
-            "hyper-detailed textures catching spectacular light"
+            "outdoor golden-hour setting, Spielberg wonder-lighting with warm god rays, "
+            "product on a sun-drenched surface, long shadows, rich warm amber tones, "
+            "slow-motion orbital camera sweep, hyper-detailed textures in raking sidelight"
         ),
         "reveal": (
-            "Tarsem Singh painterly composition, every frame a masterpiece, "
-            "Guillermo del Toro rich jewel-tone color grading, baroque luxury, "
-            "mystical atmospheric fog and particles, extreme shallow depth of field, "
-            "slow cinematic reveal with anamorphic lens flare"
+            "dark moody still-life studio, Guillermo del Toro jewel-tone color grading, "
+            "deep shadows with a single focused spotlight on the product, "
+            "mystical atmospheric smoke and particles, extreme shallow depth of field, "
+            "anamorphic lens flare, every frame a museum painting"
         ),
         "dramatic": (
-            "Tarantino low-angle dramatic shot, bold saturated colors, "
-            "Paul Thomas Anderson long fluid tracking movement, "
-            "Miyazaki dreamlike magical atmosphere with floating particles, "
-            "warm nostalgic golden light, extraordinary attention to detail"
+            "low-angle industrial or urban environment, Tarantino bold saturated colors, "
+            "cool blue ambient light with strong orange rim backlight on the product, "
+            "Paul Thomas Anderson fluid tracking shot at ground level, "
+            "sharp dramatic shadows, gritty texture contrasting the pristine product"
         ),
         "payoff": (
-            "James Gunn cosmic spectacular wide shot, vibrant neon and warm tones, "
-            "Joaquim Dos Santos dynamic composition with depth layers, "
-            "Spielberg emotional golden hour backlighting, lens flare, "
-            "breathtaking aspirational finale, magazine-cover perfection"
+            "dreamy open-sky sunset landscape, Miyazaki magical golden hour atmosphere, "
+            "ethereal floating light particles, product placed on a natural surface, "
+            "Spielberg emotional backlighting, warm lens flare crowning the product, "
+            "breathtaking wide composition, magazine-cover perfection"
         ),
     }
 
@@ -467,32 +496,52 @@ def build_act_prompt(act_desc: str, act_focus: str, name: str, visual: str, styl
     # Truncate name to avoid oversized prompts; strip trailing punctuation for clean joins
     safe_name = name[:60].strip().rstrip(". ") if name else "product"
 
-    # Per-act instructions ensuring product/brand/logo is visually LARGE and prominent
-    # Placed FIRST so the AI image generator prioritizes product size and visibility
-    product_visibility = {
-        "setup": f"{safe_name} occupying at least 30% of the frame, package/label clearly visible, brand logo softly spotlit at center of frame, product clearly recognizable",
-        "action": f"{safe_name} LARGE and PROMINENT filling center of frame, product label and brand name sharply revealed by sweeping golden rim light",
-        "reveal": f"EXTREME CLOSE-UP of {safe_name} filling at least 50% of frame, packaging and brand logo as the precious centerpiece, every detail sharp and clearly legible",
-        "dramatic": f"{safe_name} dominating the frame from below, LARGE and imposing, brand/logo prominently facing camera, product form and packaging unmistakably present",
-        "payoff": f"{safe_name} clearly visible and recognizable, at least 25% of frame, naturally placed in scene with brand/logo gently highlighted, leaving lasting brand impression",
-    }
-    visibility = product_visibility.get(act_focus, f"{safe_name} LARGE and clearly visible, brand/logo prominent in scene")
+    # Physical form hint so the AI knows what kind of object to render
+    form_hint = _get_form_hint(safe_name)
 
-    # Product visibility goes FIRST so AI image generators weight it highest,
-    # followed by scene description, then director style
+    # Per-act product visibility using natural lighting/composition rather than
+    # aggressive size directives — draws the eye through contrast and placement
+    product_visibility = {
+        "setup": (
+            f"{form_hint} ({safe_name}) resting naturally at the center of the scene, "
+            f"subtle warm accent light drawing the eye to it, product details gently visible"
+        ),
+        "action": (
+            f"{form_hint} ({safe_name}) featured mid-frame with a soft golden spotlight "
+            f"creating a gentle glow around it, product label catching reflected light"
+        ),
+        "reveal": (
+            f"close detail shot of {form_hint} ({safe_name}) with fine textures and label "
+            f"naturally visible, product as the quiet centerpiece of a still-life composition"
+        ),
+        "dramatic": (
+            f"{form_hint} ({safe_name}) placed on a surface at a low camera angle, "
+            f"product silhouette and brand subtly backlit, elegant focal point without overwhelming the frame"
+        ),
+        "payoff": (
+            f"{form_hint} ({safe_name}) settled naturally in the final scene with a soft "
+            f"warm highlight, brand identity leaving a lasting but understated impression"
+        ),
+    }
+    visibility = product_visibility.get(
+        act_focus,
+        f"{form_hint} ({safe_name}) naturally visible as a focal point, subtle accent light"
+    )
+
+    # Scene description and director style come FIRST so the atmosphere is established
+    # even if the prompt is truncated; product visibility is added last to complement
     parts = [
-        visibility.rstrip(". "),
         clean_desc.rstrip(". "),
         director_style.rstrip(". "),
+        visibility.rstrip(". "),
         "NO people, NO hands, NO faces",
         "Ultra-premium commercial, 4K cinematic masterpiece",
     ]
     prompt = ". ".join(p for p in parts if p)
 
-    # Truncate to 700 chars — AI video generators typically cap prompt length around
-    # 512–1024 tokens; 700 chars accommodates richer director-style descriptions while
-    # staying safely within model limits.
-    return prompt[:700]
+    # Truncate to 750 chars — extended from 700 to 750 to ensure both the scene atmosphere
+    # and the product visibility hint fit within model limits.
+    return prompt[:750]
 
 
 def concat_clips(clips: list, out: str, svc: str) -> bool:
@@ -912,28 +961,41 @@ class StabilityClient(BaseVideoClient):
             fps = 30
             total_frames = duration * fps
 
-            # Different, more dramatic motion per clip for visual variety
+            # Five distinct motion patterns for visual variety across acts
             if clip_index == 0:
-                # Clip 1: Fast zoom OUT from tight detail to wide + strong pan right — "intro" reveal
-                # Starts at 1.6×, decrements by 0.008/frame → reaches 1.0 at frame 75 (2.5s in)
+                # Clip 1: Slow zoom IN from wide to medium — calm "intro" feel
                 zoom_expr = (
-                    f"zoompan=z='if(eq(on,1),1.6,max(zoom-0.008,1.0))'"
-                    f":x='iw/2-(iw/zoom/2)+on*1.2'"
+                    f"zoompan=z='min(1.0+on*0.003,1.4)'"
+                    f":x='iw/2-(iw/zoom/2)'"
                     f":y='ih/2-(ih/zoom/2)'"
                 )
             elif clip_index == 1:
-                # Clip 2: Slow zoom IN + diagonal sweep (pan left-to-right and top-to-bottom)
+                # Clip 2: Gentle pan LEFT to RIGHT — "discovery" sweep, no zoom
                 zoom_expr = (
-                    f"zoompan=z='min(1.0+on*0.003,1.6)'"
+                    f"zoompan=z='1.2'"
+                    f":x='(iw-iw/zoom)*on/{total_frames}'"
+                    f":y='ih/2-(ih/zoom/2)'"
+                )
+            elif clip_index == 2:
+                # Clip 3: Slow zoom OUT from close to wide — "reveal" effect
+                zoom_expr = (
+                    f"zoompan=z='if(eq(on,1),1.6,max(zoom-0.006,1.0))'"
+                    f":x='iw/2-(iw/zoom/2)'"
+                    f":y='ih/2-(ih/zoom/2)'"
+                )
+            elif clip_index == 3:
+                # Clip 4: Diagonal drift top-left to bottom-right — "dramatic" movement
+                zoom_expr = (
+                    f"zoompan=z='1.25'"
                     f":x='(iw-iw/zoom)*on/{total_frames}'"
                     f":y='(ih-ih/zoom)*on/{total_frames}'"
                 )
             else:
-                # Clip 3: Very fast zoom IN from wide to extreme close-up + upward pan — "payoff" drama
+                # Clip 5: Very slow zoom IN + subtle upward pan — "finale" intimacy
                 zoom_expr = (
-                    f"zoompan=z='min(zoom+0.009,1.8)'"
+                    f"zoompan=z='min(1.0+on*0.004,1.5)'"
                     f":x='iw/2-(iw/zoom/2)'"
-                    f":y='max(ih/2-(ih/zoom/2)-on*0.8,0)'"
+                    f":y='max(ih/2-(ih/zoom/2)-on*0.4,0)'"
                 )
 
             zoom_expr += f":d={total_frames}:s=1080x1920:fps={fps}"
