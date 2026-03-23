@@ -263,8 +263,9 @@ def expand_article_content(article: dict, topic: str) -> dict:
                 existing_images.append(img)
         article["images"] = existing_images
 
-    # 실제 콘텐츠 기반 goods_keywords 생성
-    article["goods_keywords"] = _extract_product_keywords(title, text, topic)
+    # 실제 콘텐츠 기반 goods_keywords 생성 (핸들러가 이미 설정한 경우 덮어쓰지 않음)
+    if not article.get("goods_keywords"):
+        article["goods_keywords"] = _extract_product_keywords(title, text, topic)
 
     logger.info(
         f"Expanded ('{title[:30]}'): {len(article['text'])} chars, {len(sources)} sources, {len(existing_images)} images")

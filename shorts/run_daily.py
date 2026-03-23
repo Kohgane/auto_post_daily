@@ -1585,6 +1585,78 @@ class VideoGenerator:
         return self.credits
 
 
+def _add_bgm_from_youtube(video_path: str, youtube_url: str) -> Optional[str]:
+    """Download audio from a YouTube URL and merge it as BGM into the video.
+
+    Returns the path of the merged video file, or None if the operation fails
+    (in which case the original silent video is kept as-is).
+    """
+    if not youtube_url or ("youtube" not in youtube_url and "youtu.be" not in youtube_url):
+        log("[BGM] No valid YouTube URL, skipping BGM")
+        return None
+
+    audio_tmpl = "/tmp/bgm_audio.%(ext)s"
+    audio_final = "/tmp/bgm_audio.mp3"
+    bgm_path = video_path.replace(".mp4", "_bgm.mp4")
+
+    try:
+        # Remove stale audio file if present
+        if os.path.exists(audio_final):
+            os.remove(audio_final)
+
+        log(f"[BGM] Downloading audio: {youtube_url[:60]}...")
+        dl_result = subprocess.run(
+            [
+                "yt-dlp", "-x", "--audio-format", "mp3",
+                "--audio-quality", "5",
+                "-o", audio_tmpl,
+                youtube_url,
+            ],
+            capture_output=True, text=True, timeout=90,
+        )
+
+        if dl_result.returncode != 0 or not os.path.exists(audio_final):
+            log(f"[BGM] yt-dlp failed (rc={dl_result.returncode}): {dl_result.stderr[:120]}")
+            return None
+
+        log("[BGM] Audio downloaded, merging with video...")
+        merge_result = subprocess.run(
+            [
+                "ffmpeg", "-y",
+                "-i", video_path,
+                "-i", audio_final,
+                "-map", "0:v:0",
+                "-map", "1:a:0",
+                "-c:v", "copy",
+                "-c:a", "aac",
+                "-b:a", "128k",
+                "-shortest",
+                bgm_path,
+            ],
+            capture_output=True, text=True, timeout=180,
+        )
+
+        if merge_result.returncode == 0 and os.path.exists(bgm_path):
+            log("[BGM] ✅ BGM merged successfully")
+            return bgm_path
+
+        log(f"[BGM] ffmpeg merge failed (rc={merge_result.returncode}): {merge_result.stderr[:120]}")
+        return None
+
+    except FileNotFoundError as e:
+        log(f"[BGM] Tool not found ({e}), skipping BGM")
+        return None
+    except Exception as e:
+        log(f"[BGM] Error: {e}")
+        return None
+    finally:
+        if os.path.exists(audio_final):
+            try:
+                os.remove(audio_final)
+            except Exception:
+                pass
+
+
 def main():
     log(f"{'=' * 40}\n[SHORTS] v4.7 {datetime.now().isoformat()}\n{'=' * 40}")
     Config.OUTPUT_DIR.mkdir(exist_ok=True)
@@ -1614,6 +1686,8 @@ def main():
                 "blog_topic": shared.get("blog_topic", "default"),
                 "visual": shared.get("shorts_visual", ""),
                 "story_override": shared.get("story_override"),
+                "source_url": shared.get("source_url", ""),
+                "search": shared.get("search", ""),
             }
 
             actual_topic = product["blog_topic"]
@@ -1663,6 +1737,12 @@ def main():
             return False
 
         log(f"\n[SUCCESS] {svc}")
+
+        # BGM: music topic → overlay the song's audio onto the silent video
+        if product.get("blog_topic", "").lower() == "music" and product.get("source_url"):
+            bgm_out = _add_bgm_from_youtube(out, product["source_url"])
+            if bgm_out:
+                out = bgm_out
 
         log("\n[3] Links...")
         search_query = story.get(

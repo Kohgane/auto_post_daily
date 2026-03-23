@@ -730,8 +730,17 @@ def build_api_story(api_data: dict, category: str) -> Optional[dict]:
         product_name = api_data.get("title", "")
         description = api_data.get("overview", "")
     elif category == "music":
-        product_name = f"{api_data.get('title', '')} by {api_data.get('artist', '')}"
-        description = f"Hit song by {api_data.get('artist', '')}"
+        # Use a real audio product, not the song title
+        music_products = [
+            "wireless noise cancelling headphones bluetooth over ear",
+            "vinyl record player turntable bluetooth",
+            "portable bluetooth speaker waterproof",
+            "in-ear wireless earbuds active noise cancellation",
+        ]
+        product_name = random.choice(music_products)
+        song_info = api_data.get('title', '')
+        artist_info = api_data.get('artist', '')
+        description = f"Inspired by '{song_info}' by {artist_info}" if song_info else ""
     else:
         product_name = api_data.get("title", "") or api_data.get("name", "")
         description = api_data.get(
@@ -782,6 +791,7 @@ def load_shared_topic() -> dict:
                 "shorts_visual": story.get("style", ""),
                 "story_override": story,
                 "search": story.get("search", ""),
+                "source_url": blog_data.get("source_url", ""),
             }
         else:
             log(f"[TOPIC] ⚠️ Blog product_name invalid: '{product_name}'")
@@ -862,7 +872,7 @@ def load_shared_topic() -> dict:
         "crypto": "DeFi Trading Setup",
         "book": "Bestselling Novel",
         "movie": "Trending Film",
-        "music": "Hit Song Experience",
+        "music": "wireless noise cancelling headphones bluetooth",
         "coffee": "Artisan Coffee Brewing",
         "k-beauty": "Korean Skincare Routine",
         "fashion": "Style Essentials",
