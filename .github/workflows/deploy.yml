@@ -152,7 +152,7 @@ jobs:
           from datetime import datetime
           payload = {
               'description': 'GitHub Actions runner skip - auto_post_daily ' + datetime.now().strftime('%Y%m%d-%H%M%S'),
-              'expression': '(ip.src eq ' + os.environ['RUNNER_IP'] + ')',
+              'expression': '(ip.src eq \"' + os.environ['RUNNER_IP'] + '\")',
               'action': 'skip',
               'action_parameters': {
                   'products': ['waf', 'rateLimit', 'bic', 'hot', 'securityLevel', 'uaBlock', 'zoneLockdown']
