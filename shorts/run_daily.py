@@ -138,14 +138,34 @@ STORY_TEMPLATES = {
         "search": "carry on luggage spinner suitcase lightweight"
     },
     "book": {
-        "act1": "Wes Anderson symmetrical frame: {product_name} perfectly centered on a dark wooden library desk with cover title and author name clearly visible, warm lamp light, geometric shadows, floor-to-ceiling bookshelves softly blurred behind, slow deliberate push-in",
-        "act2": "Spielberg wonder-lighting: golden reading lamp beam illuminates {product_name} on a café table with title and design sharply in focus, volumetric dust motes, steaming coffee cup softly blurred beside it, every texture of cover art and binding revealed",
-        "act3": "Del Toro baroque artistry: {product_name} as precious literary artifact with cover design and title clearly legible on a reading lamp-lit study desk, rich warm jewel tones, mystical atmospheric dust particles, candle-like golden light, vintage bookshelf backdrop",
-        "act4": "Paul Thomas Anderson fluid drama: {product_name} on cozy reading chair with cover facing camera, title and design prominently visible, warm tracking camera movement, golden evening light through study window, intimate energy",
-        "act5": "Miyazaki cozy finale: {product_name} naturally placed in magical reading nook under warm lamp with cover gently highlighted, title/brand leaving lasting impression, ethereal dust particles, warm nostalgic lamp light, soft bookshelf ambiance",
-        "emotion": "reading escape",
-        "style": "legendary director cinematic masterpiece",
+        "act1": "Stunning macro visualization of the core concept in {product_name} — glowing particles and ethereal light forming abstract knowledge patterns in deep darkness, volumetric light beams, slow cinematic push-in through the concept",
+        "act2": "Epic wide landscape symbolizing the grand ideas of {product_name} — vast mountain range or cosmic vista at golden hour with dramatic god rays, the scale of human understanding, Spielberg wonder-lighting",
+        "act3": "Intimate still-life of objects representing themes of {product_name} — antique instruments, glass elements, natural specimens under focused warm spotlight, Del Toro baroque composition, rich jewel tones, mystical fog",
+        "act4": "Abstract art installation visualizing the transformative message of {product_name} — bold geometric light patterns, flowing particles forming meaningful shapes, Tarantino saturated colors against dramatic shadows, low angle",
+        "act5": "The book {product_name} itself as the elegant finale — hardcover naturally placed in a cozy reading nook under warm lamp light, cover title clearly visible, the reward after the visual journey, Miyazaki golden atmosphere, ethereal dust particles",
+        "emotion": "intellectual discovery",
+        "style": "concept visualization cinematic masterpiece",
         "search": "bestseller novel hardcover fiction book"
+    },
+    "science": {
+        "act1": "Breathtaking macro shot of scientific wonder — bioluminescent cellular structures or crystalline formations glowing in deep darkness, representing the discoveries in {product_name}, volumetric light, slow push-in",
+        "act2": "Epic cosmic vista or nature panorama symbolizing the scientific scope of {product_name} — nebulae, star fields, or vast geological formations at golden hour, Spielberg god rays, orbital camera sweep",
+        "act3": "Laboratory still-life: glass beakers with colorful liquids, molecular models, microscope lenses under warm focused spotlight, the empirical spirit of {product_name}, Del Toro jewel-tone baroque composition, atmospheric fog",
+        "act4": "Abstract data visualization — swirling particle systems and light rays forming scientific patterns related to {product_name}, bold Tarantino saturated colors against deep black, dramatic low angle",
+        "act5": "The book {product_name} as elegant conclusion — hardcover placed in a sophisticated reading space, warm lamp casting golden light on the cover, title clearly visible, Miyazaki dreamy atmosphere with floating dust particles",
+        "emotion": "scientific wonder",
+        "style": "concept visualization cinematic masterpiece",
+        "search": "science bestseller book"
+    },
+    "self-improvement": {
+        "act1": "Visual metaphor for personal awakening — dark room gradually filling with warm golden light through an opening door, representing the transformation promised by {product_name}, slow dramatic push-in",
+        "act2": "Before-and-after concept: chaotic tangled threads transitioning into perfect geometric order, symbolizing the methodology of {product_name}, Spielberg wonder-lighting, golden hour warmth",
+        "act3": "Growth metaphor — time-lapse style of a plant or tree growing through concrete, roots and branches forming beautiful patterns, representing perseverance from {product_name}, Del Toro rich jewel tones",
+        "act4": "Summit achievement: dramatic mountain peak above clouds at sunrise, golden light breaking through, bold Tarantino colors, representing the aspirational goal of {product_name}, low angle looking up",
+        "act5": "The book {product_name} itself as the guide — placed on a clean desk beside a journal and pen, warm morning light, title clearly visible, inviting the viewer to begin their journey, Miyazaki soft atmosphere",
+        "emotion": "personal transformation",
+        "style": "concept visualization cinematic masterpiece",
+        "search": "self improvement bestseller book"
     },
     "blockchain": {
         "act1": "Wes Anderson symmetrical frame: {product_name} perfectly centered on dark desk with brand logo and model name clearly visible, cool blue neon accent, geometric precision, glowing crypto charts on monitor softly blurred behind, cyberpunk whimsy, slow dramatic push-in",
@@ -438,6 +458,13 @@ PRODUCT_FORM_HINTS = {
     "economy": "a premium planner or financial notebook",
     "finance": "a premium planner or financial notebook",
     "living": "a stylish home decor item or organizer",
+    "science": "scientific concepts, laboratory equipment, and cosmic phenomena",
+    "self-improvement": "transformation metaphors, growth imagery, and personal development concepts",
+    "philosophy": "abstract philosophical imagery, mirrors, light and shadow",
+    "history": "historical artifacts, ancient architecture, and dramatic period scenes",
+    "psychology": "brain visualization, neural connections, and emotional imagery",
+    "education": "learning concepts, knowledge symbols, and academic imagery",
+    "bestseller": "a hardcover book with visible cover art",
     "default": "the featured product with visible packaging",
 }
 
@@ -499,34 +526,52 @@ def build_act_prompt(act_desc: str, act_focus: str, name: str, visual: str, styl
     # Physical form hint so the AI knows what kind of object to render
     form_hint = _get_form_hint(safe_name)
 
-    # Per-act product visibility using natural lighting/composition rather than
-    # aggressive size directives — draws the eye through contrast and placement
-    product_visibility = {
-        "setup": (
-            f"{form_hint} ({safe_name}) resting naturally at the center of the scene, "
-            f"subtle warm accent light drawing the eye to it, product details gently visible"
-        ),
-        "action": (
-            f"{form_hint} ({safe_name}) featured mid-frame with a soft golden spotlight "
-            f"creating a gentle glow around it, product label catching reflected light"
-        ),
-        "reveal": (
-            f"close detail shot of {form_hint} ({safe_name}) with fine textures and label "
-            f"naturally visible, product as the quiet centerpiece of a still-life composition"
-        ),
-        "dramatic": (
-            f"{form_hint} ({safe_name}) placed on a surface at a low camera angle, "
-            f"product silhouette and brand subtly backlit, elegant focal point without overwhelming the frame"
-        ),
-        "payoff": (
-            f"{form_hint} ({safe_name}) settled naturally in the final scene with a soft "
-            f"warm highlight, brand identity leaving a lasting but understated impression"
-        ),
+    # Detect content categories (books, science, self-improvement, etc.) where Acts 1-4
+    # should visualise concepts/themes rather than showing the physical product.
+    CONTENT_KEYWORDS = {
+        "book", "bestseller", "novel", "reading",
+        "science", "self-improvement", "self improvement",
+        "philosophy", "history", "psychology", "education",
     }
-    visibility = product_visibility.get(
-        act_focus,
-        f"{form_hint} ({safe_name}) naturally visible as a focal point, subtle accent light"
-    )
+    name_lower = safe_name.lower()
+    is_content = any(kw in name_lower for kw in CONTENT_KEYWORDS)
+
+    if is_content and act_focus != "payoff":
+        # Acts 1-4 for content categories: visualise the core concepts and themes.
+        # The physical book appears only in Act 5 (payoff).
+        visibility = (
+            f"visualizing the core concepts and themes of {safe_name}, "
+            f"abstract cinematic imagery, no physical product shown"
+        )
+    else:
+        # Per-act product visibility using natural lighting/composition rather than
+        # aggressive size directives — draws the eye through contrast and placement
+        product_visibility = {
+            "setup": (
+                f"{form_hint} ({safe_name}) resting naturally at the center of the scene, "
+                f"subtle warm accent light drawing the eye to it, product details gently visible"
+            ),
+            "action": (
+                f"{form_hint} ({safe_name}) featured mid-frame with a soft golden spotlight "
+                f"creating a gentle glow around it, product label catching reflected light"
+            ),
+            "reveal": (
+                f"close detail shot of {form_hint} ({safe_name}) with fine textures and label "
+                f"naturally visible, product as the quiet centerpiece of a still-life composition"
+            ),
+            "dramatic": (
+                f"{form_hint} ({safe_name}) placed on a surface at a low camera angle, "
+                f"product silhouette and brand subtly backlit, elegant focal point without overwhelming the frame"
+            ),
+            "payoff": (
+                f"{form_hint} ({safe_name}) settled naturally in the final scene with a soft "
+                f"warm highlight, brand identity leaving a lasting but understated impression"
+            ),
+        }
+        visibility = product_visibility.get(
+            act_focus,
+            f"{form_hint} ({safe_name}) naturally visible as a focal point, subtle accent light"
+        )
 
     # Scene description and director style come FIRST so the atmosphere is established
     # even if the prompt is truncated; product visibility is added last to complement
