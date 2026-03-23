@@ -122,6 +122,41 @@ jobs:
             echo "⚠️ Failed to create Cloudflare IP Access Rule (success=$CF_SUCCESS)"
           fi
 
+      - name: DNS Preflight Check
+        env:
+          WP_SITE_URL: ${{ secrets.WP_SITE_URL }}
+        run: |
+          # WP_SITE_URL에서 호스트명 추출
+          if [ -z "$WP_SITE_URL" ]; then
+            echo "⚠️ WP_SITE_URL 미설정 — DNS Preflight 스킵"
+            exit 0
+          fi
+          WP_HOST=$(python3 -c "from urllib.parse import urlparse; print(urlparse('$WP_SITE_URL').netloc.split(':')[0])" 2>/dev/null || echo "")
+          if [ -z "$WP_HOST" ]; then
+            echo "⚠️ 호스트명 추출 실패 — DNS Preflight 스킵"
+            exit 0
+          fi
+          echo "🔍 DNS Preflight: $WP_HOST 해석 시도..."
+
+          # 시스템 DNS로 해석 시도
+          if nslookup "$WP_HOST" > /dev/null 2>&1 || dig +short "$WP_HOST" > /dev/null 2>&1; then
+            echo "✅ 시스템 DNS 해석 성공: $WP_HOST"
+            exit 0
+          fi
+
+          echo "⚠️ 시스템 DNS 해석 실패 — /etc/resolv.conf에 Google/Cloudflare DNS 추가 시도..."
+          # sudo로 resolv.conf 앞에 Google·Cloudflare DNS 추가
+          printf 'nameserver 8.8.8.8\nnameserver 1.1.1.1\n' | cat - /etc/resolv.conf | sudo tee /etc/resolv.conf > /dev/null && \
+            echo "✅ /etc/resolv.conf 수정 완료" || echo "⚠️ /etc/resolv.conf 수정 실패 (권한 없음)"
+
+          # 수정 후 재확인
+          if nslookup "$WP_HOST" > /dev/null 2>&1 || dig +short "$WP_HOST" > /dev/null 2>&1; then
+            echo "✅ DNS 수정 후 해석 성공: $WP_HOST"
+          else
+            echo "⚠️ DNS 수정 후에도 해석 실패: $WP_HOST — 워크플로우는 계속 진행"
+          fi
+          exit 0
+
       - name: Deploy & Publish
         env:
           PYTHONPATH: ${{ github.workspace }}
