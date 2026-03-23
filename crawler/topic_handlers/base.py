@@ -320,27 +320,23 @@ def _extract_product_keywords(title: str, text: str, topic: str) -> List[Tuple[s
         "router": ("라우터", "wifi router"),
 
         # Gaming
-        "nintendo": ("닌텐도", "Nintendo"),
+        "nintendo": ("닌텐도 스위치", "Nintendo Switch"),
         "switch": ("닌텐도 스위치", "Nintendo Switch"),
         "playstation": ("플레이스테이션", "PlayStation"),
         "xbox": ("엑스박스", "Xbox"),
         "steam deck": ("스팀덱", "Steam Deck"),
         "ps5": ("PS5", "PlayStation 5"),
 
-        # Software/Apps
-        "app": ("앱", "app"),
-        "software": ("소프트웨어", "software"),
-
         # Books
-        "book": ("책", "book"),
-        "novel": ("소설", "novel"),
-        "ebook": ("전자책", "ebook"),
+        "book": ("베스트셀러 도서", "bestseller book"),
+        "novel": ("베스트셀러 소설", "bestseller novel"),
+        "ebook": ("전자책 리더기", "e-reader device"),
 
-        # Economy/Business
-        "stock": ("주식", "stock investment"),
-        "crypto": ("암호화폐", "cryptocurrency"),
-        "bitcoin": ("비트코인", "bitcoin"),
-        "etf": ("ETF", "ETF investment"),
+        # Economy/Business — map to physical products
+        "stock": ("주식 투자 입문서", "stock investing book"),
+        "crypto": ("하드웨어 지갑", "hardware wallet"),
+        "bitcoin": ("암호화폐 투자 책", "cryptocurrency investing book"),
+        "etf": ("ETF 투자 가이드 북", "ETF investing guide book"),
     }
 
     for pattern, (kr, en) in product_patterns.items():
