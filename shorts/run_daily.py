@@ -878,7 +878,8 @@ class StabilityClient(BaseVideoClient):
         topic = product.get("blog_topic", "default") if product else "default"
         story_override = product.get("story_override") if product else None
         prod_name = product.get("product_name", "") if product else ""
-        story = story_override if story_override else get_story_template(topic, product_name=prod_name)
+        story = story_override if story_override else get_story_template(
+            topic, product_name=prod_name)
 
         visual = product.get("visual", "") if product else ""
         style = story.get("style", "cinematic")
