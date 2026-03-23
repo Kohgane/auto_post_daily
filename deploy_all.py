@@ -605,10 +605,10 @@ def _wp_check_reachability(site_url: str, username: str, app_password: str,
                 else:
                     logger.warning(
                         "WordPress: ⚠️  Cloudflare WAF detected on health-check. "
-                        "Proceeding with posting attempts — hosting-level Cloudflare may "
-                        "still allow XML-RPC and other fallbacks through."
+                        "Waiting 30s for rule propagation before proceeding..."
                     )
-                    return True, "Cloudflare detected — proceeding with posting attempts", resolved_ip
+                    time.sleep(30)
+                    return True, "Cloudflare detected — waited 30s for propagation", resolved_ip
             else:
                 return False, f"Auth failed (HTTP {r.status_code}): {r.text[:200]}", None
     except Exception as auth_err:
@@ -621,6 +621,9 @@ def _wp_check_reachability(site_url: str, username: str, app_password: str,
 def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
     """WordPress에 포스트 - REST API + XML-RPC 폴백, 재시도 로직 (413 자동 압축 포함)"""
     import random
+
+    # Reset Cloudflare retry flag for this invocation (prevents infinite loop)
+    post_to_wordpress._cf_retry_done = False
 
     site_url = os.getenv("WP_SITE_URL", "").strip()
     username = os.getenv("WP_USERNAME", "").strip()
@@ -860,10 +863,20 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
                         )
                     else:
                         waf_name = "Cloudflare"
+                        if not getattr(post_to_wordpress, '_cf_retry_done', False):
+                            post_to_wordpress._cf_retry_done = True
+                            logger.warning(
+                                f"WordPress: {waf_name} WAF block detected (HTTP {resp.status_code}"
+                                + (f", signature='{waf_sig}'" if waf_sig else ", CF headers present")
+                                + "). ⏳ Waiting 60s for Cloudflare rule propagation before retry..."
+                            )
+                            time.sleep(60)
+                            continue
                         logger.warning(
-                            f"WordPress: {waf_name} WAF block detected (HTTP {resp.status_code}"
+                            f"WordPress: {waf_name} WAF still blocking after propagation wait "
+                            f"(HTTP {resp.status_code}"
                             + (f", signature='{waf_sig}'" if waf_sig else ", CF headers present")
-                            + ") — aborting retries immediately. "
+                            + ") — aborting retries. "
                             "⚠️ 원인: Cloudflare blocked REST API. "
                             "Ensure CLOUDFLARE_API_TOKEN and CLOUDFLARE_ZONE_ID secrets are set "
                             "so the workflow can whitelist the runner IP before posting."

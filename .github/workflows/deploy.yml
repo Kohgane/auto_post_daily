@@ -101,12 +101,13 @@ jobs:
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ZONE_ID" ]; then
             echo "Cloudflare secrets not configured, skipping IP whitelist"
             echo "rule_id=" >> "$GITHUB_OUTPUT"
+            echo "waf_rule_id=" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           RUNNER_IP=$(curl -s https://api.ipify.org)
           echo "Runner IP: $RUNNER_IP"
 
-          # Create IP Access Rule (whitelist) — works with hosting-level Cloudflare
+          # 1) Create IP Access Rule (whitelist) — legacy, kept for backward compatibility
           RESPONSE=$(curl -s -X POST \
             "https://api.cloudflare.com/client/v4/zones/${CLOUDFLARE_ZONE_ID}/firewall/access_rules/rules" \
             -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
@@ -121,6 +122,70 @@ jobs:
           else
             echo "⚠️ Failed to create Cloudflare IP Access Rule (success=$CF_SUCCESS)"
           fi
+
+          # 2) Create WAF Custom Rule (Skip rule) via Rulesets API — bypasses Bot Fight Mode & WAF Managed Rules
+          echo "--- Creating WAF Custom Rule (Skip) ---"
+          # Find http_request_firewall_custom ruleset ID
+          RULESETS_RESPONSE=$(curl -s \
+            "https://api.cloudflare.com/client/v4/zones/${CLOUDFLARE_ZONE_ID}/rulesets" \
+            -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+            -H "Content-Type: application/json")
+          RULESET_ID=$(echo "$RULESETS_RESPONSE" | python3 -c "
+import sys, json
+data = json.load(sys.stdin)
+for r in data.get('result', []):
+    if r.get('phase') == 'http_request_firewall_custom':
+        print(r['id'])
+        break
+" 2>/dev/null || echo "")
+          echo "WAF Custom Ruleset ID: $RULESET_ID"
+
+          WAF_RULE_ID=""
+          if [ -n "$RULESET_ID" ]; then
+            WAF_PAYLOAD=$(python3 -c "
+import json, sys, os
+from datetime import datetime
+payload = {
+    'description': 'GitHub Actions runner skip - auto_post_daily ' + datetime.now().strftime('%Y%m%d-%H%M%S'),
+    'expression': '(ip.src eq ' + os.environ['RUNNER_IP'] + ')',
+    'action': 'skip',
+    'action_parameters': {
+        'products': ['waf', 'rateLimit', 'bic', 'hot', 'securityLevel', 'uaBlock', 'zoneLockdown']
+    },
+    'enabled': True
+}
+print(json.dumps(payload))
+" RUNNER_IP="$RUNNER_IP")
+            WAF_RULE_RESPONSE=$(curl -s -X POST \
+              "https://api.cloudflare.com/client/v4/zones/${CLOUDFLARE_ZONE_ID}/rulesets/${RULESET_ID}/rules" \
+              -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+              -H "Content-Type: application/json" \
+              --data "$WAF_PAYLOAD")
+            echo "WAF Custom Rule response: $WAF_RULE_RESPONSE"
+            WAF_SUCCESS=$(echo "$WAF_RULE_RESPONSE" | python3 -c "import sys,json; d=json.load(sys.stdin); print('true' if d.get('success') else 'false')" 2>/dev/null || echo "false")
+            WAF_RULE_ID=$(echo "$WAF_RULE_RESPONSE" | python3 -c "
+import sys, json
+d = json.load(sys.stdin)
+rules = d.get('result', {}).get('rules', [])
+if rules:
+    print(rules[-1].get('id', ''))
+" 2>/dev/null || echo "")
+            if [ "$WAF_SUCCESS" = "true" ] && [ -n "$WAF_RULE_ID" ]; then
+              echo "✅ WAF Custom Skip Rule created: $WAF_RULE_ID (ruleset: $RULESET_ID)"
+            else
+              echo "⚠️ Failed to create WAF Custom Skip Rule (success=$WAF_SUCCESS)"
+            fi
+          else
+            echo "⚠️ Could not find http_request_firewall_custom ruleset — skipping WAF Custom Rule"
+          fi
+          echo "waf_rule_id=${WAF_RULE_ID}" >> "$GITHUB_OUTPUT"
+          echo "waf_ruleset_id=${RULESET_ID}" >> "$GITHUB_OUTPUT"
+
+      - name: Wait for Cloudflare propagation
+        run: |
+          echo "⏳ Waiting 30s for Cloudflare rule propagation..."
+          sleep 30
+          echo "✅ Done waiting"
 
       - name: DNS Preflight Check
         env:
@@ -259,6 +324,24 @@ jobs:
             fi
           else
             echo "No IP Access Rule to clean up (rule_id='$RULE_ID')"
+          fi
+
+          # Clean up WAF Custom Skip Rule
+          WAF_RULE_ID="${{ steps.cf_whitelist.outputs.waf_rule_id }}"
+          WAF_RULESET_ID="${{ steps.cf_whitelist.outputs.waf_ruleset_id }}"
+          if [ -n "$WAF_RULE_ID" ] && [ -n "$WAF_RULESET_ID" ] && [ -n "${CLOUDFLARE_API_TOKEN}" ] && [ -n "${CLOUDFLARE_ZONE_ID}" ]; then
+            WAF_DELETE_RESPONSE=$(curl -s -X DELETE \
+              "https://api.cloudflare.com/client/v4/zones/${CLOUDFLARE_ZONE_ID}/rulesets/${WAF_RULESET_ID}/rules/${WAF_RULE_ID}" \
+              -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+              -H "Content-Type: application/json")
+            WAF_DELETE_SUCCESS=$(echo "$WAF_DELETE_RESPONSE" | python3 -c "import sys,json; d=json.load(sys.stdin); print('true' if d.get('success') else 'false')" 2>/dev/null || echo "false")
+            if [ "$WAF_DELETE_SUCCESS" = "true" ]; then
+              echo "✅ WAF Custom Skip Rule removed: $WAF_RULE_ID"
+            else
+              echo "⚠️ Failed to remove WAF Custom Skip Rule $WAF_RULE_ID. Response: $WAF_DELETE_RESPONSE"
+            fi
+          else
+            echo "No WAF Custom Rule to clean up (waf_rule_id='$WAF_RULE_ID')"
           fi
 
       # ===== 추적 파일 커밋 (중복 방지) =====
