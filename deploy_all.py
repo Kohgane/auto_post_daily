@@ -345,6 +345,9 @@ def _rebuild_minimal_html(title: str, html: str) -> str:
 
 
 _WP_REQUEST_TIMEOUT = 180  # seconds — tunable via WP_TIMEOUT env var
+# DNS 대체 해석 타임아웃 상수 (dnspython Resolver)
+_DNS_ALT_RESOLVER_TIMEOUT = 5   # 단일 쿼리 타임아웃(초)
+_DNS_ALT_RESOLVER_LIFETIME = 8  # 전체 해석 최대 대기 시간(초)
 
 
 def _build_ultra_minimal_html(title: str, html: str) -> str:
@@ -457,44 +460,98 @@ def _strip_html_to_minimal(title: str, html: str) -> str:
     return result
 
 
+def _fix_system_dns() -> None:
+    """시스템 DNS 실패 시 /etc/resolv.conf 앞에 Google·Cloudflare DNS를 추가.
+
+    root 권한 없이 실패하면 warning 로그만 남기고 계속 진행 (non-fatal).
+    """
+    try:
+        resolv_path = "/etc/resolv.conf"
+        with open(resolv_path, "r") as f:
+            current = f.read()
+        prepend = "nameserver 8.8.8.8\nnameserver 1.1.1.1\n"
+        if "nameserver 8.8.8.8" in current and "nameserver 1.1.1.1" in current:
+            logger.info("DNS: /etc/resolv.conf already contains Google/Cloudflare DNS — skip")
+            return
+        new_content = prepend + current
+        with open(resolv_path, "w") as f:
+            f.write(new_content)
+        logger.info("DNS: /etc/resolv.conf에 Google DNS(8.8.8.8)·Cloudflare DNS(1.1.1.1) 추가 완료")
+    except PermissionError:
+        logger.warning("DNS: /etc/resolv.conf 수정 권한 없음 — 계속 진행 (non-fatal)")
+    except Exception as e:
+        logger.warning(f"DNS: /etc/resolv.conf 수정 실패: {e} — 계속 진행 (non-fatal)")
+
+
 def _wp_check_reachability(site_url: str, username: str, app_password: str,
                            timeout: int = 30) -> tuple:
     """WordPress 사이트 도달 가능 여부를 3단계로 확인.
 
-    Returns (ok: bool, message: str)
+    Returns (ok: bool, message: str, resolved_ip: str|None)
+      - resolved_ip: 대체 DNS로 해석된 IP (시스템 DNS 실패 시), 없으면 None
     """
     import socket
     from urllib.parse import urlparse
 
+    # dnspython 사용 가능 여부 확인 (graceful fallback)
+    try:
+        import dns.resolver as _dns_resolver
+        _HAS_DNSPYTHON = True
+    except ImportError:
+        _HAS_DNSPYTHON = False
+        logger.debug("DNS: dnspython 미설치 — socket.gethostbyname() 폴백으로 동작")
+
     parsed = urlparse(site_url)
     hostname = parsed.netloc.split(":")[0]
+    resolved_ip = None
 
     # 1단계: 시스템 DNS로 해석 시도
     resolved = False
     try:
-        socket.gethostbyname(hostname)
-        logger.info(f"WordPress: DNS resolved (system) for {hostname}")
+        resolved_ip = socket.gethostbyname(hostname)
+        logger.info(f"WordPress: DNS resolved (system) for {hostname} → {resolved_ip}")
         resolved = True
     except socket.gaierror as dns_err:
         logger.warning(
             f"WordPress: System DNS failed for {hostname}: {dns_err}")
+        # 시스템 DNS 실패 → resolv.conf 수정 시도
+        _fix_system_dns()
 
-    # 2단계: Google Public DNS (8.8.8.8) 폴백
-    # TCP 포트 53으로 연결 가능한지 확인하여 네트워크 자체가 살아있는지 점검
-    # (실제 DNS 해석은 수행하지 않지만, 네트워크 장애 vs DNS 설정 문제를 구분하는 데 도움)
+    # 2단계: 대체 DNS 서버(Google 8.8.8.8, Cloudflare 1.1.1.1)로 실제 A 레코드 해석
     if not resolved:
-        try:
-            sock = socket.create_connection(("8.8.8.8", 53), timeout=3)
-            sock.close()
-            logger.info(
-                f"WordPress: Network reachable (Google DNS 8.8.8.8 responded), proceeding despite local DNS failure")
-            resolved = True
-        except Exception as e2:
-            logger.warning(
-                f"WordPress: Network connectivity check to 8.8.8.8:53 also failed: {e2}")
+        alt_dns_servers = [("8.8.8.8", "Google DNS"), ("1.1.1.1", "Cloudflare DNS")]
+        for dns_server, dns_name in alt_dns_servers:
+            if resolved:
+                break
+            if _HAS_DNSPYTHON:
+                try:
+                    resolver = _dns_resolver.Resolver(configure=False)
+                    resolver.nameservers = [dns_server]
+                    resolver.timeout = _DNS_ALT_RESOLVER_TIMEOUT
+                    resolver.lifetime = _DNS_ALT_RESOLVER_LIFETIME
+                    answers = resolver.resolve(hostname, "A")
+                    resolved_ip = str(answers[0])
+                    logger.info(
+                        f"WordPress: 대체 DNS({dns_name} {dns_server})로 {hostname} 해석 성공 → {resolved_ip}")
+                    resolved = True
+                except Exception as e_alt:
+                    logger.warning(
+                        f"WordPress: 대체 DNS({dns_name} {dns_server})로 {hostname} 해석 실패: {e_alt}")
+            else:
+                # dnspython 없으면 TCP 연결로 네트워크 확인만 수행
+                try:
+                    sock = socket.create_connection((dns_server, 53), timeout=3)
+                    sock.close()
+                    logger.info(
+                        f"WordPress: Network reachable ({dns_name} {dns_server}:53 responded), "
+                        f"proceeding despite local DNS failure (dnspython 미설치로 실제 해석 불가)")
+                    resolved = True
+                except Exception as e2:
+                    logger.warning(
+                        f"WordPress: {dns_name} {dns_server}:53 연결 실패: {e2}")
 
     if not resolved:
-        return False, f"DNS resolution failed for {hostname}"
+        return False, f"DNS resolution failed for {hostname}", None
 
     _browser_headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
@@ -509,12 +566,12 @@ def _wp_check_reachability(site_url: str, username: str, app_password: str,
         r = requests.get(health_url, timeout=timeout, headers=_browser_headers)
         logger.info(f"WordPress: site health check → HTTP {r.status_code}")
         if r.status_code >= 500:
-            return False, f"Site returned HTTP {r.status_code} on health check"
+            return False, f"Site returned HTTP {r.status_code} on health check", None
     except requests.exceptions.Timeout:
         logger.warning(
             "WordPress: site health check timed out — proceeding anyway")
     except requests.exceptions.ConnectionError as ce:
-        return False, f"Cannot reach {health_url}: {ce}"
+        return False, f"Cannot reach {health_url}: {ce}", None
 
     # 4단계: 인증 테스트 (wp-json/wp/v2/users/me)
     auth_url = f"{site_url.rstrip('/')}/wp-json/wp/v2/users/me"
@@ -544,21 +601,21 @@ def _wp_check_reachability(site_url: str, username: str, app_password: str,
                         "Action required: go to Wordfence → Firewall → Whitelisted IPs "
                         "and add the GitHub Actions runner IP to allow automated posting."
                     )
-                    return True, f"{waf_name} detected (HTTP {r.status_code}) — proceeding"
+                    return True, f"{waf_name} detected (HTTP {r.status_code}) — proceeding", resolved_ip
                 else:
                     logger.warning(
                         "WordPress: ⚠️  Cloudflare WAF detected on health-check. "
                         "Proceeding with posting attempts — hosting-level Cloudflare may "
                         "still allow XML-RPC and other fallbacks through."
                     )
-                    return True, "Cloudflare detected — proceeding with posting attempts"
+                    return True, "Cloudflare detected — proceeding with posting attempts", resolved_ip
             else:
-                return False, f"Auth failed (HTTP {r.status_code}): {r.text[:200]}"
+                return False, f"Auth failed (HTTP {r.status_code}): {r.text[:200]}", None
     except Exception as auth_err:
         logger.warning(
             f"WordPress: auth check failed: {auth_err} — proceeding anyway")
 
-    return True, "OK"
+    return True, "OK", resolved_ip
 
 
 def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
@@ -608,16 +665,20 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
 
     # 사이트 도달 가능 여부 사전 확인
     wp_timeout = int(os.getenv("WP_TIMEOUT", _WP_REQUEST_TIMEOUT))
-    reachable, reach_msg = _wp_check_reachability(site_url, username, app_password,
-                                                  timeout=min(wp_timeout, 30))
+    reachable, reach_msg, preflight_resolved_ip = _wp_check_reachability(
+        site_url, username, app_password, timeout=min(wp_timeout, 30))
     if not reachable:
         logger.error(
             f"WordPress: pre-flight reachability check FAILED: {reach_msg}")
         return False, f"Reachability check failed: {reach_msg}", None
 
+    # 대체 DNS로 해석된 IP 저장 (폴백 직접 접속에 사용)
+    fallback_resolved_ip = preflight_resolved_ip
+
     # 재시도 설정 (5회, exponential backoff with jitter)
     max_retries = 5
     base_delay = 5  # 초
+    consecutive_dns_errors = 0  # DNS 오류 전용 카운터
 
     # Build explicit Base64 Authorization header (some WAFs handle it differently
     # from the basic auth tuple that requests uses internally).
@@ -672,10 +733,57 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
             try:
                 socket.gethostbyname(hostname)
                 logger.info(f"WordPress: DNS resolved for {hostname}")
+                consecutive_dns_errors = 0  # DNS 성공 시 카운터 리셋
             except socket.gaierror as dns_err:
+                consecutive_dns_errors += 1
                 logger.warning(
-                    f"WordPress: DNS resolution failed (attempt {attempt+1}): {dns_err}")
+                    f"WordPress: [DNS 오류] DNS 해석 실패 (attempt {attempt+1}, "
+                    f"연속 DNS 오류 횟수={consecutive_dns_errors}): {dns_err}")
+                # DNS 실패 시 resolv.conf 수정 시도
+                _fix_system_dns()
+                # DNS 오류 전용 30초 대기
                 if attempt < max_retries - 1:
+                    dns_wait = 30
+                    logger.info(
+                        f"WordPress: DNS 오류로 인한 전용 대기 {dns_wait}초 후 재시도...")
+                    time.sleep(dns_wait)
+                    # DNS 오류가 연속 3회 이상이고 대체 IP가 있으면 직접 접속 시도
+                    if consecutive_dns_errors >= 3 and fallback_resolved_ip:
+                        logger.warning(
+                            f"WordPress: DNS 오류 연속 {consecutive_dns_errors}회 — "
+                            f"대체 IP({fallback_resolved_ip})로 직접 접속 시도 (Host: {hostname})")
+                        try:
+                            from urllib.parse import urlparse, urlunparse
+                            _parsed_api = urlparse(api_url)
+                            # netloc의 hostname 부분만 IP로 교체 (포트 유지)
+                            _port = _parsed_api.port
+                            _new_netloc = (f"{fallback_resolved_ip}:{_port}"
+                                           if _port else fallback_resolved_ip)
+                            direct_url = urlunparse(_parsed_api._replace(netloc=_new_netloc))
+                            direct_headers = {
+                                "Authorization": _auth_header,
+                                "Host": hostname,
+                            }
+                            # verify=False: IP 직접 접속 시 인증서 호스트명 불일치가 발생하므로
+                            # 불가피하게 검증 비활성화. DNS 실패 폴백 전용으로만 사용됨.
+                            resp_direct = session.post(
+                                direct_url,
+                                json=payload,
+                                headers=direct_headers,
+                                timeout=wp_timeout,
+                                verify=False,
+                            )
+                            logger.info(
+                                f"WordPress: 직접 IP 접속 응답 HTTP {resp_direct.status_code}")
+                            if resp_direct.status_code in (200, 201):
+                                post_data = resp_direct.json()
+                                post_url = post_data.get("link", "")
+                                logger.info(
+                                    f"WordPress: ✅ 대체 IP 직접 접속 성공 - {post_url}")
+                                return True, "Success (direct IP fallback)", post_url
+                        except Exception as direct_err:
+                            logger.warning(
+                                f"WordPress: 대체 IP 직접 접속 실패: {direct_err}")
                     continue
                 rest_api_error = f"DNS resolution failed: {hostname}"
                 break
