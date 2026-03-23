@@ -7,6 +7,10 @@ on:
         description: "true=실제 업로드, false=드라이런"
         required: true
         default: "true"
+        type: choice
+        options:
+          - "true"
+          - "false"
       category:
         description: "주제 (비워두면 자동 로테이션)"
         required: false
@@ -105,6 +109,7 @@ jobs:
             exit 0
           fi
           RUNNER_IP=$(curl -s https://api.ipify.org)
+          export RUNNER_IP
           echo "Runner IP: $RUNNER_IP"
 
           # 1) Create IP Access Rule (whitelist) — legacy, kept for backward compatibility
@@ -155,7 +160,7 @@ payload = {
     'enabled': True
 }
 print(json.dumps(payload))
-" RUNNER_IP="$RUNNER_IP")
+")
             WAF_RULE_RESPONSE=$(curl -s -X POST \
               "https://api.cloudflare.com/client/v4/zones/${CLOUDFLARE_ZONE_ID}/rulesets/${RULESET_ID}/rules" \
               -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
