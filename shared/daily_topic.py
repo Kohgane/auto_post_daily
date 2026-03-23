@@ -157,46 +157,44 @@ RESPOND ONLY WITH JSON (no markdown, no explanation):
     "search": "bestseller novel hardcover book",
 })}"""
         else:
-            prompt = f"""You are creating a YouTube Shorts CINEMATIC PRODUCT SHOWCASE video for an affiliate product.
+            prompt = f"""You are creating a YouTube Shorts CINEMATIC PRODUCT COMMERCIAL video for affiliate marketing.
 
 Category: {category}
 Product: {safe_name}
 Product Description: {description[:300] if description else 'N/A'}
 
 YOUR TASK:
-Create a 5-act CINEMATIC MASTERPIECE product showcase (NO people, NO hands, NO faces).
-Think of this as directing a luxury magazine editorial or premium product shoot — the product is the elegant hero, naturally present in each beautifully composed scene.
+Imagine FIVE legendary film directors each shooting a 10-second TV COMMERCIAL (CF) for this PHYSICAL PRODUCT.
+The PRODUCT is always the undisputed star — every director's visual style serves to make the product look irresistible.
+Do NOT create a "director-style scene with product placed in it." Instead, the director is SHOOTING THIS PRODUCT'S ADVERTISEMENT.
 
-- Act 1 (WES ANDERSON INTRO): Clean minimal bright room. Perfectly symmetrical, pastel-toned setting. Product naturally centered as the quiet focal point with geometric precision. Subtle warm accent light drawing the eye to it. Whimsical elegance. Slow push-in.
+- Act 1 (COMMERCIAL INTRO — Symmetric Minimalist Style): Crisp, symmetric pastel-toned setting. Product as the clear hero at exact center. Clean geometric composition. Warm diffused backlight making product details glow. Brand markings clearly legible. Slow deliberate reveal push-in.
 
-- Act 2 (SPIELBERG/CAMERON SPECTACLE): Outdoor golden-hour setting. Epic warm god rays illuminating the product from behind. Product featured mid-frame with a soft golden spotlight. Slow-motion orbital sweep. Product label catching reflected light.
+- Act 2 (PRODUCT SPECTACLE — Epic Golden-Hour Style): Outdoor golden-hour location. Dramatic warm god rays illuminate the product from behind as the undisputed star. Product label and design sharply catching reflected golden light. Slow-motion orbital sweep around the product.
 
-- Act 3 (DEL TORO/TARSEM SINGH ARTISTRY): Dark moody still-life studio. Painterly, baroque composition. Rich jewel tones. Single focused spotlight on the product as a precious artifact — details and label naturally visible. Mystical fog. Extreme shallow depth of field. Every frame a painting.
+- Act 3 (LUXURY ARTISTRY — Dark Baroque Still-Life Style): Dark moody product studio. Single focused spotlight reveals product as a precious jewel. Rich jewel-tone color grading making product surfaces glow. Mystical atmospheric smoke. Every detail of the product luxuriously visible. Extreme shallow depth of field around the product.
 
-- Act 4 (TARANTINO/GUY RITCHIE DRAMA): Low-angle urban or industrial environment. Cool blue ambient with strong orange rim backlight silhouetting the product. Product silhouette and brand elegantly backlit. Bold saturated colors. Dynamic camera at ground level.
+- Act 4 (DRAMATIC TENSION — Bold Low-Angle Style): Low-angle shot with product dominating the foreground. Cool blue ambient light with strong orange rim backlight silhouetting the product dramatically. Product identity powerfully present. Bold saturated colors.
 
-- Act 5 (MIYAZAKI/JAMES GUNN FINALE): Dreamy open-sky sunset landscape. Product settled naturally in the scene with soft warm highlight. Ethereal golden particles. Spielberg emotional backlighting. Brand identity leaving a lasting but understated impression. Breathtaking wide composition.
+- Act 5 (EMOTIONAL PAYOFF — Dreamy Finale Style): Soft dreamy golden-hour setting. Product as the beloved final hero. Ethereal floating particles of light. Warm emotional backlighting making product glow. Brand identity leaving a lasting impression. Breathtaking wide composition.
 
 RULES:
 - NO people, NO hands, NO faces, NO human figures in ANY act
-- The product should be naturally visible as a focal point — the viewer's eye should be drawn to it through lighting and composition, not by making it unnaturally large
-- Think luxury magazine editorial or premium brand photography: the product is clearly there, elegantly placed, but the overall scene and atmosphere matter too
-- The product's physical form should be recognizable and its label or brand identity clear, but integrated naturally into a beautiful environment
-- Each act must describe SPECIFIC lighting (volumetric, rim, neon, golden hour, etc.)
-- Each act must describe SPECIFIC atmosphere (fog, particles, reflections, bokeh, etc.)
-- Each act must describe SPECIFIC camera angle/movement
-- Every frame should feel like a MASTERPIECE painting
-- Each act should take place in a DIFFERENT setting/environment for visual variety
+- The PRODUCT must be the unmistakable star of every scene — not just present, but the HERO
+- Use SPECIFIC lighting, atmosphere, and camera movement in each act
+- Each act must take place in a DIFFERENT setting/environment
+- The product's physical form must be clearly recognizable with brand/label visible
+- Every frame must feel like a premium TV commercial or luxury magazine editorial
 
 RESPOND ONLY WITH JSON (no markdown, no explanation):
 {json.dumps({
     "product_name": safe_name,
-    "act1": f"Wes Anderson symmetrical frame: {safe_name} naturally centered as the quiet focal point on a clean white surface, subtle warm accent light drawing the eye, pastel accent light, product details gently visible, geometric precision, slow push-in",
-    "act2": f"Spielberg god-ray spectacle: {safe_name} featured mid-frame in an outdoor golden-hour setting, soft golden spotlight creating a gentle glow, product label catching reflected light, slow orbital camera sweep",
-    "act3": f"Del Toro baroque artistry: intimate close shot of {safe_name} with fine textures and label naturally visible in a dark moody studio, product as the quiet centerpiece, rich jewel-tone color grading, mystical atmospheric fog, painterly masterpiece",
-    "act4": f"Tarantino low-angle drama: {safe_name} placed at a low camera angle with cool blue ambient and strong orange rim backlight, product silhouette elegantly backlit, bold saturated colors, dynamic energy",
-    "act5": f"Miyazaki dreamscape finale: {safe_name} settled naturally in a dreamy sunset landscape with soft warm highlight, brand identity leaving a lasting but understated impression, ethereal golden particles, breathtaking wide composition",
-    "style": "legendary director cinematic masterpiece",
+    "act1": f"Product commercial for {safe_name}: symmetric pastel composition, product as the undisputed hero centered on clean white surface, warm accent backlight making brand details glow, geometric precision, slow deliberate push-in",
+    "act2": f"Golden-hour product showcase for {safe_name}: dramatic warm god rays illuminating product as the star, product label and design catching golden reflected light, slow-motion orbital camera sweep",
+    "act3": f"Luxury product studio for {safe_name}: dark baroque still-life, single focused spotlight on product as a precious jewel, rich jewel-tone color grading, mystical atmospheric smoke, every product detail luxuriously visible",
+    "act4": f"Dramatic product close-up for {safe_name}: low-angle shot with product dominating the frame, cool blue ambient light and strong orange rim backlight silhouetting product dramatically, bold saturated colors",
+    "act5": f"Emotional product finale for {safe_name}: dreamy golden sunset scene, product as the beloved hero, ethereal light particles, warm backlighting making product glow, brand identity leaving lasting impression, breathtaking wide composition",
+    "style": "cinematic product commercial masterpiece",
     "search": "exact product search terms for shopping",
 })}"""
     else:
@@ -242,7 +240,7 @@ RESPOND ONLY WITH JSON (no markdown, no explanation):
     "search": product_name,
 })}"""
         else:
-            prompt = f"""You are creating a YouTube Shorts CINEMATIC PRODUCT SHOWCASE video for affiliate marketing.
+            prompt = f"""You are creating a YouTube Shorts CINEMATIC PRODUCT COMMERCIAL video for affiliate marketing.
 
 Category: {category}
 Product: {product_name}
@@ -251,42 +249,41 @@ Additional Info: {description[:200] if description else 'N/A'}
 IMPORTANT: The product name is "{product_name}". You MUST use this exact product. Do NOT change or replace it with a different product.
 
 YOUR TASK:
-1. Use EXACTLY the product provided above — do NOT invent a different product name
-   - The product_name field in your response MUST be "{product_name}"
+Imagine FIVE legendary film directors each shooting a 10-second TV COMMERCIAL (CF) for this PHYSICAL PRODUCT.
+The PRODUCT is always the undisputed star — every director's visual style serves to make the product look irresistible.
+Do NOT create a "director-style scene with product placed in it." The director is SHOOTING THIS PRODUCT'S ADVERTISEMENT.
 
-2. Create a 5-act CINEMATIC MASTERPIECE product showcase (NO people, NO hands, NO faces).
-   Think of this as directing a luxury magazine editorial or premium product shoot — the product is the elegant hero, naturally present in each beautifully composed scene.
+1. Use EXACTLY the product provided above — the product_name field in your response MUST be "{product_name}"
 
-- Act 1 (WES ANDERSON INTRO): Clean minimal bright room. Perfectly symmetrical, pastel-toned setting. Product naturally centered as the quiet focal point. Subtle warm accent light drawing the eye to it. Whimsical elegance. Slow push-in.
+2. Create 5 acts where each act applies a different director's CINEMATIC TECHNIQUES to showcase the product:
 
-- Act 2 (SPIELBERG/CAMERON SPECTACLE): Outdoor golden-hour setting. Epic warm god rays illuminating the product from behind. Product featured mid-frame with a soft golden spotlight. Slow-motion orbital sweep. Product label catching reflected light.
+- Act 1 (COMMERCIAL INTRO — Symmetric Minimalist Style): Crisp symmetric pastel-toned composition. Product as the undisputed hero at center of frame. Geometric precision. Warm diffused backlight making brand details glow. Slow deliberate reveal push-in.
 
-- Act 3 (DEL TORO/TARSEM SINGH ARTISTRY): Dark moody still-life studio. Painterly, baroque composition. Rich jewel tones. Single focused spotlight on the product as a precious artifact — details naturally visible. Mystical fog. Extreme shallow depth of field. Every frame a painting.
+- Act 2 (PRODUCT SPECTACLE — Epic Golden-Hour Style): Outdoor golden-hour location. Dramatic warm god rays illuminate the product as the clear star. Product label and design sharply in focus catching golden light. Slow-motion orbital sweep around the product.
 
-- Act 4 (TARANTINO/GUY RITCHIE DRAMA): Low-angle urban or industrial environment. Cool blue ambient with strong orange rim backlight silhouetting the product. Product silhouette and brand elegantly backlit. Bold saturated colors. Dynamic camera at ground level.
+- Act 3 (LUXURY ARTISTRY — Dark Baroque Still-Life Style): Dark moody product studio. Single focused spotlight on the product as a precious jewel. Rich jewel-tone color grading making product surfaces glow. Mystical atmospheric smoke. Every product detail luxuriously visible.
 
-- Act 5 (MIYAZAKI/JAMES GUNN FINALE): Dreamy open-sky sunset landscape. Product settled naturally in the scene with soft warm highlight. Ethereal golden particles. Spielberg emotional backlighting. Brand identity leaving a lasting but understated impression. Breathtaking wide composition.
+- Act 4 (DRAMATIC TENSION — Bold Low-Angle Style): Low-angle shot with product dominating the foreground. Cool blue ambient light with strong orange rim backlight dramatically silhouetting the product. Bold saturated colors.
+
+- Act 5 (EMOTIONAL PAYOFF — Dreamy Finale Style): Soft dreamy golden-hour landscape. Product as the beloved final hero. Ethereal floating light particles. Warm emotional backlighting. Brand identity leaving a lasting impression.
 
 RULES:
 - NO people, NO hands, NO faces, NO human figures in ANY act
-- The product should be naturally visible as a focal point — the viewer's eye should be drawn to it through lighting and composition, not by making it unnaturally large
-- Think luxury magazine editorial or premium brand photography: the product is clearly there, elegantly placed, but the overall scene and atmosphere matter too
-- The product's physical form should be recognizable and its label or brand identity clear, but integrated naturally into a beautiful environment
-- Each act must describe SPECIFIC lighting (volumetric, rim, neon, golden hour, etc.)
-- Each act must describe SPECIFIC atmosphere (fog, particles, reflections, bokeh, etc.)
-- Each act must describe SPECIFIC camera angle/movement
-- Every frame should feel like a MASTERPIECE painting
-- Each act should take place in a DIFFERENT setting/environment for visual variety
+- The PRODUCT must be the unmistakable STAR of every scene
+- The product_name field in your response MUST be "{product_name}"
+- Use SPECIFIC lighting, atmosphere, and camera movement in each act
+- Each act must take place in a DIFFERENT setting/environment
+- Every frame must feel like a premium TV commercial or luxury magazine editorial
 
 RESPOND ONLY WITH JSON (no markdown, no explanation):
 {json.dumps({
     "product_name": product_name,
-    "act1": f"Wes Anderson symmetrical frame: {product_name} naturally centered as the quiet focal point on a clean white surface, subtle warm accent light drawing the eye, pastel accent light, product details gently visible, geometric precision, slow push-in",
-    "act2": f"Spielberg god-ray spectacle: {product_name} featured mid-frame in an outdoor golden-hour setting, soft golden spotlight creating a gentle glow, product label catching reflected light, slow orbital camera sweep",
-    "act3": f"Del Toro baroque artistry: intimate close shot of {product_name} with fine textures and label naturally visible in a dark moody studio, product as the quiet centerpiece, rich jewel-tone color grading, mystical atmospheric fog, painterly masterpiece",
-    "act4": f"Tarantino low-angle drama: {product_name} placed at a low camera angle with cool blue ambient and strong orange rim backlight, product silhouette elegantly backlit, bold saturated colors, dynamic energy",
-    "act5": f"Miyazaki dreamscape finale: {product_name} settled naturally in a dreamy sunset landscape with soft warm highlight, brand identity leaving a lasting but understated impression, ethereal golden particles, breathtaking wide composition",
-    "style": "legendary director cinematic masterpiece",
+    "act1": f"Product commercial for {product_name}: symmetric pastel composition, product as the undisputed hero centered on clean white surface, warm accent backlight making brand details glow, geometric precision, slow deliberate push-in",
+    "act2": f"Golden-hour product showcase for {product_name}: dramatic warm god rays illuminating product as the star, product label catching reflected light, slow-motion orbital camera sweep around the product",
+    "act3": f"Luxury product studio for {product_name}: dark baroque still-life, single focused spotlight on product as a precious jewel, rich jewel-tone color grading, mystical atmospheric smoke, every product detail luxuriously visible",
+    "act4": f"Dramatic product close-up for {product_name}: low-angle shot with product dominating the frame, cool blue ambient light and strong orange rim backlight silhouetting product dramatically, bold saturated colors",
+    "act5": f"Emotional product finale for {product_name}: dreamy golden sunset scene, product as the beloved hero, ethereal light particles, warm backlighting making product glow, brand identity leaving lasting impression",
+    "style": "cinematic product commercial masterpiece",
     "search": product_name,
 })}"""
 
@@ -862,28 +859,28 @@ def load_shared_topic() -> dict:
     # ============================================================
     log(f"[TOPIC] Trying GPT for category: {category}")
 
-    # 카테고리별 기본 제품명
+    # 카테고리별 기본 제품명 - 반드시 실물 상품이어야 함
     category_products = {
-        "it-tech": "Latest Tech Gadget",
-        "tech": "Smart Home Device",
-        "economy": "Financial Market Update",
-        "finance": "Investment Insight",
+        "it-tech": "Wireless Noise Cancelling Earbuds",
+        "tech": "Smart Home Hub Speaker",
+        "economy": "Personal Finance Planner Notebook",
+        "finance": "Investment Portfolio Organizer Notebook",
         "blockchain": "Crypto Hardware Wallet",
-        "crypto": "DeFi Trading Setup",
-        "book": "Bestselling Novel",
-        "movie": "Trending Film",
-        "music": "wireless noise cancelling headphones bluetooth",
-        "coffee": "Artisan Coffee Brewing",
-        "k-beauty": "Korean Skincare Routine",
-        "fashion": "Style Essentials",
-        "travel": "Adventure Destination",
-        "fitness": "Workout Gear",
-        "health": "Wellness Routine",
-        "science": "Science Bestseller",
-        "self-improvement": "Self-Improvement Guide",
-        "philosophy": "Philosophy Classic",
-        "history": "History Bestseller",
-        "psychology": "Psychology Insight",
+        "crypto": "Hardware Wallet for DeFi",
+        "book": "Bestselling Novel Hardcover",
+        "movie": "Home Theater Projector 4K",
+        "music": "Wireless Noise Cancelling Headphones",
+        "coffee": "Pour Over Coffee Brewing Set",
+        "k-beauty": "Korean Skincare Serum Set",
+        "fashion": "Premium Leather Crossbody Bag",
+        "travel": "Lightweight Carry-On Spinner Luggage",
+        "fitness": "Smart Fitness Tracker Band",
+        "health": "Daily Vitamin Supplement Bundle",
+        "science": "Science Bestseller Book",
+        "self-improvement": "Self-Improvement Bestseller Book",
+        "philosophy": "Philosophy Classic Book",
+        "history": "History Bestseller Book",
+        "psychology": "Psychology Self-Help Book",
     }
 
     product_name = category_products.get(category, "Daily Essential")

@@ -349,23 +349,30 @@ def _extract_product_keywords(title: str, text: str, topic: str) -> List[Tuple[s
             if len(keywords) >= 5:
                 break
 
-    # 🔥 3. 토픽별 기본 키워드 (폴백)
+    # 🔥 3. 토픽별 기본 키워드 (폴백) - 반드시 실물 상품이어야 함
     if len(keywords) < 2:
         topic_defaults = {
-            "it-tech": [("테크 가젯", "tech gadget"), ("전자기기", "electronics")],
-            "economy": [("투자 도서", "investment book"), ("경제 뉴스", "economy news")],
-            "blockchain": [("암호화폐", "cryptocurrency"), ("블록체인", "blockchain")],
-            "book": [("베스트셀러", "bestseller book"), ("신간", "new release book")],
-            "game": [("게임", "video game"), ("게이밍 기어", "gaming gear")],
-            "movie": [("영화", "movie"), ("스트리밍", "streaming")],
-            "music": [("음악", "music"), ("헤드폰", "headphones")],
-            "interior": [("인테리어", "interior design"), ("가구", "furniture")],
-            "automotive": [("자동차", "automobile"), ("전기차", "electric vehicle")],
-            "science": [("과학", "science"), ("교육", "education")],
-            "photo": [("카메라", "camera"), ("사진", "photography")],
+            "it-tech": [("무선 이어버드", "wireless earbuds"), ("기계식 키보드", "mechanical keyboard")],
+            "tech": [("스마트 홈 허브", "smart home hub"), ("무선 이어버드", "wireless earbuds")],
+            "economy": [("가계부 플래너 노트", "budget planner notebook"), ("재테크 입문서", "personal finance book")],
+            "blockchain": [("하드웨어 지갑", "hardware wallet"), ("암호화폐 투자 책", "cryptocurrency investing book")],
+            "book": [("베스트셀러 소설", "bestseller novel"), ("신간 도서", "new release hardcover book")],
+            "game": [("게임 컨트롤러", "game controller"), ("게이밍 헤드셋", "gaming headset")],
+            "movie": [("홈시어터 프로젝터", "home theater projector"), ("4K 스트리밍 스틱", "4K streaming stick")],
+            "music": [("무선 노이즈캔슬링 헤드폰", "wireless noise cancelling headphones"), ("LP 턴테이블", "vinyl record player")],
+            "interior": [("인테리어 무드 조명", "decorative mood lamp"), ("홈 오가나이저 선반", "home organizer shelf")],
+            "automotive": [("차량용 공기청정기", "car air purifier"), ("블랙박스 카메라", "dashcam")],
+            "science": [("과학 베스트셀러 책", "science bestseller book"), ("천문 망원경", "astronomical telescope")],
+            "photo": [("미러리스 카메라", "mirrorless camera"), ("카메라 가방", "camera bag")],
+            "fitness": [("스마트 피트니스 트래커", "smart fitness tracker"), ("요가 매트", "premium yoga mat")],
+            "health": [("종합 비타민 영양제", "multivitamin supplement"), ("스마트 체중계", "smart digital scale")],
+            "travel": [("경량 캐리어 여행 가방", "lightweight carry-on luggage"), ("여권 케이스", "passport holder")],
+            "fashion": [("프리미엄 가죽 크로스백", "premium leather crossbody bag"), ("패션 선글라스", "fashion sunglasses")],
+            "coffee": [("핸드드립 커피 세트", "pour over coffee set"), ("커피 그라인더", "coffee grinder")],
+            "k-beauty": [("히알루론산 세럼", "hyaluronic acid serum"), ("선크림 SPF50", "sunscreen SPF50")],
         }
         keywords.extend(topic_defaults.get(
-            topic, [("관련 제품", "related product")]))
+            topic, [("프리미엄 생활용품", "premium lifestyle product")]))
 
     # 중복 제거
     seen = set()
