@@ -7,6 +7,10 @@ on:
         description: "true=실제 업로드, false=드라이런"
         required: true
         default: "true"
+        type: choice
+        options:
+          - "true"
+          - "false"
       category:
         description: "주제 (비워두면 자동 로테이션)"
         required: false
@@ -105,6 +109,7 @@ jobs:
             exit 0
           fi
           RUNNER_IP=$(curl -s https://api.ipify.org)
+          export RUNNER_IP
           echo "Runner IP: $RUNNER_IP"
 
           # 1) Create IP Access Rule (whitelist) — legacy, kept for backward compatibility
@@ -138,11 +143,11 @@ jobs:
                   print(r['id'])
                   break
           " 2>/dev/null || echo "")
-                    echo "WAF Custom Ruleset ID: $RULESET_ID"
+          echo "WAF Custom Ruleset ID: $RULESET_ID"
 
-                    WAF_RULE_ID=""
-                    if [ -n "$RULESET_ID" ]; then
-                      WAF_PAYLOAD=$(python3 -c "
+          WAF_RULE_ID=""
+          if [ -n "$RULESET_ID" ]; then
+            WAF_PAYLOAD=$(python3 -c "
           import json, sys, os
           from datetime import datetime
           payload = {
@@ -155,31 +160,31 @@ jobs:
               'enabled': True
           }
           print(json.dumps(payload))
-          " RUNNER_IP="$RUNNER_IP")
-                      WAF_RULE_RESPONSE=$(curl -s -X POST \
-                        "https://api.cloudflare.com/client/v4/zones/${CLOUDFLARE_ZONE_ID}/rulesets/${RULESET_ID}/rules" \
-                        -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
-                        -H "Content-Type: application/json" \
-                        --data "$WAF_PAYLOAD")
-                      echo "WAF Custom Rule response: $WAF_RULE_RESPONSE"
-                      WAF_SUCCESS=$(echo "$WAF_RULE_RESPONSE" | python3 -c "import sys,json; d=json.load(sys.stdin); print('true' if d.get('success') else 'false')" 2>/dev/null || echo "false")
-                      WAF_RULE_ID=$(echo "$WAF_RULE_RESPONSE" | python3 -c "
+          ")
+            WAF_RULE_RESPONSE=$(curl -s -X POST \
+              "https://api.cloudflare.com/client/v4/zones/${CLOUDFLARE_ZONE_ID}/rulesets/${RULESET_ID}/rules" \
+              -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+              -H "Content-Type: application/json" \
+              --data "$WAF_PAYLOAD")
+            echo "WAF Custom Rule response: $WAF_RULE_RESPONSE"
+            WAF_SUCCESS=$(echo "$WAF_RULE_RESPONSE" | python3 -c "import sys,json; d=json.load(sys.stdin); print('true' if d.get('success') else 'false')" 2>/dev/null || echo "false")
+            WAF_RULE_ID=$(echo "$WAF_RULE_RESPONSE" | python3 -c "
           import sys, json
           d = json.load(sys.stdin)
           rules = d.get('result', {}).get('rules', [])
           if rules:
               print(rules[-1].get('id', ''))
           " 2>/dev/null || echo "")
-                      if [ "$WAF_SUCCESS" = "true" ] && [ -n "$WAF_RULE_ID" ]; then
-                        echo "✅ WAF Custom Skip Rule created: $WAF_RULE_ID (ruleset: $RULESET_ID)"
-                      else
-                        echo "⚠️ Failed to create WAF Custom Skip Rule (success=$WAF_SUCCESS)"
-                      fi
-                    else
-                      echo "⚠️ Could not find http_request_firewall_custom ruleset — skipping WAF Custom Rule"
-                    fi
-                    echo "waf_rule_id=${WAF_RULE_ID}" >> "$GITHUB_OUTPUT"
-                    echo "waf_ruleset_id=${RULESET_ID}" >> "$GITHUB_OUTPUT"
+            if [ "$WAF_SUCCESS" = "true" ] && [ -n "$WAF_RULE_ID" ]; then
+              echo "✅ WAF Custom Skip Rule created: $WAF_RULE_ID (ruleset: $RULESET_ID)"
+            else
+              echo "⚠️ Failed to create WAF Custom Skip Rule (success=$WAF_SUCCESS)"
+            fi
+          else
+            echo "⚠️ Could not find http_request_firewall_custom ruleset — skipping WAF Custom Rule"
+          fi
+          echo "waf_rule_id=${WAF_RULE_ID}" >> "$GITHUB_OUTPUT"
+          echo "waf_ruleset_id=${RULESET_ID}" >> "$GITHUB_OUTPUT"
 
       - name: Wait for Cloudflare propagation
         run: |
