@@ -237,6 +237,7 @@ jobs:
           WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
           WP_PASSWORD: ${{ secrets.WP_PASSWORD }}
           WP_XMLRPC_URL: ${{ secrets.WP_XMLRPC_URL }}
+          WP_ORIGIN_IP: ${{ secrets.WP_ORIGIN_IP }}
           WP_CATEGORY_ID: ${{ vars.WP_CATEGORY_ID || '1' }}
           WP_POST_STATUS: ${{ vars.WP_POST_STATUS || 'publish' }}
           WP_HERO_CLICK: ${{ vars.WP_HERO_CLICK || 'true' }}

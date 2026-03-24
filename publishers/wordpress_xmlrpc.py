@@ -1,5 +1,6 @@
 import io
 import logging
+import os
 import socket
 import xmlrpc.client
 
@@ -72,6 +73,85 @@ class _WafAwareTransport(xmlrpc.client.SafeTransport):
         return super().parse_response(self._WrappedResponse(raw))
 
 
+class _OriginIPTransport(xmlrpc.client.Transport):
+    """Plain HTTP transport that connects directly to an Origin IP, sending the
+    real hostname in the Host header. Used to bypass Cloudflare challenge pages
+    when WP_ORIGIN_IP is set.
+    """
+
+    user_agent = "WordPress/6.4; +https://wordpress.org/"
+
+    def __init__(self, hostname: str) -> None:
+        super().__init__()
+        self._real_hostname = hostname
+
+    def send_host(self, connection, host):  # type: ignore[override]
+        """Override Host header to use the original hostname, not the IP."""
+        connection.putheader("Host", self._real_hostname)
+        if self._extra_headers:
+            for key, val in self._extra_headers:
+                connection.putheader(key, val)
+
+
+def _xmlrpc_post_once(server, username, password, title, html):
+    """Execute wp.newPost (then metaWeblog.newPost fallback) and return post data.
+
+    Raises xmlrpc.client.Fault, xmlrpc.client.ProtocolError, or Exception on
+    failure so the caller can decide whether to retry.
+    """
+    post_id = None
+
+    # 1차 시도: wp.newPost (WordPress 3.4+ native API)
+    try:
+        wp_post = {
+            'post_title': title,
+            'post_content': html,
+            'post_type': 'post',
+            'post_status': 'publish',
+        }
+        post_id = server.wp.newPost('', username, password, wp_post)
+        logger.info(f"WordPress XML-RPC (wp.newPost): ✅ post_id={post_id}")
+    except xmlrpc.client.Fault as wp_fault:
+        logger.warning(
+            f"WordPress XML-RPC wp.newPost failed (faultCode={wp_fault.faultCode}): "
+            f"{wp_fault.faultString} — trying metaWeblog.newPost fallback")
+    except xmlrpc.client.ProtocolError as pe:
+        logger.error(
+            f"WordPress XML-RPC wp.newPost protocol error: HTTP {pe.errcode} {pe.errmsg}")
+        if pe.errcode == 403:
+            logger.error(
+                "WordPress XML-RPC: HTTP 403 on wp.newPost — Wordfence or another "
+                "firewall may be blocking XML-RPC access. "
+                "Whitelist the GitHub Actions runner IP in Wordfence settings."
+            )
+        raise
+    except Exception as wp_err:
+        logger.warning(
+            f"WordPress XML-RPC wp.newPost error: {wp_err} — trying metaWeblog.newPost fallback")
+
+    # 2차 시도: metaWeblog.newPost (older API)
+    if post_id is None:
+        meta_post = {
+            'title': title,
+            'description': html,
+            'post_type': 'post',
+            'post_status': 'publish',
+        }
+        post_id = server.metaWeblog.newPost(
+            '', username, password, meta_post, True)
+        logger.info(
+            f"WordPress XML-RPC (metaWeblog.newPost): ✅ post_id={post_id}")
+
+    # getPost로 URL 확보 (실패해도 post_id 기반 결과 반환)
+    try:
+        post_data = server.metaWeblog.getPost(post_id, username, password)
+        return post_data
+    except Exception as get_err:
+        logger.warning(
+            f"WordPress XML-RPC getPost failed: {get_err} — returning post_id only")
+        return {"id": post_id, "link": "", "permaLink": ""}
+
+
 def publish(xmlrpc_url, username, password, title, html, timeout=180):
     """
     워드프레스 XML-RPC API로 포스트 게시.
@@ -79,6 +159,9 @@ def publish(xmlrpc_url, username, password, title, html, timeout=180):
     wp.newPost (WordPress native API) 를 먼저 시도하고,
     실패하면 metaWeblog.newPost 로 폴백합니다.
     getPost 가 실패해도 post_id 기반의 결과를 반환합니다.
+
+    WP_ORIGIN_IP 환경변수가 설정되어 있으면, HTTP 403 발생 시 Origin IP로
+    직접 HTTP 접속하여 Cloudflare 챌린지를 우회합니다.
 
     :param xmlrpc_url: WordPress XML-RPC 엔드포인트 (예: https://example.com/xmlrpc.php)
     :param username: WordPress 사용자명
@@ -93,56 +176,7 @@ def publish(xmlrpc_url, username, password, title, html, timeout=180):
         transport = _WafAwareTransport()
         server = xmlrpc.client.ServerProxy(
             xmlrpc_url, transport=transport, allow_none=True)
-        post_id = None
-
-        # 1차 시도: wp.newPost (WordPress 3.4+ native API)
-        try:
-            wp_post = {
-                'post_title': title,
-                'post_content': html,
-                'post_type': 'post',
-                'post_status': 'publish',
-            }
-            post_id = server.wp.newPost('', username, password, wp_post)
-            logger.info(f"WordPress XML-RPC (wp.newPost): ✅ post_id={post_id}")
-        except xmlrpc.client.Fault as wp_fault:
-            logger.warning(
-                f"WordPress XML-RPC wp.newPost failed (faultCode={wp_fault.faultCode}): "
-                f"{wp_fault.faultString} — trying metaWeblog.newPost fallback")
-        except xmlrpc.client.ProtocolError as pe:
-            logger.error(
-                f"WordPress XML-RPC wp.newPost protocol error: HTTP {pe.errcode} {pe.errmsg}")
-            if pe.errcode == 403:
-                logger.error(
-                    "WordPress XML-RPC: HTTP 403 on wp.newPost — Wordfence or another "
-                    "firewall may be blocking XML-RPC access. "
-                    "Whitelist the GitHub Actions runner IP in Wordfence settings."
-                )
-        except Exception as wp_err:
-            logger.warning(
-                f"WordPress XML-RPC wp.newPost error: {wp_err} — trying metaWeblog.newPost fallback")
-
-        # 2차 시도: metaWeblog.newPost (older API)
-        if post_id is None:
-            meta_post = {
-                'title': title,
-                'description': html,
-                'post_type': 'post',
-                'post_status': 'publish',
-            }
-            post_id = server.metaWeblog.newPost(
-                '', username, password, meta_post, True)
-            logger.info(
-                f"WordPress XML-RPC (metaWeblog.newPost): ✅ post_id={post_id}")
-
-        # getPost로 URL 확보 (실패해도 post_id 기반 결과 반환)
-        try:
-            post_data = server.metaWeblog.getPost(post_id, username, password)
-            return post_data
-        except Exception as get_err:
-            logger.warning(
-                f"WordPress XML-RPC getPost failed: {get_err} — returning post_id only")
-            return {"id": post_id, "link": "", "permaLink": ""}
+        return _xmlrpc_post_once(server, username, password, title, html)
 
     except xmlrpc.client.Fault as fault:
         logger.error(
@@ -158,6 +192,24 @@ def publish(xmlrpc_url, username, password, title, html, timeout=180):
                 "blocking XML-RPC requests. Whitelist the GitHub Actions runner IP in "
                 "Wordfence → Firewall → Whitelisted IPs."
             )
+            # Origin IP fallback: bypass Cloudflare challenge via direct HTTP connection
+            origin_ip = os.getenv("WP_ORIGIN_IP", "").strip()
+            if origin_ip:
+                from urllib.parse import urlparse
+                parsed = urlparse(xmlrpc_url)
+                hostname = parsed.netloc
+                origin_xmlrpc_url = f"http://{origin_ip}/xmlrpc.php"
+                logger.info(
+                    f"WordPress XML-RPC: Attempting direct Origin IP connection to {origin_ip}")
+                try:
+                    origin_transport = _OriginIPTransport(hostname)
+                    origin_server = xmlrpc.client.ServerProxy(
+                        origin_xmlrpc_url, transport=origin_transport, allow_none=True)
+                    return _xmlrpc_post_once(
+                        origin_server, username, password, title, html)
+                except Exception as origin_err:
+                    logger.warning(
+                        f"WordPress XML-RPC: Origin IP attempt error: {origin_err}")
         raise
     except Exception as e:
         logger.error(f"WordPress XML-RPC unexpected error: {e}")
