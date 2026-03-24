@@ -138,34 +138,34 @@ STORY_TEMPLATES = {
         "search": "carry on luggage spinner suitcase lightweight"
     },
     "book": {
-        "act1": "Stunning macro visualization of the core concept in {product_name} — glowing particles and ethereal light forming abstract knowledge patterns in deep darkness, volumetric light beams, slow cinematic push-in through the concept",
-        "act2": "Epic wide landscape symbolizing the grand ideas of {product_name} — vast mountain range or cosmic vista at golden hour with dramatic god rays, the scale of human understanding, wonder-lighting with warm god rays",
-        "act3": "Intimate still-life of objects representing themes of {product_name} — antique instruments, glass elements, natural specimens under focused warm spotlight, baroque composition, rich jewel tones, mystical fog",
-        "act4": "Abstract art installation visualizing the transformative message of {product_name} — bold geometric light patterns, flowing particles forming meaningful shapes, bold saturated colors against dramatic shadows, low angle",
-        "act5": "The book {product_name} itself as the elegant finale — hardcover naturally placed in a cozy reading nook under warm lamp light, cover title clearly visible, the reward after the visual journey, golden atmosphere, ethereal dust particles",
+        "act1": "Premium hardcover book product commercial starring {product_name}: symmetric composition with book as the undisputed hero on a dark wooden table, cover title and art clearly visible, warm spotlight, geometric precision, slow deliberate push-in",
+        "act2": "Golden-hour book product showcase for {product_name}: dramatic warm god rays illuminate book cover as the star, title and cover design sharply in focus, golden rim lighting on binding and pages, slow orbital camera sweep revealing every detail",
+        "act3": "Luxury book product studio close-up of {product_name}: book as precious artifact with cover art and title clearly legible, rich warm jewel tones, mystical atmospheric dust particles, candle-like golden lamp light, painterly masterpiece",
+        "act4": "Dramatic book product ad for {product_name}: book with cover facing camera, title and design prominently visible against warm evening light, bold warm tones, product identity powerfully present",
+        "act5": "Emotional book product finale for {product_name}: book naturally placed as the hero in magical reading nook with title gently highlighted, product leaving lasting impression, ethereal dust particles, warm nostalgic lamp light",
         "emotion": "intellectual discovery",
-        "style": "concept visualization cinematic masterpiece",
-        "search": "bestseller novel hardcover fiction book"
+        "style": "cinematic product commercial masterpiece",
+        "search": "hardcover book bestseller reading"
     },
     "science": {
-        "act1": "Breathtaking macro shot of scientific wonder — bioluminescent cellular structures or crystalline formations glowing in deep darkness, representing the discoveries in {product_name}, volumetric light, slow push-in",
-        "act2": "Epic cosmic vista or nature panorama symbolizing the scientific scope of {product_name} — nebulae, star fields, or vast geological formations at golden hour, god rays, orbital camera sweep",
-        "act3": "Laboratory still-life: glass beakers with colorful liquids, molecular models, microscope lenses under warm focused spotlight, the empirical spirit of {product_name}, jewel-tone baroque composition, atmospheric fog",
-        "act4": "Abstract data visualization — swirling particle systems and light rays forming scientific patterns related to {product_name}, bold saturated colors against deep black, dramatic low angle",
-        "act5": "The book {product_name} as elegant conclusion — hardcover placed in a sophisticated reading space, warm lamp casting golden light on the cover, title clearly visible, dreamy atmosphere with floating dust particles",
-        "emotion": "scientific wonder",
-        "style": "concept visualization cinematic masterpiece",
-        "search": "science bestseller book"
+        "act1": "Premium science product commercial starring {product_name}: symmetric composition with product as the undisputed hero on a clean lab counter, brand logo and model clearly visible, cool blue-white accent lighting, geometric precision, slow push-in",
+        "act2": "Golden-hour science product showcase for {product_name}: dramatic god rays through lab window illuminate product as the star, brand name and design sharply in focus, golden rim lighting on premium surfaces, slow orbital camera sweep",
+        "act3": "Luxury science product studio close-up of {product_name}: product as precious scientific artifact with brand/logo clearly present, rich cool jewel tones, mystical atmospheric particles, lab bokeh in background, painterly masterpiece",
+        "act4": "Dramatic low-angle science product ad for {product_name}: product from below with brand logo prominently facing camera against laboratory backdrop, bold saturated cool tones, sharp dramatic shadows, product powerfully present",
+        "act5": "Emotional science product finale for {product_name}: product naturally placed as the hero on a beautiful lab bench, brand gently highlighted, product leaving lasting impression, golden light, ethereal particles",
+        "emotion": "scientific discovery",
+        "style": "cinematic product commercial masterpiece",
+        "search": "digital microscope science kit laboratory"
     },
     "self-improvement": {
-        "act1": "Visual metaphor for personal awakening — dark room gradually filling with warm golden light through an opening door, representing the transformation promised by {product_name}, slow dramatic push-in",
-        "act2": "Before-and-after concept: chaotic tangled threads transitioning into perfect geometric order, symbolizing the methodology of {product_name}, wonder-lighting, golden hour warmth",
-        "act3": "Growth metaphor — time-lapse style of a plant or tree growing through concrete, roots and branches forming beautiful patterns, representing perseverance from {product_name}, rich jewel tones",
-        "act4": "Summit achievement: dramatic mountain peak above clouds at sunrise, golden light breaking through, bold saturated colors, representing the aspirational goal of {product_name}, low angle looking up",
-        "act5": "The book {product_name} itself as the guide — placed on a clean desk beside a journal and pen, warm morning light, title clearly visible, inviting the viewer to begin their journey, soft atmosphere",
+        "act1": "Premium self-improvement product commercial starring {product_name}: symmetric composition with product as the undisputed hero on a clean desk, brand name and cover clearly visible, warm morning spotlight, geometric precision, slow deliberate push-in",
+        "act2": "Golden-hour self-improvement product showcase for {product_name}: dramatic warm god rays illuminate product as the star, brand name and design sharply in focus, golden rim lighting on premium surfaces, slow orbital sweep",
+        "act3": "Luxury self-improvement product studio close-up of {product_name}: product as precious artifact with brand/logo clearly present on wooden desk, rich warm jewel tones, mystical atmospheric dust particles, candle-like morning light, painterly masterpiece",
+        "act4": "Dramatic self-improvement product ad for {product_name}: product with brand facing camera against bright morning window, title and design prominently visible, bold warm tones, product identity powerfully present",
+        "act5": "Emotional self-improvement product finale for {product_name}: product naturally placed as the hero on a beautiful organized desk, brand gently highlighted, product leaving lasting impression, ethereal golden morning light",
         "emotion": "personal transformation",
-        "style": "concept visualization cinematic masterpiece",
-        "search": "self improvement bestseller book"
+        "style": "cinematic product commercial masterpiece",
+        "search": "daily planner journal self improvement notebook"
     },
     "blockchain": {
         "act1": "Premium crypto product commercial starring {product_name}: symmetric composition with product as the undisputed hero on dark desk, brand logo and model name clearly visible, cool blue neon accent, geometric precision, glowing crypto charts on monitor softly blurred behind, slow dramatic push-in",
@@ -438,6 +438,9 @@ def get_story_template(topic: str, override: dict = None, product_name: str = ""
             result[k] = v.replace("{product_name}", safe_pname)
         else:
             result[k] = v
+    # If search is empty or not set, fall back to safe_pname as the search query
+    if not result.get("search"):
+        result["search"] = safe_pname
     return result
 
 
@@ -458,12 +461,12 @@ PRODUCT_FORM_HINTS = {
     "economy": "a premium planner or financial notebook",
     "finance": "a premium planner or financial notebook",
     "living": "a stylish home decor item or organizer",
-    "science": "scientific concepts, laboratory equipment, and cosmic phenomena",
-    "self-improvement": "transformation metaphors, growth imagery, and personal development concepts",
-    "philosophy": "abstract philosophical imagery, mirrors, light and shadow",
-    "history": "historical artifacts, ancient architecture, and dramatic period scenes",
-    "psychology": "brain visualization, neural connections, and emotional imagery",
-    "education": "learning concepts, knowledge symbols, and academic imagery",
+    "science": "a digital microscope or science experiment kit on display",
+    "self-improvement": "a premium hardcover planner or self-help journal",
+    "philosophy": "a premium leather-bound journal or philosophy hardcover book",
+    "history": "a premium hardcover historical atlas or history book",
+    "psychology": "a mindfulness journal or wellness notebook",
+    "education": "a premium educational textbook or learning kit",
     "bestseller": "a hardcover book with visible cover art",
     "default": "the featured product with visible packaging",
 }
@@ -530,56 +533,38 @@ def build_act_prompt(act_desc: str, act_focus: str, name: str, visual: str, styl
     # Physical form hint so the AI knows what kind of object to render
     form_hint = _get_form_hint(safe_name)
 
-    # Detect content categories (books, science, self-improvement, etc.) where Acts 1-4
-    # should visualise concepts/themes rather than showing the physical product.
-    CONTENT_KEYWORDS = {
-        "book", "bestseller", "novel", "reading",
-        "science", "self-improvement", "self improvement",
-        "philosophy", "history", "psychology", "education",
+    # Per-act product visibility — the product is the unmistakable star of the CF
+    product_visibility = {
+        "setup": (
+            f"{form_hint} ({safe_name}) as the undisputed hero centered in the commercial frame, "
+            f"brand markings and product design clearly illuminated by warm accent light, "
+            f"every product detail inviting the viewer to look closer"
+        ),
+        "action": (
+            f"{form_hint} ({safe_name}) as the star of the commercial — positioned mid-frame "
+            f"with a golden spotlight creating a beautiful glow around it, "
+            f"product label and brand clearly catching reflected light"
+        ),
+        "reveal": (
+            f"{form_hint} ({safe_name}) as the precious jewel of this commercial — "
+            f"close detail shot with fine product textures and brand label naturally visible, "
+            f"product as the undisputed centerpiece of this luxury still-life"
+        ),
+        "dramatic": (
+            f"{form_hint} ({safe_name}) dominating the low-angle commercial frame as the hero, "
+            f"product silhouette and brand powerfully backlit, "
+            f"an unmistakable focal point radiating confidence and desirability"
+        ),
+        "payoff": (
+            f"{form_hint} ({safe_name}) as the beloved hero of the commercial finale — "
+            f"naturally settled in the scene with a warm highlight, "
+            f"brand identity leaving a lasting and unforgettable impression"
+        ),
     }
-    name_lower = safe_name.lower()
-    is_content = any(kw in name_lower for kw in CONTENT_KEYWORDS)
-
-    if is_content and act_focus != "payoff":
-        # Acts 1-4 for content categories: visualise the core concepts and themes.
-        # The physical book appears only in Act 5 (payoff).
-        visibility = (
-            f"visualizing the core concepts and themes of {safe_name}, "
-            f"abstract cinematic imagery, no physical product shown"
-        )
-    else:
-        # Per-act product visibility — the product is the unmistakable star of the CF
-        product_visibility = {
-            "setup": (
-                f"{form_hint} ({safe_name}) as the undisputed hero centered in the commercial frame, "
-                f"brand markings and product design clearly illuminated by warm accent light, "
-                f"every product detail inviting the viewer to look closer"
-            ),
-            "action": (
-                f"{form_hint} ({safe_name}) as the star of the commercial — positioned mid-frame "
-                f"with a golden spotlight creating a beautiful glow around it, "
-                f"product label and brand clearly catching reflected light"
-            ),
-            "reveal": (
-                f"{form_hint} ({safe_name}) as the precious jewel of this commercial — "
-                f"close detail shot with fine product textures and brand label naturally visible, "
-                f"product as the undisputed centerpiece of this luxury still-life"
-            ),
-            "dramatic": (
-                f"{form_hint} ({safe_name}) dominating the low-angle commercial frame as the hero, "
-                f"product silhouette and brand powerfully backlit, "
-                f"an unmistakable focal point radiating confidence and desirability"
-            ),
-            "payoff": (
-                f"{form_hint} ({safe_name}) as the beloved hero of the commercial finale — "
-                f"naturally settled in the scene with a warm highlight, "
-                f"brand identity leaving a lasting and unforgettable impression"
-            ),
-        }
-        visibility = product_visibility.get(
-            act_focus,
-            f"{form_hint} ({safe_name}) as the undisputed star of the commercial frame, accent light"
-        )
+    visibility = product_visibility.get(
+        act_focus,
+        f"{form_hint} ({safe_name}) as the undisputed star of the commercial frame, accent light"
+    )
 
     # Scene description and director style come FIRST so the atmosphere is established
     # even if the prompt is truncated; product visibility is added last to complement
