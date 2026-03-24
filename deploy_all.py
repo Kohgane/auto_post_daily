@@ -881,6 +881,50 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
                             "Ensure CLOUDFLARE_API_TOKEN and CLOUDFLARE_ZONE_ID secrets are set "
                             "so the workflow can whitelist the runner IP before posting."
                         )
+                    # Origin IP direct connection fallback (bypasses Cloudflare challenge)
+                    origin_ip = os.getenv("WP_ORIGIN_IP", "").strip()
+                    if origin_ip:
+                        logger.info(
+                            f"WordPress: Attempting direct Origin IP connection to {origin_ip}")
+                        from urllib.parse import urlparse
+                        import warnings
+                        import urllib3
+                        parsed = urlparse(api_url)
+                        origin_url = f"http://{origin_ip}{parsed.path}"
+                        if parsed.query:
+                            origin_url += f"?{parsed.query}"
+                        origin_headers = {
+                            "Host": parsed.netloc,
+                            "Authorization": _auth_header,
+                            "Content-Type": "application/json",
+                            "Accept": "application/json, text/plain, */*",
+                            "User-Agent": "WordPress/6.4; +https://wordpress.org/",
+                        }
+                        try:
+                            # verify=False is intentional: we connect directly to the
+                            # origin IP over HTTP, so no SSL certificate is involved.
+                            # Suppress InsecureRequestWarning only for this request.
+                            with warnings.catch_warnings():
+                                warnings.simplefilter(
+                                    "ignore", urllib3.exceptions.InsecureRequestWarning)
+                                resp_origin = requests.post(
+                                    origin_url,
+                                    json=payload,
+                                    headers=origin_headers,
+                                    timeout=wp_timeout,
+                                    verify=False,
+                                )
+                            if resp_origin.status_code in (200, 201):
+                                post_data = resp_origin.json()
+                                post_url = post_data.get("link", "")
+                                logger.info(
+                                    f"WordPress: ✅ Origin IP direct connection SUCCESS - {post_url}")
+                                return True, "Success (Origin IP bypass)", post_url
+                            else:
+                                logger.warning(
+                                    f"WordPress: Origin IP attempt failed: HTTP {resp_origin.status_code}")
+                        except Exception as origin_err:
+                            logger.warning(f"WordPress: Origin IP attempt error: {origin_err}")
                     rest_api_error = f"{waf_name} blocked REST API (HTTP {resp.status_code})"
                     break
                 logger.error(
