@@ -2,7 +2,6 @@ import io
 import logging
 import os
 import socket
-import ssl
 import xmlrpc.client
 
 logger = logging.getLogger(__name__)
@@ -74,23 +73,18 @@ class _WafAwareTransport(xmlrpc.client.SafeTransport):
         return super().parse_response(self._WrappedResponse(raw))
 
 
-class _OriginIPTransport(xmlrpc.client.SafeTransport):
-    """HTTPS transport that connects directly to an Origin IP, sending the
+class _OriginIPTransport(xmlrpc.client.Transport):
+    """HTTP transport that connects directly to an Origin IP, sending the
     real hostname in the Host header. Used to bypass Cloudflare challenge pages
     when WP_ORIGIN_IP is set.
 
-    Uses a permissive SSL context (check_hostname=False, CERT_NONE) because the
-    server's certificate is issued for the domain name, not the bare IP address.
-    WordPress Application Passwords require HTTPS, so plain HTTP is not used.
+    Uses plain HTTP (port 80) to bypass Cloudflare's HTTPS proxy entirely.
     """
 
     user_agent = "WordPress/6.4; +https://wordpress.org/"
 
     def __init__(self, hostname: str) -> None:
-        ctx = ssl.create_default_context()
-        ctx.check_hostname = False
-        ctx.verify_mode = ssl.CERT_NONE
-        super().__init__(context=ctx)
+        super().__init__()
         self._real_hostname = hostname
 
     def send_host(self, connection, host):  # type: ignore[override]
@@ -168,8 +162,9 @@ def publish(xmlrpc_url, username, password, title, html, timeout=180):
     실패하면 metaWeblog.newPost 로 폴백합니다.
     getPost 가 실패해도 post_id 기반의 결과를 반환합니다.
 
-    WP_ORIGIN_IP 환경변수가 설정되어 있으면, HTTP 403 발생 시 Origin IP로
-    직접 HTTP 접속하여 Cloudflare 챌린지를 우회합니다.
+    WP_ORIGIN_IP 환경변수가 설정되어 있으면, Origin IP로 HTTP 직접 접속을
+    1순위로 시도하여 Cloudflare 챌린지를 우회합니다. HTTP 접속이 실패하면
+    기존 HTTPS 도메인 경로로 폴백합니다.
 
     :param xmlrpc_url: WordPress XML-RPC 엔드포인트 (예: https://example.com/xmlrpc.php)
     :param username: WordPress 사용자명
@@ -181,6 +176,35 @@ def publish(xmlrpc_url, username, password, title, html, timeout=180):
     original_timeout = socket.getdefaulttimeout()
     socket.setdefaulttimeout(timeout)
     try:
+        # If WP_ORIGIN_IP is set, try plain HTTP to the origin server FIRST.
+        # This bypasses Cloudflare's proxy entirely (HTTP port-80 traffic goes
+        # directly to the origin server, not through Cloudflare).
+        origin_ip = os.getenv("WP_ORIGIN_IP", "").strip()
+        if origin_ip:
+            from urllib.parse import urlparse
+            parsed = urlparse(xmlrpc_url)
+            hostname = parsed.netloc
+            origin_xmlrpc_url = f"http://{origin_ip}/xmlrpc.php"
+            logger.info(
+                f"WordPress XML-RPC: WP_ORIGIN_IP set — trying HTTP Origin IP "
+                f"bypass first ({origin_ip})")
+            logger.warning(
+                f"WordPress XML-RPC: ⚠️  Using plain HTTP to Origin IP {origin_ip} "
+                "(Cloudflare bypass). Data is transmitted in cleartext."
+            )
+            try:
+                origin_transport = _OriginIPTransport(hostname)
+                origin_server = xmlrpc.client.ServerProxy(
+                    origin_xmlrpc_url, transport=origin_transport, allow_none=True)
+                return _xmlrpc_post_once(
+                    origin_server, username, password, title, html)
+            except Exception as origin_err:
+                logger.warning(
+                    f"WordPress XML-RPC: Origin IP HTTP attempt failed: {origin_err} "
+                    "— falling back to HTTPS domain path")
+
+        # Standard HTTPS domain path (fallback when Origin IP HTTP fails, or when
+        # WP_ORIGIN_IP is not set)
         transport = _WafAwareTransport()
         server = xmlrpc.client.ServerProxy(
             xmlrpc_url, transport=transport, allow_none=True)
@@ -200,15 +224,16 @@ def publish(xmlrpc_url, username, password, title, html, timeout=180):
                 "blocking XML-RPC requests. Whitelist the GitHub Actions runner IP in "
                 "Wordfence → Firewall → Whitelisted IPs."
             )
-            # Origin IP fallback: bypass Cloudflare challenge via direct HTTPS connection
-            origin_ip = os.getenv("WP_ORIGIN_IP", "").strip()
+            # Origin IP HTTP fallback (if not already tried above)
+            if not origin_ip:
+                origin_ip = os.getenv("WP_ORIGIN_IP", "").strip()
             if origin_ip:
                 from urllib.parse import urlparse
                 parsed = urlparse(xmlrpc_url)
                 hostname = parsed.netloc
-                origin_xmlrpc_url = f"https://{origin_ip}/xmlrpc.php"
+                origin_xmlrpc_url = f"http://{origin_ip}/xmlrpc.php"
                 logger.info(
-                    f"WordPress XML-RPC: Attempting direct Origin IP connection to {origin_ip}")
+                    f"WordPress XML-RPC: Attempting direct Origin IP HTTP connection to {origin_ip}")
                 try:
                     origin_transport = _OriginIPTransport(hostname)
                     origin_server = xmlrpc.client.ServerProxy(
@@ -217,7 +242,7 @@ def publish(xmlrpc_url, username, password, title, html, timeout=180):
                         origin_server, username, password, title, html)
                 except Exception as origin_err:
                     logger.warning(
-                        f"WordPress XML-RPC: Origin IP attempt error: {origin_err}")
+                        f"WordPress XML-RPC: Origin IP HTTP attempt error: {origin_err}")
         raise
     except Exception as e:
         logger.error(f"WordPress XML-RPC unexpected error: {e}")

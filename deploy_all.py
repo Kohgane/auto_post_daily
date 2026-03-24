@@ -9,8 +9,6 @@ import os
 import re
 import sys
 import time
-import urllib3
-import warnings
 from datetime import datetime
 
 import requests
@@ -615,22 +613,18 @@ def _wp_check_reachability(site_url: str, username: str, app_password: str,
                     if origin_ip:
                         from urllib.parse import urlparse
                         parsed = urlparse(auth_url)
-                        origin_auth_url = f"https://{origin_ip}{parsed.path}"
+                        origin_auth_url = f"http://{origin_ip}{parsed.path}"
                         origin_headers = {
                             **_browser_headers,
                             "Host": parsed.netloc,
                         }
                         try:
-                            with warnings.catch_warnings():
-                                warnings.simplefilter(
-                                    "ignore", urllib3.exceptions.InsecureRequestWarning)
-                                r_origin = requests.get(
-                                    origin_auth_url,
-                                    auth=(username, app_password),
-                                    headers=origin_headers,
-                                    timeout=timeout,
-                                    verify=False,
-                                )
+                            r_origin = requests.get(
+                                origin_auth_url,
+                                auth=(username, app_password),
+                                headers=origin_headers,
+                                timeout=timeout,
+                            )
                             logger.info(
                                 f"WordPress: Origin IP auth check → HTTP {r_origin.status_code}")
                             if r_origin.status_code == 200:
@@ -661,19 +655,18 @@ def _wp_check_reachability(site_url: str, username: str, app_password: str,
 
 def _origin_ip_rest_post(origin_ip, api_url, auth_header, payload, wp_timeout,
                          use_form_data=False):
-    """POST to the WordPress REST API via Origin IP over HTTPS to bypass Cloudflare.
+    """POST to the WordPress REST API via Origin IP over plain HTTP to bypass Cloudflare.
 
-    Connects directly to the origin server IP, bypassing Cloudflare's proxy.
-    Uses HTTPS with certificate verification disabled (the certificate is issued
-    for the domain name, not the bare IP) and sends the real hostname in the
-    Host header so WordPress routes the request correctly.
+    Connects directly to the origin server IP over HTTP (port 80), bypassing
+    Cloudflare's proxy entirely. Sends the real hostname in the Host header so
+    WordPress routes the request correctly.
 
     Returns the requests.Response object, or None if an exception occurs.
     """
     from urllib.parse import urlparse
 
     parsed = urlparse(api_url)
-    origin_url = f"https://{origin_ip}{parsed.path}"
+    origin_url = f"http://{origin_ip}{parsed.path}"
     if parsed.query:
         origin_url += f"?{parsed.query}"
     content_type = (
@@ -686,17 +679,19 @@ def _origin_ip_rest_post(origin_ip, api_url, auth_header, payload, wp_timeout,
         "Accept": "application/json, text/plain, */*",
         "User-Agent": "WordPress/6.4; +https://wordpress.org/",
     }
+    logger.warning(
+        f"WordPress: ⚠️  Using plain HTTP to Origin IP {origin_ip} "
+        "(Cloudflare bypass). Data is transmitted in cleartext."
+    )
     try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", urllib3.exceptions.InsecureRequestWarning)
-            if use_form_data:
-                return requests.post(
-                    origin_url, data=payload, headers=headers,
-                    timeout=wp_timeout, verify=False)
-            else:
-                return requests.post(
-                    origin_url, json=payload, headers=headers,
-                    timeout=wp_timeout, verify=False)
+        if use_form_data:
+            return requests.post(
+                origin_url, data=payload, headers=headers,
+                timeout=wp_timeout)
+        else:
+            return requests.post(
+                origin_url, json=payload, headers=headers,
+                timeout=wp_timeout)
     except Exception as err:
         logger.warning(f"WordPress: Origin IP request error: {err}")
         return None
@@ -795,6 +790,37 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
     }
     if featured_media_id:
         payload["featured_media"] = featured_media_id
+
+    # ── Early Origin IP HTTP bypass (1순위) ─────────────────────────────────
+    # If WP_ORIGIN_IP is set, try plain HTTP to the origin server FIRST.
+    # This bypasses Cloudflare entirely because HTTP port-80 traffic to the
+    # bare origin IP never passes through the Cloudflare HTTPS proxy.
+    _early_origin_ip = os.getenv("WP_ORIGIN_IP", "").strip()
+    if _early_origin_ip:
+        logger.info(
+            f"WordPress: WP_ORIGIN_IP={_early_origin_ip} set — "
+            "trying HTTP Origin IP bypass as first attempt...")
+        _resp_early = _origin_ip_rest_post(
+            _early_origin_ip, api_url, _auth_header, payload, wp_timeout)
+        if _resp_early is not None:
+            logger.info(
+                f"WordPress: Early Origin IP HTTP attempt → "
+                f"HTTP {_resp_early.status_code}")
+            if _resp_early.status_code in (200, 201):
+                _post_data_early = _resp_early.json()
+                _post_url_early = _post_data_early.get("link", "")
+                logger.info(
+                    f"WordPress: ✅ Early Origin IP HTTP bypass SUCCESS - "
+                    f"{_post_url_early}")
+                return True, "Success (Origin IP HTTP bypass)", _post_url_early
+            logger.warning(
+                f"WordPress: Early Origin IP HTTP attempt failed "
+                f"(HTTP {_resp_early.status_code}) — "
+                "falling back to HTTPS domain path")
+        else:
+            logger.warning(
+                "WordPress: Early Origin IP HTTP attempt returned no response "
+                "— falling back to HTTPS domain path")
 
     for attempt in range(max_retries):
         try:
@@ -971,10 +997,10 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
                     origin_ip = os.getenv("WP_ORIGIN_IP", "").strip()
                     if origin_ip:
                         logger.info(
-                            f"WordPress: Attempting direct Origin IP connection to {origin_ip}")
+                            f"WordPress: Attempting direct Origin IP HTTP connection to {origin_ip}")
                         from urllib.parse import urlparse
                         parsed = urlparse(api_url)
-                        origin_url = f"https://{origin_ip}{parsed.path}"
+                        origin_url = f"http://{origin_ip}{parsed.path}"
                         if parsed.query:
                             origin_url += f"?{parsed.query}"
                         origin_headers = {
@@ -984,33 +1010,28 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
                             "Accept": "application/json, text/plain, */*",
                             "User-Agent": "WordPress/6.4; +https://wordpress.org/",
                         }
+                        logger.warning(
+                            f"WordPress: ⚠️  Using plain HTTP to Origin IP {origin_ip} "
+                            "(Cloudflare bypass). Data is transmitted in cleartext."
+                        )
                         try:
-                            # verify=False is intentional: we connect directly to the
-                            # origin IP over HTTPS, so the certificate hostname will not
-                            # match the bare IP. WordPress Application Passwords require
-                            # HTTPS, so plain HTTP is not used.
-                            # Suppress InsecureRequestWarning only for this request.
-                            with warnings.catch_warnings():
-                                warnings.simplefilter(
-                                    "ignore", urllib3.exceptions.InsecureRequestWarning)
-                                resp_origin = requests.post(
-                                    origin_url,
-                                    json=payload,
-                                    headers=origin_headers,
-                                    timeout=wp_timeout,
-                                    verify=False,
-                                )
+                            resp_origin = requests.post(
+                                origin_url,
+                                json=payload,
+                                headers=origin_headers,
+                                timeout=wp_timeout,
+                            )
                             if resp_origin.status_code in (200, 201):
                                 post_data = resp_origin.json()
                                 post_url = post_data.get("link", "")
                                 logger.info(
-                                    f"WordPress: ✅ Origin IP direct connection SUCCESS - {post_url}")
-                                return True, "Success (Origin IP bypass)", post_url
+                                    f"WordPress: ✅ Origin IP HTTP direct connection SUCCESS - {post_url}")
+                                return True, "Success (Origin IP HTTP bypass)", post_url
                             else:
                                 logger.warning(
-                                    f"WordPress: Origin IP attempt failed: HTTP {resp_origin.status_code}")
+                                    f"WordPress: Origin IP HTTP attempt failed: HTTP {resp_origin.status_code}")
                         except Exception as origin_err:
-                            logger.warning(f"WordPress: Origin IP attempt error: {origin_err}")
+                            logger.warning(f"WordPress: Origin IP HTTP attempt error: {origin_err}")
                     rest_api_error = f"{waf_name} blocked REST API (HTTP {resp.status_code})"
                     break
                 logger.error(
