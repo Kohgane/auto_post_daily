@@ -119,13 +119,13 @@ def crawl_movie(topic: str) -> Tuple[List[Dict], List[Dict]]:
                 if backdrop and backdrop != poster:
                     images.append(backdrop)
 
-                # 상품 키워드
+                # 상품 키워드 - 실물 상품 우선, 영화 관련 굿즈는 보조
                 movie_goods_list = [
+                    ("홈시어터 빔프로젝터", "home theater projector"),
+                    ("4K 스트리밍 스틱", "4K streaming stick HDMI"),
+                    ("팝콘 메이커", "popcorn maker machine"),
                     (f"{title} 블루레이", f"{title} blu-ray"),
-                    (f"{title} 포스터", f"{title} poster"),
-                    (f"{title} OST", f"{title} soundtrack"),
-                    ("홈시어터 프로젝터", "home theater projector"),
-                    ("팝콘 메이커", "popcorn maker"),
+                    (f"{title} 포스터", f"{title} movie poster"),
                 ]
                 goods_idx = (i + abs(hash(title))) % len(movie_goods_list)
 

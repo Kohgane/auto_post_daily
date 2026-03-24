@@ -95,14 +95,23 @@ def crawl_music(topic: str) -> Tuple[List[Dict], List[Dict]]:
                     url=track.get("url", "")
                 )
 
-                # 상품 키워드
-                music_goods_list = [
-                    (f"{artist} LP 앨범", f"{artist} vinyl record"),
-                    (f"{artist} 포스터", f"{artist} poster"),
-                    ("블루투스 스피커", "Bluetooth speaker"),
-                    ("노이즈 캔슬링 헤드폰", "noise canceling headphones"),
-                    ("LP 턴테이블", "vinyl record player"),
-                ]
+                # 상품 키워드 - artist가 있으면 아티스트 관련 굿즈 포함, 없으면 일반 음악 기기
+                if artist and len(artist.strip()) > 1:
+                    music_goods_list = [
+                        ("무선 노이즈캔슬링 헤드폰", "wireless noise cancelling headphones"),
+                        ("LP 턴테이블", "vinyl record player turntable"),
+                        (f"{artist.strip()} LP 앨범", f"{artist.strip()} vinyl record"),
+                        ("블루투스 포터블 스피커", "bluetooth portable speaker"),
+                        ("인이어 무선 이어버드", "wireless in-ear earbuds"),
+                    ]
+                else:
+                    music_goods_list = [
+                        ("무선 노이즈캔슬링 헤드폰", "wireless noise cancelling headphones"),
+                        ("LP 턴테이블", "vinyl record player turntable"),
+                        ("블루투스 포터블 스피커", "bluetooth portable speaker"),
+                        ("인이어 무선 이어버드", "wireless in-ear earbuds"),
+                        ("하이파이 오디오 앰프", "hi-fi stereo amplifier"),
+                    ]
                 goods_idx = (i + abs(hash(song_title))) % len(music_goods_list)
 
                 article_data = {
