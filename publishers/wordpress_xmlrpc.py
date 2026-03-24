@@ -2,6 +2,7 @@ import io
 import logging
 import os
 import socket
+import ssl
 import xmlrpc.client
 
 logger = logging.getLogger(__name__)
@@ -73,16 +74,23 @@ class _WafAwareTransport(xmlrpc.client.SafeTransport):
         return super().parse_response(self._WrappedResponse(raw))
 
 
-class _OriginIPTransport(xmlrpc.client.Transport):
-    """Plain HTTP transport that connects directly to an Origin IP, sending the
+class _OriginIPTransport(xmlrpc.client.SafeTransport):
+    """HTTPS transport that connects directly to an Origin IP, sending the
     real hostname in the Host header. Used to bypass Cloudflare challenge pages
     when WP_ORIGIN_IP is set.
+
+    Uses a permissive SSL context (check_hostname=False, CERT_NONE) because the
+    server's certificate is issued for the domain name, not the bare IP address.
+    WordPress Application Passwords require HTTPS, so plain HTTP is not used.
     """
 
     user_agent = "WordPress/6.4; +https://wordpress.org/"
 
     def __init__(self, hostname: str) -> None:
-        super().__init__()
+        ctx = ssl.create_default_context()
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+        super().__init__(context=ctx)
         self._real_hostname = hostname
 
     def send_host(self, connection, host):  # type: ignore[override]
@@ -192,13 +200,13 @@ def publish(xmlrpc_url, username, password, title, html, timeout=180):
                 "blocking XML-RPC requests. Whitelist the GitHub Actions runner IP in "
                 "Wordfence → Firewall → Whitelisted IPs."
             )
-            # Origin IP fallback: bypass Cloudflare challenge via direct HTTP connection
+            # Origin IP fallback: bypass Cloudflare challenge via direct HTTPS connection
             origin_ip = os.getenv("WP_ORIGIN_IP", "").strip()
             if origin_ip:
                 from urllib.parse import urlparse
                 parsed = urlparse(xmlrpc_url)
                 hostname = parsed.netloc
-                origin_xmlrpc_url = f"http://{origin_ip}/xmlrpc.php"
+                origin_xmlrpc_url = f"https://{origin_ip}/xmlrpc.php"
                 logger.info(
                     f"WordPress XML-RPC: Attempting direct Origin IP connection to {origin_ip}")
                 try:

@@ -9,6 +9,8 @@ import os
 import re
 import sys
 import time
+import urllib3
+import warnings
 from datetime import datetime
 
 import requests
@@ -608,6 +610,45 @@ def _wp_check_reachability(site_url: str, username: str, app_password: str,
                         "Waiting 30s for rule propagation before proceeding..."
                     )
                     time.sleep(30)
+                    # Also verify the origin server is reachable and auth works via Origin IP
+                    origin_ip = os.getenv("WP_ORIGIN_IP", "").strip()
+                    if origin_ip:
+                        from urllib.parse import urlparse
+                        parsed = urlparse(auth_url)
+                        origin_auth_url = f"https://{origin_ip}{parsed.path}"
+                        origin_headers = {
+                            **_browser_headers,
+                            "Host": parsed.netloc,
+                        }
+                        try:
+                            with warnings.catch_warnings():
+                                warnings.simplefilter(
+                                    "ignore", urllib3.exceptions.InsecureRequestWarning)
+                                r_origin = requests.get(
+                                    origin_auth_url,
+                                    auth=(username, app_password),
+                                    headers=origin_headers,
+                                    timeout=timeout,
+                                    verify=False,
+                                )
+                            logger.info(
+                                f"WordPress: Origin IP auth check → HTTP {r_origin.status_code}")
+                            if r_origin.status_code == 200:
+                                logger.info(
+                                    "WordPress: ✅ Origin IP auth check PASSED — "
+                                    "origin server is reachable and credentials are valid")
+                            elif r_origin.status_code == 401:
+                                logger.warning(
+                                    "WordPress: ❌ Origin IP auth check FAILED (401) — "
+                                    "credentials may be invalid even on origin server. "
+                                    "Verify WP_USERNAME and WP_APP_PASSWORD are correct.")
+                            else:
+                                logger.warning(
+                                    f"WordPress: Origin IP auth check returned "
+                                    f"HTTP {r_origin.status_code} — proceeding anyway")
+                        except Exception as origin_auth_err:
+                            logger.warning(
+                                f"WordPress: Origin IP auth check failed: {origin_auth_err}")
                     return True, "Cloudflare detected — waited 30s for propagation", resolved_ip
             else:
                 return False, f"Auth failed (HTTP {r.status_code}): {r.text[:200]}", None
@@ -616,6 +657,49 @@ def _wp_check_reachability(site_url: str, username: str, app_password: str,
             f"WordPress: auth check failed: {auth_err} — proceeding anyway")
 
     return True, "OK", resolved_ip
+
+
+def _origin_ip_rest_post(origin_ip, api_url, auth_header, payload, wp_timeout,
+                         use_form_data=False):
+    """POST to the WordPress REST API via Origin IP over HTTPS to bypass Cloudflare.
+
+    Connects directly to the origin server IP, bypassing Cloudflare's proxy.
+    Uses HTTPS with certificate verification disabled (the certificate is issued
+    for the domain name, not the bare IP) and sends the real hostname in the
+    Host header so WordPress routes the request correctly.
+
+    Returns the requests.Response object, or None if an exception occurs.
+    """
+    from urllib.parse import urlparse
+
+    parsed = urlparse(api_url)
+    origin_url = f"https://{origin_ip}{parsed.path}"
+    if parsed.query:
+        origin_url += f"?{parsed.query}"
+    content_type = (
+        "application/x-www-form-urlencoded" if use_form_data else "application/json"
+    )
+    headers = {
+        "Host": parsed.netloc,
+        "Authorization": auth_header,
+        "Content-Type": content_type,
+        "Accept": "application/json, text/plain, */*",
+        "User-Agent": "WordPress/6.4; +https://wordpress.org/",
+    }
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", urllib3.exceptions.InsecureRequestWarning)
+            if use_form_data:
+                return requests.post(
+                    origin_url, data=payload, headers=headers,
+                    timeout=wp_timeout, verify=False)
+            else:
+                return requests.post(
+                    origin_url, json=payload, headers=headers,
+                    timeout=wp_timeout, verify=False)
+    except Exception as err:
+        logger.warning(f"WordPress: Origin IP request error: {err}")
+        return None
 
 
 def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
@@ -690,6 +774,7 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
     _auth_header = f"Basic {_b64_creds}"
 
     rest_api_error = None
+    _cf_waf_blocked = False  # True when Cloudflare WAF caused REST API failure
     session = requests.Session()
     session.headers.update({
         "Content-Type": "application/json",
@@ -863,6 +948,7 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
                         )
                     else:
                         waf_name = "Cloudflare"
+                        _cf_waf_blocked = True
                         if not getattr(post_to_wordpress, '_cf_retry_done', False):
                             post_to_wordpress._cf_retry_done = True
                             logger.warning(
@@ -887,10 +973,8 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
                         logger.info(
                             f"WordPress: Attempting direct Origin IP connection to {origin_ip}")
                         from urllib.parse import urlparse
-                        import warnings
-                        import urllib3
                         parsed = urlparse(api_url)
-                        origin_url = f"http://{origin_ip}{parsed.path}"
+                        origin_url = f"https://{origin_ip}{parsed.path}"
                         if parsed.query:
                             origin_url += f"?{parsed.query}"
                         origin_headers = {
@@ -902,7 +986,9 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
                         }
                         try:
                             # verify=False is intentional: we connect directly to the
-                            # origin IP over HTTP, so no SSL certificate is involved.
+                            # origin IP over HTTPS, so the certificate hostname will not
+                            # match the bare IP. WordPress Application Passwords require
+                            # HTTPS, so plain HTTP is not used.
                             # Suppress InsecureRequestWarning only for this request.
                             with warnings.catch_warnings():
                                 warnings.simplefilter(
@@ -981,6 +1067,7 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
 
     # ===== Additional REST API attempts before XML-RPC =====
     if rest_api_error:
+        origin_ip = os.getenv("WP_ORIGIN_IP", "").strip()
         # Attempt A: POST with data= (form-encoded) instead of json=
         # Some WAFs block large JSON bodies but pass form-encoded payloads.
         logger.warning(
@@ -992,6 +1079,24 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
                 "content": payload["content"],
                 "status": os.getenv("WP_POST_STATUS", "publish"),
             }
+            # If Cloudflare WAF blocked, try via Origin IP first (bypasses Cloudflare proxy)
+            if _cf_waf_blocked and origin_ip:
+                logger.info(
+                    "WordPress: Trying form-encoded fallback via Origin IP (HTTPS bypass)...")
+                resp_oip = _origin_ip_rest_post(
+                    origin_ip, api_url, _auth_header, form_payload, wp_timeout,
+                    use_form_data=True)
+                if resp_oip is not None:
+                    logger.info(
+                        f"WordPress Origin IP + form-encoded: HTTP {resp_oip.status_code}")
+                    if resp_oip.status_code in (200, 201):
+                        post_url = resp_oip.json().get("link", "")
+                        logger.info(
+                            f"WordPress: ✅ Origin IP + form-encoded SUCCESS - {post_url}")
+                        return True, "Success (Origin IP + form-encoded)", post_url
+                    logger.warning(
+                        f"WordPress Origin IP + form-encoded failed: "
+                        f"HTTP {resp_oip.status_code}")
             session.headers.update({
                 "Content-Type": "application/x-www-form-urlencoded",
                 "User-Agent": _USER_AGENTS[0],  # WordPress UA
@@ -1029,6 +1134,23 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
                 "content": minimal_html,
                 "status": os.getenv("WP_POST_STATUS", "publish"),
             }
+            # If Cloudflare WAF blocked, try via Origin IP first (bypasses Cloudflare proxy)
+            if _cf_waf_blocked and origin_ip:
+                logger.info(
+                    "WordPress: Trying minimal-HTML fallback via Origin IP (HTTPS bypass)...")
+                resp_oip = _origin_ip_rest_post(
+                    origin_ip, api_url, _auth_header, minimal_payload, wp_timeout)
+                if resp_oip is not None:
+                    logger.info(
+                        f"WordPress Origin IP + minimal-HTML: HTTP {resp_oip.status_code}")
+                    if resp_oip.status_code in (200, 201):
+                        post_url = resp_oip.json().get("link", "")
+                        logger.info(
+                            f"WordPress: ✅ Origin IP + minimal-HTML SUCCESS - {post_url}")
+                        return True, "Success (Origin IP + minimal-HTML)", post_url
+                    logger.warning(
+                        f"WordPress Origin IP + minimal-HTML failed: "
+                        f"HTTP {resp_oip.status_code}")
             session.headers.update({"User-Agent": _USER_AGENTS[0]})
             resp_min = session.post(
                 api_url,
@@ -1089,6 +1211,23 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
             "status": os.getenv("WP_POST_STATUS", "publish"),
         }
         try:
+            # If Cloudflare WAF blocked, try via Origin IP first (bypasses Cloudflare proxy)
+            if _cf_waf_blocked and origin_ip:
+                logger.info(
+                    "WordPress: Trying placeholder post via Origin IP (HTTPS bypass)...")
+                resp_oip = _origin_ip_rest_post(
+                    origin_ip, api_url, _auth_header, placeholder_payload, wp_timeout)
+                if resp_oip is not None:
+                    logger.info(
+                        f"WordPress Origin IP + placeholder: HTTP {resp_oip.status_code}")
+                    if resp_oip.status_code in (200, 201):
+                        post_url = resp_oip.json().get("link", "")
+                        logger.info(
+                            f"WordPress: ✅ Origin IP + placeholder SUCCESS - {post_url}")
+                        return True, "Success (Origin IP + placeholder)", post_url
+                    logger.warning(
+                        f"WordPress Origin IP + placeholder failed: "
+                        f"HTTP {resp_oip.status_code}")
             session.headers.update({"User-Agent": _USER_AGENTS[0]})
             resp_ph = session.post(
                 api_url,
@@ -1117,6 +1256,23 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
                 "content": ultra_html,
                 "status": os.getenv("WP_POST_STATUS", "publish"),
             }
+            # If Cloudflare WAF blocked, try via Origin IP first (bypasses Cloudflare proxy)
+            if _cf_waf_blocked and origin_ip:
+                logger.info(
+                    "WordPress: Trying ultra-minimal last resort via Origin IP (HTTPS bypass)...")
+                resp_oip = _origin_ip_rest_post(
+                    origin_ip, api_url, _auth_header, ultra_payload, wp_timeout)
+                if resp_oip is not None:
+                    logger.info(
+                        f"WordPress Origin IP + ultra-minimal: HTTP {resp_oip.status_code}")
+                    if resp_oip.status_code in (200, 201):
+                        post_url = resp_oip.json().get("link", "")
+                        logger.info(
+                            f"WordPress: ✅ Origin IP + ultra-minimal SUCCESS - {post_url}")
+                        return True, "Success (Origin IP + ultra-minimal)", post_url
+                    logger.warning(
+                        f"WordPress Origin IP + ultra-minimal failed: "
+                        f"HTTP {resp_oip.status_code}")
             resp = session.post(
                 api_url,
                 json=ultra_payload,
