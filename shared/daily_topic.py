@@ -89,15 +89,11 @@ def add_to_history(product_name: str, category: str) -> None:
 # GPT 동적 스토리 생성 (핵심!)
 # ============================================================
 
-# Categories where concept visualisation is more appropriate than a product showcase.
-# Normalised to lowercase with spaces (hyphens/underscores replaced) for comparison.
-_CONTENT_CATEGORIES_NORM = {
-    "book", "science", "self improvement", "philosophy",
-    "history", "psychology", "education",
-}
+# All categories use product-commercial mode — content/concept visualization removed.
+_CONTENT_CATEGORIES_NORM: set = set()
 
-# Keywords in a product name that signal it is a book/content product.
-_BOOK_PRODUCT_KEYWORDS = {"book", "bestseller", "novel", "reading"}
+# No product-name keywords trigger content mode.
+_BOOK_PRODUCT_KEYWORDS: set = set()
 
 
 def generate_story_with_gpt(product_name: str, category: str, description: str = "", source: str = "") -> Optional[dict]:
@@ -108,56 +104,10 @@ def generate_story_with_gpt(product_name: str, category: str, description: str =
         log("[GPT] No API key")
         return None
 
-    # Detect content categories where concept visualisation is more appropriate
-    # than a product showcase (books, science, self-improvement, etc.)
-    cat_norm = category.lower().replace("-", " ").replace("_", " ")
-    is_content_category = cat_norm in _CONTENT_CATEGORIES_NORM
-    is_book_product = any(kw in product_name.lower() for kw in _BOOK_PRODUCT_KEYWORDS)
-    use_content_mode = is_content_category or is_book_product
-
     if source == "percenty":
         safe_name = product_name.replace(
             '"', "'").replace('{', '(').replace('}', ')')
-        if use_content_mode:
-            prompt = f"""You are creating a YouTube Shorts CINEMATIC CONCEPT VISUALIZATION video for a book/content product.
-
-Category: {category}
-Product: {safe_name}
-Product Description: {description[:300] if description else 'N/A'}
-
-YOUR TASK:
-Create a 5-act CINEMATIC STORY that brings the CONTENT of this book/topic to life visually.
-Do NOT just show a book sitting on a table — instead, VISUALIZE the key concepts, ideas, and themes.
-
-APPROACH: Think of this as a "book trailer" or "concept visualization video."
-- Acts 1-4: Visualize the core ideas, themes, or concepts of the topic
-  - If it's a science book: show stunning visuals of the science concepts (galaxies, neurons, DNA, lab experiments, etc.)
-  - If it's a self-improvement book: show transformation scenes (dark to light, chaos to order, stagnation to growth)
-  - If it's a history book: show dramatic historical scenes or artifacts
-  - If it's a philosophy book: show abstract philosophical imagery (mirrors, labyrinths, light/shadow)
-- Act 5 (FINALE): The book itself as the elegant conclusion — placed naturally in a beautiful setting,
-  making the viewer want to pick it up. This is the only act where the book-as-object should appear.
-
-CRITICAL RULES:
-- Acts 1-4 must show VISUAL CONCEPTS related to the book's topic, NOT the physical book itself
-- Each act must be in a COMPLETELY DIFFERENT visual environment
-- Act 5 is the only act featuring the book as a physical product
-- NO people, NO hands, NO faces
-- Each act must describe SPECIFIC lighting, atmosphere, and camera movement
-
-RESPOND ONLY WITH JSON (no markdown, no explanation):
-{json.dumps({
-    "product_name": safe_name,
-    "act1": f"Breathtaking macro shot of a neural network or DNA helix — glowing bio-luminescent connections in deep space darkness, visualizing the core science concept of {safe_name}, volumetric light, slow push-in",
-    "act2": f"Epic aerial view of a vast natural landscape representing the scope of ideas in {safe_name} — sweeping mountain range at golden hour with dramatic god rays, symbolizing the grand scale of discovery, orbital camera sweep",
-    "act3": f"Intimate laboratory still-life: glass beakers, molecular models, and ancient instruments bathed in warm focused spotlight, representing the empirical heart of {safe_name}, Del Toro jewel-tone color grading, mystical fog",
-    "act4": f"Abstract conceptual art: swirling particles and light forming geometric patterns, visualizing the transformative ideas of {safe_name}, Tarantino bold saturated colors against deep black, dramatic low angle",
-    "act5": f"The book {safe_name} itself — a beautiful hardcover naturally placed in a cozy reading nook, warm lamp light, the reader's reward after the visual journey, cover title gently highlighted, Miyazaki golden atmosphere",
-    "style": "concept visualization cinematic masterpiece",
-    "search": "bestseller novel hardcover book",
-})}"""
-        else:
-            prompt = f"""You are creating a YouTube Shorts CINEMATIC PRODUCT COMMERCIAL video for affiliate marketing.
+        prompt = f"""You are creating a YouTube Shorts CINEMATIC PRODUCT COMMERCIAL video for affiliate marketing.
 
 Category: {category}
 Product: {safe_name}
@@ -198,49 +148,7 @@ RESPOND ONLY WITH JSON (no markdown, no explanation):
     "search": "exact product search terms for shopping",
 })}"""
     else:
-        if use_content_mode:
-            prompt = f"""You are creating a YouTube Shorts CINEMATIC CONCEPT VISUALIZATION video for a book/content product.
-
-Category: {category}
-Product: {product_name}
-Additional Info: {description[:200] if description else 'N/A'}
-
-IMPORTANT: The product name is "{product_name}". You MUST use this exact product name in your response.
-
-YOUR TASK:
-Create a 5-act CINEMATIC STORY that brings the CONTENT of this book/topic to life visually.
-Do NOT just show a book sitting on a table — instead, VISUALIZE the key concepts, ideas, and themes.
-
-APPROACH: Think of this as a "book trailer" or "concept visualization video."
-- Acts 1-4: Visualize the core ideas, themes, or concepts of the topic
-  - If it's a science book: show stunning visuals of the science concepts (galaxies, neurons, DNA, lab experiments, etc.)
-  - If it's a self-improvement book: show transformation scenes (dark to light, chaos to order, stagnation to growth)
-  - If it's a history book: show dramatic historical scenes or artifacts
-  - If it's a philosophy book: show abstract philosophical imagery (mirrors, labyrinths, light/shadow)
-- Act 5 (FINALE): The book itself as the elegant conclusion — placed naturally in a beautiful setting,
-  making the viewer want to pick it up. This is the only act where the book-as-object should appear.
-
-CRITICAL RULES:
-- Acts 1-4 must show VISUAL CONCEPTS related to the book's topic, NOT the physical book itself
-- Each act must be in a COMPLETELY DIFFERENT visual environment
-- Act 5 is the only act featuring the book as a physical product
-- The product_name field in your response MUST be "{product_name}"
-- NO people, NO hands, NO faces
-- Each act must describe SPECIFIC lighting, atmosphere, and camera movement
-
-RESPOND ONLY WITH JSON (no markdown, no explanation):
-{json.dumps({
-    "product_name": product_name,
-    "act1": f"Breathtaking macro shot of a neural network or DNA helix — glowing bio-luminescent connections in deep space darkness, visualizing the core concept of {product_name}, volumetric light, slow push-in",
-    "act2": f"Epic aerial view of a vast natural landscape representing the scope of ideas in {product_name} — sweeping mountain range at golden hour with dramatic god rays, symbolizing the grand scale of discovery, orbital camera sweep",
-    "act3": f"Intimate still-life of objects representing themes of {product_name} — antique instruments, glass elements, natural specimens under focused warm spotlight, Del Toro jewel-tone color grading, mystical fog",
-    "act4": f"Abstract art installation visualizing the transformative message of {product_name} — bold geometric light patterns, flowing particles forming meaningful shapes, Tarantino saturated colors against dramatic shadows, low angle",
-    "act5": f"The book {product_name} itself as the elegant finale — hardcover naturally placed in a cozy reading nook under warm lamp light, cover title clearly visible, the reward after the visual journey, Miyazaki golden atmosphere",
-    "style": "concept visualization cinematic masterpiece",
-    "search": product_name,
-})}"""
-        else:
-            prompt = f"""You are creating a YouTube Shorts CINEMATIC PRODUCT COMMERCIAL video for affiliate marketing.
+        prompt = f"""You are creating a YouTube Shorts CINEMATIC PRODUCT COMMERCIAL video for affiliate marketing.
 
 Category: {category}
 Product: {product_name}
@@ -676,24 +584,24 @@ def get_minimal_fallback(category: str) -> dict:
             "style": "legendary director cinematic masterpiece",
         },
         "science": {
-            "product_name": "Science Discovery",
-            "search": "science bestseller book",
-            "act1": "Breathtaking macro of glowing cellular structures in deep darkness, bioluminescent connections representing scientific discovery, volumetric light beams, slow push-in",
-            "act2": "Epic cosmic vista — nebulae and star formations at golden hour, the vast scale of scientific understanding, Spielberg god rays and orbital camera sweep",
-            "act3": "Laboratory still-life: glass beakers, molecular models, microscope under warm spotlight, rich jewel tones, atmospheric fog, Del Toro baroque composition",
-            "act4": "Abstract particle visualization: swirling data and light forming scientific patterns, bold saturated colors against deep black, Tarantino dramatic low angle",
-            "act5": "Science book placed in sophisticated reading space, warm lamp light on cover, title clearly visible, Miyazaki golden atmosphere, the reader's reward",
-            "style": "concept visualization cinematic masterpiece",
+            "product_name": "Digital Microscope USB 1000x",
+            "search": "digital microscope science kit",
+            "act1": "Premium science product commercial: digital microscope perfectly centered on clean lab counter with brand logo clearly visible, cool blue-white accent lighting, geometric precision, slow revealing push-in",
+            "act2": "Golden-hour science product showcase: dramatic god rays through lab window illuminate microscope as the star, brand name and design sharply in focus, golden rim lighting on premium surfaces, slow orbital camera sweep",
+            "act3": "Luxury science product close-up: microscope as precious scientific artifact with brand/logo clearly present, rich cool jewel tones, mystical atmospheric particles, lab bokeh in background, painterly masterpiece",
+            "act4": "Dramatic low-angle science product ad: microscope from below with brand logo prominently facing camera against laboratory backdrop, bold saturated cool tones, sharp dramatic shadows, product powerfully present",
+            "act5": "Emotional science product finale: microscope naturally placed as the hero on a beautiful lab bench, brand gently highlighted, product leaving lasting impression, golden light, ethereal particles",
+            "style": "cinematic product commercial masterpiece",
         },
         "self-improvement": {
-            "product_name": "Growth Journey",
-            "search": "self improvement bestseller book",
-            "act1": "Dark room gradually filling with warm golden light through opening doorway, visual metaphor for personal awakening, slow dramatic push-in",
-            "act2": "Chaotic tangled threads transforming into perfect geometric order, symbolizing personal transformation, golden hour warmth, Spielberg wonder-lighting",
-            "act3": "Plant growing through concrete, roots forming beautiful patterns, representing perseverance and growth, Del Toro rich jewel tones and atmospheric fog",
-            "act4": "Mountain peak above clouds at dramatic sunrise, golden light breaking through, bold Tarantino colors, aspirational summit achievement, low angle",
-            "act5": "Self-improvement book on clean desk beside journal and pen, warm morning light, title visible, Miyazaki soft atmosphere, inviting the journey",
-            "style": "concept visualization cinematic masterpiece",
+            "product_name": "Daily Planner Journal Premium",
+            "search": "daily planner journal self improvement",
+            "act1": "Premium self-improvement product commercial: planner journal perfectly centered on clean desk with cover title clearly visible, warm morning spotlight, geometric precision, slow deliberate push-in",
+            "act2": "Golden-hour product showcase: dramatic warm god rays illuminate journal as the star, cover design and brand name sharply in focus, golden rim lighting on premium surfaces, slow orbital sweep",
+            "act3": "Luxury product studio close-up: journal as precious artifact with cover and logo clearly present on wooden desk, rich warm jewel tones, mystical atmospheric dust particles, candle-like morning light, painterly masterpiece",
+            "act4": "Dramatic product ad: journal with cover facing camera against bright morning window, title prominently visible, bold warm tones, product identity powerfully present",
+            "act5": "Emotional product finale: journal naturally placed as the hero on a beautifully organized desk, cover gently highlighted, product leaving lasting impression, ethereal golden morning light",
+            "style": "cinematic product commercial masterpiece",
         },
     }
 
@@ -721,10 +629,14 @@ def build_api_story(api_data: dict, category: str) -> Optional[dict]:
 
     # 카테고리별 product_name 추출
     if category == "book":
-        product_name = api_data.get("title", "")
-        description = f"Book by {api_data.get('author', 'Unknown')}. {api_data.get('description', '')}"
+        title = api_data.get("title", "")
+        author = api_data.get("author", "Unknown")
+        book_desc = api_data.get("description", "")
+        product_name = f"{title} Hardcover Edition" if title else ""
+        description = f"By {author}. {book_desc[:200]}" if title else ""
     elif category == "movie":
-        product_name = api_data.get("title", "")
+        title = api_data.get("title", "")
+        product_name = f"{title} 4K UHD Blu-ray" if title else ""
         description = api_data.get("overview", "")
     elif category == "music":
         # Use a real audio product, not the song title
@@ -735,9 +647,7 @@ def build_api_story(api_data: dict, category: str) -> Optional[dict]:
             "in-ear wireless earbuds active noise cancellation",
         ]
         product_name = random.choice(music_products)
-        song_info = api_data.get('title', '')
-        artist_info = api_data.get('artist', '')
-        description = f"Inspired by '{song_info}' by {artist_info}" if song_info else ""
+        description = ""  # Focus purely on the audio product, no song info
     else:
         product_name = api_data.get("title", "") or api_data.get("name", "")
         description = api_data.get(
@@ -867,7 +777,7 @@ def load_shared_topic() -> dict:
         "finance": "Investment Portfolio Organizer Notebook",
         "blockchain": "Crypto Hardware Wallet",
         "crypto": "Hardware Wallet for DeFi",
-        "book": "Bestselling Novel Hardcover",
+        "book": "Premium Hardcover Book with Bookmark Set",
         "movie": "Home Theater Projector 4K",
         "music": "Wireless Noise Cancelling Headphones",
         "coffee": "Pour Over Coffee Brewing Set",
@@ -876,11 +786,11 @@ def load_shared_topic() -> dict:
         "travel": "Lightweight Carry-On Spinner Luggage",
         "fitness": "Smart Fitness Tracker Band",
         "health": "Daily Vitamin Supplement Bundle",
-        "science": "Science Bestseller Book",
-        "self-improvement": "Self-Improvement Bestseller Book",
-        "philosophy": "Philosophy Classic Book",
-        "history": "History Bestseller Book",
-        "psychology": "Psychology Self-Help Book",
+        "science": "Digital Microscope USB 1000x",
+        "self-improvement": "Daily Planner Journal Premium",
+        "philosophy": "Premium Leather Journal Hardcover",
+        "history": "World History Atlas Premium Hardcover",
+        "psychology": "Mindfulness Journal Premium Hardcover",
     }
 
     product_name = category_products.get(category, "Daily Essential")
