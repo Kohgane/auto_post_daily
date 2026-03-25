@@ -7,6 +7,7 @@ Daily Shorts Pipeline v4.8 - Fal 최우선, Stability 최후순, Ken Burns 강�
 import hashlib
 import hmac
 import os
+import random
 import re
 import shutil
 import subprocess
@@ -145,7 +146,7 @@ STORY_TEMPLATES = {
         "act5": "Emotional book product finale for {product_name}: book naturally placed as the hero in magical reading nook with title gently highlighted, product leaving lasting impression, ethereal dust particles, warm nostalgic lamp light",
         "emotion": "intellectual discovery",
         "style": "cinematic product commercial masterpiece",
-        "search": "hardcover book bestseller reading"
+        "search": "book reading lamp clip-on LED desk light"
     },
     "science": {
         "act1": "Premium science product commercial starring {product_name}: symmetric composition with product as the undisputed hero on a clean lab counter, brand logo and model clearly visible, cool blue-white accent lighting, geometric precision, slow push-in",
@@ -705,7 +706,7 @@ class KlingClient(BaseVideoClient):
 
             log(f"[KLING] {act_name}...")
 
-            for attempt in range(3):
+            for attempt in range(2):
                 try:
                     r = requests.post(
                         f"{self.base_url}/videos/text2video",
@@ -729,7 +730,10 @@ class KlingClient(BaseVideoClient):
                                 log(f"[KLING] {act_name} ✓")
                                 break
                     elif r.status_code == 429:
-                        wait = 60 * (attempt + 1)
+                        if not clips:
+                            log("[KLING] Rate limit on first act, giving up")
+                            return False
+                        wait = 30 * (attempt + 1)
                         log(f"[KLING] Rate limit, waiting {wait}s...")
                         time.sleep(wait)
                         token = self._get_token()
@@ -1117,13 +1121,15 @@ class StabilityClient(BaseVideoClient):
 class FalClient(BaseVideoClient):
     name = "FAL"
 
-    def __init__(self):
-        self.key = Config.FAL_KEY
+    def __init__(self, key: str = None):
+        self.key = key or Config.FAL_KEY or os.getenv("FAL_KEY") or os.getenv("FAL_API_KEY") or os.getenv("FALAI_API_KEY")
 
     def generate(self, prompt: str, out: str, product: dict = None) -> bool:
-        if not self.key:
+        key = self.key or os.getenv("FAL_KEY") or os.getenv("FAL_API_KEY") or os.getenv("FALAI_API_KEY")
+        if not key:
             log("[FAL] No API key")
             return False
+        self.key = key
 
         log("[FAL] Starting...")
 
@@ -1478,9 +1484,10 @@ class VideoGenerator:
         else:
             log("[INIT] ✗ Stability (no key)")
 
-        # Fal
-        if Config.FAL_KEY:
-            self.services["fal"] = FalClient()
+        # Fal - re-read env directly in case module was loaded before env was set
+        fal_key = Config.FAL_KEY or os.getenv("FAL_KEY") or os.getenv("FAL_API_KEY") or os.getenv("FALAI_API_KEY")
+        if fal_key:
+            self.services["fal"] = FalClient(fal_key)
             log(f"[INIT] ✓ Fal")
         else:
             log("[INIT] ✗ Fal (no key)")
@@ -1499,12 +1506,13 @@ class VideoGenerator:
         else:
             log("[INIT] ✗ Replicate (no token)")
 
-        # HuggingFace
-        if Config.HUGGINGFACE_API_TOKEN:
-            self.services["huggingface"] = HuggingFaceClient()
-            log(f"[INIT] ✓ HuggingFace")
-        else:
-            log("[INIT] ✗ HuggingFace (no token)")
+        # HuggingFace - disabled: inference API text-to-video models are no longer active (410 Gone)
+        # if Config.HUGGINGFACE_API_TOKEN:
+        #     self.services["huggingface"] = HuggingFaceClient()
+        #     log(f"[INIT] ✓ HuggingFace")
+        # else:
+        #     log("[INIT] ✗ HuggingFace (no token)")
+        log("[INIT] ✗ HuggingFace (disabled — models no longer available)")
 
         # Luma (backup)
         if Config.LUMA_API_KEY:
@@ -1517,23 +1525,25 @@ class VideoGenerator:
         log(f"[INIT] Services: {list(self.services.keys())}")
 
     def _get_order(self) -> list:
-        """크레딧 많은 서비스 우선 — Fal 최우선, Stability 최후순"""
+        """크레딧 기반 + 랜덤 순서 — Stability 최후순"""
 
-        # Real video generators in priority order; stability is slideshow-only fallback
-        priority = ["fal", "kling", "replicate", "pollo", "runway"]
-        available = [s for s in priority if s in self.services]
+        # Tier 1: real video generators — shuffle so a different service is tried first each run
+        tier1 = ["fal", "kling", "replicate", "pollo", "runway"]
+        available_t1 = [s for s in tier1 if s in self.services]
+        random.shuffle(available_t1)
 
-        log(f"[ORDER] Available: {available}")
+        log(f"[ORDER] Available: {available_t1}")
 
-        order = available.copy()
+        order = available_t1.copy()
 
+        # Tier 2: backup services (kept in fixed order)
         if "huggingface" in self.services:
             order.append("huggingface")
 
         if "luma" in self.services:
             order.append("luma")
 
-        # Stability (image+Ken Burns slideshow) is an absolute last resort
+        # Tier 3: Stability (image+Ken Burns slideshow) is an absolute last resort
         if "stability" in self.services:
             order.append("stability")
 

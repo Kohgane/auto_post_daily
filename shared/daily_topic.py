@@ -629,15 +629,26 @@ def build_api_story(api_data: dict, category: str) -> Optional[dict]:
 
     # 카테고리별 product_name 추출
     if category == "book":
+        book_products = [
+            "hardcover book reading lamp clip-on LED",
+            "book page holder thumb wooden",
+            "leather bookmark handmade premium",
+            "book stand adjustable bamboo desktop",
+        ]
+        product_name = random.choice(book_products)
         title = api_data.get("title", "")
         author = api_data.get("author", "Unknown")
-        book_desc = api_data.get("description", "")
-        product_name = f"{title} Hardcover Edition" if title else ""
-        description = f"By {author}. {book_desc[:200]}" if title else ""
+        description = f"Featured alongside '{title}' by {author}. {api_data.get('description', '')[:150]}" if title else ""
     elif category == "movie":
+        movie_products = [
+            "4K streaming media player stick",
+            "portable mini projector home theater",
+            "surround sound soundbar bluetooth",
+            "LED ambient TV backlight strip USB",
+        ]
+        product_name = random.choice(movie_products)
         title = api_data.get("title", "")
-        product_name = f"{title} 4K UHD Blu-ray" if title else ""
-        description = api_data.get("overview", "")
+        description = f"Perfect for watching '{title}'. {api_data.get('overview', '')[:150]}" if title else ""
     elif category == "music":
         # Use a real audio product, not the song title
         music_products = [
@@ -771,26 +782,26 @@ def load_shared_topic() -> dict:
 
     # 카테고리별 기본 제품명 - 반드시 실물 상품이어야 함
     category_products = {
-        "it-tech": "Wireless Noise Cancelling Earbuds",
-        "tech": "Smart Home Hub Speaker",
-        "economy": "Personal Finance Planner Notebook",
-        "finance": "Investment Portfolio Organizer Notebook",
-        "blockchain": "Crypto Hardware Wallet",
-        "crypto": "Hardware Wallet for DeFi",
-        "book": "Premium Hardcover Book with Bookmark Set",
-        "movie": "Home Theater Projector 4K",
-        "music": "Wireless Noise Cancelling Headphones",
-        "coffee": "Pour Over Coffee Brewing Set",
-        "k-beauty": "Korean Skincare Serum Set",
-        "fashion": "Premium Leather Crossbody Bag",
-        "travel": "Lightweight Carry-On Spinner Luggage",
-        "fitness": "Smart Fitness Tracker Band",
-        "health": "Daily Vitamin Supplement Bundle",
-        "science": "Digital Microscope USB 1000x",
-        "self-improvement": "Daily Planner Journal Premium",
-        "philosophy": "Premium Leather Journal Hardcover",
-        "history": "World History Atlas Premium Hardcover",
-        "psychology": "Mindfulness Journal Premium Hardcover",
+        "it-tech": "Logitech MX Master 3S Wireless Mouse",
+        "tech": "Amazon Echo Dot 5th Gen Smart Speaker",
+        "economy": "Moleskine Weekly Planner Notebook Large",
+        "finance": "Texas Instruments BA II Plus Financial Calculator",
+        "blockchain": "Ledger Nano X Crypto Hardware Wallet",
+        "crypto": "Trezor Model T Hardware Wallet",
+        "book": "BenQ ScreenBar Monitor Light LED Desk Lamp",
+        "movie": "XGIMI Halo+ Portable Projector 1080P",
+        "music": "Sony WH-1000XM5 Wireless Headphones",
+        "coffee": "Hario V60 Pour Over Coffee Dripper Set",
+        "k-beauty": "COSRX Advanced Snail Mucin Power Essence",
+        "fashion": "Fjallraven Kanken Classic Backpack",
+        "travel": "Away The Carry-On Spinner Luggage",
+        "fitness": "Fitbit Charge 6 Fitness Tracker",
+        "health": "Theragun Mini Percussive Therapy Device",
+        "science": "National Geographic Telescope Starter Kit",
+        "self-improvement": "Rocketbook Smart Reusable Notebook",
+        "philosophy": "Montblanc Meisterstück Classique Ballpoint Pen",
+        "history": "Rand McNally Classic World Wall Map",
+        "psychology": "Muse 2 Brain Sensing Headband",
     }
 
     product_name = category_products.get(category, "Daily Essential")
