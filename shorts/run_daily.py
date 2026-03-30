@@ -1122,10 +1122,12 @@ class FalClient(BaseVideoClient):
     name = "FAL"
 
     def __init__(self, key: str = None):
-        self.key = key or Config.FAL_KEY or os.getenv("FAL_KEY") or os.getenv("FAL_API_KEY") or os.getenv("FALAI_API_KEY")
+        self.key = key or Config.FAL_KEY or os.getenv("FAL_KEY") or os.getenv(
+            "FAL_API_KEY") or os.getenv("FALAI_API_KEY")
 
     def generate(self, prompt: str, out: str, product: dict = None) -> bool:
-        key = self.key or os.getenv("FAL_KEY") or os.getenv("FAL_API_KEY") or os.getenv("FALAI_API_KEY")
+        key = self.key or os.getenv("FAL_KEY") or os.getenv(
+            "FAL_API_KEY") or os.getenv("FALAI_API_KEY")
         if not key:
             log("[FAL] No API key")
             return False
@@ -1485,7 +1487,8 @@ class VideoGenerator:
             log("[INIT] ✗ Stability (no key)")
 
         # Fal - re-read env directly in case module was loaded before env was set
-        fal_key = Config.FAL_KEY or os.getenv("FAL_KEY") or os.getenv("FAL_API_KEY") or os.getenv("FALAI_API_KEY")
+        fal_key = Config.FAL_KEY or os.getenv("FAL_KEY") or os.getenv(
+            "FAL_API_KEY") or os.getenv("FALAI_API_KEY")
         if fal_key:
             self.services["fal"] = FalClient(fal_key)
             log(f"[INIT] ✓ Fal")
@@ -1619,7 +1622,8 @@ def _add_bgm_from_youtube(video_path: str, youtube_url: str) -> Optional[str]:
         )
 
         if dl_result.returncode != 0 or not os.path.exists(audio_final):
-            log(f"[BGM] yt-dlp failed (rc={dl_result.returncode}): {dl_result.stderr[:120]}")
+            log(
+                f"[BGM] yt-dlp failed (rc={dl_result.returncode}): {dl_result.stderr[:120]}")
             return None
 
         log("[BGM] Audio downloaded, merging with video...")
@@ -1643,7 +1647,8 @@ def _add_bgm_from_youtube(video_path: str, youtube_url: str) -> Optional[str]:
             log("[BGM] ✅ BGM merged successfully")
             return bgm_path
 
-        log(f"[BGM] ffmpeg merge failed (rc={merge_result.returncode}): {merge_result.stderr[:120]}")
+        log(
+            f"[BGM] ffmpeg merge failed (rc={merge_result.returncode}): {merge_result.stderr[:120]}")
         return None
 
     except FileNotFoundError as e:

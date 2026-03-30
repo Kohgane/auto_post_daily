@@ -100,7 +100,8 @@ def crawl_music(topic: str) -> Tuple[List[Dict], List[Dict]]:
                     music_goods_list = [
                         ("무선 노이즈캔슬링 헤드폰", "wireless noise cancelling headphones"),
                         ("LP 턴테이블", "vinyl record player turntable"),
-                        (f"{artist.strip()} LP 앨범", f"{artist.strip()} vinyl record"),
+                        (f"{artist.strip()} LP 앨범",
+                         f"{artist.strip()} vinyl record"),
                         ("블루투스 포터블 스피커", "bluetooth portable speaker"),
                         ("인이어 무선 이어버드", "wireless in-ear earbuds"),
                     ]

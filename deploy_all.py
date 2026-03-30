@@ -471,12 +471,14 @@ def _fix_system_dns() -> None:
             current = f.read()
         prepend = "nameserver 8.8.8.8\nnameserver 1.1.1.1\n"
         if "nameserver 8.8.8.8" in current and "nameserver 1.1.1.1" in current:
-            logger.info("DNS: /etc/resolv.conf already contains Google/Cloudflare DNS — skip")
+            logger.info(
+                "DNS: /etc/resolv.conf already contains Google/Cloudflare DNS — skip")
             return
         new_content = prepend + current
         with open(resolv_path, "w") as f:
             f.write(new_content)
-        logger.info("DNS: /etc/resolv.conf에 Google DNS(8.8.8.8)·Cloudflare DNS(1.1.1.1) 추가 완료")
+        logger.info(
+            "DNS: /etc/resolv.conf에 Google DNS(8.8.8.8)·Cloudflare DNS(1.1.1.1) 추가 완료")
     except PermissionError:
         logger.warning("DNS: /etc/resolv.conf 수정 권한 없음 — 계속 진행 (non-fatal)")
     except Exception as e:
@@ -509,7 +511,8 @@ def _wp_check_reachability(site_url: str, username: str, app_password: str,
     resolved = False
     try:
         resolved_ip = socket.gethostbyname(hostname)
-        logger.info(f"WordPress: DNS resolved (system) for {hostname} → {resolved_ip}")
+        logger.info(
+            f"WordPress: DNS resolved (system) for {hostname} → {resolved_ip}")
         resolved = True
     except socket.gaierror as dns_err:
         logger.warning(
@@ -519,7 +522,8 @@ def _wp_check_reachability(site_url: str, username: str, app_password: str,
 
     # 2단계: 대체 DNS 서버(Google 8.8.8.8, Cloudflare 1.1.1.1)로 실제 A 레코드 해석
     if not resolved:
-        alt_dns_servers = [("8.8.8.8", "Google DNS"), ("1.1.1.1", "Cloudflare DNS")]
+        alt_dns_servers = [("8.8.8.8", "Google DNS"),
+                           ("1.1.1.1", "Cloudflare DNS")]
         for dns_server, dns_name in alt_dns_servers:
             if resolved:
                 break
@@ -540,7 +544,8 @@ def _wp_check_reachability(site_url: str, username: str, app_password: str,
             else:
                 # dnspython 없으면 TCP 연결로 네트워크 확인만 수행
                 try:
-                    sock = socket.create_connection((dns_server, 53), timeout=3)
+                    sock = socket.create_connection(
+                        (dns_server, 53), timeout=3)
                     sock.close()
                     logger.info(
                         f"WordPress: Network reachable ({dns_name} {dns_server}:53 responded), "
@@ -873,7 +878,8 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
                             _port = _parsed_api.port
                             _new_netloc = (f"{fallback_resolved_ip}:{_port}"
                                            if _port else fallback_resolved_ip)
-                            direct_url = urlunparse(_parsed_api._replace(netloc=_new_netloc))
+                            direct_url = urlunparse(
+                                _parsed_api._replace(netloc=_new_netloc))
                             direct_headers = {
                                 "Authorization": _auth_header,
                                 "Host": hostname,
@@ -1031,7 +1037,8 @@ def post_to_wordpress(title: str, html: str, featured_image_url: str = None):
                                 logger.warning(
                                     f"WordPress: Origin IP HTTP attempt failed: HTTP {resp_origin.status_code}")
                         except Exception as origin_err:
-                            logger.warning(f"WordPress: Origin IP HTTP attempt error: {origin_err}")
+                            logger.warning(
+                                f"WordPress: Origin IP HTTP attempt error: {origin_err}")
                     rest_api_error = f"{waf_name} blocked REST API (HTTP {resp.status_code})"
                     break
                 logger.error(
