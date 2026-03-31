@@ -155,7 +155,8 @@ jobs:
               'expression': '(ip.src eq \"' + os.environ['RUNNER_IP'] + '\")',
               'action': 'skip',
               'action_parameters': {
-                  'products': ['waf', 'rateLimit', 'bic', 'hot', 'securityLevel', 'uaBlock', 'zoneLockdown']
+                  'products': ['waf', 'rateLimit', 'bic', 'hot', 'securityLevel', 'uaBlock', 'zoneLockdown', 'bfm'],
+              'ruleset': 'current'
               },
               'enabled': True
           }
@@ -186,10 +187,67 @@ jobs:
           echo "waf_rule_id=${WAF_RULE_ID}" >> "$GITHUB_OUTPUT"
           echo "waf_ruleset_id=${RULESET_ID}" >> "$GITHUB_OUTPUT"
 
+      - name: Lower Cloudflare security for deploy
+        id: cf_security
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ZONE_ID" ]; then
+            echo "Cloudflare secrets not configured, skipping security toggle"
+            exit 0
+          fi
+
+          # Save and lower Security Level
+          echo "--- Saving current Security Level ---"
+          SL_RESPONSE=$(curl -s \
+            "https://api.cloudflare.com/client/v4/zones/${CLOUDFLARE_ZONE_ID}/settings/security_level" \
+            -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+            -H "Content-Type: application/json")
+          ORIG_SL=$(echo "$SL_RESPONSE" | python3 -c "import sys,json; print(json.load(sys.stdin).get('result',{}).get('value','medium'))" 2>/dev/null || echo "medium")
+          echo "original_security_level=$ORIG_SL" >> "$GITHUB_OUTPUT"
+          echo "Current Security Level: $ORIG_SL"
+
+          echo "--- Setting Security Level to essentially_off ---"
+          SL_PATCH=$(curl -s -X PATCH \
+            "https://api.cloudflare.com/client/v4/zones/${CLOUDFLARE_ZONE_ID}/settings/security_level" \
+            -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+            -H "Content-Type: application/json" \
+            --data '{"value":"essentially_off"}')
+          SL_OK=$(echo "$SL_PATCH" | python3 -c "import sys,json; print('true' if json.load(sys.stdin).get('success') else 'false')" 2>/dev/null || echo "false")
+          if [ "$SL_OK" = "true" ]; then
+            echo "✅ Security Level set to essentially_off"
+          else
+            echo "⚠️ Failed to set Security Level: $SL_PATCH"
+          fi
+
+          # Save and disable Browser Integrity Check
+          echo "--- Saving current Browser Integrity Check ---"
+          BC_RESPONSE=$(curl -s \
+            "https://api.cloudflare.com/client/v4/zones/${CLOUDFLARE_ZONE_ID}/settings/browser_check" \
+            -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+            -H "Content-Type: application/json")
+          ORIG_BC=$(echo "$BC_RESPONSE" | python3 -c "import sys,json; print(json.load(sys.stdin).get('result',{}).get('value','on'))" 2>/dev/null || echo "on")
+          echo "original_browser_check=$ORIG_BC" >> "$GITHUB_OUTPUT"
+          echo "Current Browser Check: $ORIG_BC"
+
+          echo "--- Disabling Browser Integrity Check ---"
+          BC_PATCH=$(curl -s -X PATCH \
+            "https://api.cloudflare.com/client/v4/zones/${CLOUDFLARE_ZONE_ID}/settings/browser_check" \
+            -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+            -H "Content-Type: application/json" \
+            --data '{"value":"off"}')
+          BC_OK=$(echo "$BC_PATCH" | python3 -c "import sys,json; print('true' if json.load(sys.stdin).get('success') else 'false')" 2>/dev/null || echo "false")
+          if [ "$BC_OK" = "true" ]; then
+            echo "✅ Browser Integrity Check disabled"
+          else
+            echo "⚠️ Failed to disable Browser Check: $BC_PATCH"
+          fi
+
       - name: Wait for Cloudflare propagation
         run: |
-          echo "⏳ Waiting 30s for Cloudflare rule propagation..."
-          sleep 30
+          echo "⏳ Waiting 45s for Cloudflare rule + security level propagation..."
+          sleep 45
           echo "✅ Done waiting"
 
       - name: DNS Preflight Check
@@ -348,6 +406,40 @@ jobs:
             fi
           else
             echo "No WAF Custom Rule to clean up (waf_rule_id='$WAF_RULE_ID')"
+          fi
+
+          # Restore Security Level
+          ORIG_SL="${{ steps.cf_security.outputs.original_security_level }}"
+          if [ -n "$ORIG_SL" ] && [ -n "${CLOUDFLARE_API_TOKEN}" ] && [ -n "${CLOUDFLARE_ZONE_ID}" ]; then
+            echo "--- Restoring Security Level to $ORIG_SL ---"
+            SL_RESTORE=$(curl -s -X PATCH \
+              "https://api.cloudflare.com/client/v4/zones/${CLOUDFLARE_ZONE_ID}/settings/security_level" \
+              -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+              -H "Content-Type: application/json" \
+              --data "{\"value\":\"${ORIG_SL}\"}")
+            SL_OK=$(echo "$SL_RESTORE" | python3 -c "import sys,json; print('true' if json.load(sys.stdin).get('success') else 'false')" 2>/dev/null || echo "false")
+            if [ "$SL_OK" = "true" ]; then
+              echo "✅ Security Level restored to $ORIG_SL"
+            else
+              echo "⚠️ Failed to restore Security Level: $SL_RESTORE"
+            fi
+          fi
+
+          # Restore Browser Integrity Check
+          ORIG_BC="${{ steps.cf_security.outputs.original_browser_check }}"
+          if [ -n "$ORIG_BC" ] && [ -n "${CLOUDFLARE_API_TOKEN}" ] && [ -n "${CLOUDFLARE_ZONE_ID}" ]; then
+            echo "--- Restoring Browser Check to $ORIG_BC ---"
+            BC_RESTORE=$(curl -s -X PATCH \
+              "https://api.cloudflare.com/client/v4/zones/${CLOUDFLARE_ZONE_ID}/settings/browser_check" \
+              -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+              -H "Content-Type: application/json" \
+              --data "{\"value\":\"${ORIG_BC}\"}")
+            BC_OK=$(echo "$BC_RESTORE" | python3 -c "import sys,json; print('true' if json.load(sys.stdin).get('success') else 'false')" 2>/dev/null || echo "false")
+            if [ "$BC_OK" = "true" ]; then
+              echo "✅ Browser Check restored to $ORIG_BC"
+            else
+              echo "⚠️ Failed to restore Browser Check: $BC_RESTORE"
+            fi
           fi
 
       # ===== 추적 파일 커밋 (중복 방지) =====

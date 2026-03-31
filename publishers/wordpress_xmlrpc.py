@@ -95,6 +95,30 @@ class _OriginIPTransport(xmlrpc.client.Transport):
                 connection.putheader(key, val)
 
 
+class _OriginIPSafeTransport(xmlrpc.client.SafeTransport):
+    """HTTPS transport that connects directly to an Origin IP, sending the
+    real hostname in the Host header. Disables SSL certificate verification
+    since the origin IP's certificate won't match the hostname.
+
+    Used to bypass Cloudflare when the origin server requires HTTPS
+    (common on shared hosts like Bluehost).
+    """
+
+    user_agent = "WordPress/6.4; +https://wordpress.org/"
+
+    def __init__(self, hostname: str) -> None:
+        import ssl
+        super().__init__(context=ssl._create_unverified_context())
+        self._real_hostname = hostname
+
+    def send_host(self, connection, host):  # type: ignore[override]
+        """Override Host header to use the original hostname, not the IP."""
+        connection.putheader("Host", self._real_hostname)
+        if self._extra_headers:
+            for key, val in self._extra_headers:
+                connection.putheader(key, val)
+
+
 def _xmlrpc_post_once(server, username, password, title, html):
     """Execute wp.newPost (then metaWeblog.newPost fallback) and return post data.
 
@@ -184,10 +208,26 @@ def publish(xmlrpc_url, username, password, title, html, timeout=180):
             from urllib.parse import urlparse
             parsed = urlparse(xmlrpc_url)
             hostname = parsed.netloc
-            origin_xmlrpc_url = f"http://{origin_ip}/xmlrpc.php"
+
+            # 1) Try HTTPS to Origin IP first (Bluehost and most shared hosts require HTTPS)
+            origin_xmlrpc_url_https = f"https://{origin_ip}/xmlrpc.php"
             logger.info(
-                f"WordPress XML-RPC: WP_ORIGIN_IP set — trying HTTP Origin IP "
-                f"bypass first ({origin_ip})")
+                f"WordPress XML-RPC: WP_ORIGIN_IP set — trying HTTPS Origin IP "
+                f"bypass first ({origin_ip}, verify=False)")
+            try:
+                origin_transport_https = _OriginIPSafeTransport(hostname)
+                origin_server_https = xmlrpc.client.ServerProxy(
+                    origin_xmlrpc_url_https, transport=origin_transport_https,
+                    allow_none=True)
+                return _xmlrpc_post_once(
+                    origin_server_https, username, password, title, html)
+            except Exception as https_err:
+                logger.warning(
+                    f"WordPress XML-RPC: Origin IP HTTPS attempt failed: {https_err} "
+                    "— trying plain HTTP fallback")
+
+            # 2) Fallback to plain HTTP
+            origin_xmlrpc_url = f"http://{origin_ip}/xmlrpc.php"
             logger.warning(
                 f"WordPress XML-RPC: ⚠️  Using plain HTTP to Origin IP {origin_ip} "
                 "(Cloudflare bypass). Data is transmitted in cleartext."
@@ -224,16 +264,30 @@ def publish(xmlrpc_url, username, password, title, html, timeout=180):
                 "blocking XML-RPC requests. Whitelist the GitHub Actions runner IP in "
                 "Wordfence → Firewall → Whitelisted IPs."
             )
-            # Origin IP HTTP fallback (if not already tried above)
+            # Origin IP fallback (if not already tried above)
             if not origin_ip:
                 origin_ip = os.getenv("WP_ORIGIN_IP", "").strip()
             if origin_ip:
                 from urllib.parse import urlparse
                 parsed = urlparse(xmlrpc_url)
                 hostname = parsed.netloc
-                origin_xmlrpc_url = f"http://{origin_ip}/xmlrpc.php"
+                # Try HTTPS first
+                origin_xmlrpc_url_https = f"https://{origin_ip}/xmlrpc.php"
                 logger.info(
-                    f"WordPress XML-RPC: Attempting direct Origin IP HTTP connection to {origin_ip}")
+                    f"WordPress XML-RPC: Attempting direct Origin IP HTTPS connection to {origin_ip}")
+                try:
+                    origin_transport_https = _OriginIPSafeTransport(hostname)
+                    origin_server_https = xmlrpc.client.ServerProxy(
+                        origin_xmlrpc_url_https, transport=origin_transport_https,
+                        allow_none=True)
+                    return _xmlrpc_post_once(
+                        origin_server_https, username, password, title, html)
+                except Exception as https_err:
+                    logger.warning(
+                        f"WordPress XML-RPC: Origin IP HTTPS attempt error: {https_err} "
+                        "— trying HTTP")
+                # Fallback to HTTP
+                origin_xmlrpc_url = f"http://{origin_ip}/xmlrpc.php"
                 try:
                     origin_transport = _OriginIPTransport(hostname)
                     origin_server = xmlrpc.client.ServerProxy(
