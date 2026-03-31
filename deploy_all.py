@@ -618,36 +618,47 @@ def _wp_check_reachability(site_url: str, username: str, app_password: str,
                     if origin_ip:
                         from urllib.parse import urlparse
                         parsed = urlparse(auth_url)
-                        origin_auth_url = f"http://{origin_ip}{parsed.path}"
                         origin_headers = {
                             **_browser_headers,
                             "Host": parsed.netloc,
                         }
-                        try:
-                            r_origin = requests.get(
-                                origin_auth_url,
-                                auth=(username, app_password),
-                                headers=origin_headers,
-                                timeout=timeout,
-                            )
-                            logger.info(
-                                f"WordPress: Origin IP auth check → HTTP {r_origin.status_code}")
-                            if r_origin.status_code == 200:
+                        # Try HTTPS first (Bluehost shared hosting requires HTTPS)
+                        for scheme, verify in [("https", False), ("http", True)]:
+                            origin_auth_url = f"{scheme}://{origin_ip}{parsed.path}"
+                            try:
+                                r_origin = requests.get(
+                                    origin_auth_url,
+                                    auth=(username, app_password),
+                                    headers=origin_headers,
+                                    timeout=timeout,
+                                    verify=verify,
+                                )
                                 logger.info(
-                                    "WordPress: ✅ Origin IP auth check PASSED — "
-                                    "origin server is reachable and credentials are valid")
-                            elif r_origin.status_code == 401:
+                                    f"WordPress: Origin IP auth check ({scheme.upper()}) "
+                                    f"→ HTTP {r_origin.status_code}")
+                                if r_origin.status_code == 200:
+                                    logger.info(
+                                        "WordPress: ✅ Origin IP auth check PASSED — "
+                                        "origin server is reachable and credentials are valid")
+                                    break
+                                elif r_origin.status_code == 401:
+                                    logger.warning(
+                                        "WordPress: ❌ Origin IP auth check FAILED (401) — "
+                                        "credentials may be invalid even on origin server. "
+                                        "Verify WP_USERNAME and WP_APP_PASSWORD are correct.")
+                                    break
+                                else:
+                                    logger.warning(
+                                        f"WordPress: Origin IP auth check ({scheme.upper()}) returned "
+                                        f"HTTP {r_origin.status_code} — "
+                                        f"{'trying HTTP fallback' if scheme == 'https' else 'proceeding anyway'}")
+                                    if scheme == "https":
+                                        continue
+                            except Exception as origin_auth_err:
                                 logger.warning(
-                                    "WordPress: ❌ Origin IP auth check FAILED (401) — "
-                                    "credentials may be invalid even on origin server. "
-                                    "Verify WP_USERNAME and WP_APP_PASSWORD are correct.")
-                            else:
-                                logger.warning(
-                                    f"WordPress: Origin IP auth check returned "
-                                    f"HTTP {r_origin.status_code} — proceeding anyway")
-                        except Exception as origin_auth_err:
-                            logger.warning(
-                                f"WordPress: Origin IP auth check failed: {origin_auth_err}")
+                                    f"WordPress: Origin IP auth check ({scheme.upper()}) failed: "
+                                    f"{origin_auth_err}"
+                                    f"{' — trying HTTP fallback' if scheme == 'https' else ''}")
                     return True, "Cloudflare detected — waited 30s for propagation", resolved_ip
             else:
                 return False, f"Auth failed (HTTP {r.status_code}): {r.text[:200]}", None
@@ -671,9 +682,7 @@ def _origin_ip_rest_post(origin_ip, api_url, auth_header, payload, wp_timeout,
     from urllib.parse import urlparse
 
     parsed = urlparse(api_url)
-    origin_url = f"http://{origin_ip}{parsed.path}"
-    if parsed.query:
-        origin_url += f"?{parsed.query}"
+    query_suffix = f"?{parsed.query}" if parsed.query else ""
     content_type = (
         "application/x-www-form-urlencoded" if use_form_data else "application/json"
     )
@@ -684,21 +693,42 @@ def _origin_ip_rest_post(origin_ip, api_url, auth_header, payload, wp_timeout,
         "Accept": "application/json, text/plain, */*",
         "User-Agent": "WordPress/6.4; +https://wordpress.org/",
     }
+
+    def _do_post(url, verify_ssl):
+        if use_form_data:
+            return requests.post(
+                url, data=payload, headers=headers,
+                timeout=wp_timeout, verify=verify_ssl)
+        else:
+            return requests.post(
+                url, json=payload, headers=headers,
+                timeout=wp_timeout, verify=verify_ssl)
+
+    # 1) Try HTTPS first (most shared hosts like Bluehost require HTTPS)
+    origin_url_https = f"https://{origin_ip}{parsed.path}{query_suffix}"
+    logger.info(
+        f"WordPress: Trying HTTPS to Origin IP {origin_ip} "
+        "(Cloudflare bypass, verify=False)."
+    )
+    try:
+        resp = _do_post(origin_url_https, verify_ssl=False)
+        if resp is not None:
+            return resp
+    except Exception as https_err:
+        logger.warning(
+            f"WordPress: Origin IP HTTPS request error: {https_err} "
+            "— falling back to plain HTTP")
+
+    # 2) Fallback to plain HTTP (port 80)
+    origin_url_http = f"http://{origin_ip}{parsed.path}{query_suffix}"
     logger.warning(
         f"WordPress: ⚠️  Using plain HTTP to Origin IP {origin_ip} "
         "(Cloudflare bypass). Data is transmitted in cleartext."
     )
     try:
-        if use_form_data:
-            return requests.post(
-                origin_url, data=payload, headers=headers,
-                timeout=wp_timeout)
-        else:
-            return requests.post(
-                origin_url, json=payload, headers=headers,
-                timeout=wp_timeout)
+        return _do_post(origin_url_http, verify_ssl=True)
     except Exception as err:
-        logger.warning(f"WordPress: Origin IP request error: {err}")
+        logger.warning(f"WordPress: Origin IP HTTP request error: {err}")
         return None
 
 
