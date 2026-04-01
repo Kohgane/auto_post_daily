@@ -49,191 +49,191 @@ class Config:
 
 STORY_TEMPLATES = {
     "movie": {
-        "act1": "Premium home theater product commercial starring {product_name}: symmetric composition with product as the undisputed hero on a dark marble surface, brand logo brilliantly spotlit and clearly visible on front face, pastel accent lighting, neon ambient glow from screen behind, geometric precision, slow deliberate push-in revealing every premium detail",
-        "act2": "Golden-hour home theater product showcase for {product_name}: dramatic volumetric light beams illuminate product as the star from above in a dimly lit cinematic room, brand name sharply in focus under golden rim lighting, neon light reflections on product surfaces, slow orbital camera sweep revealing premium design",
-        "act3": "Luxury product studio close-up of {product_name}: packaging and brand logo as a precious artifact on dark velvet in moody home theater setting, product name clearly legible in rich jewel-tone light, mystical fog particles swirling, extreme shallow depth of field on brand markings, anamorphic lens flare",
-        "act4": "Dramatic low-angle product ad for {product_name}: product shot from below with brand/logo prominently facing camera, dark cinematic room with neon accent glow behind, bold saturated colors, intense sharp shadows, product identity as the powerful centerpiece",
-        "act5": "Emotional product finale for {product_name}: product naturally placed in magical golden home theater glow, brand/logo gently highlighted by ethereal light, product as the clear hero leaving a lasting impression, breathtaking wide composition",
+        "act1": "Premium home theater product commercial starring {product_name}: symmetric composition with product as the undisputed hero on a dark marble surface, pastel accent lighting, neon ambient glow from screen behind, geometric precision, slow deliberate push-in revealing every premium detail",
+        "act2": "Golden-hour home theater product showcase for {product_name}: dramatic volumetric light beams illuminate product as the star from above in a dimly lit cinematic room, golden rim lighting on product surfaces, neon light reflections, slow orbital camera sweep revealing premium design",
+        "act3": "Luxury product studio close-up of {product_name}: product as a precious artifact on dark velvet in moody home theater setting, rich jewel-tone light, mystical fog particles swirling, extreme shallow depth of field on product surfaces, anamorphic lens flare",
+        "act4": "Dramatic low-angle product ad for {product_name}: product shot from below, dark cinematic room with neon accent glow behind, bold saturated colors, intense sharp shadows, product silhouette as the powerful centerpiece",
+        "act5": "Emotional product finale for {product_name}: product naturally placed in magical golden home theater glow, warm ethereal light, product as the clear hero leaving a lasting impression, breathtaking wide composition",
         "emotion": "comfort, unwinding",
         "style": "cinematic product commercial masterpiece",
         "search": "4k streaming device smart tv stick hdr"
     },
     "fashion": {
-        "act1": "Premium fashion product commercial starring {product_name}: symmetric composition with product as the undisputed hero on dark velvet display platform in a luxury boutique, brand tag/label clearly visible, pastel color palette, geometric props, designer store ambient light, slow deliberate push-in",
-        "act2": "Golden-hour fashion product showcase for {product_name}: slow-motion orbital sweep around product on a fashion runway surface, golden rim lighting revealing brand label and design details on every texture and stitch, dramatic studio lighting, product identity clearly present",
-        "act3": "Luxury product artistry close-up of {product_name}: product as precious artifact with brand logo/tag naturally visible on mirrored vanity table, rich jewel-tone background, baroque luxury composition, mystical fog, every frame a masterpiece",
-        "act4": "Dramatic low-angle fashion product ad for {product_name}: product shot from below with brand/logo facing camera against a chic fashion studio backdrop, bold saturated colors, sharp contrasts, product design powerfully present",
-        "act5": "Emotional fashion product finale for {product_name}: product naturally placed in impossibly beautiful fashion atelier with golden hour light through tall windows, brand identity gently highlighted, vibrant neon and warm tones, emotional golden backlighting",
+        "act1": "Premium fashion product commercial starring {product_name}: symmetric composition with product as the undisputed hero on dark velvet display platform in a luxury boutique, pastel color palette, geometric props, designer store ambient light, slow deliberate push-in",
+        "act2": "Golden-hour fashion product showcase for {product_name}: slow-motion orbital sweep around product on a fashion runway surface, golden rim lighting revealing design details on every texture and stitch, dramatic studio lighting",
+        "act3": "Luxury product artistry close-up of {product_name}: product as precious artifact on mirrored vanity table, rich jewel-tone background, baroque luxury composition, mystical fog, every frame a masterpiece",
+        "act4": "Dramatic low-angle fashion product ad for {product_name}: product shot from below against a chic fashion studio backdrop, bold saturated colors, sharp contrasts, product silhouette powerfully present",
+        "act5": "Emotional fashion product finale for {product_name}: product naturally placed in impossibly beautiful fashion atelier with golden hour light through tall windows, vibrant neon and warm tones, emotional golden backlighting",
         "emotion": "everyday confidence",
         "style": "cinematic product commercial masterpiece",
         "search": "leather crossbody bag genuine leather shoulder bag"
     },
     "k-beauty": {
-        "act1": "Premium K-beauty product commercial starring {product_name}: symmetric composition with product as the undisputed hero on white marble bathroom counter, brand labels and product names clearly visible, pastel morning mist, warm backlight halo, geometric arrangement, slow elegant push-in",
-        "act2": "Golden-hour beauty product showcase for {product_name}: dramatic god rays through frosted bathroom window illuminate product as the star, brand names and product labels sharply in focus, golden rim lighting on translucent packaging, slow orbital sweep",
-        "act3": "Luxury K-beauty product studio close-up of {product_name}: product as precious jewel on dark velvet beside Korean beauty vanity mirror, brand names clearly legible, rich jewel-tone color grading, mystical atmospheric particles, extreme shallow depth of field",
-        "act4": "Dramatic low-angle beauty product ad for {product_name}: product from below with brand labels prominently facing camera against bathroom mirror, bold color contrasts, sharp dynamic shadows, product identity powerfully present",
-        "act5": "Emotional K-beauty product finale for {product_name}: product naturally placed in magical golden skincare shelf setting, brand/logos gently highlighted, product as the clear hero leaving lasting impression, warm nostalgic light through sheer curtains",
+        "act1": "Premium K-beauty product commercial starring {product_name}: symmetric composition with product as the undisputed hero on white marble bathroom counter, pastel morning mist, warm backlight halo, geometric arrangement, slow elegant push-in",
+        "act2": "Golden-hour beauty product showcase for {product_name}: dramatic god rays through frosted bathroom window illuminate product as the star, golden rim lighting on translucent packaging, slow orbital sweep",
+        "act3": "Luxury K-beauty product studio close-up of {product_name}: product as precious jewel on dark velvet beside Korean beauty vanity mirror, rich jewel-tone color grading, mystical atmospheric particles, extreme shallow depth of field",
+        "act4": "Dramatic low-angle beauty product ad for {product_name}: product from below against bathroom mirror, bold color contrasts, sharp dynamic shadows, product silhouette powerfully present",
+        "act5": "Emotional K-beauty product finale for {product_name}: product naturally placed in magical golden skincare shelf setting, product as the clear hero leaving lasting impression, warm nostalgic light through sheer curtains",
         "emotion": "effortless routine",
         "style": "cinematic product commercial masterpiece",
         "search": "korean skincare serum hyaluronic acid vitamin c"
     },
     "music": {
-        "act1": "Premium audio product commercial starring {product_name}: symmetric pastel-toned music studio composition with product as the undisputed hero, brand logo brilliantly spotlit and clearly visible, geometric props flanking the product, vinyl records and instruments softly blurred behind, warm accent light highlighting product identity, slow deliberate push-in",
-        "act2": "Golden-hour audio product showcase for {product_name}: single dramatic warm beam of light illuminating product as the star from above in a music studio, brand logo and product details sharply revealed, volumetric dust particles, slow orbital camera sweep around the product",
-        "act3": "Luxury audio product studio close-up of {product_name}: product as a precious artifact on dark velvet beside a vintage turntable, brand/logo clearly and prominently visible, rich jewel-tone background, mystical fog, golden candlelight caressing premium product surfaces",
-        "act4": "Dramatic low-angle audio product ad for {product_name}: product shot from below with brand logo prominently facing camera in dramatic studio light, bold color contrast, saturated warm tones, product identity powerfully and unmistakably present",
-        "act5": "Emotional audio product finale for {product_name}: product naturally placed as the hero in a magical golden sunset music room, brand gently highlighted by ethereal particles, product leaving a lasting and unforgettable impression, warm nostalgic light through clouds",
+        "act1": "Premium audio product commercial starring {product_name}: symmetric pastel-toned music studio composition with product as the undisputed hero, geometric props flanking the product, vinyl records and instruments softly blurred behind, warm accent light highlighting product form, slow deliberate push-in",
+        "act2": "Golden-hour audio product showcase for {product_name}: single dramatic warm beam of light illuminating product as the star from above in a music studio, volumetric dust particles, slow orbital camera sweep around the product",
+        "act3": "Luxury audio product studio close-up of {product_name}: product as a precious artifact on dark velvet beside a vintage turntable, rich jewel-tone background, mystical fog, golden candlelight caressing premium product surfaces",
+        "act4": "Dramatic low-angle audio product ad for {product_name}: product shot from below in dramatic studio light, bold color contrast, saturated warm tones, product silhouette powerfully and unmistakably present",
+        "act5": "Emotional audio product finale for {product_name}: product naturally placed as the hero in a magical golden sunset music room, ethereal particles, product leaving a lasting and unforgettable impression, warm nostalgic light through clouds",
         "emotion": "personal escape",
         "style": "cinematic product commercial masterpiece",
         "search": "wireless noise cancelling headphones bluetooth over ear"
     },
     "coffee": {
-        "act1": "Premium coffee product commercial starring {product_name}: symmetric composition with product as the undisputed hero on a rustic wooden cafe counter, brand label clearly visible on packaging, pastel morning light, geometric symmetry, coffee shop ambient warmth, slow push-in",
-        "act2": "Golden-hour coffee product showcase for {product_name}: god rays through cafe window illuminate product as the star, brand name and label sharply illuminated in golden light, orbital camera sweep, ethereal steam rising around the product, breathtaking detail",
-        "act3": "Luxury coffee product studio close-up of {product_name}: product as precious still life artifact on weathered cafe table, brand logo clearly legible, rich amber jewel tones, mystical steam fog swirling, rain on window in background, painterly masterpiece",
-        "act4": "Dramatic low-angle coffee product ad for {product_name}: product shot from below with brand/logo prominently facing camera on cafe counter, bold saturated warm tones, sharp dramatic shadows, product identity powerfully present",
-        "act5": "Emotional coffee product finale for {product_name}: product naturally placed as the hero in magical morning cafe setting, brand highlighted by ethereal steam, product leaving lasting impression, warm nostalgic golden rays through cafe window",
+        "act1": "Premium coffee product commercial starring {product_name}: symmetric composition with product as the undisputed hero on a rustic wooden cafe counter, pastel morning light, geometric symmetry, coffee shop ambient warmth, slow push-in",
+        "act2": "Golden-hour coffee product showcase for {product_name}: god rays through cafe window illuminate product as the star, golden light on product surfaces, orbital camera sweep, ethereal steam rising around the product, breathtaking detail",
+        "act3": "Luxury coffee product studio close-up of {product_name}: product as precious still life artifact on weathered cafe table, rich amber jewel tones, mystical steam fog swirling, rain on window in background, painterly masterpiece",
+        "act4": "Dramatic low-angle coffee product ad for {product_name}: product shot from below on cafe counter, bold saturated warm tones, sharp dramatic shadows, product silhouette powerfully present",
+        "act5": "Emotional coffee product finale for {product_name}: product naturally placed as the hero in magical morning cafe setting, ethereal steam, product leaving lasting impression, warm nostalgic golden rays through cafe window",
         "emotion": "morning necessity",
         "style": "cinematic product commercial masterpiece",
         "search": "pour over coffee maker dripper gooseneck kettle"
     },
     "k-cafe": {
-        "act1": "Premium cafe product commercial starring {product_name}: symmetric composition with product as the undisputed hero on a Korean cafe wooden table, brand logo clearly visible, pastel wooden surface, soft spotlight on product identity, latte art and ceramic cups softly blurred behind, slow meditative push-in",
-        "act2": "Golden-hour cafe product showcase for {product_name}: golden light through cafe window catching product as the star, brand label sharply illuminated, volumetric steam particles, slow push-in revealing product design and premium details",
-        "act3": "Luxury cafe product artistry close-up of {product_name}: product as precious artifact by rain-streaked Korean cafe window, brand/logo clearly present as the hero, rich warm jewel tones, mystical steam fog, beautifully lit with ambient cafe glow",
-        "act4": "Dramatic low-angle cafe product ad for {product_name}: product shot from below with brand/logo prominently facing camera on cafe counter, bold color contrast, saturated warm and cool tones, product powerfully present",
-        "act5": "Emotional cafe product finale for {product_name}: product naturally placed as the hero in magical misty Korean cafe morning, brand gently highlighted, product leaving lasting visual impression, ethereal steam, warm nostalgic golden light",
+        "act1": "Premium cafe product commercial starring {product_name}: symmetric composition with product as the undisputed hero on a Korean cafe wooden table, pastel wooden surface, soft spotlight on product form, latte art and ceramic cups softly blurred behind, slow meditative push-in",
+        "act2": "Golden-hour cafe product showcase for {product_name}: golden light through cafe window catching product as the star, volumetric steam particles, slow push-in revealing product design and premium details",
+        "act3": "Luxury cafe product artistry close-up of {product_name}: product as precious artifact by rain-streaked Korean cafe window, rich warm jewel tones, mystical steam fog, beautifully lit with ambient cafe glow",
+        "act4": "Dramatic low-angle cafe product ad for {product_name}: product shot from below on cafe counter, bold color contrast, saturated warm and cool tones, product silhouette powerfully present",
+        "act5": "Emotional cafe product finale for {product_name}: product naturally placed as the hero in magical misty Korean cafe morning, product leaving lasting visual impression, ethereal steam, warm nostalgic golden light",
         "emotion": "weekend slowness",
         "style": "cinematic product commercial masterpiece",
         "search": "artisan coffee dripper hand drip pour over set"
     },
     "fitness": {
-        "act1": "Premium fitness product commercial starring {product_name}: symmetric composition with product as the undisputed hero on dark gym rubber floor, brand logo and product display clearly visible, neon accent lighting in geometric pattern, exercise equipment softly blurred in background, slow push-in",
-        "act2": "Golden-hour fitness product showcase for {product_name}: slow-motion orbital sweep around product on a gym weight bench, brand logo and product display sharply in focus, golden rim lighting on premium materials, hyper-detailed textures, pre-dawn gym atmosphere",
-        "act3": "Luxury fitness product close-up of {product_name}: product as powerful artifact with brand/logo clearly present on an exercise mat, rich vivid jewel tones, dramatic atmospheric particles, gym mirror in background, product identity powerfully in every frame",
-        "act4": "Dramatic low-angle fitness product ad for {product_name}: product from below with brand logo prominently facing camera on outdoor dawn training ground, bold saturated neon colors, sharp contrasts, product design dynamic and powerful",
-        "act5": "Emotional fitness product finale for {product_name}: product naturally placed as the hero in golden morning gym light, brand gently highlighted, product leaving a lasting motivational impression, ethereal dust particles, warm aspirational rays",
+        "act1": "Premium fitness product commercial starring {product_name}: symmetric composition with product as the undisputed hero on dark gym rubber floor, neon accent lighting in geometric pattern, exercise equipment softly blurred in background, slow push-in",
+        "act2": "Golden-hour fitness product showcase for {product_name}: slow-motion orbital sweep around product on a gym weight bench, golden rim lighting on premium materials, hyper-detailed textures, pre-dawn gym atmosphere",
+        "act3": "Luxury fitness product close-up of {product_name}: product as powerful artifact on an exercise mat, rich vivid jewel tones, dramatic atmospheric particles, gym mirror in background, product silhouette powerfully in every frame",
+        "act4": "Dramatic low-angle fitness product ad for {product_name}: product from below on outdoor dawn training ground, bold saturated neon colors, sharp contrasts, product form dynamic and powerful",
+        "act5": "Emotional fitness product finale for {product_name}: product naturally placed as the hero in golden morning gym light, product leaving a lasting motivational impression, ethereal dust particles, warm aspirational rays",
         "emotion": "personal progress",
         "style": "cinematic product commercial masterpiece",
         "search": "fitness tracker smart band heart rate monitor waterproof"
     },
     "health": {
-        "act1": "Premium wellness product commercial starring {product_name}: symmetric composition with product as the undisputed hero on a clean white bathroom counter, brand logo clearly visible, soft pastel dawn light through frosted window, geometric calm, slow gentle push-in",
-        "act2": "Golden-hour wellness product showcase for {product_name}: soft golden dawn rays illuminate product as the star on a natural light windowsill, brand name clearly in focus, volumetric morning light, slow push-in revealing every premium detail",
-        "act3": "Luxury wellness product studio close-up of {product_name}: product as precious wellness artifact with brand/logo clearly present on a wooden nature-inspired surface, rich warm jewel tones, soft mystical morning fog, botanical elements in background, painterly composition",
-        "act4": "Dramatic wellness product ad for {product_name}: product on sunlit natural wood table with brand label naturally visible as the hero, warm golden tracking shot, lush green nature background softly blurred, shallow depth of field, product powerfully present",
-        "act5": "Emotional wellness product finale for {product_name}: product naturally placed as the hero in golden morning setting, brand gently highlighted, product leaving a lasting impression, ethereal light particles, warm nostalgic rays through bedroom window",
+        "act1": "Premium wellness product commercial starring {product_name}: symmetric composition with product as the undisputed hero on a clean white bathroom counter, soft pastel dawn light through frosted window, geometric calm, slow gentle push-in",
+        "act2": "Golden-hour wellness product showcase for {product_name}: soft golden dawn rays illuminate product as the star on a natural light windowsill, volumetric morning light, slow push-in revealing every premium detail",
+        "act3": "Luxury wellness product studio close-up of {product_name}: product as precious wellness artifact on a wooden nature-inspired surface, rich warm jewel tones, soft mystical morning fog, botanical elements in background, painterly composition",
+        "act4": "Dramatic wellness product ad for {product_name}: product on sunlit natural wood table as the hero, warm golden tracking shot, lush green nature background softly blurred, shallow depth of field, product silhouette powerfully present",
+        "act5": "Emotional wellness product finale for {product_name}: product naturally placed as the hero in golden morning setting, product leaving a lasting impression, ethereal light particles, warm nostalgic rays through bedroom window",
         "emotion": "mindful morning",
         "style": "cinematic product commercial masterpiece",
         "search": "health fitness tracker sleep monitor step counter"
     },
     "travel": {
-        "act1": "Premium travel product commercial starring {product_name}: symmetric composition with product as the undisputed hero on dark terminal floor, brand logo and label clearly visible, geometric light patterns from airport windows, pastel accent hues, distant gates softly blurred, slow push-in",
-        "act2": "Golden-hour travel product showcase for {product_name}: slow orbital sweep around product as the star, brand logo sharply illuminated, golden rim lighting on premium surfaces, massive airport terminal windows behind, product identity clearly revealed",
-        "act3": "Luxury travel product artistry close-up of {product_name}: product as precious artifact with brand/logo clearly present before massive airport panoramic windows, rich jewel-tone light, departures board softly glowing in background, product name powerfully visible",
-        "act4": "Dramatic low-angle travel product ad for {product_name}: product from below with brand logo prominently facing camera in dramatic terminal corridor light, bold color contrast, saturated warm and cool tones, product identity powerfully present",
+        "act1": "Premium travel product commercial starring {product_name}: symmetric composition with product as the undisputed hero on dark terminal floor, geometric light patterns from airport windows, pastel accent hues, distant gates softly blurred, slow push-in",
+        "act2": "Golden-hour travel product showcase for {product_name}: slow orbital sweep around product as the star, golden rim lighting on premium surfaces, massive airport terminal windows behind, product form clearly revealed",
+        "act3": "Luxury travel product artistry close-up of {product_name}: product as precious artifact before massive airport panoramic windows, rich jewel-tone light, departures board softly glowing in background, product silhouette powerfully visible",
+        "act4": "Dramatic low-angle travel product ad for {product_name}: product from below in dramatic terminal corridor light, bold color contrast, saturated warm and cool tones, product form powerfully present",
         "act5": "Emotional travel product finale for {product_name}: product naturally placed by gate window as the hero in golden afternoon light, aircraft and runway in golden blur behind, product leaving lasting impression, emotional lens flare, aspirational composition",
         "emotion": "travel excitement",
         "style": "cinematic product commercial masterpiece",
         "search": "carry on luggage spinner suitcase lightweight"
     },
     "book": {
-        "act1": "Premium hardcover book product commercial starring {product_name}: symmetric composition with book as the undisputed hero on a dark wooden table, cover title and art clearly visible, warm spotlight, geometric precision, slow deliberate push-in",
-        "act2": "Golden-hour book product showcase for {product_name}: dramatic warm god rays illuminate book cover as the star, title and cover design sharply in focus, golden rim lighting on binding and pages, slow orbital camera sweep revealing every detail",
-        "act3": "Luxury book product studio close-up of {product_name}: book as precious artifact with cover art and title clearly legible, rich warm jewel tones, mystical atmospheric dust particles, candle-like golden lamp light, painterly masterpiece",
-        "act4": "Dramatic book product ad for {product_name}: book with cover facing camera, title and design prominently visible against warm evening light, bold warm tones, product identity powerfully present",
-        "act5": "Emotional book product finale for {product_name}: book naturally placed as the hero in magical reading nook with title gently highlighted, product leaving lasting impression, ethereal dust particles, warm nostalgic lamp light",
+        "act1": "Premium hardcover book product commercial starring {product_name}: symmetric composition with book as the undisputed hero on a dark wooden table, warm spotlight, geometric precision, slow deliberate push-in",
+        "act2": "Golden-hour book product showcase for {product_name}: dramatic warm god rays illuminate book cover as the star, golden rim lighting on binding and pages, slow orbital camera sweep revealing every detail",
+        "act3": "Luxury book product studio close-up of {product_name}: book as precious artifact with rich warm jewel tones, mystical atmospheric dust particles, candle-like golden lamp light, painterly masterpiece",
+        "act4": "Dramatic book product ad for {product_name}: book with cover facing camera against warm evening light, bold warm tones, product silhouette powerfully present",
+        "act5": "Emotional book product finale for {product_name}: book naturally placed as the hero in magical reading nook with warm highlight, product leaving lasting impression, ethereal dust particles, warm nostalgic lamp light",
         "emotion": "intellectual discovery",
         "style": "cinematic product commercial masterpiece",
         "search": "book reading lamp clip-on LED desk light"
     },
     "science": {
-        "act1": "Premium science product commercial starring {product_name}: symmetric composition with product as the undisputed hero on a clean lab counter, brand logo and model clearly visible, cool blue-white accent lighting, geometric precision, slow push-in",
-        "act2": "Golden-hour science product showcase for {product_name}: dramatic god rays through lab window illuminate product as the star, brand name and design sharply in focus, golden rim lighting on premium surfaces, slow orbital camera sweep",
-        "act3": "Luxury science product studio close-up of {product_name}: product as precious scientific artifact with brand/logo clearly present, rich cool jewel tones, mystical atmospheric particles, lab bokeh in background, painterly masterpiece",
-        "act4": "Dramatic low-angle science product ad for {product_name}: product from below with brand logo prominently facing camera against laboratory backdrop, bold saturated cool tones, sharp dramatic shadows, product powerfully present",
-        "act5": "Emotional science product finale for {product_name}: product naturally placed as the hero on a beautiful lab bench, brand gently highlighted, product leaving lasting impression, golden light, ethereal particles",
+        "act1": "Premium science product commercial starring {product_name}: symmetric composition with product as the undisputed hero on a clean lab counter, cool blue-white accent lighting, geometric precision, slow push-in",
+        "act2": "Golden-hour science product showcase for {product_name}: dramatic god rays through lab window illuminate product as the star, golden rim lighting on premium surfaces, slow orbital camera sweep",
+        "act3": "Luxury science product studio close-up of {product_name}: product as precious scientific artifact, rich cool jewel tones, mystical atmospheric particles, lab bokeh in background, painterly masterpiece",
+        "act4": "Dramatic low-angle science product ad for {product_name}: product from below against laboratory backdrop, bold saturated cool tones, sharp dramatic shadows, product silhouette powerfully present",
+        "act5": "Emotional science product finale for {product_name}: product naturally placed as the hero on a beautiful lab bench, product leaving lasting impression, golden light, ethereal particles",
         "emotion": "scientific discovery",
         "style": "cinematic product commercial masterpiece",
         "search": "digital microscope science kit laboratory"
     },
     "self-improvement": {
-        "act1": "Premium self-improvement product commercial starring {product_name}: symmetric composition with product as the undisputed hero on a clean desk, brand name and cover clearly visible, warm morning spotlight, geometric precision, slow deliberate push-in",
-        "act2": "Golden-hour self-improvement product showcase for {product_name}: dramatic warm god rays illuminate product as the star, brand name and design sharply in focus, golden rim lighting on premium surfaces, slow orbital sweep",
-        "act3": "Luxury self-improvement product studio close-up of {product_name}: product as precious artifact with brand/logo clearly present on wooden desk, rich warm jewel tones, mystical atmospheric dust particles, candle-like morning light, painterly masterpiece",
-        "act4": "Dramatic self-improvement product ad for {product_name}: product with brand facing camera against bright morning window, title and design prominently visible, bold warm tones, product identity powerfully present",
-        "act5": "Emotional self-improvement product finale for {product_name}: product naturally placed as the hero on a beautiful organized desk, brand gently highlighted, product leaving lasting impression, ethereal golden morning light",
+        "act1": "Premium self-improvement product commercial starring {product_name}: symmetric composition with product as the undisputed hero on a clean desk, warm morning spotlight, geometric precision, slow deliberate push-in",
+        "act2": "Golden-hour self-improvement product showcase for {product_name}: dramatic warm god rays illuminate product as the star, golden rim lighting on premium surfaces, slow orbital sweep",
+        "act3": "Luxury self-improvement product studio close-up of {product_name}: product as precious artifact on wooden desk, rich warm jewel tones, mystical atmospheric dust particles, candle-like morning light, painterly masterpiece",
+        "act4": "Dramatic self-improvement product ad for {product_name}: product against bright morning window, bold warm tones, product silhouette powerfully present",
+        "act5": "Emotional self-improvement product finale for {product_name}: product naturally placed as the hero on a beautiful organized desk, product leaving lasting impression, ethereal golden morning light",
         "emotion": "personal transformation",
         "style": "cinematic product commercial masterpiece",
         "search": "daily planner journal self improvement notebook"
     },
     "blockchain": {
-        "act1": "Premium crypto product commercial starring {product_name}: symmetric composition with product as the undisputed hero on dark desk, brand logo and model name clearly visible, cool blue neon accent, geometric precision, glowing crypto charts on monitor softly blurred behind, slow dramatic push-in",
-        "act2": "Golden-hour crypto product showcase for {product_name}: slow orbital sweep around product as the star, brand logo and product name sharply illuminated by cool blue rim lighting, multi-monitor trading setup glowing in background, every premium button and surface revealed",
-        "act3": "Luxury crypto product close-up of {product_name}: product as powerful arcane artifact with brand/logo clearly present, rich cool jewel tones, mystical blue atmospheric particles, holographic blockchain visualization in background, product identity unmistakably present",
-        "act4": "Dramatic low-angle crypto product ad for {product_name}: product from below with brand logo prominently facing camera against neon-lit multi-monitor background, bold saturated cool tones, sharp contrasts, product identity powerfully present",
-        "act5": "Emotional crypto product finale for {product_name}: product naturally placed as the hero in spectacular multi-monitor setup, brand gently highlighted, product leaving lasting impression, glowing charts and crypto data, vibrant neon and deep blue tones",
+        "act1": "Premium crypto product commercial starring {product_name}: symmetric composition with product as the undisputed hero on dark desk, cool blue neon accent, geometric precision, glowing crypto charts on monitor softly blurred behind, slow dramatic push-in",
+        "act2": "Golden-hour crypto product showcase for {product_name}: slow orbital sweep around product as the star, cool blue rim lighting, multi-monitor trading setup glowing in background, every premium button and surface revealed",
+        "act3": "Luxury crypto product close-up of {product_name}: product as powerful arcane artifact, rich cool jewel tones, mystical blue atmospheric particles, holographic blockchain visualization in background, product silhouette unmistakably present",
+        "act4": "Dramatic low-angle crypto product ad for {product_name}: product from below against neon-lit multi-monitor background, bold saturated cool tones, sharp contrasts, product form powerfully present",
+        "act5": "Emotional crypto product finale for {product_name}: product naturally placed as the hero in spectacular multi-monitor setup, product leaving lasting impression, glowing charts and crypto data, vibrant neon and deep blue tones",
         "emotion": "crypto confidence",
         "style": "cinematic product commercial masterpiece",
         "search": "hardware wallet crypto ledger trezor"
     },
     "it-tech": {
-        "act1": "Premium tech product commercial starring {product_name}: symmetric composition with product as the undisputed hero on a clean premium desk setup, brand logo and model clearly visible, RGB accent lighting in geometric pattern, keyboard and monitor softly blurred behind, slow revealing push-in",
-        "act2": "Golden-hour tech product showcase for {product_name}: slow orbital sweep around product on a premium battlestation desk, brand logo and product design sharply illuminated by golden rim lighting and RGB reflections, hyper-detailed textures catching spectacular light",
-        "act3": "Luxury tech product close-up of {product_name}: product as precious high-tech artifact with brand/logo clearly present on clean white desk with dramatic RGB backdrop, rich RGB jewel tones, dramatic atmospheric particles, product identity powerfully in every frame",
-        "act4": "Dramatic low-angle tech product ad for {product_name}: product from below with brand logo prominently facing camera against RGB-lit setup, bold saturated colors, sharp contrasts, product powerfully present",
-        "act5": "Emotional tech product finale for {product_name}: product naturally placed as the hero in complete premium battlestation, brand/logo naturally highlighted, product leaving lasting impression, spectacular RGB light, vibrant neon tones",
+        "act1": "Premium tech product commercial starring {product_name}: symmetric composition with product as the undisputed hero on a clean premium desk setup, RGB accent lighting in geometric pattern, keyboard and monitor softly blurred behind, slow revealing push-in",
+        "act2": "Golden-hour tech product showcase for {product_name}: slow orbital sweep around product on a premium battlestation desk, golden rim lighting and RGB reflections on product surfaces, hyper-detailed textures catching spectacular light",
+        "act3": "Luxury tech product close-up of {product_name}: product as precious high-tech artifact on clean white desk with dramatic RGB backdrop, rich RGB jewel tones, dramatic atmospheric particles, product silhouette powerfully in every frame",
+        "act4": "Dramatic low-angle tech product ad for {product_name}: product from below against RGB-lit setup, bold saturated colors, sharp contrasts, product form powerfully present",
+        "act5": "Emotional tech product finale for {product_name}: product naturally placed as the hero in complete premium battlestation, product leaving lasting impression, spectacular RGB light, vibrant neon tones",
         "emotion": "tech satisfaction",
         "style": "cinematic product commercial masterpiece",
         "search": "mechanical keyboard rgb gaming setup"
     },
     "tech": {
-        "act1": "Premium tech product commercial starring {product_name}: symmetric composition with product as the undisputed hero on a clean premium desk setup, brand logo and model clearly visible, RGB accent lighting in geometric pattern, monitor and accessories softly blurred behind, slow revealing push-in",
-        "act2": "Golden-hour tech product showcase for {product_name}: slow orbital sweep around product on a premium tech desk, brand logo and product design sharply illuminated by golden rim lighting and RGB reflections, hyper-detailed textures catching spectacular light",
-        "act3": "Luxury tech product close-up of {product_name}: product as precious high-tech artifact with brand/logo clearly present, rich RGB jewel tones, dramatic atmospheric particles, product identity powerfully in every frame",
-        "act4": "Dramatic low-angle tech product ad for {product_name}: product from below with brand logo prominently facing camera against RGB-lit ceiling, bold saturated colors, sharp contrasts, product powerfully present",
-        "act5": "Emotional tech product finale for {product_name}: product naturally placed as the hero in complete premium battlestation, brand/logo naturally highlighted, product leaving lasting impression, spectacular RGB light, vibrant neon tones",
+        "act1": "Premium tech product commercial starring {product_name}: symmetric composition with product as the undisputed hero on a clean premium desk setup, RGB accent lighting in geometric pattern, monitor and accessories softly blurred behind, slow revealing push-in",
+        "act2": "Golden-hour tech product showcase for {product_name}: slow orbital sweep around product on a premium tech desk, golden rim lighting and RGB reflections on product surfaces, hyper-detailed textures catching spectacular light",
+        "act3": "Luxury tech product close-up of {product_name}: product as precious high-tech artifact, rich RGB jewel tones, dramatic atmospheric particles, product silhouette powerfully in every frame",
+        "act4": "Dramatic low-angle tech product ad for {product_name}: product from below against RGB-lit ceiling, bold saturated colors, sharp contrasts, product form powerfully present",
+        "act5": "Emotional tech product finale for {product_name}: product naturally placed as the hero in complete premium battlestation, product leaving lasting impression, spectacular RGB light, vibrant neon tones",
         "emotion": "tech satisfaction",
         "style": "cinematic product commercial masterpiece",
         "search": "mechanical keyboard rgb gaming setup"
     },
     "economy": {
-        "act1": "Premium finance product commercial starring {product_name}: symmetric composition with product as the undisputed hero on a clean office desk, brand name/logo clearly visible, warm spotlight, geometric precision, financial documents and planner softly blurred behind, slow push-in",
-        "act2": "Golden-hour finance product showcase for {product_name}: dramatic warm god rays through office window illuminate product as the star, brand name and design sharply in focus, golden rim lighting on premium surfaces, slow orbital sweep",
-        "act3": "Luxury finance product close-up of {product_name}: product as precious professional artifact with brand/logo clearly present on a mahogany desk, rich warm jewel tones, mystical atmospheric particles, candle-like golden office light, painterly masterpiece",
-        "act4": "Dramatic low-angle finance product ad for {product_name}: product from below with brand logo prominently facing camera against morning office window light, bold saturated warm tones, product identity powerfully present",
-        "act5": "Emotional finance product finale for {product_name}: product naturally placed as the hero in complete premium office desk setup, brand/product naturally highlighted, product leaving lasting impression, golden morning office light, fluid camera movement",
+        "act1": "Premium finance product commercial starring {product_name}: symmetric composition with product as the undisputed hero on a clean office desk, warm spotlight, geometric precision, financial documents and planner softly blurred behind, slow push-in",
+        "act2": "Golden-hour finance product showcase for {product_name}: dramatic warm god rays through office window illuminate product as the star, golden rim lighting on premium surfaces, slow orbital sweep",
+        "act3": "Luxury finance product close-up of {product_name}: product as precious professional artifact on a mahogany desk, rich warm jewel tones, mystical atmospheric particles, candle-like golden office light, painterly masterpiece",
+        "act4": "Dramatic low-angle finance product ad for {product_name}: product from below against morning office window light, bold saturated warm tones, product silhouette powerfully present",
+        "act5": "Emotional finance product finale for {product_name}: product naturally placed as the hero in complete premium office desk setup, product leaving lasting impression, golden morning office light, fluid camera movement",
         "emotion": "financial control",
         "style": "cinematic product commercial masterpiece",
         "search": "budget planner financial notebook organizer"
     },
     "finance": {
-        "act1": "Premium finance product commercial starring {product_name}: symmetric composition with product as the undisputed hero on a clean office desk, brand name/logo clearly visible, warm spotlight, geometric precision, financial charts and documents softly blurred behind, slow push-in",
-        "act2": "Golden-hour finance product showcase for {product_name}: dramatic warm god rays through office window illuminate product as the star, brand name and design sharply in focus, golden rim lighting on premium surfaces, slow orbital sweep",
-        "act3": "Luxury finance product close-up of {product_name}: product as precious professional artifact with brand/logo clearly present on a mahogany desk, rich warm jewel tones, mystical atmospheric particles, candle-like golden office light, painterly masterpiece",
-        "act4": "Dramatic low-angle finance product ad for {product_name}: product from below with brand logo prominently facing camera against morning office window light, bold saturated warm tones, product identity powerfully present",
-        "act5": "Emotional finance product finale for {product_name}: product naturally placed as the hero in complete premium office desk setup, brand/product naturally highlighted, product leaving lasting impression, golden morning office light, fluid camera movement",
+        "act1": "Premium finance product commercial starring {product_name}: symmetric composition with product as the undisputed hero on a clean office desk, warm spotlight, geometric precision, financial charts and documents softly blurred behind, slow push-in",
+        "act2": "Golden-hour finance product showcase for {product_name}: dramatic warm god rays through office window illuminate product as the star, golden rim lighting on premium surfaces, slow orbital sweep",
+        "act3": "Luxury finance product close-up of {product_name}: product as precious professional artifact on a mahogany desk, rich warm jewel tones, mystical atmospheric particles, candle-like golden office light, painterly masterpiece",
+        "act4": "Dramatic low-angle finance product ad for {product_name}: product from below against morning office window light, bold saturated warm tones, product silhouette powerfully present",
+        "act5": "Emotional finance product finale for {product_name}: product naturally placed as the hero in complete premium office desk setup, product leaving lasting impression, golden morning office light, fluid camera movement",
         "emotion": "financial control",
         "style": "cinematic product commercial masterpiece",
         "search": "budget planner financial notebook organizer"
     },
     "living": {
-        "act1": "Premium home product commercial starring {product_name}: symmetric composition with product as the undisputed hero on a premium living room shelf, brand/package clearly visible, soft spotlight highlights brand logo, pastel accent hues, cozy home interior softly blurred behind, slow push-in",
-        "act2": "Golden-hour home product showcase for {product_name}: dramatic god rays through living room window illuminate product as the star, brand name and label sharply in focus, golden rim lighting, slow orbital sweep revealing premium details",
-        "act3": "Luxury home product close-up of {product_name}: product as precious artifact with brand/logo clearly present on a styled home shelf, rich jewel-tone color grading, mystical atmospheric particles, product name legible, warm home interior backdrop, painterly masterpiece",
-        "act4": "Dramatic low-angle home product ad for {product_name}: product from below with brand logo prominently facing camera, cozy living room golden light behind, bold saturated colors, sharp contrasts, product identity powerfully present",
-        "act5": "Emotional home product finale for {product_name}: product naturally placed as the hero on a beautifully styled shelf in golden living space, brand/logo gently highlighted, product leaving lasting impression, ethereal particles, breathtaking composition",
+        "act1": "Premium home product commercial starring {product_name}: symmetric composition with product as the undisputed hero on a premium living room shelf, soft spotlight, pastel accent hues, cozy home interior softly blurred behind, slow push-in",
+        "act2": "Golden-hour home product showcase for {product_name}: dramatic god rays through living room window illuminate product as the star, golden rim lighting, slow orbital sweep revealing premium details",
+        "act3": "Luxury home product close-up of {product_name}: product as precious artifact on a styled home shelf, rich jewel-tone color grading, mystical atmospheric particles, warm home interior backdrop, painterly masterpiece",
+        "act4": "Dramatic low-angle home product ad for {product_name}: product from below, cozy living room golden light behind, bold saturated colors, sharp contrasts, product silhouette powerfully present",
+        "act5": "Emotional home product finale for {product_name}: product naturally placed as the hero on a beautifully styled shelf in golden living space, product leaving lasting impression, ethereal particles, breathtaking composition",
         "emotion": "home comfort",
         "style": "cinematic product commercial masterpiece",
         "search": "living home decor lifestyle product"
     },
     "default": {
-        "act1": "Premium product commercial starring {product_name}: symmetric composition with product as the undisputed hero on dark surface, brand logo brilliantly spotlit and clearly visible, single warm spotlight, geometric precision, pastel accent hues, slow push-in",
-        "act2": "Golden-hour product showcase for {product_name}: dramatic volumetric light beams illuminate product as the star, brand name and packaging details sharply in focus, golden rim lighting on every surface, slow orbital camera sweep",
-        "act3": "Luxury product studio close-up of {product_name}: product packaging and brand logo as a precious artifact on dark velvet, product name clearly legible, rich jewel-tone color grading, mystical atmospheric fog and particles",
-        "act4": "Dramatic low-angle product ad for {product_name}: product from below with brand/logo prominently facing camera against dramatic light, bold saturated colors, sharp contrasts, product identity powerfully present",
-        "act5": "Emotional product finale for {product_name}: product naturally placed as the hero in impossibly beautiful aspirational setting, brand/logo gently highlighted leaving lasting impression, ethereal golden particles, breathtaking wide composition",
+        "act1": "Premium product commercial starring {product_name}: symmetric composition with product as the undisputed hero on dark surface, single warm spotlight, geometric precision, pastel accent hues, slow push-in",
+        "act2": "Golden-hour product showcase for {product_name}: dramatic volumetric light beams illuminate product as the star, golden rim lighting on every surface, slow orbital camera sweep",
+        "act3": "Luxury product studio close-up of {product_name}: product as a precious artifact on dark velvet, rich jewel-tone color grading, mystical atmospheric fog and particles",
+        "act4": "Dramatic low-angle product ad for {product_name}: product from below against dramatic light, bold saturated colors, sharp contrasts, product silhouette powerfully present",
+        "act5": "Emotional product finale for {product_name}: product naturally placed as the hero in impossibly beautiful aspirational setting, ethereal golden particles, breathtaking wide composition",
         "emotion": "everyday life",
         "style": "cinematic product commercial masterpiece",
         "search": ""
@@ -451,10 +451,10 @@ PRODUCT_FORM_HINTS = {
     "health": "a wellness product bottle or package on display",
     "fitness": "a sleek fitness device or tracker",
     "coffee": "a coffee bag or brewing equipment",
-    "k-beauty": "skincare bottles with Korean text labels",
+    "k-beauty": "skincare bottles in elegant packaging",
     "k-cafe": "a premium coffee cup or cafe product",
     "tech": "a modern electronic device with subtle LED indicators",
-    "fashion": "a premium fashion accessory with visible brand tag",
+    "fashion": "a premium fashion accessory",
     "travel": "a quality travel bag or luggage",
     "music": "premium headphones or audio equipment",
     "movie": "a home theater device or media player",
@@ -469,7 +469,7 @@ PRODUCT_FORM_HINTS = {
     "psychology": "a mindfulness journal or wellness notebook",
     "education": "a premium educational textbook or learning kit",
     "bestseller": "a hardcover book with visible cover art",
-    "default": "the featured product with visible packaging",
+    "default": "the featured product",
 }
 
 
@@ -495,13 +495,13 @@ def build_act_prompt(act_desc: str, act_focus: str, name: str, visual: str, styl
         "setup": (
             "product commercial: symmetric composition with product as the undisputed star at center, "
             "pastel color palette, clean bright studio, soft diffused window light, "
-            "warm accent highlight from the side revealing brand details, "
+            "warm accent highlight from the side, "
             "slow deliberate camera push-in"
         ),
         "action": (
             "product commercial: outdoor golden-hour setting with product as the clear hero, "
             "dramatic warm god rays illuminating the product from behind, "
-            "product label and design catching reflected golden light, rich warm amber tones, "
+            "product form catching reflected golden light, rich warm amber tones, "
             "slow-motion orbital camera sweep around the product"
         ),
         "reveal": (
@@ -515,13 +515,13 @@ def build_act_prompt(act_desc: str, act_focus: str, name: str, visual: str, styl
             "product commercial: low-angle shot with product dominating the foreground as the hero, "
             "bold saturated colors, cool blue ambient light with strong orange rim backlight "
             "dramatically silhouetting the product, sharp dramatic shadows, "
-            "fluid tracking shot at ground level, product identity powerfully present"
+            "fluid tracking shot at ground level, product silhouette powerfully present"
         ),
         "payoff": (
             "product commercial: dreamy open-sky sunset landscape with product as the beloved final hero, "
             "ethereal floating light particles surrounding the product, "
             "warm emotional backlighting making product glow, "
-            "breathtaking wide composition, brand identity leaving a lasting impression, "
+            "breathtaking wide composition, "
             "magazine-cover perfection"
         ),
     }
@@ -537,34 +537,34 @@ def build_act_prompt(act_desc: str, act_focus: str, name: str, visual: str, styl
     # Per-act product visibility — the product is the unmistakable star of the CF
     product_visibility = {
         "setup": (
-            f"{form_hint} ({safe_name}) as the undisputed hero centered in the commercial frame, "
-            f"brand markings and product design clearly illuminated by warm accent light, "
-            f"every product detail inviting the viewer to look closer"
+            f"{form_hint} as the hero centered in the commercial frame, "
+            f"clean elegant product silhouette with warm accent light, "
+            f"inviting the viewer to look closer"
         ),
         "action": (
-            f"{form_hint} ({safe_name}) as the star of the commercial — positioned mid-frame "
+            f"{form_hint} as the star of the scene — positioned mid-frame "
             f"with a golden spotlight creating a beautiful glow around it, "
-            f"product label and brand clearly catching reflected light"
+            f"product shape clearly catching reflected light"
         ),
         "reveal": (
-            f"{form_hint} ({safe_name}) as the precious jewel of this commercial — "
-            f"close detail shot with fine product textures and brand label naturally visible, "
-            f"product as the undisputed centerpiece of this luxury still-life"
+            f"{form_hint} as the precious centerpiece of this luxury still-life — "
+            f"close detail shot showing premium material textures and craftsmanship, "
+            f"elegant product form as the undisputed focus"
         ),
         "dramatic": (
-            f"{form_hint} ({safe_name}) dominating the low-angle commercial frame as the hero, "
-            f"product silhouette and brand powerfully backlit, "
-            f"an unmistakable focal point radiating confidence and desirability"
+            f"{form_hint} dominating the low-angle frame as the hero, "
+            f"product silhouette powerfully backlit, "
+            f"an unmistakable focal point radiating confidence"
         ),
         "payoff": (
-            f"{form_hint} ({safe_name}) as the beloved hero of the commercial finale — "
+            f"{form_hint} as the beloved hero of the finale — "
             f"naturally settled in the scene with a warm highlight, "
-            f"brand identity leaving a lasting and unforgettable impression"
+            f"leaving a lasting and unforgettable impression"
         ),
     }
     visibility = product_visibility.get(
         act_focus,
-        f"{form_hint} ({safe_name}) as the undisputed star of the commercial frame, accent light"
+        f"{form_hint} as the undisputed star of the commercial frame, accent light"
     )
 
     # Scene description and director style come FIRST so the atmosphere is established
@@ -964,6 +964,7 @@ class StabilityClient(BaseVideoClient):
                     files={"none": ""},
                     data={
                         "prompt": act_prompt[:1000],
+                        "negative_prompt": "no brand logos, no brand names, no text on products, no fake labels, no fictional branding",
                         "output_format": "png",
                         "aspect_ratio": "9:16",
                     },
