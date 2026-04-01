@@ -1209,23 +1209,23 @@ Write a flowing Korean summary without bullet points or repetitions. Make it inf
             logger.info(f"Article {i}: collected {len(images)} images")
 
     def _get_all_article_images(self, idx: int) -> List[str]:
-        """AI 이미지 우선, 크롤 이미지 보조 - AI 이미지가 없을 때만 크롤 이미지 사용"""
+        """크롤 이미지 우선, AI 이미지 보조 - 크롤 이미지가 없을 때만 AI 이미지 사용"""
         images = []
 
-        # 1. AI 이미지 우선 (신뢰할 수 있는 소스)
-        if self.ai_images:
-            ai_img = self.ai_images[idx % len(self.ai_images)]
-            if ai_img and str(ai_img).startswith("http"):
-                images.append(ai_img)
-
-        # 2. 크롤 이미지 보조
+        # 1. 크롤 이미지 우선 (실제 기사 사진, 관련성 높음)
         if idx in self._article_images:
             crawled_images = self._article_images[idx]["images"]
             for img in crawled_images:
                 if img not in images:
                     images.append(img)
 
-        # 3. AI 이미지도 크롤 이미지도 없으면 다른 AI 이미지로 보충
+        # 2. 크롤 이미지가 없으면 AI 이미지 보조
+        if not images and self.ai_images:
+            ai_img = self.ai_images[idx % len(self.ai_images)]
+            if ai_img and str(ai_img).startswith("http"):
+                images.append(ai_img)
+
+        # 3. 크롤 이미지도 AI 이미지도 없으면 다른 AI 이미지로 보충
         if len(images) == 0 and self.ai_images:
             images.append(self.ai_images[idx % len(self.ai_images)])
 
@@ -2453,16 +2453,16 @@ Write the expert analysis:"""
                 store, btn_bg = "쿠팡", "#E4002B"
                 display_keyword = keyword_ko
 
-            # 이미지 우선순위: 1. AI 이미지 (안정적), 2. 크롤 이미지 (보조)
+            # 이미지 우선순위: 1. 크롤 이미지 (관련성 높음), 2. AI 이미지 (보조)
             img_url = ""
-            if self.ai_images:
-                img_idx = i % len(self.ai_images)
-                img_url = self.ai_images[img_idx] if img_idx < len(
-                    self.ai_images) else ""
-            if not img_url and crawled_images:
+            if crawled_images:
                 img_idx = i % len(crawled_images)
                 img_url = crawled_images[img_idx] if img_idx < len(
                     crawled_images) else ""
+            if not img_url and self.ai_images:
+                img_idx = i % len(self.ai_images)
+                img_url = self.ai_images[img_idx] if img_idx < len(
+                    self.ai_images) else ""
 
             if img_url and str(img_url).startswith("http") and "placeholder" not in img_url.lower():
                 img_html = f'''<div style="width:100%;height:120px;overflow:hidden;border-radius:12px 12px 0 0;background:#f5f5f5;">

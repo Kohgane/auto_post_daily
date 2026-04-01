@@ -1359,7 +1359,14 @@ def is_relevant_to_topic(article: dict, topic: str) -> bool:
         ],
         "fashion": [
             "fashion", "style", "clothing", "wear", "designer", "brand",
-            "runway", "collection", "outfit", "dress", "trend"
+            "runway", "collection", "outfit", "dress", "trend",
+            "vogue", "couture", "apparel", "wardrobe", "accessory", "accessories",
+            "handbag", "sneaker", "sneakers", "shoe", "shoes", "jewelry",
+            "luxury", "streetwear", "denim", "jacket", "coat",
+            "spring collection", "fall collection", "fashion week",
+            "model", "modeling", "beauty", "cosmetic", "makeup",
+            "skincare", "perfume", "fragrance", "textile", "fabric",
+            "retail", "boutique", "haute couture", "ready-to-wear", "prêt-à-porter"
         ],
         "gaming": [
             "game", "gaming", "playstation", "xbox", "nintendo", "steam",
@@ -1375,6 +1382,15 @@ def is_relevant_to_topic(article: dict, topic: str) -> bool:
         ],
         "economy": [
             "music", "movie", "game", "fashion", "sports"
+        ],
+        "fashion": [
+            "murder", "shooting", "earthquake", "hurricane", "flood",
+            "election", "congress", "senate", "military", "war",
+            "bitcoin", "crypto", "stock market", "gdp", "inflation",
+            "game", "gaming", "esports", "console",
+            "recipe", "cooking", "ingredient",
+            "science", "nasa", "space", "planet",
+            "surgery", "diagnosis", "symptom",
         ],
     }
 
