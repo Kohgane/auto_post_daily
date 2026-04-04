@@ -121,7 +121,7 @@ def persist_image(temp_url: str) -> str:
     return temp_url
 
 
-def generate_dalle_image(prompt: str) -> Optional[str]:
+def generate_dalle_image(prompt: str, size: str = "1024x1024") -> Optional[str]:
     """DALL-E로 단일 이미지 생성 후 영구 URL로 변환"""
     if not OPENAI_API_KEY:
         logger.warning("OPENAI_API_KEY not set")
@@ -138,7 +138,7 @@ def generate_dalle_image(prompt: str) -> Optional[str]:
                 "model": "dall-e-3",
                 "prompt": prompt,
                 "n": 1,
-                "size": "1024x1024",
+                "size": size,
                 "quality": "standard",
             },
             timeout=60
@@ -163,8 +163,22 @@ def generate_dalle_image(prompt: str) -> Optional[str]:
     return None
 
 
+# 이미지 스타일 배열 - 다양한 스타일로 AI 이미지를 생성
+_IMAGE_STYLES = [
+    "photo-realistic product shot, natural lighting, high detail",
+    "flat lay arrangement, overhead view, minimal props, clean background",
+    "lifestyle in-use shot, candid real-world setting, warm atmosphere",
+    "close-up detail macro, shallow depth of field, textural focus",
+    "minimalist editorial, clean white space, professional composition",
+    "vibrant pop-art style, bold colors, dynamic composition",
+]
+
+# 이미지 크기 배열 - landscape(1792x1024)와 square(1024x1024)를 번갈아 사용 (약 50/50 비율)
+_IMAGE_SIZES = ["1792x1024", "1024x1024"] * 3
+
+
 def generate_topic_images(topic: str, keywords: List[str] = None, count: int = 6, articles: List[Dict] = None) -> List[str]:
-    """주제별 AI 이미지 생성"""
+    """주제별 AI 이미지 생성 - 다양한 스타일과 크기 적용"""
     images = []
 
     if not OPENAI_API_KEY:
@@ -195,15 +209,22 @@ def generate_topic_images(topic: str, keywords: List[str] = None, count: int = 6
                     if words:
                         context = f", featuring {' '.join(words)}"
 
-            # 프롬프트 생성
-            prompt = get_prompt_for_topic(topic, keyword, context)
+            # 다양한 스타일 키워드를 순환 적용
+            style = _IMAGE_STYLES[i % len(_IMAGE_STYLES)]
+
+            # 이미지 크기 순환 (landscape / square 혼합)
+            size = _IMAGE_SIZES[i % len(_IMAGE_SIZES)]
+
+            # 프롬프트 생성 (스타일 키워드 포함)
+            base_prompt = get_prompt_for_topic(topic, keyword, context)
+            prompt = f"{base_prompt}, {style}"
 
             # 이미지 생성
-            image_url = generate_dalle_image(prompt)
+            image_url = generate_dalle_image(prompt, size=size)
 
             if image_url:
                 images.append(image_url)
-                logger.info(f"AI Image: {i+1}/{count} generated")
+                logger.info(f"AI Image: {i+1}/{count} generated (style: {style[:30]}, size: {size})")
             else:
                 logger.warning(f"AI Image: {i+1}/{count} failed")
 

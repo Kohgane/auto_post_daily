@@ -1138,7 +1138,7 @@ Write a flowing Korean summary without bullet points or repetitions. Make it inf
                                 images.append(img_url)
 
             logger.info(f"Scraped {len(images)} images from {url}")
-            return images[:10]  # 최대 10개
+            return images[:15]  # 최대 15개
 
         except Exception as e:
             logger.debug(f"Image scraping failed for {url}: {e}")
@@ -1189,11 +1189,11 @@ Write a flowing Korean summary without bullet points or repetitions. Make it inf
                 else:
                     logger.debug(
                         f"Article {i}: skipping inaccessible image {img_url[:60]}")
-                if len(images) >= 5:
+                if len(images) >= 10:
                     break
 
-            # 이미지가 2개 미만이면 원문 페이지에서 직접 수집
-            if len(images) < 2:
+            # 이미지가 4개 미만이면 원문 페이지에서 직접 수집
+            if len(images) < 4:
                 article_url = art.get("url", "")
                 if article_url:
                     scraped_images = self._scrape_images_from_url(article_url)
@@ -1201,7 +1201,7 @@ Write a flowing Korean summary without bullet points or repetitions. Make it inf
                         if scraped_img not in images:
                             if self._validate_image_url_head(scraped_img):
                                 images.append(scraped_img)
-                        if len(images) >= 5:  # 최대 5개까지
+                        if len(images) >= 10:  # 최대 10개까지
                             break
 
             self._article_images[i] = {"images": images, "source_url": art.get(
@@ -1209,7 +1209,7 @@ Write a flowing Korean summary without bullet points or repetitions. Make it inf
             logger.info(f"Article {i}: collected {len(images)} images")
 
     def _get_all_article_images(self, idx: int) -> List[str]:
-        """크롤 이미지 우선, AI 이미지 보조 - 크롤 이미지가 없을 때만 AI 이미지 사용"""
+        """크롤 이미지 우선, AI 이미지 보조 - 크롤 이미지를 모두 사용한 뒤 AI 이미지를 마지막에 추가"""
         images = []
 
         # 1. 크롤 이미지 우선 (실제 기사 사진, 관련성 높음)
@@ -1219,13 +1219,19 @@ Write a flowing Korean summary without bullet points or repetitions. Make it inf
                 if img not in images:
                     images.append(img)
 
-        # 2. 크롤 이미지가 없으면 AI 이미지 보조
+        # 2. 크롤 이미지가 있으면 AI 이미지를 마지막에 1개 추가 (보조)
+        if images and self.ai_images:
+            ai_img = self.ai_images[idx % len(self.ai_images)]
+            if ai_img and str(ai_img).startswith("http") and ai_img not in images:
+                images.append(ai_img)
+
+        # 3. 크롤 이미지가 없으면 AI 이미지만 사용
         if not images and self.ai_images:
             ai_img = self.ai_images[idx % len(self.ai_images)]
             if ai_img and str(ai_img).startswith("http"):
                 images.append(ai_img)
 
-        # 3. 크롤 이미지도 AI 이미지도 없으면 다른 AI 이미지로 보충
+        # 4. 크롤 이미지도 AI 이미지도 없으면 다른 AI 이미지로 보충
         if len(images) == 0 and self.ai_images:
             images.append(self.ai_images[idx % len(self.ai_images)])
 
@@ -2083,7 +2089,7 @@ Year: {year}
                 if not text_en or len(text_en) < 100:
                     text_en = f"This article covers {title}. Explore the latest trends and insights in {self.topic.replace('-', ' ')}. For more details, visit the original source."
 
-                if len(text_en) < 2000:
+                if len(text_en) < 3500:
                     text_en = self._expand_content(title, text_en, domain)
 
                 # ===== 영문 본문 처리 =====
@@ -2120,15 +2126,15 @@ Year: {year}
                 # 크롤 이미지 가져오기
                 article_images = self._get_all_article_images(i)
 
-                # 영문 HTML 생성 (이미지 삽입 - 3번째 문단마다)
+                # 영문 HTML 생성 (이미지 삽입 - 2문단마다)
                 para_html_en_parts = []
                 for p_idx, p in enumerate(paragraphs):
                     para_html_en_parts.append(
                         f'<p style="font-size:15px;line-height:1.9;color:#333;margin-bottom:16px;">{p}</p>')
 
-                    # 3번째 문단마다 이미지 삽입
-                    if (p_idx + 1) % 3 == 0 and article_images:
-                        img_idx = (p_idx // 3) % len(article_images)
+                    # 2문단마다 이미지 삽입 (크롤 이미지 우선, AI 이미지는 목록 마지막에 위치)
+                    if (p_idx + 1) % 2 == 0 and article_images:
+                        img_idx = (p_idx // 2) % len(article_images)
                         if img_idx < len(article_images):
                             img_url = article_images[img_idx]
                             para_html_en_parts.append(
@@ -2295,7 +2301,7 @@ Year: {year}
         return result if result else self._build_no_content_message()
 
     def _expand_content(self, title: str, original: str, domain: str) -> str:
-        """본문 확장 - GPT로 1500-2000자 전문가 분석/해설 생성"""
+        """본문 확장 - GPT로 3000-4000자 전문가 분석/해설 생성"""
         # 먼저 GPT로 풍부한 내용 생성 시도
         try:
             import openai
@@ -2311,11 +2317,15 @@ Original content: {original[:500] if original else "(no content)"}
 Topic: {topic_name}
 
 Requirements:
-- Write 1500-2000 characters of expert commentary, context, and analysis
+- Write 3000-4000 characters of expert commentary, context, and analysis
 - Analyze the topic and explain why it matters to readers
 - Include relevant statistics, facts, or data points where appropriate
 - Provide historical context or industry background
 - Add expert perspectives and actionable insights
+- Include specific examples, case studies, or real-world applications
+- Add comparison with alternatives or competitors
+- Provide step-by-step guides or how-to sections where relevant
+- Include expert quotes or industry data points
 - Use natural paragraph transitions
 - DO NOT use bullet points or markdown headers
 - Write as flowing, engaging prose paragraphs
@@ -2330,7 +2340,7 @@ Write the expert analysis:"""
                         {"role": "user", "content": prompt}
                     ],
                     temperature=0.7,
-                    max_tokens=3000
+                    max_tokens=5000
                 )
 
                 expanded = response.choices[0].message.content.strip()
