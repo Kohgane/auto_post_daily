@@ -1129,9 +1129,12 @@ class BaseVideoClient:
 
         styles = _get_style_rotation()
         return [
-            ("Act 1", story.get("act1", ""), styles[0], prod_name, visual, style),
-            ("Act 2", story.get("act2", ""), styles[1], prod_name, visual, style),
-            ("Act 3", story.get("act3", ""), styles[2], prod_name, visual, style),
+            ("Act 1", story.get("act1", ""),
+             styles[0], prod_name, visual, style),
+            ("Act 2", story.get("act2", ""),
+             styles[1], prod_name, visual, style),
+            ("Act 3", story.get("act3", ""),
+             styles[2], prod_name, visual, style),
             ("Act 4", story.get("act4", story.get("act1", "")),
              styles[3], prod_name, visual, style),
             ("Act 5", story.get("act5", story.get("act2", "")),
@@ -1405,9 +1408,12 @@ class StabilityClient(BaseVideoClient):
 
         styles = _get_style_rotation()
         return [
-            ("Act 1", story.get("act1", ""), styles[0], prod_name, visual, style),
-            ("Act 2", story.get("act2", ""), styles[1], prod_name, visual, style),
-            ("Act 3", story.get("act3", ""), styles[2], prod_name, visual, style),
+            ("Act 1", story.get("act1", ""),
+             styles[0], prod_name, visual, style),
+            ("Act 2", story.get("act2", ""),
+             styles[1], prod_name, visual, style),
+            ("Act 3", story.get("act3", ""),
+             styles[2], prod_name, visual, style),
             ("Act 4", story.get("act4", story.get("act1", "")),
              styles[3], prod_name, visual, style),
             ("Act 5", story.get("act5", story.get("act2", "")),

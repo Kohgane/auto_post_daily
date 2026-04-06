@@ -224,7 +224,8 @@ def generate_topic_images(topic: str, keywords: List[str] = None, count: int = 6
 
             if image_url:
                 images.append(image_url)
-                logger.info(f"AI Image: {i+1}/{count} generated (style: {style[:30]}, size: {size})")
+                logger.info(
+                    f"AI Image: {i+1}/{count} generated (style: {style[:30]}, size: {size})")
             else:
                 logger.warning(f"AI Image: {i+1}/{count} failed")
 
