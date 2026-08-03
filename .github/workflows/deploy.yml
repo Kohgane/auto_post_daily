@@ -285,6 +285,116 @@ jobs:
           fi
           exit 0
 
+      - name: Resolve real origin IP via Cloudflare DNS API
+        id: cf_origin
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+          WP_SITE_URL: ${{ secrets.WP_SITE_URL }}
+          WP_ORIGIN_IP: ${{ secrets.WP_ORIGIN_IP }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ZONE_ID" ] || [ -z "$WP_SITE_URL" ]; then
+            echo "Missing secrets for DNS lookup, skipping"
+            echo "real_origin_ip=" >> "$GITHUB_OUTPUT"
+            echo "is_cf_ip=unknown" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          WP_HOST=$(python3 -c "from urllib.parse import urlparse; print(urlparse('$WP_SITE_URL').netloc.split(':')[0])" 2>/dev/null || echo "")
+          if [ -z "$WP_HOST" ]; then
+            echo "⚠️ Could not extract hostname from WP_SITE_URL"
+            echo "real_origin_ip=" >> "$GITHUB_OUTPUT"
+            echo "is_cf_ip=unknown" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "🔍 Querying Cloudflare DNS API for A record of $WP_HOST..."
+
+          DNS_RESPONSE=$(curl -s \
+            "https://api.cloudflare.com/client/v4/zones/${CLOUDFLARE_ZONE_ID}/dns_records?type=A&name=${WP_HOST}" \
+            -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+            -H "Content-Type: application/json")
+
+          REAL_ORIGIN_IP=$(echo "$DNS_RESPONSE" | python3 -c "
+          import sys, json
+          data = json.load(sys.stdin)
+          if not data.get('success'):
+              print('')
+              sys.exit(0)
+          records = data.get('result', [])
+          if records:
+              print(records[0].get('content', ''))
+          else:
+              print('')
+          " 2>/dev/null || echo "")
+
+          if [ -z "$REAL_ORIGIN_IP" ]; then
+            echo "⚠️ Could not resolve real origin IP from Cloudflare DNS API"
+            echo "real_origin_ip=" >> "$GITHUB_OUTPUT"
+            echo "is_cf_ip=unknown" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "✅ Real origin IP from Cloudflare DNS: $REAL_ORIGIN_IP"
+
+          IS_CF_IP=$(python3 -c "
+          import ipaddress
+          cf_ranges = [
+              '173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22',
+              '103.31.4.0/22', '141.101.64.0/18', '108.162.192.0/18',
+              '190.93.240.0/20', '188.114.96.0/20', '197.234.240.0/22',
+              '198.41.128.0/17', '162.158.0.0/15', '104.16.0.0/13',
+              '104.24.0.0/14', '172.64.0.0/13', '131.0.72.0/22',
+          ]
+          addr = ipaddress.ip_address('$REAL_ORIGIN_IP')
+          is_cf = any(addr in ipaddress.ip_network(r) for r in cf_ranges)
+          print('true' if is_cf else 'false')
+          " 2>/dev/null || echo "unknown")
+
+          if [ "$IS_CF_IP" = "true" ]; then
+            echo "⚠️ WARNING: DNS A record ($REAL_ORIGIN_IP) is a Cloudflare IP — zone pause needed"
+          else
+            echo "✅ DNS A record ($REAL_ORIGIN_IP) is NOT a Cloudflare IP — direct connection should work"
+          fi
+
+          if [ -n "$WP_ORIGIN_IP" ] && [ "$WP_ORIGIN_IP" != "$REAL_ORIGIN_IP" ]; then
+            echo "ℹ️  WP_ORIGIN_IP secret ($WP_ORIGIN_IP) differs from DNS-resolved IP ($REAL_ORIGIN_IP)"
+          fi
+
+          echo "real_origin_ip=$REAL_ORIGIN_IP" >> "$GITHUB_OUTPUT"
+          echo "is_cf_ip=$IS_CF_IP" >> "$GITHUB_OUTPUT"
+
+      - name: Pause Cloudflare zone (if origin IP is Cloudflare)
+        id: cf_zone_pause
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+        if: steps.cf_origin.outputs.is_cf_ip == 'true' || vars.CF_ZONE_PAUSE_ENABLED == 'true'
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ZONE_ID" ]; then
+            echo "Cloudflare secrets not configured, skipping zone pause"
+            echo "zone_was_paused=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "🔄 Pausing Cloudflare zone to bypass proxy during deploy..."
+          PAUSE_RESPONSE=$(curl -s -X PATCH \
+            "https://api.cloudflare.com/client/v4/zones/${CLOUDFLARE_ZONE_ID}" \
+            -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+            -H "Content-Type: application/json" \
+            --data '{"paused":true}')
+          PAUSE_OK=$(echo "$PAUSE_RESPONSE" | python3 -c "import sys,json; print('true' if json.load(sys.stdin).get('success') else 'false')" 2>/dev/null || echo "false")
+
+          if [ "$PAUSE_OK" = "true" ]; then
+            echo "✅ Cloudflare zone paused — traffic now goes directly to origin"
+            echo "zone_was_paused=true" >> "$GITHUB_OUTPUT"
+            echo "⏳ Waiting 90s for DNS propagation..."
+            sleep 90
+            echo "✅ Done waiting"
+          else
+            echo "⚠️ Failed to pause Cloudflare zone: $PAUSE_RESPONSE"
+            echo "zone_was_paused=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Deploy & Publish
         env:
           PYTHONPATH: ${{ github.workspace }}
@@ -295,7 +405,7 @@ jobs:
           WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
           WP_PASSWORD: ${{ secrets.WP_PASSWORD }}
           WP_XMLRPC_URL: ${{ secrets.WP_XMLRPC_URL }}
-          WP_ORIGIN_IP: ${{ secrets.WP_ORIGIN_IP }}
+          WP_ORIGIN_IP: ${{ steps.cf_origin.outputs.real_origin_ip || secrets.WP_ORIGIN_IP }}
           WP_CATEGORY_ID: ${{ vars.WP_CATEGORY_ID || '1' }}
           WP_POST_STATUS: ${{ vars.WP_POST_STATUS || 'publish' }}
           WP_HERO_CLICK: ${{ vars.WP_HERO_CLICK || 'true' }}
@@ -439,6 +549,23 @@ jobs:
               echo "✅ Browser Check restored to $ORIG_BC"
             else
               echo "⚠️ Failed to restore Browser Check: $BC_RESTORE"
+            fi
+          fi
+
+          # Unpause Cloudflare zone (if it was paused)
+          ZONE_PAUSED="${{ steps.cf_zone_pause.outputs.zone_was_paused }}"
+          if [ "$ZONE_PAUSED" = "true" ] && [ -n "${CLOUDFLARE_API_TOKEN}" ] && [ -n "${CLOUDFLARE_ZONE_ID}" ]; then
+            echo "--- Unpausing Cloudflare zone ---"
+            UNPAUSE_RESPONSE=$(curl -s -X PATCH \
+              "https://api.cloudflare.com/client/v4/zones/${CLOUDFLARE_ZONE_ID}" \
+              -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+              -H "Content-Type: application/json" \
+              --data '{"paused":false}')
+            UNPAUSE_OK=$(echo "$UNPAUSE_RESPONSE" | python3 -c "import sys,json; print('true' if json.load(sys.stdin).get('success') else 'false')" 2>/dev/null || echo "false")
+            if [ "$UNPAUSE_OK" = "true" ]; then
+              echo "✅ Cloudflare zone unpaused — proxy re-enabled"
+            else
+              echo "⚠️ Failed to unpause Cloudflare zone: $UNPAUSE_RESPONSE"
             fi
           fi
 

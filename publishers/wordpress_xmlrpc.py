@@ -6,6 +6,31 @@ import xmlrpc.client
 
 logger = logging.getLogger(__name__)
 
+# ── Cloudflare IP range validation ───────────────────────────────────────────
+_CLOUDFLARE_IPV4_CIDRS = None
+
+
+def _is_cloudflare_ip(ip_str: str) -> bool:
+    """Return True if *ip_str* belongs to a known Cloudflare IPv4 range."""
+    import ipaddress
+    global _CLOUDFLARE_IPV4_CIDRS
+    if _CLOUDFLARE_IPV4_CIDRS is None:
+        _CLOUDFLARE_IPV4_CIDRS = [
+            ipaddress.ip_network(cidr) for cidr in [
+                "173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22",
+                "103.31.4.0/22", "141.101.64.0/18", "108.162.192.0/18",
+                "190.93.240.0/20", "188.114.96.0/20", "197.234.240.0/22",
+                "198.41.128.0/17", "162.158.0.0/15", "104.16.0.0/13",
+                "104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22",
+            ]
+        ]
+    try:
+        addr = ipaddress.ip_address(ip_str)
+        return any(addr in net for net in _CLOUDFLARE_IPV4_CIDRS)
+    except ValueError:
+        return False
+
+
 # WAF / firewall signatures — used to detect block pages in XML-RPC responses.
 _WAF_SIGNATURES = [
     # Cloudflare
@@ -205,6 +230,12 @@ def publish(xmlrpc_url, username, password, title, html, timeout=180):
         # directly to the origin server, not through Cloudflare).
         origin_ip = os.getenv("WP_ORIGIN_IP", "").strip()
         if origin_ip:
+            if _is_cloudflare_ip(origin_ip):
+                logger.warning(
+                    f"WordPress XML-RPC: ⚠️  WP_ORIGIN_IP ({origin_ip}) is a Cloudflare "
+                    "proxy IP, not the real origin server. Direct connections will still "
+                    "be intercepted by Cloudflare."
+                )
             from urllib.parse import urlparse
             parsed = urlparse(xmlrpc_url)
             hostname = parsed.netloc
