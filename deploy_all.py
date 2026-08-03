@@ -47,6 +47,30 @@ _USER_AGENTS = [
     "Mozilla/5.0 (X11; Linux x86_64; rv:120.0) Gecko/20100101 Firefox/120.0",
 ]
 
+# ── Cloudflare IP range validation ───────────────────────────────────────────
+_CLOUDFLARE_IPV4_CIDRS = None
+
+
+def _is_cloudflare_ip(ip_str: str) -> bool:
+    """Return True if *ip_str* belongs to a known Cloudflare IPv4 range."""
+    import ipaddress
+    global _CLOUDFLARE_IPV4_CIDRS
+    if _CLOUDFLARE_IPV4_CIDRS is None:
+        _CLOUDFLARE_IPV4_CIDRS = [
+            ipaddress.ip_network(cidr) for cidr in [
+                "173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22",
+                "103.31.4.0/22", "141.101.64.0/18", "108.162.192.0/18",
+                "190.93.240.0/20", "188.114.96.0/20", "197.234.240.0/22",
+                "198.41.128.0/17", "162.158.0.0/15", "104.16.0.0/13",
+                "104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22",
+            ]
+        ]
+    try:
+        addr = ipaddress.ip_address(ip_str)
+        return any(addr in net for net in _CLOUDFLARE_IPV4_CIDRS)
+    except ValueError:
+        return False
+
 
 def get_today_topic() -> str:
     try:
@@ -622,6 +646,11 @@ def _wp_check_reachability(site_url: str, username: str, app_password: str,
                             **_browser_headers,
                             "Host": parsed.netloc,
                         }
+                        if _is_cloudflare_ip(origin_ip):
+                            logger.warning(
+                                f"WordPress: ⚠️  WP_ORIGIN_IP ({origin_ip}) is a Cloudflare proxy IP, "
+                                "not the real origin server. Auth check via origin IP will likely fail."
+                            )
                         # Try HTTPS first (Bluehost shared hosting requires HTTPS)
                         for scheme, verify in [("https", False), ("http", True)]:
                             origin_auth_url = f"{scheme}://{origin_ip}{parsed.path}"
@@ -680,6 +709,13 @@ def _origin_ip_rest_post(origin_ip, api_url, auth_header, payload, wp_timeout,
     Returns the requests.Response object, or None if an exception occurs.
     """
     from urllib.parse import urlparse
+
+    if _is_cloudflare_ip(origin_ip):
+        logger.warning(
+            f"WordPress: ⚠️  WP_ORIGIN_IP ({origin_ip}) belongs to a Cloudflare IP range. "
+            "This is a Cloudflare proxy IP, NOT your real origin server. "
+            "Direct connections will still be intercepted by Cloudflare."
+        )
 
     parsed = urlparse(api_url)
     query_suffix = f"?{parsed.query}" if parsed.query else ""
